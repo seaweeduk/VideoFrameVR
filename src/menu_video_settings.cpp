@@ -243,6 +243,31 @@ void Menu::layoutVideoSection(VideoSection section) {
         .disable(view_.photo);
   }
 
+  // Sound: how loud the volume goes, and the sound's timing against the
+  // picture (headphones that are late).
+  {
+    const SoundStrings& st = t.sound;
+    GroupLayout sound = page.group(1, st.group);
+    sound.labelsFor({st.maxVolume, st.audioOffset});
+    std::vector<std::string> volumes;
+    int chosen = 0;
+    for (const int v : kMaxVolumes) {
+      if (v == view_.maxVolume) chosen = static_cast<int>(volumes.size());
+      volumes.push_back(std::to_string(v) + " %");
+    }
+    sound
+        .choice(st.maxVolume, volumes, chosen,
+                [](int i) { return valued(MenuCommand::SetMaxVolume, kMaxVolumes[i]); })
+        .tip(st.maxVolumeHint);
+    const auto ms = signedWithUnit(" ms");
+    sound
+        .value(st.audioOffset, MenuCommand::SetAudioOffset, view_.audioOffsetMs, kAudioOffset.least,
+               kAudioOffset.most, ms(view_.audioOffsetMs, false), kAudioOffset.step)
+        .format(ms)
+        .mark(0)
+        .tip(st.audioOffsetHint);
+  }
+
   // Performance: the eye images' size (video and menus) as a factor with its
   // pixels across, switched to once the choice settles (main.cpp), and what
   // it says about it; the refresh rate; on the Frame, repeated frames.

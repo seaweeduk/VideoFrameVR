@@ -1042,6 +1042,7 @@ int run(Options opts) {
       case MenuCommand::ToggleToneLook: case MenuCommand::ToggleFrameReuse:
       // Sound
       case MenuCommand::SetVolume: case MenuCommand::StepVolume: case MenuCommand::ToggleMute:
+      case MenuCommand::SetMaxVolume: case MenuCommand::SetAudioOffset:
       // PlaybackSession
       case MenuCommand::TogglePause: case MenuCommand::SetPaused: case MenuCommand::Stop:
       case MenuCommand::Seek: case MenuCommand::FrameStep: case MenuCommand::StepRating:
@@ -1148,6 +1149,7 @@ int run(Options opts) {
     const KeySliders& key = running.video.keySliders();
     switch (v) {
       case V::Volume: return sound.volume();
+      case V::AudioOffset: return sound.audioOffsetMs();
       case V::Opacity: return running.video.opacity;
       case V::MatchBrightness: return settings.matchBrightness;
       case V::MatchColour: return settings.matchColour;
@@ -1189,6 +1191,7 @@ int run(Options opts) {
     }
   };
   gestureHost.range = [&](GestureValue v, double& least, double& most) {
+    if (v == GestureValue::Volume) most = sound.most();
     if (v != GestureValue::Scrub) return;
     least = 0;
     most = std::max(0.0, player.playback().duration - kSeekEndMargin);
@@ -1990,6 +1993,7 @@ int run(Options opts) {
     view.opacityApplies = canBlend;
     fillSettings(view, settings);
     running.fill(view);
+    sound.fill(view);
     session.fill(view);
     passthrough.fill(view, blended, roomMatching, now);
     quality.fill(view);

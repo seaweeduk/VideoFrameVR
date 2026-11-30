@@ -70,11 +70,7 @@ void Menu::layoutScriptSettings(PageLayout& page) {
   // (main.cpp).
   GroupLayout motion = page.group(1, t.motion);
   motion.labelsFor({t.offset, t.rangeLow, t.rangeHigh});
-  const auto ms = [](int v, bool tick) {
-    char text[32];
-    std::snprintf(text, sizeof(text), v ? "%+d%s" : "%d%s", v, tick ? "" : " ms");
-    return std::string(text);
-  };
+  const auto ms = signedWithUnit(" ms");
   motion.value(t.offset, MenuCommand::SetScriptOffset, s.offsetMs, value_range::kScriptOffset.least,
                value_range::kScriptOffset.most, ms(s.offsetMs, false), value_range::kScriptOffset.step)
       .format(ms)

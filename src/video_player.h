@@ -128,6 +128,9 @@ class VideoPlayer {
   // its decoding, conversion and mpv render on the GPU. The sound is delayed
   // by frameSeconds (one headset frame) to match.
   void setPipelined(bool enabled, double frameSeconds);
+  // The sound plays this much earlier than the picture (later if negative),
+  // on top of what pipelining delays it by.
+  void setAudioOffset(int milliseconds);
   // Pipelined: the frame render() drew last is texture() from now on.
   void showRendered();
   // --timing: video submissions/drops, separate from the XR-loop frame rate.
@@ -368,6 +371,7 @@ class VideoPlayer {
   bool positionKnown_ = false;  // ... and its position came since
   bool framePending_ = false;
   bool pipelined_ = false;
+  double pipelineDelay_ = 0, audioOffset_ = 0;  // seconds: mpv's audio-delay is the first less the second
   bool mipmaps_ = true;
   bool sharpened_ = false;
   bool tvGamma_ = false;

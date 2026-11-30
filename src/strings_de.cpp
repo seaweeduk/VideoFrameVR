@@ -1221,6 +1221,13 @@ Strings germanStrings(const Strings& english) {
   s.afterVideo.tips[1] = "Das Video beginnt nach seinem Ende wieder von vorn. Gilt nur, bis du den Player beendest.";
   s.afterVideo.tips[2] = "Spielt danach das nächste Video des Ordners oder der Liste ab, aus der dieses geöffnet wurde.";
   s.afterVideo.tips[3] = "Spielt den Ordner oder die Liste in zufälliger Reihenfolge weiter ab. „Voriges Video“ und „Nächstes Video“ folgen ihr ebenfalls. Gilt nur, bis du den Player beendest.";
+  s.sound.group = "Ton";
+  s.sound.maxVolume = "Max. Lautstärke";
+  s.sound.maxVolumeHint = "Über 100 % lassen sich leise Videos lauter abspielen. Laute Stellen können verzerrt klingen.";
+  s.sound.audioOffset = "Tonversatz";
+  s.sound.audioOffsetHint =
+      "Über 0 kommt der Ton früher, unter 0 später. Bei Bluetooth-Kopfhörern den Wert erhöhen, "
+      "bis die Stimmen zu den Lippenbewegungen passen.";
   s.colourBalance.warmth = "Wärme";
   s.colourBalance.tint = "Tönung";
   s.colourBalance.exposure = "Belichtung";

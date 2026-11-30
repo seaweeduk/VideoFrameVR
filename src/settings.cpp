@@ -120,6 +120,8 @@ std::string allLines(const Settings& s) {
   out << "show_controller_models=" << (s.showControllerModels ? 1 : 0) << "\n";
   out << "remote_control=" << (s.remoteControl ? 1 : 0) << "\n";
   out << "volume=" << s.volume << "\n";
+  out << "max_volume=" << s.maxVolume << "\n";
+  out << "audio_offset_ms=" << s.audioOffsetMs << "\n";
   out << "downloads_to=" << s.downloadsTo << "\n";
   out << "screen_distance_cm=" << s.screen.distance * 100 << "\n";
   out << "screen_height_cm=" << s.screen.height * 100 << "\n";
@@ -319,7 +321,10 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "vibration") s.vibration = value != "0";
     else if (key == "show_controller_models") s.showControllerModels = value != "0";
     else if (key == "remote_control") s.remoteControl = value == "1";
-    else if (key == "volume") s.volume = std::clamp(std::atoi(value.c_str()), kKeptVolume.least, kKeptVolume.most);
+    else if (key == "volume") s.volume = std::clamp(std::atoi(value.c_str()), kVolume.least, kVolume.most);
+    else if (key == "max_volume") s.maxVolume = maxVolumeChoice(std::atoi(value.c_str()));
+    else if (key == "audio_offset_ms")
+      s.audioOffsetMs = std::clamp(std::atoi(value.c_str()), kAudioOffset.least, kAudioOffset.most);
     else if (key == "screen_distance_cm") s.screen.distance = std::atof(value.c_str()) / 100;
     else if (key == "screen_height_cm") s.screen.height = std::atof(value.c_str()) / 100;
     else if (key == "screen_curve") s.screen.curve = static_cast<float>(std::atof(value.c_str()));

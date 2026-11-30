@@ -1221,6 +1221,11 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.afterVideo.tips[1] = "视频每次播完后从头开始。退出播放器后不保留。";
   s.afterVideo.tips[2] = "接着播放此视频所在文件夹或列表中的下一个视频。";
   s.afterVideo.tips[3] = "按随机顺序继续播放文件夹或列表。“上一个视频”和“下一个视频”也按此顺序。退出播放器后不保留。";
+  s.sound.group = "声音";
+  s.sound.maxVolume = "最大音量";
+  s.sound.maxVolumeHint = "上限超过 100% 时，声音偏小的视频可以放得更响。声音较大的片段可能会失真。";
+  s.sound.audioOffset = "音频时间偏移";
+  s.sound.audioOffsetHint = "大于 0 时声音提前播放，小于 0 时延后。使用蓝牙耳机时，调高此值，直到声音和口型对上。";
   s.colourBalance.warmth = "色温";
   s.colourBalance.tint = "色调";
   s.colourBalance.exposure = "曝光";

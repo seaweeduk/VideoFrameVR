@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 struct ValueRange {
   int least, most, step;
@@ -47,9 +48,19 @@ constexpr float kMaxScreenCurve = 1.0f;
 
 constexpr int hundredths(float v) { return static_cast<int>(v * 100 + 0.5f); }
 
-constexpr ValueRange kVolume{0, 100, 1};   // the strip's slider, of mpv's 0..130
-constexpr ValueRange kKeptVolume{0, 130, 1};  // mpv's, as settings.conf keeps it
+// The volume, mpv's: up to the highest of these the user chose (Settings::maxVolume).
+constexpr int kMaxVolumes[] = {100, 150, 200};
+constexpr ValueRange kVolume{0, kMaxVolumes[std::size(kMaxVolumes) - 1], 1};
 constexpr int kVolumeStep = 5;  // Volume up and down, + and -
+// One of those: the closest at or below `v`, else the lowest.
+constexpr int maxVolumeChoice(int v) {
+  int chosen = kMaxVolumes[0];
+  for (const int m : kMaxVolumes)
+    if (m <= v) chosen = m;
+  return chosen;
+}
+// Milliseconds the sound plays earlier (later if negative): what the headphones take.
+constexpr ValueRange kAudioOffset{-1000, 1000, 10};
 // Opacity, Match the room's strengths, the key's sliders, the menu colour's
 // brightness and saturation.
 constexpr ValueRange kPercent{0, 100, 1};

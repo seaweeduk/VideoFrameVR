@@ -102,6 +102,12 @@ inline std::function<std::string(int, bool)> withUnit(const char* unit) {
     return tick ? std::to_string(v) : std::to_string(v) + unit;
   };
 }
+// ... with a plus before a number above 0 ("+250 ms").
+inline std::function<std::string(int, bool)> signedWithUnit(const char* unit) {
+  return [unit = std::string(unit)](int v, bool tick) {
+    return (v > 0 ? "+" : "") + std::to_string(v) + (tick ? "" : unit);
+  };
+}
 
 class Menu::GroupLayout {
  public:

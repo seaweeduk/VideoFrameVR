@@ -11,6 +11,7 @@
 
 #include "direct_video.h"
 #include "platform.h"
+#include "value_ranges.h"
 
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
@@ -292,6 +293,8 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   // SteamVR and Steam share, it is smaller: 384 MiB is still about 40 s of
   // 80 Mbit/s 8K (1.5 GiB was over 2 minutes).
   mpv_set_option_string(mpv_, "cache", "yes");
+  // The volume goes up to the highest the user chose (Sound), at most this.
+  mpv_set_option_string(mpv_, "volume-max", std::to_string(value_range::kVolume.most).c_str());
   mpv_set_option_string(mpv_, "demuxer-max-bytes", kStandaloneHeadset ? "384MiB" : "1536MiB");
   mpv_set_option_string(mpv_, "demuxer-max-back-bytes", kStandaloneHeadset ? "64MiB" : "256MiB");
   // Info and up, as msg-level above says per module ("info" would ignore it).
@@ -1403,7 +1406,13 @@ void VideoPlayer::setMipmaps(bool enabled) {
 void VideoPlayer::setPipelined(bool enabled, double frameSeconds) {
   pipelined_ = enabled;
   // Each frame is seen one headset frame later; the sound waits as long.
-  setProperty(mpv_, "audio-delay", std::to_string(enabled ? frameSeconds : 0.0));
+  pipelineDelay_ = enabled ? frameSeconds : 0.0;
+  setProperty(mpv_, "audio-delay", std::to_string(pipelineDelay_ - audioOffset_));
+}
+
+void VideoPlayer::setAudioOffset(int milliseconds) {
+  audioOffset_ = milliseconds / 1000.0;
+  setProperty(mpv_, "audio-delay", std::to_string(pipelineDelay_ - audioOffset_));
 }
 
 // Where the frame's pixels come from and how they are stored, once per new size.

@@ -122,7 +122,8 @@ constexpr int kMovements = static_cast<int>(Movement::Count);
 const char* movementId(Movement movement);
 
 // What a gesture changes: a value the menu also sets, in the chooser's
-// order.
+// order within each section. New ones go at the end: AddGesture's option
+// carries the number.
 enum class GestureValue : uint8_t {
   Volume,
   Opacity, MatchBrightness, MatchColour, KeyStrength, KeyEdges, KeySpill, KeyShrink,
@@ -131,6 +132,7 @@ enum class GestureValue : uint8_t {
   Scrub, Rating,
   ScriptTiming,
   SubtitleSize, SubtitleRaise, SubtitleDistance,
+  AudioOffset,
   Count
 };
 constexpr int kGestureValues = static_cast<int>(GestureValue::Count);

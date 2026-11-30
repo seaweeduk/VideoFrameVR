@@ -1254,6 +1254,13 @@ constexpr Strings englishStrings() {
   s.colourBalance.warmth = "Warmth";
   s.colourBalance.tint = "Tint";
   s.colourBalance.exposure = "Exposure";
+  s.sound.group = "Sound";
+  s.sound.maxVolume = "Maximum volume";
+  s.sound.maxVolumeHint = "Above 100 %, quiet videos can play louder. Loud parts may distort.";
+  s.sound.audioOffset = "Audio timing";
+  s.sound.audioOffsetHint =
+      "Above 0 the sound plays earlier, below 0 later. With Bluetooth headphones, raise it until "
+      "voices match lips.";
   s.colourBalance.tipWarmth = "Cooler (blue) or warmer (orange) light.";
   s.colourBalance.tipTint = "Greener or more magenta light.";
   s.colourBalance.tipExposure = "Less or more light: dark parts change least, black stays black.";

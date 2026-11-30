@@ -1221,6 +1221,13 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.afterVideo.tips[1] = "O vídeo recomeça sempre que termina. Não é mantido ao sair do player.";
   s.afterVideo.tips[2] = "Continua com o próximo vídeo da pasta ou lista de onde este foi aberto.";
   s.afterVideo.tips[3] = "Continua pela pasta ou lista em ordem aleatória. “Vídeo anterior” e “Próximo vídeo” também a seguem. Não é mantido ao sair do player.";
+  s.sound.group = "Som";
+  s.sound.maxVolume = "Volume máx.";
+  s.sound.maxVolumeHint = "Acima de 100 %, dá para aumentar mais o volume de vídeos com som baixo. O som pode distorcer nos trechos mais altos.";
+  s.sound.audioOffset = "Sincronia";
+  s.sound.audioOffsetHint =
+      "Acima de 0 o som se adianta; abaixo, se atrasa. Com fones Bluetooth, aumente o valor "
+      "até as vozes coincidirem com o movimento dos lábios.";
   s.colourBalance.warmth = "Calor";
   s.colourBalance.tint = "Matiz";
   s.colourBalance.exposure = "Exposição";

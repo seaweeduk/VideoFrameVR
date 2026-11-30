@@ -1221,6 +1221,13 @@ Strings frenchStrings(const Strings& english) {
   s.afterVideo.tips[1] = "La vidéo recommence chaque fois qu'elle se termine. N'est pas conservé quand vous quittez le lecteur.";
   s.afterVideo.tips[2] = "Continue avec la vidéo suivante du dossier ou de la liste d'où celle-ci a été ouverte.";
   s.afterVideo.tips[3] = "Continue dans le dossier ou la liste dans un ordre aléatoire. « Vidéo précédente » et « Vidéo suivante » le suivent aussi. N'est pas conservé quand vous quittez le lecteur.";
+  s.sound.group = "Son";
+  s.sound.maxVolume = "Volume max.";
+  s.sound.maxVolumeHint = "Au-delà de 100 %, vous pouvez amplifier le son des vidéos peu audibles. Les passages forts risquent de saturer.";
+  s.sound.audioOffset = "Synchro audio";
+  s.sound.audioOffsetHint =
+      "Au-dessus de 0, le son arrive plus tôt ; en dessous, plus tard. Avec un casque Bluetooth, "
+      "augmentez la valeur jusqu’à ce que les voix suivent le mouvement des lèvres.";
   s.colourBalance.warmth = "Chaleur";
   s.colourBalance.tint = "Teinte";
   s.colourBalance.exposure = "Exposition";

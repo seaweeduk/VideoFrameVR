@@ -1221,6 +1221,13 @@ Strings japaneseStrings(const Strings& english) {
   s.afterVideo.tips[1] = "動画は終わるたびに最初から再生されます。プレーヤーを終了すると解除されます。";
   s.afterVideo.tips[2] = "この動画を開いたフォルダまたはリストの次の動画を続けて再生します。";
   s.afterVideo.tips[3] = "フォルダまたはリストをランダムな順番で続けて再生します。「前の動画」と「次の動画」もその順番に従います。プレーヤーを終了すると解除されます。";
+  s.sound.group = "音声";
+  s.sound.maxVolume = "最大音量";
+  s.sound.maxVolumeHint = "100%を超えると、音の小さい動画の音量をさらに上げられます。大きな音はひずむことがあります。";
+  s.sound.audioOffset = "音ずれ補正";
+  s.sound.audioOffsetHint =
+      "0より大きいと音声のタイミングが早まり、小さいと遅くなります。"
+      "Bluetoothヘッドホンでは、声と口の動きが合うまで値を上げてください。";
   s.colourBalance.warmth = "暖かみ";
   s.colourBalance.tint = "色合い";
   s.colourBalance.exposure = "露出";

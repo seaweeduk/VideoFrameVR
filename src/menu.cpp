@@ -224,8 +224,8 @@ void Menu::update(const MenuView& view) {
       a.chapters.size() != b.chapters.size() || a.chapter != b.chapter;
   // These values change only their slider rows, not the strip or the page's layout.
   const auto& [brightness, contrast, saturation, balance, matchColour, matchBrightness, zoom,
-               originForward, opacity, sharpen, screen, subtitleSize, subtitleRaise, subtitleDistance,
-               pointerHue, appFps] = static_cast<const MenuViewRows&>(view);
+               originForward, opacity, sharpen, audioOffsetMs, screen, subtitleSize, subtitleRaise,
+               subtitleDistance, pointerHue, appFps] = static_cast<const MenuViewRows&>(view);
   if (brightness != view_.brightness) sliderChanged(MenuCommand::SetBrightness);
   if (contrast != view_.contrast) sliderChanged(MenuCommand::SetContrast);
   if (saturation != view_.saturation) sliderChanged(MenuCommand::SetSaturation);
@@ -238,6 +238,7 @@ void Menu::update(const MenuView& view) {
   if (originForward != view_.originForward) sliderChanged(MenuCommand::SetOriginForward);
   if (opacity != view_.opacity) sliderChanged(MenuCommand::SetOpacity);
   if (sharpen != view_.sharpen) sliderChanged(MenuCommand::SetSharpen);
+  if (audioOffsetMs != view_.audioOffsetMs) sliderChanged(MenuCommand::SetAudioOffset);
   if (screen.distanceCm != view_.screen.distanceCm) sliderChanged(MenuCommand::SetScreenDistance);
   if (screen.heightCm != view_.screen.heightCm) sliderChanged(MenuCommand::SetScreenHeight);
   if (screen.curvePercent != view_.screen.curvePercent) sliderChanged(MenuCommand::SetScreenCurve);
@@ -837,7 +838,8 @@ MenuCommand Menu::dragVolume(bool held) {
   for (const Button& b : buttons_)
     if (b.part == PartKind::VolumeSlider) {
       const MenuCommand c = volumeAtPointer(b);
-      feelTrack(c.value, 0, 100, false, 0, [](double v) { return v / 100; });
+      const double most = view_.maxVolume;
+      feelTrack(c.value, 0, most, most > 100, 100, [most](double v) { return v / most; });
       return c;
     }
   return {};

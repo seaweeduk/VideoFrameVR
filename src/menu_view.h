@@ -150,6 +150,7 @@ struct MenuViewLayout {
   bool tvGamma = false;  // SDR video converted for a TV's gamma (darker shadows)
   bool videoMipmaps = true;  // global: video sampled through mipmaps
   bool toneLook = false;     // global: tone curve and vignette
+  int maxVolume = 100;       // the highest the volume goes, percent (the strip's slider's end)
   int pointerColour = kPointerDefault;  // Settings::pointer's preset
   // The Frame's foveation (FoveationLevel), where the eye images have it.
   bool foveationAvailable = false;
@@ -198,7 +199,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                  decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, background,
                  autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                 roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, pointerColour,
+                 roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, maxVolume, pointerColour,
                  foveationAvailable, foveation,
                  showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
@@ -211,7 +212,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                     decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, background,
                     autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                    roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, pointerColour,
+                    roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, maxVolume, pointerColour,
                     foveationAvailable, foveation,
                     showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
@@ -236,6 +237,7 @@ struct MenuViewRows {
   int originForward = 0;  // surround viewpoint: percent of the sphere's radius toward the picture
   int opacity = 100;            // of the running video, percent
   int sharpen = 0;           // global: video sharpening in percent, 0 = off
+  int audioOffsetMs = 0;     // global: the sound plays this much earlier (Settings::audioOffsetMs)
   ScreenView screen;
   int subtitleSize = 100, subtitleRaise = 0, subtitleDistance = 150;  // see Settings
   int pointerHue = PointerColour{}.hue;  // Settings::pointer's, for Custom

@@ -9,6 +9,8 @@ struct MenuCommand {
               SelectSubtitle, LoadSubtitle, ToggleFloatingSubtitles,
               SetVolume,
               StepVolume,  // the volume a step up (value 1) or down (-1), as + and - do
+              SetMaxVolume,    // the highest the volume goes: one of kMaxVolumes, percent
+              SetAudioOffset,  // milliseconds the sound plays earlier (later if negative)
               RequestDelete,
               DeleteFile, CancelDelete, Quit, SetBrightness,
               SetContrast, SetSaturation, SetZoom, ResetPicture, Paste,
@@ -84,7 +86,7 @@ struct MenuCommand {
               ToggleRemoteControl,  // other apps' remote control (deo_remote.h), on or off
               ToggleControllerModels };  // no payload: show/hide the tracked models in menus
   Type type = None;
-  // seconds (Seek, SeekTo), enum index, track id (0 = off), volume 0..100,
+  // seconds (Seek, SeekTo), enum index, track id (0 = off), volume in percent,
   // 1 = only the downloaded copy (DeleteFile), picture value
   // -100..100, zoom in percent, the surround viewpoint in percent of the
   // sphere's radius toward the picture, slideshow seconds per photo (0 = off),

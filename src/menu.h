@@ -1506,7 +1506,8 @@ class Menu {
   int pointedParts(PointedPart parts[3]) const;
   PointedPart hoverOnlyPart(const Button& b) const;
   void drawVolumeSlider(cairo_t* cr, const Button& b) const;
-  void drawTrack(cairo_t* cr, double x0, double x1, double y, double fraction, double alpha) const;
+  void drawTrack(cairo_t* cr, double x0, double x1, double y, double fraction, double alpha,
+                 double mark = -1) const;
   // A well `full` wide filled in the accent (by alpha) from x, w wide; the
   // well starts at wellX (default: x).
   void drawAccentFill(cairo_t* cr, double x, double y, double w, double h, double alpha, double r,

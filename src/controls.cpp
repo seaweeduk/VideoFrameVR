@@ -303,6 +303,9 @@ std::vector<GestureValueInfo> makeGestureValues() {
        [](const Strings& t) { return t.subtitles; }, W::Anywhere, vr::kSubtitleDistance,
        acrossTurn(vr::kSubtitleDistance), tenth(vr::kSubtitleDistance), false,
        defaults.subtitleDistance, F::Metres, M::SetSubtitleDistance},
+      {"audio_timing", G::Sound, [](const Strings& t) { return t.sound.audioOffset; }, nullptr,
+       W::Anywhere, vr::kAudioOffset, acrossTurn(vr::kAudioOffset), tenth(vr::kAudioOffset), true, kNoMark,
+       F::Milliseconds, M::SetAudioOffset},
   };
   return v;
 }

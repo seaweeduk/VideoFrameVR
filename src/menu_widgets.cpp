@@ -115,17 +115,19 @@ double Menu::sliderFraction(const Button& slider, double value) {
 MenuCommand Menu::volumeAtPointer(const Button& slider) const {
   MenuCommand c;
   c.type = MenuCommand::SetVolume;
-  c.value = std::round(std::clamp((pointerX_ - slider.x) / slider.w, 0.0, 1.0) * value_range::kVolume.most);
+  c.value = std::round(std::clamp((pointerX_ - slider.x) / slider.w, 0.0, 1.0) * view_.maxVolume);
   return c;
 }
 
-// The volume: a track across the slider's box, its knob at the volume; the
-// number after it, right-aligned, faint while muted.
+// The volume: a track across the slider's box up to the highest volume,
+// marked at 100 % when it goes past it, its knob at the volume; the number
+// after it, right-aligned, faint while muted.
 void Menu::drawVolumeSlider(cairo_t* cr, const Button& b) const {
   const Palette& pal = palette();
   const bool muted = view_.playback.muted;
-  const double fraction = std::clamp(view_.playback.volume / value_range::kVolume.most, 0.0, 1.0);
-  drawTrack(cr, b.x, b.x + b.w, b.y + b.h / 2, fraction, muted ? 0.4 : 1.0);
+  const double most = view_.maxVolume;
+  const double fraction = std::clamp(view_.playback.volume / most, 0.0, 1.0);
+  drawTrack(cr, b.x, b.x + b.w, b.y + b.h / 2, fraction, muted ? 0.4 : 1.0, most > 100 ? 100 / most : -1);
   const std::string number = std::to_string(static_cast<int>(std::round(view_.playback.volume)));
   const double right = b.x + b.w + kit::kSpace + strip::kNumberW;
   const double w = textWidth(number, strip::kNumberSize, false);
@@ -348,13 +350,19 @@ void Menu::drawKeySwatch(cairo_t* cr, int colour, double cx, double cy, double r
 }
 
 // A slider from x0 to x1 at height y: a thin sunk track filled in the accent
-// (by alpha) to `fraction`, and a knob there.
+// (by alpha) to `fraction`, a tick across it at `mark` (a fraction, if not
+// negative), and a knob at `fraction`.
 void Menu::drawTrack(cairo_t* cr, double x0, double x1, double y, double fraction,
-                     double alpha) const {
+                     double alpha, double mark) const {
   constexpr double h = kit::kSliderTrackH, knob = kit::kSliderKnob;
   const double at = x0 + (x1 - x0) * fraction;
   drawFinish(cr, Finish::Track, x0, y - h / 2, x1 - x0, h, h / 2);
   drawAccentFill(cr, x0, y - h / 2, at - x0, h, alpha, h / 2, x1 - x0);
+  if (mark >= 0) {
+    cairo_rectangle(cr, x0 + (x1 - x0) * mark - 1, y - knob * 0.4, 2, knob * 0.8);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.4);
+    cairo_fill(cr);
+  }
   drawFinish(cr, Finish::SliderKnob, at - knob / 2, y - knob / 2, knob, knob, knob / 2);
 }
 

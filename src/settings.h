@@ -84,7 +84,9 @@ struct Settings {
   bool vibration = true;          // controllers buzz on clicks, seeks, turns and grabs (main.cpp)
   bool showControllerModels = true;  // tracked controllers while a menu is open
   bool remoteControl = false;     // other apps control playback over DeoVR's protocol (deo_remote.h)
-  int volume = 100;               // mpv's 0..130 for all videos: the last one set
+  int volume = 100;               // mpv's, for all videos: the last one set
+  int maxVolume = 100;            // the highest the volume goes, percent (kMaxVolumes)
+  int audioOffsetMs = 0;          // the sound plays this much earlier (later if negative)
   // Passthrough switches itself on for videos made for it (see_through.h),
   // where the runtime shows the room or keyGreen stands in for it.
   bool autoPassthrough = true;
