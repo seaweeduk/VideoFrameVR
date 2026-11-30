@@ -275,10 +275,8 @@ void Menu::update(const MenuView& view) {
   viewCopies_.take(view_);
   view_.accent = accent;
   // This video goes with the video (changed: the page is laid out again).
-  if (view_.currentFile.empty() && settingsPages_.videoSection == VideoSection::ThisVideo) {
+  if (view_.currentFile.empty() && settingsPages_.videoSection == VideoSection::ThisVideo)
     settingsPages_.videoSection = VideoSection::Display;
-    if (page_ == Page::VideoSettings) dropdown_ = Dropdown::None;
-  }
   if (changed) dirty_ = true;
   if (playing) stripDirty_ = true;
   if (ticked) strip_.bandTicked = true;
@@ -402,7 +400,7 @@ void Menu::updateVideoSettings(const MenuView& view) {
   const bool lit = view.performancePreset != view_.performancePreset ||
                    view.userPresetShown != view_.userPresetShown;
   if (view.userPresetsListed != view_.userPresetsListed ||
-      (lit && dropdown_ == Dropdown::Presets))
+      (lit && openList_.is(Dropdown::Presets)))
     browserChanged();
   else if (lit && settingsPages_.presetBox[2] > 0)
     browserChanged(settingsPages_.presetBox[1] - 4, settingsPages_.presetBox[1] + settingsPages_.presetBox[3] + 4, settingsPages_.presetBox[0] - 4,
@@ -655,13 +653,13 @@ MenuCommand Menu::click() {
     const int index = buttonAt(pointerPanel_, pointerX_, pointerY_);
     if ((index < 0 || !buttons_[index].popup) && !onListContent(index)) return {};
   }
-  if (dropdown_ != Dropdown::None) {
+  if (openList_.any()) {
     // An open dropdown takes the click: an entry is chosen, anything else
     // closes it (but its own pane, between entries).
     const int index = buttonAt(pointerPanel_, pointerX_, pointerY_);
     if (index < 0 && onPopups(pointerPanel_, pointerX_, pointerY_)) return {};
     if (index < 0 || !buttons_[index].popup) {
-      dropdown_ = Dropdown::None;
+      openList_.close();
       dirty_ = true;
       return {};
     }
@@ -1162,7 +1160,7 @@ void Menu::showPage(Page page) {
   // The user's presets as they are now (a file may have been copied in).
   if (page == Page::VideoSettings) queueCommand({MenuCommand::ListUserPresets});
   if (page != Page::Files && page != Page::Network) stopChoosingStashFolder();
-  dropdown_ = Dropdown::None;
+  openList_.close();
   dialog_ = Dialog::None;  // e.g. reopening the menu never resumes a pending deletion
   dirty_ = true;
 }
@@ -1171,7 +1169,7 @@ void Menu::openDialog(Dialog dialog, const std::string& path, const std::string&
   dialog_ = dialog;
   dialogPath_ = path;
   dialogError_ = error;
-  dropdown_ = Dropdown::None;
+  openList_.close();
   dirty_ = true;
 }
 
@@ -1195,7 +1193,7 @@ int Menu::buttonAt(int panel, double px, double py) const {
   for (size_t i = buttons_.size(); i-- > 0;) {
     const Button& b = buttons_[i];
     // Popups own hover too: the shader's highlight sits above the Cairo texture.
-    if ((dialog_ != Dialog::None || dropdown_ != Dropdown::None) && !b.popup) continue;
+    if ((dialog_ != Dialog::None || openList_.any()) && !b.popup) continue;
     if (b.scrolls && (py < list_.top - 2 || py > list_.bottom)) continue;  // as drawn
     if (b.side && (py < side_.y || py > side_.y + side_.h)) continue;
     if (b.panel == panel && b.action && (!b.disabled || !b.tooltip.empty()) && px >= b.x && px <= b.x + b.w &&
@@ -1344,9 +1342,17 @@ void Menu::drawDialog(cairo_t* cr) {
 void Menu::layout(bool browser) {
   if (browser) pageTop_ = 0;  // a page alone's (layoutBrowser())
   layoutPage(browser);
+  openList_.settle(buttons_);
   if (browser && !keyboard_.shown) keyboard_.popup = {};  // gone with the keyboard
   if (browser && dialog_ != Dialog::None) layoutDialog();  // last, so it is on top
   if (browser) panelTop_ = pageAlone() ? alonePanelTop() : 0;
+}
+
+// Over all the buttons there are: a strip-only layout keeps the browser's as
+// they were, its openers with them.
+void Menu::OpenList::settle(const std::vector<Button>& buttons) {
+  if (open_ && std::none_of(buttons.begin(), buttons.end(), [this](const Button& b) { return b.opens == open_; }))
+    open_.reset();
 }
 
 // Room above an open list's box and a dialog's, as the page's edge has.

@@ -193,7 +193,8 @@ void Menu::layoutTransport(StripLayout& strip) {
   // Next go from the open file).
   const bool none = view_.currentFile.empty();
   round(Icon::Previous, t.tipPrevious, command(MenuCommand::PreviousVideo)).disabled = none;
-  const bool slideshowOpen = view_.photo && dropdown_ == Dropdown::Slideshow;
+  const bool slideshowOpen =
+      view_.photo && view_.slideshowSeconds <= 0 && openList_.is(Dropdown::Slideshow);
   Button slideshow;
   if (view_.photo) {
     // The slideshow button opens the choice of seconds; while the slideshow
@@ -202,11 +203,13 @@ void Menu::layoutTransport(StripLayout& strip) {
     std::string tip = t.tipSlideshow;
     if (running) tip = std::string(t.tipPause) + " (" + std::to_string(view_.slideshowSeconds) + " s)";
     std::function<MenuCommand()> action = [this] {
-      dropdown_ = dropdown_ == Dropdown::Slideshow ? Dropdown::None : Dropdown::Slideshow;
+      openList_.toggle(Dropdown::Slideshow);
       return MenuCommand{};
     };
     if (running) action = command(MenuCommand::SetSlideshow, 0);
-    slideshow = play(running ? Icon::Pause : Icon::Slideshow, tip, std::move(action));
+    Button& b = play(running ? Icon::Pause : Icon::Slideshow, tip, std::move(action));
+    if (!running) b.opens = Dropdown::Slideshow;
+    slideshow = b;
   } else {
     round(Icon::Back10, t.tipBack10, command(MenuCommand::Seek, -10)).disabled = none;
     const bool paused = p.paused || none;
@@ -232,14 +235,16 @@ void Menu::layoutTransport(StripLayout& strip) {
   const int after = static_cast<int>(view_.afterVideo);
   const bool passing = view_.afterVideo == AfterVideo::Repeat || view_.afterVideo == AfterVideo::Shuffle;
   Button afterButton;
-  if (!view_.photo)
-    afterButton = strip.round(afterX, kAfterIcons[after], t.afterVideo.choices[after],
-                              [this] {
-                                dropdown_ = dropdown_ == Dropdown::AfterVideo ? Dropdown::None
-                                                                              : Dropdown::AfterVideo;
-                                return MenuCommand{};
-                              },
-                              passing || dropdown_ == Dropdown::AfterVideo);
+  if (!view_.photo) {
+    Button& b = strip.round(afterX, kAfterIcons[after], t.afterVideo.choices[after],
+                            [this] {
+                              openList_.toggle(Dropdown::AfterVideo);
+                              return MenuCommand{};
+                            },
+                            passing || openList_.is(Dropdown::AfterVideo));
+    b.opens = Dropdown::AfterVideo;
+    afterButton = b;
+  }
 
   // Delete the playing file, a cluster on its own. It opens its dialog at
   // once; the app fills it in (askDelete()).
@@ -270,7 +275,7 @@ void Menu::layoutTransport(StripLayout& strip) {
       e.label = seconds == 0 ? std::string(t.off) : std::to_string(seconds) + " s";
       e.chosen = view_.slideshowSeconds == seconds;
       e.action = [this, seconds] {
-        dropdown_ = Dropdown::None;
+        openList_.close();
         MenuCommand c;
         c.type = MenuCommand::SetSlideshow;
         c.value = seconds;
@@ -280,7 +285,7 @@ void Menu::layoutTransport(StripLayout& strip) {
     }
     strip.list(slideshow, items);
   }
-  if (!view_.photo && dropdown_ == Dropdown::AfterVideo) {
+  if (!view_.photo && openList_.is(Dropdown::AfterVideo)) {
     std::vector<StripLayout::Item> items;
     for (const AfterVideo choice : {AfterVideo::Next, AfterVideo::Shuffle, AfterVideo::Repeat,
                                     AfterVideo::Stop}) {
@@ -291,7 +296,7 @@ void Menu::layoutTransport(StripLayout& strip) {
       e.tooltip = t.afterVideo.tips[i];
       e.chosen = i == after;
       e.action = [this, i] {
-        dropdown_ = Dropdown::None;
+        openList_.close();
         return command(MenuCommand::SetAfterVideo, i)();
       };
       items.push_back(e);
@@ -312,11 +317,14 @@ void Menu::layoutTools(StripLayout& strip) {
     x += b.w + strip::kButtonGap;
     return b;
   };
-  auto toggle = [this](Dropdown d) {
-    return [this, d] {
-      dropdown_ = dropdown_ == d ? Dropdown::None : d;
+  std::vector<std::pair<Dropdown, size_t>> opens;  // each list and its opener
+  auto listTool = [&](Icon icon, const std::string& tip, Dropdown d) {
+    Button& b = tool(icon, tip, [this, d] {
+      openList_.toggle(d);
       return MenuCommand{};
-    };
+    }, openList_.is(d));
+    b.opens = d;
+    opens.emplace_back(d, buttons_.size() - 1);
   };
   tool(Icon::Recenter, t.recenter, command(MenuCommand::Recenter), false);
   // A link is its content's video only while it plays: its stars rate that
@@ -341,7 +349,6 @@ void Menu::layoutTools(StripLayout& strip) {
     if (track.selected && track.type == "audio") audio = &track;
     if (track.selected && track.type == "sub") subtitle = &track;
   }
-  std::vector<std::pair<Dropdown, size_t>> opens;  // each list and its opener
   if (audioTracks > 1 && !view_.photo) {
     std::string label = audio ? upper(audio->codec) : std::string(t.noAudio);
     if (audio && p.audioChannels == 1) label += " Mono";
@@ -349,26 +356,23 @@ void Menu::layoutTools(StripLayout& strip) {
     else if (audio && p.audioChannels == 6) label += " 5.1";
     else if (audio && p.audioChannels == 8) label += " 7.1";
     if (audio) label += " (" + std::string(t.track) + " " + std::to_string(audio->id) + ")";
-    tool(Icon::Audio, label, toggle(Dropdown::Audio), dropdown_ == Dropdown::Audio);
-    opens.emplace_back(Dropdown::Audio, buttons_.size() - 1);
+    listTool(Icon::Audio, label, Dropdown::Audio);
   }
   if (anySubtitles && !view_.photo) {
-    tool(Icon::Subtitles,
-         std::string(t.subtitles) + ": " + (subtitle ? trackName(*subtitle) : std::string(t.off)),
-         toggle(Dropdown::Subtitles), dropdown_ == Dropdown::Subtitles);
-    opens.emplace_back(Dropdown::Subtitles, buttons_.size() - 1);
+    listTool(Icon::Subtitles,
+             std::string(t.subtitles) + ": " + (subtitle ? trackName(*subtitle) : std::string(t.off)),
+             Dropdown::Subtitles);
   }
   if (p.chapters.size() > 1 && !view_.photo) {
-    tool(Icon::Chapters,
-         std::string(t.chapter) + " " + std::to_string(std::max(0, p.chapter) + 1) + "/" +
-             std::to_string(p.chapters.size()),
-         toggle(Dropdown::Chapters), dropdown_ == Dropdown::Chapters);
-    opens.emplace_back(Dropdown::Chapters, buttons_.size() - 1);
+    listTool(Icon::Chapters,
+             std::string(t.chapter) + " " + std::to_string(std::max(0, p.chapter) + 1) + "/" +
+                 std::to_string(p.chapters.size()),
+             Dropdown::Chapters);
   }
 
   // The open list, above its button.
   const auto open = std::find_if(opens.begin(), opens.end(),
-                                 [&](const auto& o) { return o.first == dropdown_; });
+                                 [&](const auto& o) { return openList_.is(o.first); });
   if (open == opens.end()) return;
   const Button opener = buttons_[open->second];
   std::vector<StripLayout::Item> items;
@@ -379,12 +383,12 @@ void Menu::layoutTools(StripLayout& strip) {
     e.sub = sub;
     e.chosen = chosen;
     e.action = [this, action] {
-      dropdown_ = Dropdown::None;
+      openList_.close();
       return action();
     };
     items.push_back(e);
   };
-  if (dropdown_ == Dropdown::Chapters) {
+  if (openList_.is(Dropdown::Chapters)) {
     // Up to 15 chapters around the current one.
     const int count = static_cast<int>(p.chapters.size());
     const int first = std::clamp(p.chapter - 7, 0, std::max(0, count - 15));
@@ -393,7 +397,7 @@ void Menu::layoutTools(StripLayout& strip) {
       item(std::to_string(i + 1) + "." + (c.title.empty() ? "" : "  " + c.title),
            formatTime(c.time), i == p.chapter, command(MenuCommand::SeekTo, c.time));
     }
-  } else if (dropdown_ == Dropdown::Audio) {
+  } else if (openList_.is(Dropdown::Audio)) {
     for (const Track& track : p.tracks)
       if (track.type == "audio")
         item(trackName(track), upper(track.codec), track.selected,
@@ -490,7 +494,7 @@ bool Menu::onSeekBand() const {
 }
 
 bool Menu::seekHover(double& fraction) const {
-  if (pointerPanel_ != kMain || dialog_ != Dialog::None || dropdown_ != Dropdown::None ||
+  if (pointerPanel_ != kMain || dialog_ != Dialog::None || openList_.any() ||
       view_.playback.duration <= 0 || view_.photo || view_.keyPicking)
     return false;
   // While dragging the knob, the preview stays even if the pointer drifts off the bar.

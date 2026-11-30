@@ -100,8 +100,8 @@ void MenuServices::signInSftp(const std::shared_ptr<RemoteJob>& job, const std::
 }
 
 void MenuServices::removeKey(const std::shared_ptr<RemoteJob>& job, const std::string& root) const {
-  // Forgotten here, not when the menu takes the result: closing the
-  // menu meanwhile drops the form, and with it the job.
+  // Forgotten here, not when the menu takes the result: the menu only
+  // shows how it ended.
   std::thread([job, root] {
     job->status = sftp::removeKey(root);
     if (job->status == remote::Status::Ok) remote::forget(root);

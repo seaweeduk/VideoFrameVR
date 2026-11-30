@@ -57,7 +57,7 @@ void StashPages::leaveSettings(Menu& m) {
   if (!m.stashMenu_) return;
   StashMenu& st = state(m);
   st.foundOther.clear();
-  st.signingIn = {};
+  st.save.edit();
 }
 
 bool StashPages::showAgain(Menu& m, Menu::Page page) {
@@ -213,9 +213,14 @@ void StashPages::setText(Menu& m, const std::string& text) {
       break;
     case StashMenu::Typing::Server: {
       const bool unverified = draftUnverified(m);
+      // A change drops Save's request ("Connecting …" on its button) or the
+      // error under the fields.
+      const bool changed = text != st.draft[st.field];
+      const bool dropped = changed && (st.save.connecting() || st.save.error());
+      if (changed) st.save.edit();
       st.draft[st.field] = text;
       m.typedChanged();
-      if (draftUnverified(m) != unverified) m.dirty_ = true;  // Verify certificate comes or goes
+      if (dropped || draftUnverified(m) != unverified) m.dirty_ = true;  // ... or Verify certificate comes or goes
       return;
     }
     case StashMenu::Typing::Performers:
@@ -250,10 +255,30 @@ MenuCommand StashPages::serverCommand(Menu& m, bool other) {
   c.path = st.draft[0] + "\n" + st.draft[1];
   c.option = (draftUnverified(m) ? 1 : 0) | (other ? 2 : 0);
   c.value = static_cast<int>(st.draftKind);
-  st.draft[kStashPassword].clear();
-  st.signInError.clear();
+  endSave(m);
   closeServerEditor(m);
   return c;
+}
+
+// Save done with (saved, or the editor left): a request dropped, an error
+// gone, and the password typed for it forgotten.
+void StashPages::endSave(Menu& m) {
+  StashMenu& st = state(m);
+  st.save.edit();
+  st.draft[kStashPassword].clear();
+}
+
+std::optional<std::string> StashMenu::ServerSave::error() const {
+  if (const Failed* f = std::get_if<Failed>(&state_)) return f->error;
+  return std::nullopt;
+}
+
+std::optional<StashSignIn> StashMenu::ServerSave::answer() {
+  Connecting* c = std::get_if<Connecting>(&state_);
+  if (!c || c->answer.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return std::nullopt;
+  const SignIn r = c->answer.get();
+  state_ = Editing{};
+  return r;
 }
 
 bool StashPages::draftUnverified(Menu& m) {
@@ -288,7 +313,7 @@ MenuCommand StashPages::submitText(Menu& m) {
 // Verifying it again is looked for the same way.
 MenuCommand StashPages::saveServer(Menu& m) {
   StashMenu& st = state(m);
-  if (st.signingIn.valid()) return {};
+  if (st.save.connecting()) return {};
   const StashSettings& now = *m.view_.stash;
   const bool inUse = now.kind == st.draftKind;
   const bool unverified = draftUnverified(m);
@@ -297,8 +322,7 @@ MenuCommand StashPages::saveServer(Menu& m) {
   const bool moved = !inUse || st.draft[0] != now.url || unverified != now.unverified() || other;
   if (st.draft[kStashPassword].empty() && !moved) return serverCommand(m);
   auto done = std::make_shared<std::promise<StashMenu::SignIn>>();
-  st.signingIn = done->get_future();
-  st.signInError.clear();
+  st.save.connect(done->get_future());
   m.services_.signInStash(done, moved, unverified, st.draftKind, st.draft[0], st.draft[kStashUser],
                           st.draft[kStashPassword]);
   m.dirty_ = true;
@@ -309,10 +333,9 @@ MenuCommand StashPages::saveServer(Menu& m) {
 // says why not.
 void StashPages::updateSignIn(Menu& m) {
   StashMenu& st = state(m);
-  if (!st.signingIn.valid() ||
-      st.signingIn.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-    return;
-  const StashMenu::SignIn r = st.signingIn.get();
+  const std::optional<StashMenu::SignIn> answer = st.save.answer();
+  if (!answer) return;
+  const StashMenu::SignIn& r = *answer;
   m.dirty_ = true;
   if (!r.url.empty()) st.draft[0] = r.url;
   if (r.untrusted) {
@@ -320,7 +343,7 @@ void StashPages::updateSignIn(Menu& m) {
     return;
   }
   if (!r.ok) {
-    st.signInError = r.refused ? stashOwnStrings().stashSetup.wrongLogin : r.error;
+    st.save.fail(r.refused ? stashOwnStrings().stashSetup.wrongLogin : r.error);
     return;
   }
   // Another kind answered than the fields were for: that one is set up,
@@ -338,11 +361,7 @@ void StashPages::updateSignIn(Menu& m) {
 // Escape (or Hide): the same, but the server's fields are left as they were.
 void StashPages::stopEditing(Menu& m) {
   StashMenu& st = state(m);
-  if (st.typing == StashMenu::Typing::Server) {
-    st.signingIn = {};
-    st.draft[kStashPassword].clear();
-    st.signInError.clear();
-  }
+  if (st.typing == StashMenu::Typing::Server) endSave(m);
   endRename(m);
   closeServerEditor(m);
 }

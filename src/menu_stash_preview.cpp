@@ -21,7 +21,7 @@ void Menu::stopPreview() {
 void Menu::updatePreview() {
   const double now = steadySeconds();
   if (!stash_ || hovered_ < 0 || hovered_ >= static_cast<int>(buttons_.size()) ||
-      pointerPanel_ != kBrowser || dialog_ != Dialog::None || dropdown_ != Dropdown::None ||
+      pointerPanel_ != kBrowser || dialog_ != Dialog::None || openList_.any() ||
       holding<ListDrag>() || holding<ScrollbarPress>() || holding<RatingPress>() ||
       now - listMovedAt_ < 0.15) {
     stopPreview();

@@ -271,6 +271,7 @@ struct Menu::SetupPages {
   static void draw(Menu& m, cairo_t* cr);
 
  private:
+  static void layoutStep(Menu& m);
   static void setStep(Menu& m, SetupMenu::Step step);
   // The step's title and what to do.
   static void drawHead(Menu& m, cairo_t* cr, const std::string& title, const std::string& line,

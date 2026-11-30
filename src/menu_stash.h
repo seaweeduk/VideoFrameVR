@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 // How a Stash button is drawn (Menu::Button::look of a PartKind::Stash).
@@ -165,11 +166,33 @@ struct StashMenu : StashBrowse {
   // that has none yet.
   ServerKind draftKind = ServerKind::Stash;
   bool showPassword = false;
-  // Signing in (StashClient::signIn()) on Save: the result once it's done,
-  // and why the last one failed.
+  // Save's sign-in (MenuServices::signInStash()): Connecting, with the
+  // fields as they were sent, or Failed with why. Whatever changes what Save
+  // would send (typing into a field, Verify certificate) goes back to
+  // Editing, dropping a request, so an answer is only ever applied to the
+  // fields it was asked for.
   using SignIn = StashSignIn;
-  std::future<SignIn> signingIn;
-  std::string signInError;
+  class ServerSave {
+   public:
+    bool connecting() const { return std::holds_alternative<Connecting>(state_); }
+    std::optional<std::string> error() const;
+    void connect(std::future<SignIn> answer) { state_ = Connecting{std::move(answer)}; }
+    // Connecting's answer once it has come, back to Editing.
+    std::optional<SignIn> answer();
+    void fail(std::string why) { state_ = Failed{std::move(why)}; }
+    void edit() { state_ = Editing{}; }
+
+   private:
+    struct Editing {};
+    struct Connecting {
+      std::future<SignIn> answer;
+    };
+    struct Failed {
+      std::string error;
+    };
+    std::variant<Editing, Connecting, Failed> state_;
+  };
+  ServerSave save;
   // The last Save found another kind at the address than its fields were
   // for, and that one was set up: its name, said in Settings until the
   // section is left or changed.
@@ -310,6 +333,7 @@ struct Menu::StashPages {
   // ... the fields as SetStashServer takes them; `other`: found to be
   // another kind than they were for.
   static MenuCommand serverCommand(Menu& m, bool other = false);
+  static void endSave(Menu& m);
   // Whether the server typed has its certificate accepted unverified.
   static bool draftUnverified(Menu& m);
   static void updateSignIn(Menu& m);  // each frame, while Stash is on (set up or not)

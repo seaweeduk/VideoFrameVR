@@ -509,6 +509,33 @@ void Menu::openSignedIn() {
   showPage(Page::Files);
 }
 
+bool Menu::KeyRemoval::removing(const std::string& root) const {
+  const Removing* r = state_ ? std::get_if<Removing>(&*state_) : nullptr;
+  return r && r->root == root;
+}
+
+std::optional<std::string> Menu::KeyRemoval::failed() const {
+  const Failed* f = state_ ? std::get_if<Failed>(&*state_) : nullptr;
+  if (!f) return std::nullopt;
+  return f->root;
+}
+
+void Menu::KeyRemoval::start(const std::string& root, std::shared_ptr<RemoteJob> job) {
+  state_ = Removing{root, std::move(job)};
+}
+
+// The login is forgotten on the job's thread (MenuServices::removeKey()).
+std::optional<std::string> Menu::KeyRemoval::finish() {
+  Removing* r = state_ ? std::get_if<Removing>(&*state_) : nullptr;
+  if (!r || !r->job->done) return std::nullopt;
+  std::string root = std::move(r->root);
+  if (r->job->status == remote::Status::Ok)
+    state_.reset();
+  else
+    state_ = Failed{root};
+  return root;
+}
+
 // A sign-in finished, or the folder being browsed asks for one (or doesn't
 // list its shares).
 void Menu::updateNetwork() {
@@ -528,13 +555,13 @@ void Menu::updateNetwork() {
     }
   }
   updateKeyShare();
-  if (network_.form.removing && network_.form.removing->done) {  // Forget's
-    const std::shared_ptr<RemoteJob> job = std::move(network_.form.removing);
-    network_.form.removing.reset();
-    dirty_ = true;
-    dialog_ = job->status == remote::Status::Ok ? Dialog::None : Dialog::ForgetOffline;
-    return;
+  if (const std::optional<std::string> root = network_.removal.finish()) {  // Forget's
+    dirty_ = true;  // the list without the server
+    if (dialog_ == Dialog::ForgetServer && dialogPath_ == *root) dialog_ = Dialog::None;
   }
+  if (const std::optional<std::string> root = network_.removal.failed();
+      root && !setup_ && page_ == Page::Network && dialog_ == Dialog::None)
+    openDialog(Dialog::ForgetOffline, *root);
   if (!network_.form.signing || !network_.form.signing->done) return;
   const std::shared_ptr<RemoteJob> job = std::move(network_.form.signing);
   network_.form.signing.reset();
@@ -788,24 +815,32 @@ void Menu::layoutNetworkDialog(DialogLayout& dialog) {
     dialog.line(stashPrinted(t.forgetKeyText, login.user));
     if (dialog_ == Dialog::ForgetOffline) dialog.line(stashPrinted(t.forgetOffline, name), Ink::Warn, 2);
     if (dialog_ == Dialog::ForgetServer) {
-      const bool removing = network_.form.busy();
+      const bool removing = network_.removal.removing(root);
       Button cancel = textButton(strings().cancel, Icon::None, close);
       Button only = textButton(t.forgetOnly, Icon::None, forget);
       Button remove = textButton(removing ? t.removingKey : t.removeKeyForget, Icon::Trash, [this, root] {
-        network_.form = {};
+        if (!network_.removal.idle()) return MenuCommand{};
         auto job = std::make_shared<RemoteJob>();
         job->task = RemoteJob::Task::RemoveKey;
-        network_.form.removing = job;
+        network_.removal.start(root, job);
         services_.removeKey(job, root);
         return MenuCommand{};
       }, true);
-      for (Button* b : {&cancel, &only, &remove}) {
-        b->disabled = removing;
-        dialog.button(*b);
-      }
+      cancel.disabled = only.disabled = removing;
+      remove.disabled = !network_.removal.idle();  // another server's too: one at a time
+      for (Button* b : {&cancel, &only, &remove}) dialog.button(*b);
     } else {
-      dialog.button(textButton(strings().cancel, Icon::None, close));
-      dialog.button(textButton(t.forgetAnyway, Icon::None, forget, true));
+      dialog.button(textButton(strings().cancel, Icon::None, [this] {
+        network_.removal.answered();
+        dialog_ = Dialog::None;
+        return MenuCommand{};
+      }));
+      dialog.button(textButton(t.forgetAnyway, Icon::None, [this, root] {
+        network_.removal.answered();
+        services_.forgetLogin(root);
+        dialog_ = Dialog::None;
+        return MenuCommand{};
+      }, true));
     }
   }
 }

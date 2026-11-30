@@ -92,7 +92,7 @@ void Menu::layoutVideoSection(VideoSection section) {
   PageLayout page(*this, t.videoSettings, open ? view_.playback.title : std::string());
   page.sections({t.display, t.thisVideo}, static_cast<int>(section), [this](int i) {
     settingsPages_.videoSection = settingsPages_.videoSectionPicked = static_cast<VideoSection>(i);
-    dropdown_ = Dropdown::None;
+    openList_.close();
     dirty_ = true;
   });
   if (!open)
@@ -483,13 +483,14 @@ void Menu::layoutKeyBackground(GroupLayout& group) {
                       : key.source == KeySource::GreenScreen ? t.keySources[1]
                       : checking                             ? t.keyChecking
                                                              : t.keySources[0];
-  const bool open = dropdown_ == Dropdown::KeyBackground;
+  const bool open = openList_.is(Dropdown::KeyBackground);
   Row row = group.select(t.keyBackground, state, [this] {
-    dropdown_ = dropdown_ == Dropdown::KeyBackground ? Dropdown::None : Dropdown::KeyBackground;
+    openList_.toggle(Dropdown::KeyBackground);
     return MenuCommand{};
   }, open);
   row.tip(t.keyBackgroundHint);
   Button& opener = row.control();
+  opener.opens = Dropdown::KeyBackground;
   opener.keySwatch = view_.colourKey ? (view_.keyColour.r << 16 | view_.keyColour.g << 8 |
                                         view_.keyColour.b)
                      : checking           ? kPendingKeySwatch
@@ -502,7 +503,7 @@ void Menu::layoutKeyBackground(GroupLayout& group) {
   const int choices = view_.format.projection == Projection::Flat ? 2 : 3;
   for (int i = 0; i < choices; ++i) {
     entries.push_back(textButton(t.keySources[i], Icon::None, [this, i, sources] {
-      dropdown_ = Dropdown::None;
+      openList_.close();
       if (sources[i] == KeySource::Picked) return command(MenuCommand::PickKeyColour)();
       return command(MenuCommand::SetKeyBackground, static_cast<int>(sources[i]))();
     }, key.source == sources[i]));
@@ -515,7 +516,7 @@ void Menu::layoutKeyBackground(GroupLayout& group) {
 // each other: the longer), laid out and taken away again.
 double Menu::videoSettingsBottom(bool advanced, bool check) {
   const MenuView saved = view_;
-  const Dropdown dropdown = dropdown_;
+  const OpenList openList = openList_;
   const PageHead head = pageHead_;
   const double top = pageTop_;
   const size_t buttons = buttons_.size(), groups = groups_.size();
@@ -552,7 +553,7 @@ double Menu::videoSettingsBottom(bool advanced, bool check) {
   v.foveationAvailable = true;
   v.foveation = FoveationLevel::Custom;
   v.sharpDegrees = {20, 34, 110};
-  dropdown_ = Dropdown::None;
+  openList_.close();
   pageTop_ = 0;
 #ifndef NDEBUG
   if (check) fitCase_ = " (This video, every row)";
@@ -574,7 +575,7 @@ double Menu::videoSettingsBottom(bool advanced, bool check) {
   pageHead_ = head;
   pageTop_ = top;
   view_ = saved;
-  dropdown_ = dropdown;
+  openList_ = openList;
   return bottom;
 }
 

@@ -86,7 +86,7 @@ bool Menu::startSetup(bool holdWrites, const std::vector<std::string>& places) {
       (!kStandaloneHeadset && !initCanvas(m.mirror, kMirrorW, kMirrorH)))
     return false;
   SetupPages::loadControls(*this);  // Welcome's trigger glyph
-  dropdown_ = Dropdown::None;
+  openList_.close();
   // Welcome, the cues and the intro's layers drawn before any frame: each
   // takes longer than one.
   dirty_ = true;
@@ -110,7 +110,7 @@ void Menu::endSetup(bool finished) {
   setup_.reset();
   network_.form = {};
   editing_ = false;
-  dropdown_ = Dropdown::None;
+  openList_.close();
   hovered_ = tooltip_ = pointerPanel_ = -1;
   dirty_ = true;
 }
@@ -316,6 +316,11 @@ void SetupPages::damaged(Menu& m, double y0, double y1, double x0, double x1) {
 }
 
 void SetupPages::layout(Menu& m) {
+  layoutStep(m);
+  m.openList_.settle(m.buttons_);
+}
+
+void SetupPages::layoutStep(Menu& m) {
   using Button = Menu::Button;
   using Icon = Menu::Icon;
   SetupMenu& s = *m.setup_;
@@ -339,12 +344,12 @@ void SetupPages::layout(Menu& m) {
     int current = 1;
     for (int i = 1; i < languageCount(); ++i)
       if (shown == languageCode(i)) current = i;
-    const bool open = m.dropdown_ == Menu::Dropdown::Language;
+    const bool open = m.openList_.is(Menu::Dropdown::Language);
     Button language = m.textButton(languageName(current), Icon::None, [&m] {
-      m.dropdown_ = m.dropdown_ == Menu::Dropdown::Language ? Menu::Dropdown::None
-                                                            : Menu::Dropdown::Language;
+      m.openList_.toggle(Menu::Dropdown::Language);
       return MenuCommand{};
     });
+    language.opens = Menu::Dropdown::Language;
     language.part = PartKind::Select;
     language.alignLeft = true;
     language.latched = open;
@@ -365,7 +370,7 @@ void SetupPages::layout(Menu& m) {
       std::vector<Menu::Action> items;
       for (int i = 1; i < languageCount(); ++i)
         items.push_back({languageName(i), "", [&m, i] {
-                           m.dropdown_ = Menu::Dropdown::None;
+                           m.openList_.close();
                            return command(MenuCommand::SetLanguage, i)();
                          }});
       listBelow(m, opener, items, current - 1);

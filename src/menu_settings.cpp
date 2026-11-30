@@ -86,7 +86,7 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
                   StashPages::leaveSettings(*this);
                   if (controls_) controls_->notice.reset();
                   settingsPages_.section = static_cast<SettingsSection>(i);
-                  dropdown_ = Dropdown::None;
+                  openList_.close();
                   dirty_ = true;
                 });
   if (section == SettingsSection::Controls) {
@@ -111,18 +111,19 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
   {
     GroupLayout menu = page.group(0, t.groupMenu);
     menu.labelsFor({t.language});
-    const bool open = dropdown_ == Dropdown::Language;
+    const bool open = openList_.is(Dropdown::Language);
     Row language = menu.select(t.language, languageName(languageChoice()), [this] {
-      dropdown_ = dropdown_ == Dropdown::Language ? Dropdown::None : Dropdown::Language;
+      openList_.toggle(Dropdown::Language);
       return MenuCommand{};
     }, open);
+    language.control().opens = Dropdown::Language;
     language.tip(t.languageHint);
     if (open) {
       const Button opener = language.control();
       std::vector<Button> entries;
       for (int i = 0; i < languageCount(); ++i)
         entries.push_back(textButton(languageName(i), Icon::None, [this, i] {
-          dropdown_ = Dropdown::None;
+          openList_.close();
           return command(MenuCommand::SetLanguage, i)();
         }, i == languageChoice()));
       addDropdownBelow(opener, std::move(entries));
@@ -233,16 +234,15 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
     const bool drives = offline_ && !offline_->drives().empty();
     if (drives || checking) {
       playback.labelsFor({t.offline.setting});
-      const bool open = drives && dropdown_ == Dropdown::DownloadsTo;
+      const bool open = drives && openList_.is(Dropdown::DownloadsTo);
       Row row = playback.select(t.offline.setting,
                                 drives ? driveName(downloadRoot(), false) : std::string(),
                                 [this] {
-                                  dropdown_ = dropdown_ == Dropdown::DownloadsTo
-                                                  ? Dropdown::None
-                                                  : Dropdown::DownloadsTo;
+                                  openList_.toggle(Dropdown::DownloadsTo);
                                   return MenuCommand{};
                                 },
                                 open);
+      if (drives) row.control().opens = Dropdown::DownloadsTo;
       row.tip(t.offline.settingHint);
       if (open) {
         const Button opener = row.control();
@@ -250,7 +250,7 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
         std::vector<Button> entries;
         for (const Offline::Drive& d : offline_->drives())
           entries.push_back(textButton(driveName(d, false), Icon::None, [this, root = d.root] {
-            dropdown_ = Dropdown::None;
+            openList_.close();
             MenuCommand c;
             c.type = MenuCommand::SetDownloadsTo;
             c.path = root;
@@ -337,7 +337,7 @@ void Menu::layoutHelpGroup(PageLayout& page, int column) {
 void Menu::checkSettingsFit() {
   settingsPages_.settingsFitChecked = &text();
   const MenuView saved = view_;
-  const Dropdown dropdown = dropdown_;
+  const OpenList openList = openList_;
   const PageHead head = pageHead_;
   const size_t buttons = buttons_.size(), groups = groups_.size();
 
@@ -350,7 +350,7 @@ void Menu::checkSettingsFit() {
   v.diagnosticsFile = "videoframevr-diagnostics-20261116-214032.zip";
   v.remoteControl = true;
   v.remoteControlStatus = {RemoteControlStatus::Link::Listening, "192.168.100.200", 8};
-  dropdown_ = Dropdown::None;
+  openList_.close();
   fitCase_ = " (General, every row)";
   layoutSettingsSection(SettingsSection::General);
   // Stash: on and connected, every state and folder line at its longest,
@@ -404,7 +404,7 @@ void Menu::checkSettingsFit() {
   groups_.erase(groups_.begin() + static_cast<std::ptrdiff_t>(groups), groups_.end());
   pageHead_ = head;
   view_ = saved;
-  dropdown_ = dropdown;
+  openList_ = openList;
 }
 #endif
 

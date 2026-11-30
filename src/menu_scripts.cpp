@@ -97,7 +97,7 @@ void Menu::layoutScriptSettings(PageLayout& page) {
 void Menu::openScriptAddress() {
   settingsPages_.panel = SettingsPanel::ScriptAddress;
   settingsPages_.scriptAddress = view_.scripts.address;
-  dropdown_ = Dropdown::None;
+  openList_.close();
   editing_ = true;
   dirty_ = true;
 }

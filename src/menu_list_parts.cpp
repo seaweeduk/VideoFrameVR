@@ -287,11 +287,12 @@ double Menu::toolsSort(double x, double y, const std::vector<SortField>& fields,
                            kit::kRowSize, true);
   label.dim = true;
   x += label.w + kit::kSpace;
-  const bool open = dropdown_ == Dropdown::Sort;
+  const bool open = openList_.is(Dropdown::Sort);
   Button value = textButton(fields[chosen].label, Icon::None, [this] {
-    dropdown_ = dropdown_ == Dropdown::Sort ? Dropdown::None : Dropdown::Sort;
+    openList_.toggle(Dropdown::Sort);
     return MenuCommand{};
   });
+  value.opens = Dropdown::Sort;
   value.panel = kBrowser;
   value.part = PartKind::Select;
   value.latched = open;
@@ -321,7 +322,7 @@ double Menu::toolsSort(double x, double y, const std::vector<SortField>& fields,
       const auto choose = fields[i].choose;
       Button e = textButton(fields[i].label, Icon::None,
                             [this, choose] {
-                              dropdown_ = Dropdown::None;
+                              openList_.close();
                               return choose();
                             },
                             static_cast<int>(i) == chosen);

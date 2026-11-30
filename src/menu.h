@@ -502,7 +502,7 @@ class Menu {
 
  private:
   // Small choice menus opened by their button.
-  enum class Dropdown { None, Slideshow, AfterVideo, Audio, Subtitles, Chapters, Sort, Language,
+  enum class Dropdown { Slideshow, AfterVideo, Audio, Subtitles, Chapters, Sort, Language,
                         Presets,  // the user's own presets (menu_presets.cpp)
                         KeyBackground,  // what the background key removes
                         DownloadsTo };  // the drive offline downloads go to
@@ -627,6 +627,7 @@ class Menu {
     // into or not. Its own button inside its right end takes `inner` of it.
     std::string example;
     bool keyCap = false;  // a key of the on-screen keyboard: pushed in while keyboard_.keyDown is on it
+    std::optional<Dropdown> opens;  // the list this button opens (OpenList)
   };
   // Lays the panels out as a redraw does (setup's while it runs): their
   // buttons, in layout pixels.
@@ -1730,7 +1731,26 @@ class Menu {
   double seekAtPointer() const;  // seconds under the pointer on the seek bar
   void steadySeek();
   double seekX() const { return strip_.seekX >= 0 ? strip_.seekX : pointerX_; }
-  Dropdown dropdown_ = Dropdown::None;
+  // The list open, if one is. It is open only while a button that opens it
+  // (Button::opens) is laid out: settle(), after each layout, closes one
+  // whose opener went (the next video has no chapters, the last preset was
+  // deleted).
+  class OpenList {
+   public:
+    bool is(Dropdown d) const { return open_ == d; }
+    bool any() const { return open_.has_value(); }
+    void open(Dropdown d) { open_ = d; }
+    void toggle(Dropdown d) {
+      if (is(d)) open_.reset();
+      else open_ = d;
+    }
+    void close() { open_.reset(); }
+    void settle(const std::vector<Button>& buttons);
+
+   private:
+    std::optional<Dropdown> open_;
+  };
+  OpenList openList_;
   bool thumbnailsPending_ = false;  // new thumbnails wait for the next redraw
   double lastThumbnailRedraw_ = 0;  // seconds, steady clock
   Thumbnailer* thumbnailer_ = nullptr;
@@ -1880,16 +1900,40 @@ class Menu {
     };
     std::optional<KeyRetry> retry;
     std::string error, hint;  // hint: dim, under the error
-    std::shared_ptr<RemoteJob> signing;   // a sign-in or a connect under way
-    std::shared_ptr<RemoteJob> removing;  // Forget's removal of this device's key, the form empty meanwhile
-    // Either under way: nothing else starts.
-    bool busy() const { return signing || removing; }
+    std::shared_ptr<RemoteJob> signing;  // a sign-in or a connect under way
+    // Under way: nothing else starts.
+    bool busy() const { return signing != nullptr; }
+  };
+  // Forget's removal of this device's key from an SFTP server, one at a
+  // time, whatever shows meanwhile. One that failed is kept until the user
+  // answers ForgetOffline (Forget anyway or Cancel), offered whenever the
+  // Network page shows (updateNetwork()).
+  class KeyRemoval {
+   public:
+    bool idle() const { return !state_; }
+    bool removing(const std::string& root) const;
+    std::optional<std::string> failed() const;  // its server
+    void start(const std::string& root, std::shared_ptr<RemoteJob> job);
+    // The server whose removal just ended, forgotten or Failed.
+    std::optional<std::string> finish();
+    void answered() { state_.reset(); }
+
+   private:
+    struct Removing {
+      std::string root;
+      std::shared_ptr<RemoteJob> job;
+    };
+    struct Failed {
+      std::string root;
+    };
+    std::optional<std::variant<Removing, Failed>> state_;
   };
   // The Network page's: the form shown in its place (setup's forms too),
-  // the servers found on the network, and the user name last tried on each
-  // SFTP server.
+  // Forget's key removal, the servers found on the network, and the user
+  // name last tried on each SFTP server.
   struct NetworkPage {
     SmbForm form;
+    KeyRemoval removal;
     SmbDiscovery discovery;
     std::map<std::string, std::string> sftpUsers;
   } network_;

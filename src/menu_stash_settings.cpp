@@ -156,8 +156,7 @@ void StashPages::editServer(Menu& m, int field, ServerKind kind) {
   st.draftUnverified = inUse && now.unverified() ? now.unverifiedHost : std::string();
   st.draftKind = kind;
   st.showPassword = false;
-  st.signingIn = {};
-  st.signInError.clear();
+  st.save.edit();
   st.foundOther.clear();
   st.field = field == 1 && st.draft[1].empty() ? kStashUser : field;
   // A server without a login has only its address.
@@ -426,7 +425,7 @@ void StashPages::layoutServerEditor(Menu& m) {
   const double x = x0 + kGroupPad, inner = w - 2 * kGroupPad;
   double y = firstRow(kPagePad);
   constexpr double labelW = 380, h = 56, step = 66, eyeW = 120;
-  const bool signing = st.signingIn.valid();
+  const bool signing = st.save.connecting();
   // One without a login has no user name, password or key to type.
   const bool keyed = mediaServer(st.draftKind).abilities().signIn;
   for (const int i : {0, kStashUser, kStashPassword, 1}) {
@@ -479,8 +478,8 @@ void StashPages::layoutServerEditor(Menu& m) {
     m.addLabel(x + 12, y, inner - 12, 0, stashOwnStrings().stashSetup.signInHint, kHintSize, true, 2);
     y += hintHeight(2);
   }
-  if (!st.signInError.empty()) {
-    m.addLabel(x + 12, y, inner - 12, 0, st.signInError, kHintSize, false, 1);
+  if (const std::optional<std::string> error = st.save.error()) {
+    m.addLabel(x + 12, y, inner - 12, 0, *error, kHintSize, false, 1);
     y += hintHeight(1);
   }
   y += 8;
@@ -508,6 +507,7 @@ void StashPages::layoutServerEditor(Menu& m) {
     const StashSetupStrings& ts = text.stashSetup;
     Button verify = m.textButton(ts.verify, Menu::Icon::None, [&m] {
       state(m).draftUnverified.clear();
+      state(m).save.edit();
       m.dirty_ = true;
       return MenuCommand{};
     });
@@ -539,6 +539,7 @@ void StashPages::layoutCertificateDialog(Menu& m, std::vector<Menu::Button>& row
     const bool editing = m.settingsPages_.panel == Menu::SettingsPanel::ServerEditor;
     if (!editing) editServer(m, 0);
     state(m).draftUnverified = host;
+    state(m).save.edit();
     return editing ? saveServer(m) : serverCommand(m);
   });
   connect.danger = true;

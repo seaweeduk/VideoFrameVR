@@ -86,12 +86,12 @@ void Menu::layoutPresetGroup(PageLayout& page, int column) {
       return MenuCommand{};
     });
     if (!own->empty()) {
-      const bool open = dropdown_ == Dropdown::Presets;
+      const bool open = openList_.is(Dropdown::Presets);
       const std::string name =
           shown >= 0 && shown < static_cast<int>(own->size()) ? (*own)[shown].name : t.myPresets;
       row.endButton(name, [this] {
-        const bool opening = dropdown_ != Dropdown::Presets;
-        dropdown_ = opening ? Dropdown::Presets : Dropdown::None;
+        const bool opening = !openList_.is(Dropdown::Presets);
+        openList_.toggle(Dropdown::Presets);
         settingsPages_.presetDeleting.clear();
         settingsPages_.presetListPage = -1;
         MenuCommand c;
@@ -99,6 +99,7 @@ void Menu::layoutPresetGroup(PageLayout& page, int column) {
         return c;
       }, true, open);
       Button& list = row.control();
+      list.opens = Dropdown::Presets;
       list.tooltip = t.myPresets;
       // As wide as its name: beside the save button where that fits, else
       // on a row of its own under it, from the same left edge.
@@ -230,7 +231,7 @@ void Menu::layoutPresetList(const Button& opener) {
     }
     Button* name = item(textButton(preset.name, Icon::None,
                                    [this, file = preset.file] {
-                                     dropdown_ = Dropdown::None;
+                                     openList_.close();
                                      return userPresetCommand(MenuCommand::ApplyUserPreset, file);
                                    },
                                    i == view_.userPresetShown),
@@ -303,7 +304,7 @@ void Menu::layoutPresetList(const Button& opener) {
 void Menu::openPresetName(const std::string& file, const std::string& name) {
   settingsPages_.presetName = {true, file, name, name};
   settingsPages_.presetDeleting.clear();
-  dropdown_ = Dropdown::None;
+  openList_.close();
   editing_ = true;
   dirty_ = true;
 }
@@ -347,7 +348,7 @@ MenuCommand Menu::submitPresetName() {
                            : userPresetCommand(MenuCommand::SaveUserPreset, settingsPages_.presetName.text);
   settingsPages_.presetName = {};
   editing_ = false;
-  dropdown_ = Dropdown::Presets;
+  openList_.open(Dropdown::Presets);
   dirty_ = true;
   return c;
 }
@@ -431,7 +432,7 @@ void Menu::layoutPresetName() {
   group.buttons({ok, {text().cancel, "", [this] {
                         settingsPages_.presetName = {};
                         editing_ = false;
-                        dropdown_ = Dropdown::Presets;
+                        openList_.open(Dropdown::Presets);
                         dirty_ = true;
                         return MenuCommand{};
                       }}});
