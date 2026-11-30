@@ -80,11 +80,15 @@ float Menu::ratingAtPointer(const RatingDrag& control, float kept) const {
 
 // The press chooses what pointing showed.
 void Menu::startRating(const Button& control, std::optional<ListDrag> list) {
+  const bool handedOver = holding<RatingPress>();  // the other hand's stars end below
   beginPress(RatingPress{std::move(list)});
   RatingDrag& d = ratingDrag_;
   d = ratingControl(control);
   RatingDrag& pointed = ratingHover_;
   const bool here = pointed.active && pointed.is(d);
+  // These stars, let go of by the other hand just now: theirs is the rating
+  // that kept, not the one they were laid out with.
+  if (handedOver && here) d.saved = pointed.rating == pointed.saved ? 0 : pointed.rating;
   d.rating = ratingAtPointer(d, here ? pointed.rating : 0);
   if (pointed.active && !here) ratingChanged(pointed);
   pointed.active = false;
