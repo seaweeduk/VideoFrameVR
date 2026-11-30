@@ -607,7 +607,7 @@ Library::~Library() {
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     poll();
-    close(openLink_);
+    if (openLink_) close(openLink_->address);
     const size_t lost = std::count_if(pending_.begin(), pending_.end(),
                                       [](const auto& p) { return !p.second.empty(); });
     if (lost)
@@ -807,23 +807,26 @@ bool Library::poll() {
 // content's video until it closes, and what waited is that video's; without
 // one, it is its address's, which keeps what waited by its rule.
 void Library::takeLinkPrint() {
-  if (!linkPrint_.valid() || linkPrint_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+  if (!openLink_) return;
+  Fingerprinting* fingerprinting = std::get_if<Fingerprinting>(&openLink_->by);
+  if (!fingerprinting || fingerprinting->print.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
     return;
-  const FileFingerprint print = linkPrint_.get();
-  linkCancel_.reset();
-  const auto waiting = pending_.find(openLink_);
+  const FileFingerprint print = fingerprinting->print.get();
+  const std::string& link = openLink_->address;
+  const auto waiting = pending_.find(link);
   Change c = waiting != pending_.end() ? waiting->second : Change{};
-  pending_.erase(openLink_);
+  pending_.erase(link);
   ++generation_;
   if (print.oshash.empty()) {
     std::printf("Library: the link is kept by its address (no fingerprint)\n");
+    openLink_->by = ByAddress{};
   } else {
     const auto same = byHash_.find(print.oshash);
     std::printf("Library: the link recognised by its content%s\n",
                 same != byHash_.end() ? ", a video the library has" : "");
     // Settings kept under its address carry over once to a content without
     // any; the address's row stays as it is.
-    const auto address = byStream_.find(openLink_);
+    const auto address = byStream_.find(link);
     if (address != byStream_.end() && videos_.at(address->second).hasSettings &&
         (same == byHash_.end() || !videos_.at(same->second).hasSettings)) {
       Change carried;
@@ -832,10 +835,11 @@ void Library::takeLinkPrint() {
       carried.merge(c);
       c = carried;
     }
-    located_[openLink_] = print.oshash;
+    located_[link] = print.oshash;
+    openLink_->by = ByContent{};
   }
   // A link that never played and was never changed leaves no row.
-  if (!c.empty()) change(openLink_, c);
+  if (!c.empty()) change(link, c);
 }
 
 // Files the library did not know (opened, rated or played) get their record
@@ -1150,16 +1154,15 @@ std::vector<std::pair<std::string, VideoRecord>> Library::ratedOrPlayed() const 
 }
 
 void Library::open(const std::string& location) {
-  if (available_) close(openLink_);
+  if (available_ && openLink_) close(openLink_->address);
   if (available_ && isLink(location)) {
     if (!isHttpLink(location)) return;  // nothing to find: its address's
-    openLink_ = location;
     pending_[location] = Change{};
     ++generation_;
-    linkCancel_ = std::make_shared<std::atomic<bool>>(false);
+    auto cancel = std::make_shared<std::atomic<bool>>(false);
     std::packaged_task<FileFingerprint()> task(
-        [location, cancel = linkCancel_] { return linkFingerprint(location, *cancel); });
-    linkPrint_ = task.get_future();
+        [location, cancel] { return linkFingerprint(location, *cancel); });
+    openLink_ = OpenLink{location, Fingerprinting{task.get_future(), cancel}};
     std::thread(std::move(task)).detach();
     return;
   }
@@ -1174,12 +1177,11 @@ void Library::open(const std::string& location) {
 }
 
 void Library::close(const std::string& location) {
-  if (openLink_.empty() || location != openLink_) return;
-  const std::string link = std::move(openLink_);
-  openLink_.clear();
-  if (linkCancel_) *linkCancel_ = true;  // its thread ends at its next check
-  linkCancel_.reset();
-  linkPrint_ = {};
+  if (!openLink_ || location != openLink_->address) return;
+  const std::string link = openLink_->address;  // `location` may be it
+  if (const Fingerprinting* fingerprinting = std::get_if<Fingerprinting>(&openLink_->by))
+    *fingerprinting->cancel = true;  // its thread ends at its next check
+  openLink_.reset();
   located_.erase(link);
   ++generation_;
   const auto waiting = pending_.find(link);

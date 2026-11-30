@@ -105,9 +105,8 @@ void Quality::matchPreset() {
   userPresetShown = presets.shownUserPreset(userPresets, settings, pickedUserPreset);
 }
 
-void Quality::applyPendingResolution() {
-  const int value = pendingResolution;
-  pendingResolution = 0;
+void Quality::switchResolution(int value) {
+  pendingResolution.reset();
   if (value == chosenResolution() && overrideScale == 0) return;
   settings.videoResolutionPixels = resolutionStops.empty() ? 0 : value;
   settings.videoResolution = resolutionStops.empty()
@@ -153,8 +152,7 @@ void Quality::applyPreset(const Settings& p, VideoPlayer& player) {
   }
   settings.focus = p.focus;
   setRefreshRate(p.refreshRate);
-  pendingResolution = resolutionStops.empty() ? p.videoResolution : p.videoResolutionPixels;
-  applyPendingResolution();
+  switchResolution(resolutionStops.empty() ? p.videoResolution : p.videoResolutionPixels);
   settings.performancePreset = presets.matching(p);
   userPresetShown = presets.shownUserPreset(userPresets, p, pickedUserPreset);
   saveSettings(settings);
@@ -183,17 +181,16 @@ bool Quality::handle(const MenuCommand& c, VideoPlayer& player) {
       antiShimmer = settings.antiShimmer;
       reportAntiShimmer("menu");
       break;
-    case MenuCommand::SetVideoResolution: {  // applied once it settles (applyPendingResolution)
+    case MenuCommand::SetVideoResolution: {  // applied once it settles (afterMenu)
       // Frame sends a stop index, desktop a percent; the held slider repeats it.
       const int choice = static_cast<int>(c.value);
       const int value = resolutionStops.empty()
                             ? std::clamp(choice, kMinResolution, kMaxResolution)
                             : resolutionStops[std::clamp(choice, 0, static_cast<int>(resolutionStops.size()) - 1)];
-      if (value == (pendingResolution > 0 ? pendingResolution : chosenResolution()) &&
-          (pendingResolution > 0 || overrideScale == 0))
+      if (value == (pendingResolution ? pendingResolution->value : chosenResolution()) &&
+          (pendingResolution || overrideScale == 0))
         break;
-      pendingResolution = value;
-      pendingResolutionAt = glfwGetTime() + kResolutionSettle;
+      pendingResolution = PendingResolution{value, glfwGetTime() + kResolutionSettle};
       break;
     }
     case MenuCommand::SetFoveation:  // applied before xrWaitFrame
@@ -303,8 +300,9 @@ bool Quality::beforeWaitFrame(EyeTargets& eyeTargets) {
 void Quality::afterMenu(MenuCommand::Type draggingSlider) {
   const bool resolutionWasHeld = resolutionHeld;
   resolutionHeld = draggingSlider == MenuCommand::SetVideoResolution;
-  if (pendingResolution > 0 && ((resolutionWasHeld && !resolutionHeld) || glfwGetTime() >= pendingResolutionAt))
-    applyPendingResolution();
+  if (pendingResolution &&
+      ((resolutionWasHeld && !resolutionHeld) || glfwGetTime() >= pendingResolution->at))
+    switchResolution(pendingResolution->value);
 }
 
 void Quality::overrideResolution(int pixels) {
@@ -331,7 +329,7 @@ void Quality::fill(MenuView& view) const {
   view.antiShimmer = antiShimmer;
   view.sharpen = settings.sharpen;
   view.toneLook = settings.toneLook;
-  view.videoResolution = pendingResolution > 0 ? pendingResolution : chosenResolution();
+  view.videoResolution = pendingResolution ? pendingResolution->value : chosenResolution();
   view.resolutionStops = resolutionStops.empty() ? nullptr : &resolutionStops;
   view.videoResolutionActive = static_cast<int>(std::lround(askedScale() * 100));
   view.videoResolutionEffective = static_cast<int>(std::lround(xr.requestedEyeScale() * 100));

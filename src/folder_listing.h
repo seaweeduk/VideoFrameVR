@@ -44,9 +44,9 @@ class FolderListing {
             const std::vector<std::string>& fallbacks = {});
   // Takes a finished background read; true if entries() changed.
   bool poll();
-  bool reading() const { return reading_; }
-  bool unavailable() const { return unavailable_; }
-  remote::Status status() const { return status_; }
+  bool reading() const { return stage_ == Stage::Reading; }
+  bool unavailable() const;
+  remote::Status status() const;
   const std::string& directory() const { return directory_; }
   const std::vector<Entry>& entries() const { return entries_; }
   // Puts the entries in this order: entries()[order[i]] becomes the i-th.
@@ -59,10 +59,16 @@ class FolderListing {
 
  private:
   struct Pending;
+  // Reading: the background read's entries haven't come. TimedOut: not in
+  // 10 s, so the folder shows as unavailable (a late read still brings
+  // them). Listed: they came; the files' dates and sizes are still due.
+  // Complete: those came too, or nothing was read yet.
+  enum class Stage { Reading, TimedOut, Listed, Complete };
+  Stage stage_ = Stage::Complete;
   std::string directory_;
   std::vector<Entry> entries_;
-  std::shared_ptr<Pending> pending_;  // the background read, if one is still due
-  bool reading_ = false;              // ... and its entries have not arrived yet
+  std::shared_ptr<Pending> pending_;  // the background read, until Complete
+  // What the read found, once Listed.
   bool unavailable_ = false;
   remote::Status status_ = remote::Status::Ok;
 };

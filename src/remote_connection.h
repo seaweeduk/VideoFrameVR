@@ -3,6 +3,7 @@
 #include "read_ahead.h"
 #include "remote.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -10,6 +11,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -37,26 +39,45 @@ struct Stream : ReadAhead {
   std::mutex mutex;
   std::condition_variable cv;
   std::atomic<bool> cancelled{false};
-  bool failed = false, disconnected = false, closing = false, closed = false;
-  bool reconnecting = false;
+  // Where the stream is. Open: read ahead. Lost: a read found the
+  // connection broken, and the worker ends it (Connection::destroy()).
+  // Reconnecting: the connection ended, and the file is opened again by its
+  // name until retryUntil. Failed: for good. A failed or cancelled stream's
+  // file is closed once its reads end (Closing); then, or when the
+  // connection ends under one that doesn't reconnect, it is Closed and the
+  // connection drops it.
+  //
+  // Only the worker sets it: under `mutex`, but for SMB's reply to a close,
+  // which only sets Closed. Atomic, so that this and a reader's look after
+  // a read need no lock; the worker also reads it without.
+  enum class Link : uint8_t { Open, Lost, Reconnecting, Failed, Closing, Closed };
+  std::atomic<Link> link{Link::Open};
+  // A reader's -1: it failed, or its file is closing or closed, which only
+  // a failure or `cancelled` leads to.
+  bool ended() const {
+    const Link l = link;
+    return l == Link::Failed || l == Link::Closing || l == Link::Closed;
+  }
   bool background = false;  // a download's: reads only while no playback stream is open
   // A partial download's (isPartialDownload()), played as it grows: at its
-  // end the reading thread asks for its length again (askLength), the
-  // worker sends the question (refreshing until the answer: Backend::
-  // refresh()), and once the download is finished it is `complete`. Never
-  // reopened by its name after its handle is lost. Its reads at the end
-  // stop waiting kPartialStall after it last grew, however many there are.
+  // end the reading thread asks for its length again (Asked), the worker
+  // sends the question (Asking, until the answer: Backend::refresh()), and
+  // once the download is finished it is Complete. Never reopened by its
+  // name after its handle is lost. Its reads at the end stop waiting
+  // kPartialStall after it last grew, however many there are. Under `mutex`.
   bool growing = false;
-  bool askLength = false, refreshing = false, complete = false;
+  enum class LengthQuery : uint8_t { Idle, Asked, Asking, Complete };
+  LengthQuery lengthQuery = LengthQuery::Idle;
   uint64_t lengthSeen = 0;
   Clock::time_point grewAt = Clock::now();
-  Clock::time_point retryUntil{};
+  // The worker's: set when the connection first ends under the stream,
+  // until a read succeeds again. Reconnecting gives up then.
+  std::optional<Clock::time_point> retryUntil;
 
   // With `mutex` held: a read failed. lost: the connection broke, so the
   // stream reconnects and reads on.
   void broke(bool lost) {
-    disconnected = reconnecting = lost;
-    failed = !lost;
+    link = lost ? Link::Lost : Link::Failed;
     cv.notify_all();
   }
 };
@@ -97,13 +118,13 @@ class Backend {
   // (pending until every byte of it arrived, or it failed: Stream::broke()).
   virtual void read(Stream& stream, ReadAhead::Block& block) = 0;
   // With the stream's mutex held, its reads all ended: starts closing its
-  // file, `closed` once done.
+  // file, Closed once done.
   virtual void closeStream(Stream& stream) = 0;
   // With a growing stream's mutex held: starts asking its file's length,
-  // `refreshing` until the answer comes (which wakes its reader). One that
-  // can't ask is `complete` at once: it ends where it was opened.
+  // Asking until the answer comes (which wakes its reader). One that
+  // can't ask is Complete at once: it ends where it was opened.
   virtual void refresh(const std::shared_ptr<Stream>& stream) {
-    stream->complete = true;
+    stream->lengthQuery = Stream::LengthQuery::Complete;
     stream->cv.notify_all();
   }
 
@@ -155,7 +176,7 @@ class Connection {
   void destroy(bool retry = false);
   uint64_t epoch = 0;
   std::vector<std::shared_ptr<Stream>> streams;
-  Clock::time_point deadline{};  // reconnecting a stream: requests give up by then
+  std::optional<Clock::time_point> deadline;  // reconnecting a stream: requests give up by then
 
  private:
   void reconnect();

@@ -5,8 +5,10 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
+#include <variant>
 
 class CommandInbox;
 class StashCatalog;
@@ -78,8 +80,18 @@ class DeoRemote {
   // for a scene the server's scenes don't have.
   std::string reportedPath(const Frame& frame) const;
 
-  std::shared_ptr<Shared> shared_;  // while on
-  std::thread worker_;
+  // Off: no thread, no socket. StartFailed: nothing could wake a worker to
+  // stop it (no file descriptors left), so none was started; started again
+  // from `againAt`. Running: the worker and what it shares with this thread.
+  struct Off {};
+  struct StartFailed {
+    Clock::time_point againAt;
+  };
+  struct Running {
+    std::shared_ptr<Shared> shared;
+    std::thread worker;
+  };
+  std::variant<Off, StartFailed, Running> run_;
   std::string reported_;  // the path last handed to the worker
   deo::Report said_;      // ... and the rest, as last frame (without the path)
   bool seeking_ = false;  // ... and whether a seek was under way
@@ -88,13 +100,10 @@ class DeoRemote {
   const StashCatalog* reportedCatalog_ = nullptr;
   // What clients asked for and the frame hasn't done yet: an open waits a
   // second after the last one, newer requests replacing it.
-  deo::Request pending_;
-  bool hasPending_ = false;
+  std::optional<deo::Request> pending_;
   Clock::time_point nextOpen_{};
   RemoteControlStatus shown_;
   uint64_t shownGeneration_ = 0;
   Clock::time_point shownAt_{};  // taken at most four times a second
-  // Started without a way to wake a worker: started again from this time.
-  Clock::time_point startAgainAt_{};
   bool startFailSaid_ = false;
 };

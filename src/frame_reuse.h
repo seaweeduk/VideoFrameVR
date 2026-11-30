@@ -86,21 +86,25 @@ class FrameReuse {
   // images is XrContext::canShowAgain()'s to say.
   void drawn(const Frame& frame);
   // The frame drawn last was not what its scene describes: none to show again.
-  void forget() { valid_ = false; }
+  void forget() { last_.reset(); }
 
  private:
+  // What the last drawn frame showed, of what compare() looks at.
+  struct Drawn {
+    ClearMode clear = ClearMode::Dark;
+    bool sky = false;
+    std::optional<VideoDraw> video;
+    uint64_t picture = 0;
+    uint64_t onPicture = 0;
+    bool alphaBlend = false;
+    double displayTime = 0;
+    int eyeCount = 0;
+    EyeMatrices eyes[2];
+    uint64_t targets = 0;
+    uint64_t maps = 0;
+    VkOffset2D mapOffset[2] = {};
+  };
+
   bool enabled_ = false;
-  bool valid_ = false;
-  ClearMode clear_ = ClearMode::Dark;
-  bool sky_ = false;
-  std::optional<VideoDraw> video_;
-  uint64_t picture_ = 0;
-  uint64_t onPicture_ = 0;
-  bool alphaBlend_ = false;
-  double displayTime_ = 0;
-  int eyeCount_ = 0;
-  EyeMatrices eyes_[2];
-  uint64_t targets_ = 0;
-  uint64_t maps_ = 0;
-  VkOffset2D mapOffset_[2] = {};
+  std::optional<Drawn> last_;  // none: no drawn frame to show again
 };

@@ -7,12 +7,12 @@
 void DownloadEdge::load(const std::string& path) {
   partial_ = isPartialDownload(path);
   largest_ = 0;
-  seekingSince_ = -1;
+  seekingSince_.reset();
 }
 
 void DownloadEdge::stop() {
   partial_ = false;
-  seekingSince_ = -1;
+  seekingSince_.reset();
 }
 
 void DownloadEdge::grow(double& duration, double reached, bool loaded) {
@@ -22,9 +22,10 @@ void DownloadEdge::grow(double& duration, double reached, bool loaded) {
 }
 
 void DownloadEdge::seeking(bool on, double now) {
-  seekingSince_ = !on ? -1 : seekingSince_ >= 0 ? seekingSince_ : now;
+  if (!on) seekingSince_.reset();
+  else if (!seekingSince_) seekingSince_ = now;
 }
 
 bool DownloadEdge::seekWaits(double now, double after) const {
-  return partial_ && seekingSince_ >= 0 && now - seekingSince_ > after;
+  return partial_ && seekingSince_ && now - *seekingSince_ > after;
 }

@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -120,8 +121,7 @@ struct DeoRemote::Shared {
   bool quit = false;
   deo::Report report;    // the render thread's, sent once a second
   bool changed = false;  // ... and at once after this (what plays, its state, a seek)
-  deo::Request request;  // what clients asked for since the render thread last took it
-  bool requested = false;
+  std::optional<deo::Request> request;  // what clients asked for since the render thread last took it
   RemoteControlStatus status;
   uint64_t generation = 0;  // counts changes of status
 
@@ -346,8 +346,8 @@ bool Worker::read(Client& c, Clock::time_point now) {
   }
   if (any) {
     std::lock_guard lock(s_.mutex);
-    deo::merge(s_.request, std::move(merged));
-    s_.requested = true;
+    if (!s_.request) s_.request.emplace();
+    deo::merge(*s_.request, std::move(merged));
   }
   return !broken;
 }
@@ -381,7 +381,7 @@ void Worker::drop(size_t i, const char* why) {
 DeoRemote::~DeoRemote() { stop(); }
 
 void DeoRemote::start() {
-  shared_ = std::make_shared<Shared>();
+  auto shared = std::make_shared<Shared>();
   // Nothing from a run before: what is open is reported again, and the
   // new worker's state is shown from its first change.
   reported_.clear();
@@ -389,32 +389,34 @@ void DeoRemote::start() {
   seeking_ = false;
   reportedFor_.clear();
   reportedCatalog_ = nullptr;
-  pending_ = {};
-  hasPending_ = false;
+  pending_.reset();
   shown_ = {RemoteControlStatus::Link::Starting, {}, 0};
   shownGeneration_ = 0;
   shownAt_ = {};
   // Nothing could wake a worker to stop it (no file descriptors left).
-  if (shared_->wake < 0) {
+  if (shared->wake < 0) {
     if (!startFailSaid_) std::printf("Remote control: can't start (%s); trying again every few seconds\n", std::strerror(errno));
     startFailSaid_ = true;
-    startAgainAt_ = Clock::now() + kRetry;
+    run_ = StartFailed{Clock::now() + kRetry};
     shown_ = {RemoteControlStatus::Link::Failed, {}, 0};
     return;
   }
   startFailSaid_ = false;
-  worker_ = std::thread([shared = shared_] { Worker(*shared).run(); });
+  std::thread worker([shared] { Worker(*shared).run(); });
+  run_ = Running{std::move(shared), std::move(worker)};
 }
 
 void DeoRemote::stop() {
-  if (!shared_) return;
-  {
-    std::lock_guard lock(shared_->mutex);
-    shared_->quit = true;
+  if (std::holds_alternative<Off>(run_)) return;
+  if (Running* running = std::get_if<Running>(&run_)) {
+    {
+      std::lock_guard lock(running->shared->mutex);
+      running->shared->quit = true;
+    }
+    running->shared->wakeWorker();
+    running->worker.join();
   }
-  shared_->wakeWorker();
-  if (worker_.joinable()) worker_.join();
-  shared_.reset();
+  run_ = Off{};
   shown_ = {};
   std::printf("Remote control: off\n");
 }
@@ -433,9 +435,15 @@ std::string DeoRemote::reportedPath(const Frame& frame) const {
 }
 
 void DeoRemote::update(const Frame& frame, CommandInbox& inbox) {
-  if (frame.enabled && shared_ && !worker_.joinable() && Clock::now() >= startAgainAt_) shared_.reset();
-  if (frame.enabled != (shared_ != nullptr)) frame.enabled ? start() : stop();
-  if (!shared_) return;
+  if (!frame.enabled) {
+    stop();
+    return;
+  }
+  const StartFailed* failed = std::get_if<StartFailed>(&run_);
+  if (std::holds_alternative<Off>(run_) || (failed && Clock::now() >= failed->againAt)) start();
+  Running* running = std::get_if<Running>(&run_);
+  if (!running) return;
+  Shared& shared = *running->shared;
   const PlaybackStatus& s = frame.status;
   const Clock::time_point now = Clock::now();
   // Worked out, and copied, only when what is open changes, or the
@@ -464,36 +472,30 @@ void DeoRemote::update(const Frame& frame, CommandInbox& inbox) {
                        (paused && position != said_.position) || std::abs(position - said_.position) > 1;
   said_ = {s.open, {}, duration, position, paused, ended};
   seeking_ = s.seeking;
-  deo::Request request;
-  bool requested;
+  std::optional<deo::Request> request;
   {
-    std::lock_guard lock(shared_->mutex);
-    deo::Report& r = shared_->report;
+    std::lock_guard lock(shared.mutex);
+    deo::Report& r = shared.report;
     r.open = s.open;
     if (newPath) r.path = reported_;
     r.duration = duration;
     r.position = position;
     r.paused = paused;
     r.ended = ended;
-    shared_->changed = shared_->changed || changed;
-    requested = shared_->requested;
-    if (requested) {
-      request = std::move(shared_->request);
-      shared_->request = {};
-      shared_->requested = false;
-    }
-    if (shared_->generation != shownGeneration_ && now >= shownAt_ + kShowEvery) {
-      shown_ = shared_->status;
-      shownGeneration_ = shared_->generation;
+    shared.changed = shared.changed || changed;
+    request = std::exchange(shared.request, std::nullopt);
+    if (shared.generation != shownGeneration_ && now >= shownAt_ + kShowEvery) {
+      shown_ = shared.status;
+      shownGeneration_ = shared.generation;
       shownAt_ = now;
     }
   }
-  if (changed) shared_->wakeWorker();
-  if (requested) {
-    deo::merge(pending_, std::move(request));
-    hasPending_ = true;
+  if (changed) shared.wakeWorker();
+  if (request) {
+    if (!pending_) pending_.emplace();
+    deo::merge(*pending_, std::move(*request));
   }
-  if (hasPending_) act(frame, inbox);
+  if (pending_) act(frame, inbox);
 }
 
 namespace {
@@ -535,38 +537,36 @@ std::string DeoRemote::openable(const std::string& asked) const {
 
 void DeoRemote::act(const Frame& frame, CommandInbox& inbox) {
   const PlaybackStatus& s = frame.status;
+  const deo::Request& p = *pending_;
   if (frame.setupRunning) {
     std::printf("Remote control: a request refused while setup shows\n");
-    pending_ = {};
-    hasPending_ = false;
+    pending_.reset();
     return;
   }
   // A path always opens, the one open too, as in DeoVR: at the packet's
   // time, else from the start.
-  const bool opens = pending_.hasPath;
+  const bool opens = p.hasPath;
   if (opens) {
     const Clock::time_point now = Clock::now();
     if (now < nextOpen_) return;  // waits; newer requests replace it
     nextOpen_ = now + kOpenGap;
-    std::string target = openable(pending_.path);
+    std::string target = openable(p.path);
     if (target.empty()) {
       std::printf("Remote control: a request refused (not something the app opens here)\n");
-      pending_ = {};
-      hasPending_ = false;
+      pending_.reset();
       return;
     }
     MenuCommand c;
     c.type = MenuCommand::OpenFileAt;
     c.path = std::move(target);
-    c.value = pending_.hasTime ? pending_.time : 0;
+    c.value = p.hasTime ? p.time : 0;
     inbox.post(std::move(c));
   }
-  if (!opens && pending_.hasTime && s.video) {
+  if (!opens && p.hasTime && s.video) {
     // As the seek bar lands: exactly for a short jump, on the keyframe
     // before for a long one.
-    inbox.post({MenuCommand::SeekTo, pending_.time, {}, 1});
+    inbox.post({MenuCommand::SeekTo, p.time, {}, 1});
   }
-  if (pending_.hasState && (opens || s.video)) inbox.post({MenuCommand::SetPaused, pending_.paused ? 1.0 : 0.0});
-  pending_ = {};
-  hasPending_ = false;
+  if (p.hasState && (opens || s.video)) inbox.post({MenuCommand::SetPaused, p.paused ? 1.0 : 0.0});
+  pending_.reset();
 }

@@ -28,10 +28,19 @@ bool Passthrough::roomShown() const {
 void Passthrough::videoChanged(bool stream) {
   this->stream = stream;
   passthroughSettled = false;
-  greenCheckAsked = false;
-  fillCheckPending = false;
-  videoCheckAt = 0;
+  greenCheck = GreenCheck::NotAsked;
+  dueCheck.reset();
   passthroughShownUntil = 0;
+}
+
+void Passthrough::askGreenCheck(double at) {
+  greenCheck = GreenCheck::Waiting;
+  dueCheck = DueCheck{VideoCheck::Kind::GreenScreen, at};
+}
+
+void Passthrough::askLayerCheck(double at) {
+  if (greenCheck == GreenCheck::Waiting) greenCheck = GreenCheck::Over;
+  dueCheck = DueCheck{VideoCheck::Kind::MaskLayers, at};
 }
 
 // Passthrough switched on for a video made for it, saying so the first time ever.
@@ -64,30 +73,26 @@ void Passthrough::settle(bool autoPassthroughOn, bool ready) {
   // The fill check, for the key's Automatic, also where passthrough is on by hand.
   const bool fillWanted = fillCheckWanted(path, format, video) &&
                           (autoPassthroughOn || video.passthrough);
-  if (!greenCheckAsked && !isPhotoFile(path) && !stream &&
-      ((autoPassthroughOn && greenCheckWanted(path, format, video)) || fillWanted)) {
-    greenCheckAsked = fillCheckPending = true;
-    videoCheckAt = glfwGetTime() + 2.0;
-    videoCheckKind = VideoCheck::Kind::GreenScreen;
-  }
+  if (greenCheck == GreenCheck::NotAsked && !isPhotoFile(path) && !stream &&
+      ((autoPassthroughOn && greenCheckWanted(path, format, video)) || fillWanted))
+    askGreenCheck(glfwGetTime() + 2.0);
   // Whatever the setting: a mask's second layer shows whenever passthrough does.
-  if (!isPhotoFile(path) && !stream && layerCheckWanted(path, format, video)) {
-    videoCheckAt = glfwGetTime() + 2.0;
-    videoCheckKind = VideoCheck::Kind::MaskLayers;
-    fillCheckPending = false;  // a green screen check under way is replaced
-  }
+  if (!isPhotoFile(path) && !stream && layerCheckWanted(path, format, video))
+    askLayerCheck(glfwGetTime() + 2.0);
 }
 
 void Passthrough::poll(bool autoPassthroughOn) {
-  if (videoCheckAt > 0 && glfwGetTime() >= videoCheckAt) {
-    videoCheckAt = 0;
-    videoCheck.start(currentFile, format, videoCheckKind);
+  if (dueCheck && glfwGetTime() >= dueCheck->at) {
+    const VideoCheck::Kind kind = dueCheck->kind;
+    dueCheck.reset();
+    videoCheck.start(currentFile, format, kind);
   }
   if (VideoCheck::Result checked; videoCheck.result(checked)) {
     // Kept for the video, even if another plays by now: it runs once.
     VideoSettings result;
     const bool current = checked.path == currentFile;
-    if (current && checked.kind == VideoCheck::Kind::GreenScreen) fillCheckPending = false;
+    if (current && checked.kind == VideoCheck::Kind::GreenScreen && greenCheck == GreenCheck::Waiting)
+      greenCheck = GreenCheck::Over;
     if (!checked.answered) {
       // None: it runs again next time.
     } else if (checked.kind == VideoCheck::Kind::GreenScreen) {
@@ -117,12 +122,9 @@ void Passthrough::switchedByHand() {
   // On by hand after the video settled: the fill check its key's
   // Automatic needs, if it wasn't asked for then.
   const std::string& path = currentFile;
-  if (video.passthrough && passthroughSettled && !greenCheckAsked && !path.empty() &&
-      !isPhotoFile(path) && !stream && fillCheckWanted(path, format, video)) {
-    greenCheckAsked = fillCheckPending = true;
-    videoCheckAt = glfwGetTime();
-    videoCheckKind = VideoCheck::Kind::GreenScreen;
-  }
+  if (video.passthrough && passthroughSettled && greenCheck == GreenCheck::NotAsked &&
+      !path.empty() && !isPhotoFile(path) && !stream && fillCheckWanted(path, format, video))
+    askGreenCheck(glfwGetTime());
 }
 
 const char* Passthrough::notice(double now) const {
@@ -247,7 +249,7 @@ bool Passthrough::handle(const MenuCommand& c) {
 void Passthrough::fill(MenuView& view, bool blended, bool roomMatching, double now) const {
   view.autoPassthrough = settings.autoPassthrough;
   view.keyGreen = settings.keyGreen;
-  view.fillChecking = fillCheckPending;
+  view.fillChecking = greenCheck == GreenCheck::Waiting;
   view.balance = roomMatching ? roomBalance : video.balance;
   view.roomMatch = !roomReadable            ? RoomMatch::Hidden
                    : !blended               ? RoomMatch::Off

@@ -13,6 +13,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <variant>
 #include <vector>
 
 // What the library holds about one video, for the browser and the player.
@@ -254,10 +255,18 @@ class Library {
   std::unordered_map<std::string, FileFingerprint> knownPrints_;
   // The http(s) link open, from open() to close(). Awaited while its
   // fingerprint is on the way (its changes wait in pending_), then its
-  // content's (located_) or its address's.
-  std::string openLink_;
-  std::future<FileFingerprint> linkPrint_;
-  std::shared_ptr<std::atomic<bool>> linkCancel_;
+  // content's (located_, until it closes) or its address's.
+  struct Fingerprinting {
+    std::future<FileFingerprint> print;
+    std::shared_ptr<std::atomic<bool>> cancel;  // shared with its thread
+  };
+  struct ByContent {};
+  struct ByAddress {};
+  struct OpenLink {
+    std::string address;
+    std::variant<Fingerprinting, ByContent, ByAddress> by;
+  };
+  std::optional<OpenLink> openLink_;
   std::unique_ptr<Writer> writer_;
   std::shared_ptr<Checker> checker_;
 };

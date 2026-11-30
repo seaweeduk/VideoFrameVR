@@ -391,7 +391,7 @@ class Sftp : public Backend {
       return -1;
     }
     auto until = Clock::now() + std::chrono::seconds(5);
-    if (c.deadline != Clock::time_point{}) until = std::min(until, c.deadline);
+    if (c.deadline) until = std::min(until, *c.deadline);
     for (;;) {
       // Again while replies arrive: one waited for may have been read
       // (and kept) while waiting for a later one.
@@ -436,7 +436,7 @@ class Sftp : public Backend {
 
   void closeStream(Stream& s) override {
     if (sftp_ && s.handle.epoch == c.epoch) closeFile(static_cast<sftp_file>(s.handle.file));
-    s.closed = true;
+    s.link = Stream::Link::Closed;
   }
 
   bool connected() const override { return sftp_; }
@@ -477,14 +477,15 @@ class Sftp : public Backend {
       std::lock_guard lock(s.mutex);
       if (n > 0) {
         b.filled += n;
-        if (b.generation == s.generation) s.retryUntil = {};
+        if (b.generation == s.generation) s.retryUntil.reset();
         // A short read: the rest asked for again.
-        if (static_cast<size_t>(n) < r.length && !s.failed && !s.cancelled &&
+        if (static_cast<size_t>(n) < r.length && !s.ended() && !s.cancelled &&
             !request(s, b, r.offset + n, r.length - n))
           s.broke(lost());
       }
       it = requests_.erase(it);
-      if (n <= 0 && !s.failed && !s.reconnecting) {
+      const Stream::Link link = s.link;
+      if (n <= 0 && !s.ended() && link != Stream::Link::Lost && link != Stream::Link::Reconnecting) {
         if (lost()) return false;
         s.broke(false);  // an error, or the end of a file that got shorter
       }

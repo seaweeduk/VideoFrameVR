@@ -18,6 +18,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -72,9 +73,25 @@ struct Stream : ReadAhead {
   std::mutex mutex;
   std::condition_variable cv;
   std::atomic<bool> cancelled{false};
-  bool failed = false;
-  bool changed = false;  // answered whole: the file changed since If-Range's date
-  Clock::time_point retryAt{}, retryUntil{};
+  // Under the mutex. Reading: requests go out. Retrying: a connection
+  // dropped or the server erred, and requests go again from where they
+  // stopped, until `until`. Failed: for good, as an HTTP error, or as the
+  // file answered whole (changed since If-Range's date).
+  struct Reading {};
+  struct Retrying {
+    Clock::time_point until;
+  };
+  enum class Failure { Http, SourceChanged };
+  struct Failed {
+    Failure why;
+  };
+  std::variant<Reading, Retrying, Failed> link;
+  Clock::time_point retryAt{};  // no request starts before this (just after one dropped)
+  bool failed() const { return std::holds_alternative<Failed>(link); }
+  void fail(Failure why, long status) {
+    link = Failed{why};
+    std::fprintf(stderr, "%s stream: failed (HTTP %ld)\n", name, status);
+  }
   ~Stream() { curl_slist_free_all(headers); }
 };
 
@@ -153,27 +170,25 @@ class Service {
     auto& b = *t.block;
     std::lock_guard lock(s.mutex);
     b.pending = false;
-    if (s.cancelled) return;
+    if (s.cancelled || s.failed()) return;
     const auto now = Clock::now();
-    const bool failed = s.failed;
     if (status == 206 && b.filled == b.bytes.size()) {
       b.done = true;
-      s.retryUntil = {};
+      s.link = Stream::Reading{};
     } else if (status == 206 || status == 0 || status >= 500) {
       // A dropped connection or a server error: again from where it stopped,
       // for up to 10 s.
-      if (s.retryUntil == Clock::time_point{}) {
-        s.retryUntil = now + std::chrono::seconds(10);
+      if (const auto* retrying = std::get_if<Stream::Retrying>(&s.link)) {
+        if (now >= retrying->until) s.fail(Stream::Failure::Http, status);
+      } else {
+        s.link = Stream::Retrying{now + std::chrono::seconds(10)};
         std::fprintf(stderr, "%s stream: %s (HTTP %ld), reconnecting\n", s.name,
                      curl_easy_strerror(code), status);
       }
       s.retryAt = now + std::chrono::milliseconds(250);
-      s.failed = now >= s.retryUntil;
     } else {
-      s.failed = true;
-      s.changed = status == 200;
+      s.fail(status == 200 ? Stream::Failure::SourceChanged : Stream::Failure::Http, status);
     }
-    if (s.failed && !failed) std::fprintf(stderr, "%s stream: failed (HTTP %ld)\n", s.name, status);
     s.cv.notify_all();
   }
   void run() {
@@ -186,7 +201,7 @@ class Service {
       }
       auto over = [](Stream& s) {
         std::lock_guard lock(s.mutex);
-        return s.cancelled || s.failed;
+        return s.cancelled || s.failed();
       };
       for (auto it = transfers_.begin(); it != transfers_.end();) {
         if (!over(*it->second.stream)) { ++it; continue; }
@@ -306,7 +321,7 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
     // As SMB's: FFmpeg's whole grown buffer at a time would read on past
     // where a file whose audio is stored apart jumps away.
     if (!s.background) count = std::min<uint64_t>(count, 128 * 1024);
-    while (!s.cancelled && !s.failed) {
+    while (!s.cancelled && !s.failed()) {
       if (s.position >= s.length) return 0;
       if (const size_t n = s.take(out, count)) {
         lock.unlock();
@@ -325,13 +340,13 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
       }
       s.cv.wait_for(lock, std::chrono::milliseconds(50));
     }
-    if (s.failed && !s.cancelled && p.failed) *p.failed = true;
+    if (s.failed() && !s.cancelled && p.failed) *p.failed = true;
     return -1;
   };
   info->seek_fn = [](void* cookie, int64_t offset) -> int64_t {
     auto& s = *static_cast<MpvStream*>(cookie)->stream;
     std::lock_guard lock(s.mutex);
-    if (offset < 0 || s.cancelled || s.failed) return -1;
+    if (offset < 0 || s.cancelled || s.failed()) return -1;
     if (uint64_t(offset) != s.position) {
       if (s.background) s.position = offset;
       else s.seek(offset);
@@ -537,7 +552,7 @@ StashReader::~StashReader() { cancel(); }
 int64_t StashReader::read(void* out, uint64_t count) {
   auto& s = *impl_->stream;
   std::unique_lock lock(s.mutex);
-  while (!s.cancelled && !s.failed) {
+  while (!s.cancelled && !s.failed()) {
     if (s.position >= s.length) return 0;
     if (const size_t n = s.take(out, count)) {
       lock.unlock();
@@ -559,5 +574,6 @@ void StashReader::cancel() {
 bool StashReader::changed() const {
   auto& s = *impl_->stream;
   std::lock_guard lock(s.mutex);
-  return s.changed;
+  const auto* failed = std::get_if<Stream::Failed>(&s.link);
+  return failed && failed->why == Stream::Failure::SourceChanged;
 }

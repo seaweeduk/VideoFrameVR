@@ -27,47 +27,48 @@ void Connection::post(std::function<void()> job, bool priority) {
 }
 
 void Connection::destroy(bool retry) {
+  using Link = Stream::Link;
   for (auto& s : streams) {
     std::lock_guard lock(s->mutex);
-    s->reconnecting = retry && !s->failed && !s->cancelled && !s->closing && !s->growing;
-    if (!s->reconnecting) s->failed = s->closed = true;
-    if (s->reconnecting && s->retryUntil == Clock::time_point{})
-      s->retryUntil = Clock::now() + std::chrono::seconds(10);
+    const Link link = s->link;
+    const bool reconnects = retry && !s->cancelled && !s->growing &&
+                            (link == Link::Open || link == Link::Lost || link == Link::Reconnecting);
+    s->link = reconnects ? Link::Reconnecting : Link::Closed;
+    if (reconnects && !s->retryUntil) s->retryUntil = Clock::now() + std::chrono::seconds(10);
   }
   backend_->disconnect();
   ++epoch;
   for (auto& s : streams) {
     std::lock_guard lock(s->mutex);
     s->blocks.clear();
-    s->disconnected = false;
-    s->failed = s->closed = !s->reconnecting;
     s->cv.notify_all();
   }
   if (!retry) streams.clear();
 }
 
 void Connection::reconnect() {
+  using Link = Stream::Link;
   const auto it = std::find_if(streams.begin(), streams.end(),
-                               [](auto& s) { return s->reconnecting && !s->closed; });
+                               [](auto& s) { return s->link == Link::Reconnecting; });
   if (it == streams.end()) return;
   const auto s = *it;
   if (Clock::now() < retryAt_) return;
   Status status = Status::Offline;
   Handle handle;
-  if (!s->cancelled && Clock::now() < s->retryUntil) {
+  if (!s->cancelled && s->retryUntil && Clock::now() < *s->retryUntil) {
     deadline = s->retryUntil;
     status = backend_->open(s->locator, handle);
-    deadline = {};
+    deadline.reset();
   }
   std::lock_guard lock(s->mutex);
   if (status == Status::Ok) {
     s->handle = handle;
     ++s->generation;
     s->windows.clear();
-    s->reconnecting = false;
-  } else if (s->cancelled || status != Status::Offline || Clock::now() >= s->retryUntil) {
-    s->failed = s->closed = true;
-    s->reconnecting = false;
+    if (s->link == Link::Reconnecting) s->link = Link::Open;  // else ended while it opened
+  } else if (s->cancelled || status != Status::Offline || !s->retryUntil ||
+             Clock::now() >= *s->retryUntil) {
+    s->link = Link::Closed;
     s->cv.notify_all();
   } else {
     retryAt_ = Clock::now() + std::chrono::milliseconds(250);
@@ -75,24 +76,26 @@ void Connection::reconnect() {
 }
 
 void Connection::fill() {
+  using Link = Stream::Link;
   streams.erase(std::remove_if(streams.begin(), streams.end(),
-                               [](auto& s) { return s->closed; }), streams.end());
+                               [](auto& s) { return s->link == Link::Closed; }), streams.end());
   if (!backend_->connected()) return;
   const bool playing = std::any_of(streams.begin(), streams.end(),
-                                   [](auto& s) { return !s->background && !s->closed; });
+                                   [](auto& s) { return !s->background && s->link != Link::Closed; });
   for (auto& s : streams) {
     std::lock_guard lock(s->mutex);
-    if (s->closed || s->closing || s->reconnecting) continue;
-    if (s->cancelled || s->failed) {
-      if (s->refreshing ||
+    const Link link = s->link;
+    if (link != Link::Open && link != Link::Failed) continue;  // closing, or the connection is ending
+    if (s->cancelled || link == Link::Failed) {
+      if (s->lengthQuery == Stream::LengthQuery::Asking ||
           std::any_of(s->blocks.begin(), s->blocks.end(), [](auto& b) { return b.pending; }))
         continue;
-      s->closing = true;
+      s->link = Link::Closing;
       backend_->closeStream(*s);
       continue;
     }
-    if (s->askLength && !s->refreshing) {
-      s->askLength = false;
+    if (s->lengthQuery == Stream::LengthQuery::Asked) {
+      s->lengthQuery = Stream::LengthQuery::Idle;
       backend_->refresh(s);
     }
     if (s->windows.empty()) s->seek(s->position);
@@ -111,7 +114,7 @@ bool Connection::pump(int timeout) {
   if (fds[1].revents) { uint64_t n; (void)::read(wake_, &n, sizeof(n)); }
   if ((rc < 0 && errno != EINTR) || !backend_->service(fds[0].revents)) return false;
   return std::none_of(streams.begin(), streams.end(),
-                      [](auto& s) { return s->disconnected && !s->closed; });
+                      [](auto& s) { return s->link == Stream::Link::Lost; });
 }
 
 void Connection::run() {

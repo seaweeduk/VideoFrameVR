@@ -6,6 +6,7 @@
 #include "presets.h"
 
 #include <future>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -59,7 +60,9 @@ class Quality {
   int chosenResolution() const;
   float pixelScale(int pixels) const;
   float askedScale() const;
-  void applyPendingResolution();
+  // The choice waiting is dropped, and `value` switched to (and saved)
+  // unless it is the size already.
+  void switchResolution(int value);
   void setRefreshRate(int hz);
   void applyPreset(const Settings& p, VideoPlayer& player);
 
@@ -91,10 +94,13 @@ class Quality {
   // The Resolution row's choice: shown at once, switched to (and saved)
   // once it settles: a pause after its last change, also while its slider
   // is held, so a drag across several stops or several clicks make one
-  // switch; at once on letting go. 0 = none.
+  // switch; at once on letting go. None while nothing waits.
   static constexpr double kResolutionSettle = 0.35;
-  int pendingResolution = 0;
-  double pendingResolutionAt = 0;
+  struct PendingResolution {
+    int value;
+    double at;  // glfwGetTime() it settles
+  };
+  std::optional<PendingResolution> pendingResolution;
   bool resolutionHeld = false;
   bool pendingFoveation = false;
   // The user's named presets as last listed, and the listing on its way;

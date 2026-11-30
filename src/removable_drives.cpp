@@ -208,10 +208,9 @@ void RemovableDrives::start(bool mountOthers) {
 
 bool RemovableDrives::poll(Change& change) {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (!haveChange_) return false;
-  change = std::move(change_);
-  change_ = {};
-  haveChange_ = false;
+  if (!change_) return false;
+  change = std::move(*change_);
+  change_.reset();
   return true;
 }
 
@@ -271,13 +270,13 @@ void RemovableDrives::work() {
     std::printf("Removable drives: %zu mounted, %zu removed\n", change.added.size(),
                 change.removed.size());
     std::lock_guard<std::mutex> lock(mutex_);
-    for (Drive& d : change.added) change_.added.push_back(std::move(d));
-    for (std::string& p : change.removed) change_.removed.push_back(std::move(p));
+    Change& waiting = change_ ? *change_ : change_.emplace();
+    for (Drive& d : change.added) waiting.added.push_back(std::move(d));
+    for (std::string& p : change.removed) waiting.removed.push_back(std::move(p));
     for (size_t i = 0; i < change.failures.size(); ++i) {
-      change_.failures.push_back(change.failures[i]);
-      change_.failedKinds.push_back(change.failedKinds[i]);
+      waiting.failures.push_back(change.failures[i]);
+      waiting.failedKinds.push_back(change.failedKinds[i]);
     }
-    haveChange_ = true;
   }
   if (bus) g_object_unref(bus);
 }

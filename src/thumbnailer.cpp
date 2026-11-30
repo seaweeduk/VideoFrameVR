@@ -235,6 +235,57 @@ uintmax_t trimDisk(const fs::path& dir) {
   return total;
 }
 
+// The CUDA device all workers decode with, made with the first video. It
+// holds about 260 MB of video memory, so it is let go once no video has been
+// decoded for kRetryInterval, and made again when needed. One that couldn't
+// be made is tried again after as long.
+class CudaDevice {
+ public:
+  CudaDevice() = default;
+  CudaDevice(const CudaDevice&) = delete;
+  CudaDevice& operator=(const CudaDevice&) = delete;
+  ~CudaDevice() { av_buffer_unref(&device_); }
+
+  // A reference to it for one decode, made first if it wasn't tried since
+  // it was let go; null if it can't be. Given back with giveBack().
+  AVBufferRef* take() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (state_ == State::NotTried) {
+      used_ = Clock::now();
+      if (av_hwdevice_ctx_create(&device_, AV_HWDEVICE_TYPE_CUDA, nullptr, nullptr, 0) < 0) {
+        device_ = nullptr;
+        state_ = State::Failed;
+      } else {
+        state_ = State::Open;
+      }
+    }
+    if (state_ != State::Open) return nullptr;
+    used_ = Clock::now();
+    return av_buffer_ref(device_);
+  }
+  void giveBack(AVBufferRef*& reference) {
+    av_buffer_unref(&reference);
+    std::lock_guard<std::mutex> lock(mutex_);
+    used_ = Clock::now();
+  }
+  // Between files: let go unused for kRetryInterval, or tried again that
+  // long after it failed.
+  void rest() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (state_ != State::NotTried && Clock::now() - used_ > kRetryInterval) {
+      av_buffer_unref(&device_);
+      state_ = State::NotTried;
+    }
+  }
+
+ private:
+  enum class State { NotTried, Failed, Open };
+  std::mutex mutex_;
+  State state_ = State::NotTried;
+  AVBufferRef* device_ = nullptr;  // while Open
+  Clock::time_point used_;         // Failed: when it was tried; Open: last used
+};
+
 }  // namespace
 
 struct Thumbnailer::Worker {
@@ -263,15 +314,8 @@ struct Thumbnailer::Worker {
   std::mutex diskMutex;
   bool trimmed = false;  // once at start
   uintmax_t diskBytes = 0;
-  // The CUDA device all workers decode with, made with the first video.
-  // It holds about 260 MB of video memory, so it is let go once no video
-  // has been decoded for kRetryInterval, and made again when needed.
-  std::mutex gpuMutex;
-  AVBufferRef* gpu = nullptr;
-  bool gpuTried = false;
-  Clock::time_point gpuUsed;
+  CudaDevice gpu;
   ~Worker() {
-    av_buffer_unref(&gpu);
     for (const Frame& frame : finished)
       if (frame.surface) cairo_surface_destroy(frame.surface);
   }
@@ -381,13 +425,7 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
     if (!std::exchange(worker->trimmed, true)) worker->diskBytes = trimDisk(dir);
   }
   while (true) {
-    {
-      std::lock_guard<std::mutex> lock(worker->gpuMutex);
-      if (worker->gpuTried && Clock::now() - worker->gpuUsed > kRetryInterval) {
-        av_buffer_unref(&worker->gpu);
-        worker->gpuTried = false;
-      }
-    }
+    worker->gpu.rest();
     std::string path;
     Size size;
     Worker::Cached cached;
@@ -476,25 +514,10 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
       const bool photo = isPhotoFile(path);
       const bool retry = cached.checked != Clock::time_point{} && !cached.ok;
       AVBufferRef* gpu = nullptr;  // this decode's reference to the shared device
-      if (!kStandaloneHeadset && !photo && !retry && !Interrupt::check(&interrupt)) {
-        std::lock_guard<std::mutex> lock(worker->gpuMutex);
-        if (!worker->gpuTried) {
-          worker->gpuTried = true;
-          worker->gpuUsed = Clock::now();
-          if (av_hwdevice_ctx_create(&worker->gpu, AV_HWDEVICE_TYPE_CUDA, nullptr, nullptr, 0) < 0)
-            worker->gpu = nullptr;
-        }
-        if (worker->gpu) {
-          gpu = av_buffer_ref(worker->gpu);
-          worker->gpuUsed = Clock::now();
-        }
-      }
+      if (!kStandaloneHeadset && !photo && !retry && !Interrupt::check(&interrupt))
+        gpu = worker->gpu.take();
       ok = gpu && decodeFrame(path, gpu, gallery, pixels, interrupt);
-      if (gpu) {
-        av_buffer_unref(&gpu);
-        std::lock_guard<std::mutex> lock(worker->gpuMutex);
-        worker->gpuUsed = Clock::now();
-      }
+      if (gpu) worker->gpu.giveBack(gpu);
       if (!ok) ok = decodeFrame(path, nullptr, gallery, pixels, interrupt);
       if (!ok && worker->playing) continue;  // stopped, not failed
       if (ok) {

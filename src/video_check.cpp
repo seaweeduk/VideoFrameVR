@@ -523,8 +523,10 @@ VideoCheck::~VideoCheck() {
 void VideoCheck::start(const std::string& path, const VideoFormat& format, Kind kind) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    job_ = {path, format, kind, ++generation_};
-    done_ = false;
+    const uint64_t generation = ++generation_;
+    if (path.empty()) job_.reset();  // nothing to check: it only cancels
+    else job_ = Job{path, format, kind, generation};
+    result_.reset();
   }
   if (!worker_.joinable()) worker_ = std::thread([this] { work(); });
   wake_.notify_all();
@@ -532,9 +534,9 @@ void VideoCheck::start(const std::string& path, const VideoFormat& format, Kind 
 
 bool VideoCheck::result(Result& out) {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (!done_) return false;
-  done_ = false;
-  out = result_;
+  if (!result_) return false;
+  out = std::move(*result_);
+  result_.reset();
   return true;
 }
 
@@ -546,10 +548,10 @@ void VideoCheck::work() {
     Job job;
     {
       std::unique_lock<std::mutex> lock(mutex_);
-      wake_.wait(lock, [&] { return quit_ || !job_.path.empty(); });
+      wake_.wait(lock, [&] { return quit_ || job_; });
       if (quit_) return;
-      job = std::move(job_);
-      job_ = {};
+      job = std::move(*job_);
+      job_.reset();
     }
     // 60 s, else no result: again next time.
     Interrupt interrupt{std::chrono::seconds(60), generation_, job.generation};
@@ -573,9 +575,8 @@ void VideoCheck::work() {
         std::printf("%s: could not read the video\n", what);
       std::lock_guard<std::mutex> lock(mutex_);
       if (generation_.load() != job.generation) continue;  // replaced: the new one answers
-      result_ = {job.path, job.kind};
-      result_.answered = false;
-      done_ = true;
+      result_ = Result{job.path, job.kind};
+      result_->answered = false;
       continue;
     }
     char fillText[64] = "";
@@ -588,7 +589,6 @@ void VideoCheck::work() {
                 looked, std::chrono::duration<double>(Clock::now() - began).count());
     std::lock_guard<std::mutex> lock(mutex_);
     if (generation_.load() != job.generation) continue;
-    result_ = {job.path, job.kind, found, filled, fill};
-    done_ = true;
+    result_ = Result{job.path, job.kind, found, filled, fill};
   }
 }

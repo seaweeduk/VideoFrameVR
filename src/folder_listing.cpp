@@ -139,12 +139,14 @@ void addDetails(std::vector<FolderListing::Entry>& entries) {
 struct FolderListing::Pending {
   std::mutex mutex;
   const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
-  bool done = false, taken = false;  // the entries are there; poll() has them
+  // How far the thread is: the entries are there, then the same with the
+  // files' dates and sizes.
+  enum class Progress { Listing, Listed, Detailed };
+  Progress progress = Progress::Listing;
   bool unavailable = false;
   remote::Status status = remote::Status::Ok;
   std::string directory;
   std::vector<Entry> entries;
-  bool detailsDone = false;  // ... then the same with the files' dates and sizes
   std::vector<Entry> details;
 };
 
@@ -156,9 +158,7 @@ void FolderListing::read(const std::string& dir, bool subtitles, Order order,
   // read replaces this one; the old result is dropped).
   auto job = std::make_shared<Pending>();
   pending_ = job;
-  reading_ = true;
-  unavailable_ = false;
-  status_ = remote::Status::Ok;
+  stage_ = Stage::Reading;
   std::thread([job, dir, subtitles, order, fallbacks] {
     std::string folder = dir;
     remote::Status status = remote::Status::Ok;
@@ -182,44 +182,63 @@ void FolderListing::read(const std::string& dir, bool subtitles, Order order,
       job->entries = std::move(entries);
       job->unavailable = status != remote::Status::Ok;
       job->status = remote::isRemote(folder) ? status : remote::Status::Ok;
-      job->done = true;
+      job->progress = Pending::Progress::Listed;
     }
     addDetails(details);
     std::lock_guard<std::mutex> lock(job->mutex);
     job->details = std::move(details);
-    job->detailsDone = true;
+    job->progress = Pending::Progress::Detailed;
   }).detach();
 }
 
 bool FolderListing::poll() {
-  if (!pending_) return false;
+  if (stage_ == Stage::Complete) return false;
   const std::shared_ptr<Pending> job = pending_;  // alive until unlocked
   {
     std::lock_guard<std::mutex> lock(job->mutex);
-    if (!job->done) {
-      if (!reading_ || std::chrono::steady_clock::now() - job->started < std::chrono::seconds(10))
+    if (job->progress == Pending::Progress::Listing) {
+      if (stage_ != Stage::Reading ||
+          std::chrono::steady_clock::now() - job->started < std::chrono::seconds(10))
         return false;
       entries_.clear();
-      reading_ = false;
-      unavailable_ = true;
-      if (remote::isRemote(directory_)) status_ = remote::Status::Offline;
+      stage_ = Stage::TimedOut;
       // A late successful read can still recover this folder, unless we move on.
       return true;
     }
-    if (!job->taken) {
+    if (stage_ != Stage::Listed) {
       directory_ = job->directory;
       entries_ = std::move(job->entries);
-      job->taken = true;
-      reading_ = false;
+      stage_ = Stage::Listed;
       unavailable_ = job->unavailable;
       status_ = job->status;
       return true;
     }
-    if (!job->detailsDone) return false;
+    if (job->progress != Pending::Progress::Detailed) return false;
     entries_ = std::move(job->details);  // the same entries in the same order
   }
   pending_.reset();
+  stage_ = Stage::Complete;
   return true;
+}
+
+bool FolderListing::unavailable() const {
+  switch (stage_) {
+    case Stage::Reading: return false;
+    case Stage::TimedOut: return true;
+    case Stage::Listed:
+    case Stage::Complete: return unavailable_;
+  }
+  return unavailable_;
+}
+
+remote::Status FolderListing::status() const {
+  switch (stage_) {
+    case Stage::Reading: return remote::Status::Ok;
+    case Stage::TimedOut: return remote::isRemote(directory_) ? remote::Status::Offline : remote::Status::Ok;
+    case Stage::Listed:
+    case Stage::Complete: return status_;
+  }
+  return status_;
 }
 
 void FolderListing::arrange(const std::vector<size_t>& order) {

@@ -36,7 +36,14 @@ class KeyframeGrabber : public PreviewSource {
   void point(double seconds, double fraction) override;
   void update(const PlaybackState& playback) override;
   State state() const override {
-    return unavailable_ ? State::Unavailable : hasFrame_ ? State::Ready : State::Loading;
+    switch (stage_) {
+      case Stage::Closed:
+      case Stage::Opening:
+      case Stage::Open: return State::Loading;
+      case Stage::Shown: return State::Ready;
+      case Stage::Unavailable: return State::Unavailable;
+    }
+    return State::Loading;
   }
   bool busy() const override { return !path_.empty() && answered_ != asked_; }
   bool baseViewOnly() const override { return true; }
@@ -47,10 +54,19 @@ class KeyframeGrabber : public PreviewSource {
  private:
   struct Shared;
   using Clock = std::chrono::steady_clock;
+  // The video at the worker, as this thread knows it.
+  enum class Stage {
+    Closed,       // none: no video plays, or it isn't opened yet (far_)
+    Opening,      // it opens path_, and hasn't said whether it could
+    Open,         // it opened path_; no picture of it yet
+    Shown,        // the canvas holds a picture of path_
+    Unavailable,  // the playing video gave no picture, and was closed
+  };
   // The worker opens `path` (none if empty), without a picture yet.
   void open(const std::string& path);
   void ask(double seconds);
-  void take();
+  // True if the worker says the video gave no picture.
+  bool take();
   void rest();
 
   std::shared_ptr<Shared> shared_;  // with the worker
@@ -63,12 +79,9 @@ class KeyframeGrabber : public PreviewSource {
   bool far_ = false;   // ... on a network share, or a stream: opened once playback allows
   Clock::time_point videoAt_;  // ... since when
   Clock::time_point lastUse_;  // pointed at, or the video changed
-  bool unavailable_ = false;   // the playing video gave no picture, and was closed
-  std::string path_;           // the one the worker has, or is opening
+  Stage stage_ = Stage::Closed;
+  std::string path_;           // the one the worker has, or is opening (empty: Closed, Unavailable)
   double target_ = -1;         // the moment asked for last, seconds
   uint64_t asked_ = 0, answered_ = 0;  // requests of this video, and the last the worker finished
-  bool opened_ = false;  // the worker has said whether it opened
-  bool hasFrame_ = false;
-  bool failed_ = false;
-  bool resting_ = false;
+  bool resting_ = false;  // the worker was told to free its decoder, and nothing asked since
 };

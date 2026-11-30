@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -83,8 +84,7 @@ class VideoCheck {
   std::mutex mutex_;
   std::condition_variable wake_;
   bool quit_ = false;
-  Job job_;                       // to do; empty path = nothing
+  std::optional<Job> job_;        // to do
   std::atomic<uint64_t> generation_{0};  // of the latest start(); a newer one cancels
-  bool done_ = false;             // a result in done_
-  Result result_;
+  std::optional<Result> result_;  // finished, not taken yet
 };

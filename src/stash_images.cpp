@@ -26,8 +26,10 @@ extern "C" {
 #include <functional>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <thread>
+#include <variant>
 
 namespace fs = std::filesystem;
 using Kind = StashImages::Kind;
@@ -577,14 +579,25 @@ struct StashImages::State {
     std::string original;  // file name, empty if not downloaded
     std::vector<DiskCopy> copies;
   };
+  // One image's download, from the first job that needs it until it is on
+  // disk or dropped.
   struct Download {
+    enum class Stage {
+      Prefetch,  // queued for prefetch(): goes when no wanted one waits
+      Wanted,    // queued for want()
+      Fetching,  // a downloader is on it
+    };
+    Stage stage = Stage::Prefetch;
     Job job;  // the first that needed it
-    std::string image;
-    std::vector<Job> jobs;
+    std::vector<Job> jobs;  // those waiting for it
   };
+  // An image that could not be had this session (no image, a failed
+  // download, an unreadable file): kept by its key alone, so it is never
+  // fetched again.
+  struct Failed {};
+  // A copy made for display.
   struct Result {
-    std::string picture, image, key;
-    bool ok = false;
+    std::string picture, key;
     bool full = false;
     int fitted = 0;  // Job::width
     Picture pixels;
@@ -614,17 +627,20 @@ struct StashImages::State {
   std::condition_variable resizeWake, downloadWake;
   std::deque<Job> wanted, prefetching;
   std::set<std::string> wantedKeys;  // Job::key() of the last want()
-  std::map<std::string, std::string> busy;  // picture → Job::key() a resizer is on, "" prefetching
-  std::deque<Download> downloads, prefetchDownloads;
-  std::map<std::string, std::vector<Job>> inFlight;  // by image: jobs waiting for it
-  std::set<std::string> failedImages;
+  // Picture → the Job::key() a resizer is on; none when it prefetches.
+  std::map<std::string, std::optional<std::string>> busy;
+  std::map<std::string, std::variant<Download, Failed>> downloads;  // by Job::image()
+  // The queued downloads' images in the order they go, by stage: Wanted, Prefetch.
+  std::deque<std::string> wantedDownloads, prefetchDownloads;
   std::chrono::steady_clock::time_point offlineUntil;
   std::map<std::string, DiskEntry> disk;  // by Job::entry()
+  // For update(): the copies made, and the images that failed (each once).
   std::vector<Result> finished;
+  std::vector<std::string> failures;
 
   // GL thread only.
   std::map<std::string, std::vector<Copy>> memory;  // by Job::picture()
-  std::set<std::string> failed;                     // by Job::image()
+  std::set<std::string> failed;                     // by Job::image(), from failures
   std::vector<Request> wantedRequests;
   size_t memoryBytes = 0;
   uint64_t clock = 0;
@@ -649,8 +665,13 @@ struct StashImages::State {
   void process(const Job& job);
   bool joinDownload(const Job& job);
   void queueDownload(const Job& job);
+  void dropUnwanted();
+  void dropPrefetches();
+  bool takeDownload(Job& job);
+  std::vector<Job> endDownload(const std::string& image);
+  bool failedImage(const std::string& image) const;
+  void failImage(const Job& job);
   void downloadLoop();
-  void fail(const std::vector<Job>& jobs);
 };
 
 bool StashImages::State::makeJob(const Request& r, bool prefetch, Job& job) const {
@@ -781,31 +802,16 @@ void StashImages::want(const std::vector<Request>& requests) {
   {
     std::lock_guard<std::mutex> lock(s.mutex);
     s.wantedKeys = std::move(keys);
-    // Downloads nobody waits for any more are dropped, unless under way.
-    std::set<std::string> fetching;
-    for (auto it = s.downloads.begin(); it != s.downloads.end();) {
-      auto& waiting = it->jobs;
-      waiting.erase(std::remove_if(waiting.begin(), waiting.end(),
-                                   [&](const Job& j) { return !j.prefetch && !s.wantedKeys.count(j.key()); }),
-                    waiting.end());
-      if (waiting.empty()) {
-        it = s.downloads.erase(it);
-        continue;
-      }
-      fetching.insert(it->image);
-      ++it;
-    }
-    for (const auto& [image, waiting] : s.inFlight) fetching.insert(image);
-    for (const State::Download& d : s.prefetchDownloads) fetching.insert(d.image);
-    std::set<std::string> finished, failed;  // waiting for update()
-    for (const State::Result& r : s.finished) (r.ok ? finished : failed).insert(r.ok ? r.key : r.image);
-    // Not those finished, those a resizer is on, or those waiting for a download.
+    s.dropUnwanted();
+    std::set<std::string> finished;  // waiting for update()
+    for (const State::Result& r : s.finished) finished.insert(r.key);
+    // Not those finished, those a resizer is on, or those waiting for a
+    // download or whose image failed.
     s.wanted.clear();
     for (Job& job : jobs) {
       const auto working = s.busy.find(job.picture());
-      if (finished.count(job.key()) || failed.count(job.image()) ||
-          (working != s.busy.end() && working->second == job.key()) ||
-          (fetching.count(job.image()) && s.joinDownload(job)))
+      if (finished.count(job.key()) ||
+          (working != s.busy.end() && working->second == job.key()) || s.joinDownload(job))
         continue;
       s.wanted.push_back(std::move(job));
     }
@@ -825,7 +831,7 @@ void StashImages::prefetch(const std::vector<Request>& requests) {
   {
     std::lock_guard<std::mutex> lock(s.mutex);
     s.prefetching = std::move(jobs);
-    s.prefetchDownloads.clear();
+    s.dropPrefetches();
   }
   s.resizeWake.notify_all();
 }
@@ -841,16 +847,23 @@ void freePixels(void* pixels) { delete static_cast<std::vector<uint32_t>*>(pixel
 bool StashImages::update() {
   State& s = *state_;
   std::vector<State::Result> results;
+  std::vector<std::string> failures;
   {
     std::lock_guard<std::mutex> lock(s.mutex);
     results.swap(s.finished);
+    failures.swap(s.failures);
   }
-  if (results.empty()) return false;
+  if (results.empty() && failures.empty()) return false;
+  s.failed.insert(failures.begin(), failures.end());
+  // A failure changes what a view shows only for an image it wants: a
+  // prefetch's alone redraws nothing.
+  bool changed = !results.empty();
+  for (size_t i = 0; !changed && i < s.wantedRequests.size(); ++i) {
+    Job job;
+    changed = s.makeJob(s.wantedRequests[i], false, job) &&
+              std::find(failures.begin(), failures.end(), job.image()) != failures.end();
+  }
   for (State::Result& r : results) {
-    if (!r.ok) {
-      s.failed.insert(r.image);
-      continue;
-    }
     // The decoded pixels become the surface's own, without a copy. Opaque,
     // they are pasted as they are, not blended (several times cheaper).
     auto* pixels = new std::vector<uint32_t>(std::move(r.pixels.pixels));
@@ -878,7 +891,7 @@ bool StashImages::update() {
     s.memoryBytes += copy.bytes;
   }
   s.evict();
-  return true;
+  return changed;
 }
 
 // Over budget, the longest unused surfaces go, except those shown for the
@@ -1038,7 +1051,7 @@ void StashImages::State::resizeLoop() {
       std::unique_lock<std::mutex> lock(mutex);
       resizeWake.wait(lock, [&] { return quit || takeJob(job); });
       if (quit) return;
-      busy[job.picture()] = job.prefetch ? std::string() : job.key();
+      busy[job.picture()] = job.prefetch ? std::nullopt : std::optional<std::string>(job.key());
     }
     std::call_once(scanned, [this] { scan(); });
     process(job);
@@ -1050,19 +1063,6 @@ void StashImages::State::resizeLoop() {
   }
 }
 
-void StashImages::State::fail(const std::vector<Job>& jobs) {
-  std::lock_guard<std::mutex> lock(mutex);
-  for (const Job& job : jobs) {
-    failedImages.insert(job.image());
-    if (job.prefetch) continue;
-    Result r;
-    r.picture = job.picture();
-    r.key = job.key();
-    r.image = job.image();
-    finished.push_back(std::move(r));
-  }
-}
-
 // Shows a job's copy, making it from the original first if need be, and
 // fetching the original first if need be.
 void StashImages::State::process(const Job& job) {
@@ -1070,29 +1070,18 @@ void StashImages::State::process(const Job& job) {
   std::string original;
   {
     std::lock_guard<std::mutex> lock(mutex);
-    if (failedImages.count(job.image())) {
-      if (!job.prefetch) {
-        Result r;
-        r.picture = job.picture();
-        r.key = job.key();
-        r.image = job.image();
-        finished.push_back(std::move(r));
-      }
-      return;
-    }
+    if (failedImage(job.image())) return;  // update() has told the GL thread
     if (!findCopy(job, copy)) copy.file.clear();
     original = findOriginal(job);
   }
   Result result;
   result.picture = job.picture();
   result.key = job.key();
-  result.image = job.image();
   if (!copy.file.empty()) {
     if (job.prefetch) return;
     std::string data;
     if (readFile(copyPath(job.kind, copy.file), data) && decodeCopy(data, result.pixels) &&
         fitCover(job.width, result.pixels)) {
-      result.ok = true;
       result.full = copy.full && !job.width;
       result.fitted = job.width;
       std::lock_guard<std::mutex> lock(mutex);
@@ -1119,11 +1108,9 @@ void StashImages::State::process(const Job& job) {
     // Removed, so a later session downloads it again.
     std::error_code ec;
     fs::remove(originalPath(job.kind, original), ec);
-    {
-      std::lock_guard<std::mutex> lock(mutex);
-      disk[job.entry()].original.clear();
-    }
-    fail({job});
+    std::lock_guard<std::mutex> lock(mutex);
+    disk[job.entry()].original.clear();
+    failImage(job);
     return;
   }
   std::string encoded;
@@ -1149,59 +1136,132 @@ void StashImages::State::process(const Job& job) {
   }
   if (job.prefetch) return;
   if (!fitCover(job.width, result.pixels)) {
-    fail({job});
+    std::lock_guard<std::mutex> lock(mutex);
+    failImage(job);
     return;
   }
-  result.ok = true;
   result.full = full && !job.width;
   result.fitted = job.width;
   std::lock_guard<std::mutex> lock(mutex);
   finished.push_back(std::move(result));
 }
 
-// Adds a job to the download of its image if one is queued or under way.
-// Called with the mutex held.
+// Adds a job to the download of its image if one is queued or under way,
+// or drops it if its image failed. False if neither. Called with the mutex
+// held.
 bool StashImages::State::joinDownload(const Job& job) {
-  const std::string image = job.image(), key = job.key();
-  auto add = [&](std::vector<Job>& jobs) {
-    const auto same = std::find_if(jobs.begin(), jobs.end(), [&](const Job& j) { return j.key() == key; });
-    if (same == jobs.end())
-      jobs.push_back(job);
-    else if (!job.prefetch)
-      same->prefetch = false;  // prefetched, it would show nothing
-  };
-  const auto flying = inFlight.find(image);
-  if (flying != inFlight.end()) {
-    add(flying->second);
-    return true;
+  const auto it = downloads.find(job.image());
+  if (it == downloads.end()) return false;
+  if (std::holds_alternative<Failed>(it->second)) return true;  // update() tells the GL thread
+  Download& d = std::get<Download>(it->second);
+  const std::string key = job.key();
+  const auto same =
+      std::find_if(d.jobs.begin(), d.jobs.end(), [&](const Job& j) { return j.key() == key; });
+  if (same == d.jobs.end())
+    d.jobs.push_back(job);
+  else if (!job.prefetch)
+    same->prefetch = false;  // prefetched, it would show nothing
+  if (!job.prefetch && d.stage == Download::Stage::Prefetch) {  // wanted now
+    prefetchDownloads.erase(std::find(prefetchDownloads.begin(), prefetchDownloads.end(), it->first));
+    wantedDownloads.push_back(it->first);
+    d.stage = Download::Stage::Wanted;
   }
-  for (std::deque<Download>* queue : {&downloads, &prefetchDownloads})
-    for (auto it = queue->begin(); it != queue->end(); ++it) {
-      if (it->image != image) continue;
-      add(it->jobs);
-      if (!job.prefetch && queue == &prefetchDownloads) {  // wanted now
-        downloads.push_back(std::move(*it));
-        prefetchDownloads.erase(it);
-      }
-      return true;
-    }
-  return false;
+  return true;
 }
 
 void StashImages::State::queueDownload(const Job& job) {
   {
     std::lock_guard<std::mutex> lock(mutex);
     if (joinDownload(job)) return;
-    (job.prefetch ? prefetchDownloads : downloads).push_back(Download{job, job.image(), {job}});
+    const std::string image = job.image();
+    const auto stage = job.prefetch ? Download::Stage::Prefetch : Download::Stage::Wanted;
+    downloads[image] = Download{stage, job, {job}};
+    (job.prefetch ? prefetchDownloads : wantedDownloads).push_back(image);
   }
   downloadWake.notify_one();
+}
+
+// Wanted downloads nobody waits for any more are dropped, unless under way.
+// Called with the mutex held.
+void StashImages::State::dropUnwanted() {
+  for (auto it = wantedDownloads.begin(); it != wantedDownloads.end();) {
+    const auto d = downloads.find(*it);
+    auto& waiting = std::get<Download>(d->second).jobs;
+    waiting.erase(std::remove_if(waiting.begin(), waiting.end(),
+                                 [&](const Job& j) { return !j.prefetch && !wantedKeys.count(j.key()); }),
+                  waiting.end());
+    if (waiting.empty()) {
+      downloads.erase(d);
+      it = wantedDownloads.erase(it);
+      continue;
+    }
+    ++it;
+  }
+}
+
+// Queued prefetches are dropped; one under way goes on. Called with the
+// mutex held.
+void StashImages::State::dropPrefetches() {
+  for (const std::string& image : prefetchDownloads) downloads.erase(image);
+  prefetchDownloads.clear();
+}
+
+// The next queued download, the wanted before the prefetched, now under
+// way. Called with the mutex held.
+bool StashImages::State::takeDownload(Job& job) {
+  std::deque<std::string>& queue = !wantedDownloads.empty() ? wantedDownloads : prefetchDownloads;
+  if (queue.empty()) return false;
+  Download& d = std::get<Download>(downloads.at(queue.front()));
+  queue.pop_front();
+  d.stage = Download::Stage::Fetching;
+  job = d.job;
+  return true;
+}
+
+// The jobs that waited for a download, once it has ended; none if its image
+// failed meanwhile. Called with the mutex held.
+std::vector<Job> StashImages::State::endDownload(const std::string& image) {
+  std::vector<Job> jobs;
+  const auto it = downloads.find(image);
+  if (it == downloads.end() || std::holds_alternative<Failed>(it->second)) return jobs;
+  jobs = std::move(std::get<Download>(it->second).jobs);
+  downloads.erase(it);
+  return jobs;
+}
+
+// Called with the mutex held.
+bool StashImages::State::failedImage(const std::string& image) const {
+  const auto it = downloads.find(image);
+  return it != downloads.end() && std::holds_alternative<Failed>(it->second);
+}
+
+// The job's image could not be had: it is not fetched again this session,
+// the jobs waiting for it go, and update() tells the GL thread. Called with
+// the mutex held.
+void StashImages::State::failImage(const Job& job) {
+  const std::string image = job.image();
+  const auto [it, added] = downloads.try_emplace(image, Failed{});
+  if (!added) {
+    const Download* d = std::get_if<Download>(&it->second);
+    if (!d) return;  // failed already
+    auto unqueue = [&](std::deque<std::string>& queue) {
+      queue.erase(std::find(queue.begin(), queue.end(), image));
+    };
+    switch (d->stage) {
+      case Download::Stage::Prefetch: unqueue(prefetchDownloads); break;
+      case Download::Stage::Wanted: unqueue(wantedDownloads); break;
+      case Download::Stage::Fetching: break;  // its downloader finds it failed
+    }
+    it->second = Failed{};
+  }
+  failures.push_back(image);
 }
 
 void StashImages::State::downloadLoop() {
   CURL* curl = curl_easy_init();
   curl_slist* headers = kind->authorized(nullptr, apiKey);
   while (true) {
-    Download d;
+    Job fetch;  // the first job that needed the image
     {
       std::unique_lock<std::mutex> lock(mutex);
       while (true) {
@@ -1210,16 +1270,10 @@ void StashImages::State::downloadLoop() {
           downloadWake.wait_until(lock, offlineUntil);
           continue;
         }
-        std::deque<Download>& queue = !downloads.empty() ? downloads : prefetchDownloads;
-        if (!queue.empty()) {
-          d = std::move(queue.front());
-          queue.pop_front();
-          break;
-        }
+        if (takeDownload(fetch)) break;
         downloadWake.wait(lock);
       }
       if (quit) break;
-      inFlight[d.image] = std::move(d.jobs);
     }
     std::string body;
     long status = 0;
@@ -1238,33 +1292,32 @@ void StashImages::State::downloadLoop() {
       curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, stopWhenQuitting);
       curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &quit);
       // On the server typed, whatever host the image's URL names.
-      const StashReply reply = stashPerform(curl, address, kind->imagePath(address, d.job.url),
+      const StashReply reply = stashPerform(curl, address, kind->imagePath(address, fetch.url),
                                             [&body] { body.clear(); });
       code = reply.code;
       status = reply.status;
     }
-    const Format format = formatOf(body, d.job.kind);
+    const Format format = formatOf(body, fetch.kind);
     std::vector<Job> jobs;
     {
       std::lock_guard<std::mutex> lock(mutex);
-      jobs = std::move(inFlight[d.image]);
-      inFlight.erase(d.image);
+      jobs = endDownload(fetch.image());
     }
     if (quit) break;
-    const std::string file = d.job.id + "-" + d.job.version + "." + extensionOf(format);
+    const std::string file = fetch.id + "-" + fetch.version + "." + extensionOf(format);
     if (code == CURLE_OK && status == 200 && format != Format::Unknown &&
-        writeFile(originalPath(d.job.kind, file), body)) {
+        writeFile(originalPath(fetch.kind, file), body)) {
       // Takes the place of an older version and its copies.
       std::vector<fs::path> stale;
       {
         std::lock_guard<std::mutex> lock(mutex);
-        DiskEntry& e = disk[d.job.entry()];
-        if (e.version != d.job.version) {
-          if (!e.original.empty()) stale.push_back(originalPath(d.job.kind, e.original));
-          for (const DiskCopy& c : e.copies) stale.push_back(copyPath(d.job.kind, c.file));
+        DiskEntry& e = disk[fetch.entry()];
+        if (e.version != fetch.version) {
+          if (!e.original.empty()) stale.push_back(originalPath(fetch.kind, e.original));
+          for (const DiskCopy& c : e.copies) stale.push_back(copyPath(fetch.kind, c.file));
           e.copies.clear();
         }
-        e.version = d.job.version;
+        e.version = fetch.version;
         e.original = file;
         for (Job& job : jobs) {
           if (job.prefetch) prefetching.push_front(std::move(job));
@@ -1281,7 +1334,8 @@ void StashImages::State::downloadLoop() {
       offlineUntil = std::chrono::steady_clock::now() + kOfflinePause;
       wantedDropped = true;
     } else {
-      fail(jobs);  // an HTTP error, too big, or not an image
+      std::lock_guard<std::mutex> lock(mutex);
+      failImage(fetch);  // an HTTP error, too big, or not an image
     }
   }
   curl_slist_free_all(headers);

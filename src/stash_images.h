@@ -64,7 +64,9 @@ class StashImages {
   // Images to fetch and size on disk when nothing is wanted, without
   // decoding them for display; replaces the earlier list.
   void prefetch(const std::vector<Request>& requests);
-  // Takes over images the workers have finished. True if there were any.
+  // Takes over images the workers have finished, and those that failed.
+  // True if a view may show something else: a copy made, or a wanted
+  // image failed.
   bool update();
 
  private:

@@ -2,6 +2,7 @@
 
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -54,8 +55,7 @@ class RemovableDrives {
   std::condition_variable wake_;
   bool quit_ = false;
   bool mountOthers_ = false;
-  bool haveChange_ = false;
-  Change change_;
+  std::optional<Change> change_;  // not taken by poll() yet
 };
 
 // The drives mounted under /run/media now, by their mount points.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 
 // VideoPlayer's partial download (isPartialDownload()) where its data ends:
@@ -32,5 +33,5 @@ class DownloadEdge {
  private:
   bool partial_ = false;
   double largest_ = 0;        // seconds, of this file
-  double seekingSince_ = -1;  // steady seconds, -1 = not seeking
+  std::optional<double> seekingSince_;  // steady seconds, while mpv seeks
 };

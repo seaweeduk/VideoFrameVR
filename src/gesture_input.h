@@ -5,6 +5,8 @@
 
 #include <deque>
 #include <functional>
+#include <optional>
+#include <variant>
 
 // The gestures (controls.h) as the hands do them: a hand holds a gesture's
 // buttons, the last one just pressed, and twists its wrist. One at a time.
@@ -71,15 +73,17 @@ class GestureInput {
     shownAt_ = now;
   }
 
-  bool active() const { return hand_ >= 0; }
-  int hand() const { return hand_; }  // -1 = none
-  bool changing() const { return hand_ >= 0 && changing_; }
-  const Gesture& gesture() const { return gesture_; }
+  bool active() const { return held_.has_value(); }
+  int hand() const { return held_ ? held_->hand : -1; }  // -1 = none
+  bool changing() const { return held_ && std::holds_alternative<Changing>(held_->phase); }
+  // The one under way (a default one while none is).
+  const Gesture& gesture() const;
   // A press of this button on that hand went to a gesture (one is under
   // way with it, or said why it couldn't), until it is let go: the trigger's
   // drag doesn't start meanwhile.
   bool claims(int hand, Control control) const {
-    return (hand == hand_ && gesture_.has(control)) || (claimed_[hand] & controlBit(control));
+    return (held_ && hand == held_->hand && held_->gesture.has(control)) ||
+           (claimed_[hand] & controlBit(control));
   }
   // The value the last one under way changed, and when last (its ring shows
   // a while after).
@@ -87,25 +91,36 @@ class GestureInput {
   double shownAt() const { return shownAt_; }
 
  private:
-  void start(int hand, const Gesture& g, const HandState& h, bool refused);
+  // A gesture whose buttons are held: within the dead zone, its value able
+  // to change; refused, its value can't change (a twist only takes its
+  // buttons' jobs); or past the dead zone, changing it.
+  struct Arming {};
+  struct Refused {
+    const char* why = nullptr;  // until said
+  };
+  struct Changing {
+    double value = 0;    // where the twist has taken the value, past an end by up to a dead zone
+    double applied = 0;  // ... as last set
+    double seen = 0;     // ... as last read
+    std::deque<double> sent;  // ... as set, not yet read back
+    double began = 0;    // ... as it got under way
+    // What it was set to, and when, as long as the release guard needs.
+    std::deque<std::pair<double, double>> history;
+  };
+  struct Held {
+    int hand = 0;
+    Gesture gesture;
+    std::optional<Quat> last;  // the hand's aim as last tracked; none while it isn't
+    float twist = 0;           // degrees since it started, until past the dead zone
+    std::variant<Arming, Refused, Changing> phase;
+  };
+
+  // `refusal`: why its value can't change ("" to say nothing), or null if it can.
+  void start(int hand, const Gesture& g, const HandState& h, const char* refusal);
   void end(bool released, Host& host);
 
   double now_ = 0;
-  int hand_ = -1;
-  Gesture gesture_;
-  bool refused_ = false;   // its value can't change: a twist only takes its buttons' jobs
-  const char* refusal_ = nullptr;  // why, until said
-  Quat last_;
-  bool tracked_ = false;
-  float twist_ = 0;        // degrees since it started, until past the dead zone
-  bool changing_ = false;  // past it
-  double value_ = 0;       // where the twist has taken the value, past an end by up to a dead zone
-  double applied_ = 0;     // ... as last set
-  double seen_ = 0;        // ... as last read
-  std::deque<double> sent_;  // ... as set, not yet read back
-  double began_ = 0;       // ... as it got under way
-  // What it was set to, and when, as long as the release guard needs.
-  std::deque<std::pair<double, double>> history_;
+  std::optional<Held> held_;  // none: no gesture under way
   uint32_t claimed_[2] = {0, 0};
   GestureValue shown_ = GestureValue::Count;
   double shownAt_ = -1e9;

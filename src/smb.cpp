@@ -298,9 +298,11 @@ class Smb : public Backend {
 
   void closeStream(Stream& s) override {
     smb2_select_tree_id(ctx_, s.handle.tree);
-    const int rc = smb2_close_async(ctx_, fh(s.handle),
-        [](smb2_context*, int, void*, void* p) { static_cast<Stream*>(p)->closed = true; }, &s);
-    if (rc < 0) s.closed = true;
+    // The reply's callback runs on the worker without the stream's mutex.
+    const int rc = smb2_close_async(ctx_, fh(s.handle), [](smb2_context*, int, void*, void* p) {
+      static_cast<Stream*>(p)->link = Stream::Link::Closed;
+    }, &s);
+    if (rc < 0) s.link = Stream::Link::Closed;
   }
 
   void refresh(const std::shared_ptr<Stream>& s) override {
@@ -317,7 +319,7 @@ class Smb : public Backend {
       s->broke(false);
       return;
     }
-    s->refreshing = true;
+    s->lengthQuery = Stream::LengthQuery::Asking;
     ++awaited_;
     lowWater(1);
     smb2_queue_pdu(ctx_, pdu);
@@ -519,18 +521,19 @@ class Smb : public Backend {
       auto* info = status == SMB2_STATUS_SUCCESS && reply
                        ? static_cast<smb2_file_all_info*>(reply->output_buffer) : nullptr;
       std::lock_guard lock(s.mutex);
-      s.refreshing = false;
+      s.lengthQuery = Stream::LengthQuery::Idle;
       // Closed already when the connection ended (a growing stream isn't
       // reopened): nothing more to read.
-      if (!info && !s.closed) s.broke(connectionLost(-nterror_to_errno(status), status));
-      if (info && !s.closed) {
+      const bool closed = s.link == Stream::Link::Closed;
+      if (!info && !closed) s.broke(connectionLost(-nterror_to_errno(status), status));
+      if (info && !closed) {
         s.handle.length = std::max<uint64_t>(s.handle.length, info->standard.end_of_file);
         // Its browser renamed it: finished, this is all of it. A share
         // that doesn't say ends it by the wait for more instead.
         if (info->name) {
           std::string name = reinterpret_cast<const char*>(info->name);
           std::replace(name.begin(), name.end(), '\\', '/');
-          s.complete = !isPartialDownload(name);
+          if (!isPartialDownload(name)) s.lengthQuery = Stream::LengthQuery::Complete;
         }
       }
       if (info) smb2_free_data(ctx, info);
@@ -547,14 +550,16 @@ class Smb : public Backend {
     --smb.awaited_;
     std::lock_guard lock(s.mutex);
     b.pending = false;
-    if (s.reconnecting || s.closed) return;
+    const Stream::Link link = s.link;
+    if (link == Stream::Link::Lost || link == Stream::Link::Reconnecting || link == Stream::Link::Closed)
+      return;
     if (b.generation != s.generation) {
       b.done = true;
     } else if (status <= 0) {
       s.broke(connectionLost(status, smb2_get_nterror(ctx)));
       return;
     } else {
-      s.retryUntil = {};
+      s.retryUntil.reset();
       b.filled += status;
       b.done = b.filled == b.bytes.size();
       // A server that answers with less than a block is never waited on for
@@ -577,7 +582,7 @@ class Smb : public Backend {
       return rc;
     }
     auto until = Clock::now() + std::chrono::seconds(5);
-    if (c.deadline != Clock::time_point{}) until = std::min(until, c.deadline);
+    if (c.deadline) until = std::min(until, *c.deadline);
     ++awaited_;
     if (ctx_) lowWater(1);
     while (rc >= 0 && !r.done && Clock::now() < until) {

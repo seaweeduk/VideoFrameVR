@@ -93,6 +93,10 @@ class Passthrough {
  private:
   void passthroughByItself(AutoPassthrough why);
   void readRoom();
+  // The video's checks, started at `at`: the green screen check (once per
+  // video), or the mask layer check, which replaces one due or running.
+  void askGreenCheck(double at);
+  void askLayerCheck(double at);
 
   Settings& settings;
   Library& library;
@@ -108,10 +112,17 @@ class Passthrough {
   VideoCheck& videoCheck;
   bool passthroughSettled = false;
   bool stream = false;  // the video is a link
-  bool greenCheckAsked = false;  // the green screen check was asked for, for this video
-  bool fillCheckPending = false;  // ... and its fill check hasn't answered yet
-  double videoCheckAt = 0;  // glfwGetTime() the check starts, a moment after the video opens
-  VideoCheck::Kind videoCheckKind = VideoCheck::Kind::GreenScreen;
+  // This video's green screen check (with its fill check): not asked for
+  // yet, asked for and not answered (due or running), or over (answered, or
+  // replaced by the mask layer check). It is asked for once per video.
+  enum class GreenCheck { NotAsked, Waiting, Over };
+  GreenCheck greenCheck = GreenCheck::NotAsked;
+  // The check to start, a moment after the video opens; none once started.
+  struct DueCheck {
+    VideoCheck::Kind kind;
+    double at;  // glfwGetTime()
+  };
+  std::optional<DueCheck> dueCheck;
   std::set<std::string> layersSeen;  // videos whose mask's second layer MaskProbe found
   const char* passthroughWhy = nullptr;  // the notice's first line
   double passthroughShownUntil = 0;

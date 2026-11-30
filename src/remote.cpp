@@ -351,9 +351,10 @@ int64_t readStream(Connection& c, Stream& s, void* out, uint64_t count) {
   std::unique_lock lock(s.mutex);
   auto askAt = Clock::now();
   bool askedOnce = false;
-  while (!s.cancelled && !s.failed) {
+  using LengthQuery = Stream::LengthQuery;
+  while (!s.cancelled && !s.ended()) {
     if (s.position >= s.handle.length) {
-      if (!s.growing || s.complete) return 0;
+      if (!s.growing || s.lengthQuery == LengthQuery::Complete) return 0;
       const auto now = Clock::now();
       if (s.handle.length > s.lengthSeen) {
         s.lengthSeen = s.handle.length;
@@ -364,11 +365,11 @@ int64_t readStream(Connection& c, Stream& s, void* out, uint64_t count) {
       // since (a seek after its end): its length is asked once, never
       // waited for.
       if (s.position > s.handle.length || now - s.grewAt >= kPartialStall) {
-        if (askedOnce && !s.askLength && !s.refreshing) return 0;
+        if (askedOnce && s.lengthQuery == LengthQuery::Idle) return 0;
         askedOnce = true;
       }
-      if (!s.askLength && !s.refreshing && now >= askAt) {
-        s.askLength = true;
+      if (s.lengthQuery == LengthQuery::Idle && now >= askAt) {
+        s.lengthQuery = LengthQuery::Asked;
         askAt = now + std::chrono::milliseconds(250);
         c.notify();
       }
@@ -470,7 +471,7 @@ bool openMpvStream(const std::string& locator, bool background, std::atomic<bool
     // whose audio is stored apart from its video it then takes one packet and
     // jumps away, so a read is cut to mpv's own buffer size.
     const int64_t n = readStream(*p.connection, s, out, std::min<uint64_t>(count, 128 * 1024));
-    if (n < 0 && s.failed && !s.cancelled && p.failed) *p.failed = true;
+    if (n < 0 && s.ended() && !s.cancelled && p.failed) *p.failed = true;
     return n;
   };
   info->seek_fn = [](void* cookie, int64_t offset) -> int64_t {
@@ -479,7 +480,7 @@ bool openMpvStream(const std::string& locator, bool background, std::atomic<bool
     if (p.file) { p.position = offset; return offset; }
     auto& s = *p.stream;
     std::lock_guard lock(s.mutex);
-    if (s.failed) return -1;
+    if (s.ended()) return -1;
     if (uint64_t(offset) != s.position) {
       s.seek(offset);
       p.connection->notify();

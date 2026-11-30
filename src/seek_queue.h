@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 struct mpv_handle;
@@ -42,7 +43,7 @@ class SeekQueue {
   bool restarted(double position, const std::string& decoder, bool direct);
 
   // A seek is on its way or waiting.
-  bool busy() const { return seekStage_ != SeekStage::None || seekWaiting_; }
+  bool busy() const { return seekStage_ != SeekStage::None || waitingSeek_; }
   bool onItsWay() const { return seekStage_ != SeekStage::None; }
   bool started() const { return seekStage_ == SeekStage::Started; }
   // Seeks sent so far: the last one's number.
@@ -62,6 +63,5 @@ class SeekQueue {
   double seekSentAt_ = 0;  // seconds, steady clock
   double seekTarget_ = 0;
   uint64_t seekCount_ = 0;
-  bool seekWaiting_ = false;
-  SeekRequest waitingSeek_;
+  std::optional<SeekRequest> waitingSeek_;  // merged from those asked for since the last sent
 };

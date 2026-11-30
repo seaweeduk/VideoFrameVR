@@ -118,59 +118,63 @@ const char* FrameReuse::reasonName(Reason reason) {
 }
 
 FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
-  if (!enabled_ || !valid_ || !f.scene || !f.mapsKnown) return Off;
+  if (!enabled_ || !last_ || !f.scene || !f.mapsKnown) return Off;
   const FrameScene& scene = *f.scene;
+  const Drawn& d = *last_;
   if (!plain(scene)) return Overlays;
-  if (f.picture != picture_ || f.onPicture != onPicture_) return Picture;
-  if (scene.clear != clear_ || scene.sky != sky_ || scene.video.has_value() != video_.has_value() ||
-      f.alphaBlend != alphaBlend_ || f.eyeCount != eyeCount_ || f.targets != targets_ || f.maps != maps_)
+  if (f.picture != d.picture || f.onPicture != d.onPicture) return Picture;
+  if (scene.clear != d.clear || scene.sky != d.sky || scene.video.has_value() != d.video.has_value() ||
+      f.alphaBlend != d.alphaBlend || f.eyeCount != d.eyeCount || f.targets != d.targets || f.maps != d.maps)
     return Scene;
-  if (scene.video && !same(*scene.video, *video_)) return Scene;
+  if (scene.video && !same(*scene.video, *d.video)) return Scene;
   // What reprojection does not follow has kMaxShift between it, per eye: the
   // stereo correction's change, and a zoomed picture turning in the view by
   // more than the head does.
   const float magnified = scene.video ? magnification(*scene.video) : 1;
   float shifted[2] = {0, 0};
   for (int i = 0; scene.video && i < 2; ++i) {
-    shifted[i] = shift(scene.video->correction.eyes[i], video_->correction.eyes[i], magnified);
+    shifted[i] = shift(scene.video->correction.eyes[i], d.video->correction.eyes[i], magnified);
     if (shifted[i] > kMaxShift) return Focus;
   }
   const bool flat = scene.video && scene.video->format.projection == Projection::Flat;
-  for (int i = 0; i < eyeCount_; ++i) {
-    if (!sameView(f.eyes[i], eyes_[i])) return View;
-    const float turned = turn(f.eyes[i], eyes_[i]);
+  for (int i = 0; i < d.eyeCount; ++i) {
+    if (!sameView(f.eyes[i], d.eyes[i])) return View;
+    const float turned = turn(f.eyes[i], d.eyes[i]);
     if (turned > kMaxTurn || shifted[i] + (magnified - 1) * turned > kMaxShift) return Turn;
     // Only a flat screen is somewhere in the room (a surround picture's
     // stereo correction is compared above): the eye may have moved by what
     // moves the nearest of the screen within kMaxShift.
-    if (flat && length(f.eyes[i].position - eyes_[i].position) >
+    if (flat && length(f.eyes[i].position - d.eyes[i].position) >
                     kMaxShift * std::min(screenDistance(scene.video->screen, f.eyes[i].position),
-                                         screenDistance(scene.video->screen, eyes_[i].position)))
+                                         screenDistance(scene.video->screen, d.eyes[i].position)))
       return Move;
-    if (std::abs(f.mapOffset[i].x - mapOffset_[i].x) * kGazeFraction > static_cast<int>(f.sharp[i].width) ||
-        std::abs(f.mapOffset[i].y - mapOffset_[i].y) * kGazeFraction > static_cast<int>(f.sharp[i].height))
+    if (std::abs(f.mapOffset[i].x - d.mapOffset[i].x) * kGazeFraction > static_cast<int>(f.sharp[i].width) ||
+        std::abs(f.mapOffset[i].y - d.mapOffset[i].y) * kGazeFraction > static_cast<int>(f.sharp[i].height))
       return Gaze;
   }
-  const double age = f.displayTime - displayTime_;
+  const double age = f.displayTime - d.displayTime;
   return age > 0 && age <= kMaxAge ? Same : Age;
 }
 
 void FrameReuse::drawn(const Frame& f) {
   // A frame with something over the picture is not one to show again.
-  valid_ = enabled_ && f.scene && f.eyeCount >= 1 && f.eyeCount <= 2 && plain(*f.scene);
-  if (!valid_) return;
-  clear_ = f.scene->clear;
-  sky_ = f.scene->sky;
-  video_ = f.scene->video;
-  picture_ = f.picture;
-  onPicture_ = f.onPicture;
-  alphaBlend_ = f.alphaBlend;
-  displayTime_ = f.displayTime;
-  eyeCount_ = f.eyeCount;
-  for (int i = 0; i < eyeCount_; ++i) {
-    eyes_[i] = f.eyes[i];
-    mapOffset_[i] = f.mapOffset[i];
+  if (!enabled_ || !f.scene || f.eyeCount < 1 || f.eyeCount > 2 || !plain(*f.scene)) {
+    last_.reset();
+    return;
   }
-  targets_ = f.targets;
-  maps_ = f.maps;
+  Drawn& d = last_ ? *last_ : last_.emplace();
+  d.clear = f.scene->clear;
+  d.sky = f.scene->sky;
+  d.video = f.scene->video;
+  d.picture = f.picture;
+  d.onPicture = f.onPicture;
+  d.alphaBlend = f.alphaBlend;
+  d.displayTime = f.displayTime;
+  d.eyeCount = f.eyeCount;
+  for (int i = 0; i < d.eyeCount; ++i) {
+    d.eyes[i] = f.eyes[i];
+    d.mapOffset[i] = f.mapOffset[i];
+  }
+  d.targets = f.targets;
+  d.maps = f.maps;
 }

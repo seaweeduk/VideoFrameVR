@@ -22,18 +22,17 @@ double nowSeconds() {
 }  // namespace
 
 void SeekQueue::add(const SeekRequest& request) {
-  if (!seekWaiting_) {
+  if (!waitingSeek_) {
     waitingSeek_ = request;
-    seekWaiting_ = true;
   } else if (request.absolute) {
-    const int merged = waitingSeek_.merged + 1;
+    const int merged = waitingSeek_->merged + 1;
     waitingSeek_ = request;
-    waitingSeek_.merged = merged;
+    waitingSeek_->merged = merged;
   } else {
     // A distance adds to what waits; it is the stick's, so a keyframe seek.
-    waitingSeek_.amount += request.amount;
-    waitingSeek_.exact = false;
-    ++waitingSeek_.merged;
+    waitingSeek_->amount += request.amount;
+    waitingSeek_->exact = false;
+    ++waitingSeek_->merged;
   }
 }
 
@@ -46,10 +45,10 @@ bool SeekQueue::send(bool ready, double position, double duration, bool dropFirs
     seekStage_ = SeekStage::None;
   }
   // A new file's seeks wait for its first frame.
-  if (!seekWaiting_ || !ready) return false;
+  if (!waitingSeek_ || !ready) return false;
   if (seekStage_ != SeekStage::None && !seekExact_ && now - seekSentAt_ < kSeekPatience) return false;
-  SeekRequest r = waitingSeek_;
-  seekWaiting_ = false;
+  SeekRequest r = *waitingSeek_;
+  waitingSeek_.reset();
   // Dropping its buffers loses where mpv is: a distance goes from here, as
   // the keyframe seek it would have been.
   if (dropFirst && !r.absolute) {
@@ -99,7 +98,7 @@ bool SeekQueue::stepBack(double position) {
 
 void SeekQueue::reset() {
   seekStage_ = SeekStage::None;
-  seekWaiting_ = false;
+  waitingSeek_.reset();
 }
 
 bool SeekQueue::reply(uint64_t userdata, int error) {
@@ -131,6 +130,6 @@ bool SeekQueue::restarted(double position, const std::string& decoder, bool dire
 
 double SeekQueue::destination(double position) const {
   double to = seekStage_ != SeekStage::None ? seekTarget_ : position;
-  if (seekWaiting_) to = waitingSeek_.absolute ? waitingSeek_.amount : to + waitingSeek_.amount;
+  if (waitingSeek_) to = waitingSeek_->absolute ? waitingSeek_->amount : to + waitingSeek_->amount;
   return to;
 }

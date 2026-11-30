@@ -27,17 +27,21 @@ uint32_t heldBits(const HandState& h) {
 void GestureInput::update(const ControllerState& input, const GestureMap& map, const ControlMap& buttons,
                           const Frame& frame, ControlInput& taps, Host& host) {
   now_ = frame.now;
-  if (hand_ >= 0 && (frame.lost >> hand_ & 1)) cancel(host);
+  if (held_ && (frame.lost >> held_->hand & 1)) cancel(host);
   for (int h = 0; h < 2; ++h) claimed_[h] &= heldBits(input.hands[h]);
 
-  if (hand_ >= 0) {
-    const HandState& h = input.hands[hand_];
+  if (held_) {
+    const int hand = held_->hand;
+    const Gesture& g = held_->gesture;
+    const HandState& h = input.hands[hand];
     bool holding = false;  // its press does its button's held job: the gesture can't be
-    for (const Control c : {gesture_.first, gesture_.second})
-      holding = holding || (c != Control::Count && taps.holdingJob(hand_, c));
-    if (!allHeld(h, gesture_))
+    for (const Control c : {g.first, g.second})
+      holding = holding || (c != Control::Count && taps.holdingJob(hand, c));
+    const bool refused = std::holds_alternative<Refused>(held_->phase);
+    const bool changing = std::holds_alternative<Changing>(held_->phase);
+    if (!allHeld(h, g))
       end(true, host);
-    else if (frame.blocked || (!refused_ && host.why(gesture_.value)) || (!changing_ && holding))
+    else if (frame.blocked || (!refused && host.why(g.value)) || (!changing && holding))
       end(false, host);
   }
 
@@ -63,53 +67,52 @@ void GestureInput::update(const ControllerState& input, const GestureMap& map, c
     }
     if (!best) continue;
     // One under way gives way only to one of its hand with more buttons, its own among them.
-    if (hand_ >= 0) {
-      if (hand_ != i || best->controls() <= gesture_.controls() ||
-          (best->bits() & gesture_.bits()) != gesture_.bits())
+    if (held_) {
+      const Gesture& under = held_->gesture;
+      if (held_->hand != i || best->controls() <= under.controls() ||
+          (best->bits() & under.bits()) != under.bits())
         continue;
       end(false, host);
     }
     claimed_[i] |= best->bits();
-    const char* why = host.why(best->value);
-    start(i, *best, h, why != nullptr);
-    refusal_ = why;  // said once twisted: a tap only does its button's job
+    // Its refusal is said once twisted: a tap only does its button's job.
+    start(i, *best, h, host.why(best->value));
     started = true;
   }
-  if (hand_ < 0 || started) return;
+  if (!held_ || started) return;
 
-  const HandState& h = input.hands[hand_];
+  Held& held = *held_;
+  const HandState& h = input.hands[held.hand];
   if (!h.poseValid) {
-    tracked_ = false;
+    held.last.reset();
     return;
   }
-  if (!tracked_) {  // tracked again: it goes on from here, not with the jump
-    tracked_ = true;
-    last_ = h.aimOrientation;
+  if (!held.last) {  // tracked again: it goes on from here, not with the jump
+    held.last = h.aimOrientation;
     return;
   }
-  float degrees = wristTwist(last_, h);
-  last_ = h.aimOrientation;
-  const GestureValue v = gesture_.value;
-  if (!changing_) {
-    twist_ += degrees;
-    if (std::abs(twist_) <= kDeadZone) return;
-    for (const Control c : {gesture_.first, gesture_.second})
-      if (c != Control::Count) taps.cancelTap(hand_, c);
-    if (refused_) {
-      if (refusal_ && *refusal_) host.say(refusal_);
-      refusal_ = nullptr;
+  float degrees = wristTwist(*held.last, h);
+  held.last = h.aimOrientation;
+  const GestureValue v = held.gesture.value;
+  if (!std::holds_alternative<Changing>(held.phase)) {
+    held.twist += degrees;
+    if (std::abs(held.twist) <= kDeadZone) return;
+    for (const Control c : {held.gesture.first, held.gesture.second})
+      if (c != Control::Count) taps.cancelTap(held.hand, c);
+    if (Refused* refused = std::get_if<Refused>(&held.phase)) {
+      if (refused->why && *refused->why) host.say(refused->why);
+      refused->why = nullptr;
       return;
     }
-    changing_ = true;
-    degrees = twist_ - std::copysign(kDeadZone, twist_);
+    Changing& c = held.phase.emplace<Changing>();
+    degrees = held.twist - std::copysign(kDeadZone, held.twist);
     host.began(v);
-    value_ = applied_ = seen_ = began_ = host.read(v);
-    history_.clear();
-    sent_.clear();
-    host.buzz(hand_, 0.25f, 0.012);
+    c.value = c.applied = c.seen = c.began = host.read(v);
+    host.buzz(held.hand, 0.25f, 0.012);
     shown_ = v;
     shownAt_ = now_;
   }
+  Changing& c = std::get<Changing>(held.phase);
 
   const GestureValueInfo& info = gestureValueInfo(v);
   double least = info.range.least, most = info.range.most;
@@ -122,78 +125,78 @@ void GestureInput::update(const ControllerState& input, const GestureMap& map, c
   // volume), those before it too; else by something else (a late library
   // restore), and it goes on from there.
   const double read = host.read(v);
-  if (snapped(read) != snapped(seen_)) {
-    const auto own = std::find(sent_.begin(), sent_.end(), snapped(read));
-    if (own != sent_.end()) {
-      sent_.erase(sent_.begin(), own + 1);
-    } else if (snapped(read) != applied_) {
-      value_ = applied_ = read;
-      sent_.clear();
+  if (snapped(read) != snapped(c.seen)) {
+    const auto own = std::find(c.sent.begin(), c.sent.end(), snapped(read));
+    if (own != c.sent.end()) {
+      c.sent.erase(c.sent.begin(), own + 1);
+    } else if (snapped(read) != c.applied) {
+      c.value = c.applied = read;
+      c.sent.clear();
     }
   }
-  seen_ = read;
+  c.seen = read;
   const double hold = kDeadZone * info.perDegree;
-  double next = value_ + degrees * info.perDegree;
-  if (next >= most) next = value_ > most ? std::min(next, most + hold) : most + hold;
-  if (next <= least) next = value_ < least ? std::max(next, least - hold) : least - hold;
+  double next = c.value + degrees * info.perDegree;
+  if (next >= most) next = c.value > most ? std::min(next, most + hold) : most + hold;
+  if (next <= least) next = c.value < least ? std::max(next, least - hold) : least - hold;
   const double to = snapped(next);
-  if (to != applied_) {
+  if (to != c.applied) {
     host.write(v, to);
-    sent_.push_back(to);
-    if (sent_.size() > 64) sent_.pop_front();
+    c.sent.push_back(to);
+    if (c.sent.size() > 64) c.sent.pop_front();
     // A detent at each multiple it reaches, a stronger one at an end.
     const double origin = info.centred ? 0.0 : info.range.least;
-    const double from = (applied_ - origin) / info.detent, at = (to - origin) / info.detent;
+    const double from = (c.applied - origin) / info.detent, at = (to - origin) / info.detent;
     if (to <= least || to >= most)
-      host.buzz(hand_, 0.3f, 0.020);
-    else if (to > applied_ ? std::floor(at) > std::floor(from) : std::ceil(at) < std::ceil(from))
-      host.buzz(hand_, 0.1f, 0.006);
-    applied_ = to;
+      host.buzz(held.hand, 0.3f, 0.020);
+    else if (to > c.applied ? std::floor(at) > std::floor(from) : std::ceil(at) < std::ceil(from))
+      host.buzz(held.hand, 0.1f, 0.006);
+    c.applied = to;
     shownAt_ = now_;  // the ring shows a while after each change, not while the wrist stays
   }
-  value_ = next;
-  history_.emplace_back(now_, applied_);
-  while (history_.size() > 1 && history_[1].first <= now_ - kReleaseGuard) history_.pop_front();
+  c.value = next;
+  c.history.emplace_back(now_, c.applied);
+  while (c.history.size() > 1 && c.history[1].first <= now_ - kReleaseGuard) c.history.pop_front();
 }
 
 void GestureInput::cancel(Host& host) {
-  if (hand_ < 0) return;
-  claimed_[hand_] |= gesture_.bits();
+  if (!held_) return;
+  claimed_[held_->hand] |= held_->gesture.bits();
   end(false, host);
 }
 
-void GestureInput::start(int hand, const Gesture& g, const HandState& h, bool refused) {
-  hand_ = hand;
-  gesture_ = g;
-  refused_ = refused;
-  last_ = h.aimOrientation;
-  tracked_ = true;
-  twist_ = 0;
-  changing_ = false;
+const Gesture& GestureInput::gesture() const {
+  static const Gesture none;
+  return held_ ? held_->gesture : none;
+}
+
+void GestureInput::start(int hand, const Gesture& g, const HandState& h, const char* refusal) {
+  Held& held = held_.emplace();
+  held.hand = hand;
+  held.gesture = g;
+  held.last = h.aimOrientation;
+  if (refusal) held.phase = Refused{refusal};
 }
 
 void GestureInput::end(bool released, Host& host) {
-  if (hand_ < 0) return;
-  const GestureValue v = gesture_.value;
-  if (changing_) {
+  if (!held_) return;
+  const GestureValue v = held_->gesture.value;
+  if (Changing* c = std::get_if<Changing>(&held_->phase)) {
     if (released) {
       // What it was kReleaseGuard ago: the newest kept that old (also from
       // before a frame gap or lost tracking), else as it began.
-      double back = began_;
-      for (auto at = history_.rbegin(); at != history_.rend(); ++at)
+      double back = c->began;
+      for (auto at = c->history.rbegin(); at != c->history.rend(); ++at)
         if (at->first <= now_ - kReleaseGuard) {
           back = at->second;
           break;
         }
-      if (back != applied_) {
+      if (back != c->applied) {
         host.write(v, back);
         shownAt_ = now_;
       }
-      applied_ = back;
     }
     host.ended(v, released);
   }
-  hand_ = -1;
-  changing_ = false;
-  history_.clear();
+  held_.reset();
 }
