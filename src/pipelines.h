@@ -42,6 +42,7 @@ class Pipelines {
     kPanelPointed,  // the panel with a pointed or pressed control (kPanel: every other one)
     kPanelFaded,    // the browser fading away while a value is held
     kPanelStars,    // as kPanelPointed, with the empty stars of an unrated list row pointed at
+    kPanelOcclusion,  // masks the video light behind a panel
     kCount
   };
   // The video's pipeline: the surround or the flat screen, with the mask

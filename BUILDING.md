@@ -58,6 +58,18 @@ pkg-config --modversion libudfread
 If you install them somewhere else, point `PKG_CONFIG_PATH` at their
 `lib/pkgconfig` before the first build.
 
+The controllers' models are read with **cgltf 1.15**, a single header. Ubuntu
+has no package for it (Arch has `cgltf` in the AUR), so install the pinned one:
+
+```sh
+curl -fL https://github.com/jkuhlmann/cgltf/archive/refs/tags/v1.15.tar.gz -o cgltf-1.15.tar.gz
+echo '84e352092e5cd6aab7f66de62ddb66beb5e6f18d412ca9d12950d7a55bfef25a  cgltf-1.15.tar.gz' | sha256sum -c -
+tar -xf cgltf-1.15.tar.gz
+sudo install -Dm644 cgltf-1.15/cgltf.h /usr/local/include/cgltf.h
+```
+
+Anywhere else, pass its folder to the first build: `cmake -S . -B build -DCGLTF_INCLUDE_DIR=/path/to/folder`.
+
 ## Build and run
 
 ```sh

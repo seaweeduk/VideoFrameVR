@@ -232,6 +232,9 @@ Strings spanishStrings(const Strings& english) {
   s.showPerformanceHint = "FPS y fotogramas perdidos abajo a la izquierda, incluso sin menú.";
   s.vibration = "Vibración del mando";
   s.vibrationHint = "Una vibración breve al pulsar, saltar, girar y agarrar.";
+  s.showControllerModels = "Mostrar modelos de los mandos";
+  s.showControllerModelsHint = "Muestra los mandos mientras el menú está abierto.";
+  s.groupControllers = "Mandos";
   s.perfHeadset = "Visor %.1f de %.0f fps";
   s.perfVideo = "Vídeo %.1f de %.2f fps";
   s.perfVideoUnknown = "Vídeo %.1f fps";

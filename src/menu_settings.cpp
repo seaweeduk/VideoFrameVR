@@ -210,8 +210,7 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
   }
 
   // Playback: resuming where videos were left, the performance readout,
-  // controller vibration, and the drive offline downloads go to
-  // (menu_offline.cpp), from a list.
+  // and the drive offline downloads go to (menu_offline.cpp), from a list.
   {
     GroupLayout playback = page.group(1, t.groupPlayback);
     playback.toggle(t.resume, view_.resume, command(MenuCommand::ToggleResume)).tip(t.resumeHint);
@@ -223,8 +222,6 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
         .toggle(t.showPerformance, view_.showPerformance,
                 command(MenuCommand::ToggleShowPerformance))
         .tip(t.showPerformanceHint);
-    playback.toggle(t.vibration, view_.vibration, command(MenuCommand::ToggleVibration))
-        .tip(t.vibrationHint);
     const bool drives = offline_ && !offline_->drives().empty();
     if (drives || checking) {
       playback.labelsFor({t.offline.setting});
@@ -254,6 +251,17 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
         addDropdownBelow(opener, std::move(entries), true);
       }
     }
+  }
+
+  // The controllers: their vibration, and their models beside the menu.
+  {
+    GroupLayout controllers = page.group(1, t.groupControllers);
+    controllers.toggle(t.vibration, view_.vibration, command(MenuCommand::ToggleVibration))
+        .tip(t.vibrationHint);
+    controllers
+        .toggle(t.showControllerModels, view_.showControllerModels,
+                command(MenuCommand::ToggleControllerModels))
+        .tip(t.showControllerModelsHint);
   }
 
   // The timeline's preview, and 3D videos' in 3D; on the Frame, what it

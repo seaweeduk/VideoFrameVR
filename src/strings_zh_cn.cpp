@@ -232,6 +232,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.showPerformanceHint = "在左下角显示帧率和丢帧，关闭菜单后仍显示。";
   s.vibration = "手柄震动";
   s.vibrationHint = "点击、跳转、转向和抓取时提供短促震动。";
+  s.showControllerModels = "显示手柄模型";
+  s.showControllerModelsHint = "菜单打开期间显示手柄。";
+  s.groupControllers = "手柄";
   s.perfHeadset = "头显 %.1f / %.0f fps";
   s.perfVideo = "视频 %.1f / %.2f fps";
   s.perfVideoUnknown = "视频 %.1f fps";

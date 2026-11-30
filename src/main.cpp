@@ -4,6 +4,7 @@
 #include "button_jobs.h"
 #include "command_inbox.h"
 #include "control_socket.h"
+#include "controller_view.h"
 #include "deo_remote.h"
 #include "direct_depth.h"
 #include "direct_video.h"
@@ -789,6 +790,7 @@ int run(Options opts) {
   StartMenu startMenu = opts.startMenu;  // ... or on this page, then
   int activeHand = 1;  // the hand whose pointer drives the menu
   PanelFades panelFades{menu, panel, seekPreview, setupPlacement, setupIntro};
+  ControllerView controllerView{xr.controllerModels(), menu};
   StickSeek stickSeek{player, panel};
   ButtonJobs buttonJobs{player, running, settings, library};
   HoldRepeat turnLeft(0.5, 0.35), turnRight(0.5, 0.35);  // A and D
@@ -1040,6 +1042,7 @@ int run(Options opts) {
       case MenuCommand::ToggleResume: case MenuCommand::SetDownloadsTo:
       case MenuCommand::ToggleThumbnails: case MenuCommand::SetSkipSeconds:
       case MenuCommand::SetBigSkipSeconds: case MenuCommand::ToggleVibration:
+      case MenuCommand::ToggleControllerModels:
       case MenuCommand::ToggleShowWhatsNew: case MenuCommand::ToggleFloatingSubtitles:
       case MenuCommand::SetStashSections: case MenuCommand::SetStashFormat:
       case MenuCommand::SetStashScenesSort: case MenuCommand::SetStashPerformersSort:
@@ -2351,6 +2354,12 @@ int run(Options opts) {
     panelFrame.hitPanel = hitPanel;
     panelFrame.hitPoint = hitPoint;
     panelFades.addTo(overlays, panelFrame);
+    ControllerView::Frame controllerFrame;
+    controllerFrame.now = now;
+    controllerFrame.easedAt = easedAt;
+    controllerFrame.show = panel.open && settings.showControllerModels;
+    controllerFrame.panel = &panel;
+    controllerView.update(scene, controllerFrame);
     // Keep the focus target visible over the menus.
     focusMarker.addTo(overlays);
     // Messages in front of the eyes, last, over everything: the recenter
@@ -2388,6 +2397,7 @@ int run(Options opts) {
       scene.video.reset();
       scene.onPicture.clear();
       scene.overlays.clear();
+      for (ControllerItem& controller : scene.controllers) controller.opacity = 0;
       scene.sky = false;
       scene.clear = ClearMode::Transparent;
     }

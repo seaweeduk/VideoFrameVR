@@ -41,6 +41,7 @@ class EyeTargets {
   // Ends it, with the image's density map offset if it has a map.
   void endEye(VkCommandBuffer cmd, const EyeImage& image);
   bool foveated() const { return foveated_; }
+  VkFormat format() const;
 
  private:
   VkRenderPass createPass(GpuContext& gpu, VkFormat format, bool density);

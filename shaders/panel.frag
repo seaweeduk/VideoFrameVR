@@ -156,6 +156,11 @@ vec4 held(vec4 c, vec2 p, float fade, vec4 rect, float radius, vec4 scale, float
 }
 
 void main() {
+  if (kLook == 4) {
+    // The menu supplies its own light. Only its coverage belongs in the video sample.
+    fragColor = vec4(0.0, 0.0, 0.0, texture(tex, vUV, pc.draw.lodBias).a * pc.draw.opacity);
+    return;
+  }
   if (kLook == 0) {
     fragColor = texture(tex, vUV, pc.draw.lodBias) * pc.draw.opacity;  // premultiplied alpha
     return;

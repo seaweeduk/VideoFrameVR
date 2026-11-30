@@ -117,6 +117,7 @@ std::string allLines(const Settings& s) {
   out << "thumbnails=" << (s.thumbnails ? 1 : 0) << "\n";
   out << "show_performance=" << (s.showPerformance ? 1 : 0) << "\n";
   out << "vibration=" << (s.vibration ? 1 : 0) << "\n";
+  out << "show_controller_models=" << (s.showControllerModels ? 1 : 0) << "\n";
   out << "remote_control=" << (s.remoteControl ? 1 : 0) << "\n";
   out << "volume=" << s.volume << "\n";
   out << "downloads_to=" << s.downloadsTo << "\n";
@@ -316,6 +317,7 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "thumbnails") s.thumbnails = value != "0";
     else if (key == "show_performance") s.showPerformance = value == "1";
     else if (key == "vibration") s.vibration = value != "0";
+    else if (key == "show_controller_models") s.showControllerModels = value != "0";
     else if (key == "remote_control") s.remoteControl = value == "1";
     else if (key == "volume") s.volume = std::clamp(std::atoi(value.c_str()), kKeptVolume.least, kKeptVolume.most);
     else if (key == "screen_distance_cm") s.screen.distance = std::atof(value.c_str()) / 100;

@@ -232,6 +232,9 @@ Strings germanStrings(const Strings& english) {
   s.showPerformanceHint = "Bildraten und Aussetzer unten links, auch bei geschlossenem Menü.";
   s.vibration = "Controller-Vibration";
   s.vibrationHint = "Kurzes Vibrieren beim Klicken, Spulen, Drehen und Greifen.";
+  s.showControllerModels = "Controller-Modelle anzeigen";
+  s.showControllerModelsHint = "Zeigt deine Controller an, solange das Menü geöffnet ist.";
+  s.groupControllers = "Controller";
   s.perfHeadset = "Headset %.1f von %.0f fps";
   s.perfVideo = "Video %.1f von %.2f fps";
   s.perfVideoUnknown = "Video %.1f fps";

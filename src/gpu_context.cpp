@@ -115,7 +115,8 @@ uint32_t GpuContext::memoryType(uint32_t bits, VkMemoryPropertyFlags want,
 }
 
 bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, VkFormat format,
-                             VkImageUsageFlags usage, GpuImage& out, const char* what) {
+                             VkImageUsageFlags usage, GpuImage& out, const char* what,
+                             VkSampleCountFlagBits samples) {
   out = GpuImage{};
   out.format = format;
   out.width = width;
@@ -127,7 +128,7 @@ bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, V
   info.extent = {width, height, 1};
   info.mipLevels = levels;
   info.arrayLayers = 1;
-  info.samples = VK_SAMPLE_COUNT_1_BIT;
+  info.samples = samples;
   info.tiling = VK_IMAGE_TILING_OPTIMAL;
   info.usage = usage;
   info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
@@ -137,7 +138,11 @@ bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, V
   vkGetImageMemoryRequirements(device(), out.image, &reqs);
   VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
   alloc.allocationSize = reqs.size;
-  alloc.memoryTypeIndex = memoryType(reqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+  alloc.memoryTypeIndex = UINT32_MAX;
+  if (usage & VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT)
+    alloc.memoryTypeIndex = memoryType(reqs.memoryTypeBits, VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT);
+  if (alloc.memoryTypeIndex == UINT32_MAX)
+    alloc.memoryTypeIndex = memoryType(reqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
   if (alloc.memoryTypeIndex == UINT32_MAX ||
       !check(vkAllocateMemory(device(), &alloc, nullptr, &out.memory), what)) {
     std::fprintf(stderr, "Vulkan: no memory for %s (%ux%u, %.1f MiB)\n", what, width, height,
@@ -151,12 +156,16 @@ bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, V
     destroyNow(out);
     return false;
   }
-  if (!(usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))) return true;
+  if (!(usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)))
+    return true;
   VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
   view.image = out.image;
   view.viewType = VK_IMAGE_VIEW_TYPE_2D;
   view.format = format;
-  view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1};
+  const VkImageAspectFlags aspect =
+      format == VK_FORMAT_D16_UNORM ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+  view.subresourceRange = {aspect, 0, levels, 0, 1};
   if (!check(vkCreateImageView(device(), &view, nullptr, &out.view), what)) {
     destroyNow(out);
     return false;

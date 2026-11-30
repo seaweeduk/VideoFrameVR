@@ -244,31 +244,11 @@ AVFrame* wrapBgra(std::vector<uint32_t>& pixels, int width, int height) {
   return frame;
 }
 
-// The first picture of an image file. A JPEG decodes at 1/2^lowres size,
-// which costs a fraction of a full decode.
+// The first picture of an image file (decodeStill), unless it is too large.
 AVFrame* decodeFFmpeg(const std::string& data, Format format, int lowres) {
-  const AVCodec* decoder = avcodec_find_decoder(codecOf(format));
-  if (!decoder) return nullptr;
-  AVCodecContext* codec = avcodec_alloc_context3(decoder);
-  AVPacket* packet = av_packet_alloc();
-  AVFrame* frame = av_frame_alloc();
-  bool ok = false;
-  do {
-    if (!codec || !packet || !frame) break;
-    codec->thread_count = 1;
-    codec->lowres = std::min<int>(lowres, decoder->max_lowres);
-    if (avcodec_open2(codec, decoder, nullptr) < 0) break;
-    if (av_new_packet(packet, static_cast<int>(data.size())) < 0) break;
-    std::memcpy(packet->data, data.data(), data.size());
-    packet->flags |= AV_PKT_FLAG_KEY;
-    if (avcodec_send_packet(codec, packet) < 0) break;
-    avcodec_send_packet(codec, nullptr);
-    ok = avcodec_receive_frame(codec, frame) == 0 && frame->width > 0 && frame->height > 0 &&
-         frame->width <= kMaxSide && frame->height <= kMaxSide;
-  } while (false);
-  av_packet_free(&packet);
-  avcodec_free_context(&codec);
-  if (!ok) av_frame_free(&frame);
+  AVFrame* frame = decodeStill(reinterpret_cast<const uint8_t*>(data.data()), data.size(),
+                               codecOf(format), lowres);
+  if (frame && (frame->width > kMaxSide || frame->height > kMaxSide)) av_frame_free(&frame);
   return frame;
 }
 

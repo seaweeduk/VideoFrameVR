@@ -63,6 +63,7 @@ export CFLAGS="-O2 -ffile-prefix-map=/work=. -ffile-prefix-map=/src=."
 export CXXFLAGS="$CFLAGS"
 
 json_source=/work/source/json
+cgltf_source=/work/source/cgltf-1.15
 mpv_source=/work/source/mpv-0.42.0
 placebo_source=/work/source/libplacebo-v7.387.0
 ffmpeg_source=/work/source/ffmpeg-9.1
@@ -154,6 +155,8 @@ fi
 cmake -S "$json_source" -B /work/json-build -DJSON_BuildTests=OFF \
   -DJSON_Install=ON -DCMAKE_INSTALL_PREFIX="$prefix" "${cmake_cross[@]}"
 cmake --install /work/json-build
+# cgltf is one header, compiled into the app (src/controller_model.cpp).
+install -Dm644 "$cgltf_source/cgltf.h" "$prefix/include/cgltf/cgltf.h"
 # Desktop: NVDEC and VA-API. NVIDIA headers only; FFmpeg and mpv open the
 # driver's libcuda/libnvcuvid at run time (Steam Linux Runtime imports them).
 # VA-API libraries come from the Platform, its vendor driver from the host.

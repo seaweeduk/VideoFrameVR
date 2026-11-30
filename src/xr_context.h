@@ -6,6 +6,7 @@
 #include "gpu_context.h"
 #include "tile_grid.h"
 #include "xmath.h"
+#include "xr_controller_models.h"
 #include "xr_input.h"
 
 #include <vulkan/vulkan.h>
@@ -194,6 +195,8 @@ class XrContext {
 
   // Controller and eye input, updated by beginFrame().
   XrInput& input() { return input_; }
+  // The controllers' models, updated by beginFrame() while they are wanted.
+  XrControllerModels& controllerModels() { return controllerModels_; }
 
  private:
   // The app's density map, host-written, linear, for all of an eye's images.
@@ -267,6 +270,7 @@ class XrContext {
   XrFrameState frameState_{XR_TYPE_FRAME_STATE};
   XrSessionState sessionState_ = XR_SESSION_STATE_UNKNOWN;
   XrInput input_{sessionState_};
+  XrControllerModels controllerModels_;
   bool running_ = false;
   bool failed_ = false;
   // Native SteamVR launch only: one dismissal before first focus, never rearmed.

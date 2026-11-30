@@ -232,6 +232,9 @@ Strings frenchStrings(const Strings& english) {
   s.showPerformanceHint = "Cadences et images perdues en bas à gauche, même avec les menus fermés.";
   s.vibration = "Vibration des manettes";
   s.vibrationHint = "Une légère vibration lors des clics, sauts, rotations et saisies.";
+  s.showControllerModels = "Afficher les modèles des manettes";
+  s.showControllerModelsHint = "Affiche les manettes quand le menu est ouvert.";
+  s.groupControllers = "Manettes";
   s.perfHeadset = "Casque %.1f sur %.0f fps";
   s.perfVideo = "Vidéo %.1f sur %.2f fps";
   s.perfVideoUnknown = "Vidéo %.1f fps";

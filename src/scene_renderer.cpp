@@ -120,10 +120,11 @@ bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader
   participants_[0] = &interop;
   uploader_ = &uploader;
   targets_ = &targets;
+  viewLight_.init(gpu, targets.plainRenderPass(), targets.format());
   return keyMask_.initPasses(gpu) &&
          pipelines_.init(gpu, targets.renderPass(), targets.plainRenderPass(),
                          keyMask_.distancePass(), keyMask_.reachPass()) &&
-         keyMask_.init(pipelines_) && createSky();
+         keyMask_.init(pipelines_) && controllers_.init(gpu, pipelines_) && createSky();
 }
 
 // Renders the night sky once into a mipmapped image, on the GPU at startup.
@@ -300,6 +301,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
   // The colour key's mask, before any pass reads it.
   if (video && !testPattern_) drawKeyMask(cmd, *video, scene.clear, eyes, matrices);
   timestamp(slot, kKeyMaskDone, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+  recordControllers(slot, eyes, matrices, scene, video ? &*video : nullptr, time);
 
   for (int i = 0; i < eyes.count; ++i) {
     const EyeImage& image = eyes.eyes[i];
@@ -318,6 +320,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
       if (video && video->texture && !scene.onPicture.empty())
         drawOverlays(cmd, eye, matrices[i], scene.onPicture, scene.pointer);
       if (!scene.overlays.empty()) drawOverlays(cmd, eye, matrices[i], scene.overlays, scene.pointer);
+      drawControllers(cmd, eye, i);
     }
     if (scene.showFoveation) {
       vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.foveation(plainEye_));
@@ -335,12 +338,51 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
   return !scene.video || !scene.video->texture || video->texture;
 }
 
+void SceneRenderer::recordControllers(const GpuContext::FrameSlot& slot, const EyeFrame& eyes,
+                                      const EyeMatrices* matrices, const FrameScene& scene,
+                                      const VideoDraw* video, double time) {
+  const bool drawn = std::any_of(std::begin(scene.controllers), std::end(scene.controllers),
+                                 [](const ControllerItem& c) { return c.opacity > 0; });
+  const bool picture = drawn && eyes.count > 0 && video && video->texture && !testPattern_;
+  if (viewLight_.begin(slot, time, picture)) {
+    drawViewLight(slot.cmd, matrices[0], scene, *video);
+    viewLight_.end(slot.cmd, matrices[0]);
+  }
+  ControllerLight light = scene.controllerLight;
+  if (drawn) {
+    light.picture = viewLight_.lights();
+    for (PictureLight& source : light.picture) source.colour = controllerLightTint(source.colour);
+  }
+  controllers_.record(slot.cmd, eyes, matrices, scene.controllers, light);
+}
+
+void SceneRenderer::drawViewLight(VkCommandBuffer cmd, const EyeMatrices& matrices,
+                                  const FrameScene& scene, const VideoDraw& video) {
+  const EyeData eye = eyeData(matrices, ViewLight::area, 0);
+  plainEye_ = true;
+  VideoDraw sample = video;
+  sample.antiShimmer = AntiShimmer::Off;
+  // Transparent over black: a keyed-out background contributes no light.
+  drawVideo(cmd, eye, 0, sample,
+            scene.clear == ClearMode::KeyGreen ? ClearMode::Transparent : scene.clear, 0);
+  // Panels in front of the picture cover the same part of the view.
+  for (const OverlayDraw& item : scene.overlays) {
+    const auto* panel = std::get_if<PanelItem>(&item);
+    if (!panel || !panel->curved || !panel->texture) continue;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kPanelOcclusion));
+    pushEye(cmd, eye);
+    drawPanel(cmd, *panel);
+  }
+}
+
 void SceneRenderer::frameSubmitted(uint64_t value) {
+  viewLight_.submitted();
   for (FrameParticipant* p : participants_)
     if (p) p->frameSubmitted(value);
 }
 
 void SceneRenderer::frameAbandoned() {
+  viewLight_.abandoned();
   for (FrameParticipant* p : participants_)
     if (p) p->frameAbandoned();
   keyMask_.frameAbandoned();
@@ -780,6 +822,22 @@ void SceneRenderer::drawPanel(VkCommandBuffer cmd, const PanelItem& panel) {
   pipelines_.bindTextures(cmd, panel.texture, Pipelines::kCanvas);
   pushDraw(cmd, p);
   vkCmdDraw(cmd, panel.curved ? 2 * 65 : 4, 1, 0, 0);
+}
+
+void SceneRenderer::drawControllers(VkCommandBuffer cmd, const EyeData& eye, int index) {
+  ControllerPass::Quad quads[ControllerPass::kControllers];
+  const int count = controllers_.quads(index, quads);
+  if (count == 0) return;
+  pushEye(cmd, eye);
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kPanel));
+  for (int i = 0; i < count; ++i) {
+    PanelItem item;
+    item.texture = &controllers_.texture();
+    item.model = quads[i].model;
+    std::copy(std::begin(quads[i].uv), std::end(quads[i].uv), item.uv);
+    item.opacity = quads[i].opacity;
+    drawPanel(cmd, item);
+  }
 }
 
 void SceneRenderer::drawPointer(VkCommandBuffer cmd, const Quad& corners, uint32_t flags,

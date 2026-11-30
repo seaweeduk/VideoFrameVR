@@ -2377,6 +2377,46 @@ void Menu::scrollSide(double pixels) {
   side_.moved = true;
 }
 
+Vec3 Menu::panelLight() const {
+  constexpr int kColumns = 12, kRows = 8;  // pixels read from each panel, evenly spread
+  Vec3 sum{};
+  float area = 0;
+  for (PanelId id : {kMain, kBrowser, kSetup}) {
+    if (!panelShown(id)) continue;
+    const CairoCanvas& canvas = id == kSetup ? setup_->canvas : canvases_[id];
+    cairo_surface_t* surface = canvas.surface();
+    if (!surface || !canvas.texture()) continue;
+    cairo_surface_flush(surface);
+    const auto* pixels = cairo_image_surface_get_data(surface);
+    const int width = cairo_image_surface_get_width(surface);
+    const int height = cairo_image_surface_get_height(surface);
+    const int stride = cairo_image_surface_get_stride(surface);
+    int left, right, top, bottom;
+    shownColumns(id, left, right);
+    shownRows(id, top, bottom);
+    left = std::clamp(left, 0, canvas.width());
+    right = std::clamp(right, left, canvas.width());
+    top = std::clamp(top, 0, canvas.height());
+    bottom = std::clamp(bottom, top, canvas.height());
+    const float weight = float(right - left) * (bottom - top);
+    if (weight == 0) continue;
+    area += weight;
+    // Cairo ARGB32 is premultiplied. Transparent margins give off no light.
+    // Square the display values as a cheap approximation to linear light.
+    for (int y = 0; y < kRows; ++y) {
+      const int sy = (top + (bottom - top) * (2 * y + 1) / (2 * kRows)) * height / canvas.height();
+      const auto* row = reinterpret_cast<const uint32_t*>(pixels + sy * stride);
+      for (int x = 0; x < kColumns; ++x) {
+        const int sx = (left + (right - left) * (2 * x + 1) / (2 * kColumns)) * width / canvas.width();
+        const uint32_t p = row[sx];
+        Vec3 rgb{float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255)};
+        sum = sum + Vec3{rgb.x*rgb.x, rgb.y*rgb.y, rgb.z*rgb.z} * weight;
+      }
+    }
+  }
+  return area > 0 ? sum * (1.f / (area * kColumns * kRows * 255 * 255)) : Vec3{};
+}
+
 const Texture* Menu::texture(PanelId panel) {
   // Uploads that waited too long for a frame were dropped: all of it again.
   for (CairoCanvas& canvas : canvases_)

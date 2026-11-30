@@ -170,6 +170,7 @@ struct MenuViewLayout {
   bool seekPreview3d = false;   // ... each eye its own of a 3D video
   bool showPerformance = false;  // the performance readout, this run's (--show-performance)
   bool vibration = true;        // controllers buzz on clicks, seeks and grabs
+  bool showControllerModels = true;
   bool thumbnails = true;       // file browser and library: thumbnails, else a video icon
   bool setupBanner = false;     // the Library's "You're all set" after setup (DismissSetupBanner)
   bool showWhatsNew = true;     // What's new opens after updates (Settings::showWhatsNew)
@@ -201,7 +202,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  foveationAvailable, foveation,
                  showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, thumbnails, setupBanner,
+                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus,
                  downloadsTo, deletable] = v;
@@ -214,7 +215,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     foveationAvailable, foveation,
                     showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, thumbnails, setupBanner,
+                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus,
                     downloadsTo, deletable);

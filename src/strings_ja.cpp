@@ -232,6 +232,9 @@ Strings japaneseStrings(const Strings& english) {
   s.showPerformanceHint = "メニューを閉じても左下にフレームレートとコマ落ちを表示。";
   s.vibration = "コントローラーの振動";
   s.vibrationHint = "クリック、シーク、回転、つかむ操作のときに短く振動します。";
+  s.showControllerModels = "コントローラーモデルを表示";
+  s.showControllerModelsHint = "メニューを開いている間、コントローラーを表示します。";
+  s.groupControllers = "コントローラー";
   s.perfHeadset = "ヘッドセット %.1f / %.0f fps";
   s.perfVideo = "動画 %.1f / %.2f fps";
   s.perfVideoUnknown = "動画 %.1f fps";

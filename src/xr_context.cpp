@@ -78,6 +78,7 @@ XrContext::~XrContext() {
   for (XrFoveationProfileFB profile : profiles_)
     if (profile != XR_NULL_HANDLE) destroyFoveationProfile_(profile);
   for (auto& sc : swapchains_) destroySwapchain(sc);
+  controllerModels_.destroy();
   input_.destroy();
   if (viewSpace_ != XR_NULL_HANDLE) xrDestroySpace(viewSpace_);
   if (localSpace_ != XR_NULL_HANDLE) xrDestroySpace(localSpace_);
@@ -117,6 +118,7 @@ bool XrContext::init(const GpuRequirements& gpu) {
   };
   std::vector<const char*> enabledExts = {XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME};
   input_.enableExtensions(offered, enabledExts);
+  controllerModels_.enableExtensions(offered, enabledExts);
   presenceExtension_ = offered(XR_EXT_USER_PRESENCE_EXTENSION_NAME);
   if (presenceExtension_) enabledExts.push_back(XR_EXT_USER_PRESENCE_EXTENSION_NAME);
   refreshExtension_ = refreshDiagnostic_ && offered(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
@@ -223,6 +225,9 @@ bool XrContext::init(const GpuRequirements& gpu) {
     std::printf("Foveation: the OpenXR runtime does not offer it\n");
   }
   input_.logSupport();
+  std::printf("Controller models: %s\n",
+              controllerModels_.available() ? "offered (XR_EXT_interaction_render_model)"
+                                            : "not offered by the OpenXR runtime");
 
   if (!createVulkanDevice(instance_, systemId_, gpu, foveationExtensions_, gpu_)) return false;
 
@@ -246,6 +251,7 @@ bool XrContext::init(const GpuRequirements& gpu) {
   XR_TRY(xrCreateReferenceSpace(session_, &spaceInfo, &viewSpace_));
 
   if (!input_.create(instance_, session_, localSpace_)) return false;
+  controllerModels_.create(instance_, session_, localSpace_);
   return queryViewConfiguration();
 }
 
@@ -909,6 +915,9 @@ void XrContext::pollEvents(bool& quit) {
         quit = true;
         break;
       default:
+        // Not a case: OpenXR headers older than the extension lack its value.
+        if (event.type == XR_TYPE_EVENT_DATA_INTERACTION_RENDER_MODELS_CHANGED_EXT)
+          controllerModels_.changed();
         break;
     }
     event = {XR_TYPE_EVENT_DATA_BUFFER};
@@ -940,6 +949,7 @@ bool XrContext::beginFrame() {
   frameBegun_ = true;
 
   input_.sync(frameState_.predictedDisplayTime);
+  controllerModels_.update(frameState_.predictedDisplayTime, isFocused());
 
   if (!frameState_.shouldRender) return false;
 

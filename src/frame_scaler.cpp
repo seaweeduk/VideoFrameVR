@@ -1,15 +1,42 @@
 #include "frame_scaler.h"
 
 extern "C" {
+#include <libavcodec/avcodec.h>
 #include <libavutil/display.h>
 #include <libavutil/frame.h>
 #include <libavutil/pixdesc.h>
 #include <libswscale/swscale.h>
 }
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <utility>
+
+AVFrame* decodeStill(const uint8_t* data, size_t bytes, int codecId, int lowres) {
+  const AVCodec* decoder = avcodec_find_decoder(static_cast<AVCodecID>(codecId));
+  if (!decoder) return nullptr;
+  AVCodecContext* codec = avcodec_alloc_context3(decoder);
+  AVPacket* packet = av_packet_alloc();
+  AVFrame* frame = av_frame_alloc();
+  bool ok = false;
+  do {
+    if (!codec || !packet || !frame) break;
+    codec->thread_count = 1;
+    codec->lowres = std::min<int>(lowres, decoder->max_lowres);
+    if (avcodec_open2(codec, decoder, nullptr) < 0) break;
+    if (av_new_packet(packet, static_cast<int>(bytes)) < 0) break;
+    std::memcpy(packet->data, data, bytes);
+    packet->flags |= AV_PKT_FLAG_KEY;
+    if (avcodec_send_packet(codec, packet) < 0) break;
+    avcodec_send_packet(codec, nullptr);
+    ok = avcodec_receive_frame(codec, frame) == 0 && frame->width > 0 && frame->height > 0;
+  } while (false);
+  av_packet_free(&packet);
+  avcodec_free_context(&codec);
+  if (!ok) av_frame_free(&frame);
+  return frame;
+}
 
 SwsContext* frameScaler(SwsContext* cached, const AVFrame* frame, int srcWidth, int width,
                         int height, int dstFormat, int flags) {

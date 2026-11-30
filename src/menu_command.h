@@ -79,7 +79,8 @@ struct MenuCommand {
               OpenFileAt,  // OpenFile, starting at `value` seconds
               FrameStep,   // the paused video a frame back (value -1) or forward (1)
               StepRating,  // the open video's rating by `value` half stars
-              ToggleRemoteControl };  // other apps' remote control (deo_remote.h), on or off
+              ToggleRemoteControl,  // other apps' remote control (deo_remote.h), on or off
+              ToggleControllerModels };  // no payload: show/hide the tracked models in menus
   Type type = None;
   // seconds (Seek, SeekTo), enum index, track id (0 = off), volume 0..100,
   // 1 = only the downloaded copy (DeleteFile), picture value

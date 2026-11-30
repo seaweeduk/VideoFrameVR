@@ -92,6 +92,10 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       settings.vibration = !settings.vibration;
       saveSettings(settings);
       break;
+    case MenuCommand::ToggleControllerModels:
+      settings.showControllerModels = !settings.showControllerModels;
+      saveSettings(settings);
+      break;
     case MenuCommand::ToggleShowWhatsNew:
       settings.showWhatsNew = !settings.showWhatsNew;
       saveSettings(settings);
@@ -234,6 +238,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.seekPreview3d = settings.seekPreview3d;
   view.thumbnails = settings.thumbnails;
   view.vibration = settings.vibration;
+  view.showControllerModels = settings.showControllerModels;
   view.remoteControl = settings.remoteControl;
   view.controls.map = &settings.controls;
   view.controls.gestures = &settings.gestures;

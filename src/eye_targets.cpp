@@ -13,6 +13,8 @@ EyeTargets::~EyeTargets() {
   });
 }
 
+VkFormat EyeTargets::format() const { return xr_->eyeFormat(); }
+
 void EyeTargets::retireFramebuffers() {
   std::vector<VkFramebuffer> framebuffers;
   for (auto* set : {framebuffers_, plainFramebuffers_}) {

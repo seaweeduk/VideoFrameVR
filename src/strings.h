@@ -1517,6 +1517,9 @@ struct Strings {
   const char* showPerformanceHint;
   const char* vibration;  // the setting: controllers buzz on clicks, seeks and grabs
   const char* vibrationHint;
+  const char* showControllerModels;
+  const char* showControllerModelsHint;
+  const char* groupControllers;  // the settings' group with the two above
   // The readout's lines; printf formats where marked.
   const char* perfHeadset;        // printf: frames drawn per second, the headset's rate
   const char* perfVideo;          // printf: new video frames per second, the file's rate

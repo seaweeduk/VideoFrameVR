@@ -400,6 +400,7 @@ class Menu {
   void shownColumns(int panel, int& first, int& end) const;
   // Panel texture (sRGB, premultiplied alpha), redrawn first if needed.
   const Texture* texture(PanelId panel);
+  Vec3 panelLight() const;  // approximate linear colour of the open panels
   // All of a panel as it is laid out now, drawn into `cr` (layout pixels).
   void draw(PanelId panel, cairo_t* cr);
   // Background work the menu started (places, a folder's listing, servers

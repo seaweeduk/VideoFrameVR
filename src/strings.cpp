@@ -262,6 +262,9 @@ constexpr Strings englishStrings() {
   s.showPerformanceHint = "Frame rates and drops at bottom left, even with menus closed.";
   s.vibration = "Controller vibration";
   s.vibrationHint = "A short buzz on clicks, seeks, turns and grabs.";
+  s.showControllerModels = "Show controller models";
+  s.showControllerModelsHint = "Show your controllers while the menu is open.";
+  s.groupControllers = "Controllers";
   s.perfHeadset = "Headset %.1f of %.0f fps";
   s.perfVideo = "Video %.1f of %.2f fps";
   s.perfVideoUnknown = "Video %.1f fps";

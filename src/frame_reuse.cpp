@@ -106,7 +106,9 @@ float turn(const EyeMatrices& a, const EyeMatrices& b) {
 // left out: their image is uploaded in parts, without a version to tell one
 // state from the next.
 bool plain(const FrameScene& scene) {
-  return scene.overlays.empty() && !scene.showFoveation && !(scene.video && scene.video->photo);
+  return scene.overlays.empty() && !scene.showFoveation && !(scene.video && scene.video->photo) &&
+         std::none_of(std::begin(scene.controllers), std::end(scene.controllers),
+                      [](const ControllerItem& c) { return c.opacity > 0; });
 }
 
 }  // namespace

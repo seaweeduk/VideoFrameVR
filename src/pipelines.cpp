@@ -39,6 +39,7 @@ constexpr int32_t kMaskFirst[] = {-1, -1, 1, 0};
 constexpr int32_t kPanelPointedLook[] = {1};  // panel.frag's kLook
 constexpr int32_t kPanelFadedLook[] = {2};
 constexpr int32_t kPanelStarsLook[] = {3};
+constexpr int32_t kPanelOcclusionLook[] = {4};
 constexpr int32_t kSharpened[] = {-1, -1, -1, 1};
 constexpr int32_t kMaskFirstSharpened[] = {-1, -1, 1, 1};
 // ... with the mask's other colours (Pipelines::SurroundCut's values).
@@ -174,6 +175,8 @@ bool Pipelines::init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEy
        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true, kPanelFadedLook, 1},
       {kSpirv_panel_vert, sizeof(kSpirv_panel_vert), kSpirv_panel_frag, sizeof(kSpirv_panel_frag),
        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true, kPanelStarsLook, 1},
+      {kSpirv_panel_vert, sizeof(kSpirv_panel_vert), kSpirv_panel_frag, sizeof(kSpirv_panel_frag),
+       VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true, kPanelOcclusionLook, 1},
   };
   static const char* names[kCount] = {"surround",
                                       "screen",
@@ -190,7 +193,8 @@ bool Pipelines::init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEy
                                       "surround (colour key, sharpened)",
                                       "panel (pointed)",
                                       "panel (value held)",
-                                      "panel (pointed, stars)"};
+                                      "panel (pointed, stars)",
+                                      "panel (video light occlusion)"};
   std::vector<Job> jobs;
   for (int i = 0; i < kCount; ++i) {
     const VkPipelineLayout layout = layoutOf(static_cast<Id>(i));

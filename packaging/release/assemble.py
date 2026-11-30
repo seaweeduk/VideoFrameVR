@@ -156,6 +156,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "libbluray": ["COPYING"],
         "libplacebo": ["LICENSE"],
         "json": ["LICENSE.MIT"],
+        "cgltf": ["LICENSE"],
         "mpv": ["LICENSE*", "Copyright"],
         "ffmpeg": ["COPYING*", "LICENSE*"],
         # No licence file: each header carries its MIT notice.
@@ -171,6 +172,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
                        "Vulkan, OpenGL, Direct3D 11, shader compilers, libdovi and demos disabled; "
                        "Glumpy (BSD-3-Clause), zlib-licensed and public-domain parts in share/licenses/libplacebo/NOTICE"),
         "json": "MIT; compiled-in header library, unmodified",
+        "cgltf": "MIT, Copyright (c) 2018-2021 Johannes Kuhlmann; compiled-in header library, unmodified",
         "mpv": ("upstream GPL-2.0-or-later, combined under GPLv3; both builds modified by mpv-mvc.patch and the "
                 "packaging/mpv/mvc sources (3D Blu-ray, GPL-3.0) and by mpv-subtitle-export.patch; Frame build also by mpv-v4l2-reset.patch, "
                 "mpv-v4l2-hardware-only.patch, mpv-v4l2-interrupt.patch, mpv-export-release.patch, mpv-v4l2-av1.patch and dmabuf_ubwc sources"),

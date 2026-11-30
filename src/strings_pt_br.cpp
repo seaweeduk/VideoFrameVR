@@ -232,6 +232,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.showPerformanceHint = "Taxas de quadros e perdas no canto inferior esquerdo, mesmo sem menus.";
   s.vibration = "Vibração do controle";
   s.vibrationHint = "Uma vibração curta ao clicar, avançar, girar e segurar.";
+  s.showControllerModels = "Mostrar modelos dos controles";
+  s.showControllerModelsHint = "Mostra os controles enquanto o menu está aberto.";
+  s.groupControllers = "Controles";
   s.perfHeadset = "Headset %.1f de %.0f fps";
   s.perfVideo = "Vídeo %.1f de %.2f fps";
   s.perfVideoUnknown = "Vídeo %.1f fps";

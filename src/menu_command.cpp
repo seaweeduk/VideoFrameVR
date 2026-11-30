@@ -159,6 +159,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::FrameStep: return "FrameStep";
     case C::StepRating: return "StepRating";
     case C::ToggleRemoteControl: return "ToggleRemoteControl";
+    case C::ToggleControllerModels: return "ToggleControllerModels";
   }
   return nullptr;
 }
@@ -279,7 +280,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetScriptRangeLow: case C::SetScriptRangeHigh: case C::ResetButtons:
     case C::SetSkipSeconds: case C::SetBigSkipSeconds: case C::RemoveGesture:
     case C::RestoreGestures: case C::ToggleMenu: case C::SetPaused: case C::OpenFileAt:
-    case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl:
+    case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl: case C::ToggleControllerModels:
       return true;
   }
   return false;

@@ -23,6 +23,11 @@ pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh>=0.12)
 pkg_check_modules(UDFREAD REQUIRED IMPORTED_TARGET libudfread>=1.2)
 pkg_check_modules(BLURAY REQUIRED IMPORTED_TARGET libbluray>=1.4)
 find_package(nlohmann_json REQUIRED)
+# cgltf reads the controllers' models: one header, in include/ or include/cgltf/.
+find_path(CGLTF_INCLUDE_DIR cgltf.h PATH_SUFFIXES cgltf)
+if(NOT CGLTF_INCLUDE_DIR)
+  message(FATAL_ERROR "cgltf.h not found (BUILDING.md)")
+endif()
 find_package(Threads REQUIRED)
 find_package(OpenGL REQUIRED COMPONENTS OpenGL EGL)
 find_package(Vulkan REQUIRED)
@@ -30,6 +35,7 @@ find_package(Vulkan REQUIRED)
 add_executable(videoframevr
   src/main.cpp
   src/xr_context.cpp
+  src/xr_controller_models.cpp
   src/xr_input.cpp
   src/xr_device.cpp
   src/xbvr_client.cpp
@@ -49,7 +55,12 @@ add_executable(videoframevr
   src/button_jobs.cpp
   src/cairo_canvas.cpp
   src/colour_balance.cpp
+  src/controller_bounds.cpp
   src/controller_guide.cpp
+  src/controller_model.cpp
+  src/controller_pass.cpp
+  src/controller_view.cpp
+  src/view_light.cpp
   src/control_rules.cpp
   src/controls.cpp
   src/control_socket.cpp
@@ -240,6 +251,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LIBRARY_SCHEMA_
 file(READ ${LIBRARY_SCHEMA_SQL} LIBRARY_SCHEMA)
 configure_file(src/library_schema.h.in generated/library_schema.h @ONLY)
 target_include_directories(videoframevr PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_include_directories(videoframevr SYSTEM PRIVATE ${CGLTF_INCLUDE_DIR})
 
 # The scene's shaders, compiled to SPIR-V and built in as headers
 # (generated/shaders/<name>.h, symbol kSpirv_<name>). glslangValidator runs on
@@ -262,6 +274,7 @@ set(SHADER_INCLUDES
   ${SHADER_DIR}/panel.glsl
   ${SHADER_DIR}/pointer.glsl
   ${SHADER_DIR}/preview.glsl
+  ${SHADER_DIR}/controller.glsl
 )
 set(SHADER_HEADERS)
 foreach(shader IN ITEMS
@@ -279,7 +292,9 @@ foreach(shader IN ITEMS
     pointer.vert
     pointer.frag
     preview.vert
-    preview.frag)
+    preview.frag
+    controller.vert
+    controller.frag)
   string(MAKE_C_IDENTIFIER ${shader} symbol)
   set(header ${SHADER_OUT}/${shader}.h)
   add_custom_command(

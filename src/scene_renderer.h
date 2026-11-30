@@ -1,6 +1,7 @@
 #pragma once
 
 #include "anti_shimmer.h"
+#include "controller_pass.h"
 #include "curved_panel.h"
 #include "flat_screen.h"
 #include "foveation.h"
@@ -12,6 +13,7 @@
 #include "texture.h"
 #include "video_format.h"
 #include "video_memory.h"
+#include "view_light.h"
 #include "xmath.h"
 
 #include <vulkan/vulkan.h>
@@ -123,6 +125,10 @@ struct FrameScene {
   // Drawn only with a video picture.
   std::vector<OverlayDraw> onPicture;
   std::vector<OverlayDraw> overlays;  // over the video, in drawing order
+  // The controllers in the user's hands, over everything else (they are
+  // nearer than any of it), in controllerLight.
+  ControllerItem controllers[ControllerPass::kControllers];
+  ControllerLight controllerLight;
   // The pointer's beam and dot and the screen's handles: linear, opaque (kPointerOrange).
   float pointer[4] = {kPointerOrange[0], kPointerOrange[1], kPointerOrange[2], 1.0f};
   bool showFoveation = false;
@@ -310,6 +316,17 @@ class SceneRenderer {
   void drawOverlays(VkCommandBuffer cmd, const EyeData& eye, const EyeMatrices& matrices,
                     const std::vector<OverlayDraw>& items, const float pointer[4]);
   void drawPanel(VkCommandBuffer cmd, const PanelItem& panel);
+  // Before the eye passes: the controllers' image (ControllerPass), in the
+  // menu's light and the picture's (ViewLight). `video`: the picture, if any.
+  void recordControllers(const GpuContext::FrameSlot& slot, const EyeFrame& eyes,
+                         const EyeMatrices* matrices, const FrameScene& scene, const VideoDraw* video,
+                         double time);
+  // ViewLight's view: the picture as the left eye sees it, and the panels
+  // over it as what hides it.
+  void drawViewLight(VkCommandBuffer cmd, const EyeMatrices& matrices, const FrameScene& scene,
+                     const VideoDraw& video);
+  // What ControllerPass drew for eye `index`, over its image.
+  void drawControllers(VkCommandBuffer cmd, const EyeData& eye, int index);
   VkPipeline pipeline(Pipelines::Id id) const { return pipelines_.get(id, plainEye_); }
   // color: premultiplied, linear (FrameScene::pointer).
   void drawPointer(VkCommandBuffer cmd, const Quad& corners, uint32_t flags, const float color[4]);
@@ -327,6 +344,8 @@ class SceneRenderer {
   EyeTargets* targets_ = nullptr;
   Pipelines pipelines_;
   KeyMask keyMask_;
+  ControllerPass controllers_;
+  ViewLight viewLight_;
   uint64_t unsharedMasks_ = 0;  // masks made of images without a publication to tell apart
   GpuImage skyImage_;
   Texture sky_;

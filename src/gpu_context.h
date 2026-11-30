@@ -134,9 +134,11 @@ class GpuContext {
   uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags want,
                       VkMemoryPropertyFlags avoid = 0) const;
   // A 2D image in device-local memory with a view of all its levels (none
-  // for an image only copied to and from).
+  // for an image only copied to and from). A transient attachment's memory
+  // is allocated lazily where the GPU can; D16_UNORM gets a depth view.
   bool createImage(uint32_t width, uint32_t height, uint32_t levels, VkFormat format,
-                   VkImageUsageFlags usage, GpuImage& out, const char* what);
+                   VkImageUsageFlags usage, GpuImage& out, const char* what,
+                   VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT);
   bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool hostVisible, GpuBuffer& out,
                     const char* what);
   // Destroys at once; only for objects the GPU never used (failed setup).

@@ -1,10 +1,16 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
 struct SwsContext;
 struct AVFrame;
+
+// The first picture of an image file in memory, by FFmpeg's decoder `codec`
+// (an AVCodecID). A JPEG decodes at 1/2^lowres size, which costs a fraction
+// of a full decode. Null on failure; the caller frees it (av_frame_free).
+AVFrame* decodeStill(const uint8_t* data, size_t bytes, int codec, int lowres = 0);
 
 // A swscale context (`cached` reused when it fits, as sws_getCachedContext)
 // converting the left `srcWidth` columns of a decoded frame to `width` ×
