@@ -530,12 +530,12 @@ void StashPages::layoutServerEditor(Menu& m) {
 // the editor) with its certificate accepted unverified, and syncs.
 void StashPages::layoutCertificateDialog(Menu& m, std::vector<Menu::Button>& row) {
   row.push_back(m.textButton(strings().network.dontConnect, Menu::Icon::None, [&m] {
-    m.dialog_ = Menu::Dialog::None;
+    m.closeDialog();
     return MenuCommand{};
   }, true));
   Menu::Button connect = m.textButton(strings().stashSetup.connectUnverified, Menu::Icon::None, [&m] {
     const std::string host = m.dialogPath_;
-    m.dialog_ = Menu::Dialog::None;
+    m.closeDialog();
     const bool editing = m.settingsPages_.panel == Menu::SettingsPanel::ServerEditor;
     if (!editing) editServer(m, 0);
     state(m).draftUnverified = host;

@@ -432,7 +432,7 @@ void Menu::layoutUpdateDialog(DialogLayout& dialog) {
     dialog.line(stashPrinted(state == State::Downloading ? t.downloading : t.restarting, version),
                 Ink::Strong, 3, true);
   auto close = [this] {
-    dialog_ = Dialog::None;
+    closeDialog();
     return MenuCommand{};
   };
   const bool failed = state == State::DownloadFailed;

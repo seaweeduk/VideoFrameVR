@@ -233,7 +233,7 @@ void SetupPages::redraw(Menu& m) {
   layout(m);
   // The parts (menu_parts.h) put theirs on the browser: all of these are on setup's panel.
   for (Menu::Button& b : m.buttons_) b.panel = Menu::kSetup;
-  if (!m.keyboard_.shown) m.keyboard_.popup = {};  // gone with the keyboard
+  if (!m.keyboard_.shown) m.keyboard_.popup.reset();  // gone with the keyboard
   // No tooltips (the keyboard's): one appearing would redraw it all.
   for (Menu::Button& b : m.buttons_) b.tooltip.clear();
   m.hovered_ = m.pointerPanel_ >= 0 ? m.buttonAt(m.pointerPanel_, m.pointerX_, m.pointerY_) : -1;

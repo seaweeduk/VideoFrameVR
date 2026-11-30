@@ -54,7 +54,10 @@ MenuCommand Menu::pressValue(int index) {
   a.max = b.sliderMax;
   a.step = std::max(1, b.sliderStep);
   a.log = b.sliderLog && b.sliderMin > 0;
-  a.mark = b.sliderDefault >= 0 ? b.sliderDefault : (a.min < 0 && a.max > 0 ? 0 : -1);
+  if (b.sliderDefault >= 0)
+    a.mark = b.sliderDefault;
+  else if (a.min < 0 && a.max > 0)
+    a.mark = 0;
   a.format = b.sliderFormat;
   // Its name: the row's label, before its − and + (GroupLayout::value()).
   for (int i = index - 1; i >= 0 && i >= index - 3; --i)
@@ -109,8 +112,8 @@ MenuCommand Menu::dragValue(bool held) {
     const double e = x < left ? (x - left) / edge : x > right ? (x - right) / edge : 0;
     if (e != 0) {
       // Slid on, the faster the nearer the end, and the longer it is held there.
-      if (a.edgeSince < 0) a.edgeSince = now;
-      const double held = now - a.edgeSince - adjust::kPanBoostAfter;
+      if (!a.edgeSince) a.edgeSince = now;
+      const double held = now - *a.edgeSince - adjust::kPanBoostAfter;
       const double boost = held > 0 ? std::pow(2.0, held / adjust::kPanDouble) : 1;
       const double base = a.span * adjust::kPanRate;
       const double fastest = std::max(base * adjust::kPanMost, range / adjust::kPanRangeTime);
@@ -119,17 +122,16 @@ MenuCommand Menu::dragValue(bool held) {
       // A ruler opened past its range (openLoupe()) only slides back into it.
       a.lo = std::clamp(a.lo + rate * dt, std::min(double(a.min), a.lo), std::max(a.max - a.span, a.lo));
     } else {
-      a.edgeSince = -1;
+      a.edgeSince.reset();
     }
     v = a.lo + clamp01((x - r0) / rw) * a.span;
   }
   const int value = std::clamp(a.min + static_cast<int>(std::lround((v - a.min) / a.step)) * a.step,
                                a.min, a.max);
   if (!a.open) {
-    const bool middle = a.mark >= 0 || (a.min < 0 && a.max > 0);
     const int lo = a.min, hi = a.max;
     const bool log = a.log;
-    feelTrack(value, lo, hi, middle, std::max(0, a.mark), [lo, hi, log](double v) {
+    feelTrack(value, lo, hi, a.mark.has_value(), a.mark.value_or(0), [lo, hi, log](double v) {
       return log ? std::log(v / lo) / std::log(double(hi) / lo) : (v - lo) / std::max(1, hi - lo);
     });
   } else if (value != a.value) {
@@ -358,8 +360,8 @@ void Menu::drawLoupe(cairo_t* cr) const {
       drawText(cr, label, tx - lw / 2, ry + 3, lw, 26, adjust::kLabelSize, false, true, 1, 1, 1, 0.62);
     }
   }
-  if (a.mark > lo && a.mark < hi) {
-    cairo_rectangle(cr, at(a.mark) - 1.5, ry, 3, rh);
+  if (a.mark && *a.mark > lo && *a.mark < hi) {
+    cairo_rectangle(cr, at(*a.mark) - 1.5, ry, 3, rh);
     setColor(cr, pal.textAccent, 0.9);
     cairo_fill(cr);
   }

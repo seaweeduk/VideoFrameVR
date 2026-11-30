@@ -665,7 +665,7 @@ MenuCommand Menu::click() {
       return {};
     }
   }
-  if (keyboard_.popup.open) {
+  if (keyboard_.popup) {
     // The keyboard's accents or layouts: a click anywhere else closes them
     // and does what it does.
     const int index = buttonAt(pointerPanel_, pointerX_, pointerY_);
@@ -740,7 +740,7 @@ MenuCommand Menu::drag(bool held) {
     pressChanged(spot);
   }
   if (keyboard_.keyDown.at >= 0) keyHeld(held);
-  if (keyboard_.popup.open && keyboard_.popup.dragging && !held) {
+  if (keyboard_.popup && keyboard_.popup->held && !held) {
     // Let go after holding a key: over one of its popup's keys, that one;
     // anywhere else it closes, so it never covers the keys typed next.
     const int index = buttonAt(pointerPanel_, pointerX_, pointerY_);
@@ -1152,17 +1152,16 @@ void Menu::showPage(Page page) {
   editing_ = false;
   network_.form = {};
   navigation_.placeRename = {};
-  settingsPages_.presetName = {};
+  settingsPages_.presetChange.end();
   // The panels typed into go with the keyboard; the send panel once Stash
   // sees the page left (StashPages::update()).
   if (settingsPages_.panel != SettingsPanel::SendPanel) settingsPages_.panel = SettingsPanel::Sections;
   settingsPages_.scriptAddress.clear();
-  settingsPages_.presetDeleting.clear();
   // The user's presets as they are now (a file may have been copied in).
   if (page == Page::VideoSettings) queueCommand({MenuCommand::ListUserPresets});
   if (page != Page::Files && page != Page::Network) stopChoosingStashFolder();
   openList_.close();
-  dialog_ = Dialog::None;  // e.g. reopening the menu never resumes a pending deletion
+  closeDialog();  // e.g. reopening the menu never resumes a pending deletion
   dirty_ = true;
 }
 
@@ -1171,6 +1170,11 @@ void Menu::openDialog(Dialog dialog, const std::string& path, const std::string&
   dialogPath_ = path;
   dialogError_ = error;
   openList_.close();
+  dirty_ = true;
+}
+
+void Menu::closeDialog() {
+  dialog_ = Dialog::None;
   dirty_ = true;
 }
 
@@ -1209,7 +1213,7 @@ int Menu::buttonAt(int panel, double px, double py) const {
 void Menu::layoutDialog() {
   const Strings& t = text();
   auto close = [this] {
-    dialog_ = Dialog::None;
+    closeDialog();
     return MenuCommand{};
   };
   if (dialog_ == Dialog::WhatsNew) {  // its own size, its notes scrolling
@@ -1235,7 +1239,7 @@ void Menu::layoutDialog() {
     // Always: this time, and from now on without asking (value 1).
     auto free = [this](bool always) {
       return [this, always] {
-        dialog_ = Dialog::None;
+        closeDialog();
         MenuCommand c;
         c.type = MenuCommand::FreeDecoder;
         c.value = always ? 1 : 0;
@@ -1274,7 +1278,7 @@ void Menu::layoutDialog() {
     dialog.title(t.quitTitle);
     dialog.button(textButton(t.cancel, Icon::None, close));
     Button go = textButton(t.quit, Icon::Power, [this] {
-      dialog_ = Dialog::None;
+      closeDialog();
       MenuCommand c;
       c.type = MenuCommand::Quit;
       return c;
@@ -1344,7 +1348,7 @@ void Menu::layout(bool browser) {
   if (browser) pageTop_ = 0;  // a page alone's (layoutBrowser())
   layoutPage(browser);
   openList_.settle(buttons_);
-  if (browser && !keyboard_.shown) keyboard_.popup = {};  // gone with the keyboard
+  if (browser && !keyboard_.shown) keyboard_.popup.reset();  // gone with the keyboard
   if (browser && dialog_ != Dialog::None) layoutDialog();  // last, so it is on top
   if (browser) panelTop_ = pageAlone() ? alonePanelTop() : 0;
 }
@@ -1400,7 +1404,7 @@ void Menu::layoutBrowser() {
   if (pageAlone()) {
     // A preset's name typed over the keyboard: the whole height, as the
     // keyboard needs it.
-    const bool naming = page_ == Page::VideoSettings && settingsPages_.presetName.open;
+    const bool naming = page_ == Page::VideoSettings && settingsPages_.presetChange.naming();
     pageTop_ = naming ? 0 : pageAloneTop();
     const size_t first = buttons_.size();
     auto layoutAlone = [&] { pageKind().layout(*this); };

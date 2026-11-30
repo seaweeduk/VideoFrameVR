@@ -557,7 +557,7 @@ void Menu::updateNetwork() {
   updateKeyShare();
   if (const std::optional<std::string> root = network_.removal.finish()) {  // Forget's
     dirty_ = true;  // the list without the server
-    if (dialog_ == Dialog::ForgetServer && dialogPath_ == *root) dialog_ = Dialog::None;
+    if (dialog_ == Dialog::ForgetServer && dialogPath_ == *root) closeDialog();
   }
   if (const std::optional<std::string> root = network_.removal.failed();
       root && !setup_ && networkList() && dialog_ == Dialog::None)
@@ -766,12 +766,12 @@ void Menu::layoutNetworkDialog(DialogLayout& dialog) {
   const NetworkStrings& t = text().network;
   const std::string root = dialogPath_, name = serverName(root);
   auto close = [this] {
-    dialog_ = Dialog::None;
+    closeDialog();
     return MenuCommand{};
   };
   auto forget = [this, root] {
     services_.forgetLogin(root);
-    dialog_ = Dialog::None;
+    closeDialog();
     return MenuCommand{};
   };
   if (dialog_ == Dialog::KeyRefused) {
@@ -781,7 +781,7 @@ void Menu::layoutNetworkDialog(DialogLayout& dialog) {
     dialog.button(textButton(t.notNow, Icon::None, close));
     dialog.button(textButton(t.remember, Icon::None, [this, root] {
       services_.rememberLogin(root);
-      dialog_ = Dialog::None;
+      closeDialog();
       return MenuCommand{};
     }, true));
   } else if (dialog_ == Dialog::HostKeyChanged) {
@@ -795,7 +795,7 @@ void Menu::layoutNetworkDialog(DialogLayout& dialog) {
     dialog.key(t.trustedKey, labelW, network_.form.trusted);
     dialog.key(t.nowKey, labelW, network_.form.fingerprint);
     Button trust = textButton(t.trustNewKey, Icon::None, [this] {
-      dialog_ = Dialog::None;
+      closeDialog();
       connectSftp(network_.form.fingerprint);
       return MenuCommand{};
     });
@@ -803,7 +803,7 @@ void Menu::layoutNetworkDialog(DialogLayout& dialog) {
     trust.disabled = network_.form.busy();
     dialog.button(trust);
     dialog.button(textButton(t.dontConnect, Icon::None, [this] {
-      dialog_ = Dialog::None;
+      closeDialog();
       showNetwork();
       return MenuCommand{};
     }, true));
@@ -832,13 +832,13 @@ void Menu::layoutNetworkDialog(DialogLayout& dialog) {
     } else {
       dialog.button(textButton(strings().cancel, Icon::None, [this] {
         network_.removal.answered();
-        dialog_ = Dialog::None;
+        closeDialog();
         return MenuCommand{};
       }));
       dialog.button(textButton(t.forgetAnyway, Icon::None, [this, root] {
         network_.removal.answered();
         services_.forgetLogin(root);
-        dialog_ = Dialog::None;
+        closeDialog();
         return MenuCommand{};
       }, true));
     }

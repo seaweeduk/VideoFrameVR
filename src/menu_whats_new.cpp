@@ -147,7 +147,7 @@ void Menu::layoutWhatsNew() {
   show.action = command(MenuCommand::ToggleShowWhatsNew);
   dialog.beside(show);
   dialog.button(textButton(t.close, Icon::None, [this] {
-    dialog_ = Dialog::None;
+    closeDialog();
     return MenuCommand{};
   }, true));
   if (d.max <= 0) return;

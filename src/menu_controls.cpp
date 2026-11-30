@@ -271,8 +271,7 @@ bool Menu::recordingGesture() const {
 
 void Menu::stopRecordingGesture() {
   if (dialog_ != Dialog::EditGesture || !controls_ || controls_->editor.step != Step::Buttons) return;
-  dialog_ = Dialog::None;
-  dirty_ = true;
+  closeDialog();
 }
 
 void Menu::setControlsHeld(const uint32_t held[2], uint8_t lost) {
@@ -312,7 +311,7 @@ void Menu::updateControls(const MenuView& view) {
   if (view.controls.type != view_.controls.type) {
     c.notice.reset();
     if (dialog_ == Dialog::ChooseJob || dialog_ == Dialog::ResetButtons || dialog_ == Dialog::EditGesture)
-      dialog_ = Dialog::None;
+      closeDialog();
   }
   if (controlsShown()) dirty_ = true;
 }
@@ -1441,7 +1440,7 @@ void Menu::layoutControlsDialog() {
     return;
   }
   auto close = [this] {
-    dialog_ = Dialog::None;
+    closeDialog();
     return MenuCommand{};
   };
   if (dialog_ == Dialog::ResetButtons) {
@@ -1452,7 +1451,7 @@ void Menu::layoutControlsDialog() {
     dialog.button(textButton(t.cancel, Icon::None, close));
     dialog.button(textButton(t.reset, Icon::None,
                              [this, type = v.type] {
-                               dialog_ = Dialog::None;
+                               closeDialog();
                                controls_->notice.reset();
                                MenuCommand cmd;
                                cmd.type = MenuCommand::ResetButtons;
@@ -1465,7 +1464,7 @@ void Menu::layoutControlsDialog() {
   const ControlSlot slot = c.open;
   const LayoutControl* lc = slot.type == v.type ? layoutControl(slot.type, slot.hand, slot.control) : nullptr;
   if (!lc) {
-    dialog_ = Dialog::None;
+    closeDialog();
     return;
   }
   // Its job; with grip held, kInherit while it has none of its own.
@@ -1489,7 +1488,7 @@ void Menu::layoutControlsDialog() {
                 notice.before};
     const bool shownNotice = job != shown && (gripGoes || (was != Job::None && was != after));
     return [this, slot, job, notice, shownNotice] {
-      dialog_ = Dialog::None;
+      closeDialog();
       ControlsPage& page = *controls_;
       // A notice where a job was replaced or lost (not Nothing).
       if (shownNotice) page.notice = notice;
@@ -1771,11 +1770,11 @@ void Menu::layoutGestureEditor() {
   const ControllerType type = v.type;
   const std::vector<Gesture>& list = v.gestures->list(type);
   if ((e.edit && *e.edit >= list.size()) || !gesturesFor(type)) {
-    dialog_ = Dialog::None;
+    closeDialog();
     return;
   }
   auto close = [this] {
-    dialog_ = Dialog::None;
+    closeDialog();
     return MenuCommand{};
   };
   c.parts.erase(std::remove_if(c.parts.begin(), c.parts.end(), [](const Part& p) { return p.kind == Part::Job; }),
@@ -1829,7 +1828,7 @@ void Menu::layoutGestureEditor() {
   if (e.edit) {
     Button remove = dialog.besideButton(gp.remove, [this, type, index = *e.edit, old = list[*e.edit],
                                                     before = v.gestures->listLine(type)] {
-      dialog_ = Dialog::None;
+      closeDialog();
       controls_->notice = GestureNotice{old, old.value, GestureValue::Count, before};
       MenuCommand cmd;
       cmd.type = MenuCommand::RemoveGesture;
@@ -1954,7 +1953,7 @@ void Menu::layoutGestureValues(DialogLayout& dialog) {
       const ControlsView& v = view_.controls;
       const ControllerType type = v.type;
       const std::vector<Gesture>& list = v.gestures->list(type);
-      dialog_ = Dialog::None;
+      closeDialog();
       Gesture g = e.gesture;
       g.value = value;
       // Already so (one for either controller does it on this one too).

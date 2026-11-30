@@ -166,7 +166,7 @@ const std::string& Menu::filterText() const {
     case TextTarget::PlaceName:
       return navigation_.placeRename.text;
     case TextTarget::PresetName:
-      return settingsPages_.presetName.text;
+      return settingsPages_.presetChange.naming()->text;
     case TextTarget::ScriptAddress:
       return settingsPages_.scriptAddress;
     case TextTarget::Stash:
@@ -199,7 +199,7 @@ void Menu::setFilter(const std::string& text) {
       if (!g_utf8_validate(text.data(), static_cast<gssize>(text.size()), nullptr)) return;
       const glong chars = std::min<glong>(40, g_utf8_strlen(text.c_str(), -1));
       const PresetNameCheck before = checkPresetName();
-      settingsPages_.presetName.text = text.substr(0, g_utf8_offset_to_pointer(text.c_str(), chars) - text.c_str());
+      settingsPages_.presetChange.type(text.substr(0, g_utf8_offset_to_pointer(text.c_str(), chars) - text.c_str()));
       if (checkPresetName() == before)
         typedChanged();
       else
@@ -286,12 +286,12 @@ void Menu::keyHeld(bool held) {
   if (k.hold != KeyDown::Hold::None && !k.done) {
     if (on && now - k.at >= kHoldSeconds) {
       k.done = true;
-      openKeyPopup(k.hold == KeyDown::Hold::Accents, true);
+      openKeyPopup(k.hold == KeyDown::Hold::Accents ? KeyPopup::Kind::Accents : KeyPopup::Kind::Layouts, true);
     } else if (!held && k.hold == KeyDown::Hold::Layouts) {
       k.done = true;
       if (over) {
         if (otherLayout() == 0)
-          openKeyPopup(false, false);
+          openKeyPopup(KeyPopup::Kind::Layouts, false);
         else
           queueCommand(useLayouts(activeLayout() == 0 ? otherLayout() : 0, otherLayout()));
       }
@@ -328,15 +328,14 @@ MenuCommand Menu::useLayouts(int active, int other) {
 // Over the key pressed (keyboard_.keyDown): the letter's accents, in its case, or
 // every layout. Opened by holding, it lasts until let go, over one of its
 // keys to type it (drag()); opened by a tap, until a click.
-void Menu::openKeyPopup(bool accents, bool dragging) {
+void Menu::openKeyPopup(KeyPopup::Kind kind, bool held) {
   const KeyDown& k = keyboard_.keyDown;
   KeyPopup p;
-  p.open = true;
-  p.accents = accents;
+  p.kind = kind;
+  p.held = held;
   p.x = k.x + k.w / 2;
   p.y = k.y;
-  p.dragging = dragging;
-  if (accents) {
+  if (kind == KeyPopup::Kind::Accents) {
     const std::string lower = lowerKey(k.letter);
     for (const std::string& a : accentsOf(lower)) p.keys.push_back(lower != k.letter ? upperKey(a) : a);
     p.before = k.before;
@@ -351,18 +350,40 @@ void Menu::openKeyPopup(bool accents, bool dragging) {
 }
 
 void Menu::closeKeyPopup() {
-  if (!keyboard_.popup.open) return;
-  keyboard_.popup = {};
+  if (!keyboard_.popup) return;
+  keyboard_.popup.reset();
   keysChanged();
+}
+
+void Menu::ShiftKey::tap(double now) {
+  switch (state_) {
+    case State::Off:
+      state_ = State::Once;
+      break;
+    case State::Once:
+      state_ = now - tappedAt_ < 0.5 ? State::Locked : State::Off;
+      break;
+    case State::Locked:
+      state_ = State::Off;
+      break;
+  }
+  tappedAt_ = now;
+}
+
+bool Menu::ShiftKey::letterTyped() {
+  if (state_ != State::Once) return false;
+  state_ = State::Off;
+  return true;
 }
 
 // An accent replaces the letter it came from (unless the text has changed
 // since, as from the desktop keyboard), the cursor after it; a layout is used.
 MenuCommand Menu::pickFromKeyPopup(size_t index) {
-  const KeyPopup p = keyboard_.popup;
+  if (!keyboard_.popup) return {};
+  const KeyPopup p = *keyboard_.popup;
   closeKeyPopup();
   if (index >= p.keys.size()) return {};
-  if (p.accents) {
+  if (p.kind == KeyPopup::Kind::Accents) {
     if (filterText() == p.after) {
       setFilter(std::string(p.before).insert(p.at, p.keys[index]));
       setCursor(p.at + p.keys[index].size());
@@ -435,7 +456,7 @@ void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
     buttons_.push_back(b);
   };
   auto letter = [&](const std::string& k, double x, int row, double w) {
-    const std::string label = keyboard_.shift ? upperKey(k) : k;
+    const std::string label = keyboard_.shift.on() ? upperKey(k) : k;
     key(label, x, row, w, [this, label] {
       const std::string before = filterText();
       const size_t at = cursorAt();
@@ -446,10 +467,7 @@ void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
         keyboard_.keyDown.before = before;
         keyboard_.keyDown.cursor = at;
       }
-      if (keyboard_.shift && !keyboard_.capsLock) {  // one capital, like a phone keyboard
-        keyboard_.shift = false;
-        keysChanged();
-      }
+      if (keyboard_.shift.letterTyped()) keysChanged();  // one capital, like a phone keyboard
       return MenuCommand{};
     }, false);
   };
@@ -473,26 +491,19 @@ void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
   buttons_.back().primary = true;
   buttons_.back().fontSize = kDoneSize;
   // Shift: one capital; tapped twice, caps lock until tapped again.
-  key(keyboard_.capsLock ? t.keyboard.capsLock : t.shift, x0, 3, indent[3] - gap, [this] {
-    const double now = steadySeconds();
-    if (keyboard_.capsLock) {
-      keyboard_.shift = keyboard_.capsLock = false;
-    } else if (keyboard_.shift && now - keyboard_.shiftAt < 0.5) {
-      keyboard_.capsLock = true;
-    } else {
-      keyboard_.shift = !keyboard_.shift;
-    }
-    keyboard_.shiftAt = now;
+  const bool locked = keyboard_.shift.state() == ShiftKey::State::Locked;
+  key(locked ? t.keyboard.capsLock : t.shift, x0, 3, indent[3] - gap, [this] {
+    keyboard_.shift.tap(steadySeconds());
     keysChanged();
     return MenuCommand{};
   }, true);
-  buttons_.back().latched = keyboard_.shift || keyboard_.capsLock;
+  buttons_.back().latched = keyboard_.shift.on();
   buttons_.back().disabled = keyboard_.symbols;
   buttons_.back().tooltip = t.keyboard.tipShift;
   key(keyboard_.symbols ? t.letterKeys : t.symbolKeys, x0 + indent[3] + 10 * unit, 3,
       width - indent[3] - 10 * unit, [this] {
         keyboard_.symbols = !keyboard_.symbols;
-        keyboard_.shift = keyboard_.capsLock = false;
+        keyboard_.shift.off();
         keysChanged();
         return MenuCommand{};
       }, true);
@@ -539,14 +550,15 @@ void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
   key(t.paste, x0 + 11 * unit, 4, sideW, command(MenuCommand::Paste), true);
   // The popup's row covers the one above the key it came from, within the
   // keyboard; drawPopups() puts its pane behind it.
-  if (keyboard_.popup.open) {
-    const KeyPopup& p = keyboard_.popup;
-    const double w = p.accents ? keyW : 2 * unit - gap;
+  if (keyboard_.popup) {
+    const KeyPopup& p = *keyboard_.popup;
+    const bool accents = p.kind == KeyPopup::Kind::Accents;
+    const double w = accents ? keyW : 2 * unit - gap;
     const double total = static_cast<double>(p.keys.size()) * (w + gap) - gap;
     const double left = std::clamp(p.x - total / 2, x0, x0 + width - total);
     for (size_t i = 0; i < p.keys.size(); ++i) {
-      const int chosen = p.accents ? -1 : layoutIndex(p.keys[i]);
-      Button b = textButton(p.accents ? p.keys[i] : kLayouts[chosen].name, Icon::None, nullptr,
+      const int chosen = accents ? -1 : layoutIndex(p.keys[i]);
+      Button b = textButton(accents ? p.keys[i] : kLayouts[chosen].name, Icon::None, nullptr,
                             chosen >= 0 && chosen == activeLayout());
       b.action = [this, i] { return pickFromKeyPopup(i); };
       b.key = true;
@@ -557,7 +569,7 @@ void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
       b.w = w;
       b.h = kKeyH;
       b.radius = kit::kPieceCorner;
-      b.fontSize = p.accents ? kLetterSize : kit::kRowSize;
+      b.fontSize = accents ? kLetterSize : kit::kRowSize;
       buttons_.push_back(b);
     }
   }

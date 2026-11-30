@@ -947,7 +947,7 @@ void Menu::layoutOfflineDialog(DialogLayout& dialog) {
   const Strings& base = text();
   const OfflineStrings& t = base.offline;
   auto close = [this] {
-    dialog_ = Dialog::None;
+    closeDialog();
     return MenuCommand{};
   };
   if (!offline_) {
@@ -982,7 +982,7 @@ void Menu::layoutOfflineDialog(DialogLayout& dialog) {
         card.part = PartKind::Offline, card.look = static_cast<int>(OfflineLook::DriveChoice);
         card.offlinePath = drives[i].root;
         card.action = [this, root = drives[i].root] {
-          dialog_ = Dialog::None;
+          closeDialog();
           downloadTo(root);
           MenuCommand c;
           c.type = MenuCommand::SetDownloadsTo;
@@ -1010,7 +1010,7 @@ void Menu::layoutOfflineDialog(DialogLayout& dialog) {
     dialog.button(textButton(printed(t.instead, driveName(*other, false).c_str(),
                                      sizeText(roomOn(*offline_, *other)).c_str()),
                              driveIcon(*other), [this] {
-                               dialog_ = Dialog::None;
+                               closeDialog();
                                const OfflineAsk& a = downloads_.ask;
                                services_.addDownload(a.path, a.size, a.oshash, a.other);
                                return MenuCommand{};
@@ -1030,7 +1030,7 @@ void Menu::layoutOfflineDialog(DialogLayout& dialog) {
                     : std::string(t.removeWarningLocal),
                 Ink::Warn);
     Button remove = textButton(t.remove, Icon::Trash, [this] {
-      dialog_ = Dialog::None;
+      closeDialog();
       services_.removeDownload(downloads_.ask.id);
       return MenuCommand{};
     });

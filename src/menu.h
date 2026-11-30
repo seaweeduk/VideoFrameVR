@@ -230,11 +230,11 @@ class Menu {
   void showDecoderBusy() { openDialog(Dialog::DecoderBusy, ""); }
   // ... closed once that video is no longer the one playing.
   void closeDecoderBusy() {
-    if (dialog_ == Dialog::DecoderBusy) openDialog(Dialog::None, "");
+    if (dialog_ == Dialog::DecoderBusy) closeDialog();
   }
   void showGpuMemoryWarning() { openDialog(Dialog::GpuMemoryWarning, ""); }
   void closeGpuMemoryWarning() {
-    if (dialog_ == Dialog::GpuMemoryWarning) openDialog(Dialog::None, "");
+    if (dialog_ == Dialog::GpuMemoryWarning) closeDialog();
   }
   // What's new (menu_whats_new.cpp): these releases' notes, newest first,
   // over the page shown. Several came with an update from `from` to `to`;
@@ -759,17 +759,38 @@ class Menu {
     bool offered[kPerformancePresetCount] = {};
     std::string sub[kPerformancePresetCount], tip[kPerformancePresetCount];
   };
+  // What the Preset group asks of the user, one thing at a time: nothing, a
+  // name typed over the keyboard to save the settings as a new preset or to
+  // rename one, or whether to delete one (in its row of the list).
+  class PresetChange {
+   public:
+    struct Renaming {
+      std::string file, name;  // the preset's, and its name now
+    };
+    struct Naming {
+      std::optional<Renaming> renaming;  // none: the settings saved as a new one
+      std::string text;                  // typed
+    };
+    const Naming* naming() const { return std::get_if<Naming>(&state_); }
+    bool deleteAsked(const std::string& file) const;
+    // The text starts as the name renamed.
+    void startNaming(const std::optional<Renaming>& renaming);
+    void type(std::string text);
+    void askDelete(std::string file) { state_ = DeleteAsked{std::move(file)}; }
+    void end() { state_ = std::monostate{}; }
+
+   private:
+    struct DeleteAsked {
+      std::string file;
+    };
+    std::variant<std::monostate, Naming, DeleteAsked> state_;
+  };
   void layoutPresetList(const Button& opener);
   void layoutPresetName();
-  void openPresetName(const std::string& file, const std::string& name);
+  void openPresetName(const std::optional<PresetChange::Renaming>& renaming = std::nullopt);
   MenuCommand submitPresetName();
+  void endPresetName();  // Save or Cancel: back to the list
   std::string presetSummary(const Settings& s) const;  // its covered settings, listed
-  struct PresetName {
-    bool open = false;
-    std::string file;  // renaming this preset; empty: saving the settings as a new one
-    std::string name;  // ... its name now
-    std::string text;  // typed
-  };
   // What the name typed is: nothing, fine, a built-in's, or another of the
   // user's (`preset`: which), which saving replaces and renaming refuses.
   struct PresetNameCheck {
@@ -789,9 +810,10 @@ class Menu {
     VideoSection videoSectionPicked = VideoSection::Display;
     double presetBox[4] = {0, 0, 0, 0};  // the Preset group as laid out (x, y, w, h), w 0: none
     PresetTileText presetTiles;
-    PresetName presetName;
-    std::string presetDeleting;  // the preset whose delete is asked in its row (its file)
-    int presetListPage = -1;  // the list's page shown when it has more than one; -1: the shown preset's
+    PresetChange presetChange;
+    // The list's page shown when it has more than one; none: the shown
+    // preset's, as the list's button opens it.
+    std::optional<int> presetListPage;
 #ifndef NDEBUG
     // The language each page's fit was checked in: Video settings', Settings', Stereo focus's.
     const Strings* fitChecked = nullptr;
@@ -1055,6 +1077,9 @@ class Menu {
   void openDialog(Dialog dialog, const std::string& path, const std::string& error = "");
 
  private:
+  // The one way out of a dialog. Its path, error and the rest are left for
+  // a dialog that follows (SaveTo's NoRoom) or is opened again.
+  void closeDialog();
   // In its well at the bottom of the browser's page; on another panel
   // centred on cx, its keys from y, keyW wide (the kit's: 96).
   void layoutKeyboard(int panel = kBrowser, double cx = kPageCenterX, double y = -1,
@@ -1071,7 +1096,7 @@ class Menu {
     if (setup_ && setupText()) return TextTarget::Setup;
     if (network_.form.kind != SmbForm::Kind::None) return TextTarget::SmbForm;
     if (page_ == Page::Places) return TextTarget::PlaceName;
-    if (page_ == Page::VideoSettings && settingsPages_.presetName.open) return TextTarget::PresetName;
+    if (page_ == Page::VideoSettings && settingsPages_.presetChange.naming()) return TextTarget::PresetName;
     if (page_ == Page::Settings && settingsPages_.panel == SettingsPanel::ScriptAddress)
       return TextTarget::ScriptAddress;
     return stashTextPage() ? TextTarget::Stash : TextTarget::Search;
@@ -1511,14 +1536,15 @@ class Menu {
     int option = 0;
     double row[4] = {};  // the row, from its label to its +: x, y, w, h
     double fieldW = 0;
-    int min = 0, max = 0, step = 1, mark = -1;
+    int min = 0, max = 0, step = 1;
+    std::optional<int> mark;  // marked on the scale: the default, else 0 in a range either side
     bool log = false;  // its range laid out logarithmically (Button::sliderLog)
     std::function<std::string(int, bool)> format;
     std::string name;  // its row's label, on the scale
     int value = 0;
     double pressX = 0, pressAt = 0;  // where it was pressed, and its field's fraction then
     double last = 0;        // when it was last moved
-    double edgeSince = -1;  // since when the laser has been at an end of the scale
+    std::optional<double> edgeSince;  // since when the laser has been at an end of the scale
     bool open = false;     // the magnified scale shows
     double loupe[4] = {};  // ... here: x, y, w, h
     double lo = 0, span = 0;  // ... from lo, span of the range across its ruler
@@ -2041,29 +2067,41 @@ class Menu {
   };
   // A row of keys over the one held: its accents, or the layouts.
   struct KeyPopup {
-    bool open = false;
-    bool accents = false;
+    enum class Kind { Accents, Layouts } kind = Kind::Accents;
+    bool held = false;              // opened by holding: closes when let go
     double x = 0, y = 0;            // the middle and top of the key it came from
     std::vector<std::string> keys;  // what each types, or the layouts' codes
     std::string before, after;      // Accents: the text before and after the letter
     size_t at = 0;                  // ... and where it went in
-    bool dragging = false;          // opened by holding: closes when let go
+  };
+  // Shift: off, on for the next letter, or locked on (tapped twice within
+  // half a second) until tapped again.
+  class ShiftKey {
+   public:
+    enum class State { Off, Once, Locked };
+    State state() const { return state_; }
+    bool on() const { return state_ != State::Off; }
+    void tap(double now);
+    bool letterTyped();  // Once goes off: whether it did
+    void off() { state_ = State::Off; }
+
+   private:
+    State state_ = State::Off;
+    double tappedAt_ = 0;
   };
   // The on-screen keyboard's: shown, and where; its modes and layouts; the
   // key held, and the keys over it.
   struct Keyboard {
     bool shown = false;
     double rect[4] = {0, 0, 0, 0};  // its panel: x, y, w, h
-    bool shift = false;
-    bool capsLock = false;  // ... tapped twice: it stays on
-    double shiftAt = 0;     // when Shift was last tapped
-    bool symbols = false;  // ... and its symbols instead of the letters
+    ShiftKey shift;
+    bool symbols = false;  // its symbols instead of the letters
     std::string layout, other;  // see setKeyboardLayout()
     KeyDown keyDown;
-    KeyPopup popup;
+    std::optional<KeyPopup> popup;
   } keyboard_;
   void keyHeld(bool held);
-  void openKeyPopup(bool accents, bool dragging);
+  void openKeyPopup(KeyPopup::Kind kind, bool held);
   void closeKeyPopup();
   MenuCommand pickFromKeyPopup(size_t index);
   int activeLayout() const;

@@ -77,7 +77,7 @@ void Menu::layoutVideoSettings() {
 #endif
   settingsPages_.presetBox[2] = 0;
   // A preset's name being typed: alone, over the keyboard.
-  if (settingsPages_.presetName.open) {
+  if (settingsPages_.presetChange.naming()) {
     layoutPresetName();
     return;
   }

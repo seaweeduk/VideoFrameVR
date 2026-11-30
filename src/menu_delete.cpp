@@ -33,8 +33,7 @@ void Menu::askDelete(const DeleteInfo& info) {
 
 void Menu::cancelDelete() {
   if (dialog_ != Dialog::ConfirmDelete) return;
-  dialog_ = Dialog::None;
-  dirty_ = true;
+  closeDialog();
 }
 
 void Menu::showDeleteError(const std::string& error) { openDialog(Dialog::Error, "", error); }
@@ -80,7 +79,7 @@ void Menu::layoutDeleteDialog(DialogLayout& dialog) {
                 Ink::Warn);
 
   Button cancel = textButton(t.cancel, Icon::None, [this] {
-    dialog_ = Dialog::None;
+    closeDialog();
     MenuCommand c;
     c.type = MenuCommand::CancelDelete;
     return c;

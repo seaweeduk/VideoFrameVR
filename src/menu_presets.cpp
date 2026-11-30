@@ -82,7 +82,7 @@ void Menu::layoutPresetGroup(PageLayout& page, int column) {
   // (named for the one shown as chosen), once they are listed.
   if (own) {
     Row row = group.button(t.saveAs, [this] {
-      openPresetName({}, {});
+      openPresetName();
       return MenuCommand{};
     });
     if (!own->empty()) {
@@ -92,8 +92,8 @@ void Menu::layoutPresetGroup(PageLayout& page, int column) {
       row.endButton(name, [this] {
         const bool opening = !openList_.is(Dropdown::Presets);
         openList_.toggle(Dropdown::Presets);
-        settingsPages_.presetDeleting.clear();
-        settingsPages_.presetListPage = -1;
+        settingsPages_.presetChange.end();
+        settingsPages_.presetListPage.reset();
         MenuCommand c;
         if (opening) c.type = MenuCommand::ListUserPresets;  // as the folder has them now
         return c;
@@ -164,10 +164,11 @@ void Menu::layoutPresetList(const Button& opener) {
   const bool paged = count > perColumn * most;
   const int pageSize = perColumn * most;
   const int pages = paged ? (count + pageSize - 1) / pageSize : 1;
-  if (settingsPages_.presetListPage < 0)  // opened: on the one shown
-    settingsPages_.presetListPage = paged && view_.userPresetShown >= 0 ? view_.userPresetShown / pageSize : 0;
-  settingsPages_.presetListPage = std::clamp(settingsPages_.presetListPage, 0, pages - 1);
-  const int firstShown = paged ? settingsPages_.presetListPage * pageSize : 0;
+  std::optional<int>& listPage = settingsPages_.presetListPage;
+  if (!listPage)  // opened: on the one shown
+    listPage = paged && view_.userPresetShown >= 0 ? view_.userPresetShown / pageSize : 0;
+  listPage = std::clamp(*listPage, 0, pages - 1);
+  const int firstShown = paged ? *listPage * pageSize : 0;
   const int endShown = paged ? std::min(count, firstShown + pageSize) : count;
   const int columns = paged ? most : std::max(1, (count + perColumn - 1) / perColumn);
   const double total = columns * kListW + (columns - 1) * 2 * pad;
@@ -205,7 +206,7 @@ void Menu::layoutPresetList(const Button& opener) {
     const UserPreset& preset = own[i];
     const double x = x0 + ((i - firstShown) / perColumn) * (kListW + 2 * pad);
     const double y = rowsTop + ((i - firstShown) % perColumn) * step;
-    if (preset.file == settingsPages_.presetDeleting) {
+    if (settingsPages_.presetChange.deleteAsked(preset.file)) {
       char ask[256];
       std::snprintf(ask, sizeof(ask), t.deleteAsk, preset.name.c_str());
       const double deleteW = textWidth(t.deleteButton, kit::kRowSize, false) + 2 * 20;
@@ -214,7 +215,7 @@ void Menu::layoutPresetList(const Button& opener) {
       label(ask, x + kit::kSpace, y, cancelX - kit::kSpace - x - kit::kSpace, rowH, false);
       item(textButton(text().cancel, Icon::None,
                       [this] {
-                        settingsPages_.presetDeleting.clear();
+                        settingsPages_.presetChange.end();
                         dirty_ = true;
                         return MenuCommand{};
                       }),
@@ -222,7 +223,7 @@ void Menu::layoutPresetList(const Button& opener) {
           ->raised = true;
       item(textButton(t.deleteButton, Icon::None,
                       [this, file = preset.file] {
-                        settingsPages_.presetDeleting.clear();
+                        settingsPages_.presetChange.end();
                         return userPresetCommand(MenuCommand::DeleteUserPreset, file);
                       }),
            deleteX, y, deleteW)
@@ -242,30 +243,30 @@ void Menu::layoutPresetList(const Button& opener) {
     // Moved off the page shown, the page goes with it.
     if (i > 0)
       round(Icon::MoveUp, t.tipMoveUp, [this, file = preset.file, off = i == firstShown && paged] {
-        if (off) --settingsPages_.presetListPage;
+        if (off) settingsPages_.presetListPage = settingsPages_.presetListPage.value_or(0) - 1;
         return userPresetCommand(MenuCommand::MoveUserPreset, file, -1);
       }, bx, y);
     bx += rowH + gap;
     if (i + 1 < count)
       round(Icon::MoveDown, t.tipMoveDown, [this, file = preset.file, off = i + 1 == endShown && paged] {
-        if (off) ++settingsPages_.presetListPage;
+        if (off) settingsPages_.presetListPage = settingsPages_.presetListPage.value_or(0) + 1;
         return userPresetCommand(MenuCommand::MoveUserPreset, file, 1);
       }, bx, y);
     bx += rowH + gap;
     round(Icon::Pencil, t.tipRename, [this, file = preset.file, n = preset.name] {
-      openPresetName(file, n);
+      openPresetName(PresetChange::Renaming{file, n});
       return MenuCommand{};
     }, bx, y);
     bx += rowH + gap;
     round(Icon::Trash, t.tipDelete, [this, file = preset.file] {
-      settingsPages_.presetDeleting = file;
+      settingsPages_.presetChange.askDelete(file);
       dirty_ = true;
       return MenuCommand{};
     }, bx, y);
   }
   const int rows = std::min(std::max(count, 1), perColumn);
   Button save = textButton(t.saveAs, Icon::Plus, [this] {
-    openPresetName({}, {});
+    openPresetName();
     return MenuCommand{};
   });
   save.part = PartKind::ListItem;
@@ -277,7 +278,7 @@ void Menu::layoutPresetList(const Button& opener) {
   const double px = x0 + (columns - 1) * (kListW + 2 * pad), py = rowsTop + rows * step;
   auto turn = [&](Icon icon, int by, double x, bool disabled) {
     Button& b = addRound(icon, {}, [this, by] {
-      settingsPages_.presetListPage += by;
+      settingsPages_.presetListPage = settingsPages_.presetListPage.value_or(0) + by;
       return MenuCommand{};
     }, x, py, rowH);
     b.panel = kBrowser;
@@ -286,8 +287,8 @@ void Menu::layoutPresetList(const Button& opener) {
     b.iconSize = 26;
     b.disabled = disabled;
   };
-  turn(Icon::ChevronLeft, -1, px, settingsPages_.presetListPage == 0);
-  turn(Icon::Chevron, 1, px + kListW - rowH, settingsPages_.presetListPage + 1 >= pages);
+  turn(Icon::ChevronLeft, -1, px, *listPage == 0);
+  turn(Icon::Chevron, 1, px + kListW - rowH, *listPage + 1 >= pages);
   Button dots;
   dots.panel = kBrowser;
   dots.popup = true;
@@ -296,14 +297,26 @@ void Menu::layoutPresetList(const Button& opener) {
   dots.y = py;
   dots.w = kListW - 2 * rowH;
   dots.h = rowH;
-  dots.sliderValue = settingsPages_.presetListPage;
+  dots.sliderValue = *listPage;
   dots.sliderMax = pages;
   buttons_.push_back(dots);
 }
 
-void Menu::openPresetName(const std::string& file, const std::string& name) {
-  settingsPages_.presetName = {true, file, name, name};
-  settingsPages_.presetDeleting.clear();
+bool Menu::PresetChange::deleteAsked(const std::string& file) const {
+  const DeleteAsked* d = std::get_if<DeleteAsked>(&state_);
+  return d && d->file == file;
+}
+
+void Menu::PresetChange::startNaming(const std::optional<Renaming>& renaming) {
+  state_ = Naming{renaming, renaming ? renaming->name : std::string()};
+}
+
+void Menu::PresetChange::type(std::string text) {
+  if (Naming* n = std::get_if<Naming>(&state_)) n->text = std::move(text);
+}
+
+void Menu::openPresetName(const std::optional<PresetChange::Renaming>& renaming) {
+  settingsPages_.presetChange.startNaming(renaming);
   openList_.close();
   editing_ = true;
   dirty_ = true;
@@ -311,7 +324,9 @@ void Menu::openPresetName(const std::string& file, const std::string& name) {
 
 Menu::PresetNameCheck Menu::checkPresetName() const {
   PresetNameCheck check;
-  const std::string name = presetName(settingsPages_.presetName.text);
+  const PresetChange::Naming* naming = settingsPages_.presetChange.naming();
+  if (!naming) return check;
+  const std::string name = presetName(naming->text);
   if (name.empty()) return check;
   const PresetStrings& t = text().presets;
   // Built-in names in English (what other languages' presets are saved
@@ -326,7 +341,7 @@ Menu::PresetNameCheck Menu::checkPresetName() const {
   if (!view_.userPresets) return check;
   for (size_t i = 0; i < view_.userPresets->size(); ++i) {
     const UserPreset& p = (*view_.userPresets)[i];
-    if (p.file != settingsPages_.presetName.file && samePresetName(p.name, name)) {
+    if ((!naming->renaming || p.file != naming->renaming->file) && samePresetName(p.name, name)) {
       check.kind = PresetNameCheck::Other;
       check.preset = static_cast<int>(i);
       break;
@@ -338,36 +353,42 @@ Menu::PresetNameCheck Menu::checkPresetName() const {
 // Save (Replace over the user's preset of that name) or Rename; back to the
 // list.
 MenuCommand Menu::submitPresetName() {
+  const PresetChange::Naming* naming = settingsPages_.presetChange.naming();
+  if (!naming) return {};
   const PresetNameCheck check = checkPresetName();
-  const bool renaming = !settingsPages_.presetName.file.empty();
+  const std::optional<PresetChange::Renaming>& renaming = naming->renaming;
   if (check.kind == PresetNameCheck::Empty || check.kind == PresetNameCheck::BuiltIn ||
       (renaming && check.kind == PresetNameCheck::Other))
     return {};
-  MenuCommand c = renaming ? userPresetCommand(MenuCommand::RenameUserPreset,
-                                               settingsPages_.presetName.file + "\n" + settingsPages_.presetName.text)
-                           : userPresetCommand(MenuCommand::SaveUserPreset, settingsPages_.presetName.text);
-  settingsPages_.presetName = {};
+  MenuCommand c = renaming ? userPresetCommand(MenuCommand::RenameUserPreset, renaming->file + "\n" + naming->text)
+                           : userPresetCommand(MenuCommand::SaveUserPreset, naming->text);
+  endPresetName();
+  return c;
+}
+
+void Menu::endPresetName() {
+  settingsPages_.presetChange.end();
   editing_ = false;
   openList_.open(Dropdown::Presets);
   dirty_ = true;
-  return c;
 }
 
 // The Name field in a group alone on the page, the keyboard under it: what
 // the preset holds, why a name can't be used, and Save, Replace or Rename.
 void Menu::layoutPresetName() {
   const PresetStrings& t = text().presets;
-  const bool renaming = !settingsPages_.presetName.file.empty();
+  const PresetChange::Naming& naming = *settingsPages_.presetChange.naming();
+  const bool renaming = naming.renaming.has_value();
   char line[1024];
   if (renaming)
-    std::snprintf(line, sizeof(line), t.renameTitle, settingsPages_.presetName.name.c_str());
+    std::snprintf(line, sizeof(line), t.renameTitle, naming.renaming->name.c_str());
   else
     std::snprintf(line, sizeof(line), "%s", t.saveTitle);
   PageLayout page(*this, text().videoSettings);
   GroupLayout group = page.group(0, line);
   group.labelsFor({t.name});
   Field field;
-  field.text = settingsPages_.presetName.text;
+  field.text = naming.text;
   field.typing = editing_;
   field.action = [this] {
     editing_ = true;
@@ -390,7 +411,7 @@ void Menu::layoutPresetName() {
     values.refreshRate = view_.refreshRate;
   } else if (view_.userPresets && view_.presets) {
     for (const UserPreset& p : *view_.userPresets)
-      if (p.file == settingsPages_.presetName.file) {
+      if (p.file == naming.renaming->file) {
         values = view_.presets->with(p, defaultSettings());
         known = true;
       }
@@ -401,7 +422,7 @@ void Menu::layoutPresetName() {
     group.note(line, true, 5);
   }
   const PresetNameCheck check = checkPresetName();
-  const std::string typed = presetName(settingsPages_.presetName.text);
+  const std::string typed = presetName(naming.text);
   const char* note = renaming ? t.renameHint : t.saveHint;
   bool warning = true;
   switch (check.kind) {
@@ -430,10 +451,7 @@ void Menu::layoutPresetName() {
   ok.disabled = !fine;
   ok.primary = true;
   group.buttons({ok, {text().cancel, "", [this] {
-                        settingsPages_.presetName = {};
-                        editing_ = false;
-                        openList_.open(Dropdown::Presets);
-                        dirty_ = true;
+                        endPresetName();
                         return MenuCommand{};
                       }}});
   if (editing_) layoutKeyboard();
