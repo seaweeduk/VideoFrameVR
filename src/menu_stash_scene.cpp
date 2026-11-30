@@ -153,7 +153,7 @@ void StashPages::updateSceneDetails(Menu& m) {
   d.shownLibrary = libraryNow;
   d.shownSync = sync;
   d.shownSave = save;
-  if (d.saving && w && w->tagSave().scene == d.scene &&
+  if (d.sent() && w && w->tagSave().scene == d.scene &&
       w->tagSave().state == StashTagSave::State::Saved) {
     // Over an earlier save no sync has brought yet.
     if (d.savedScene != d.scene || status.lastSync > d.savedAt) {
@@ -169,12 +169,28 @@ void StashPages::updateSceneDetails(Menu& m) {
     d.savedScene = d.scene;
     d.savedAt = w->tagSave().at;
     d.savedNote = d.summary;
-    d.editing = d.adding = d.confirm = d.saving = false;
-    d.added.clear();
-    d.struck.clear();
-    m.editing_ = false;
+    stopTags(m);
   }
   m.browserChanged();
+}
+
+void StashPages::startTags(Menu& m) {
+  StashSceneTab& d = state(m).sceneTab;
+  d.editing = StashSceneTab::TagEdit{};
+  d.added.clear();
+  d.struck.clear();
+  d.tags.clear();
+  d.savedNote.clear();
+}
+
+void StashPages::stopTags(Menu& m) {
+  StashMenu& st = state(m);
+  StashSceneTab& d = st.sceneTab;
+  d.editing.reset();
+  d.added.clear();
+  d.struck.clear();
+  d.search.clear();
+  if (st.typing == StashMenu::Typing::Tags) m.editing_ = false;
 }
 
 // layoutSceneDetails()'s parts, a section of the page each, and what they
@@ -254,13 +270,7 @@ void StashPages::layoutSceneDetails(Menu& m) {
   // for another video.
   const bool canEdit = s && m.view_.stash->writeBack && m.stash_->writeBack() &&
                        mediaServer(m.view_.stash->kind).abilities().editTags;
-  if (path != d.path || (s ? s->id : 0) != d.scene || (d.editing && !canEdit)) {
-    if (d.editing && st.typing == StashMenu::Typing::Tags) m.editing_ = false;
-    d.editing = d.adding = d.confirm = d.saving = false;
-    d.added.clear();
-    d.struck.clear();
-    d.search.clear();
-  }
+  if (path != d.path || (s ? s->id : 0) != d.scene || (d.editing && !canEdit)) stopTags(m);
   // Another video (or Stash knows it now): its choices start afresh.
   if (path != d.path || (s ? s->id : 0) != d.scene) {
     d.path = path;
@@ -271,7 +281,7 @@ void StashPages::layoutSceneDetails(Menu& m) {
     d.scroll = 0;
     m.side_.position = 0;
   }
-  const bool typing = d.adding && m.editing_ && st.typing == StashMenu::Typing::Tags;
+  const bool typing = d.adding() && m.editing_ && st.typing == StashMenu::Typing::Tags;
   // Pictures arriving redraw all of the page.
   m.list_.top = kTop;
   m.list_.bottom = kListBottom;
@@ -286,7 +296,7 @@ void StashPages::layoutSceneDetails(Menu& m) {
     return;
   }
   p.tagChanges();
-  if (d.adding) {
+  if (d.adding()) {
     p.addTags();
   } else if (!d.similar) {
     p.about();
@@ -472,7 +482,7 @@ bool StashPages::SceneDetails::onScene(int64_t id) const {
 
 bool StashPages::SceneDetails::saving(Menu& m) {
   const StashWriteBack* w = m.stash_->writeBack();
-  return state(m).sceneTab.saving && w && w->tagSave().state == StashTagSave::State::Saving;
+  return state(m).sceneTab.sent() && w && w->tagSave().state == StashTagSave::State::Saving;
 }
 
 void StashPages::SceneDetails::tagChanges() {
@@ -508,8 +518,8 @@ void StashPages::SceneDetails::tagChanges() {
                             ", ");
   const StashWriteBack* wb = m.stash_->writeBack();
   const StashTagSave::State saveState = wb ? wb->tagSave().state : StashTagSave::State::None;
-  busy = d.saving && saveState == StashTagSave::State::Saving;
-  failed = d.saving && saveState == StashTagSave::State::Failed;
+  busy = d.sent() && saveState == StashTagSave::State::Saving;
+  failed = d.sent() && saveState == StashTagSave::State::Failed;
 }
 
 // Add tags in the column's place: a find field over every tag, the
@@ -521,7 +531,8 @@ void StashPages::SceneDetails::addTags() {
   Button back = actionButton(
       m, t.backToTags, StashIcon::Back,
       [&m] {
-        state(m).sceneTab.adding = false;
+        StashSceneTab& tab = state(m).sceneTab;
+        if (tab.editing) tab.editing->pane = StashSceneTab::TagEdit::Pane::Chips;
         m.editing_ = false;
         m.side_.position = 0;
         return MenuCommand{};
@@ -614,7 +625,7 @@ void StashPages::SceneDetails::addTags() {
                                if (it == tab.added.end()) tab.added.push_back(id);
                                if (out != tab.struck.end()) tab.struck.erase(out);
                              }
-                             tab.confirm = tab.saving = false;
+                             if (tab.editing) tab.editing->confirm = tab.editing->sent = false;
                            },
                            kRightX + (i % 2) * (cellW + 16), (i / 2) * rowStep, cellW, rowH);
     b.disabled = there;
@@ -767,13 +778,7 @@ void StashPages::SceneDetails::tagHeading(const std::vector<int>& tags) {
   double right = kRightX + kTextW;
   if (canEdit && !d.editing) {
     Button edit = m.textButton(t.editTags, Menu::Icon::Pencil, [&m] {
-      StashSceneTab& tab = state(m).sceneTab;
-      tab.editing = true;
-      tab.added.clear();
-      tab.struck.clear();
-      tab.tags.clear();
-      tab.savedNote.clear();
-      tab.confirm = tab.saving = false;
+      startTags(m);
       return MenuCommand{};
     });
     edit.panel = Menu::kBrowser;
@@ -809,7 +814,7 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
       tab.struck.erase(it);
     else
       tab.struck.push_back(id);
-    tab.confirm = tab.saving = false;
+    if (tab.editing) tab.editing->confirm = tab.editing->sent = false;
   };
   const auto& all = c->tags();
   auto chosen = [&](int tag) {
@@ -852,8 +857,9 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
                        [&m] {
                          if (saving(m)) return;
                          StashSceneTab& tab = state(m).sceneTab;
-                         tab.adding = true;
-                         tab.confirm = false;
+                         if (!tab.editing) return;
+                         tab.editing->pane = StashSceneTab::TagEdit::Pane::AddTags;
+                         tab.editing->confirm = false;
                          tab.search.clear();
                          state(m).typing = StashMenu::Typing::Tags;
                          m.editing_ = true;
@@ -1029,20 +1035,13 @@ void StashPages::SceneDetails::actions() {
   auto save = [&m, scene = s->id, sendAdd = sendAdd, sendRemove = sendRemove, removed = removed] {
     if (saving(m)) return MenuCommand{};
     StashSceneTab& tab = state(m).sceneTab;
-    tab.saving = true;
-    tab.confirm = false;
+    if (!tab.editing) return MenuCommand{};
+    tab.editing->sent = true;
+    tab.editing->confirm = false;
     tab.sentAdded = sendAdd;
     tab.sentRemoved = removed;
     m.stash_->saveTags(scene, sendAdd, sendRemove);
     return MenuCommand{};
-  };
-  auto stopTags = [&m] {
-    StashSceneTab& tab = state(m).sceneTab;
-    tab.editing = tab.adding = tab.confirm = tab.saving = false;
-    tab.added.clear();
-    tab.struck.clear();
-    tab.search.clear();
-    m.editing_ = false;
   };
   const auto& allTags = c->tags();
   // Where to go from here: with tags chosen, their scenes; else more with
@@ -1078,27 +1077,29 @@ void StashPages::SceneDetails::actions() {
     m.addLabel(ax + 6, kActionY + (kActionH - h) / 2, kRight - ax - 6, h, label, kHintSize, true, 2);
   };
   const int changes = addCount + removeCount;
-  auto cancel = [&m, changes, stopTags] {
-    if (changes > 0)
-      state(m).sceneTab.confirm = true;
-    else
-      stopTags();
+  auto cancel = [&m, changes] {
+    StashSceneTab& tab = state(m).sceneTab;
+    if (changes == 0)
+      stopTags(m);
+    else if (tab.editing)
+      tab.editing->confirm = true;
     return MenuCommand{};
   };
   if (d.editing && typing) {
     // The keyboard is there.
-  } else if (d.editing && d.confirm) {
+  } else if (d.confirming()) {
     go(changes == 1 ? std::string(t.discardOne) : stashPrinted(t.discard, changes), "",
        StashIcon::None,
-       [stopTags] {
-         stopTags();
+       [&m] {
+         stopTags(m);
          return MenuCommand{};
        },
        300, false);
     m.buttons_.back().danger = true;
     go(t.keepEditing, "", StashIcon::None,
        [&m] {
-         state(m).sceneTab.confirm = false;
+         StashSceneTab& tab = state(m).sceneTab;
+         if (tab.editing) tab.editing->confirm = false;
          return MenuCommand{};
        },
        220, false);

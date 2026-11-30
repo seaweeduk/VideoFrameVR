@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -93,7 +94,7 @@ bool choosesOnEither(const ControlMap& map, ControllerType type, Gesture g);
 std::vector<Control> orderedControls(ControllerType type, int hand, uint32_t bits);
 // No room for `g` in its column: those there, but the one changed and those
 // it replaces, fill it.
-bool noRoom(ControllerType type, const std::vector<Gesture>& list, const Gesture& g, int edit);
+bool noRoom(ControllerType type, const std::vector<Gesture>& list, const Gesture& g, std::optional<size_t> edit);
 const char* mistakeText(GestureMistake m, const GesturePageStrings& gp);
 
 // The value step's columns: values, and "" for its heading (`heading`).

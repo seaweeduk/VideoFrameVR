@@ -43,10 +43,10 @@ bool Menu::magnifies(const Button& b) {
 }
 
 MenuCommand Menu::pressValue(int index) {
+  beginPress(ValuePress{});  // a value held before is let go of first
   const Button& b = buttons_[index];
   Adjust& a = adjust_;
   a = Adjust{};
-  a.held = true;
   a.type = b.slider;
   a.option = b.sliderOption;
   a.fieldW = b.w;
@@ -179,8 +179,7 @@ void Menu::releaseValue() {
   Adjust& a = adjust_;
   if (a.open) loupeChanged(true);
   a.open = false;
-  a.held = false;
-  draggingSlider_ = MenuCommand::None;
+  press_ = {};
   fadeTowards(0);
 }
 
@@ -276,7 +275,7 @@ bool Menu::drawLoupeOnly(cairo_t* cr) const {
 
 int Menu::pointedField() const {
   const int n = static_cast<int>(buttons_.size());
-  if (adjust_.held || hovered_ < 0 || hovered_ >= n) return -1;
+  if (holding<ValuePress>() || hovered_ < 0 || hovered_ >= n) return -1;
   const Button& b = buttons_[hovered_];
   const int field = b.magnify ? hovered_ : b.stepper < 0 ? hovered_ + 2 : b.stepper > 0 ? hovered_ + 1 : -1;
   if (field < 2 || field >= n || !buttons_[field].magnify || buttons_[field].disabled) return -1;

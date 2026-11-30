@@ -10,7 +10,9 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 struct ControlsPage {
@@ -68,9 +70,10 @@ struct ControlsPage {
   };
   std::vector<Lead> leads;
   bool picture = false;  // with the drawings, else the labels as a list
-  // The well under the drawings: the buttons' jobs with grip held, or the
-  // gestures, shown instead of the buttons' own.
-  bool gripView = false, gestureView = false;
+  // What the well under the drawings shows: the buttons' own jobs, their
+  // jobs with grip held, or the gestures.
+  enum class View : uint8_t { Buttons, Grip, Gestures };
+  View view = View::Buttons;
   double drawX[2] = {0, 0}, drawY = 0, artTop = 0, artBottom = 0;
   std::vector<std::string> headings;  // the list's: each column's, at headingX
   std::vector<double> headingX;
@@ -86,8 +89,9 @@ struct ControlsPage {
   // go), then the value.
   struct Editor {
     using Mistake = GestureMistake;
-    int step = 1;
-    int edit = -1;    // the gesture it changes (its index), else a new one
+    enum class Step : uint8_t { Buttons, Value };
+    Step step = Step::Buttons;
+    std::optional<size_t> edit;  // the gesture it changes (its index), else a new one
     bool back = false;  // the buttons again, from the value: Back goes back
     // The value step's: its hands and buttons, and its value now (or Count).
     Gesture gesture;
@@ -109,20 +113,20 @@ struct ControlsPage {
 
   // The notice after a change replaced a job, with Undo: the jobs the slot
   // did before and does now (with grip held, its own if none of its own),
-  // and the button's jobs before (ControlMap::button()), all put back. Or
-  // after a gesture changed or went: the gesture, its value before and now
-  // (Count: none), and the type's gestures before (GestureMap::listLine()).
-  struct Notice {
+  // and the button's jobs before (ControlMap::button()), all put back.
+  struct JobNotice {
     ControlSlot slot;
     Job was = Job::None, now = Job::None;
     int before = 0;
-    bool gesture = false;
+  };
+  // Or after a gesture changed or went: the gesture, its value before and
+  // now (Count: none), and the type's gestures before (GestureMap::listLine()).
+  struct GestureNotice {
     Gesture changed;
-    GestureValue wasValue = GestureValue::Count, nowValue = GestureValue::Count;
+    GestureValue was = GestureValue::Count, now = GestureValue::Count;
     std::string gestures;
   };
-  bool noticeShown = false;
-  Notice notice;
+  std::optional<std::variant<JobNotice, GestureNotice>> notice;  // none while none shows
   double noticeBox[4] = {0, 0, 0, 0};
   bool noticeCovers = false;  // it found no clear place: what it covers goes while it shows
   std::string noticeText;

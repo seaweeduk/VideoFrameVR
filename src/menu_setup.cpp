@@ -106,6 +106,7 @@ void Menu::endSetup(bool finished) {
     for (const std::string& root : setup_->logins) services_.rememberLogin(root);
   }
   if (setup_ && setup_->stash.client) setup_->stash.client->cancel();
+  if (setup_) SetupPages::cancelPress(*this);
   setup_.reset();
   network_.form = {};
   editing_ = false;

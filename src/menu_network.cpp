@@ -251,7 +251,7 @@ void Menu::layoutSmbForm() {
     form.field(label(i), field);
   }
   // SFTP: only a password sign-in can be remembered (a key login keeps no secret).
-  const bool remember = !share && (!f.sftp || (f.kind == SmbForm::Kind::SignIn && !f.byKey));
+  const bool remember = !share && (!f.sftp || (f.kind == SmbForm::Kind::SignIn && !f.byKey()));
   if (remember) {
     form.toggle(t.remember, f.remember, [this] {
       network_.form.remember = !network_.form.remember;
@@ -268,7 +268,7 @@ void Menu::layoutSmbForm() {
     go = signing ? t.connecting : t.connect;
     const TypedServer typed = splitServer(f.text[0]);
     ready = !typed.host.empty() && (!f.text[1].empty() || !typed.user.empty()) && typedPort(f.text[3]);
-  } else if (f.sftp && f.kind == SmbForm::Kind::SignIn && f.byKey && signing) {
+  } else if (f.sftp && f.kind == SmbForm::Kind::SignIn && f.byKey() && signing) {
     go = t.settingUpKey;
   } else if (f.kind == SmbForm::Kind::KeyOnly && !signing) {
     go = t.tryAgain;
@@ -300,12 +300,12 @@ void Menu::layoutSftpForm(GroupLayout& form) {
   const NetworkStrings& t = text().network;
   SmbForm& f = network_.form;
   const std::string name = serverName(f.root), user = f.text[1];
-  if (f.kind == SmbForm::Kind::SignIn && f.keyChoice) {
-    form.choice(t.signInWith, {t.methods[0], t.methods[1]}, f.byKey ? 0 : 1, [this](int i) {
-      network_.form.byKey = i == 0;
+  if (f.kind == SmbForm::Kind::SignIn && f.keyChoice()) {
+    form.choice(t.signInWith, {t.methods[0], t.methods[1]}, f.byKey() ? 0 : 1, [this](int i) {
+      network_.form.with = i == 0 ? SmbForm::SignInWith::ChosenKey : SmbForm::SignInWith::ChosenPassword;
       return MenuCommand{};
     });
-    form.note(f.byKey ? stashPrinted(t.keyHint, user) : std::string(t.passwordHint));
+    form.note(f.byKey() ? stashPrinted(t.keyHint, user) : std::string(t.passwordHint));
   } else if (f.kind == SmbForm::Kind::KeyOnly) {
     const double ink[4] = {};
     // Its box, the text in it the field's (drawSmbForm()).
@@ -406,7 +406,7 @@ MenuCommand Menu::submitSmbForm() {
     dirty_ = true;
     return {};
   }
-  if (f.signing) return {};
+  if (f.busy()) return {};
   if (f.kind == SmbForm::Kind::Share) {
     std::string name = f.text[0];
     name.erase(0, name.find_first_not_of("/\\ "));
@@ -427,7 +427,7 @@ MenuCommand Menu::submitSmbForm() {
       f.then = typed.path;
       connectSftp();
     } else if (f.kind == SmbForm::Kind::SignIn && !f.text[1].empty()) {
-      signInSftp({f.text[1], f.text[2], f.byKey}, f.byKey || f.remember);
+      signInSftp({f.text[1], f.text[2], f.byKey()}, f.byKey() || f.remember);
     } else if (f.kind == SmbForm::Kind::KeyOnly) {
       signInSftp({f.text[1], "", true}, true);
     }
@@ -461,7 +461,7 @@ MenuCommand Menu::submitSmbForm() {
 // this device's key to show.
 void Menu::connectSftp(const std::string& trust) {
   SmbForm& f = network_.form;
-  if (f.signing) return;  // never in place of a job under way
+  if (f.busy()) return;  // never in place of a job under way
   auto job = std::make_shared<RemoteJob>();
   job->task = RemoteJob::Task::Connect;
   f.sftp = true;
@@ -528,18 +528,17 @@ void Menu::updateNetwork() {
     }
   }
   updateKeyShare();
+  if (network_.form.removing && network_.form.removing->done) {  // Forget's
+    const std::shared_ptr<RemoteJob> job = std::move(network_.form.removing);
+    network_.form.removing.reset();
+    dirty_ = true;
+    dialog_ = job->status == remote::Status::Ok ? Dialog::None : Dialog::ForgetOffline;
+    return;
+  }
   if (!network_.form.signing || !network_.form.signing->done) return;
   const std::shared_ptr<RemoteJob> job = std::move(network_.form.signing);
   network_.form.signing.reset();
   dirty_ = true;
-  if (job->task == RemoteJob::Task::RemoveKey) {  // Forget's
-    if (job->status == remote::Status::Ok) {
-      dialog_ = Dialog::None;
-    } else {
-      dialog_ = Dialog::ForgetOffline;
-    }
-    return;
-  }
   if (network_.form.sftp) {
     sftpDone(*job);
     return;
@@ -559,7 +558,7 @@ void Menu::updateNetwork() {
 // Since the key was fetched, signing in by itself (or with Try again).
 bool Menu::keyFetched() const {
   const SmbForm& f = network_.form;
-  return f.fetches > 0 && (f.retryUntil != std::chrono::steady_clock::time_point{} || f.signing);
+  return f.fetches > 0 && (f.retry || f.busy());
 }
 
 // The key-only form's key share: the command shown while it serves (not
@@ -583,15 +582,14 @@ void Menu::updateKeyShare() {
   const auto now = std::chrono::steady_clock::now();
   if (f.share->fetches() != f.fetches) {
     f.fetches = f.share->fetches();
-    f.retryAt = now + 1s;
-    f.retryUntil = now + 60s;
+    f.retry = SmbForm::KeyRetry{now + 1s, now + 60s};
     f.error.clear();
     f.hint.clear();
     dirty_ = true;
   }
-  if (f.retryUntil == std::chrono::steady_clock::time_point{} || f.signing) return;
-  if (now >= f.retryUntil) {
-    f.retryAt = f.retryUntil = {};
+  if (!f.retry || f.busy()) return;
+  if (now >= f.retry->until) {
+    f.retry.reset();
     if (f.error.empty()) {  // as sftpDone()'s
       f.error = stashPrinted(setup_ ? text().setup.keyStillRefused[kStandaloneHeadset ? 0 : 1]
                                     : text().network.keyStillRefused,
@@ -599,8 +597,8 @@ void Menu::updateKeyShare() {
       f.hint = text().network.keyStillRefusedHint;
     }
     dirty_ = true;
-  } else if (now >= f.retryAt) {
-    f.retryAt = now + 3s;
+  } else if (now >= f.retry->at) {
+    f.retry->at = now + 3s;
     signInSftp({f.text[1], "", true}, true);
   }
 }
@@ -635,7 +633,7 @@ void Menu::sftpDone(const RemoteJob& job) {
       // Nothing more by itself behind the warning.
       f.share.reset();
       f.command.clear();
-      f.retryAt = f.retryUntil = {};
+      f.retry.reset();
       f.trusted = job.trusted;
       f.fingerprint = job.probe.fingerprint;
       editing_ = false;
@@ -648,22 +646,21 @@ void Menu::sftpDone(const RemoteJob& job) {
       return;
     case Status::NeedsLogin:
       if (job.task == RemoteJob::Task::Connect) {
-        f.password = job.probe.password;
-        f.keyChoice = f.byKey = job.probe.key && job.probe.password;
+        f.with = job.probe.key && job.probe.password ? SmbForm::SignInWith::ChosenKey : SmbForm::SignInWith::Password;
         f.publicKey = job.publicKey;
-        f.kind = f.password ? Kind::SignIn : Kind::KeyOnly;
+        f.kind = job.probe.password ? Kind::SignIn : Kind::KeyOnly;
         f.share = f.kind == Kind::KeyOnly && !f.publicKey.empty()
                       ? std::make_shared<KeyShare>(remote::host(root), remote::port(root), f.publicKey)
                       : nullptr;
         f.command.clear();
         f.fetches = 0;
-        f.retryAt = f.retryUntil = {};
+        f.retry.reset();
         f.text[2].clear();
         f.showPassword = false;
       } else if (f.kind == Kind::KeyOnly) {
         // Signing in by itself after the key was fetched: quiet until its
         // time is up (updateKeyShare()).
-        if (f.retryUntil == std::chrono::steady_clock::time_point{}) {
+        if (!f.retry) {
           f.error = stashPrinted(setup_ ? s.keyStillRefused[device] : t.keyStillRefused, name, user);
           f.hint = t.keyStillRefusedHint;
         }
@@ -699,7 +696,7 @@ void Menu::sftpDone(const RemoteJob& job) {
 // user known, else from Add server).
 void Menu::smbFolderRead() {
   if (page_ != Page::Files || !remote::isRemote(directory()) || network_.form.kind != SmbForm::Kind::None ||
-      network_.form.signing)
+      network_.form.busy())
     return;
   const std::string root = remote::root(directory());
   const remote::Status status = files_.listing.status();
@@ -776,7 +773,7 @@ void Menu::layoutNetworkDialog(DialogLayout& dialog) {
       return MenuCommand{};
     });
     trust.dangerHover = true;
-    trust.disabled = network_.form.signing != nullptr;
+    trust.disabled = network_.form.busy();
     dialog.button(trust);
     dialog.button(textButton(t.dontConnect, Icon::None, [this] {
       dialog_ = Dialog::None;
@@ -791,14 +788,14 @@ void Menu::layoutNetworkDialog(DialogLayout& dialog) {
     dialog.line(stashPrinted(t.forgetKeyText, login.user));
     if (dialog_ == Dialog::ForgetOffline) dialog.line(stashPrinted(t.forgetOffline, name), Ink::Warn, 2);
     if (dialog_ == Dialog::ForgetServer) {
-      const bool removing = network_.form.signing != nullptr;
+      const bool removing = network_.form.busy();
       Button cancel = textButton(strings().cancel, Icon::None, close);
       Button only = textButton(t.forgetOnly, Icon::None, forget);
       Button remove = textButton(removing ? t.removingKey : t.removeKeyForget, Icon::Trash, [this, root] {
         network_.form = {};
         auto job = std::make_shared<RemoteJob>();
         job->task = RemoteJob::Task::RemoveKey;
-        network_.form.signing = job;
+        network_.form.removing = job;
         services_.removeKey(job, root);
         return MenuCommand{};
       }, true);

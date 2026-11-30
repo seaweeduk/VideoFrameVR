@@ -76,12 +76,12 @@ bool under(const std::string& path, const std::string& folder) {
 std::string lastPart(const std::string& path) { return path.substr(path.rfind('/') + 1); }
 
 // The place `root` shows, as it was left (no folder read).
-void showRoot(SetupFolders& f, const std::string& root) {
+void showRoot(Menu& m, SetupFolders& f, const std::string& root) {
   if (f.shown == root) return;
   f.scrolled[f.shown] = f.scroll;
   f.shown = root;
   f.scroll = f.scrolled.count(root) ? f.scrolled[root] : 0;
-  f.drag = {};
+  SetupPages::cancelPress(m);
   f.reveal.clear();
 }
 
@@ -136,6 +136,7 @@ void SetupPages::drawBar(const Menu& m, cairo_t* cr, double x, double top, doubl
 // The places are looked for, this device's shown with its home folder
 // open, and the network's computers looked for.
 void SetupPages::startFolders(Menu& m) {
+  cancelPress(m);
   SetupFolders& f = *(m.setup_->folders = std::make_unique<SetupFolders>());
   f.finding.start([] { return setup_places::findDrives(); });
   if (!m.network_.discovery.scanning()) m.network_.discovery.scan();
@@ -172,7 +173,7 @@ void SetupPages::update(Menu& m) {
       if ((status == remote::Status::NeedsLogin ||
            (path.rfind("sftp://", 0) == 0 &&
             (status == remote::Status::HostKeyUnknown || status == remote::Status::HostKeyChanged))) &&
-          m.network_.form.kind == Menu::SmbForm::Kind::None && !m.network_.form.signing)
+          m.network_.form.kind == Menu::SmbForm::Kind::None && !m.network_.form.busy())
         askLogin(m, remote::root(path));
       m.dirty_ = true;
       continue;
@@ -295,7 +296,7 @@ void SetupPages::showPlace(Menu& m, const std::string& root) {
   f.scrolled[f.shown] = f.scroll;
   f.shown = root;
   f.scroll = f.scrolled.count(root) ? f.scrolled[root] : 0;
-  f.drag = {};
+  cancelPress(m);
   f.reveal.clear();
   m.network_.form = {};
   m.editing_ = root.empty();  // Add a computer: the keyboard up at once
@@ -411,7 +412,7 @@ void SetupPages::layoutPick(Menu& m) {
                       f.scrolled[f.shown] = f.scroll;
                       f.page = SetupFolders::Page::Added;
                       f.scroll = 0;
-                      f.drag = {};
+                      cancelPress(m);
                     }
                     return MenuCommand{};
                   }};
@@ -897,7 +898,7 @@ void SetupPages::signedIn(Menu& m) {
   if (!s.folders) return;
   SetupFolders& f = *s.folders;
   if (std::find(f.hosts.begin(), f.hosts.end(), root) == f.hosts.end()) f.hosts.push_back(root);
-  showRoot(f, root);
+  showRoot(m, f, root);
   readFolder(m, root);
   std::string path = root;
   for (size_t at = 0; at < then.size();) {
@@ -929,7 +930,7 @@ void SetupPages::showSftp(Menu& m) {
     return;
   }
   if (std::find(f.hosts.begin(), f.hosts.end(), form.root) == f.hosts.end()) f.hosts.push_back(form.root);
-  showRoot(f, form.root);
+  showRoot(m, f, form.root);
   m.network_.form = form;
   m.editing_ = form.kind == Menu::SmbForm::Kind::SignIn;
   if (form.kind == Menu::SmbForm::Kind::KeyRefused) readFolder(m, form.root);
@@ -988,17 +989,18 @@ void SetupPages::layoutSftp(Menu& m) {
   };
   if (form.kind == Kind::SignIn) {
     g.labelsFor({n.signInWith, n.fields[1], n.fields[2]});
-    if (form.keyChoice) {
-      g.choice(n.signInWith, {t.methodKey[device], n.methods[1]}, form.byKey ? 0 : 1, [&m](int i) {
-        m.network_.form.byKey = i == 0;
+    if (form.keyChoice()) {
+      g.choice(n.signInWith, {t.methodKey[device], n.methods[1]}, form.byKey() ? 0 : 1, [&m](int i) {
+        using With = Menu::SmbForm::SignInWith;
+        m.network_.form.with = i == 0 ? With::ChosenKey : With::ChosenPassword;
         return MenuCommand{};
       });
-      g.note(form.byKey ? t.keyChoiceHint[device] : t.passwordChoiceHint[device]);
+      g.note(form.byKey() ? t.keyChoiceHint[device] : t.passwordChoiceHint[device]);
     }
     signInFields(m, g);
-    if (form.byKey && form.error.empty()) g.note(stashPrinted(t.keyOnce[device], user));
+    if (form.byKey() && form.error.empty()) g.note(stashPrinted(t.keyOnce[device], user));
     formError(m, g);
-    Menu::Action go{signing ? (form.byKey ? n.settingUpKey : n.signingIn) : n.signIn, "", [&m] {
+    Menu::Action go{signing ? (form.byKey() ? n.settingUpKey : n.signingIn) : n.signIn, "", [&m] {
                       m.network_.form.field = 2;  // signs in from either field
                       return m.submitSmbForm();
                     }};
@@ -1142,7 +1144,7 @@ void SetupPages::backToPicker(Menu& m) {
   SetupFolders& f = *m.setup_->folders;
   f.page = SetupFolders::Page::Pick;
   f.scroll = f.scrolled.count(f.shown) ? f.scrolled[f.shown] : 0;
-  f.drag = {};
+  cancelPress(m);
 }
 
 namespace {
@@ -1351,25 +1353,25 @@ bool SetupPages::press(Menu& m) {
       (f->page == SetupFolders::Page::Pick && pane(m) != SetupFolders::Pane::Tree) ||
       m.pointerY_ < f->top || m.pointerY_ > f->bottom || m.pointerX_ < f->left - 4 || m.pointerX_ > f->right + 20)
     return false;
-  f->drag = {};
-  f->drag.pressed = true;
-  f->drag.pressY = f->drag.lastY = m.pointerY_;
+  Menu::TreePress press;
+  press.pressY = press.lastY = m.pointerY_;
   const int index = m.buttonAt(Menu::kSetup, m.pointerX_, m.pointerY_);
-  if (index >= 0 && !m.buttons_[index].disabled) f->drag.action = m.buttons_[index].action;
+  if (index >= 0 && !m.buttons_[index].disabled) press.action = m.buttons_[index].action;
+  m.beginPress(std::move(press));
   return true;
 }
 
 void SetupPages::cancelPress(Menu& m) {
-  if (m.setup_->folders) m.setup_->folders->drag = {};
+  if (m.holding<Menu::TreePress>()) m.press_ = {};
 }
 
 MenuCommand SetupPages::drag(Menu& m, bool held) {
   constexpr double kDragStart = 24;  // as a browser list's
   SetupFolders& f = *m.setup_->folders;
-  SetupFolders::Drag& d = f.drag;
+  Menu::TreePress& d = std::get<Menu::TreePress>(m.press_);
   if (!held) {
     const std::function<MenuCommand()> action = d.moving ? nullptr : d.action;
-    d = {};
+    m.press_ = {};
     // None while a page is being drawn, as Menu::click().
     if (!action || m.pointerPanel_ != Menu::kSetup || m.setup_->row >= 0) return {};
     return action();

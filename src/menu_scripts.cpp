@@ -95,7 +95,8 @@ void Menu::layoutScriptSettings(PageLayout& page) {
 }
 
 void Menu::openScriptAddress() {
-  settingsPages_.scriptAddress = {true, view_.scripts.address};
+  settingsPages_.panel = SettingsPanel::ScriptAddress;
+  settingsPages_.scriptAddress = view_.scripts.address;
   dropdown_ = Dropdown::None;
   editing_ = true;
   dirty_ = true;
@@ -104,11 +105,16 @@ void Menu::openScriptAddress() {
 MenuCommand Menu::submitScriptAddress() {
   MenuCommand c;
   c.type = MenuCommand::SetScriptAddress;
-  c.path = settingsPages_.scriptAddress.text;
-  settingsPages_.scriptAddress = {};
+  c.path = settingsPages_.scriptAddress;
+  closeScriptAddress();
+  return c;
+}
+
+void Menu::closeScriptAddress() {
+  settingsPages_.panel = SettingsPanel::Sections;
+  settingsPages_.scriptAddress.clear();
   editing_ = false;
   dirty_ = true;
-  return c;
 }
 
 // The address field in a group alone on the page, the keyboard under it:
@@ -119,7 +125,7 @@ void Menu::layoutScriptAddress() {
   GroupLayout group = page.group(0, t.group);
   group.labelsFor({t.address});
   Field field;
-  field.text = settingsPages_.scriptAddress.text;
+  field.text = settingsPages_.scriptAddress;
   if (!kStandaloneHeadset) field.example = t.thisComputer;
   field.typing = editing_;
   field.action = [this] {
@@ -132,9 +138,7 @@ void Menu::layoutScriptAddress() {
              false, 6);
   group.buttons({{t.save, "", [this] { return submitScriptAddress(); }, false, true},
                  {text().cancel, "", [this] {
-                    settingsPages_.scriptAddress = {};
-                    editing_ = false;
-                    dirty_ = true;
+                    closeScriptAddress();
                     return MenuCommand{};
                   }}});
   if (editing_) layoutKeyboard();

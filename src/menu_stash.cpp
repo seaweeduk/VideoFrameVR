@@ -23,6 +23,8 @@ void StashPages::attach(Menu& m) {
       kind != m.stashMenu_->kind) {
     std::string foundOther = std::move(m.stashMenu_->foundOther);  // Settings still says so
     *m.stashMenu_ = StashMenu();
+    Menu::SettingsPanel& panel = m.settingsPages_.panel;  // the send panel was the last one's
+    if (panel == Menu::SettingsPanel::SendPanel) panel = Menu::SettingsPanel::Sections;
     m.stashMenu_->kind = kind;
     m.stashMenu_->foundOther = std::move(foundOther);
   }
@@ -135,8 +137,8 @@ void StashPages::update(Menu& m) {
       m.browserChanged(m.list_.top - 4, m.list_.bottom + 4);  // ratings and plays
   }
   // Write-back's state, shown in the Settings group and the send panel.
-  if (st.sendOpen && !settings) {
-    st.sendOpen = false;
+  if (m.settingsPages_.panel == Menu::SettingsPanel::SendPanel && !settings) {
+    m.settingsPages_.panel = Menu::SettingsPanel::Sections;
     m.stash_->closeSend();
   }
   const StashWriteBack* w = m.stash_->writeBack();
@@ -250,8 +252,7 @@ MenuCommand StashPages::serverCommand(Menu& m, bool other) {
   c.value = static_cast<int>(st.draftKind);
   st.draft[kStashPassword].clear();
   st.signInError.clear();
-  m.editing_ = false;
-  m.dirty_ = true;
+  closeServerEditor(m);
   return c;
 }
 
@@ -343,6 +344,13 @@ void StashPages::stopEditing(Menu& m) {
     st.signInError.clear();
   }
   endRename(m);
+  closeServerEditor(m);
+}
+
+// The keyboard goes, and with it the server's editor if open.
+void StashPages::closeServerEditor(Menu& m) {
+  Menu::SettingsPanel& panel = m.settingsPages_.panel;
+  if (panel == Menu::SettingsPanel::ServerEditor) panel = Menu::SettingsPanel::Sections;
   m.editing_ = false;
   m.dirty_ = true;
 }

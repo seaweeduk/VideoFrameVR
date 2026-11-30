@@ -1045,7 +1045,7 @@ void Menu::drawScrollbar(cairo_t* cr, const Button& bar) const {
   scrollbarTrack(bar, x, w);
   drawFinish(cr, Finish::Sunk, x, bar.y, w, bar.h, w / 2);
   scrollbarThumb(bar, y, h);
-  if (draggingScroll_) {
+  if (holding<ScrollbarPress>()) {
     roundedRect(cr, x, y, w, h, w / 2);
     setColor(cr, palette().accent);
     cairo_fill(cr);

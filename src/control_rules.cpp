@@ -219,11 +219,11 @@ std::vector<Control> orderedControls(ControllerType type, int hand, uint32_t bit
   return out;
 }
 
-bool noRoom(ControllerType type, const std::vector<Gesture>& list, const Gesture& g, int edit) {
+bool noRoom(ControllerType type, const std::vector<Gesture>& list, const Gesture& g, std::optional<size_t> edit) {
   const int column = gestureColumn(g);
   int rows = 0;
   for (size_t i = 0; i < list.size(); ++i)
-    rows += static_cast<int>(i) != edit && gestureColumn(list[i]) == column && !list[i].sameHold(g);
+    rows += edit != i && gestureColumn(list[i]) == column && !list[i].sameHold(g);
   return rows >= gestureColumnRoom(type, column);
 }
 

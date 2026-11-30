@@ -23,6 +23,11 @@ namespace {
 
 using Part = ControlsPage::Part;
 using Lead = ControlsPage::Lead;
+using View = ControlsPage::View;
+using Editor = ControlsPage::Editor;
+using Step = Editor::Step;
+using JobNotice = ControlsPage::JobNotice;
+using GestureNotice = ControlsPage::GestureNotice;
 
 constexpr double kPageL = Menu::kPageX + kit::kPanelInset + kit::kSpace;
 constexpr double kPageR = Menu::kPageX + Menu::kPageWidth - kit::kPanelInset - kit::kSpace;
@@ -256,16 +261,16 @@ MenuCommand setJob(const ControlSlot& slot, int job) {
   return cmd;
 }
 
-void startRecording(ControlsPage::Editor& e, const uint32_t held[2]);
+void startRecording(Editor& e, const uint32_t held[2]);
 
 }  // namespace
 
 bool Menu::recordingGesture() const {
-  return dialog_ == Dialog::EditGesture && controls_ && controls_->editor.step == 1 && controlsShown();
+  return dialog_ == Dialog::EditGesture && controls_ && controls_->editor.step == Step::Buttons && controlsShown();
 }
 
 void Menu::stopRecordingGesture() {
-  if (dialog_ != Dialog::EditGesture || !controls_ || controls_->editor.step != 1) return;
+  if (dialog_ != Dialog::EditGesture || !controls_ || controls_->editor.step != Step::Buttons) return;
   dialog_ = Dialog::None;
   dirty_ = true;
 }
@@ -273,7 +278,7 @@ void Menu::stopRecordingGesture() {
 void Menu::setControlsHeld(const uint32_t held[2], uint8_t lost) {
   if (!controls_) return;
   ControlsPage& c = *controls_;
-  if (dialog_ == Dialog::EditGesture && c.editor.step == 1 &&
+  if (dialog_ == Dialog::EditGesture && c.editor.step == Step::Buttons &&
       ((lost & 1 && c.editor.seen[0]) || (lost & 2 && c.editor.seen[1]))) {
     startRecording(c.editor, held);
     dirty_ = true;
@@ -305,7 +310,7 @@ void Menu::updateControls(const MenuView& view) {
   }
   if (view.controls == view_.controls) return;
   if (view.controls.type != view_.controls.type) {
-    c.noticeShown = false;
+    c.notice.reset();
     if (dialog_ == Dialog::ChooseJob || dialog_ == Dialog::ResetButtons || dialog_ == Dialog::EditGesture)
       dialog_ = Dialog::None;
   }
@@ -396,7 +401,7 @@ bool fixedLabel(Part& part, std::string& tooltip, const Item& item, const Layout
   switch (item.what) {
     case Item::Trigger:
       part.glyphs = {"button_trigger"};
-      if (!c.gripView) {
+      if (c.view != View::Grip) {
         part.text = t.jobs.choose, part.how = cp.chooseHow, tooltip = cp.chooseTip;
       } else {  // with grip held, each hand's gesture's; one for both where they agree
         const Gesture* g[2] = {v.gestures->find(type, 0, Control::Grip, Control::Trigger),
@@ -434,7 +439,7 @@ bool fixedLabel(Part& part, std::string& tooltip, const Item& item, const Layout
       break;
     case Item::Closer:
       part.glyphs = {"button_thumbstick_scroll"};
-      if (c.gripView) part.text = cp.height, part.how = cp.closerHow, tooltip = cp.heightTip;
+      if (c.view == View::Grip) part.text = cp.height, part.how = cp.closerHow, tooltip = cp.heightTip;
       else part.text = cp.closer, part.how = cp.closerHow, tooltip = cp.closerTip;
       break;
     case Item::Button:
@@ -459,19 +464,19 @@ bool fixedLabel(Part& part, std::string& tooltip, const Item& item, const Layout
 // The notice's sentence, and its glyphs (c.noticeGlyphs).
 std::string noticeLine(ControlsPage& c, const LayoutControl* changed, ControllerType type, const ControlsView& v,
                        const Strings& t) {
-  const ControlsPage::Notice& n = c.notice;
   const ControlsPageStrings& cp = t.controlsPage;
   std::string line;
-  if (n.gesture) {
-    const std::string who = gestureName(type, n.changed, t);
-    const std::string was = gestureValueLabel(n.wasValue, t);
-    line = capitalized(n.nowValue == GestureValue::Count
+  if (const GestureNotice* g = std::get_if<GestureNotice>(&*c.notice)) {
+    const std::string who = gestureName(type, g->changed, t);
+    const std::string was = gestureValueLabel(g->was, t);
+    line = capitalized(g->now == GestureValue::Count
                            ? printed(t.gesturePage.noLonger, who, was)
-                           : printed(t.gesturePage.nowDoes, who, gestureValueLabel(n.nowValue, t), was));
+                           : printed(t.gesturePage.nowDoes, who, gestureValueLabel(g->now, t), was));
     c.noticeGlyphs.clear();
-    for (const Control control : gestureControls(n.changed))
-      c.noticeGlyphs.push_back(controlGlyphName(type, gestureHand(n.changed), control));
+    for (const Control control : gestureControls(g->changed))
+      c.noticeGlyphs.push_back(controlGlyphName(type, gestureHand(g->changed), control));
   } else {
+    const JobNotice& n = std::get<JobNotice>(*c.notice);
     const std::string who = n.slot.grip ? printed(cp.withGrip, buttonNoun(type, *changed, t))
                                         : capitalized(buttonNoun(type, *changed, t));
     const std::string was = jobLabel(n.was, t, v.skipSeconds, v.bigSkipSeconds);
@@ -508,11 +513,10 @@ void Menu::layoutControls(PageLayout& page) {
   // Grip combinations, where a button can take one, and gestures: the well
   // under the drawings switches the labels to them.
   const bool combos = gripCombos(type), gestures = gesturesFor(type);
-  if (!combos) c.gripView = false;
-  if (!gestures) c.gestureView = false;
+  if ((c.view == View::Grip && !combos) || (c.view == View::Gestures && !gestures)) c.view = View::Buttons;
   GroupLayout group = page.groupAt(0, kPageL, kTop, kPageR - kPageL, typeTitle(type, cp),
                                    {t.reset, combos ? cp.resetGripTip : cp.resetTip, [this] {
-                                      controls_->noticeShown = false;
+                                      controls_->notice.reset();
                                       openDialog(Dialog::ResetButtons, "");
                                       return MenuCommand{};
                                     }});
@@ -522,13 +526,13 @@ void Menu::layoutControls(PageLayout& page) {
   const double bottom = areaBottom - (combos || gestures ? kRow + kit::kSpace : 0);  // the labels'
   c.artTop = y0, c.artBottom = areaBottom;
   const ControllerArt* art = c.art.get();
-  c.picture = art && art->hands[0].image && art->hands[1].image && !c.gestureView;
+  c.picture = art && art->hands[0].image && art->hands[1].image && c.view != View::Gestures;
 
   // While the drawings load, no labels yet; without them, a list. The
   // gestures are a list either way.
   const bool laid = art || !c.loading.running();
-  if (c.gestureView && laid) layoutGestureList(y0);
-  if (!c.gestureView && laid) layoutControlLabels(y0, bottom);
+  if (c.view == View::Gestures && laid) layoutGestureList(y0);
+  if (c.view != View::Gestures && laid) layoutControlLabels(y0, bottom);
 
 #ifndef NDEBUG
   // The labels and rows stay in the group: its height is fixed, for the page never scrolls.
@@ -634,8 +638,9 @@ void Menu::layoutControlLabels(double y0, double bottom) {
           item.what == Item::Button ? layoutControl(type, item.hand, item.control) : nullptr;
       // With grip held, a stick's click and a button that chooses keep a
       // job of their own: shown as fixed.
-      if (lc && !lc->fixed && (!c.gripView || v.map->takesGrip(type, item.hand, item.control))) {
-        const ControlSlot slot{type, item.hand, item.control, c.gripView};
+      const bool grip = c.view == View::Grip;
+      if (lc && !lc->fixed && (!grip || v.map->takesGrip(type, item.hand, item.control))) {
+        const ControlSlot slot{type, item.hand, item.control, grip};
         // With grip held and no grip job: its own, dim.
         const int shown = shownJob(*v.map, slot);
         const Job job = shown == ControlsPage::kInherit ? v.map->job(type, item.hand, item.control)
@@ -647,14 +652,14 @@ void Menu::layoutControlLabels(double y0, double bottom) {
         part.name = buttonName(*lc, t);
         part.text = jobLabel(job, t, v.skipSeconds, v.bigSkipSeconds);
         part.inherited = shown == ControlsPage::kInherit;
-        part.faint = job == Job::None && !c.gripView;
+        part.faint = job == Job::None && !grip;
         part.hands = 1 << item.hand;
         part.control = item.control;
         // The gestures it is in, alone (with grip held: with the grip): a
         // mark, and its tooltip names them.
         std::string twists;
         for (const Gesture& g : v.gestures->list(type))
-          if ((g.hands >> item.hand & 1) && g.has(item.control) && g.has(Control::Grip) == c.gripView)
+          if ((g.hands >> item.hand & 1) && g.has(item.control) && g.has(Control::Grip) == grip)
             twists += (twists.empty() ? "" : "; ") +
                       capitalized(printed(t.gesturePage.labelTip, gestureName(type, g, t),
                                           gestureValueLabel(g.value, t)));
@@ -666,7 +671,7 @@ void Menu::layoutControlLabels(double y0, double bottom) {
         b.radius = kit::kCorner;
         b.latched = open;
         b.tooltip = buttonName(*lc, t);
-        if (c.gripView) b.tooltip = printed(part.inherited ? cp.gripInheritsTip : cp.gripPlus, b.tooltip);
+        if (grip) b.tooltip = printed(part.inherited ? cp.gripInheritsTip : cp.gripPlus, b.tooltip);
         if (part.twist) b.tooltip = twists;
         b.part = PartKind::Control, b.look = static_cast<int>(c.parts.size());
         b.action = [this, slot, job] {
@@ -674,7 +679,7 @@ void Menu::layoutControlLabels(double y0, double bottom) {
           page.open = slot;
           page.section = jobInfo(job).section == JobSection::None ? JobSection::General
                                                                   : jobInfo(job).section;
-          page.noticeShown = false;
+          page.notice.reset();
           openDialog(Dialog::ChooseJob, "");
           return MenuCommand{};
         };
@@ -718,15 +723,15 @@ void Menu::layoutControlsNotice(bool laid, double y0, double bottom, size_t firs
   const ControlsPageStrings& cp = t.controlsPage;
   const ControlsView& v = view_.controls;
   const ControllerType type = v.type;
-  const ControlsPage::Notice& n = c.notice;
-  const LayoutControl* changed = c.noticeShown && !n.gesture && n.slot.type == type
-                                     ? layoutControl(type, n.slot.hand, n.slot.control)
-                                     : nullptr;
-  if (laid && (changed || (c.noticeShown && n.gesture))) {
+  const JobNotice* job = c.notice ? std::get_if<JobNotice>(&*c.notice) : nullptr;
+  const bool turn = c.notice && std::holds_alternative<GestureNotice>(*c.notice);
+  const LayoutControl* changed =
+      job && job->slot.type == type ? layoutControl(type, job->slot.hand, job->slot.control) : nullptr;
+  if (laid && (changed || turn)) {
     const std::string line = noticeLine(c, changed, type, v, t);
     c.noticeText = line;
     const double undoW = textWidth(t.stash.undo, kUndoSize, false) + 2 * 20;
-    const double fixed = 28 + noticeGlyphsW(c.noticeGlyphs.size(), n.gesture) + kit::kSpace + kit::kSpace +
+    const double fixed = 28 + noticeGlyphsW(c.noticeGlyphs.size(), turn) + kit::kSpace + kit::kSpace +
                          kit::kSpaceTight + undoW + kit::kSpace;
     // Its size at most maxW wide: one line, two as even as they go, or more.
     struct Shape {
@@ -794,18 +799,19 @@ void Menu::layoutControlsNotice(bool laid, double y0, double bottom, size_t firs
     const double w = s.w;
     c.noticeLines = s.lines, c.noticeWrapW = s.wrapW, c.noticeTextH = s.textH;
     c.noticeBox[0] = x, c.noticeBox[1] = y, c.noticeBox[2] = w, c.noticeBox[3] = s.h;
-    Button undo = textButton(t.stash.undo, Icon::None, [this, n] {
-      controls_->noticeShown = false;
+    Button undo = textButton(t.stash.undo, Icon::None, [this, n = *c.notice] {
+      controls_->notice.reset();
       MenuCommand cmd;
-      if (n.gesture) {
+      if (const GestureNotice* g = std::get_if<GestureNotice>(&n)) {
         cmd.type = MenuCommand::RestoreGestures;
         cmd.option = static_cast<int>(controls_->type);
-        cmd.path = n.gestures;
+        cmd.path = g->gestures;
         return cmd;
       }
+      const JobNotice& j = std::get<JobNotice>(n);
       cmd.type = MenuCommand::RestoreButton;
-      cmd.option = ControlSlot{n.slot.type, n.slot.hand, n.slot.control, false}.pack();
-      cmd.value = n.before;
+      cmd.option = ControlSlot{j.slot.type, j.slot.hand, j.slot.control, false}.pack();
+      cmd.value = j.before;
       return cmd;
     });
     undo.panel = kBrowser;
@@ -828,16 +834,16 @@ void Menu::layoutControlsWell(bool combos, bool gestures, double areaBottom) {
   const ControlsPageStrings& cp = text().controlsPage;
   constexpr double in = kit::kSpacePiece;
   constexpr int size = 23;
-  struct View {
+  struct Choice {
     const char* name;
-    bool grip, gesture;
+    View view;
   };
-  std::vector<View> views{{cp.buttons, false, false}};
-  if (combos) views.push_back({cp.withGripHeld, true, false});
-  if (gestures) views.push_back({cp.gestures, false, true});
+  std::vector<Choice> views{{cp.buttons, View::Buttons}};
+  if (combos) views.push_back({cp.withGripHeld, View::Grip});
+  if (gestures) views.push_back({cp.gestures, View::Gestures});
   std::vector<double> widths;
   double total = in;
-  for (const View& view : views) total += widths.emplace_back(textWidth(view.name, size, false) + 2 * 22) + in;
+  for (const Choice& view : views) total += widths.emplace_back(textWidth(view.name, size, false) + 2 * 22) + in;
   Button well;
   well.panel = kBrowser;
   well.well = true;
@@ -847,16 +853,15 @@ void Menu::layoutControlsWell(bool combos, bool gestures, double areaBottom) {
   buttons_.push_back(well);
   double x = well.x + in;
   for (size_t i = 0; i < views.size(); ++i) {
-    const View view = views[i];
-    Button b = textButton(view.name, Icon::None,
+    const View view = views[i].view;
+    Button b = textButton(views[i].name, Icon::None,
                           [this, view] {
-                            controls_->gripView = view.grip;
-                            controls_->gestureView = view.gesture;
-                            controls_->noticeShown = false;
+                            controls_->view = view;
+                            controls_->notice.reset();
                             dirty_ = true;
                             return MenuCommand{};
                           },
-                          c.gripView == view.grip && c.gestureView == view.gesture);
+                          c.view == view);
     b.panel = kBrowser;
     b.piece = true;
     b.radius = kit::kPieceCorner;
@@ -944,19 +949,13 @@ void Menu::layoutGestureList(double y0) {
       if (part.faint) b.tooltip += " " + printed(gp.choosesTip, controlName(type, chooserHand, chooser, true, t));
       b.part = PartKind::Control, b.look = static_cast<int>(c.parts.size());
       b.action = [this, i] {
-        openGestureEditor(static_cast<int>(i));
+        openGestureEditor(i);
         return MenuCommand{};
       };
       buttons_.push_back(b);
       c.parts.push_back(part);
       Button remove = iconButton(Icon::Close, [this, i, g, type, before = v.gestures->listLine(type)] {
-        ControlsPage& page = *controls_;
-        page.noticeShown = true;
-        page.notice = {};
-        page.notice.gesture = true;
-        page.notice.changed = g;
-        page.notice.wasValue = g.value;
-        page.notice.gestures = before;
+        controls_->notice = GestureNotice{g, g.value, GestureValue::Count, before};
         MenuCommand cmd;
         cmd.type = MenuCommand::RemoveGesture;
         cmd.option = static_cast<int>(type);
@@ -987,7 +986,7 @@ void Menu::layoutGestureList(double y0) {
       b.tooltip = full ? printed(gp.fullTip, kMaxGestures) : gp.addTip;
       b.part = PartKind::Control, b.look = static_cast<int>(c.parts.size());
       b.action = [this] {
-        openGestureEditor(-1);
+        openGestureEditor(std::nullopt);
         return MenuCommand{};
       };
       buttons_.push_back(b);
@@ -1279,7 +1278,7 @@ void Menu::drawControls(cairo_t* cr) {
   if (c.noticeBox[2] > 0) {
     const double x = c.noticeBox[0], y = c.noticeBox[1], w = c.noticeBox[2], h = c.noticeBox[3];
     drawFinish(cr, Finish::Pop, x, y, w, h, h / 2);
-    const bool turn = c.notice.gesture;
+    const bool turn = c.notice && std::holds_alternative<GestureNotice>(*c.notice);
     double gx = x + 28;
     for (size_t i = 0; i < c.noticeGlyphs.size(); ++i) {
       if (i) {
@@ -1454,7 +1453,7 @@ void Menu::layoutControlsDialog() {
     dialog.button(textButton(t.reset, Icon::None,
                              [this, type = v.type] {
                                dialog_ = Dialog::None;
-                               controls_->noticeShown = false;
+                               controls_->notice.reset();
                                MenuCommand cmd;
                                cmd.type = MenuCommand::ResetButtons;
                                cmd.value = static_cast<double>(type);
@@ -1482,7 +1481,7 @@ void Menu::layoutControlsDialog() {
     const Job was = shown == ControlsPage::kInherit ? plain : static_cast<Job>(shown);
     const Job after = job == ControlsPage::kInherit ? plain : static_cast<Job>(job);
     const bool gripGoes = !slot.grip && after == Job::Choose && v.map->hasGrip(slot.type, slot.hand, slot.control);
-    ControlsPage::Notice notice{slot, was, after, v.map->button(slot.type, slot.hand, slot.control)};
+    JobNotice notice{slot, was, after, v.map->button(slot.type, slot.hand, slot.control)};
     if (gripGoes && was == Job::None)  // only its grip job is lost: that one's
       notice = {{slot.type, slot.hand, slot.control, true},
                 v.map->gripJob(slot.type, slot.hand, slot.control),
@@ -1493,8 +1492,8 @@ void Menu::layoutControlsDialog() {
       dialog_ = Dialog::None;
       ControlsPage& page = *controls_;
       // A notice where a job was replaced or lost (not Nothing).
-      page.noticeShown = shownNotice;
-      page.notice = notice;
+      if (shownNotice) page.notice = notice;
+      else page.notice.reset();
       return setJob(slot, job);
     };
   };
@@ -1620,12 +1619,11 @@ void Menu::layoutControlsDialog() {
 
 namespace {
 
-using Editor = ControlsPage::Editor;
 using Mistake = Editor::Mistake;
 
 // The first step again: what is held now waits to be let go.
 void startRecording(Editor& e, const uint32_t held[2]) {
-  e.step = 1;
+  e.step = Step::Buttons;
   for (int h = 0; h < 2; ++h) e.ignore[h] = held[h], e.seen[h] = e.shown[h] = 0;
   e.mistake = Mistake::None;
 }
@@ -1677,7 +1675,7 @@ GestureMap Menu::fullestGestures(ControllerType type, bool eitherFirst) const {
                      [&](const Gesture& a, const Gesture& b) { return namesW(a) > namesW(b); });
     for (const Gesture& g : candidates) {
       const std::vector<Gesture>& list = map.list(type);
-      if (list.size() >= kMaxGestures || noRoom(type, list, g, -1)) continue;
+      if (list.size() >= kMaxGestures || noRoom(type, list, g, std::nullopt)) continue;
       bool taken = false;
       for (const Gesture& o : list) taken = taken || o.sameHold(g);
       if (!taken) map.add(type, g);
@@ -1687,23 +1685,23 @@ GestureMap Menu::fullestGestures(ControllerType type, bool eitherFirst) const {
 }
 #endif
 
-void Menu::openGestureEditor(int edit) {
+void Menu::openGestureEditor(std::optional<size_t> edit) {
   ControlsPage& c = *controls_;
   const ControlsView& v = view_.controls;
   const std::vector<Gesture>& list = v.gestures->list(v.type);
   Editor& e = c.editor;
   e = Editor{};
-  if (edit >= 0 && static_cast<size_t>(edit) < list.size()) {
+  if (edit && *edit < list.size()) {
     e.edit = edit;
-    e.step = 2;
+    e.step = Step::Value;
     e.back = true;
-    e.gesture = list[static_cast<size_t>(edit)];
+    e.gesture = list[*edit];
     e.side = gestureHand(e.gesture);
     e.section = gestureValueInfo(e.gesture.value).section;
   } else {
     startRecording(e, c.held);
   }
-  c.noticeShown = false;
+  c.notice.reset();
   openDialog(Dialog::EditGesture, "");
 }
 
@@ -1737,7 +1735,7 @@ void Menu::recordGesture() {
       g.first = controls[0];
       g.second = controls.size() > 1 ? controls[1] : Control::Count;
       // One for either controller stays so, where both have its buttons.
-      const Gesture* edited = e.edit >= 0 ? &list[static_cast<size_t>(e.edit)] : nullptr;
+      const Gesture* edited = e.edit ? &list[*e.edit] : nullptr;
       if (edited && edited->hands == 3 && bothHave(type, g) && !choosesOnEither(*v.map, type, g)) g.hands = 3;
       // Its value: the one changed's, or the one it would replace's.
       if (edited) g.value = edited->value;
@@ -1751,7 +1749,7 @@ void Menu::recordGesture() {
       } else if (noRoom(type, list, g, e.edit)) {
         e.mistake = g.hands == 3 ? Mistake::RoomEither : side ? Mistake::RoomRight : Mistake::RoomLeft;
       } else {
-        e.step = 2;
+        e.step = Step::Value;
         e.gesture = g;
         e.side = side;
         e.back = true;
@@ -1772,7 +1770,7 @@ void Menu::layoutGestureEditor() {
   const ControlsView& v = view_.controls;
   const ControllerType type = v.type;
   const std::vector<Gesture>& list = v.gestures->list(type);
-  if (e.edit >= static_cast<int>(list.size()) || !gesturesFor(type)) {
+  if ((e.edit && *e.edit >= list.size()) || !gesturesFor(type)) {
     dialog_ = Dialog::None;
     return;
   }
@@ -1788,7 +1786,7 @@ void Menu::layoutGestureEditor() {
   dialog.room(kHeadH + kit::kSpacePiece, [this, &gp](double x, double y, double w) {
     Editor& e = controls_->editor;
     e.headX = x, e.headY = y, e.headW = w;
-    if (e.step != 2) return;
+    if (e.step != Step::Value) return;
     // Change button, small at its right.
     constexpr int size = 22;
     Button change = textButton(gp.changeButton, Icon::None, [this] {
@@ -1810,12 +1808,12 @@ void Menu::layoutGestureEditor() {
     e.headW = change.x - kit::kSpace - x;
   });
 
-  if (e.step == 1) {
+  if (e.step == Step::Buttons) {
     layoutGestureRecording(dialog);
     if (e.back) {
       Button back = dialog.besideButton(t.back, [this] {
         Editor& e = controls_->editor;
-        e.step = 2;
+        e.step = Step::Value;
         e.mistake = Mistake::None;
         dirty_ = true;
         return MenuCommand{};
@@ -1828,21 +1826,15 @@ void Menu::layoutGestureEditor() {
   }
 
   layoutGestureValues(dialog);
-  if (e.edit >= 0) {
-    Button remove = dialog.besideButton(gp.remove, [this, type, index = e.edit, old = list[static_cast<size_t>(e.edit)],
+  if (e.edit) {
+    Button remove = dialog.besideButton(gp.remove, [this, type, index = *e.edit, old = list[*e.edit],
                                                     before = v.gestures->listLine(type)] {
       dialog_ = Dialog::None;
-      ControlsPage& page = *controls_;
-      page.noticeShown = true;
-      page.notice = {};
-      page.notice.gesture = true;
-      page.notice.changed = old;
-      page.notice.wasValue = old.value;
-      page.notice.gestures = before;
+      controls_->notice = GestureNotice{old, old.value, GestureValue::Count, before};
       MenuCommand cmd;
       cmd.type = MenuCommand::RemoveGesture;
       cmd.option = static_cast<int>(type);
-      cmd.value = index;
+      cmd.value = static_cast<double>(index);
       return cmd;
     });
     remove.tooltip = gp.removeGestureTip;
@@ -1966,18 +1958,18 @@ void Menu::layoutGestureValues(DialogLayout& dialog) {
       Gesture g = e.gesture;
       g.value = value;
       // Already so (one for either controller does it on this one too).
-      if (e.edit < 0)
+      if (!e.edit)
         for (const Gesture& o : list)
           if (o.bits() == g.bits() && o.value == value && (o.hands & g.hands) == g.hands) return MenuCommand{};
       GestureMap after = *v.gestures;
       std::vector<Gesture> replaced;
-      if (!(e.edit >= 0 ? after.replace(type, static_cast<size_t>(e.edit), g, &replaced) : after.add(type, g, &replaced)))
+      if (!(e.edit ? after.replace(type, *e.edit, g, &replaced) : after.add(type, g, &replaced)))
         return MenuCommand{};
       // The notice, with Undo putting the whole list back: where another
       // gesture went or the one changed got another value. replace() gives
       // the one changed first.
-      const size_t other = e.edit >= 0 ? 1 : 0;
-      const Gesture* old = e.edit >= 0 ? &replaced[0] : nullptr;
+      const size_t other = e.edit ? 1 : 0;
+      const Gesture* old = e.edit ? &replaced[0] : nullptr;
       Gesture said = g;
       GestureValue was = GestureValue::Count, now = value;
       for (size_t i = other; i < replaced.size() && was == GestureValue::Count; ++i)
@@ -1991,17 +1983,12 @@ void Menu::layoutGestureValues(DialogLayout& dialog) {
         if (old->bits() == g.bits()) said.hands = old->hands & ~g.hands;
         was = old->value, now = GestureValue::Count;
       }
-      page.noticeShown = was != GestureValue::Count;
-      page.notice = {};
-      page.notice.gesture = true;
-      page.notice.changed = said;
-      page.notice.wasValue = was;
-      page.notice.nowValue = now;
-      page.notice.gestures = v.gestures->listLine(type);
+      if (was != GestureValue::Count) page.notice = GestureNotice{said, was, now, v.gestures->listLine(type)};
+      else page.notice.reset();
       MenuCommand cmd;
-      cmd.type = e.edit >= 0 ? MenuCommand::ChangeGesture : MenuCommand::AddGesture;
+      cmd.type = e.edit ? MenuCommand::ChangeGesture : MenuCommand::AddGesture;
       cmd.option = static_cast<int>(type) << 17 | g.pack();
-      cmd.value = e.edit >= 0 ? e.edit : 0;
+      cmd.value = static_cast<double>(e.edit.value_or(0));
       return cmd;
     };
   };
@@ -2029,7 +2016,7 @@ void Menu::layoutGestureValues(DialogLayout& dialog) {
                     // The gestures doing it now, but the one changed.
                     for (size_t i = 0; i < list.size(); ++i) {
                       const Gesture& o = list[i];
-                      if (o.value != value || static_cast<int>(i) == e.edit) continue;
+                      if (o.value != value || e.edit == i) continue;
                       const int hand = gestureHand(o);
                       const std::vector<Control> controls = gestureControls(o);
                       const Control last = controls.back();
@@ -2073,7 +2060,7 @@ void Menu::drawGestureEditor(cairo_t* cr) {
   const double cy = e.headY + kHeadH / 2;
   const Rgba& faint = pal.faint;
   double x = e.headX;
-  if (e.step == 1) {
+  if (e.step == Step::Buttons) {
     // The twist's mark and the title.
     drawTurn(cr, x + 20, cy, 40, pal.textAccent);
     x += 40 + 14;

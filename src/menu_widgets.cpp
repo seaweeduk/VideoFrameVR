@@ -725,7 +725,7 @@ bool Menu::hoverLook(PanelId panel, PanelHover& look) const {
   // A value held, and as the menu comes back: nothing is pointed, the
   // browser fades away but the held row and Magnify's scale.
   const double fade = heldFade();
-  if (adjust_.held || fade > 0) {
+  if (holding<ValuePress>() || fade > 0) {
     if (panel != kBrowser) return false;
     look.fade = std::max(1e-4f, static_cast<float>(fade));  // above 0 from the press on
     const double* row = adjust_.row;
@@ -746,7 +746,7 @@ bool Menu::hoverLook(PanelId panel, PanelHover& look) const {
 }
 
 void Menu::easeHover(double now, double at) {
-  if (adjust_.held || heldFade() > 0) {  // nothing is pointed meanwhile
+  if (holding<ValuePress>() || heldFade() > 0) {  // nothing is pointed meanwhile
     pointedEase_.reset();
     return;
   }

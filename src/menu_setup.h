@@ -98,11 +98,6 @@ struct SetupFolders {
   double scrollRemainder = 0;  // less than a texture pixel, kept for the next move
   double top = 0, bottom = 0, left = 0, right = 0;
   std::map<std::string, double> scrolled;  // each place's tree, while another shows
-  struct Drag {
-    bool pressed = false, moving = false;
-    double pressY = 0, lastY = 0;
-    std::function<MenuCommand()> action;  // the row pressed: clicked if let go unmoved
-  } drag;
 };
 
 // Do you use Stash?, the server's address and its sign-in
@@ -251,7 +246,8 @@ struct Menu::SetupPages {
   static MenuCommand drag(Menu& m, bool held);
   // Add folders' pane while its places show; only the tree scrolls.
   static SetupFolders::Pane pane(const Menu& m);
-  // Menu::cancelDrag(): a press on it ends without its row's click.
+  // A press on it (Menu::TreePress) ends without its row's click: another
+  // place or page shown, the tree made anew.
   static void cancelPress(Menu& m);
   // Your controllers: SteamVR's pictures for the bindings, read again; a
   // label lit by what is held.

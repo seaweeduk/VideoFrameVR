@@ -79,10 +79,10 @@ float Menu::ratingAtPointer(const RatingDrag& control, float kept) const {
 }
 
 // The press chooses what pointing showed.
-void Menu::startRating(const Button& control) {
+void Menu::startRating(const Button& control, std::optional<ListDrag> list) {
+  beginPress(RatingPress{std::move(list)});
   RatingDrag& d = ratingDrag_;
   d = ratingControl(control);
-  d.active = true;
   RatingDrag& pointed = ratingHover_;
   const bool here = pointed.active && pointed.is(d);
   d.rating = ratingAtPointer(d, here ? pointed.rating : 0);
@@ -98,14 +98,14 @@ void Menu::startRating(const Button& control) {
 MenuCommand Menu::dragRating(bool held) {
   RatingDrag& d = ratingDrag_;
   if (d.panel == kBrowser && list_.offset + list_.fraction != d.scroll) {
-    d.active = false;
+    letGoOfStars();
     browserChanged();
     return {};
   }
   const bool on = pointerPanel_ == d.panel && pointerX_ >= d.x && pointerX_ <= d.x + d.w &&
                   pointerY_ >= d.y && pointerY_ <= d.y + d.h;
   if (!on || !held) {
-    d.active = false;
+    letGoOfStars();
     ratingChanged(d);
     if (on) {
       rate(d.path, d.video, d.rating == d.saved ? 0 : d.rating);
@@ -126,7 +126,7 @@ MenuCommand Menu::dragRating(bool held) {
 // is not held on any: only their pixels are drawn again as that changes.
 void Menu::pointAtRating(int hovered) {
   const Button* stars = nullptr;
-  if (hovered >= 0 && !ratingDrag_.active && !buttons_[hovered].ratingPath.empty()) {
+  if (hovered >= 0 && !holding<RatingPress>() && !buttons_[hovered].ratingPath.empty()) {
     const Button& b = buttons_[hovered];
     if (!b.scrolls || steadySeconds() - listMovedAt_ > kPointAfterScroll) stars = &b;
   }
@@ -151,7 +151,7 @@ bool Menu::clearRatingAtPointer() {
   if (pointerPanel_ < 0) return false;
   const int index = buttonAt(pointerPanel_, pointerX_, pointerY_);
   if (index < 0 || buttons_[index].ratingPath.empty()) return false;
-  ratingDrag_.active = false;
+  letGoOfStars();
   rate(buttons_[index].ratingPath, buttons_[index].ratingVideo, 0);
   return true;
 }
@@ -160,7 +160,7 @@ void Menu::stepRating(const std::string& file, int halves) {
   if (file.empty() || isPhotoFile(file) || !library_ || !library_->available()) return;
   // Not before the library knows the video: its rating would read as none.
   if (!library_->known(file)) return;
-  ratingDrag_.active = false;
+  letGoOfStars();
   rate(file, 0, std::clamp(library_->record(file).rating + 0.5f * halves, 0.0f, 5.0f));
 }
 
@@ -227,7 +227,7 @@ cairo_surface_t* Menu::starImage(int size, int fill, StarInk ink) const {
 // saved rating, all five empty, as letting go there leaves them. A tile
 // or a list row shows no stars while unrated and not pointed at.
 void Menu::drawRating(cairo_t* cr, const Button& b) const {
-  const bool held = ratingDrag_.active && ratingDrag_.is(b);
+  const bool held = holding<RatingPress>() && ratingDrag_.is(b);
   const bool pointed = !held && ratingHover_.active && ratingHover_.is(b);
   float shown = b.rating;
   StarInk ink = StarInk::Gold;
@@ -259,8 +259,8 @@ void Menu::drawCoverStrip(cairo_t* cr, const Button& card, double x, double y, d
                           double h) const {
   bool active = false;
   for (const RatingDrag* d : {&ratingDrag_, &ratingHover_})
-    active = active || (d->active && d->panel == card.panel && d->x >= x &&
-                        d->x + d->w <= x + w && d->y >= y && d->y + d->h <= y + h + 0.5);
+    active = active || ((d == &ratingDrag_ ? holding<RatingPress>() : d->active) && d->panel == card.panel &&
+                        d->x >= x && d->x + d->w <= x + w && d->y >= y && d->y + d->h <= y + h + 0.5);
   if (!active && card.rating <= 0 && card.plays.empty()) return;
   const double top = y + h - kCoverStripH;
   cairo_save(cr);

@@ -79,9 +79,19 @@ struct StashSceneTab {
   int count = 0;
   // Edit tags (with write-back on), by the first Stash id of each merged
   // tag: those added, and those struck (to be removed, or an added one
-  // taken back); nothing is sent until Save. `adding`: Add tags shows in
-  // the column's place, `search` its find field's words.
-  bool editing = false, adding = false, confirm = false, saving = false;
+  // taken back); nothing is sent until Save. None while the tags are only
+  // shown.
+  struct TagEdit {
+    // The chips, or Add tags in the column's place (`search` its find field's words).
+    enum class Pane : uint8_t { Chips, AddTags };
+    Pane pane = Pane::Chips;
+    bool sent = false;     // Save sent them (StashTagSave says how it goes); a change after it takes it back
+    bool confirm = false;  // Cancel asks first whether to throw the changes away (after a failed save too)
+  };
+  std::optional<TagEdit> editing;
+  bool adding() const { return editing && editing->pane == TagEdit::Pane::AddTags; }
+  bool sent() const { return editing && editing->sent; }
+  bool confirming() const { return editing && editing->confirm; }
   std::vector<int64_t> added, struck;
   std::string summary;     // "2 added, 1 removed", as last laid out
   std::vector<int64_t> sentAdded, sentRemoved;  // the save under way
@@ -194,10 +204,10 @@ struct StashMenu : StashBrowse {
   // pins: from Rename (startRename()) to endRename(); none meanwhile.
   std::optional<int> renaming;
 
-  // "Send my ratings and plays" (menu_stash_settings.cpp): open in place of
-  // the Settings page, its dry run listed; what it last showed of the
-  // write-back, to redraw when that changes.
-  bool sendOpen = false, sendList = false;
+  // "Send my ratings and plays" (menu_stash_settings.cpp, open as
+  // SettingsPanel::SendPanel): its dry run listed; what it last showed of
+  // the write-back, to redraw when that changes.
+  bool sendList = false;
   bool shownWriteBack = false;  // there was one: its status, and its send's state and error
   StashWriteBackStatus shownWriteBackStatus;
   StashSendPlan::State shownSendState = StashSendPlan::State::None;
@@ -272,6 +282,8 @@ struct Menu::StashPages {
 #ifndef NDEBUG
   static StashSettingsShown fullestSettings();  // every row it can have, for the fit check
 #endif
+  // Its fields over the keyboard, in place of the Settings page
+  // (SettingsPanel::ServerEditor, open while the keyboard is).
   static void layoutServerEditor(Menu& m);
   // Its certificate isn't trusted: Don't connect, or Connect without
   // verification (Dialog::StashCertificate, the host in dialogPath_).
@@ -282,10 +294,9 @@ struct Menu::StashPages {
   // The section's choice of server: none (-1), or a kind by its place in
   // mediaServers().
   static MenuCommand chooseServer(Menu& m, int index);
-  // The server's editor or the one-off send in place of the Settings page;
-  // false if neither is open.
-  static bool layoutSettingsPanel(Menu& m);
-  static void layoutSendPanel(Menu& m);
+  // The one-off send in place of the Settings page (SettingsPanel::SendPanel);
+  // false while Stash is off or takes no ratings and plays (the sections).
+  static bool layoutSendPanel(Menu& m);
   // Settings' section left, or another server chosen in it: a Save under
   // way saves nothing, and what the last one found is no longer said.
   static void leaveSettings(Menu& m);
@@ -303,6 +314,7 @@ struct Menu::StashPages {
   static bool draftUnverified(Menu& m);
   static void updateSignIn(Menu& m);  // each frame, while Stash is on (set up or not)
   static void stopEditing(Menu& m);
+  static void closeServerEditor(Menu& m);
   // Rename: the keyboard types a pinned list's name in the heading. It ends
   // with Done or Hide, another search or list, Unpin, or the page left: the
   // name is saved, its list's own again if left empty.
@@ -320,6 +332,10 @@ struct Menu::StashPages {
   static void leaveSceneDetails(Menu& m);
   static void updateSceneDetails(Menu& m);
   static void layoutSceneDetails(Menu& m);
+  // Edit tags begins; or it ends (Cancel, a save that worked, another
+  // video): what was added and struck goes, and Add tags' keyboard.
+  static void startTags(Menu& m);
+  static void stopTags(Menu& m);
   struct SceneDetails;  // its parts
   static void drawSceneDetailsHeading(const Menu& m, cairo_t* cr);
   static void drawSceneButton(const Menu& m, cairo_t* cr, const Button& b, const double ink[4]);

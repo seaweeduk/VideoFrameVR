@@ -191,9 +191,9 @@ void Menu::update(const MenuView& view) {
   Accent accent = view.accent;
   if (accent != view_.accent) {
     const auto now = std::chrono::steady_clock::now();
-    const bool dragging = draggingSlider_ == MenuCommand::SetAccentHue ||
-                          draggingSlider_ == MenuCommand::SetAccentBrightness ||
-                          draggingSlider_ == MenuCommand::SetAccentSaturation;
+    const MenuCommand::Type slider = draggingSlider();
+    const bool dragging = slider == MenuCommand::SetAccentHue || slider == MenuCommand::SetAccentBrightness ||
+                          slider == MenuCommand::SetAccentSaturation;
     if (dragging && now - accentChanged_ < std::chrono::milliseconds(100)) accent = view_.accent;
     else accentChanged_ = now;
   }
@@ -481,7 +481,7 @@ void Menu::updateHover() {
       tooltip_ = -1;
     }
   } else if (tooltip_ < 0 && hovered_ >= 0 && !buttons_[hovered_].tooltip.empty() &&
-             !adjust_.held && heldFade() == 0 && steadySeconds() - hoverStart_ > 0.6) {
+             !holding<ValuePress>() && heldFade() == 0 && steadySeconds() - hoverStart_ > 0.6) {
     tooltip_ = hovered_;
     tooltipChanged(tooltip_);
   }
@@ -509,9 +509,54 @@ void Menu::feelHover(int hovered) {
 }
 
 bool Menu::dragging() const {
-  return draggingSlider_ != MenuCommand::None || strip_.draggingVolume || strip_.draggingSeek ||
-         draggingScroll_ || listDragging() || ratingDrag_.active ||
-         (setup_ && setup_->folders && setup_->folders->drag.moving);
+  if (holding<std::monostate>()) return false;
+  if (const TreePress* t = std::get_if<TreePress>(&press_)) return t->moving;
+  if (holding<ListDrag>()) return listDragging();
+  return true;  // the seek bar, the volume, a slider or value, a scroll bar, stars
+}
+
+MenuCommand::Type Menu::draggingSlider() const {
+  if (const SliderPress* s = std::get_if<SliderPress>(&press_)) return s->type;
+  return holding<ValuePress>() ? adjust_.type : MenuCommand::None;
+}
+
+void Menu::dropListPress() {
+  if (holding<ListDrag>())
+    press_ = {};
+  else if (RatingPress* r = std::get_if<RatingPress>(&press_))
+    r->list.reset();
+}
+
+void Menu::letGoOfStars() {
+  RatingPress* r = std::get_if<RatingPress>(&press_);
+  if (!r) return;
+  if (!r->list) {
+    press_ = {};
+    return;
+  }
+  ListDrag list = std::move(*r->list);
+  press_ = std::move(list);
+}
+
+// The other hand's trigger can press while the first is still held (the
+// second hand then points): what the first holds ends as letting go would
+// end it, a value or stars let go of, a seek sent where its knob was; a
+// list or setup's tree without its row's click (it wasn't let go on).
+void Menu::beginPress(Press next) {
+  if (holding<RatingPress>()) dragRating(false);  // their list's press, if any, ends below
+  if (holding<ValuePress>()) {
+    releaseValue();
+  } else if (const SeekPress* s = std::get_if<SeekPress>(&press_)) {
+    strip_.bandTicked = true;  // the held head goes back to its size (tickBoxes())
+    if (s->lastScrub >= 0) {
+      MenuCommand c;
+      c.type = MenuCommand::SeekTo;
+      c.value = s->lastScrub;
+      c.option = 1;  // from the seek bar
+      queueCommand(c);
+    }
+  }
+  press_ = std::move(next);
 }
 
 // Steam's slider: a tick each 40th of the track, its snap and its end.
@@ -601,8 +646,8 @@ MenuCommand Menu::click() {
   stopPreview();
   // A press stops a gliding list; on the list, that is all it does (as on a
   // touch screen), though it may drag on from there.
-  const bool stoppedGlide = listDrag_.gliding;
-  listDrag_ = ListDrag{};
+  const bool stoppedGlide = listGliding();
+  dropListPress();
   if (setup_ && SetupPages::press(*this)) return {};
   if (dialog_ != Dialog::None) {
     // Modal: only the dialog's own buttons (and notes that scroll) react, a
@@ -630,8 +675,8 @@ MenuCommand Menu::click() {
   if (onSeekBand()) {
     // The seek bar: the knob follows the pointer while the trigger is held,
     // the video jumps there on letting go (drag()).
-    strip_.draggingSeek = true;
-    strip_.lastScrub = trackValue_ = seekAtPointer();
+    beginPress(SeekPress{seekAtPointer()});
+    trackValue_ = std::get<SeekPress>(press_).lastScrub;
     dirty_ = true;
     return {};
   }
@@ -643,41 +688,39 @@ MenuCommand Menu::click() {
     pressChanged(pressSpot_);
   }
   if (index < 0) {
-    if (onList) pressList(nullptr);  // between rows, it still grabs the list
+    if (onList) beginPress(listPress(nullptr));  // between rows, it still grabs the list
     return {};
   }
   if (buttons_[index].disabled) return {};
   if (buttons_[index].part == PartKind::VolumeSlider) {
-    strip_.draggingVolume = true;
+    beginPress(VolumePress{});
     const MenuCommand c = volumeAtPointer(buttons_[index]);
     trackValue_ = c.value;
     return c;
   }
   if (buttons_[index].slider != MenuCommand::None) {
-    draggingSlider_ = buttons_[index].slider;
-    draggingSliderOption_ = buttons_[index].sliderOption;
     if (buttons_[index].magnify) return pressValue(index);
+    beginPress(SliderPress{buttons_[index].slider, buttons_[index].sliderOption});
     const MenuCommand c = sliderAtPointer(buttons_[index]);
     trackValue_ = c.value;
     return c;
   }
   if (buttons_[index].part == PartKind::Scrollbar) {
-    draggingScroll_ = true;
+    beginPress(ScrollbarPress{});
     scrollToPointer(buttons_[index]);
     return {};
   }
   if (onList && stoppedGlide) {
-    pressList(nullptr);
+    beginPress(listPress(nullptr));
     return {};
   }
   if (!buttons_[index].ratingPath.empty()) {
-    startRating(buttons_[index]);
     // Stars take the press at once; moved off them, it drags their list.
-    if (onList) pressList(nullptr);
+    startRating(buttons_[index], onList ? std::optional<ListDrag>(listPress(nullptr)) : std::nullopt);
     return {};
   }
   if (onList) {
-    pressList(&buttons_[index]);
+    beginPress(listPress(&buttons_[index]));
     return {};
   }
   if (buttons_[index].field) {
@@ -710,65 +753,88 @@ MenuCommand Menu::drag(bool held) {
   }
   // While a new page is drawn, held input waits, except a value already held:
   // its rows are laid out, and the last stop before letting go is the one kept.
-  if (held && pointerPanel_ == kBrowser && browserRow_ >= 0 && !adjust_.held &&
-      draggingSlider_ == MenuCommand::None)
+  if (held && pointerPanel_ == kBrowser && browserRow_ >= 0 && !holding<ValuePress>() &&
+      !holding<SliderPress>())
     return {};
-  if (setup_ && setup_->folders && setup_->folders->drag.pressed)
-    return SetupPages::drag(*this, held);
-  if (ratingDrag_.active) return dragRating(held);
-  if (listDrag_.pressed) return dragList(held);
-  if (listDrag_.gliding) glideList();
-  if (adjust_.held) return dragValue(held);
-  if (!held) draggingSlider_ = MenuCommand::None;
-  if (draggingSlider_ != MenuCommand::None) {
-    for (const Button& b : buttons_)
-      if (b.slider == draggingSlider_ && b.sliderOption == draggingSliderOption_ &&
-          b.panel == pointerPanel_ && !b.disabled) {
-        const MenuCommand c = sliderAtPointer(b);
-        // Its middle: the marked stop, else 0 when the range goes either way.
-        const bool middle = b.sliderDefault >= 0 || (b.sliderMin < 0 && b.sliderMax > 0);
-        feelTrack(c.value, b.sliderMin, b.sliderMax, middle, std::max(0, b.sliderDefault),
-                  [&b](double v) { return sliderFraction(b, v); });
-        return c.value == b.sliderValue ? MenuCommand{} : c;
-      }
+  if (holding<TreePress>()) {
+    if (setup_ && setup_->folders) return SetupPages::drag(*this, held);
+    press_ = {};  // its tree went
+  }
+  if (holding<RatingPress>()) return dragRating(held);
+  if (holding<ListDrag>()) {
+    if (!listGliding()) return dragList(held);
+    glideList();
     return {};
   }
-  if (!held) draggingScroll_ = false;
-  if (draggingScroll_) {
-    if (pointerPanel_ == kBrowser)
+  if (holding<ValuePress>()) return dragValue(held);
+  if (holding<SliderPress>()) return dragSlider(held);
+  if (holding<ScrollbarPress>()) {
+    if (!held) {
+      press_ = {};
+    } else if (pointerPanel_ == kBrowser) {
       for (const Button& b : buttons_)
         if (b.part == PartKind::Scrollbar && b.popup == (dialog_ != Dialog::None)) scrollToPointer(b);
+    }
     return {};
   }
+  if (holding<SeekPress>()) return dragSeek(held);
+  if (holding<VolumePress>()) return dragVolume(held);
+  return {};
+}
+
+MenuCommand Menu::dragSlider(bool held) {
+  const SliderPress s = std::get<SliderPress>(press_);
   if (!held) {
-    strip_.draggingVolume = false;
+    press_ = {};
+    return {};
+  }
+  for (const Button& b : buttons_)
+    if (b.slider == s.type && b.sliderOption == s.option && b.panel == pointerPanel_ && !b.disabled) {
+      const MenuCommand c = sliderAtPointer(b);
+      // Its middle: the marked stop, else 0 when the range goes either way.
+      const bool middle = b.sliderDefault >= 0 || (b.sliderMin < 0 && b.sliderMax > 0);
+      feelTrack(c.value, b.sliderMin, b.sliderMax, middle, std::max(0, b.sliderDefault),
+                [&b](double v) { return sliderFraction(b, v); });
+      return c.value == b.sliderValue ? MenuCommand{} : c;
+    }
+  return {};
+}
+
+MenuCommand Menu::dragSeek(bool held) {
+  SeekPress& s = std::get<SeekPress>(press_);
+  if (!held) {
     // The held head goes back to its size: the band's box (tickBoxes()).
-    if (strip_.draggingSeek) strip_.bandTicked = true;
-    if (strip_.draggingSeek && strip_.lastScrub >= 0) {
+    strip_.bandTicked = true;
+    const bool scrubbed = s.lastScrub >= 0;
+    MenuCommand c;
+    if (scrubbed) {
       // Let go: the video jumps to where the knob was dropped, the time the
       // preview shows (the knob is redrawn a pixel at a time).
-      MenuCommand c;
       c.type = MenuCommand::SeekTo;
       c.value = seekAtPointer();
-      strip_.draggingSeek = false;
       c.option = 1;  // from the seek bar
-      return c;
     }
-    strip_.draggingSeek = false;
+    press_ = {};
+    return c;
   }
   if (pointerPanel_ != kMain) return {};
-  if (strip_.draggingSeek) {
-    // Only the knob and the preview frame follow; the video itself jumps
-    // once, on letting go (seeking big videos continuously stutters).
-    const double seconds = seekAtPointer(), duration = view_.playback.duration;
-    feelTrack(seconds, 0, duration, false, 0, [duration](double v) { return v / duration; });
-    if (std::abs(seconds - strip_.lastScrub) >= view_.playback.duration / 1500) {
-      strip_.lastScrub = seconds;
-      stripDirty_ = true;
-    }
+  // Only the knob and the preview frame follow; the video itself jumps
+  // once, on letting go (seeking big videos continuously stutters).
+  const double seconds = seekAtPointer(), duration = view_.playback.duration;
+  feelTrack(seconds, 0, duration, false, 0, [duration](double v) { return v / duration; });
+  if (std::abs(seconds - s.lastScrub) >= view_.playback.duration / 1500) {
+    s.lastScrub = seconds;
+    stripDirty_ = true;
+  }
+  return {};
+}
+
+MenuCommand Menu::dragVolume(bool held) {
+  if (!held) {
+    press_ = {};
     return {};
   }
-  if (!strip_.draggingVolume) return {};
+  if (pointerPanel_ != kMain) return {};
   for (const Button& b : buttons_)
     if (b.part == PartKind::VolumeSlider) {
       const MenuCommand c = volumeAtPointer(b);
@@ -784,20 +850,17 @@ void Menu::cancelDrag() {
     pressSpot_ = {};
     pressChanged(spot);
   }
-  if (ratingDrag_.active) {
-    ratingDrag_.active = false;
+  if (holding<RatingPress>()) {
+    press_ = {};
     ratingChanged(ratingDrag_);
-  }
-  if (listDrag_.pressed) listDrag_ = ListDrag{};
-  if (setup_) SetupPages::cancelPress(*this);
-  if (strip_.draggingSeek) {
-    strip_.draggingSeek = false;
+  } else if (holding<SeekPress>()) {
+    press_ = {};
     stripDirty_ = true;
+  } else if (holding<ValuePress>()) {
+    releaseValue();
+  } else if (!listGliding()) {  // a list let go of glides on
+    press_ = {};
   }
-  if (adjust_.held) releaseValue();
-  draggingSlider_ = MenuCommand::None;
-  draggingScroll_ = false;
-  strip_.draggingVolume = false;
 }
 
 void Menu::scroll(double rows) {
@@ -809,8 +872,12 @@ void Menu::scroll(double rows) {
   stopPreview();
   // The stick takes over from a glide, and a row pressed moves away from
   // under the pointer: letting go no longer clicks it.
-  listDrag_.gliding = false;
-  listDrag_.action = nullptr;
+  if (ListDrag* d = std::get_if<ListDrag>(&press_)) {
+    if (d->phase == ListDrag::Phase::Gliding)
+      press_ = {};
+    else
+      d->action = nullptr;
+  }
   if (overSide())
     scrollSide(rows * kFileRowH);  // as fast as a list's rows
   else
@@ -881,10 +948,8 @@ bool Menu::onListContent(int index) const {
          pointerY_ <= list_.bottom;
 }
 
-void Menu::pressList(const Button* row) {
-  ListDrag& d = listDrag_;
-  d = ListDrag{};
-  d.pressed = true;
+Menu::ListDrag Menu::listPress(const Button* row) const {
+  ListDrag d;
   d.side = overSide();
   d.pressY = d.lastY = pointerY_;
   if (row) {
@@ -894,6 +959,7 @@ void Menu::pressList(const Button* row) {
     d.w = row->w;
     d.h = row->h;
   }
+  return d;
 }
 
 // While the trigger is held after a press on a list: once the pointer moved
@@ -901,15 +967,15 @@ void Menu::pressList(const Button* row) {
 // whole texture pixels, so the texture's list moves on the GPU). Letting go
 // unmoved, near the row pressed, clicks it; letting go while moving glides.
 MenuCommand Menu::dragList(bool held) {
-  ListDrag& d = listDrag_;
+  ListDrag& d = std::get<ListDrag>(press_);
   const bool on = pointerPanel_ == kBrowser && listOpen();
   if (!held) {
-    if (!d.moving) {
+    if (d.phase == ListDrag::Phase::Pressed) {
       const bool click = d.action && on && pointerX_ >= d.x - kDragStart &&
                          pointerX_ <= d.x + d.w + kDragStart && pointerY_ >= d.y - kDragStart &&
                          pointerY_ <= d.y + d.h + kDragStart;
       const std::function<MenuCommand()> action = d.action;
-      d = ListDrag{};
+      press_ = {};
       if (!click) return {};
       dirty_ = true;
       return action();
@@ -920,12 +986,14 @@ MenuCommand Menu::dragList(bool held) {
       velocity = -(d.recent.back().second - d.recent.front().second) /
                  (d.recent.back().first - d.recent.front().first);
     const bool side = d.side;
-    d = ListDrag{};
+    press_ = {};
     if (std::abs(velocity) >= kGlideStart) {
-      d.gliding = true;
-      d.side = side;
-      d.velocity = velocity;
-      d.lastTime = steadySeconds();
+      ListDrag glide;
+      glide.phase = ListDrag::Phase::Gliding;
+      glide.side = side;
+      glide.velocity = velocity;
+      glide.lastTime = steadySeconds();
+      press_ = std::move(glide);
     } else {
       updateHover();
     }
@@ -936,9 +1004,9 @@ MenuCommand Menu::dragList(bool held) {
     d.recent.clear();
     return {};
   }
-  if (!d.moving) {
+  if (d.phase == ListDrag::Phase::Pressed) {
     if (std::abs(pointerY_ - d.pressY) <= kDragStart) return {};
-    d.moving = true;  // no row is clicked now, nor highlighted
+    d.phase = ListDrag::Phase::Moving;  // no row is clicked now, nor highlighted
     d.action = nullptr;
     d.lastY = pointerY_;
     updateHover();
@@ -964,7 +1032,7 @@ MenuCommand Menu::dragList(bool held) {
 
 // A list let go while moving slows down to a stop, or stops at its end.
 void Menu::glideList() {
-  ListDrag& d = listDrag_;
+  ListDrag& d = std::get<ListDrag>(press_);
   const double now = steadySeconds();
   const double dt = std::clamp(now - d.lastTime, 0.0, 0.1);
   d.lastTime = now;
@@ -977,7 +1045,7 @@ void Menu::glideList() {
   d.velocity *= slowing;
   const ScrollExtent e = d.side ? ScrollExtent{side_.position, 0, side_.max} : scrollExtent();
   const bool atEnd = d.velocity < 0 ? e.position <= 1e-6 : e.position >= e.total - e.shown - 1e-6;
-  if (!listOpen() || atEnd || std::abs(d.velocity) < kGlideStop) d.gliding = false;
+  if (!listOpen() || atEnd || std::abs(d.velocity) < kGlideStop) press_ = {};
 }
 
 // By Page, in its order: flags, layout, drawHeading, leave, update.
@@ -1071,7 +1139,7 @@ void Menu::showPage(Page page) {
     list_.fraction = 0;
   }
   pageScroll_ = 0;
-  listDrag_ = ListDrag{};
+  dropListPress();
   // Video settings opens on Display, or while a video is open on the
   // section picked last.
   if (page == Page::VideoSettings && page_ != page)
@@ -1079,14 +1147,17 @@ void Menu::showPage(Page page) {
   // Settings opens on General (showStashSettings(): on Stash).
   if (page == Page::Settings && page_ != page) settingsPages_.section = SettingsSection::General;
   // A change's notice on the Controls page is for the visit it was made in.
-  if (controls_) controls_->noticeShown = false;
+  if (controls_) controls_->notice.reset();
   page_ = page;
   if (pageIs(PageKind::kKept)) lastBrowserPage_ = page;
   editing_ = false;
   network_.form = {};
   navigation_.placeRename = {};
   settingsPages_.presetName = {};
-  settingsPages_.scriptAddress = {};
+  // The panels typed into go with the keyboard; the send panel once Stash
+  // sees the page left (StashPages::update()).
+  if (settingsPages_.panel != SettingsPanel::SendPanel) settingsPages_.panel = SettingsPanel::Sections;
+  settingsPages_.scriptAddress.clear();
   settingsPages_.presetDeleting.clear();
   // The user's presets as they are now (a file may have been copied in).
   if (page == Page::VideoSettings) queueCommand({MenuCommand::ListUserPresets});
@@ -1595,7 +1666,7 @@ void Menu::drawPopups(cairo_t* cr, int panel) {
 void Menu::drawTooltip(cairo_t* cr, int panel, double panelWidth) {
   // Not while stars are being chosen: it would cover what they are for.
   if (tooltip_ < 0 || tooltip_ >= static_cast<int>(buttons_.size()) ||
-      buttons_[tooltip_].panel != panel || ratingDrag_.active)
+      buttons_[tooltip_].panel != panel || holding<RatingPress>())
     return;
   const Button& b = buttons_[tooltip_];
   constexpr int size = kTooltipSize;
@@ -2281,7 +2352,7 @@ void Menu::drawBrowserPart(int y0, int y1, int x0, int x1) {
 bool Menu::shiftList() {
   if ((page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
        !stashListPage()) ||
-      dialog_ != Dialog::None || ratingDrag_.active || list_.drawn < 0)
+      dialog_ != Dialog::None || holding<RatingPress>() || list_.drawn < 0)
     return false;
   if (tooltip_ >= 0 && tooltip_ < static_cast<int>(buttons_.size()) &&
       buttons_[tooltip_].panel == kBrowser)

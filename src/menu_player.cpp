@@ -468,7 +468,7 @@ double Menu::seekAtPointer() const {
 // its time, the dragged knob and where a click lands all go by it, so the
 // video jumps to the time the preview showed.
 void Menu::steadySeek() {
-  if (!strip_.draggingSeek && !onSeekBand()) {
+  if (!holding<SeekPress>() && !onSeekBand()) {
     strip_.seekX = -1;
     return;
   }
@@ -494,7 +494,7 @@ bool Menu::seekHover(double& fraction) const {
       view_.playback.duration <= 0 || view_.photo || view_.keyPicking)
     return false;
   // While dragging the knob, the preview stays even if the pointer drifts off the bar.
-  if (!strip_.draggingSeek && !onSeekBand()) return false;
+  if (!holding<SeekPress>() && !onSeekBand()) return false;
   fraction = std::clamp((seekX() - strip::kLeft) / (strip::kRight - strip::kLeft), 0.0, 1.0);
   return true;
 }
@@ -511,9 +511,10 @@ Menu::BandMarks Menu::bandMarks() const {
   const double x = kLeft, w = kRight - kLeft;
   BandMarks m;
   m.timeline = !view_.photo && p.duration > 0;  // photos have no time to show or seek in
-  m.dragging = strip_.draggingSeek;
+  const SeekPress* seek = std::get_if<SeekPress>(&press_);
+  m.dragging = seek != nullptr;
   // While it is dragged, the band shows where it is being dragged to.
-  const double shown = strip_.draggingSeek && strip_.lastScrub >= 0 ? strip_.lastScrub : p.position;
+  const double shown = seek && seek->lastScrub >= 0 ? seek->lastScrub : p.position;
   m.fraction = m.timeline ? std::clamp(shown / p.duration, 0.0, 1.0) : 0;
   m.covered = std::floor((x + w * m.fraction) * menu_geometry::kRasterScale) / menu_geometry::kRasterScale;
   m.titleRight = x + w - kInset;
@@ -591,8 +592,9 @@ void Menu::drawMainPage(cairo_t* cr) {
     }
     // Held, the head grows.
     if (fraction > 0) {
-      const double in = strip_.draggingSeek ? 2 : 6;
-      drawHead(cr, x + w * fraction, kBandY + in, kBandH - 2 * in, strip_.draggingSeek ? 6 : 4);
+      const bool held = holding<SeekPress>();
+      const double in = held ? 2 : 6;
+      drawHead(cr, x + w * fraction, kBandY + in, kBandH - 2 * in, held ? 6 : 4);
     }
   }
   cairo_new_path(cr);

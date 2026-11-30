@@ -164,6 +164,7 @@ void StashPages::editServer(Menu& m, int field, ServerKind kind) {
   if (!mediaServer(kind).abilities().signIn) st.field = 0;
   st.typing = StashMenu::Typing::Server;
   m.editing_ = true;
+  m.settingsPages_.panel = Menu::SettingsPanel::ServerEditor;
   m.pageScroll_ = 0;
   m.settingsPages_.section = Menu::SettingsSection::Stash;  // where Save and Cancel go back to
 }
@@ -367,9 +368,8 @@ void StashPages::layoutSettings(Menu& m, Menu::PageLayout& page, const StashSett
   if (!shown.writeBack) return;
   if (!shown.writeBackLine.empty()) send.note(shown.writeBackLine, true);
   send.buttons({{wb.sendAll, wb.tipSendAll, [&m] {
-                   StashMenu& st = state(m);
-                   st.sendOpen = true;
-                   st.sendList = false;
+                   m.settingsPages_.panel = Menu::SettingsPanel::SendPanel;
+                   state(m).sendList = false;
                    m.pageScroll_ = 0;
                    m.stash_->planSend();
                    return MenuCommand{};
@@ -536,7 +536,7 @@ void StashPages::layoutCertificateDialog(Menu& m, std::vector<Menu::Button>& row
   Menu::Button connect = m.textButton(strings().stashSetup.connectUnverified, Menu::Icon::None, [&m] {
     const std::string host = m.dialogPath_;
     m.dialog_ = Menu::Dialog::None;
-    const bool editing = m.editing_;
+    const bool editing = m.settingsPages_.panel == Menu::SettingsPanel::ServerEditor;
     if (!editing) editServer(m, 0);
     state(m).draftUnverified = host;
     return editing ? saveServer(m) : serverCommand(m);
@@ -545,20 +545,11 @@ void StashPages::layoutCertificateDialog(Menu& m, std::vector<Menu::Button>& row
   row.push_back(connect);
 }
 
-bool StashPages::layoutSettingsPanel(Menu& m) {
-  if (m.editing_) {
-    layoutServerEditor(m);
-    return true;
-  }
-  if (!m.stash_ || !m.stashMenu_ || !state(m).sendOpen || !m.stash_->writeBack()) return false;
-  layoutSendPanel(m);
-  return true;
-}
-
 // "Send my ratings and plays": what it would send (counts, what is left
 // out and why), Dry run listing it scene by scene, Send, and Close; then
 // what it sent. The page scrolls when the list is long.
-void StashPages::layoutSendPanel(Menu& m) {
+bool StashPages::layoutSendPanel(Menu& m) {
+  if (!m.stash_ || !m.stash_->writeBack()) return false;
   StashMenu& st = state(m);
   const StashWriteBackStrings& t = strings().stashWriteBack;
   const StashSendPlan& plan = m.stash_->writeBack()->sendPlan();
@@ -614,7 +605,7 @@ void StashPages::layoutSendPanel(Menu& m) {
       return MenuCommand{};
     }, true));
   add(m.textButton(plan.state == State::Ready ? strings().cancel : t.close, Menu::Icon::None, [&m] {
-    state(m).sendOpen = false;
+    m.settingsPages_.panel = Menu::SettingsPanel::Sections;
     m.stash_->closeSend();
     m.dirty_ = true;
     return MenuCommand{};
@@ -657,4 +648,5 @@ void StashPages::layoutSendPanel(Menu& m) {
     y += 8;
   }
   m.addGroup(x0, kPagePad, w, y - kPagePad, t.title);
+  return true;
 }

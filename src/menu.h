@@ -40,6 +40,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -47,6 +48,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 typedef struct _PangoLayout PangoLayout;
@@ -187,8 +189,8 @@ class Menu {
   // Input focus went elsewhere (Steam's dashboard): a press or drag ends
   // without what letting go does (a seek, a row's click, a rating).
   void cancelDrag();
-  // The slider click() grabbed, while it is held; else None.
-  MenuCommand::Type draggingSlider() const { return draggingSlider_; }
+  // The slider (or value row) click() grabbed, while it is held; else None.
+  MenuCommand::Type draggingSlider() const;
   // Whether a press is being dragged: a slider, a list or page by its
   // content (also while it glides on), a rating.
   bool dragging() const;
@@ -682,6 +684,10 @@ class Menu {
   // Funscripts (menu_scripts.cpp). Never stored; the well picks them by
   // their index.
   enum class SettingsSection { General, Controls, Stash, Scripts };
+  // What Settings shows: its sections, or one panel alone on the page:
+  // Intiface's address or Stash's server being typed in (over the
+  // keyboard), or Stash's ratings and plays being sent.
+  enum class SettingsPanel : uint8_t { Sections, ScriptAddress, ServerEditor, SendPanel };
   // `stash`: what the Stash section shows, if not what it shows now (the fit check).
   void layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash = nullptr);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
@@ -693,12 +699,9 @@ class Menu {
   void layoutScriptAddress();
   void openScriptAddress();
   MenuCommand submitScriptAddress();
+  void closeScriptAddress();  // Save or Cancel: the sections again
   void showScriptSettings();  // Settings, opened on its Funscripts section
   std::string scriptStatusText() const;  // how far the way to a device has got; empty while off
-  struct ScriptAddress {
-    bool open = false;
-    std::string text;  // typed
-  };
   // A page's header as laid out: its title and what it is about (drawn by
   // drawGroups()); no title: none.
   struct PageHead {
@@ -778,7 +781,8 @@ class Menu {
   // typed or asked on them.
   struct SettingsPages {
     SettingsSection section = SettingsSection::General;
-    ScriptAddress scriptAddress;
+    SettingsPanel panel = SettingsPanel::Sections;
+    std::string scriptAddress;  // typed, in its panel
     VideoSection videoSection = VideoSection::Display;
     VideoSection videoSectionPicked = VideoSection::Display;
     double presetBox[4] = {0, 0, 0, 0};  // the Preset group as laid out (x, y, w, h), w 0: none
@@ -1061,7 +1065,8 @@ class Menu {
     if (network_.form.kind != SmbForm::Kind::None) return TextTarget::SmbForm;
     if (page_ == Page::Places) return TextTarget::PlaceName;
     if (page_ == Page::VideoSettings && settingsPages_.presetName.open) return TextTarget::PresetName;
-    if (page_ == Page::Settings && settingsPages_.scriptAddress.open) return TextTarget::ScriptAddress;
+    if (page_ == Page::Settings && settingsPages_.panel == SettingsPanel::ScriptAddress)
+      return TextTarget::ScriptAddress;
     return stashTextPage() ? TextTarget::Stash : TextTarget::Search;
   }
   // Typing into it: the keyboard shows (under the search's results). In
@@ -1168,16 +1173,16 @@ class Menu {
     w = std::min(10.0, bar.w / 2);
     x = bar.x + (bar.w - w) / 2;
   }
-  bool draggingScroll_ = false;
   // Dragging a list or a tall grouped page by its content, as on a touch
   // screen (menu.cpp): a press on it is a click only when let go before the
   // pointer moved kDragStart along it; beyond that the content follows the
   // pointer, and letting go while moving lets it glide on for a moment.
   struct ListDrag {
-    bool pressed = false;  // the trigger is held since a press on the list ...
-    bool moving = false;   // ... and the list follows the pointer
-    bool gliding = false;  // let go while moving: the list slows to a stop
-    bool away = false;     // the pointer is off the browser (the list waits)
+    // The trigger held since a press on the list; then the list following
+    // the pointer; let go while it moved, the list slowing to a stop.
+    enum class Phase : uint8_t { Pressed, Moving, Gliding };
+    Phase phase = Phase::Pressed;
+    bool away = false;     // held: the pointer is off the browser (the list waits)
     std::function<MenuCommand()> action;  // the row pressed, carried out on letting go
     double x = 0, y = 0, w = 0, h = 0;    // ... where that row is
     double pressY = 0, lastY = 0;         // the pointer: at the press, in the last frame
@@ -1186,7 +1191,42 @@ class Menu {
     double velocity = 0;  // gliding: layout pixels a second, positive = down
     double lastTime = 0;  // seconds (steady clock) of its last step
     bool side = false;    // it is the side column (side_) that is dragged
-  } listDrag_;
+  };
+  // What the trigger holds, from the press (click()) to letting go (drag())
+  // or cancelDrag(): nothing; the seek bar (the seconds last shown, < 0
+  // none); the volume; a slider; a value row (adjust_); a scroll bar; a
+  // list (pressed, moving or gliding on once let go); stars (ratingDrag_),
+  // with their list's press when on one, which drags the list once the
+  // pointer leaves them; setup's folder tree (menu_setup_folders.cpp).
+  struct SeekPress {
+    double lastScrub = -1;
+  };
+  struct VolumePress {};
+  struct SliderPress {
+    MenuCommand::Type type = MenuCommand::None;
+    int option = 0;
+  };
+  struct ValuePress {};
+  struct ScrollbarPress {};
+  struct RatingPress {
+    std::optional<ListDrag> list;
+  };
+  struct TreePress {
+    bool moving = false;  // following the pointer: no row's click now
+    double pressY = 0, lastY = 0;
+    std::function<MenuCommand()> action;  // the row pressed: clicked if let go unmoved
+  };
+  using Press = std::variant<std::monostate, SeekPress, VolumePress, SliderPress, ValuePress, ScrollbarPress,
+                             ListDrag, RatingPress, TreePress>;
+  Press press_;
+  template <typename T>
+  bool holding() const { return std::holds_alternative<T>(press_); }
+  // Every press starts here; one still held (the other hand's) ends first.
+  void beginPress(Press next);
+  // A list's press ends (the stars on it keep theirs); a glide stops.
+  void dropListPress();
+  // The stars let go of: their list's press goes on, if any.
+  void letGoOfStars();
   // A column beside a list page's list that scrolls on its own, by layout
   // pixels (the Stash filter rail): the stick and dragging scroll whichever
   // of the two the pointer is over. As the list, it moves on the GPU and
@@ -1201,11 +1241,18 @@ class Menu {
   bool overSide() const;
   void scrollSide(double pixels);
   bool shiftSide();
-  bool listDragging() const { return listDrag_.moving || listDrag_.gliding; }
+  bool listDragging() const {
+    const ListDrag* d = std::get_if<ListDrag>(&press_);
+    return d && d->phase != ListDrag::Phase::Pressed;
+  }
+  bool listGliding() const {
+    const ListDrag* d = std::get_if<ListDrag>(&press_);
+    return d && d->phase == ListDrag::Phase::Gliding;
+  }
   // Whether the button pressed (-1: none) is on a list's content, not its
   // scroll bar or the controls around it.
   bool onListContent(int index) const;
-  void pressList(const Button* row);
+  ListDrag listPress(const Button* row) const;  // a press on the list (on `row`, if any)
   MenuCommand dragList(bool held);
   void glideList();
   // Scrolls by (fractions of) rows as scroll(), or by layout pixels.
@@ -1447,13 +1494,10 @@ class Menu {
   void drawSwatch(cairo_t* cr, const Button& b) const;
   static constexpr int kGreenKeySwatch = -2, kPendingKeySwatch = -3, kNoKeySwatch = -4;
   void drawKeySwatch(cairo_t* cr, int colour, double cx, double cy, double r) const;
-  MenuCommand::Type draggingSlider_ = MenuCommand::None;
-  int draggingSliderOption_ = 0;
-  // A value row's field held (Button::magnify), and Magnify's scale over it
-  // (menu_adjust.cpp). Kept by what it is, not by button: a page's buttons
-  // are laid out again as it changes.
+  // A value row's field held (Button::magnify, ValuePress), and Magnify's
+  // scale over it (menu_adjust.cpp). Kept by what it is, not by button: a
+  // page's buttons are laid out again as it changes.
   struct Adjust {
-    bool held = false;
     MenuCommand::Type type = MenuCommand::None;
     int option = 0;
     double row[4] = {};  // the row, from its label to its +: x, y, w, h
@@ -1477,6 +1521,10 @@ class Menu {
   static bool magnifies(const Button& field);
   MenuCommand pressValue(int field);
   MenuCommand dragValue(bool held);
+  // A slider, the seek bar and the volume held (menu.cpp).
+  MenuCommand dragSlider(bool held);
+  MenuCommand dragSeek(bool held);
+  MenuCommand dragVolume(bool held);
   void releaseValue();
   void openLoupe(double x);
   // Redraws the scale's inside, or (`all`) it with its shadow as it opens or closes.
@@ -1639,7 +1687,7 @@ class Menu {
   };
   BandMarks bandMarks() const;
   // The strip's: what its top row shows of what is playing, and where; the
-  // clock's minute and the band, as drawn; its volume or seek bar dragged.
+  // clock's minute and the band, as drawn (its volume or seek bar held: press_).
   struct Strip {
     std::string infoText;  // what is playing, along the strip's top
     double infoX = 0, infoRight = 0;  // ... from, to (the frame rate's after it)
@@ -1649,9 +1697,6 @@ class Menu {
     bool bandTicked = false, clockTicked = false;
     BandMarks bandDrawn;
     bool bandDrawnKnown = false;
-    bool draggingVolume = false;
-    bool draggingSeek = false;  // the seek bar follows the pointer while the trigger is held
-    double lastScrub = -1;      // seconds last sent while dragging it
     double seekX = -1;  // where on the seek bar the pointer counts as being (steadySeek()); < 0 = off it
   } strip_;
   void tickBoxes(bool band, bool clock);
@@ -1698,10 +1743,11 @@ class Menu {
   VideoRecord current_;  // the playing file's record, for the strip's stars ...
   uint64_t currentGeneration_ = 0;  // ... as of this library generation
   // Ratings (menu_rating.cpp). Pointed at, stars show the rating a press
-  // would choose; while the trigger is held on them, the one letting go
-  // there keeps (or clears, on the saved one); leaving them restores it.
+  // would choose; while the trigger is held on them (RatingPress), the one
+  // letting go there keeps (or clears, on the saved one); leaving them
+  // restores it. ratingDrag_ is the stars held last.
   struct RatingDrag {
-    bool active = false;
+    bool active = false;  // ratingHover_'s: pointed at
     std::string path;
     int64_t video = 0;  // rated by the library's id instead, if not 0
     int panel = kMain;
@@ -1727,7 +1773,7 @@ class Menu {
   Button cardRating(const std::string& path, float rating, const Button& card) const;
   RatingDrag ratingControl(const Button& control) const;
   float ratingAtPointer(const RatingDrag& control, float kept) const;
-  void startRating(const Button& control);
+  void startRating(const Button& control, std::optional<ListDrag> list);
   MenuCommand dragRating(bool held);
   void pointAtRating(int hovered);
   void rate(const std::string& path, int64_t video, float rating);
@@ -1814,21 +1860,30 @@ class Menu {
     int field = 0;     // typed into: 0 server (or share), 1 user name, 2 password, 3 port
     std::array<std::string, 4> text{{"", "", "", "22"}};
     bool remember = true, showPassword = false;
-    bool password = false;  // SFTP's sign-in: password offered (the probe's) ...
-    bool keyChoice = false;  // ... and the key too: the choice row shows
-    bool byKey = false;      // ... the method chosen
+    // SFTP's sign-in: with the password; or where the server takes this
+    // device's key too, the choice row shows, with the key or the password.
+    enum class SignInWith : uint8_t { Password, ChosenKey, ChosenPassword };
+    SignInWith with = SignInWith::Password;
+    bool keyChoice() const { return with != SignInWith::Password; }
+    bool byKey() const { return with == SignInWith::ChosenKey; }
     std::string publicKey, trusted, fingerprint;  // KeyOnly's; Changed's two keys
     double keyBox[4] = {0, 0, 0, 0};  // where the key is shown, as laid out
     double commandBox[4] = {0, 0, 0, 0};  // ... and the command, if it is
     // KeyOnly: the key served for the server to fetch (key_share.h), the
     // command fetching it while it is, the fetches seen; after one, signing
-    // in by itself at retryAt until retryUntil.
+    // in by itself at `at` until `until` (none: not, or no longer).
     std::shared_ptr<KeyShare> share;
     std::string command;
     int fetches = 0;
-    std::chrono::steady_clock::time_point retryAt, retryUntil;
+    struct KeyRetry {
+      std::chrono::steady_clock::time_point at, until;
+    };
+    std::optional<KeyRetry> retry;
     std::string error, hint;  // hint: dim, under the error
-    std::shared_ptr<RemoteJob> signing;  // under way
+    std::shared_ptr<RemoteJob> signing;   // a sign-in or a connect under way
+    std::shared_ptr<RemoteJob> removing;  // Forget's removal of this device's key, the form empty meanwhile
+    // Either under way: nothing else starts.
+    bool busy() const { return signing || removing; }
   };
   // The Network page's: the form shown in its place (setup's forms too),
   // the servers found on the network, and the user name last tried on each
@@ -2149,7 +2204,7 @@ class Menu {
   // its rows need (`glyphs` as for gestureWidths()).
   void placeGestureRows(size_t first, int glyphs);
   void recordGesture();
-  void openGestureEditor(int edit);
+  void openGestureEditor(std::optional<size_t> edit);
   Uploader* uploader_ = nullptr;
   // With uploader_, or without one (init()) the surface alone.
   bool initCanvas(CairoCanvas& canvas, int width, int height, float scale = 1.0f, bool scrolls = false);

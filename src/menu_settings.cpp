@@ -50,15 +50,20 @@ std::string remoteControlText(const RemoteControlStrings& t, const RemoteControl
 }  // namespace
 
 void Menu::layoutSettings() {
-  // Intiface's address being typed in: alone, over the keyboard. Before
-  // Stash's panel, which takes any typing here for its own.
-  if (settingsPages_.scriptAddress.open) {
-    layoutScriptAddress();
-    return;
+  switch (settingsPages_.panel) {
+    case SettingsPanel::ScriptAddress:
+      layoutScriptAddress();
+      return;
+    case SettingsPanel::ServerEditor:
+      if (!stashMenu_) break;
+      StashPages::layoutServerEditor(*this);
+      return;
+    case SettingsPanel::SendPanel:
+      if (stashMenu_ && StashPages::layoutSendPanel(*this)) return;
+      break;
+    case SettingsPanel::Sections:
+      break;
   }
-  // Stash's server being typed in (its fields over the keyboard), or its
-  // ratings and plays being sent: alone.
-  if (stashMenu_ && StashPages::layoutSettingsPanel(*this)) return;
 #ifndef NDEBUG
   if (settingsPages_.settingsFitChecked != &text()) checkSettingsFit();
 #endif
@@ -79,7 +84,7 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
                 static_cast<int>(section),
                 [this](int i) {
                   StashPages::leaveSettings(*this);
-                  if (controls_) controls_->noticeShown = false;
+                  if (controls_) controls_->notice.reset();
                   settingsPages_.section = static_cast<SettingsSection>(i);
                   dropdown_ = Dropdown::None;
                   dirty_ = true;
@@ -371,9 +376,9 @@ void Menu::checkSettingsFit() {
       v.controls.type = static_cast<ControllerType>(type);
       const LayoutControl& first = controllerLayout(v.controls.type).controls.front();
       controls_->type = v.controls.type;
-      controls_->gripView = grip;
-      controls_->noticeShown = true;
-      controls_->notice = {{v.controls.type, first.hand, first.control, grip}, Job::Menu, Job::None, 0};
+      controls_->view = grip ? ControlsPage::View::Grip : ControlsPage::View::Buttons;
+      controls_->notice =
+          ControlsPage::JobNotice{{v.controls.type, first.hand, first.control, grip}, Job::Menu, Job::None, 0};
       fitCase_ = grip ? " (Controls, every type, with grip held)" : " (Controls, every type)";
       layoutSettingsSection(SettingsSection::Controls);
     }
@@ -385,15 +390,10 @@ void Menu::checkSettingsFit() {
       v.controls.gestures = &gestures;
       const std::vector<Gesture>& list = v.controls.gestures->list(v.controls.type);
       controls_->type = v.controls.type;
-      controls_->gripView = false;
-      controls_->gestureView = true;
-      controls_->noticeShown = !list.empty();
-      controls_->notice = {};
-      if (!list.empty()) {
-        controls_->notice.gesture = true;
-        controls_->notice.changed = list.back();
-        controls_->notice.wasValue = controls_->notice.nowValue = list.back().value;
-      }
+      controls_->view = ControlsPage::View::Gestures;
+      controls_->notice.reset();
+      if (!list.empty())
+        controls_->notice = ControlsPage::GestureNotice{list.back(), list.back().value, list.back().value, ""};
       fitCase_ = eitherFirst ? " (Controls, every type, gestures, Either first)" : " (Controls, every type, gestures)";
       layoutSettingsSection(SettingsSection::Controls);
     }

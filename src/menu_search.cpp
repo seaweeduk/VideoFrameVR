@@ -168,7 +168,7 @@ const std::string& Menu::filterText() const {
     case TextTarget::PresetName:
       return settingsPages_.presetName.text;
     case TextTarget::ScriptAddress:
-      return settingsPages_.scriptAddress.text;
+      return settingsPages_.scriptAddress;
     case TextTarget::Stash:
       return stashText();
     case TextTarget::Search:
@@ -190,7 +190,7 @@ void Menu::setFilter(const std::string& text) {
       typedChanged();
       return;
     case TextTarget::ScriptAddress:
-      settingsPages_.scriptAddress.text = text.substr(0, 200);
+      settingsPages_.scriptAddress = text.substr(0, 200);
       typedChanged();
       return;
     case TextTarget::PresetName: {
