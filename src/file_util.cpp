@@ -7,7 +7,6 @@
 
 #include <fcntl.h>
 #include <glib.h>
-#include <langinfo.h>
 #include <locale.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -27,6 +26,7 @@
 #include <mutex>
 #include <system_error>
 #include <thread>
+#include <unordered_map>
 
 namespace fs = std::filesystem;
 
@@ -104,7 +104,7 @@ bool isSubtitleFile(const fs::path& p) {
 }
 
 bool fileNameLess(const std::string& a, const std::string& b) {
-  return lowerCase(a) < lowerCase(b);
+  return fileNameSortKey(foldFileName(a)) < fileNameSortKey(foldFileName(b));
 }
 
 bool binOrLost(const std::string& name) {
@@ -128,27 +128,14 @@ std::string foldFileName(const std::string& name) {
 
 std::string fileNameSortKey(const std::string& folded) {
   if (!validUtf8(folded)) return folded;
-  // Use the user's collation without changing the render thread's locale.
+  // As file managers sort: numbers by their value (ep2 before ep10), and
+  // a name before its longer ones (ep.mp4 before ep1.mp4). The user's
+  // collation, without changing the render thread's locale.
   static const locale_t locale = newlocale(LC_COLLATE_MASK | LC_CTYPE_MASK, "", nullptr);
-  static const std::string collation = locale ? nl_langinfo_l(_NL_LOCALE_NAME(LC_COLLATE), locale) : "C";
-  static const bool byteOrder = collation == "POSIX" || collation == "C" ||
-                               collation.compare(0, 2, "C.") == 0;
   const locale_t previous = locale ? uselocale(locale) : nullptr;
-  std::string result;
-  size_t start = 0;
-  for (;;) {
-    const size_t end = std::min(folded.find('.', start), folded.size());
-    // Keep extensions separate, so ep1.mp4 precedes ep10.mp4. Unlike
-    // g_utf8_collate_key_for_filename(), digits retain their lexical order.
-    // C collation has no alphabetic weights: decomposing puts é with e.
-    gchar* key = byteOrder ? g_utf8_normalize(folded.data() + start, end - start, G_NORMALIZE_DEFAULT)
-                           : g_utf8_collate_key(folded.data() + start, end - start);
-    result += key;
-    g_free(key);
-    if (end == folded.size()) break;
-    result += '\0';
-    start = end + 1;
-  }
+  gchar* key = g_utf8_collate_key_for_filename(folded.data(), static_cast<gssize>(folded.size()));
+  std::string result = key;
+  g_free(key);
   if (locale) uselocale(previous);
   return result;
 }
@@ -168,6 +155,8 @@ struct ListingCache {
   std::mutex mutex;
   Listing listing;
   unsigned generation = 0;
+  std::string shownFolder;  // showFolderOrder()'s
+  std::vector<std::string> shown;
 };
 const auto mediaCache = std::make_shared<ListingCache>();
 
@@ -226,6 +215,12 @@ void forgetFolderListing() {
   std::lock_guard<std::mutex> lock(mediaCache->mutex);
   mediaCache->listing = Listing();
   ++mediaCache->generation;
+}
+
+void showFolderOrder(const std::string& folder, std::vector<std::string> names) {
+  std::lock_guard<std::mutex> lock(mediaCache->mutex);
+  mediaCache->shownFolder = folder;
+  mediaCache->shown = std::move(names);
 }
 
 std::string neighborIn(const std::vector<std::string>& list, const std::string& current, int step,
@@ -289,18 +284,45 @@ std::string neighborIn(const std::vector<std::string>& list, const std::string& 
   return found == current || (startGone && found == order.start) ? std::string() : found;
 }
 
+namespace {
+
+// `names` (by name) in the order of `shown`; a download finished since where it
+// was unfinished, and names not in it after the others.
+void arrangeAsShown(std::vector<std::string>& names, const std::vector<std::string>& shown) {
+  if (shown.empty()) return;
+  std::unordered_map<std::string, size_t> place;
+  for (size_t i = 0; i < shown.size(); ++i) {
+    place.emplace(shown[i], i);
+    if (isPartialDownload(shown[i])) place.emplace(fs::path(shown[i]).stem().string(), i);
+  }
+  auto at = [&](const std::string& name) {
+    const auto found = place.find(name);
+    return found == place.end() ? shown.size() : found->second;
+  };
+  std::stable_sort(names.begin(), names.end(),
+                   [&](const std::string& a, const std::string& b) { return at(a) < at(b); });
+}
+
+}  // namespace
+
 std::future<std::string> mediaNeighbor(const std::string& current, int step, bool wrap,
                                        PlayOrder order) {
   std::packaged_task<std::string()> task([current, step, wrap, order = std::move(order),
                                           cache = mediaCache]() mutable -> std::string {
     const fs::path path(current);
     const std::string folder = parentFolder(current);
+    std::vector<std::string> shown;
+    {
+      std::lock_guard<std::mutex> lock(cache->mutex);
+      if (cache->shownFolder == folder) shown = cache->shown;
+    }
     const std::string prefix = folder + (!folder.empty() && folder.back() != '/' ? "/" : "");
     // The listing has names: the start as one, if it is this folder's.
     order.start = order.start.compare(0, prefix.size(), prefix) == 0
                       ? order.start.substr(prefix.size())
                       : std::string();
-    auto pick = [&](const std::vector<std::string>& names) {
+    auto pick = [&](std::vector<std::string> names) {
+      arrangeAsShown(names, shown);
       std::string from = path.filename().string();
       // A partial download that finished meanwhile: from its finished file.
       if (isPartialDownload(current) && std::find(names.begin(), names.end(), from) == names.end())

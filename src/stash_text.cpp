@@ -1,5 +1,7 @@
 #include "stash_text.h"
 
+#include "file_util.h"  // fileNameSortKey
+
 #include <glib.h>
 
 #include <cctype>
@@ -41,7 +43,4 @@ std::string stashMergeKey(const std::string& text) {
   return key;
 }
 
-std::string stashCollateKey(const std::string& text) {
-  const std::string folded = stashFold(text);
-  return take(g_utf8_collate_key(folded.data(), static_cast<gssize>(folded.size())));
-}
+std::string stashCollateKey(const std::string& text) { return fileNameSortKey(stashFold(text)); }

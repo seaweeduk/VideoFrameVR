@@ -484,9 +484,9 @@ void Menu::setStash(Stash* stash) {
   if (stash)
     stash->prefetchCovers(
         {static_cast<int>(kCardPictureW * scale), static_cast<int>(kRowPictureW * scale)});
-  for (LibraryItem& item : libraryPage_.items) item.title.clear();
-  if (!libraryPage_.items.empty()) sortLibrary();
+  if (!libraryPage_.items.empty()) sortLibrary();  // with the titles of this server, or none
   arrangeByTitles();
+  keepFolderOrder();
   libraryPage_.listStale = true;
   // The Stash pages: kept for the session, shown while it is on.
   stash_ = stash;
@@ -504,6 +504,7 @@ void Menu::updateStash() {
   if (stash.changed()) {  // other titles, covers or neither
     if (!libraryPage_.items.empty() && fieldOf(libraryPage_.sort) == kByName) sortLibrary();
     arrangeByTitles();
+    keepFolderOrder();
     libraryPage_.listStale = true;
     dirty_ = true;
   }

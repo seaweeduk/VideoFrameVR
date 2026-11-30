@@ -302,7 +302,12 @@ Menu::ListItem Menu::folderItem(const std::string& label, const std::string& pat
 Menu::ListItem Menu::fileItem(const std::string& label, const std::string& path) {
   ListItem item{label, path == view_.currentFile, nullptr};
   item.action = [this, path] {
-    if (files_.kind == FileKind::Video) return openVideo(path);
+    if (files_.kind == FileKind::Video) {
+      played_.list.clear();
+      played_.folder = parentFolder(path);
+      keepFolderOrder();
+      return openVideo(path);
+    }
     MenuCommand c;
     c.path = path;
     c.type = MenuCommand::LoadSubtitle;
@@ -311,6 +316,17 @@ Menu::ListItem Menu::fileItem(const std::string& label, const std::string& path)
   };
   if (files_.kind == FileKind::Video) item.thumbPath = path;
   return item;
+}
+
+void Menu::keepFolderOrder() {
+  if (played_.folder.empty() || files_.kind != FileKind::Video) return;
+  std::vector<std::string> names;
+  for (const FolderListing::Entry& e : files_.listing.entries()) {
+    if (e.directory) continue;
+    if (names.empty() && parentFolder(e.path) != played_.folder) return;  // another folder
+    names.push_back(e.name);
+  }
+  if (!names.empty()) showFolderOrder(played_.folder, std::move(names));
 }
 
 std::vector<Menu::ListItem> Menu::fileItems() {

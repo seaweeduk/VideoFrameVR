@@ -176,7 +176,7 @@ void Menu::libraryFilesChanged(const std::vector<std::string>& changed,
   placeLibraryItems();
   const auto added = libraryPage_.items.begin() + static_cast<long>(kept);
   for (auto it = added; it != libraryPage_.items.end(); ++it) {
-    if (stashCovers_) it->title = stashCovers_->title(it->entry.path);
+    nameLibraryItem(*it);
     it->listed = libraryShows(*it);
   }
   auto before_ = [this](const LibraryItem& a, const LibraryItem& b) { return libraryBefore(a, b); };
@@ -235,6 +235,7 @@ bool Menu::placeLibraryItems() {
     if (shown == item.entry.path) continue;
     item.entry.path = shown;
     item.entry.name = shown.empty() ? "" : fs::path(shown).filename().string();
+    item.nameKey = fileNameSortKey(foldFileName(item.name()));
     changed = true;
   }
   return changed;
@@ -254,9 +255,16 @@ bool Menu::libraryBefore(const LibraryItem& a, const LibraryItem& b) const {
     const double ka = key(a), kb = key(b);
     if ((ka > 0) != (kb > 0)) return ka > 0;
     if (ka != kb) return down ? ka > kb : ka < kb;
-    return fileNameLess(a.name(), b.name());
+    return a.nameKey < b.nameKey;
   }
-  return down ? fileNameLess(b.name(), a.name()) : fileNameLess(a.name(), b.name());
+  return down ? b.nameKey < a.nameKey : a.nameKey < b.nameKey;
+}
+
+void Menu::nameLibraryItem(LibraryItem& item) const {
+  std::string title = stashCovers_ ? stashCovers_->title(item.entry.path) : std::string();
+  if (title == item.title && !item.nameKey.empty()) return;
+  item.title = std::move(title);
+  item.nameKey = fileNameSortKey(foldFileName(item.name()));
 }
 
 bool Menu::libraryShows(const LibraryItem& item) const {
@@ -271,7 +279,7 @@ bool Menu::libraryShows(const LibraryItem& item) const {
 void Menu::sortLibrary() {
   libraryPage_.listStale = true;
   for (LibraryItem& item : libraryPage_.items) {
-    if (stashCovers_) item.title = stashCovers_->title(item.entry.path);
+    nameLibraryItem(item);
     item.listed = libraryShows(item);
   }
   std::stable_sort(libraryPage_.items.begin(), libraryPage_.items.end(),

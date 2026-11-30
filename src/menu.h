@@ -1025,7 +1025,12 @@ class Menu {
     std::string opening;
     std::vector<std::string> list;
     std::string at;
+    std::string folder;  // the file browser's, a file was last opened from
   } played_;
+  // Previous, Next and the slideshow go through that folder in the order the
+  // browser shows it (showFolderOrder()): when a file is opened from it, and
+  // when the browser shows it again, maybe sorted again.
+  void keepFolderOrder();
   const std::string& playingFile() const { return played_.opening.empty() ? view_.currentFile : played_.opening; }
   // Height of the strip's seek bar line.
   double seekLineY() const;
@@ -1318,7 +1323,9 @@ class Menu {
     bool listed = true;  // shown by the Show choice (as of the last sort: a rating doesn't move it)
     std::string title;   // Stash's, while shown instead of the file's name
     const std::string& name() const { return title.empty() ? entry.name : title; }
+    std::string nameKey;  // what name() sorts by (fileNameSortKey())
   };
+  void nameLibraryItem(LibraryItem& item) const;  // its title and nameKey
   std::vector<std::string> libraryPaths();  // the rows' paths, as listed
   bool noPins() const;
   // Nothing to list, not even Stash's scenes: the page says how to pin a

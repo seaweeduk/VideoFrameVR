@@ -337,6 +337,7 @@ void Menu::update(const MenuView& view) {
       index_->listed(directory(), entries);
     lookUpRecords();
     arrangeByRecords();
+    keepFolderOrder();
     if (reading) {
       folderRead();
       smbFolderRead();

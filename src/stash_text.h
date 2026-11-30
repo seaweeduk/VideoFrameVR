@@ -10,5 +10,6 @@ std::string stashFold(const std::string& text);
 // Case folded with spaces and punctuation removed: the names of duplicate
 // tags ("Doggy Style", "doggystyle") have the same key.
 std::string stashMergeKey(const std::string& text);
-// Sorts as names are listed: by the locale's collation, ignoring case.
+// Sorts as names are listed: by the locale's collation, ignoring case,
+// numbers by their value (fileNameSortKey()).
 std::string stashCollateKey(const std::string& text);

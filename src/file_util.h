@@ -31,7 +31,7 @@ bool subtitleBelongsTo(const std::string& video, const std::string& subtitle);
 // them beside a share's: sorted paths. Lists its folder.
 std::vector<std::string> localSubtitles(const std::string& video);
 
-// ASCII case-insensitive name order.
+// Name order, by fileNameSortKey(). For short lists: a long one caches the keys.
 bool fileNameLess(const std::string& a, const std::string& b);
 
 // lost+found, trash and recycle bins (Linux, Windows, Samba's and NAS's):
@@ -42,12 +42,17 @@ bool binOrLost(const std::string& name);
 bool validUtf8(const std::string& s);
 // Browser names: Stash's case folding, but invalid UTF-8 keeps its bytes.
 std::string foldFileName(const std::string& name);
-// A collation key for an already folded name. Cache it before sorting.
+// A collation key for an already folded name, numbers by their value as
+// file managers sort them. Cache it before sorting.
 std::string fileNameSortKey(const std::string& folded);
 
 // Neighbors reuse a folder's listing for a few seconds; call this after changing
 // a folder (e.g. deleting a file) so the next call lists it afresh.
 void forgetFolderListing();
+// The order the file browser shows `folder` in, which mediaNeighbor() then goes
+// through it in: the names of its files (`parentFolder()` of theirs). Names not
+// in it come after them, by name. Replaces the folder given before.
+void showFolderOrder(const std::string& folder, std::vector<std::string> names);
 
 // How Previous and Next go through a list: in its order, to its ends; or
 // shuffled (shuffle != 0, the seed of the random order), round the list once
@@ -69,7 +74,8 @@ std::string neighborIn(const std::vector<std::string>& list, const std::string& 
 // The file `step` places after `current`, counting only files of the same kind.
 // An empty string if there is none. Abandoning the future never waits for a slow share.
 // Wrap selects the first file when there is no next file (slideshows).
-// `order.start` is a file's path, as `current` is.
+// `order.start` is a file's path, as `current` is. By name, or as
+// showFolderOrder() says for its folder.
 std::future<std::string> mediaNeighbor(const std::string& current, int step, bool wrap = false,
                                        PlayOrder order = {});
 
