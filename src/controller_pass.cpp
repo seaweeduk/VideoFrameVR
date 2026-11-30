@@ -227,26 +227,32 @@ bool ControllerPass::createPipelines() {
 bool ControllerPass::createTargets() {
   targets_ = Targets::Failed;
   const VkImageUsageFlags transient = VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
-  if (!gpu_->createImage(kSize, kSize, 1, kColorFormat, transient | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-                         samples_, "controller samples", kSamples) ||
-      !gpu_->createImage(kSize, kSize, 1, kDepthFormat,
-                         transient | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depth_,
-                         "controller depth", kSamples) ||
-      !gpu_->createImage(kSize, kSize, 1, kColorFormat,
-                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, image_,
-                         "controller image"))
+  bool ok =
+      gpu_->createImage(kSize, kSize, 1, kColorFormat, transient | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+                        samples_, "controller samples", kSamples) &&
+      gpu_->createImage(kSize, kSize, 1, kDepthFormat,
+                        transient | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depth_,
+                        "controller depth", kSamples) &&
+      gpu_->createImage(kSize, kSize, 1, kColorFormat,
+                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, image_,
+                        "controller image");
+  if (ok) {
+    const VkImageView views[3] = {samples_.view, depth_.view, image_.view};
+    VkFramebufferCreateInfo info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    info.renderPass = pass_;
+    info.attachmentCount = 3;
+    info.pAttachments = views;
+    info.width = kSize;
+    info.height = kSize;
+    info.layers = 1;
+    ok = gpu_->check(vkCreateFramebuffer(gpu_->device(), &info, nullptr, &framebuffer_),
+                     "controller framebuffer");
+  }
+  if (!ok) {
+    // Not tried again: what was made goes back now, not at shutdown.
+    for (GpuImage* image : {&samples_, &depth_, &image_}) gpu_->retire(*image);
     return false;
-  const VkImageView views[3] = {samples_.view, depth_.view, image_.view};
-  VkFramebufferCreateInfo info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-  info.renderPass = pass_;
-  info.attachmentCount = 3;
-  info.pAttachments = views;
-  info.width = kSize;
-  info.height = kSize;
-  info.layers = 1;
-  if (!gpu_->check(vkCreateFramebuffer(gpu_->device(), &info, nullptr, &framebuffer_),
-                   "controller framebuffer"))
-    return false;
+  }
   texture_.image = image_.image;
   texture_.view = image_.view;
   texture_.width = texture_.height = kSize;
