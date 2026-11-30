@@ -2,11 +2,13 @@
 
 #include "gesture_input.h"
 #include "settings.h"
+#include "video_check.h"
 #include "video_format.h"
 
 #include <cstdint>
 #include <future>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 
@@ -108,6 +110,14 @@ class PlaybackSession {
   void detectFormat();
   // The video's size (so its format) and its settings are known.
   bool settled() const { return knownWidth > 0 && !awaitingRecord; }
+  // The eyes the format check is to compare: those of a format guessed
+  // from the video's size alone, not chosen by hand and not checked yet. None
+  // otherwise, and for a download still coming (its later keyframes aren't
+  // there yet).
+  std::optional<StereoLayout> formatToCheck() const;
+  // ... and its check of this opening hasn't ended: the format may still
+  // turn flat.
+  bool formatPending() const;
   // A photo's pixels are there (photoWidth x photoHeight).
   void photoShown(int photoWidth, int photoHeight);
   void fill(MenuView& view) const;
@@ -152,12 +162,24 @@ class PlaybackSession {
   // The playing video's record is known now: what it remembers applies,
   // but for the parts the user is changing (RunningVideo::unsavedParts).
   void recordArrived();
+  // The format guessed (or what the check made of it), unless one was chosen by hand.
+  void applyGuess();
+  // The format check of the open video, a moment after it settles; its
+  // answer is kept for the video it looked at, whatever plays by then.
+  void pollFormatCheck();
 
   double nextSlideAt = 0;    // glfwGetTime() when it does
   bool photoSized = false;  // the current photo's size is known (its format guessed)
   bool wasAtEnd = false;
   int knownWidth = 0, knownHeight = 0;
   TwoViews knownViews = TwoViews::No;
+  FormatGuess guessed;  // from knownWidth x knownHeight
+  VideoCheck eyesCheck;
+  // The format check of the open video (VideoCheck::Kind::EyesAlike): waiting for its start
+  // time, running on the worker, or over for this opening (answered or not).
+  enum class EyesLook { None, Waiting, Running, Over };
+  EyesLook eyesLook = EyesLook::None;
+  double eyesLookAt = 0;  // glfwGetTime() it starts
   bool formatDetected = false;  // for this file: logged once, then as it changes
   // A Stash scene given on the command line opens once Stash's catalog is there.
   std::string startScene;

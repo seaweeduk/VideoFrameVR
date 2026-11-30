@@ -1349,7 +1349,7 @@ int run(Options opts) {
     // the runtime must blend, or key green stand in for it.
     passthroughAvailable = xr.alphaBlendSupported() || roomKeyed();
     const bool autoPassthroughOn = settings.autoPassthrough && passthroughAvailable;
-    passthrough.settle(autoPassthroughOn, session.settled());
+    passthrough.settle(autoPassthroughOn, session.settled() && !session.formatPending());
     if (RemovableDrives::Change change; drives.poll(change)) {
       menu.drivesChanged(change.removed);
       offline.drivesChanged();

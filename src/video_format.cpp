@@ -113,6 +113,10 @@ StereoLayout nextStereo(StereoLayout s) {
 }
 
 VideoFormat guessVideoFormat(const std::string& path, int width, int height, TwoViews views) {
+  return guessFormat(path, width, height, views).format;
+}
+
+FormatGuess guessFormat(const std::string& path, int width, int height, TwoViews views) {
   // Its name and size tell nothing then.
   if (views != TwoViews::No) {
     VideoFormat f;
@@ -120,7 +124,7 @@ VideoFormat guessVideoFormat(const std::string& path, int width, int height, Two
       f.stereo = StereoLayout::SideBySide;
       f.packing = Packing::Full;
     }
-    return f;
+    return {f};
   }
   // A disc image is flat; a 3D title shows in 3D once mpv says it decodes
   // both views (above).
@@ -206,12 +210,14 @@ VideoFormat guessVideoFormat(const std::string& path, int width, int height, Two
     } else if (twoToOne) {
       f.projection = Projection::Equirect180;
       f.stereo = StereoLayout::SideBySide;
+      return {f, true};
     } else if (square) {
       f.projection = Projection::Equirect360;
       f.stereo = StereoLayout::TopBottom;
+      return {f, true};
     }
   }
-  return f;
+  return {f};
 }
 
 bool isVrFrame(int width, int height) {

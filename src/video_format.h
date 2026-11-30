@@ -49,6 +49,16 @@ enum class TwoViews { No, Both, BaseOnly };
 VideoFormat guessVideoFormat(const std::string& path, int width, int height,
                              TwoViews views = TwoViews::No);
 
+// ... and whether it rests on the frame's size alone: an untagged video's
+// 2:1 frame taken as 180° side by side, or its 1:1 frame as 360° top-bottom
+// (which VideoCheck looks at in the picture).
+struct FormatGuess {
+  VideoFormat format;
+  bool bySize = false;
+};
+FormatGuess guessFormat(const std::string& path, int width, int height,
+                        TwoViews views = TwoViews::No);
+
 // Whether a video is VR (or 360°) rather than flat 2D, without opening it,
 // for lists that tell them apart (docs/stash.md). By its frame: 2:1 (aspect
 // 1.95-2.05, at least 1920 wide) or square (0.98-1.02, at least 2160 wide);

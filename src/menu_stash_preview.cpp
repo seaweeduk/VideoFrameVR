@@ -49,9 +49,11 @@ void Menu::updatePreview() {
   preview_.requested = true;  // no repeated requests after a failure during this hover
   const StashScene* scene = stashCovers_->scene(preview_.path);
   if (!scene) return;
-  VideoFormat format = guessVideoFormat(scene->fileName(), scene->width, scene->height);
   VideoSettings saved;
-  if (library_ && library_->settings(preview_.path, saved) && saved.hasFormat) format = saved.format;
+  if (library_) library_->settings(preview_.path, saved);
+  const VideoFormat format =
+      saved.hasFormat ? saved.format
+                      : saved.opened(guessFormat(scene->fileName(), scene->width, scene->height));
   stash_->preview().request(
       scene->id, scene->code, format, static_cast<int>(std::ceil(preview_.w * menu_geometry::kRasterScale)));
 }

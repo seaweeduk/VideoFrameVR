@@ -40,9 +40,16 @@ constexpr double kFisheyeArea = 0.94;
 // (the live check, MaskProbe, catches it elsewhere).
 constexpr int kLayerGrid = 1024;
 constexpr double kLayerSamplesAt[] = {0.25, 0.55, 0.85};
+// The format check's keyframes: none from the first or last fifth, where intros, title cards
+// and credits are.
+constexpr double kEyeSamplesAt[] = {0.2, 0.35, 0.5, 0.65, 0.8};
+constexpr int kEyeWidth = 32, kEyeHeight = 16;  // each eye, in samples
+constexpr double kEyeDetail = 0.04;  // an eye's least deviation (values 0..1): else no picture
+constexpr double kEyesAlike = 0.40;  // the least correlation, of the eyes and of their changes
+constexpr int kEyeMoves = 3;         // the second eye is tried this many columns either way
 
-// One sample, 8 bits: YUV 4:4:4 planes (the decoder's range), or RGB in
-// plane 0.
+// One sample, 8 bits: YUV 4:4:4 planes (the decoder's range), or luma alone
+// (full range) in plane 0.
 struct Sample {
   int width = 0, height = 0;
   std::vector<uint8_t> plane[3];
@@ -363,6 +370,60 @@ bool layerSample(const AVFrame* f, bool& read) {
   return found[0] >= kEnough && found[1] >= kEnough;
 }
 
+// Pearson's correlation of two lists of the same length; 0 if either is flat.
+double correlation(const std::vector<double>& a, const std::vector<double>& b) {
+  double meanA = 0, meanB = 0;
+  for (size_t i = 0; i < a.size(); ++i) meanA += a[i], meanB += b[i];
+  meanA /= a.size(), meanB /= b.size();
+  double ab = 0, aa = 0, bb = 0;
+  for (size_t i = 0; i < a.size(); ++i) {
+    const double da = a[i] - meanA, db = b[i] - meanB;
+    ab += da * db, aa += da * da, bb += db * db;
+  }
+  const double scale = std::sqrt(aa * bb);
+  return scale > 1e-9 ? ab / scale : 0;
+}
+
+// A format check sample (luma, kEyeWidth x kEyeHeight for each eye, side by
+// side or one above the other): both eyes have picture, they correlate, and
+// so does how their brightness changes along the rows (two samples each way;
+// down the columns, one each way, for eyes one above the other) where the
+// second eye is moved by up to kEyeMoves columns, which bands of colour, a
+// plain ground and a vignette don't.
+bool eyesAlike(const Sample& s, StereoLayout stereo) {
+  const bool sbs = stereo == StereoLayout::SideBySide;
+  auto at = [&](int eye, int x, int y) {
+    const int sx = sbs ? eye * kEyeWidth + x : x, sy = sbs ? y : eye * kEyeHeight + y;
+    return s.plane[0][static_cast<size_t>(sy) * s.width + sx] / 255.0;
+  };
+  std::vector<double> eyes[2];
+  for (int eye = 0; eye < 2; ++eye) {
+    double mean = 0, variance = 0;
+    for (int y = 0; y < kEyeHeight; ++y)
+      for (int x = 0; x < kEyeWidth; ++x) mean += eyes[eye].emplace_back(at(eye, x, y));
+    mean /= eyes[eye].size();
+    for (const double v : eyes[eye]) variance += (v - mean) * (v - mean);
+    if (std::sqrt(variance / eyes[eye].size()) < kEyeDetail) return false;
+  }
+  if (correlation(eyes[0], eyes[1]) < kEyesAlike) return false;
+  const int gap = sbs ? 4 : 2;
+  const int columns = sbs ? kEyeWidth - gap : kEyeWidth, rows = sbs ? kEyeHeight : kEyeHeight - gap;
+  auto change = [&](int eye, int x, int y) {
+    return sbs ? at(eye, x + gap, y) - at(eye, x, y) : at(eye, x, y + gap) - at(eye, x, y);
+  };
+  auto changes = [&](int eye, int move) {
+    std::vector<double> out;
+    for (int y = 0; y < rows; ++y)
+      for (int x = kEyeMoves; x < columns - kEyeMoves; ++x) out.push_back(change(eye, x + move, y));
+    return out;
+  };
+  const std::vector<double> first = changes(0, 0);
+  double best = -1;
+  for (int move = -kEyeMoves; move <= kEyeMoves; ++move)
+    best = std::max(best, correlation(first, changes(1, move)));
+  return best >= kEyesAlike;
+}
+
 // A video opened for its keyframes alone, decoded quickly and roughly on two
 // threads beside playback.
 class Keyframes {
@@ -389,11 +450,14 @@ class Keyframes {
   Keyframes& operator=(const Keyframes&) = delete;
 
   bool open() const { return codec_ != nullptr; }
-  // The keyframe at or before this part of the video, as decoded, until
-  // the next one; nullptr if there is none.
-  const AVFrame* at(double fraction) {
-    if (av_seek_frame(format_, -1, static_cast<int64_t>(duration_ * fraction * AV_TIME_BASE),
-                      AVSEEK_FLAG_BACKWARD) < 0)
+  // The keyframe at or before this part of the video (or at or after it),
+  // as decoded, until the next one; nullptr if there is none.
+  const AVFrame* at(double fraction, bool after = false) {
+    auto time = static_cast<int64_t>(duration_ * fraction * AV_TIME_BASE);
+    // From the video's first timestamp (hours in, in some MPEG-TS files).
+    if (after && format_->start_time != AV_NOPTS_VALUE) time += format_->start_time;
+    if ((after ? avformat_seek_file(format_, -1, time, time, INT64_MAX, 0)
+               : av_seek_frame(format_, -1, time, AVSEEK_FLAG_BACKWARD)) < 0)
       return nullptr;
     avcodec_flush_buffers(codec_);
     if (!frame_ && !(frame_ = av_frame_alloc())) return nullptr;
@@ -415,16 +479,18 @@ class Keyframes {
     av_packet_free(&packet);
     return got && frame_->width > 0 && frame_->height > 0 ? frame_ : nullptr;
   }
-  // A frame shrunk to `width` pixels across into `out`, as YUV 4:4:4 planes or RGB.
-  bool shrink(const AVFrame* frame, int width, bool rgb, Sample& out) {
+  // A frame shrunk to `width` pixels across (and `height` down, else as
+  // the frame's shape) into `out`, as YUV 4:4:4 planes or its full range
+  // luma alone.
+  bool shrink(const AVFrame* frame, int width, bool luma, Sample& out, int height = 0) {
     out.width = width;
-    out.height = std::max(
+    out.height = height > 0 ? height : std::max(
         2, static_cast<int>(std::lround(double(width) * frame->height / frame->width / 2)) * 2);
     sws_ = frameScaler(sws_, frame, frame->width, out.width, out.height,
-                       rgb ? AV_PIX_FMT_RGB24 : AV_PIX_FMT_YUV444P, SWS_AREA);
+                       luma ? AV_PIX_FMT_GRAY8 : AV_PIX_FMT_YUV444P, SWS_AREA);
     if (!sws_) return false;
     // Padded: swscale writes in SIMD blocks.
-    const int planes = rgb ? 1 : 3, bytes = rgb ? 3 * out.width : out.width;
+    const int planes = luma ? 1 : 3, bytes = out.width;
     const int stride = (bytes + 63) & ~63;
     std::vector<uint8_t> scaled[3];
     uint8_t* data[4] = {};
@@ -508,6 +574,29 @@ bool hasMaskLayers(Keyframes& video, Interrupt& interrupt, int& looked) {
   return false;
 }
 
+// The format check: two views once three samples have their eyes alike,
+// flat once three don't. Each sample is the keyframe at or after its point,
+// so none comes from the first fifth. `looked`: the keyframes decoded;
+// `decided`: three were alike or three weren't (else no answer).
+bool hasTwoViews(Keyframes& video, StereoLayout stereo, Interrupt& interrupt, int& looked,
+                 bool& decided) {
+  const bool sbs = stereo == StereoLayout::SideBySide;
+  int alike = 0, differ = 0;
+  for (const double at : kEyeSamplesAt) {
+    Sample sample;
+    const AVFrame* frame = video.at(at, true);
+    const bool decoded = frame && video.shrink(frame, sbs ? 2 * kEyeWidth : kEyeWidth, true,
+                                               sample, sbs ? kEyeHeight : 2 * kEyeHeight);
+    if (Interrupt::check(&interrupt)) break;
+    if (!decoded) continue;
+    ++looked;
+    ++(eyesAlike(sample, stereo) ? alike : differ);
+    if (alike >= 3 || differ >= 3) break;
+  }
+  decided = alike >= 3 || differ >= 3;
+  return alike >= 3;
+}
+
 }  // namespace
 
 VideoCheck::~VideoCheck() {
@@ -554,22 +643,25 @@ void VideoCheck::work() {
     // 60 s, else no result: again next time.
     Interrupt interrupt{std::chrono::seconds(60), generation_, job.generation};
     const auto began = Clock::now();
-    const bool green = job.kind == Kind::GreenScreen;
-    const char* what = green ? "Green screen check" : "Mask layer check";
+    const bool green = job.kind == Kind::GreenScreen, eyes = job.kind == Kind::EyesAlike;
+    const char* what = green ? "Green screen check" : eyes ? "Format check" : "Mask layer check";
     int looked = 0;
-    bool found = false, filled = false;
+    bool found = false, filled = false, decided = true;
     KeyColour fill;
     {
       Keyframes video(job.path, interrupt);
       if (video.open())
-        found = green ? hasGreenScreen(video, job.format, interrupt, looked, filled, fill)
-                      : hasMaskLayers(video, interrupt, looked);
+        found = green  ? hasGreenScreen(video, job.format, interrupt, looked, filled, fill)
+                : eyes ? hasTwoViews(video, job.format.stereo, interrupt, looked, decided)
+                       : hasMaskLayers(video, interrupt, looked);
     }
     // Replaced, cancelled, too slow or unreadable: no answer, so it runs
-    // again next time. (A layer found in one keyframe is an answer.)
-    const int least = green ? 2 : found ? 1 : 3;
-    if (Interrupt::check(&interrupt) || looked < least) {
-      if (looked < least && !Interrupt::check(&interrupt))
+    // again next time. (A layer found in one keyframe is an answer; the
+    // format check's answer needs three keyframes alike or three not.)
+    const int least = green ? 2 : found && !eyes ? 1 : 3;
+    const bool unread = looked < least || !decided;
+    if (Interrupt::check(&interrupt) || unread) {
+      if (unread && !Interrupt::check(&interrupt))
         std::printf("%s: could not read the video\n", what);
       std::lock_guard<std::mutex> lock(mutex_);
       if (generation_.load() != job.generation) continue;  // replaced: the new one answers
@@ -584,8 +676,9 @@ void VideoCheck::work() {
                     fill.g, fill.b);
     else if (green)
       std::snprintf(fillText, sizeof fillText, ", flat background: none");
-    std::printf("%s: %s%s (%d keyframes, %.1f s)\n", what, found ? "found" : "none", fillText,
-                looked, std::chrono::duration<double>(Clock::now() - began).count());
+    const char* answer = eyes ? (found ? "two views" : "flat") : found ? "found" : "none";
+    std::printf("%s: %s%s (%d keyframes, %.1f s)\n", what, answer, fillText, looked,
+                std::chrono::duration<double>(Clock::now() - began).count());
     std::lock_guard<std::mutex> lock(mutex_);
     if (generation_.load() != job.generation) continue;
     result_ = {job.path, job.kind, found, filled, fill};

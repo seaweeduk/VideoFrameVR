@@ -11,7 +11,7 @@
 #include <thread>
 
 // Looks at a few keyframes of a video, once, on a worker thread with its own
-// demuxer, for one of two things. Never on the render loop. Main thread only.
+// demuxer, for one of three things. Never on the render loop. Main thread only.
 //
 // A green screen, so that passthrough can switch itself on (autoPassthrough(),
 // see_through.h): keyframes spread through the video (20, 40, 60 and 80 %:
@@ -39,9 +39,20 @@
 // first keyframe that has it ends the check (layered videos so far show it
 // by a quarter of the way in); one without looks at six. A layer that first
 // shows later is found while the video plays (MaskProbe).
+//
+// Two views, where a format was guessed from the frame's size alone
+// (FormatGuess::bySize): a flat 2:1 or square video isn't 3D. Keyframes at
+// 20, 35, 50, 65 and 80 %, none from the intro or the credits, have their
+// luma shrunk to 32 x 16 per eye. A sample's eyes are alike when both have
+// picture and both their plain correlation and that of how their brightness
+// changes along the rows (down the columns, one above the other) are high.
+// A dark or plain card has no picture; one with a title on bands of colour,
+// or a vignette, fails the second test. Three samples alike make two views,
+// three that aren't make it flat, so most videos cost three keyframes.
+// Neither (keyframes that couldn't be read) is no answer.
 class VideoCheck {
  public:
-  enum class Kind { GreenScreen, MaskLayers };
+  enum class Kind { GreenScreen, MaskLayers, EyesAlike };
   // Stored with each result: a newer check runs again on videos the older
   // one looked at.
   static constexpr int kGreenVersion = 1;
@@ -56,7 +67,8 @@ class VideoCheck {
   // Checks this video (a local file or a remote one), replacing a check in progress.
   void start(const std::string& path, const VideoFormat& format, Kind kind);
   // A finished check, once: its video, what it looked for and whether it
-  // found it; for a green screen check, also the fill check's answer, and
+  // found it (two views, for EyesAlike, in the eyes of the format given to
+  // start()); for a green screen check, also the fill check's answer, and
   // the fill's colour as the key compares it (display RGB of the frame).
   // Unanswered: the video couldn't be read, or not in time (it runs again
   // next time).

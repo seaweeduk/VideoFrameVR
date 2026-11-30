@@ -159,6 +159,8 @@ bool PlaybackSession::open(const std::string& requested, double startAt) {
   running.applyVideoSettings();
   knownWidth = knownHeight = 0;  // re-detect the format once the size is known
   knownViews = TwoViews::No;
+  guessed = {};
+  eyesLook = EyesLook::None;
   formatDetected = false;
   stickSeek.cancel();
   if (isPhotoFile(path)) {
@@ -203,6 +205,8 @@ void PlaybackSession::close() {
   seekPreview.close();
   running.currentFile.clear();
   running.streamOshash.clear();
+  guessed = {};
+  eyesLook = EyesLook::None;
   scripts.open({});
   running.video.passthrough = false;
   running.video.opacity = 100;  // the empty scene isn't blended; the video keeps its saved value
@@ -447,6 +451,8 @@ void PlaybackSession::recordArrived() {
     }
     running.video = kept;
     running.applyVideoSettings();
+    // It may hold the format check's answer.
+    if (knownWidth > 0) applyGuess();
   }
 }
 
@@ -470,6 +476,7 @@ void PlaybackSession::pollRecord(bool libraryChanged) {
 }
 
 void PlaybackSession::poll() {
+  pollFormatCheck();
   if (!startScene.empty() && stash && stash->catalog()) {
     open(startScene);
     startShuffle();
@@ -523,6 +530,34 @@ void PlaybackSession::poll() {
   }
 }
 
+void PlaybackSession::pollFormatCheck() {
+  // Collected first: a check started below would drop it.
+  if (VideoCheck::Result checked; eyesCheck.result(checked)) {
+    const bool current = checked.path == running.currentFile;
+    if (checked.answered) {
+      VideoSettings result;
+      result.formatCheckVersion = VideoSettings::kFormatCheckVersion;
+      result.eyesAlike = checked.found;
+      library.setSettings(checked.path, result, VideoSettings::kFormatCheck);
+      if (current) {
+        running.video.take(result, VideoSettings::kFormatCheck);
+        applyGuess();
+      }
+    }
+    if (current) eyesLook = EyesLook::Over;
+  }
+  const double now = glfwGetTime();
+  if (eyesLook == EyesLook::None && formatToCheck()) {
+    eyesLook = EyesLook::Waiting;
+    eyesLookAt = now + 2.0;  // as the green screen check: the first seconds are playback's
+  }
+  if (eyesLook == EyesLook::Waiting && now >= eyesLookAt) {
+    eyesLook = formatToCheck() ? EyesLook::Running : EyesLook::Over;
+    if (eyesLook == EyesLook::Running)
+      eyesCheck.start(running.currentFile, guessed.format, VideoCheck::Kind::EyesAlike);
+  }
+}
+
 void PlaybackSession::detectFormat() {
   // Re-guess the format once the real frame size is known.
   // And once mpv says how it decodes a 3D Blu-ray video's two views. Not
@@ -533,15 +568,31 @@ void PlaybackSession::detectFormat() {
     knownWidth = player.width();
     knownHeight = player.height();
     knownViews = views;
-    if (!running.formatChosenByUser) {
-      const VideoFormat guess = guessVideoFormat(running.currentFile, knownWidth, knownHeight, views);
-      if (!formatDetected || guess.projection != running.format.projection ||
-          guess.stereo != running.format.stereo || guess.packing != running.format.packing)
-        printFormat(guess, "detected");
-      running.format = guess;
-      formatDetected = true;
-    }
+    guessed = guessFormat(running.currentFile, knownWidth, knownHeight, views);
+    applyGuess();
   }
+}
+
+void PlaybackSession::applyGuess() {
+  if (running.formatChosenByUser) return;
+  const VideoFormat format = running.video.opened(guessed);
+  if (!formatDetected || format.projection != running.format.projection ||
+      format.stereo != running.format.stereo || format.packing != running.format.packing)
+    printFormat(format, "detected");
+  running.format = format;
+  formatDetected = true;
+}
+
+std::optional<StereoLayout> PlaybackSession::formatToCheck() const {
+  if (!settled() || running.formatChosenByUser || !guessed.bySize ||
+      running.video.formatCheckVersion >= VideoSettings::kFormatCheckVersion ||
+      isPhotoFile(running.currentFile) || isPartialDownload(running.currentFile))
+    return std::nullopt;
+  return guessed.format.stereo;
+}
+
+bool PlaybackSession::formatPending() const {
+  return eyesLook != EyesLook::Over && formatToCheck();
 }
 
 void PlaybackSession::photoShown(int photoWidth, int photoHeight) {
