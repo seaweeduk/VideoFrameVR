@@ -538,8 +538,10 @@ void StashPages::layoutTools(Menu& m) {
     p.disabled = catalog(m) && st.result.formats[f] == 0 && !p.chosen;
     p.action = [&m, f] {
       StashMenu& s = state(m);
-      s.list.format = static_cast<StashFormat>(f);
-      resultsChanged(m);
+      if (s.list.format != static_cast<StashFormat>(f)) {
+        s.list.format = static_cast<StashFormat>(f);
+        resultsChanged(m);
+      }
       MenuCommand c;
       c.type = MenuCommand::SetStashFormat;
       c.value = f;
@@ -554,11 +556,14 @@ void StashPages::layoutTools(Menu& m) {
       [&m](int f) {
         StashMenu& s = state(m);
         const StashSort sort = static_cast<StashSort>(f);
-        // A–Z for titles, else the most (newest, longest …) first.
-        if (s.list.sort != sort) s.list.descending = sort != StashSort::Title;
-        if (sort == StashSort::Random) s.seed = static_cast<uint64_t>(unixNow());
-        s.list.sort = sort;
-        resultsChanged(m);
+        // Random shuffles again each time it is chosen.
+        if (s.list.sort != sort || sort == StashSort::Random) {
+          // A–Z for titles, else the most (newest, longest …) first.
+          if (s.list.sort != sort) s.list.descending = sort != StashSort::Title;
+          if (sort == StashSort::Random) s.seed = static_cast<uint64_t>(unixNow());
+          s.list.sort = sort;
+          resultsChanged(m);
+        }
         if (m.page_ != Menu::Page::StashScenes) return MenuCommand{};
         return MenuCommand{MenuCommand::SetStashScenesSort, double(s.list.descending),
                            kStashSortNames[static_cast<int>(s.list.sort)]};
@@ -646,7 +651,7 @@ double StashPages::layoutChips(Menu& m, double x, double right, double y) {
           if (!s.undo) return MenuCommand{};
           std::swap(s.list, *s.undo);
           s.undo.reset();
-          s.stale = true;
+          resultsChanged(m);
           return MenuCommand{};
         },
         x, y, h);
