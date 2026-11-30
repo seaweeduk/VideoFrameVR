@@ -1907,7 +1907,7 @@ class Menu {
   // Forget's removal of this device's key from an SFTP server, one at a
   // time, whatever shows meanwhile. One that failed is kept until the user
   // answers ForgetOffline (Forget anyway or Cancel), offered whenever the
-  // Network page shows (updateNetwork()).
+  // Network page's list shows (updateNetwork()).
   class KeyRemoval {
    public:
     bool idle() const { return !state_; }

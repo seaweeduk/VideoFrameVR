@@ -560,7 +560,7 @@ void Menu::updateNetwork() {
     if (dialog_ == Dialog::ForgetServer && dialogPath_ == *root) dialog_ = Dialog::None;
   }
   if (const std::optional<std::string> root = network_.removal.failed();
-      root && !setup_ && page_ == Page::Network && dialog_ == Dialog::None)
+      root && !setup_ && networkList() && dialog_ == Dialog::None)
     openDialog(Dialog::ForgetOffline, *root);
   if (!network_.form.signing || !network_.form.signing->done) return;
   const std::shared_ptr<RemoteJob> job = std::move(network_.form.signing);
