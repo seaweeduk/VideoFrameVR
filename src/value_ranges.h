@@ -49,6 +49,7 @@ constexpr int hundredths(float v) { return static_cast<int>(v * 100 + 0.5f); }
 
 constexpr ValueRange kVolume{0, 100, 1};   // the strip's slider, of mpv's 0..130
 constexpr ValueRange kKeptVolume{0, 130, 1};  // mpv's, as settings.conf keeps it
+constexpr int kVolumeStep = 5;  // Volume up and down, + and -
 // Opacity, Match the room's strengths, the key's sliders, the menu colour's
 // brightness and saturation.
 constexpr ValueRange kPercent{0, 100, 1};

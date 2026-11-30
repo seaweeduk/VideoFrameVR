@@ -536,8 +536,6 @@ void VideoPlayer::setMuted(bool muted) { command(muted ? "set mute yes" : "set m
 
 void VideoPlayer::setVolume(int volume) { command(("set volume " + std::to_string(volume)).c_str()); }
 
-void VideoPlayer::addVolume(int step) { command(("add volume " + std::to_string(step)).c_str()); }
-
 void VideoPlayer::setLoop(bool loop) { command(loop ? "set loop-file inf" : "set loop-file no"); }
 
 void VideoPlayer::selectAudio(int64_t id) { command(("set aid " + std::to_string(id)).c_str()); }

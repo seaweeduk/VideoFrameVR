@@ -31,6 +31,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::LoadSubtitle: return "LoadSubtitle";
     case C::ToggleFloatingSubtitles: return "ToggleFloatingSubtitles";
     case C::SetVolume: return "SetVolume";
+    case C::StepVolume: return "StepVolume";
     case C::RequestDelete: return "RequestDelete";
     case C::DeleteFile: return "DeleteFile";
     case C::CancelDelete: return "CancelDelete";
@@ -204,6 +205,8 @@ bool commandInRange(const MenuCommand& c) {
       return indexBelow(v, static_cast<int>(StereoLayout::kCount));
     case C::SetVolume:
       return within(v, value_range::kKeptVolume);
+    case C::StepVolume:
+      return v == -1 || v == 1;
     case C::DeleteFile:
       return v == 0 || v == 1;
     case C::SetBrightness: case C::SetContrast: case C::SetSaturation:

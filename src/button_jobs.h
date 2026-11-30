@@ -10,6 +10,7 @@
 
 class Library;
 class RunningVideo;
+class Sound;
 class VideoPlayer;
 struct JobInput;
 
@@ -39,9 +40,9 @@ class ButtonJobs {
     AfterVideo afterVideo = AfterVideo::Stop;
   };
 
-  ButtonJobs(const VideoPlayer& player, RunningVideo& running, const Settings& settings,
-             const Library& library)
-      : player(player), running(running), settings(settings), library(library) {}
+  ButtonJobs(const VideoPlayer& player, const Sound& sound, RunningVideo& running,
+             const Settings& settings, const Library& library)
+      : player(player), sound(sound), running(running), settings(settings), library(library) {}
 
   // A press of a job that has what it needs (JobInfo::needs), by that hand.
   // Frame back and forward, Rating up and down and Delete get only their
@@ -61,6 +62,7 @@ class ButtonJobs {
 
  private:
   const VideoPlayer& player;
+  const Sound& sound;
   RunningVideo& running;
   const Settings& settings;
   const Library& library;

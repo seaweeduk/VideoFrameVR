@@ -69,6 +69,7 @@
 #include "setup_input.h"
 #include "setup_intro.h"
 #include "setup_placement.h"
+#include "sound.h"
 #include "stash.h"
 #include "stash_commands.h"
 #include "media_server.h"
@@ -200,12 +201,11 @@ std::string clipboardText(GLFWwindow* window) {
 }
 
 // The desktop window's keys, from GLFW's callbacks (on the GL thread, inside
-// glfwPollEvents): what a command does, they post; the volume keys and the
-// flat screen's and the flip's change it at once; the keys held and what is
-// typed wait for the frame loop.
+// glfwPollEvents): what a command does, they post; the flat screen's and
+// the flip's change it at once; the keys held and what is typed wait for the
+// frame loop.
 struct KeyboardInput {
   CommandInbox& inbox;
-  VideoPlayer& player;
   RunningVideo& running;
   bool seekBackKey = false;     // arrow keys held down
   bool seekForwardKey = false;
@@ -306,8 +306,8 @@ void KeyboardInput::onChar(unsigned int codepoint) {
     typed += utf8(codepoint);
     return;
   }
-  if (codepoint == '+') player.addVolume(5);
-  else if (codepoint == '-') player.addVolume(-5);
+  if (codepoint == '+' || codepoint == '-')
+    inbox.post({MenuCommand::StepVolume, codepoint == '+' ? 1.0 : -1.0});
 }
 
 // Ctrl+C or a polite kill: the main loop ends as if quit from the menu, so
@@ -592,7 +592,8 @@ int run(Options opts) {
   VideoPlayer player;
   QuitWatchdogArm quitWatchdogArm;
   if (!player.init(opts.hwdec, interop, glContext, opts.timing, opts.decoderQueue)) return 1;
-  player.setVolume(settings.volume);
+  Sound sound{player, settings};
+  sound.start();
   if (direct.available()) player.setDirectVideo(&direct);
   DirectDepth directDepth;  // automatic focus on frames handed out, which stay out of GL
   if (direct.available() && !directDepth.init(gpu, direct))
@@ -734,7 +735,7 @@ int run(Options opts) {
   ControlSocket control;
   if (!opts.control.empty()) control.listen(opts.control);
   DeoRemote deoRemote;  // other apps' remote control (deo_remote.h): nothing runs while off
-  KeyboardInput keys{inbox, player, running};
+  KeyboardInput keys{inbox, running};
   glfwSetWindowUserPointer(input, &keys);
   glfwSetKeyCallback(input, [](GLFWwindow* window, int key, int /*scancode*/, int action, int mods) {
     static_cast<KeyboardInput*>(glfwGetWindowUserPointer(window))->onKey(window, key, action, mods);
@@ -787,7 +788,7 @@ int run(Options opts) {
   ControllerView controllerView{xr.controllerModels(), menu};
   StickSeek stickSeek{player, panel};
   DecoderRescue decoderRescue{player, menu, panel, settings, running};
-  ButtonJobs buttonJobs{player, running, settings, library};
+  ButtonJobs buttonJobs{player, sound, running, settings, library};
   HoldRepeat turnLeft(0.5, 0.35), turnRight(0.5, 0.35);  // A and D
   // The controllers' buttons as jobs (controls.h), by each hand's type; the
   // bindings Your controllers and the hints show, made again when the
@@ -916,7 +917,7 @@ int run(Options opts) {
 
   auto execute = [&](const MenuCommand& c) {
     if (c.type == MenuCommand::None) return;
-    if (applySettingCommand(c, settings) || quality.handle(c, player) || session.handle(c) ||
+    if (applySettingCommand(c, settings) || quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
         running.handle(c, passthrough) || passthrough.handle(c) || stashCommands.handle(c) ||
         keyPick.handle(c, running) || decoderRescue.handle(c))
       return;
@@ -1039,10 +1040,12 @@ int run(Options opts) {
       case MenuCommand::ToggleFoveationLearned: case MenuCommand::SetSharpBins:
       case MenuCommand::ToggleFoveationRing: case MenuCommand::SetFoveationOutside:
       case MenuCommand::ToggleToneLook: case MenuCommand::ToggleFrameReuse:
+      // Sound
+      case MenuCommand::SetVolume: case MenuCommand::StepVolume: case MenuCommand::ToggleMute:
       // PlaybackSession
       case MenuCommand::TogglePause: case MenuCommand::SetPaused: case MenuCommand::Stop:
       case MenuCommand::Seek: case MenuCommand::FrameStep: case MenuCommand::StepRating:
-      case MenuCommand::SeekTo: case MenuCommand::ToggleMute: case MenuCommand::SetVolume:
+      case MenuCommand::SeekTo:
       case MenuCommand::PreviousVideo: case MenuCommand::NextVideo: case MenuCommand::SetProjection:
       case MenuCommand::SetStereo: case MenuCommand::SetPacking: case MenuCommand::SetSlideshow:
       case MenuCommand::SetAfterVideo: case MenuCommand::SelectAudio:
@@ -1144,7 +1147,7 @@ int run(Options opts) {
         passthrough.balance(passthrough.matched() && passthrough.roomShown());
     const KeySliders& key = running.video.keySliders();
     switch (v) {
-      case V::Volume: return player.playback().volume;
+      case V::Volume: return sound.volume();
       case V::Opacity: return running.video.opacity;
       case V::MatchBrightness: return settings.matchBrightness;
       case V::MatchColour: return settings.matchColour;
@@ -1315,6 +1318,7 @@ int run(Options opts) {
     for (MenuCommand c; inbox.take(c);) execute(c);
 
     running.saveDue(buttonJobs.zoomHeld());
+    sound.update(glfwGetTime());
     // The library's background results; the playing file's record may be
     // among them.
     session.pollRecord(library.poll());
@@ -2445,7 +2449,7 @@ int run(Options opts) {
   if (quitSignal) std::printf("Quitting (signal %d)\n", static_cast<int>(quitSignal));
   if (opts.timing) std::printf("Frame reuse: frames %s\n", reuseReport(nullptr).c_str());
   running.saveUnsaved();
-  running.keepVolume();
+  sound.save();
   running.keepSharpen();
   session.keepResume();
   gazeCorrection.endSitting();

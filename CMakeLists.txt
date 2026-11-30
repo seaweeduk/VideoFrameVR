@@ -203,6 +203,7 @@ add_executable(videoframevr
   src/setup_places.cpp
   src/sftp.cpp
   src/smb.cpp
+  src/sound.cpp
   src/sqlite_util.cpp
   src/stash_commands.cpp
   src/stash.cpp

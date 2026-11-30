@@ -18,8 +18,8 @@ struct Settings;
 void printFormat(const VideoFormat& f, const char* reason);
 
 // The running video: its file, format, screen and what is remembered about
-// it, and the changes to it and to the volume and Sharpen that are stored a
-// moment later rather than at every step. Main thread only.
+// it, and the changes to it and to Sharpen that are stored a moment later
+// rather than at every step. Main thread only.
 class RunningVideo {
  public:
   RunningVideo(VideoPlayer& player, Settings& settings, Library& library)
@@ -52,10 +52,6 @@ class RunningVideo {
   // settings: only what the user changed, so the rest of a record still
   // being found stays as it is.
   void storeVideo(unsigned parts);
-  // Keeps the volume for all videos, as mpv reports it: a second after it
-  // changes, so at most once a second while it keeps changing. Not before
-  // mpv has reported the one set at start, so its default can't overwrite it.
-  void keepVolume();
   // Stores these parts soon, with whatever else changes meanwhile: at most
   // twice a second while they keep changing.
   void storeVideoSoon(unsigned parts);
@@ -87,7 +83,5 @@ class RunningVideo {
   Settings& settings;
   Library& library;
 
-  bool volumeApplied = false;
-  std::optional<double> volumeSaveAt;
   std::optional<double> sharpenSaveAt;
 };

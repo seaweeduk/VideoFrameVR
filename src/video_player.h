@@ -61,7 +61,6 @@ class VideoPlayer {
   void toggleMute();
   void setMuted(bool muted);
   void setVolume(int volume);
-  void addVolume(int step);
   void setLoop(bool loop);
   void selectAudio(int64_t id);
   void selectSubtitle(int64_t id);  // 0 or less: none

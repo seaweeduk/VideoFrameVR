@@ -34,14 +34,6 @@ void RunningVideo::zoomBy(double percent) {
 
 void RunningVideo::storeVideo(unsigned parts) { library.setSettings(currentFile, video, parts); }
 
-void RunningVideo::keepVolume() {
-  volumeSaveAt.reset();
-  const int volume = static_cast<int>(std::lround(player.playback().volume));
-  if (!volumeApplied || volume == settings.volume) return;
-  settings.volume = volume;
-  saveSettings(settings);
-}
-
 void RunningVideo::storeVideoSoon(unsigned parts) {
   unsavedParts |= parts;
   if (!saveAt) saveAt = glfwGetTime() + 0.5;
@@ -104,12 +96,6 @@ void RunningVideo::saveDue(bool zoomHeld) {
     saveUnsaved();
     unsavedParts |= held;
   }
-  if (const int volume = static_cast<int>(std::lround(player.playback().volume));
-      !volumeApplied)
-    volumeApplied = volume == settings.volume;
-  else if (volume != settings.volume && !volumeSaveAt)
-    volumeSaveAt = glfwGetTime() + 1;
-  if (volumeSaveAt && glfwGetTime() >= *volumeSaveAt) keepVolume();
   if (sharpenSaveAt && glfwGetTime() >= *sharpenSaveAt) keepSharpen();
 }
 

@@ -7,6 +7,7 @@
 #include "playback_state.h"
 #include "running_video.h"
 #include "see_through.h"
+#include "sound.h"
 #include "strings.h"
 #include "video_player.h"
 
@@ -88,12 +89,9 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
       break;
     case Job::VolumeUp:
     case Job::VolumeDown: {
-      // As + and - do, within the volume gesture's 0..100.
-      const long volume = std::lround(p.volume);
-      const long to = job == Job::VolumeUp ? std::max(volume, std::min(volume + 5, 100L))
-                                           : std::max(volume - 5, 0L);
+      const int to = sound.stepped(job == Job::VolumeUp ? 1 : -1);
       c = {MenuCommand::SetVolume, static_cast<double>(to)};
-      sayf(said.volume, static_cast<int>(to));
+      sayf(said.volume, to);
       break;
     }
     case Job::NextAudioTrack:

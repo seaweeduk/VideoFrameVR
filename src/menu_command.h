@@ -7,7 +7,9 @@ struct MenuCommand {
   enum Type { None, TogglePause, Seek, SeekTo, ToggleMute, PreviousVideo, NextVideo,
               SetProjection, SetStereo, Recenter, OpenFile, SelectAudio,
               SelectSubtitle, LoadSubtitle, ToggleFloatingSubtitles,
-              SetVolume, RequestDelete,
+              SetVolume,
+              StepVolume,  // the volume a step up (value 1) or down (-1), as + and - do
+              RequestDelete,
               DeleteFile, CancelDelete, Quit, SetBrightness,
               SetContrast, SetSaturation, SetZoom, ResetPicture, Paste,
               SetAccent, SetAccentHue, SetAccentBrightness, SetAccentSaturation,

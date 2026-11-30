@@ -339,11 +339,6 @@ bool PlaybackSession::handle(const MenuCommand& c) {
       player.seekTo(c.value, !fromBar || std::abs(c.value - player.playback().position) <= kExactJump);
       break;
     }
-    case MenuCommand::ToggleMute: player.toggleMute(); break;
-    case MenuCommand::SetVolume:
-      player.setVolume(static_cast<int>(c.value));
-      if (player.playback().muted) player.setMuted(false);  // a volume set is heard
-      break;
     case MenuCommand::PreviousVideo: step(-1); break;
     case MenuCommand::NextVideo: step(1); break;
     case MenuCommand::SetProjection:
