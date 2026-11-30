@@ -46,32 +46,36 @@ void Menu::findStashFolders(bool on, std::vector<std::string> places) {
 }
 
 void Menu::updateStashFolders() {
+  using Pick = StashFolders::Pick;
   StashFolders& f = stashFolders_;
   if (!stash_) return;
   // Not while a folder is chosen: its check would be replaced.
-  if ((page_ == Page::Settings || f.automatic) && !f.picking) stash_->lookForFolders(f.places);
+  if ((page_ == Page::Settings || f.automatic) && f.pick == Pick::Off) stash_->lookForFolders(f.places);
   // A server newly connected (in setup, or saved in Settings): what its
   // first search found is saved as it is, once setup has ended (saving
   // starts Stash anew). Only that one: later searches offer what they find.
-  if (f.automatic && !setup_ && !f.picking && stash_->foldersLookedThrough() &&
+  if (f.automatic && !setup_ && f.pick == Pick::Off && stash_->foldersLookedThrough() &&
       !stash_->folderFinder().running()) {
     f.automatic = false;
     const std::vector<StashFolderMap> found = stash_->foundFolders();
     if (found != view_.stash->folders) queueStashFolders(found);
   }
-  if (stash_->folderSearches() == f.searches) return;
-  f.searches = stash_->folderSearches();
-  if (f.checking && stash_->folderCheck()) {
-    f.checking = false;
-    const auto& found = stash_->folderFinder().foundFor(f.folder);
+  // The check is over once Stash no longer runs it: what it found is used,
+  // else the folder hasn't its videos (also when it was stopped, or Stash
+  // started anew).
+  if (f.pick == Pick::Checking && stash_->folderSearch() != Stash::FolderSearch::CheckingOne) {
+    static const std::vector<StashFolderFinder::Mapping> none;
+    const auto& found = stash_->folderCheck() ? stash_->folderFinder().foundFor(f.folder) : none;
     if (!found.empty()) {
       queueStashFolders(stash_->foldersWith(f.folder, {found.front().pathFrom, found.front().pathTo}));
-      f.picking = false;
-      showStashSettings();
+      showStashSettings();  // which stops choosing
     } else {
-      f.notThere = true;
+      f.pick = Pick::NotThere;
     }
+    dirty_ = true;
   }
+  if (stash_->folderSearches() == f.searches) return;
+  f.searches = stash_->folderSearches();
   dirty_ = true;
 }
 
@@ -99,8 +103,7 @@ MenuCommand Menu::stashFolders(const std::vector<StashFolderMap>& folders) const
 // The browser, where Stash's folder is meant to be, else where it was.
 void Menu::chooseStashFolder(const std::string& folder) {
   stashFolders_.automatic = false;  // chosen by hand from here on
-  stashFolders_.picking = true;
-  stashFolders_.notThere = false;
+  stashFolders_.pick = StashFolders::Pick::Choosing;
   stashFolders_.folder = folder;
   std::vector<std::string> fallbacks;
   if (!directory().empty()) fallbacks.push_back(directory());
@@ -115,6 +118,8 @@ void Menu::chooseStashFolder(const std::string& folder) {
   openDirectory(dir, fallbacks);
   showPage(Page::Files);
 }
+
+void Menu::stopChoosingStashFolder() { stashFolders_.pick = StashFolders::Pick::Off; }
 
 // The browser's heading while choosing: Cancel, Play from Stash (while the
 // folder has a place here: no more) and Use this folder where the pin is;
@@ -132,12 +137,13 @@ double Menu::layoutStashFolderChoice() {
     right = b.x - kGap;
     buttons_.push_back(b);
   };
-  const bool checking = stashFolders_.checking;
+  const bool checking = stashFolders_.pick == StashFolders::Pick::Checking;
   add(checking ? t.checking : t.useFolder, true, [this] {
     if (!stash_ || !StashPages::catalog(*this)) return MenuCommand{};
-    stashFolders_.checking = true;
-    stashFolders_.notThere = false;
-    stash_->lookForFolder(stashFolders_.folder, directory());
+    // Looked in at once; a folder Stash no longer has isn't here either.
+    stashFolders_.pick = stash_->lookForFolder(stashFolders_.folder, directory())
+                             ? StashFolders::Pick::Checking
+                             : StashFolders::Pick::NotThere;
     dirty_ = true;
     return MenuCommand{};
   });
@@ -169,7 +175,7 @@ void StashPages::shownFolders(Menu& m, StashSettingsShown& shown) {
   const std::vector<StashCatalogFolder>& rows = c->folders();
   const bool several = rows.size() > 1;
   const StashFolderFinder& finder = m.stash_->folderFinder();
-  const bool looking = finder.running() && !m.stashFolders_.checking;
+  const bool looking = finder.running() && m.stashFolders_.pick != Menu::StashFolders::Pick::Checking;
   for (const StashCatalogFolder& row : rows) {
     const std::string& folder = row.folder;
     const StashFolderMap* map = mappingOf(s, folder, row.samples);

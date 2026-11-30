@@ -190,7 +190,9 @@ struct StashMenu : StashBrowse {
   std::shared_ptr<StashStudiosPage> studios;
   StashStatus status;
   long minute = -1;
-  int renaming = -1;  // the pinned list whose name is typed
+  // The pinned list whose name is typed (Typing::PinName), by its place in
+  // pins: from Rename (startRename()) to endRename(); none meanwhile.
+  std::optional<int> renaming;
 
   // "Send my ratings and plays" (menu_stash_settings.cpp): open in place of
   // the Settings page, its dry run listed; what it last showed of the
@@ -301,6 +303,11 @@ struct Menu::StashPages {
   static bool draftUnverified(Menu& m);
   static void updateSignIn(Menu& m);  // each frame, while Stash is on (set up or not)
   static void stopEditing(Menu& m);
+  // Rename: the keyboard types a pinned list's name in the heading. It ends
+  // with Done or Hide, another search or list, Unpin, or the page left: the
+  // name is saved, its list's own again if left empty.
+  static void startRename(Menu& m, int pin);
+  static void endRename(Menu& m);
   // Where a page shows a Stash catalog that isn't there yet: what the sync
   // is doing (or that it failed), and while it runs that it runs in the
   // background, from (x, y) across w.

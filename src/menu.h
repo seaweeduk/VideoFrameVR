@@ -1887,10 +1887,13 @@ class Menu {
   // Where Stash's videos are here (menu_stash_folders.cpp): looked for once
   // per sync, or in the folder chosen in the browser.
   struct StashFolders {
-    bool picking = false;    // the browser chooses where one of Stash's folders is
+    // The browser chooses where one of Stash's folders is: not; it shows;
+    // the folder shown is looked in; and it hasn't its videos (or Stash has
+    // no such folder now). Off from showPage() and openFiles() for anything
+    // else (stopChoosingStashFolder()).
+    enum class Pick { Off, Choosing, Checking, NotThere };
+    Pick pick = Pick::Off;
     std::string folder;      // ... which (StashCatalogFolder::folder)
-    bool checking = false;   // ... and looks in the one chosen
-    bool notThere = false;   // ... which hasn't its videos
     uint64_t searches = 0;   // Stash::folderSearches() last seen
     // A server newly connected, in first-run setup or Settings
     // (findStashFolders()): looked for in these places too, and what is
@@ -1915,6 +1918,7 @@ class Menu {
   // SetStashFolders with these mappings.
   MenuCommand stashFolders(const std::vector<StashFolderMap>& folders) const;
   void chooseStashFolder(const std::string& folder);
+  void stopChoosingStashFolder();
   double layoutStashFolderChoice();
 
   // The key pressed, lit while the trigger is held on it (Backspace repeats).

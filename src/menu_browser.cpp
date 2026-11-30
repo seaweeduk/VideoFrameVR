@@ -23,6 +23,7 @@ void Menu::showFileBrowser() { openFiles(FileKind::Video); }
 void Menu::openFiles(FileKind kind) {
   refreshPlaces();
   const bool returning = page_ != Page::Main && !directory().empty();
+  if (kind != FileKind::Video) stopChoosingStashFolder();  // a subtitle file is chosen instead
   files_.kind = kind;
   // Start where the last session left off, else next to the current video;
   // later reopen where we left off.
@@ -59,7 +60,8 @@ void Menu::openDirectory(const std::string& dir, const std::vector<std::string>&
   if (dir != directory()) {
     editing_ = false;
     network_.form = {};
-    stashFolders_.notThere = false;
+    if (stashFolders_.pick == StashFolders::Pick::NotThere)  // another folder: not looked in
+      stashFolders_.pick = StashFolders::Pick::Choosing;
   }
   // The folder's own order, if remembered (else as before). List or gallery
   // is one choice for all folders, kept in the settings.
@@ -847,9 +849,9 @@ void Menu::layoutFilesPage() {
   up.bare = true;
   up.iconSize = 30;
   // Where it is (drawFilesHeading()): pointing shows all of it.
-  const double whereRight = stashFolders_.picking
-                                ? layoutStashFolderChoice()
-                                : kContentRight - kBrowserRowH - kColumnGap;
+  const bool picking = stashFolders_.pick != StashFolders::Pick::Off;
+  const double whereRight =
+      picking ? layoutStashFolderChoice() : kContentRight - kBrowserRowH - kColumnGap;
   Button where;
   where.panel = kBrowser;
   where.x = kContentLeft + kBrowserRowH + kit::kSpaceTight;
@@ -864,7 +866,7 @@ void Menu::layoutFilesPage() {
   buttons_.push_back(where);
 
   const bool pinned = navigation_.places.pinned(directory());
-  if (!stashFolders_.picking && (pinned || Places::pinnable(directory()))) {
+  if (!picking && (pinned || Places::pinnable(directory()))) {
     Button& pin = addRound(Icon::Pin, pinned ? t.unpinFolder : t.pinFolder,
                            [this] {
                              navigation_.places.togglePin(directory());
@@ -946,9 +948,9 @@ void Menu::drawFilesHeading(cairo_t* cr) {
   const double right = files_.headingRight - kit::kSpace;
   std::string before;
   if (files_.kind == FileKind::Subtitle) before = std::string(t.chooseSubtitleFile) + ":";
-  if (stashFolders_.picking) {
+  if (stashFolders_.pick != StashFolders::Pick::Off) {
     const StashFoldersStrings& s = t.stashFolders;
-    before = stashFolders_.notThere ? s.notInFolder : s.pickTitle;
+    before = stashFolders_.pick == StashFolders::Pick::NotThere ? s.notInFolder : s.pickTitle;
   }
   if (!before.empty()) {  // what the folder is chosen for, first
     const double w = std::min(textWidth(before, kit::kRowSize, false) + 2, (right - x) / 2);

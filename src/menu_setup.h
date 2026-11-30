@@ -56,7 +56,9 @@ struct SetupFolders {
   std::vector<Place> places;  // as laid out
   std::string shown;          // the place shown (its root); empty: Add a computer
   double networkY = 0;        // "Network" over the computers, as laid out
-  bool form = false;          // a form shows instead of the tree
+  // What the box beside them shows (SetupPages::pane()): Add a computer's
+  // form, a computer's sign-in, "Connecting …" to it, or its tree.
+  enum class Pane { AddComputer, SignIn, Connecting, Tree };
   std::array<double, 3> keys{};  // a changed key's fingerprints: their rows' x, y, w
   std::vector<std::string> hosts;  // computers added by their name or address (remote::root())
   std::string computer;            // ... typed
@@ -247,6 +249,10 @@ struct Menu::SetupPages {
   static void scroll(Menu& m, double rows);
   static bool press(Menu& m);
   static MenuCommand drag(Menu& m, bool held);
+  // Add folders' pane while its places show; only the tree scrolls.
+  static SetupFolders::Pane pane(const Menu& m);
+  // Menu::cancelDrag(): a press on it ends without its row's click.
+  static void cancelPress(Menu& m);
   // Your controllers: SteamVR's pictures for the bindings, read again; a
   // label lit by what is held.
   static void loadControls(Menu& m);

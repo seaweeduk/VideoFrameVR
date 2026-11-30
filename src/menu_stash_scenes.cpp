@@ -117,6 +117,7 @@ void StashPages::showOwnScenes(Menu& m) {
 
 void StashPages::leaveScenes(Menu& m) {
   StashMenu& st = state(m);
+  endRename(m);
   if (st.full == StashFull::None) {
     st.scroll = m.list_.offset + m.list_.fraction;
     st.place = resultsPlace(m);
@@ -150,6 +151,7 @@ void StashPages::openScenes(Menu& m, const StashList& list) {
     st.list = list;
     st.stale = true;
   }
+  endRename(m);
   m.editing_ = false;
   m.list_.offset = 0;
   m.list_.fraction = 0;
@@ -189,6 +191,7 @@ bool StashPages::enterList(Menu& m, std::optional<StashSavedList>& scenes,
 void StashPages::leaveList(Menu& m, std::optional<StashSavedList>& scenes,
                            std::optional<StashSavedList>& own, int64_t id) {
   StashMenu& st = state(m);
+  endRename(m);
   if (!scenes) return;
   const double scroll =
       st.full == StashFull::None ? m.list_.offset + m.list_.fraction : st.scroll;
@@ -221,6 +224,7 @@ void StashPages::showFull(Menu& m, StashFull full, StashLookKind look) {
   st.fullLook = look;
   st.fullSearch.clear();
   st.fullStale = true;
+  endRename(m);
   m.editing_ = false;
   m.list_.offset = 0;
   m.list_.fraction = 0;
@@ -267,6 +271,7 @@ void StashPages::openPin(Menu& m, int pin) {
   st.fullSearch.clear();
   st.stale = true;
   st.placePending = false;
+  endRename(m);
   m.editing_ = false;
   m.list_.offset = 0;
   m.list_.fraction = 0;
@@ -289,6 +294,7 @@ void StashPages::leavePin(Menu& m) {
   st.fullSearch.clear();
   st.stale = true;
   st.placePending = true;
+  endRename(m);
   m.editing_ = false;
   m.list_.setPosition(own.scroll);
   m.side_.position = own.rail;
@@ -436,6 +442,7 @@ void StashPages::layoutHeader(Menu& m, double x0) {
         [&m, pin] {
           StashMenu& s = state(m);
           const bool shown = shownPin(m) == pin;
+          endRename(m);  // first, while its pin is where it was
           s.pins.erase(s.pins.begin() + pin);
           saveStashPins(s.pins, s.kind);
           if (shown || s.pin == pin)  // stays shown, unpinned: Pin takes it back
@@ -448,10 +455,7 @@ void StashPages::layoutHeader(Menu& m, double x0) {
     add(actionButton(
         m, t.rename, StashIcon::None,
         [&m, pin] {
-          StashMenu& s = state(m);
-          s.renaming = pin;
-          s.typing = StashMenu::Typing::PinName;
-          m.editing_ = true;
+          startRename(m, pin);
           return MenuCommand{};
         },
         0, y, h));
@@ -607,11 +611,13 @@ void StashPages::layoutSearch(Menu& m, double x, double right, const std::string
       x, kBrowserToolsY + bandHeight(m), right, text, hint,
       m.editing_ && state(m).typing == typing,
       [&m, typing] {
+        endRename(m);
         state(m).typing = typing;
         m.editing_ = true;
         return MenuCommand{};
       },
       [&m, typing] {
+        endRename(m);
         state(m).typing = typing;
         setText(m, "");
         return MenuCommand{};
@@ -1112,6 +1118,7 @@ void StashPages::layoutFull(Menu& m, double x0, double top) {
       [&m, cards] {
         StashMenu& s = state(m);
         s.full = StashFull::None;
+        endRename(m);
         m.editing_ = false;
         const double scroll = cards ? s.performers.scroll : s.scroll;
         m.list_.setPosition(scroll);
@@ -1186,11 +1193,13 @@ void StashPages::layoutFull(Menu& m, double x0, double top) {
         x + sortW + kColumnGap, toolsY, right, st.fullSearch, hint,
         m.editing_ && st.typing == StashMenu::Typing::FullSearch,
         [&m] {
+          endRename(m);
           state(m).typing = StashMenu::Typing::FullSearch;
           m.editing_ = true;
           return MenuCommand{};
         },
         [&m] {
+          endRename(m);
           state(m).typing = StashMenu::Typing::FullSearch;
           setText(m, "");
           return MenuCommand{};
@@ -1373,8 +1382,10 @@ void StashPages::drawScenesHeading(const Menu& m, cairo_t* cr) {
   if (!pinned && m.page_ == Menu::Page::StashScenes && st.ownScenes && st.pin >= 0 &&
       st.pin < static_cast<int>(st.pins.size()))
     heading = st.pins[st.pin].name;
-  if (m.editing_ && st.typing == StashMenu::Typing::PinName)  // being renamed
+  if (st.renaming) {  // being renamed: as typed
+    heading = st.pins[*st.renaming].name;
     heading.insert(heading == m.filterText() ? m.cursorAt() : heading.size(), "▏");
+  }
   // The title as a page's, how many after it while there is room.
   constexpr int countSize = 23;
   std::string count;

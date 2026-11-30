@@ -138,8 +138,9 @@ bool Stash::poll() {
   bool changed = sync_->poll();
   if (finder_->poll()) {
     ++folderSearches_;
-    foldersLookedThrough_ = foldersLookedThrough_ || folderSearching_;
-    folderSearching_ = false;
+    foldersLookedThrough_ = foldersLookedThrough_ || folderSearch_ == FolderSearch::SearchingAll;
+    folderSearched_ = folderSearch_;
+    folderSearch_ = FolderSearch::Idle;
     changed = true;
   }
   if (writeBack_) {
@@ -320,18 +321,20 @@ void Stash::lookForFolders(const std::vector<std::string>& alsoIn) {
       if (!f.samples.empty() && (f.listed * 2 >= f.scenes) == here)
         jobs.push_back({f.folder, f.samples});
   finder_->find(std::move(jobs), {}, alsoIn);
-  folderCheck_ = false;
-  folderSearching_ = true;
+  folderSearch_ = FolderSearch::SearchingAll;
 }
 
-void Stash::lookForFolder(const std::string& folder, const std::string& root) {
+bool Stash::lookForFolder(const std::string& folder, const std::string& root) {
   const auto& catalog = sync_->catalog();
-  if (!catalog) return;
-  for (const StashCatalogFolder& f : catalog->folders())
-    if (f.folder == folder) finder_->find({{f.folder, f.samples}}, {root});
-  folderCheck_ = true;
-  folderSearching_ = false;
-  foldersLookedFor_ = -1;  // the others are looked for again after
+  if (!catalog) return false;
+  const auto& folders = catalog->folders();
+  const auto f = std::find_if(folders.begin(), folders.end(),
+                              [&](const StashCatalogFolder& c) { return c.folder == folder; });
+  if (f == folders.end()) return false;  // gone since it was chosen (a sync)
+  finder_->find({{f->folder, f->samples}}, {root});
+  folderSearch_ = FolderSearch::CheckingOne;
+  foldersLookedFor_.reset();  // the others are looked for again after
+  return true;
 }
 
 std::vector<StashFolderMap> Stash::foundFolders() const {
@@ -398,10 +401,10 @@ std::vector<StashFolderMap> Stash::foldersWithout(const std::string& folder) con
 
 void Stash::setVideoOpen(bool open) {
   videoOpen_ = open;
-  if (!open || !folderSearching_) return;
+  if (!open || folderSearch_ != FolderSearch::SearchingAll) return;
   finder_->find({});
-  folderSearching_ = false;
-  foldersLookedFor_ = -1;
+  folderSearch_ = FolderSearch::Idle;
+  foldersLookedFor_.reset();
 }
 
 std::string stashSceneLocation(const StashScene& scene, const Offline* offline) {

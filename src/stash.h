@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -96,17 +97,23 @@ class Stash {
   // folders is looked for, once per catalog and only while no video is open,
   // in `alsoIn` first then the likely places; call it each frame while it is
   // wanted (Settings open, after first-run setup). lookForFolder(): one
-  // folder, in `root` only (the folder chosen in the browser), at once.
+  // folder, in `root` only (the folder chosen in the browser), at once;
+  // false, and nothing looked for, if the catalog has no such folder.
   // Either replaces a search under way. The finder says
   // how far it got and what it found; folderSearches() changes as each
   // search finishes, folderCheck() tells lookForFolder()'s.
   void lookForFolders(const std::vector<std::string>& alsoIn = {});
-  void lookForFolder(const std::string& folder, const std::string& root);
+  bool lookForFolder(const std::string& folder, const std::string& root);
   const StashFolderFinder& folderFinder() const { return *finder_; }
   uint64_t folderSearches() const { return folderSearches_; }
+  // The search under way: none, lookForFolders()' through every folder, or
+  // lookForFolder()'s check of one.
+  enum class FolderSearch { Idle, SearchingAll, CheckingOne };
+  FolderSearch folderSearch() const { return folderSearch_; }
   // A lookForFolders() search has run to its end (not one a video stopped).
   bool foldersLookedThrough() const { return foldersLookedThrough_; }
-  bool folderCheck() const { return folderCheck_; }
+  // The last search to finish was lookForFolder()'s.
+  bool folderCheck() const { return folderSearched_ == FolderSearch::CheckingOne; }
   // The settings' mappings with what the last search found put to use: each
   // of Stash's folders none of whose scenes are here gets the mapping that
   // found its files (at least half), where they were found in one place
@@ -153,9 +160,11 @@ class Stash {
   std::unique_ptr<StashPreview> preview_;
   std::unique_ptr<StashWriteBack> writeBack_;  // made when write-back is first on
   std::unique_ptr<StashFolderFinder> finder_;
-  int64_t foldersLookedFor_ = -1;  // the catalog (syncedAt) last looked for
+  std::optional<int64_t> foldersLookedFor_;  // the catalog (syncedAt) last looked for; none: again
   uint64_t folderSearches_ = 0;
-  bool folderCheck_ = false, folderSearching_ = false, videoOpen_ = false;
+  FolderSearch folderSearch_ = FolderSearch::Idle;
+  FolderSearch folderSearched_ = FolderSearch::Idle;  // ... and the last one to finish
+  bool videoOpen_ = false;
   bool foldersLookedThrough_ = false;
   int64_t deliveredAfter_ = 0;                 // the sync write-back last sent after
   int64_t tagsSavedAt_ = 0;                    // the tag save last synced after

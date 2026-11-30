@@ -388,17 +388,15 @@ void SetupPages::layoutPick(Menu& m) {
   adding.placeholder = !adding.on;
 
   f.top = kPaneY + kPad, f.bottom = kPaneB - kPad, f.left = kPaneX + kPad, f.right = kPaneR - kPad - kBarX;
-  f.form = true;
-  if (f.shown.empty()) {
-    layoutAddComputer(m);
-  } else if (m.network_.form.kind != Menu::SmbForm::Kind::None) {
-    layoutSignIn(m);
-  } else if (m.network_.form.signing && m.network_.form.root == f.shown) {  // connecting
-    Menu::PageLayout page(m, Menu::PageLayout::UnderHeader{}, t.videosTitle);
-    page.groupAt(0, kPaneX, kPaneY, kPaneR - kPaneX, m.serverName(f.shown)).status(Lamp::Busy, t.connecting);
-  } else {
-    f.form = false;
-    layoutTree(m);
+  switch (pane(m)) {
+    case SetupFolders::Pane::AddComputer: layoutAddComputer(m); break;
+    case SetupFolders::Pane::SignIn: layoutSignIn(m); break;
+    case SetupFolders::Pane::Connecting: {
+      Menu::PageLayout page(m, Menu::PageLayout::UnderHeader{}, t.videosTitle);
+      page.groupAt(0, kPaneX, kPaneY, kPaneR - kPaneX, m.serverName(f.shown)).status(Lamp::Busy, t.connecting);
+      break;
+    }
+    case SetupFolders::Pane::Tree: layoutTree(m); break;
   }
 
   const int n = static_cast<int>(s.places.size());
@@ -437,7 +435,7 @@ void SetupPages::drawPick(Menu& m, cairo_t* cr) {
       m.drawText(cr, t.looking, kNavX + kit::kSpace, f.networkY + kit::kGroupTitle, kNavW - kit::kSpace,
                  kit::kGroupTitle, kit::kWellSize, false, false, dim.r, dim.g, dim.b);
   }
-  if (!f.form) {
+  if (pane(m) == SetupFolders::Pane::Tree) {
     m.drawFinish(cr, Finish::Group, kPaneX, kPaneY, kPaneR - kPaneX, kPaneB - kPaneY, kit::kGroupCorner);
     drawTree(m, cr);
   } else if (m.network_.form.kind != Menu::SmbForm::Kind::None && m.network_.form.sftp) {
@@ -1283,11 +1281,20 @@ void SetupPages::drawAdded(Menu& m, cairo_t* cr) {
 
 // --- Scrolling -------------------------------------------------------------
 
+SetupFolders::Pane SetupPages::pane(const Menu& m) {
+  const SetupFolders& f = *m.setup_->folders;
+  const Menu::SmbForm& form = m.network_.form;
+  if (f.shown.empty()) return SetupFolders::Pane::AddComputer;
+  if (form.kind != Menu::SmbForm::Kind::None) return SetupFolders::Pane::SignIn;
+  if (form.signing && form.root == f.shown) return SetupFolders::Pane::Connecting;
+  return SetupFolders::Pane::Tree;
+}
+
 bool SetupPages::scrolls(const Menu& m) {
   const SetupMenu& s = *m.setup_;
   const SetupFolders* f = s.folders.get();
   return s.step == SetupMenu::Step::Folders && f && f->scrollMax > 0 &&
-         (f->page == SetupFolders::Page::Added || (!f->shown.empty() && m.network_.form.kind == Menu::SmbForm::Kind::None));
+         (f->page == SetupFolders::Page::Added || pane(m) == SetupFolders::Pane::Tree);
 }
 
 // By whole texture pixels, so the texture's rows move on the GPU
@@ -1341,7 +1348,7 @@ bool SetupPages::press(Menu& m) {
   SetupMenu& s = *m.setup_;
   SetupFolders* f = s.folders.get();
   if (!f || s.step != SetupMenu::Step::Folders || m.pointerPanel_ != Menu::kSetup ||
-      (f->page == SetupFolders::Page::Pick && (f->shown.empty() || m.network_.form.kind != Menu::SmbForm::Kind::None)) ||
+      (f->page == SetupFolders::Page::Pick && pane(m) != SetupFolders::Pane::Tree) ||
       m.pointerY_ < f->top || m.pointerY_ > f->bottom || m.pointerX_ < f->left - 4 || m.pointerX_ > f->right + 20)
     return false;
   f->drag = {};
@@ -1350,6 +1357,10 @@ bool SetupPages::press(Menu& m) {
   const int index = m.buttonAt(Menu::kSetup, m.pointerX_, m.pointerY_);
   if (index >= 0 && !m.buttons_[index].disabled) f->drag.action = m.buttons_[index].action;
   return true;
+}
+
+void SetupPages::cancelPress(Menu& m) {
+  if (m.setup_->folders) m.setup_->folders->drag = {};
 }
 
 MenuCommand SetupPages::drag(Menu& m, bool held) {

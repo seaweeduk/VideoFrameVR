@@ -471,7 +471,9 @@ void SetupPages::draw(Menu& m, cairo_t* cr) {
   // added): its rows move on the GPU (scrollTo()).
   MenuFinishes::Flat flat;
   const SetupFolders* f = s.folders.get();
-  if (s.step == Step::Folders && f && (f->page == SetupFolders::Page::Added || !f->form)) flat = {f->top - 2, f->bottom};
+  if (s.step == Step::Folders && f &&
+      (f->page == SetupFolders::Page::Added || SetupPages::pane(m) == SetupFolders::Pane::Tree))
+    flat = {f->top - 2, f->bottom};
   MenuFinishes::panel(cr, 0, 0, kW, kH, kit::kPanelInset, kit::kPanelCorner, flat);
   const Rgba& ink = pal.text;
   const Rgba& dim = pal.textDim;

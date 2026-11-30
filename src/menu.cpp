@@ -789,6 +789,7 @@ void Menu::cancelDrag() {
     ratingChanged(ratingDrag_);
   }
   if (listDrag_.pressed) listDrag_ = ListDrag{};
+  if (setup_) SetupPages::cancelPress(*this);
   if (strip_.draggingSeek) {
     strip_.draggingSeek = false;
     stripDirty_ = true;
@@ -1089,9 +1090,7 @@ void Menu::showPage(Page page) {
   settingsPages_.presetDeleting.clear();
   // The user's presets as they are now (a file may have been copied in).
   if (page == Page::VideoSettings) queueCommand({MenuCommand::ListUserPresets});
-  if (page != Page::Files && page != Page::Network) {
-    stashFolders_.picking = stashFolders_.checking = stashFolders_.notThere = false;
-  }
+  if (page != Page::Files && page != Page::Network) stopChoosingStashFolder();
   dropdown_ = Dropdown::None;
   dialog_ = Dialog::None;  // e.g. reopening the menu never resumes a pending deletion
   dirty_ = true;
@@ -1837,8 +1836,7 @@ size_t Menu::browserLook(double scroll, double page, double side, double notes) 
   mix(static_cast<size_t>(state));
   if (page_ == Page::Files) {
     mix(text(directory()));
-    mix(static_cast<size_t>(files_.kind) << 2 | static_cast<size_t>(stashFolders_.picking) << 1 |
-        static_cast<size_t>(stashFolders_.notThere));
+    mix(static_cast<size_t>(files_.kind) << 2 | static_cast<size_t>(stashFolders_.pick));
   }
   // ... and what it draws as pointed at or pressed (pointedParts()).
   if (tooltip_ >= 0 && tooltip_ < static_cast<int>(buttons_.size()) && buttons_[tooltip_].panel == kBrowser)

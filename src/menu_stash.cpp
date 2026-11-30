@@ -177,9 +177,7 @@ const std::string& Menu::stashText() const {
     case StashMenu::Typing::FullSearch:
       return st.fullSearch;
     case StashMenu::Typing::PinName:
-      return st.renaming >= 0 && st.renaming < static_cast<int>(st.pins.size())
-                 ? st.pins[st.renaming].name
-                 : none;
+      return st.renaming ? st.pins[*st.renaming].name : none;
     case StashMenu::Typing::Server:
       return st.draft[st.field];
     case StashMenu::Typing::Performers:
@@ -211,8 +209,7 @@ void StashPages::setText(Menu& m, const std::string& text) {
       m.list_.fraction = 0;
       break;
     case StashMenu::Typing::PinName:
-      if (st.renaming >= 0 && st.renaming < static_cast<int>(st.pins.size()))
-        st.pins[st.renaming].name = text;
+      if (st.renaming) st.pins[*st.renaming].name = text;
       break;
     case StashMenu::Typing::Server: {
       const bool unverified = draftUnverified(m);
@@ -346,12 +343,29 @@ void StashPages::stopEditing(Menu& m) {
     st.draft[kStashPassword].clear();
     st.signInError.clear();
   }
-  if (st.typing == StashMenu::Typing::PinName && st.renaming >= 0) {
-    if (st.renaming < static_cast<int>(st.pins.size()) && st.pins[st.renaming].name.empty())
-      st.pins[st.renaming].name = stashListName(st.pins[st.renaming].list, catalog(m));
-    saveStashPins(st.pins, st.kind);
-    st.renaming = -1;
-  }
+  endRename(m);
+  m.editing_ = false;
+  m.dirty_ = true;
+}
+
+void StashPages::startRename(Menu& m, int pin) {
+  StashMenu& st = state(m);
+  if (st.renaming == pin) return;  // already: the name typed so far stays
+  endRename(m);
+  st.renaming = pin;
+  st.typing = StashMenu::Typing::PinName;
+  m.editing_ = true;
+  m.dirty_ = true;
+}
+
+void StashPages::endRename(Menu& m) {
+  StashMenu& st = state(m);
+  if (!st.renaming) return;
+  StashPin& pin = st.pins[*st.renaming];
+  if (pin.name.empty()) pin.name = stashListName(pin.list, catalog(m));
+  saveStashPins(st.pins, st.kind);
+  st.renaming.reset();
+  st.typing = StashMenu::Typing::Search;
   m.editing_ = false;
   m.dirty_ = true;
 }
