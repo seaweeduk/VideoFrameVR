@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -13,9 +14,17 @@
 // per frame, so the headset's frames never stall (docs/vulkan-renderer.md,
 // 3.5). GL uploads them, so automatic focus reads them as it reads video.
 // The next photo is decoded ahead, so switching to it (by hand or in a
-// slideshow) shows it at once.
+// slideshow) shows it at once. One that can't be read or decoded, or gets
+// no image, is failed until it is shown again.
 class PhotoPreloader {
  public:
+  // The photo on screen's.
+  enum class State : uint8_t {
+    Loading,  // decoding or uploading
+    Ready,    // all uploaded and handed to Vulkan: image() returns it
+    Failed,   // couldn't be read or decoded, or no image could be made for it
+  };
+
   PhotoPreloader() = default;
   PhotoPreloader(const PhotoPreloader&) = delete;
   PhotoPreloader& operator=(const PhotoPreloader&) = delete;
@@ -23,9 +32,12 @@ class PhotoPreloader {
   ~PhotoPreloader();
 
   void start(GlInterop& interop);
-  // The photo on screen (decoded first) and the one to have ready next;
-  // replaces earlier requests still waiting.
-  void request(const std::string& current, const std::string& next);
+  // The photo asked to open: on screen, decoded first, tried again if it
+  // failed. Replaces earlier requests still waiting, the next one's too.
+  void show(const std::string& path);
+  // The photo to have ready next, after the one on screen. Neither is
+  // decoded again if it failed.
+  void preload(const std::string& next);
   // GL thread, every frame inside GL's access window (gl_interop.h): uploads
   // a decoded photo a part at a time. A photo still uploading stays with GL.
   void update();
@@ -33,6 +45,7 @@ class PhotoPreloader {
   // nullptr. It stays valid until the next update(). GL reads it after
   // GlInterop::acquireForGl().
   SharedImage* image(const std::string& path, int& width, int& height);
+  State state() const;
 
  private:
   struct Decoded {
@@ -41,16 +54,25 @@ class PhotoPreloader {
     std::vector<uint32_t> pixels;  // RGBA, until uploaded
   };
   struct Slot : Decoded {
+    enum class Stage : uint8_t {
+      Empty,
+      Uploading,  // pixels go up a part a frame; GL keeps the image
+      Ready,      // all up, pixels freed
+    };
+    Stage stage = Stage::Empty;
     std::unique_ptr<SharedImage> image;  // full mip chain
     int uploadedRows = 0;
-    bool ready = false;
   };
   struct Worker;
   static void work(const std::shared_ptr<Worker>& worker, int maxSize);
+  // With the worker's mutex held: what is still to decode, the photo on
+  // screen first.
+  void want();
+  const Slot* slotWith(const std::string& path) const;
 
   GlInterop* interop_ = nullptr;
   Slot slots_[2];  // the current photo and the next one
-  int shown_ = -1;
+  std::optional<int> shown_;  // the slot image() last returned
   std::string current_, next_;
 
   std::thread worker_;

@@ -11,6 +11,7 @@ Strings germanStrings(const Strings& english) {
   s.gpuMemoryWarningDetail = "Der Grafikspeicher reicht nicht aus, um dieses Video abzuspielen.";
   s.discEncrypted = "Dieses Disc-Abbild ist verschlüsselt und kann nicht abgespielt werden.";
   s.partialFailed = "Dieser Download kann noch nicht abgespielt werden. Nach dem Abschluss klappt es vielleicht.";
+  s.photoFailed = "Dieses Foto kann nicht angezeigt werden. Versuche eine andere Datei.";
   s.format = "Format";
   s.projections[0] = "Leinwand";
   s.projections[1] = "180°";

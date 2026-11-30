@@ -11,6 +11,7 @@ Strings spanishStrings(const Strings& english) {
   s.gpuMemoryWarningDetail = "No hay suficiente memoria gráfica para reproducir este vídeo.";
   s.discEncrypted = "Esta imagen de disco está cifrada y no se puede reproducir.";
   s.partialFailed = "Esta descarga aún no se puede reproducir. Puede que funcione cuando termine.";
+  s.photoFailed = "No se puede mostrar esta foto. Prueba con otro archivo.";
   s.format = "Formato";
   s.projections[0] = "Pantalla";
   s.projections[1] = "180°";

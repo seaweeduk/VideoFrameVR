@@ -166,7 +166,7 @@ bool PlaybackSession::open(const std::string& requested, double startAt) {
     // background, the next one (after the last the first, as the slideshow
     // goes) ahead, so switching shows it at once.
     player.stop();
-    photoPreloader.request(path, {});
+    photoPreloader.show(path);
     nextPhoto = mediaNeighbor(path, 1, true);
     photoSized = false;
   } else {
@@ -477,7 +477,7 @@ void PlaybackSession::poll() {
   }
   if (nextPhoto.valid() &&
       nextPhoto.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-    photoPreloader.request(running.currentFile, nextPhoto.get());
+    photoPreloader.preload(nextPhoto.get());
   // Sought back from the end, or seeking since: it doesn't go on.
   if (endStep && (!player.playback().endReached || stickSeek.active() ||
                   player.counts().restarts != endStepRestarts)) {
@@ -562,8 +562,15 @@ PlaybackStatus PlaybackSession::status() const {
   const bool known = video && player.positionKnown();
   const bool ended = known && p.endReached;
   const bool playing = video && !p.paused && !player.asleep() && !ended && !player.loading() && !player.failed();
+  // A photo's are its own: the player was stopped for it.
+  bool loading = player.loading(), failed = player.failed();
+  if (photo) {
+    const PhotoPreloader::State shown = photoPreloader.state();
+    loading = shown == PhotoPreloader::State::Loading;
+    failed = shown == PhotoPreloader::State::Failed;
+  }
   return {running.currentFile, openedAs, open, photo, video, known ? p.position : 0,
-          known ? p.duration : 0, p.paused, ended, player.loading(), player.failed(), player.seeking(),
+          known ? p.duration : 0, p.paused, ended, loading, failed, player.seeking(),
           playing, playing && !player.seeking()};
 }
 

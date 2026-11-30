@@ -1329,6 +1329,7 @@ struct Strings {
   const char* gpuMemoryWarningDetail;
   const char* discEncrypted;  // instead of playbackFailed: an encrypted Blu-ray disc image
   const char* partialFailed;  // instead of playbackFailed: a partial download
+  const char* photoFailed;    // a photo that can't be read or decoded
   const char* format;
   const char* projections[7];  // by Projection value
   const char* stereo[3];

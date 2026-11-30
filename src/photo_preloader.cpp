@@ -18,6 +18,7 @@ extern "C" {
 #include <cstdio>
 #include <deque>
 #include <mutex>
+#include <optional>
 
 namespace {
 
@@ -67,11 +68,16 @@ struct PhotoPreloader::Worker {
   std::mutex mutex;
   std::condition_variable wake;
   std::deque<std::string> wanted;
-  std::string decoding;
-  Decoded decoded;
-  bool done = false;
+  std::optional<std::string> decoding;
+  std::optional<Decoded> decoded;  // until the GL thread takes it
+  // Those that couldn't be decoded or got no image, since the last show().
+  std::vector<std::string> failed;
   std::atomic<bool> quit{false};
   bool stopped = false;
+
+  bool hasFailed(const std::string& path) const {
+    return std::find(failed.begin(), failed.end(), path) != failed.end();
+  }
 };
 
 PhotoPreloader::~PhotoPreloader() {
@@ -98,20 +104,41 @@ void PhotoPreloader::start(GlInterop& interop) {
                         std::min(kMaxSize, static_cast<int>(interop.maxSize())));
 }
 
-void PhotoPreloader::request(const std::string& current, const std::string& next) {
-  current_ = current;
+void PhotoPreloader::show(const std::string& path) {
+  current_ = path;
+  next_.clear();
+  {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    state_->failed.clear();  // asked again: tried again
+    want();
+  }
+  state_->wake.notify_one();
+}
+
+void PhotoPreloader::preload(const std::string& next) {
   next_ = next;
   {
     std::lock_guard<std::mutex> lock(state_->mutex);
-    state_->wanted.clear();
-    for (const std::string& path : {current, next}) {
-      if (path.empty()) continue;
-      bool known = state_->decoding == path || (state_->done && state_->decoded.path == path);
-      for (const Slot& s : slots_) known = known || s.path == path;  // there, or on its way up
-      if (!known) state_->wanted.push_back(path);
-    }
+    want();
   }
   state_->wake.notify_one();
+}
+
+void PhotoPreloader::want() {
+  Worker& w = *state_;
+  w.wanted.clear();
+  for (const std::string& path : {current_, next_}) {
+    if (path.empty() || w.hasFailed(path)) continue;
+    bool known = w.decoding == path || (w.decoded && w.decoded->path == path);
+    known = known || slotWith(path);  // there, or on its way up
+    if (!known) w.wanted.push_back(path);
+  }
+}
+
+const PhotoPreloader::Slot* PhotoPreloader::slotWith(const std::string& path) const {
+  for (const Slot& s : slots_)
+    if (s.stage != Slot::Stage::Empty && s.path == path) return &s;
+  return nullptr;
 }
 
 void PhotoPreloader::work(const std::shared_ptr<Worker>& worker, int maxSize) {
@@ -134,12 +161,14 @@ void PhotoPreloader::work(const std::shared_ptr<Worker>& worker, int maxSize) {
     if (w.quit) break;
     if (ok) {
       // One finished photo waits at a time, until the GL thread takes it.
-      w.wake.wait(lock, [&] { return w.quit || !w.done; });
+      w.wake.wait(lock, [&] { return w.quit || !w.decoded; });
       if (w.quit) break;
       w.decoded = std::move(slot);
-      w.done = true;
+    } else {
+      std::fprintf(stderr, "A photo can't be read or decoded\n");
+      w.failed.push_back(path);
     }
-    w.decoding.clear();
+    w.decoding.reset();
   }
   std::lock_guard<std::mutex> lock(w.mutex);
   w.stopped = true;
@@ -147,17 +176,13 @@ void PhotoPreloader::work(const std::shared_ptr<Worker>& worker, int maxSize) {
 }
 
 void PhotoPreloader::update() {
-  Decoded incoming;
-  bool have = false;
+  std::optional<Decoded> taken;
   {
     std::lock_guard<std::mutex> lock(state_->mutex);
-    if (state_->done) {
-      incoming = std::move(state_->decoded);
-      state_->done = false;
-      have = true;
-    }
+    taken.swap(state_->decoded);
   }
-  if (have) {
+  if (taken) {
+    Decoded& incoming = *taken;
     state_->wake.notify_all();  // the worker may wait to hand over the next one
     // Into a slot holding neither the current nor the next photo (else the
     // one not on screen).
@@ -175,8 +200,8 @@ void PhotoPreloader::update() {
       // An upload not finished yet is abandoned with it.
       if (s.image) interop_->retire(std::move(s.image));
       static_cast<Decoded&>(s) = std::move(incoming);
+      s.stage = Slot::Stage::Uploading;
       s.uploadedRows = 0;
-      s.ready = false;
       s.image = std::move(image);
       interop_->acquireForWrite(*s.image);
       interop_->keepInGl(*s.image, true);
@@ -184,6 +209,8 @@ void PhotoPreloader::update() {
       // The slot keeps what it had.
       std::fprintf(stderr, "Photo (%dx%d) not shown: no image for it\n", incoming.width,
                    incoming.height);
+      std::lock_guard<std::mutex> lock(state_->mutex);
+      state_->failed.push_back(std::move(incoming.path));
     }
   }
   // A few megabytes per frame, so a 50 MP photo goes up over a few frames;
@@ -191,7 +218,7 @@ void PhotoPreloader::update() {
   const int first = slots_[1].path == current_ ? 1 : 0;
   for (int i : {first, 1 - first}) {
     Slot& s = slots_[i];
-    if (s.ready || s.pixels.empty()) continue;
+    if (s.stage != Slot::Stage::Uploading) continue;
     const int rows = std::max(1, static_cast<int>(kUploadBytes / (static_cast<size_t>(s.width) * 4)));
     const int count = std::min(rows, s.height - s.uploadedRows);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -204,7 +231,7 @@ void PhotoPreloader::update() {
       glGenerateTextureMipmap(s.image->glTexture());
       s.pixels.clear();
       s.pixels.shrink_to_fit();
-      s.ready = true;
+      s.stage = Slot::Stage::Ready;
       interop_->keepInGl(*s.image, false);  // to Vulkan at the next publish
     }
     break;  // one slot per frame
@@ -214,11 +241,18 @@ void PhotoPreloader::update() {
 SharedImage* PhotoPreloader::image(const std::string& path, int& width, int& height) {
   for (int i = 0; i < 2; ++i) {
     Slot& s = slots_[i];
-    if (!s.ready || s.path != path || s.image->inGl()) continue;
+    if (s.stage != Slot::Stage::Ready || s.path != path || s.image->inGl()) continue;
     shown_ = i;
     width = s.width;
     height = s.height;
     return s.image.get();
   }
   return nullptr;
+}
+
+PhotoPreloader::State PhotoPreloader::state() const {
+  const Slot* s = slotWith(current_);
+  if (s && s->stage == Slot::Stage::Ready && !s->image->inGl()) return State::Ready;
+  std::lock_guard<std::mutex> lock(state_->mutex);
+  return state_->hasFailed(current_) ? State::Failed : State::Loading;
 }

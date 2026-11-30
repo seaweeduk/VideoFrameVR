@@ -34,6 +34,7 @@ constexpr Strings englishStrings() {
   s.gpuMemoryWarningDetail = "There isn't enough GPU memory to play this video.";
   s.discEncrypted = "This disc image is encrypted and can't be played.";
   s.partialFailed = "Can't play this download yet. It may play once it finishes.";
+  s.photoFailed = "Can't show this photo. Try another file.";
   s.format = "Format";
   s.projections[0] = "Screen";
   s.projections[1] = "180°";

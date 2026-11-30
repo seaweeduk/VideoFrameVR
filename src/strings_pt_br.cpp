@@ -11,6 +11,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.gpuMemoryWarningDetail = "Não há memória suficiente na GPU para reproduzir este vídeo.";
   s.discEncrypted = "Esta imagem de disco está criptografada e não pode ser reproduzida.";
   s.partialFailed = "Ainda não é possível reproduzir este download. Talvez funcione quando terminar.";
+  s.photoFailed = "Não foi possível exibir esta foto. Tente outro arquivo.";
   s.format = "Formato";
   s.projections[0] = "Tela";
   s.projections[1] = "180°";

@@ -2306,12 +2306,15 @@ int run(Options opts) {
                             ? decoderRescue.busy
                             : Busy::No;
       // While the decoder's holders are found or freed, it isn't a failure yet.
-      const bool failed = player.failed() && busy != Busy::Checking && busy != Busy::Freeing;
+      // A photo's is its own.
+      const bool failed = photo ? session.status().failed
+                                : player.failed() && busy != Busy::Checking && busy != Busy::Freeing;
       loadingText.set(menu, failed ? NoticeIcon::Warning : NoticeIcon::None,
                       busy == Busy::Freeing                ? strings().decoderBusy.freeing
                       : player.waiting() && isPartialDownload(running.currentFile) ? strings().waitingDownload
                       : player.waiting()                   ? strings().buffering
                       : !failed                            ? strings().loading
+                      : photo                              ? strings().photoFailed
                       : player.gpuMemoryFailed()           ? strings().gpuMemoryWarningTitle
                       : bdmv::isEncrypted(running.currentFile) ? strings().discEncrypted
                       : busy != Busy::No                   ? strings().decoderBusy.busy

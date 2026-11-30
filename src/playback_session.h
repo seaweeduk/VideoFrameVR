@@ -41,7 +41,8 @@ struct PlaybackStatus {
   // asleep keeps its own.
   double position, duration;
   // `paused`: what it plays on to, kept while the decoder sleeps. `ended`:
-  // this file's, as position.
+  // this file's, as position. `loading`, `failed`: a photo's own, not the
+  // player's.
   bool paused, ended, loading, failed, seeking;
   // A video that goes on, once any seek lands: not paused, asleep
   // (the session hidden), at its end, loading or failed.
