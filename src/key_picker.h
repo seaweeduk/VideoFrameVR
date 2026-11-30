@@ -34,9 +34,10 @@ class KeyPicker {
                       float uv[2], float part[4]);
   // Reads around uv within part: from `drawer` if there is one, else the GL
   // `texture` after `prepare()`, which mpv converted for TV gamma if
-  // `tvGamma` (VideoPlayer::tvGammaImage()). Later: not now (a read is on its way, or
-  // there is nothing to read yet); Unavailable: GL can't read it.
-  enum class Read { Started, Later, Unavailable };
+  // `tvGamma` (VideoPlayer::tvGammaImage()). Started: a read is on its way
+  // (busy()); Later: not now (a read is on its way, or there is nothing to
+  // read yet); Unavailable: GL can't read it; Failed: this read didn't start.
+  enum class Read { Started, Later, Unavailable, Failed };
   Read read(const float uv[2], const float part[4], GLuint texture, bool tvGamma,
             const std::function<bool()>& prepare, DepthPatchDrawer* drawer);
   bool busy() const { return fence_ || drawer_; }

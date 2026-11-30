@@ -15,6 +15,7 @@
 #include <atomic>
 #include <future>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -294,7 +295,6 @@ class VideoPlayer {
   std::future<std::vector<Sidecar>> sidecarSubtitles_;
   bool hardwareAv1_ = false;  // hwdec-codecs includes AV1
   std::atomic<bool> remoteFailed_{false};  // a remote file's read, or Stash's stream
-  bool hardwareRefused_ = false;  // the log says the headset's decoder can't start the video
   // Why playback failed: an error; the last file didn't close in time (the
   // load goes on if it closes after all: onStartFile()); the hardware decoder
   // refused the video; its image doesn't fit in GPU memory. A failure keeps
@@ -302,6 +302,16 @@ class VideoPlayer {
   enum class Failure { None, Error, CloseTimedOut, DecoderRefused, GpuMemory };
   Failure failure_ = Failure::None;
   void fail(Failure why) { failure_ = std::max(failure_, why); }
+  // The opening, or the video playing, failed: its first frame is waited
+  // for no longer, and its opening is not told (takeOpened()).
+  void failOpening(Failure why) {
+    fail(why);
+    firstFrame_ = FirstFrame::Shown;
+    opened_ = false;
+  }
+  // A failure the log told of (the headset's decoder can't start the
+  // video), made once the events are read (stopFailedPlayback()).
+  std::optional<Failure> logFailure_;
   // The video image's GPU memory: enough; not enough, the size asked again
   // at gpuRetryAt_ (seconds, steady clock), once old images had time to
   // retire; asked again; still not enough: the open fails (stopFailedPlayback()).
@@ -347,13 +357,13 @@ class VideoPlayer {
   // Another opening, at `stage`: its first frame waited for (none at Idle),
   // nothing of it opened yet.
   void startOpening(Opening stage);
-  // mpv's playlist entry of the last load() until it opens (-1 = none), and
+  // mpv's playlist entry of the last load() until it opens, and
   // of the file started last: a file replaced before it started is not a new
   // play. Only events of that entry count for the load. mpv replies to
   // loadfile before it starts the new file, but the last file's end can come
   // before the reply: until then no file event counts.
-  int64_t countedEntry_ = -1;
-  int64_t startedEntry_ = -1;
+  std::optional<int64_t> countedEntry_;
+  std::optional<int64_t> startedEntry_;
   bool opened_ = false;
   bool current_ = false;  // the file of the last load() has opened ...
   bool positionKnown_ = false;  // ... and its position came since

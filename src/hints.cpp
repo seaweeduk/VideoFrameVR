@@ -71,14 +71,14 @@ Hint Hints::update(const Frame& f) {
   if (f.menuOpen && f.listPage != listPage_) listArmed_ = true;
   listPage_ = f.menuOpen ? f.listPage : -1;
   arose[static_cast<int>(Hint::Scroll)] = listArmed_ && f.longListPointed;
-  auto lasting = [&](bool on, double& since, bool& done, double seconds) {
+  auto lasting = [&](bool on, std::optional<double>& since, bool& done, double seconds) {
     if (!on) {
-      since = -1;
+      since.reset();
       done = false;
       return false;
     }
-    if (since < 0) since = f.now;
-    return !done && f.now - since >= seconds;
+    if (!since) since = f.now;
+    return !done && f.now - *since >= seconds;
   };
   arose[static_cast<int>(Hint::Recenter)] = lasting(f.videoAway, awaySince_, awayDone_, kAwayFor);
   arose[static_cast<int>(Hint::Volume)] = lasting(f.volumePointed, volumeSince_, volumeDone_, kVolumeFor);

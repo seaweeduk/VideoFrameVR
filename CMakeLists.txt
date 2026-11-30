@@ -43,6 +43,8 @@ add_executable(videoframevr
   src/decoder_rescue.cpp
   src/deletion.cpp
   src/passthrough.cpp
+  src/launch_dialogs.cpp
+  src/recentering.cpp
   src/gl_util.cpp
   src/autofocus.cpp
   src/bluray.cpp

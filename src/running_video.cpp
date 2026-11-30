@@ -35,7 +35,7 @@ void RunningVideo::zoomBy(double percent) {
 void RunningVideo::storeVideo(unsigned parts) { library.setSettings(currentFile, video, parts); }
 
 void RunningVideo::keepVolume() {
-  volumeSaveAt = 0;
+  volumeSaveAt.reset();
   const int volume = static_cast<int>(std::lround(player.playback().volume));
   if (!volumeApplied || volume == settings.volume) return;
   settings.volume = volume;
@@ -44,7 +44,7 @@ void RunningVideo::keepVolume() {
 
 void RunningVideo::storeVideoSoon(unsigned parts) {
   unsavedParts |= parts;
-  if (saveAt == 0) saveAt = glfwGetTime() + 0.5;
+  if (!saveAt) saveAt = glfwGetTime() + 0.5;
 }
 
 void RunningVideo::saveUnsaved() {
@@ -57,7 +57,7 @@ void RunningVideo::saveUnsaved() {
   if (const unsigned parts = unsavedParts & ~VideoSettings::kScreen) storeVideo(parts);
   if (unsavedParts & VideoSettings::kScreen) saveSettings(settings);  // settings.screen
   unsavedParts = 0;
-  saveAt = 0;
+  saveAt.reset();
 }
 
 void RunningVideo::keepScreenSize() {
@@ -86,18 +86,18 @@ void RunningVideo::applyPicture(unsigned parts) {
 }
 
 void RunningVideo::keepSharpenSoon() {
-  if (sharpenSaveAt == 0) sharpenSaveAt = glfwGetTime() + 0.5;
+  if (!sharpenSaveAt) sharpenSaveAt = glfwGetTime() + 0.5;
 }
 
 void RunningVideo::keepSharpen() {
-  if (sharpenSaveAt == 0) return;
-  sharpenSaveAt = 0;
+  if (!sharpenSaveAt) return;
+  sharpenSaveAt.reset();
   matchPreset();
   saveSettings(settings);
 }
 
 void RunningVideo::saveDue(bool zoomHeld) {
-  if (saveAt > 0 && glfwGetTime() >= saveAt) {
+  if (saveAt && glfwGetTime() >= *saveAt) {
     // A zoom still held waits for its letting go.
     const unsigned held = zoomHeld ? unsavedParts & VideoSettings::kZoom : 0;
     unsavedParts &= ~held;
@@ -107,10 +107,10 @@ void RunningVideo::saveDue(bool zoomHeld) {
   if (const int volume = static_cast<int>(std::lround(player.playback().volume));
       !volumeApplied)
     volumeApplied = volume == settings.volume;
-  else if (volume != settings.volume && volumeSaveAt == 0)
+  else if (volume != settings.volume && !volumeSaveAt)
     volumeSaveAt = glfwGetTime() + 1;
-  if (volumeSaveAt > 0 && glfwGetTime() >= volumeSaveAt) keepVolume();
-  if (sharpenSaveAt > 0 && glfwGetTime() >= sharpenSaveAt) keepSharpen();
+  if (volumeSaveAt && glfwGetTime() >= *volumeSaveAt) keepVolume();
+  if (sharpenSaveAt && glfwGetTime() >= *sharpenSaveAt) keepSharpen();
 }
 
 void RunningVideo::moveViewpoint(int direction, float dt) {

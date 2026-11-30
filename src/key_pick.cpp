@@ -17,7 +17,10 @@ bool KeyPick::handle(const MenuCommand& c, const RunningVideo& running) {
       if (running.video.passthrough && running.video.greenScreen.on && !running.currentFile.empty() &&
           running.format.projection != Projection::Flat &&
           !(packedMask(running.currentFile, running.video) && maskFormat(running.format))) {
-        for_ = running.currentFile;
+        if (!picking_ || picking_->video != running.currentFile) {
+          picker_.cancel();
+          picking_ = Picking{running.currentFile, Aiming{}};
+        }
         note_ = KeyPickNote::None;
         std::printf("Background key: pick a colour\n");
       }
@@ -31,8 +34,7 @@ bool KeyPick::handle(const MenuCommand& c, const RunningVideo& running) {
 
 void KeyPick::end() {
   picker_.cancel();
-  for_.clear();
-  wanted_ = false;
+  picking_.reset();
   note_ = KeyPickNote::None;
 }
 
@@ -42,16 +44,14 @@ void KeyPick::update(const ControllerState& input, const Frame& frame, const Run
   // through the zoom, into the picture's axes, and onto its stereo
   // correction's sphere, as surround.frag). The dot is where the laser
   // draws it.
-  if (!for_.empty() &&
-      (for_ != running.currentFile || !frame.menuOpen || !running.video.passthrough ||
+  if (picking_ &&
+      (picking_->video != running.currentFile || !frame.menuOpen || !running.video.passthrough ||
        !running.video.greenScreen.on || running.format.projection == Projection::Flat ||
        (packedMask(running.currentFile, running.video) && maskFormat(running.format))))
     end();
-  const bool picking = !for_.empty();
+  const bool aiming = picking_ && std::holds_alternative<Aiming>(picking_->step) && !picker_.busy();
   // Not while the room is peeked at: the video isn't seen.
-  for (int h = 0; h < 2 && picking && !wanted_ && !picker_.busy() && frame.headValid &&
-                  !frame.peeking;
-       ++h) {
+  for (int h = 0; h < 2 && aiming && frame.headValid && !frame.peeking; ++h) {
     const HandState& t = input.hands[h];
     if (h != frame.activeHand || !t.selectPressed || !t.poseValid || frame.onMenu[h]) continue;
     const EyeMatrices& eye = *frame.leftEye;
@@ -69,21 +69,32 @@ void KeyPick::update(const ControllerState& input, const Frame& frame, const Run
                           correction.distance * correction.distance;
       inPicture = normalize(viewer + inPicture * (std::sqrt(std::max(reach, 0.0f)) - along));
     }
-    wanted_ = KeyPicker::pointOf(running.format, frame.frameAspect, running.flipVideo, inPicture,
-                                 uv_, part_);
+    if (Pressed press; KeyPicker::pointOf(running.format, frame.frameAspect, running.flipVideo, inPicture,
+                                          press.uv, press.part))
+      picking_->step = press;
     break;
   }
 }
 
 void KeyPick::read(bool unreadable, GLuint texture, bool tvGamma,
                    const std::function<bool()>& prepare, DepthPatchDrawer* drawer) {
+  const Pressed* press = picking_ ? std::get_if<Pressed>(&picking_->step) : nullptr;
+  if (!press) return;
   const KeyPicker::Read read =
       unreadable ? KeyPicker::Read::Unavailable
-                 : picker_.read(uv_, part_, texture, tvGamma, prepare, drawer);
-  if (read != KeyPicker::Read::Later) wanted_ = false;
-  if (read == KeyPicker::Read::Unavailable) {
-    note_ = KeyPickNote::Unreadable;
-    std::printf("Background key: this picture can't be read\n");
+                 : picker_.read(press->uv, press->part, texture, tvGamma, prepare, drawer);
+  switch (read) {
+    case KeyPicker::Read::Started: picking_->step = Aiming{}; break;
+    case KeyPicker::Read::Later: break;
+    case KeyPicker::Read::Unavailable:
+      picking_->step = Aiming{};
+      note_ = KeyPickNote::Unreadable;
+      std::printf("Background key: this picture can't be read\n");
+      break;
+    case KeyPicker::Read::Failed:
+      picking_->step = Aiming{};
+      std::printf("Background key: the colour wasn't read back\n");
+      break;
   }
 }
 
@@ -109,6 +120,6 @@ void KeyPick::takeResult(RunningVideo& running) {
 }
 
 void KeyPick::fill(MenuView& view) const {
-  view.keyPicking = !for_.empty();
+  view.keyPicking = picking_.has_value();
   view.keyPickNote = note_;
 }

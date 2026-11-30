@@ -4,6 +4,7 @@
 #include "scene_renderer.h"
 #include "xmath.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -58,10 +59,10 @@ class Hints {
   double shownAt_ = 0, hideAt_ = 0;
   // The situations: the menu was open; a list to point at since the menu
   // opened or its page changed; since when the video is away, and the pointer
-  // on the volume (-1 not), each shown once until it ends.
+  // on the volume, each shown once until it ends.
   bool menuWasOpen_ = false;
   bool listArmed_ = false;
   int listPage_ = -1;
-  double awaySince_ = -1, volumeSince_ = -1;
+  std::optional<double> awaySince_, volumeSince_;
   bool awayDone_ = false, volumeDone_ = false;
 };

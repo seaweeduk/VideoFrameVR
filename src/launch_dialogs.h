@@ -1,0 +1,46 @@
+#pragma once
+
+#include "whats_new.h"
+
+#include <optional>
+#include <variant>
+#include <vector>
+
+// The dialogs a run shows once, as the menu opens: a newer release offered
+// (release_update.h), then What's new (whats_new.h). Neither opens during
+// setup or over another dialog, and the update's comes first.
+class LaunchDialogs {
+ public:
+  // What's new's notes since the version last seen (WhatsNewLaunch);
+  // none: nothing opens.
+  explicit LaunchDialogs(std::vector<ReleaseNotes> whatsNew);
+
+  struct Frame {
+    bool menuOpened = false;  // this frame (PanelFades::followMenu())
+    bool menuOpen = false;
+    bool setupRunning = false;
+    bool dialogOpen = false;
+    bool updateAvailable = false;  // ReleaseUpdate::State::Available
+    bool whatsNewOpen = false;     // Menu::whatsNewOpen()
+  };
+  // What the caller does this frame, in this order.
+  struct Steps {
+    bool showUpdate = false;                                 // Menu::showUpdate()
+    std::optional<std::vector<ReleaseNotes>> showWhatsNew;  // Menu::showWhatsNew()
+    bool versionSeen = false;  // What's new closed, however: markVersionSeen()
+  };
+  // Each frame (menuDialogs).
+  Steps update(const Frame& frame);
+
+ private:
+  enum class Offer { NotOffered, Offered };
+  Offer offer_ = Offer::NotOffered;
+  // What's new waits for the menu with its notes, is open, then counts
+  // this version as seen (also with none to show: seen at launch).
+  struct Waiting {
+    std::vector<ReleaseNotes> releases;
+  };
+  struct Open {};
+  struct Seen {};
+  std::variant<Waiting, Open, Seen> whatsNew_;
+};

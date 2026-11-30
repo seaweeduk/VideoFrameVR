@@ -400,7 +400,7 @@ void VideoPlayer::load(const std::string& path, double start) {
   ++loadRequest_;
   path_ = path;
   remoteFailed_ = false;
-  hardwareRefused_ = false;
+  logFailure_.reset();
   lastPosition_ = start;
   discChapters_ = false;
   sidecarSubtitles_ = {};
@@ -463,16 +463,16 @@ void VideoPlayer::startOpening(Opening stage) {
 }
 
 void VideoPlayer::loadFile(const char** cmd) {
-  countedEntry_ = -1;
-  hardwareRefused_ = logReachedLoad_ = false;
+  countedEntry_.reset();
+  logFailure_.reset();
+  logReachedLoad_ = false;
   opening_ = Opening::Sent;
   loadSentAt_ = nowSeconds();
   const int error = mpv_command_async(mpv_, kLoadReply + loadRequest_, cmd);
   if (error < 0) {
     std::fprintf(stderr, "Playback failed: %s\n", mpv_error_string(error));
     opening_ = Opening::Idle;
-    fail(Failure::Error);
-    firstFrame_ = FirstFrame::Shown;
+    failOpening(Failure::Error);
   }
 }
 
@@ -503,7 +503,7 @@ void VideoPlayer::stop() {
   gpuRetry_ = GpuRetry::None;
   sleep_.cancel();
   remoteFailed_ = false;
-  hardwareRefused_ = false;
+  logFailure_.reset();
   sidecarSubtitles_ = {};
   ++sizeRequest_;
   ++loadRequest_;
@@ -515,7 +515,7 @@ void VideoPlayer::stop() {
   failure_ = Failure::None;
   cacheWaitSince_ = -1;
   edge_.stop();
-  countedEntry_ = -1;
+  countedEntry_.reset();
   seeks_.reset();
   releaseTarget();  // no stale frame from the closed file
 }
@@ -576,7 +576,7 @@ void VideoPlayer::failVideoResume(const char* reason) {
   if (direct_) direct_->cancelPendingStill();
   sleep_.fail(loadRequest_);
   seeks_.reset();
-  fail(Failure::Error);
+  failOpening(Failure::Error);
 }
 
 void VideoPlayer::setPresentationActive(bool active) {
@@ -933,8 +933,7 @@ void VideoPlayer::timeOutLoad() {
   // it got stuck, which would otherwise load forever.
   if (loading() && unstarted() && nowSeconds() - loadSentAt_ > kCloseTimeout) {
     std::fprintf(stderr, "Playback failed: the last video did not close\n");
-    fail(Failure::CloseTimedOut);
-    firstFrame_ = FirstFrame::Shown;
+    failOpening(Failure::CloseTimedOut);
   }
 }
 
@@ -949,12 +948,12 @@ void VideoPlayer::onLogMessage(const mpv_event* ev) {
     logReachedLoad_ = true;
   if (logReachedLoad_ && (loading() || current_) && std::strcmp(msg->prefix, "vd") == 0 &&
       std::strncmp(msg->text, "Software decoding fallback is disabled", 38) == 0)
-    hardwareRefused_ = true;
+    logFailure_ = Failure::DecoderRefused;
 }
 
 void VideoPlayer::onStartFile(const mpv_event* ev) {
   startedEntry_ = static_cast<mpv_event_start_file*>(ev->data)->playlist_entry_id;
-  if (countedEntry_ > 0 && startedEntry_ == countedEntry_) {
+  if (countedEntry_ && startedEntry_ == countedEntry_) {
     opening_ = Opening::Started;
     if (failure_ == Failure::CloseTimedOut) {  // late, but it closed after all
       failure_ = Failure::None;
@@ -976,13 +975,13 @@ void VideoPlayer::onFileLoaded() {
   // Not before mpv answered the loadfile (an event before is the last
   // file's), nor while nothing is asked or the load waits.
   if (opening_ == Opening::Idle || opening_ == Opening::Postponed || opening_ == Opening::Sent ||
-      (countedEntry_ > 0 && countedEntry_ != startedEntry_))
+      (countedEntry_ && countedEntry_ != startedEntry_))
     return;
   opening_ = Opening::Loaded;
   loadedAt_ = nowSeconds();
   updateChapters();
-  if (countedEntry_ > 0) {
-    countedEntry_ = -1;
+  if (countedEntry_) {
+    countedEntry_.reset();
     opened_ = current_ = true;
     mpv_get_property_async(mpv_, kTracksReply + loadRequest_, "track-list", MPV_FORMAT_NODE);
     // mpv tells of a title only when it changes: one equal to the last
@@ -1017,9 +1016,7 @@ void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
             return t.type == "video" && t.selected;
           })) {
         std::fprintf(stderr, "Playback failed: no video track could be started\n");
-        fail(Failure::Error);
-        firstFrame_ = FirstFrame::Shown;
-        opened_ = false;
+        failOpening(Failure::Error);
       }
       // A disc's main video, never a 3D disc's second view (mpv may
       // list both when they share a transport stream).
@@ -1214,20 +1211,17 @@ void VideoPlayer::onPropertyGone(const std::string& name) {
 void VideoPlayer::onEndFile(const mpv_event* ev) {
   auto* end = static_cast<mpv_event_end_file*>(ev->data);
   if (end->reason == MPV_END_FILE_REASON_ERROR && opening_ != Opening::Sent &&
-      ((countedEntry_ > 0 && end->playlist_entry_id == countedEntry_) ||
+      ((countedEntry_ && end->playlist_entry_id == countedEntry_) ||
        (current_ && end->playlist_entry_id == startedEntry_))) {
     std::fprintf(stderr, "Playback failed: %s\n", mpv_error_string(end->error));
-    firstFrame_ = FirstFrame::Shown;
-    fail(Failure::Error);
-    opened_ = false;
+    failOpening(Failure::Error);
   }
 }
 
 void VideoPlayer::onSetPropertyReply(const mpv_event* ev) {
   switch (sleep_.reply(ev->reply_userdata, ev->error, loadRequest_)) {
     case PlayerSleep::Reply::CloseFailed:
-      fail(Failure::Error);
-      firstFrame_ = FirstFrame::Shown;
+      failOpening(Failure::Error);
       break;
     case PlayerSleep::Reply::OpenFailed: failVideoResume(mpv_error_string(ev->error)); break;
     case PlayerSleep::Reply::Opened: seekAfterSleep(); break;
@@ -1246,8 +1240,7 @@ void VideoPlayer::onCommandReply(const mpv_event* ev) {
     opening_ = Opening::Answered;
     if (ev->error < 0) {
       std::fprintf(stderr, "Playback failed: %s\n", mpv_error_string(ev->error));
-      fail(Failure::Error);
-      firstFrame_ = FirstFrame::Shown;
+      failOpening(Failure::Error);
     } else {
       const auto& result = static_cast<mpv_event_command*>(ev->data)->result;
       if (result.format == MPV_FORMAT_NODE_MAP)
@@ -1284,8 +1277,7 @@ void VideoPlayer::runDeferred() {
       else if (const auto* later = std::get_if<PlayerSleep::LoadLater>(&next))
         load(later->path, later->start);
     } else if (sleep_.giveUpDeferred()) {
-      fail(Failure::Error);
-      firstFrame_ = FirstFrame::Shown;
+      failOpening(Failure::Error);
       std::fprintf(stderr, "Playback failed: previous decoder did not release\n");
     }
   }
@@ -1306,19 +1298,17 @@ void VideoPlayer::stopFailedPlayback() {
   const bool outOfMemory = gpuRetry_ == GpuRetry::OutOfMemory;
   if (outOfMemory && failed()) fail(Failure::GpuMemory);
   if (((remoteFailed_.load(std::memory_order_relaxed) || outOfMemory) && !failed()) ||
-      hardwareRefused_) {
+      logFailure_) {
     if (outOfMemory) std::fprintf(stderr, "Playback failed: not enough GPU memory for the video image\n");
-    fail(outOfMemory ? Failure::GpuMemory : Failure::Error);
-    if (hardwareRefused_) {
+    failOpening(outOfMemory ? Failure::GpuMemory : Failure::Error);
+    if (logFailure_) {
       std::fprintf(stderr, "Playback failed: the hardware decoder can't start this video\n");
-      fail(Failure::DecoderRefused);
+      fail(*logFailure_);
       refusedAt_ = lastPosition_;
     }
-    hardwareRefused_ = false;
+    logFailure_.reset();
     const char* cmd[] = {"stop", nullptr};
     mpv_command_async(mpv_, 0, cmd);
-    firstFrame_ = FirstFrame::Shown;
-    opened_ = false;
     sidecarSubtitles_ = {};
     seeks_.reset();
   }

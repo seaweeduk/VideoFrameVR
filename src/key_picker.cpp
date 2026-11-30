@@ -226,7 +226,7 @@ KeyPicker::Read KeyPicker::read(const float uv[2], const float part[4], GLuint t
   glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   fence_ = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);  // flushed with the frame
-  return Read::Started;
+  return fence_ ? Read::Started : Read::Failed;
 }
 
 KeyPicker::Result KeyPicker::result(KeyColour& colour) {

@@ -25,6 +25,7 @@
 #include "gpu_context.h"
 #include "key_picker.h"
 #include "key_pick.h"
+#include "launch_dialogs.h"
 #include "library.h"
 #include "library_index.h"
 #include "location.h"
@@ -49,6 +50,7 @@
 #include "platform.h"
 #include "presets.h"
 #include "quality.h"
+#include "recentering.h"
 #include "refresh_rate.h"
 #include "remote.h"
 #include "decoder_rescue.h"
@@ -105,6 +107,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -121,11 +124,9 @@ constexpr float kTurnStep = kPi / 6;  // 30 degrees per A or D press
 
 struct App {
   // Asked for until the frame loop takes it: to quit, to open or close the
-  // menu, to recenter now.
+  // menu.
   bool quit = false;
   bool toggleMenu = false;
-  bool recenter = false;
-  double recenterAt = 0;  // glfwGetTime() of a recenter counting down; 0 = none
 };
 
 std::string utf8(unsigned int codepoint) {
@@ -462,6 +463,20 @@ struct QuitWatchdogArm {
   ~QuitWatchdogArm() { armQuitWatchdog(); }
 };
 
+// Whether first-run setup shows at start, with its choices so far. Due, it
+// is marked started even when a video puts it off.
+bool setupAtStart(const Options& opts, SetupChoices& choices) {
+  if (opts.firstRun) return true;
+  if (!setupDue()) return false;
+  choices = loadSetupChoices();
+  markSetupStarted(choices);
+  return opts.file.empty() && opts.startMenu == StartMenu::None;
+}
+
+// How first-run setup ended: Set up later, finished, or finished by
+// connecting Stash (MenuCommand::SetupStash).
+enum class SetupEnd { Later, Finished, WithStash };
+
 int run(Options opts) {
   // Before the GPU's default decoder is filled in below; that is never the Frame's.
   const PlatformPolicy platform = platformPolicy(opts);
@@ -493,12 +508,7 @@ int run(Options opts) {
   const bool setupForced = opts.firstRun;
   const bool freshProfile = newProfile();  // for What's new below
   SetupChoices setupChoices;
-  bool showSetup = setupForced;
-  if (!setupForced && setupDue()) {
-    setupChoices = loadSetupChoices();
-    markSetupStarted(setupChoices);
-    showSetup = opts.file.empty() && opts.startMenu == StartMenu::None;
-  }
+  const bool showSetup = setupAtStart(opts, setupChoices);
   if (setupForced) holdSettings(true);
   Settings settings = loadSettings();
   setLanguage(showSetup && !setupChoices.language.empty() ? setupChoices.language
@@ -590,8 +600,7 @@ int run(Options opts) {
   if (!menu.init(uploader)) return 1;
   if (showSetup && !menu.startSetup(setupForced, setupChoices.places)) return 1;
   ReleaseUpdate releaseUpdate;  // inert unless the GitHub install launcher opts in
-  bool updateOffered = false, menuWasOpen = false;  // its dialog, once a run as the menu opens
-  bool whatsNewWasOpen = false;
+  LaunchDialogs launchDialogs{std::move(whatsNew.releases)};  // its dialog, then What's new
   DiagnosticsExport diagnostics;
   SubtitleOverlay subtitles;
   if (!subtitles.init(uploader)) return 1;
@@ -616,7 +625,7 @@ int run(Options opts) {
   drives.start(kStandaloneHeadset);
   auto say = [&](std::string text) { notices.say(std::move(text), glfwGetTime()); };
   bool peeking = false;  // Peek at the room is held: the room shows instead of the video
-  double softwareSince = -1;       // the video has played in software decoding since
+  std::optional<double> softwareSince;  // the video has played in software decoding since
   Passthrough::Workers passthroughWorkers;  // stopped after the library's last writes
 
   // Frame rates and drops over the video: the setting's, or the command
@@ -745,7 +754,7 @@ int run(Options opts) {
   GestureInput::Host gestureHost;
   PictureDrag turnDrag;
   ForwardStick forwardStick[2];
-  bool initialRecenter = true;  // establish the head anchor without clearing saved placement
+  Recentering recentering;
   double lastFrameTime = glfwGetTime();
   SettledLine samplingLog;  // the pixel path per eye, for the console
 
@@ -762,7 +771,6 @@ int run(Options opts) {
   uint64_t hintBindingsSeen = 0;  // controlsVersion the menu's hints have
   const Texture* hintTexture = nullptr;
   int hintW = 0, hintH = 0;
-  bool stashInSetup = false;  // Stash was connected in setup (MenuCommand::SetupStash)
   // The Library's "You're all set" once setup is finished, until dismissed
   // or a video starts; kept for the next start, but not by --first-run.
   bool setupBanner = settings.setupBanner;
@@ -843,14 +851,15 @@ int run(Options opts) {
   // Library opens, recentred (once finished, with its "You're all set").
   // Stash's folders are looked for in the places ticked too, and saved as
   // found.
-  auto finishSetup = [&](bool finished) {
+  auto finishSetup = [&](SetupEnd end) {
+    const bool finished = end != SetupEnd::Later;
     menu.endSetup(finished);
     hints.begin(!setupForced);
     hints.takeChanged();
     mirror.setCover(nullptr);
     setupPlacement = {};
     const std::string& language = setupChoices.language;
-    const bool keepStash = !setupForced || (finished && stashInSetup);
+    const bool keepStash = !setupForced || end == SetupEnd::WithStash;
     setupBanner = finished;
     if (setupForced) {
       holdSettings(false);
@@ -894,7 +903,7 @@ int run(Options opts) {
                 performancePresetName(settings.performancePreset));
     menu.showLibrary();
     panel.open = true;
-    initialRecenter = true;
+    recentering.anchorAgain();
   };
 
   // A PC whose runtime doesn't blend, with the setting on: passthrough draws
@@ -912,12 +921,8 @@ int run(Options opts) {
     switch (c.type) {
       case MenuCommand::Paste: menu.typeText(clipboardText(input)); break;
       case MenuCommand::Recenter:
-        if (c.value == 1) {
-          app.recenter = true;
-          break;
-        }
-        // From the menu: two seconds to look where "front" should be.
-        app.recenterAt = glfwGetTime() + 2.0;
+        if (c.value == 1) recentering.askNow();
+        else recentering.askAfterCountdown(glfwGetTime());
         break;
       case MenuCommand::ToggleMenu: app.toggleMenu = true; break;
       case MenuCommand::SetLanguage:
@@ -934,7 +939,7 @@ int run(Options opts) {
         saveSettings(settings);
         break;
       case MenuCommand::EndSetup:
-        if (menu.setupRunning()) finishSetup(c.value == 1);
+        if (menu.setupRunning()) finishSetup(c.value == 1 ? SetupEnd::Finished : SetupEnd::Later);
         break;
       case MenuCommand::SetupPlaces: {
         if (!menu.setupRunning()) break;
@@ -950,8 +955,7 @@ int run(Options opts) {
       case MenuCommand::SetupStash:
         if (!menu.setupRunning()) break;
         stashCommands.connectInSetup(c);
-        stashInSetup = true;
-        finishSetup(true);
+        finishSetup(SetupEnd::WithStash);
         break;
       case MenuCommand::DismissSetupBanner:
         hideSetupBanner();
@@ -1439,13 +1443,10 @@ int run(Options opts) {
     headValid = xr.headPose(headPos, headRot);
     frame = headFrame(headRot);
     menuAt = menuFrame(headRot);
-    if (app.recenterAt > 0 && now >= app.recenterAt) {  // the menu's countdown is over
-      app.recenter = true;
-      app.recenterAt = 0;
-      buzz(-1, 0.3f, 0.020);
-    }
-    if ((initialRecenter || (app.recenter && !menu.setupRunning())) && headValid) {
-      if (app.recenter) {
+    if (recentering.update(now)) buzz(-1, 0.3f, 0.020);  // the menu's countdown is over
+    if (!headValid) return;
+    if (const std::optional<Recentering::Due> due = recentering.take(menu.setupRunning())) {
+      if (*due == Recentering::Due::Recenter) {
         if (running.video.originForward != 0)
           notices.viewpointChanged(now);  // "Centered": it did go back
         running.video.originForward = 0;
@@ -1458,8 +1459,6 @@ int run(Options opts) {
       running.screen.turn = 0.0f;
       turnDrag.restart();  // a drag goes on from here, without catching up first
       if (panel.open) panel.placeInFrontOf(headPos, menuAt);  // the menu comes along
-      app.recenter = false;
-      initialRecenter = false;
     }
   };
 
@@ -1512,12 +1511,12 @@ int run(Options opts) {
       s.headPos = headPos;
       s.headRot = headRot;
       s.presence = xr.userPresence();
-      s.bring = menuPressed || jobs.wasPressed(Job::Recenter) || app.toggleMenu || app.recenter;
+      const bool recenterAsked = recentering.takeBring();
+      s.bring = menuPressed || jobs.wasPressed(Job::Recenter) || app.toggleMenu || recenterAsked;
       s.jobs = &jobs;
       s.controlsVersion = controlsVersion;
       s.bindings = &shownBindings;
       openedNow = setupInput.update(s, panel);  // that press doesn't click
-      app.recenter = false;
       if (!kStandaloneHeadset) {
         int w = 0, h = 0;
         mirror.setCover(setupPlacement.waiting() ? menu.setupCue(Menu::SetupCue::Mirror, w, h)
@@ -1647,7 +1646,7 @@ int run(Options opts) {
     peeking = !practising && jobs.held[static_cast<int>(Job::PeekRoom)] != 0;
     if (buttonJobs.holdZoom(jobs, now)) gestureInput.show(GestureValue::Zoom, now);
     if (jobs.wasPressed(Job::Recenter) && !menu.setupRunning()) {
-      app.recenter = true;
+      recentering.askNow();
       recentered = true;
       buzz(-1, 0.3f, 0.020);
     }
@@ -1913,32 +1912,24 @@ int run(Options opts) {
     decoderRescue.update({headValid, headPos, menuAt});
     if (panel.open && !loading) releaseUpdate.menuOpened();
     releaseUpdate.poll();
-    // Never over playback: a newer release is offered as the menu opens,
-    // and an installed one restarts the app while the menu is open.
-    if (panel.open && !menuWasOpen && !updateOffered && !menu.setupRunning() &&
-        !menu.dialogOpen() && releaseUpdate.state() == ReleaseUpdate::State::Available) {
-      updateOffered = true;
-      menu.showUpdate();
-    }
+    const PanelFades::MenuChange menuChange = panelFades.followMenu();
+    LaunchDialogs::Frame launchFrame;
+    launchFrame.menuOpened = menuChange == PanelFades::MenuChange::Opened;
+    launchFrame.menuOpen = panel.open;
+    launchFrame.setupRunning = menu.setupRunning();
+    launchFrame.dialogOpen = menu.dialogOpen();
+    launchFrame.updateAvailable = releaseUpdate.state() == ReleaseUpdate::State::Available;
+    launchFrame.whatsNewOpen = menu.whatsNewOpen();
+    LaunchDialogs::Steps launch = launchDialogs.update(launchFrame);
+    if (launch.showUpdate) menu.showUpdate();
     // A development build's feel.conf is read again as the menu opens; as
     // it closes, nothing stays pointed.
-    if (panel.open && !menuWasOpen) {
-      reloadMenuFeel(configDir());
-      panelFades.menuOpened();
-    }
-    if (!panel.open && menuWasOpen) menu.resetHover();
-    menuWasOpen = panel.open;
-    // What's new, the first time the menu shows: not during setup, nor
-    // over another dialog (the update's comes first). Closed, however that
-    // happens, this version counts as seen.
-    if (!whatsNew.releases.empty() && panel.open && !menu.setupRunning() && !menu.dialogOpen()) {
-      menu.showWhatsNew(std::move(whatsNew.releases), settings.versionSeen, VIDEOFRAMEVR_VERSION);
-      whatsNew.releases.clear();
-    }
-    const bool whatsNewOpen = menu.whatsNewOpen();
-    if (whatsNewWasOpen && !whatsNewOpen && markVersionSeen(settings.versionSeen))
-      saveSettings(settings);
-    whatsNewWasOpen = whatsNewOpen;
+    if (menuChange == PanelFades::MenuChange::Opened) reloadMenuFeel(configDir());
+    if (menuChange == PanelFades::MenuChange::Closed) menu.resetHover();
+    if (launch.showWhatsNew)
+      menu.showWhatsNew(std::move(*launch.showWhatsNew), settings.versionSeen, VIDEOFRAMEVR_VERSION);
+    if (launch.versionSeen && markVersionSeen(settings.versionSeen)) saveSettings(settings);
+    // An installed release restarts the app while the menu is open.
     if (panel.open && releaseUpdate.state() == ReleaseUpdate::State::Restarting && !app.quit) {
       std::printf("Update: restarting into %s\n", releaseUpdate.version().c_str());
       menu.showUpdate();
@@ -1954,8 +1945,8 @@ int run(Options opts) {
     // Software decoding the strip warns of, once it has lasted a second
     // (not a decoder restarting after a seek).
     if (photo || loading || !videoImage || player.counts().decoder != "no")
-      softwareSince = -1;
-    else if (softwareSince < 0)
+      softwareSince.reset();
+    else if (!softwareSince)
       softwareSince = now;
     quality.pollUserPresets();
   };
@@ -1974,7 +1965,7 @@ int run(Options opts) {
     view.playback = player.playback();
     view.hardwareAv1 = player.hardwareAv1();
     stickSeek.fill(view.playback);
-    view.softwareDecoding = softwareSince >= 0 && now - softwareSince >= 1.0;
+    view.softwareDecoding = softwareSince && now - *softwareSince >= 1.0;
     view.scriptStatus = scripts.status();
     deoRemote.fill(view);
     view.playbackFailed = player.failed();
@@ -2258,7 +2249,7 @@ int run(Options opts) {
     Notices::Frame noticesFrame;
     noticesFrame.now = now;
     noticesFrame.headValid = headValid;
-    noticesFrame.recenterAt = app.recenterAt;
+    noticesFrame.recenterAt = recentering.countdownEnds();
     noticesFrame.projection = running.format.projection;
     noticesFrame.video = &running.video;
     noticesFrame.passthrough = passthrough.notice(now);

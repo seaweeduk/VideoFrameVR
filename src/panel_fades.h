@@ -36,8 +36,10 @@ class PanelFades {
   void pointerMoved();
   void hit(float distance) { laserLength_ = distance; }
   float laserLength() const { return laserLength_; }
-  // The menu opened: the dot starts loose.
-  void menuOpened() { dotTight.set(0); }
+  // Each frame, before the menu's dialogs: whether the menu opened or
+  // closed since the last frame. Opened, the dot starts loose.
+  enum class MenuChange { None, Opened, Closed };
+  MenuChange followMenu();
 
   // Each frame before drawing: the panels shown now; `seekStrip`: a held
   // seek's strip shows (StickSeek::stripShown()).
@@ -73,4 +75,5 @@ class PanelFades {
   // menu closed, in place of the menu's (which goes at once).
   bool panelOn[2] = {false, false};
   bool heldStrip = false;
+  bool menuWasOpen = false;  // last frame (followMenu())
 };

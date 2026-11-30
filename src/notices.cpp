@@ -123,10 +123,10 @@ void Notices::drivesChanged(const RemovableDrives::Change& change, bool setupRun
 void Notices::update(Menu& menu, const Frame& f) {
   const double now = f.now;
   const bool headValid = f.headValid;
-  if (f.recenterAt > 0 && headValid) {
+  if (f.recenterAt && headValid) {
     char text[64];
     std::snprintf(text, sizeof(text), strings().recenterIn,
-                  static_cast<int>(std::ceil(f.recenterAt - now)));
+                  static_cast<int>(std::ceil(*f.recenterAt - now)));
     show(menu, Countdown, NoticeIcon::Recenter, text);
   }
   // One at a time, the newest: a gesture's value shows on the flat

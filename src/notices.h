@@ -7,6 +7,7 @@
 #include "scene_renderer.h"
 #include "xmath.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -71,7 +72,7 @@ class Notices {
   struct Frame {
     double now = 0;
     bool headValid = false;
-    double recenterAt = 0;  // the recenter countdown ends then, 0: none
+    std::optional<double> recenterAt;  // the recenter countdown ends then
     Projection projection = Projection::Flat;  // the video's
     const VideoSettings* video = nullptr;      // its opacity and viewpoint
     const char* passthrough = nullptr;  // why passthrough switched itself on (Passthrough::notice())

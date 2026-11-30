@@ -5,6 +5,7 @@
 #include "video_memory.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 
 class Library;
@@ -32,9 +33,9 @@ class RunningVideo {
   VideoSettings video;  // what is remembered about the running video
   // Settings (VideoSettings::Part) of the running video changed in a run of
   // small steps (a slider, a held stick, a drag), stored at glfwGetTime()
-  // saveAt; 0 = none waiting.
+  // saveAt; none while none wait.
   unsigned unsavedParts = 0;
-  double saveAt = 0;
+  std::optional<double> saveAt;
   bool screenChanged = false;  // by key: keep the flat screen's new size
   bool togglePassthrough = false;  // asked for: applyPassthroughToggle() does it
   bool flipVideo = false;
@@ -87,6 +88,6 @@ class RunningVideo {
   Library& library;
 
   bool volumeApplied = false;
-  double volumeSaveAt = 0;
-  double sharpenSaveAt = 0;  // 0 = none
+  std::optional<double> volumeSaveAt;
+  std::optional<double> sharpenSaveAt;
 };

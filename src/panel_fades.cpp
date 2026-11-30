@@ -7,6 +7,8 @@
 #include "vr_input.h"
 #include "vr_space.h"
 
+#include <utility>
+
 namespace {
 
 constexpr float kFreeBeamLength = 0.75f;  // meters
@@ -22,6 +24,13 @@ PanelFades::PanelFades(Menu& menu, MenuPanels& panel, SeekPreview& seekPreview,
       setupIntro(setupIntro), laserLength_(kPickerStartDistance) {}
 
 void PanelFades::pointerMoved() { laserLength_ = kPickerStartDistance; }
+
+PanelFades::MenuChange PanelFades::followMenu() {
+  if (panel.open == std::exchange(menuWasOpen, panel.open)) return MenuChange::None;
+  if (!panel.open) return MenuChange::Closed;
+  dotTight.set(0);
+  return MenuChange::Opened;
+}
 
 void PanelFades::update(bool seekStrip) {
   panelOn[Menu::kMain] = panel.open && menu.panelShown(Menu::kMain);

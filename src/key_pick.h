@@ -8,7 +8,9 @@
 #include "xmath.h"
 
 #include <functional>
+#include <optional>
 #include <string>
+#include <variant>
 
 struct EyeMatrices;
 struct MenuCommand;
@@ -45,9 +47,9 @@ class KeyPick {
   // read.
   void update(const ControllerState& input, const Frame& frame, const RunningVideo& running);
 
-  bool picking() const { return !for_.empty(); }
+  bool picking() const { return picking_.has_value(); }
   // A press waits to be read.
-  bool wanted() const { return wanted_; }
+  bool wanted() const { return picking_ && std::holds_alternative<Pressed>(picking_->step); }
   // A read is on its way.
   bool busy() const { return picker_.busy(); }
   // Reads the point pressed (KeyPicker::read); `unreadable`: a frame that
@@ -63,9 +65,17 @@ class KeyPick {
 
  private:
   KeyPicker picker_;
-  std::string for_;  // the video picking is for; empty: not picking
-  // A press to read at uv_ within part_ (KeyPicker::pointOf()).
-  bool wanted_ = false;
-  float uv_[2] = {}, part_[4] = {};
+  // Picking for `video`: aiming, or a press to read at uv within part
+  // (KeyPicker::pointOf()). None while not picking. The read on its way is
+  // the picker's alone (KeyPicker::busy()): aiming waits for it.
+  struct Aiming {};
+  struct Pressed {
+    float uv[2] = {}, part[4] = {};
+  };
+  struct Picking {
+    std::string video;
+    std::variant<Aiming, Pressed> step;
+  };
+  std::optional<Picking> picking_;
   KeyPickNote note_ = KeyPickNote::None;  // why the last one gave none
 };
