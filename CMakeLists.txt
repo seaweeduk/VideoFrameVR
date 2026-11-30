@@ -40,6 +40,7 @@ add_executable(videoframevr
   src/partial_stream.cpp
   src/download_edge.cpp
   src/decoder_holders.cpp
+  src/decoder_rescue.cpp
   src/deletion.cpp
   src/passthrough.cpp
   src/gl_util.cpp

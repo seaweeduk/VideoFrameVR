@@ -37,15 +37,15 @@ class StickSeek {
 
   // Each frame. True if a seek of the user's started.
   bool update(const ControllerState& input, const Frame& frame);
-  // Ends a seek at once, sending nothing (another video, or none).
-  void cancel();
+  // Ends a seek at once, sending nothing. With Resume::Yes, a video a hold
+  // paused plays on; with No (another video, or none) it is left paused.
+  enum class Resume { No, Yes };
+  void cancel(Resume resume);
 
   // The input is down.
   bool active() const { return heldSeek.active(); }
   // A hold goes on, or the video isn't yet where it let go.
-  bool held() const { return heldSeek.holding() || heldSeekLanding; }
-  // The hold paused the video.
-  bool pausedVideo() const { return heldSeekPaused; }
+  bool held() const { return stage == Stage::Holding || stage == Stage::Landing; }
   // The playback the strip shows: while held(), where it goes.
   void fill(PlaybackState& shown) const;
   // The strip placed for a hold, the menu closed, still shown.
@@ -63,17 +63,21 @@ class StickSeek {
   VideoPlayer& player;
   MenuPanels& panel;
 
-  // Scrub: where it takes the video, and the last picture shown on the way
-  // there (its target, when sent), as the stick's held seek.
+  // Scrub: off, or where it takes the video, and the last picture shown on
+  // the way there (its target, when sent), as the stick's held seek;
+  // Sent once a picture went on the way.
   struct Scrub {
-    bool on = false, sent = false;  // ... a picture on the way
+    enum class Stage { Off, On, Sent } stage = Stage::Off;
     double from = 0, target = 0, picture = 0, pictureAt = 0;
   } scrub;
-  // The stick's seek (HeldSeek): from where, whether it paused the video,
-  // and whether the bar shows where it goes until the video is there.
+  // The stick's seek (HeldSeek): not down; a tap so far; a hold, the strip
+  // showing where it goes; let go, the strip at where it let go until the
+  // video is there (also while a tap after it is down).
+  enum class Stage { Idle, Pressed, Holding, Landing };
+  Stage stage = Stage::Idle;
   HeldSeek heldSeek;
   double heldSeekFrom = 0, heldSeekTarget = 0;
-  bool heldSeekPaused = false, heldSeekLanding = false;
+  bool heldSeekPaused = false;  // Holding: the hold paused the video, which plays on as it ends
   bool heldSeekBar = false;  // the strip placed for it, the menu closed
   double heldSeekPicture = 0, heldSeekPictureAt = 0;  // the last picture's target, when sent
   double heldSeekBarUntil = 0;  // ... shown after the stick let go

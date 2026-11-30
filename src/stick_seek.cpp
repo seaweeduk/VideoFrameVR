@@ -52,6 +52,7 @@ bool StickSeek::update(const ControllerState& input, const Frame& frame) {
       heldSeek.update(back, forward, now, -from,
                       p.duration > 0 ? p.duration - kSeekEndMargin - from : 1e9, p.duration);
   if (step.pressed) {
+    if (stage != Stage::Landing) stage = Stage::Pressed;
     heldSeekFrom = p.position;
     heldSeekBar = false;  // a tap shows none
     heldSeekStick = std::abs(sideways) >= HeldSeek::kPress;
@@ -61,6 +62,7 @@ bool StickSeek::update(const ControllerState& input, const Frame& frame) {
   if (step.holdStarted) {
     // The picture waits, and is silent, until the stick lets go; with
     // the menu closed, the strip alone shows where it goes meanwhile.
+    stage = Stage::Holding;
     heldSeekPaused = !p.paused;
     if (heldSeekPaused) player.setPaused(true);
     heldSeekBar = !panel.open && frame.headValid;
@@ -106,48 +108,52 @@ bool StickSeek::update(const ControllerState& input, const Frame& frame) {
     }
     if (heldSeekPaused) player.setPaused(false);
     heldSeekPaused = false;
-    heldSeekLanding = step.held && (sent || player.seeking());
+    stage = step.held && (sent || player.seeking()) ? Stage::Landing : Stage::Idle;
     heldSeekBarUntil = now + kSeekBarLinger;
   }
-  if (heldSeekLanding && !player.seeking()) heldSeekLanding = false;
+  if (stage == Stage::Landing && !player.seeking())
+    stage = heldSeek.active() ? Stage::Pressed : Stage::Idle;
   return step.pressed;
 }
 
-void StickSeek::cancel() {
+void StickSeek::cancel(Resume resume) {
   heldSeek.cancel();
-  heldSeekPaused = heldSeekLanding = heldSeekBar = false;
+  if (resume == Resume::Yes && heldSeekPaused) player.setPaused(false);
+  heldSeekPaused = heldSeekBar = false;
+  stage = Stage::Idle;
 }
 
 void StickSeek::fill(PlaybackState& shown) const {
-  if (heldSeek.holding() || heldSeekLanding) {
+  if (held()) {
     shown.position = heldSeekTarget;
     if (heldSeekPaused) shown.paused = false;  // only waiting for the stick
   }
 }
 
 void StickSeek::beginScrub(double now) {
-  scrub.on = true;
-  scrub.sent = false;
+  scrub.stage = Scrub::Stage::On;
   scrub.from = scrub.target = scrub.picture = player.playback().position;
   scrub.pictureAt = now;
 }
 
 void StickSeek::endScrub(bool released) {
   // Let go: exactly there; the video played on meanwhile.
-  if (released && (scrub.sent || std::abs(scrub.target - scrub.from) > 0.01))
+  if (released && (scrub.stage == Scrub::Stage::Sent || std::abs(scrub.target - scrub.from) > 0.01))
     player.seekTo(scrub.target, true);
-  scrub.on = false;
+  scrub.stage = Scrub::Stage::Off;
 }
 
-double StickSeek::scrubValue() const { return scrub.on ? scrub.target : player.playback().position; }
+double StickSeek::scrubValue() const {
+  return scrub.stage != Scrub::Stage::Off ? scrub.target : player.playback().position;
+}
 
 void StickSeek::followScrub(double now) {
   // Scrub: the picture follows as the stick's held seek's does.
-  if (scrub.on && !player.seeking() && now - scrub.pictureAt >= kHeldPictureEvery &&
+  if (scrub.stage != Scrub::Stage::Off && !player.seeking() && now - scrub.pictureAt >= kHeldPictureEvery &&
       std::abs(scrub.target - scrub.picture) >= kHeldPictureMove) {
     player.seekTo(scrub.target, false);
     scrub.picture = scrub.target;
     scrub.pictureAt = now;
-    scrub.sent = true;
+    scrub.stage = Scrub::Stage::Sent;
   }
 }

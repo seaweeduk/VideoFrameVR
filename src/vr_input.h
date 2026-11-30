@@ -133,14 +133,15 @@ class HeldSeek {
   // duration: its length (0 if unknown).
   Step update(float back, float forward, double now, double least, double most, double duration) {
     Step s;
-    if (ignore_) {
-      ignore_ = std::max(back, forward) >= kKeep;
+    if (state_ == State::Ignoring) {
+      if (std::max(back, forward) < kKeep) state_ = State::Up;
       return s;
     }
     least = std::min(least, 0.0);
     most = std::max(most, 0.0);
-    if (direction_ == 0) {
+    if (state_ == State::Up) {
       if ((back >= kPress) == (forward >= kPress)) return s;
+      state_ = State::Pressed;
       direction_ = forward >= kPress ? 1 : -1;
       s.pressed = true;
       since_ = last_ = now;
@@ -152,13 +153,16 @@ class HeldSeek {
     last_ = now;
     if (push < kKeep) {
       s.released = true;
-      s.held = holding_;
+      s.held = state_ == State::Holding;
       s.distance = distance_;
       reset();
       return s;
     }
-    if (!holding_ && now - since_ >= kDelay) holding_ = s.holdStarted = true;
-    if (holding_) {
+    if (state_ == State::Pressed && now - since_ >= kDelay) {
+      state_ = State::Holding;
+      s.holdStarted = true;
+    }
+    if (state_ == State::Holding) {
       const double amount = std::clamp((push - kKeep) / (1.0f - kKeep), 0.0f, 1.0f);
       if (amount > 0.9)
         fullFor_ += dt;
@@ -175,26 +179,29 @@ class HeldSeek {
     return s;
   }
   // The input is down; holding() past the delay.
-  bool active() const { return direction_ != 0; }
-  bool holding() const { return holding_; }
+  bool active() const { return state_ == State::Pressed || state_ == State::Holding; }
+  bool holding() const { return state_ == State::Holding; }
   double distance() const { return distance_; }
   // Forgets the input (another video): nothing more until it is let go.
   void cancel() {
-    ignore_ = direction_ != 0;
+    const bool down = active();
     reset();
+    if (down) state_ = State::Ignoring;
   }
 
  private:
   void reset() {
+    state_ = State::Up;
     direction_ = 0;
-    holding_ = false;
     distance_ = fullFor_ = 0;
   }
 
+  // Not down; down, a tap so far; held past the delay; cancelled while
+  // down, nothing until it is let go.
+  enum class State { Up, Pressed, Holding, Ignoring };
+  State state_ = State::Up;
   double tap_ = 10;    // seconds
-  int direction_ = 0;  // -1 back, 1 forward, 0 not down
-  bool holding_ = false;
-  bool ignore_ = false;
+  int direction_ = 0;  // Pressed, Holding: -1 back, 1 forward
   double since_ = 0, last_ = 0;  // when it went down, the last update
   double distance_ = 0;
   double fullFor_ = 0;  // seconds pushed all the way over (decays when eased)

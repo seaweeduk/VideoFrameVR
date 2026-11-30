@@ -10,6 +10,7 @@
 #include "video_export.h"
 #include "video_texture.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <atomic>
 #include <future>
@@ -159,8 +160,8 @@ class VideoPlayer {
 
   // True from load() until the new file's first frame is in texture(); the
   // texture still holds the previous video meanwhile.
-  bool loading() const { return loading_; }
-  bool failed() const { return failed_; }
+  bool loading() const { return firstFrame_ != FirstFrame::Shown; }
+  bool failed() const { return failure_ != Failure::None; }
   // A video that has shown a frame stands still for its data (mpv's
   // paused-for-cache), for longer than a moment: not while it loads, a
   // seek is on its way, it sleeps or wakes, is paused or at its end. Also a
@@ -170,9 +171,9 @@ class VideoPlayer {
   bool waiting() const;
   // ... because the hardware decoder refused the video (on the Frame), at
   // refusedAt() seconds.
-  bool decoderRefused() const { return failed_ && decoderRefused_ && !gpuMemoryFailed_; }
+  bool decoderRefused() const { return failure_ == Failure::DecoderRefused; }
   double refusedAt() const { return refusedAt_; }
-  bool gpuMemoryFailed() const { return failed_ && gpuMemoryFailed_; }
+  bool gpuMemoryFailed() const { return failure_ == Failure::GpuMemory; }
   // Counts load() and stop(): which opening a failure belongs to.
   uint64_t loadCount() const { return loadRequest_; }
   // The headset's decoder takes AV1 (SteamOS 0.5.10 and later).
@@ -180,7 +181,7 @@ class VideoPlayer {
   // Whether width() and height() (and playback().views) are this file's,
   // not still the last one's while it opens.
   bool sized() const {
-    return width_ > 0 && !path_.empty() && !failed_ && (!loading_ || newVideoSized_);
+    return width_ > 0 && !path_.empty() && !failed() && (!loading() || newVideoSized_);
   }
   // The current frame for the scene, nullptr before the first one.
   const Texture* texture();
@@ -293,10 +294,20 @@ class VideoPlayer {
   std::future<std::vector<Sidecar>> sidecarSubtitles_;
   bool hardwareAv1_ = false;  // hwdec-codecs includes AV1
   std::atomic<bool> remoteFailed_{false};  // a remote file's read, or Stash's stream
-  bool hardwareRefused_ = false;  // the headset's decoder can't start the video
-  bool decoderRefused_ = false;   // ... and playback failed for it
-  bool gpuMemoryFailed_ = false;  // the final video target could not fit in GPU memory
-  double gpuMemoryRetryAt_ = 0;   // seconds, steady clock; negative after asking for the size again
+  bool hardwareRefused_ = false;  // the log says the headset's decoder can't start the video
+  // Why playback failed: an error; the last file didn't close in time (the
+  // load goes on if it closes after all: onStartFile()); the hardware decoder
+  // refused the video; its image doesn't fit in GPU memory. A failure keeps
+  // the weightiest of its reasons, the last of these.
+  enum class Failure { None, Error, CloseTimedOut, DecoderRefused, GpuMemory };
+  Failure failure_ = Failure::None;
+  void fail(Failure why) { failure_ = std::max(failure_, why); }
+  // The video image's GPU memory: enough; not enough, the size asked again
+  // at gpuRetryAt_ (seconds, steady clock), once old images had time to
+  // retire; asked again; still not enough: the open fails (stopFailedPlayback()).
+  enum class GpuRetry { None, Scheduled, Asked, OutOfMemory };
+  GpuRetry gpuRetry_ = GpuRetry::None;
+  double gpuRetryAt_ = 0;
   // Where the video last was (from the last load()'s start), where the decoder refused it.
   double lastPosition_ = 0, refusedAt_ = 0;
   bool logReachedLoad_ = false;   // mpv's log has listed the last loaded file's tracks
@@ -312,16 +323,30 @@ class VideoPlayer {
   bool subtitlesUnhandledLogged_ = false;
   float subtitleCanvas_ = 16.0f / 9.0f;
   SubtitleExport subtitles_;
-  bool loading_ = false;
-  bool failed_ = false;
   double cacheWaitSince_ = -1;  // seconds, steady clock: mpv paused for its cache, -1 = not
-  bool fileLoaded_ = false;     // the new file has been opened
-  bool newVideoSized_ = false;  // ...and its video has been configured
-  bool loadRestarted_ = false;  // its first decoded frame has reached the render API
-  double loadedAt_ = 0;         // seconds, steady clock
-  double loadSentAt_ = 0;       // when the last load() sent its loadfile, 0 after stop()
-  bool loadStarted_ = false;    // mpv started a file since
-  bool closeTimedOut_ = false;  // failed for the last file not closing in time
+  // How far the file of the last load() got: nothing asked (stop()); the
+  // load postponed while the slept decoder lets go (PlayerSleep); loadfile
+  // sent (loadSentAt_); mpv answered it (countedEntry_); started it; loaded
+  // it (loadedAt_), and it stays loaded while it plays.
+  enum class Opening { Idle, Postponed, Sent, Answered, Started, Loaded };
+  Opening opening_ = Opening::Idle;
+  double loadSentAt_ = 0;  // seconds, steady clock
+  double loadedAt_ = 0;    // seconds, steady clock
+  bool fileLoaded() const { return opening_ == Opening::Loaded; }
+  // The loadfile went, the file hasn't started: the last one is closing.
+  bool unstarted() const { return opening_ == Opening::Sent || opening_ == Opening::Answered; }
+  // The new file's first frame: waited for (loading()); drawn, and shown from
+  // the next showRendered() on; shown, or waited for no longer.
+  enum class FirstFrame { Waiting, Rendered, Shown };
+  FirstFrame firstFrame_ = FirstFrame::Shown;
+  bool newVideoSized_ = false;  // the loaded file's video has been configured
+  bool loadRestarted_ = false;  // ... and its first decoded frame has reached the render API
+  // Its first frame can be drawn, and is waited for.
+  bool firstFrameReady() const { return loadRestarted_ && newVideoSized_; }
+  bool firstFrameDue() const { return loading() && firstFrameReady(); }
+  // Another opening, at `stage`: its first frame waited for (none at Idle),
+  // nothing of it opened yet.
+  void startOpening(Opening stage);
   // mpv's playlist entry of the last load() until it opens (-1 = none), and
   // of the file started last: a file replaced before it started is not a new
   // play. Only events of that entry count for the load. mpv replies to
@@ -329,13 +354,11 @@ class VideoPlayer {
   // before the reply: until then no file event counts.
   int64_t countedEntry_ = -1;
   int64_t startedEntry_ = -1;
-  bool loadReplyPending_ = false;
   bool opened_ = false;
   bool current_ = false;  // the file of the last load() has opened ...
   bool positionKnown_ = false;  // ... and its position came since
   bool framePending_ = false;
   bool pipelined_ = false;
-  bool firstFrameDeferred_ = false;  // the new video's first frame waits for showRendered()
   bool mipmaps_ = true;
   bool sharpened_ = false;
   bool tvGamma_ = false;

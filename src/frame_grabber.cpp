@@ -87,9 +87,26 @@ bool FrameGrabber::init(GlInterop& interop, const std::string& hwdec, int maxWid
   return true;
 }
 
+bool FrameGrabber::started() const {
+  switch (stage_) {
+    case Stage::Started: case Stage::Loaded: case Stage::Showing: return true;
+    case Stage::Closed: case Stage::Opening: case Stage::Failed: case Stage::Unavailable: return false;
+  }
+  return false;
+}
+
+bool FrameGrabber::busy() const {
+  switch (stage_) {
+    case Stage::Opening: case Stage::Started: case Stage::Loaded: return true;
+    case Stage::Showing: return seeking_ || pendingSeek_.has_value();
+    case Stage::Closed: case Stage::Failed: case Stage::Unavailable: return false;
+  }
+  return false;
+}
+
 void FrameGrabber::setVideo(const std::string& location, bool stream) {
   video_ = location;
-  unavailable_ = false;
+  if (stage_ == Stage::Unavailable) stage_ = Stage::Closed;
   lastUse_ = std::chrono::steady_clock::now();
   if (!location.empty() && stream) {
     open(location, 0);
@@ -101,7 +118,7 @@ void FrameGrabber::setVideo(const std::string& location, bool stream) {
 
 void FrameGrabber::point(double seconds, double) {
   lastUse_ = std::chrono::steady_clock::now();
-  if (video_.empty() || unavailable_) return;
+  if (video_.empty() || stage_ == Stage::Unavailable) return;
   if (path_ != video_)
     open(video_, seconds);
   else if (std::abs(seconds - asked_) > 0.5)
@@ -114,15 +131,12 @@ void FrameGrabber::point(double seconds, double) {
 void FrameGrabber::open(const std::string& path, double start) {
   wake();
   path_ = path;
-  fileLoaded_ = false;
-  restarted_ = false;
+  stage_ = Stage::Opening;
   seeking_ = false;
-  pendingSeek_ = -1;
-  target_ = -1;
+  pendingSeek_.reset();
+  target_.reset();
   exact_ = true;
   hasFrame_ = false;
-  failed_ = false;
-  started_ = false;
   entry_ = 0;
   const std::string options = "start=" + std::to_string(start);
   // A 3D Blu-ray's base view, as thumbnails show: half the reading and decoding.
@@ -146,10 +160,12 @@ void FrameGrabber::close() {
   mpv_command(mpv_, cmd);
   wake();
   path_.clear();
-  fileLoaded_ = false;
-  restarted_ = false;
+  stage_ = Stage::Closed;
+  seeking_ = false;
+  pendingSeek_.reset();
+  target_.reset();
+  exact_ = true;
   hasFrame_ = false;
-  failed_ = false;
 }
 
 // First a quick keyframe seek (it lands on the keyframe in the direction of
@@ -174,24 +190,24 @@ void FrameGrabber::setVideoTrack(const char* track) {
 bool FrameGrabber::baseViewOnly() const { return bdmv::isDiscImage(video_); }
 
 void FrameGrabber::rest() {
-  if (path_.empty() || asleep_ || busy()) return;
+  if (stage_ != Stage::Showing || resting() || busy()) return;
   setVideoTrack("no");
-  asleep_ = true;
+  track_ = Track::Off;
 }
 
 // "vid" is not per file: a file opened without a video track would fail.
 void FrameGrabber::wake() {
-  if (!asleep_) return;
+  if (track_ == Track::Auto) return;
   setVideoTrack("auto");
-  asleep_ = false;
-  target_ = -1;  // the frame shown is from before; seek again
+  track_ = Track::Auto;
+  target_.reset();  // the frame shown is from before; seek again
 }
 
 void FrameGrabber::seek(double seconds) {
   if (path_.empty()) return;
   wake();
-  if (seconds == target_ && pendingSeek_ < 0) return;  // already there or on its way
-  if (!fileLoaded_ || seeking_)
+  if (target_ == seconds && !pendingSeek_) return;  // already there or on its way
+  if (!(stage_ == Stage::Loaded || stage_ == Stage::Showing) || seeking_)
     pendingSeek_ = seconds;
   else
     sendSeek(seconds);
@@ -201,9 +217,9 @@ void FrameGrabber::update(const PlaybackState&) {
   poll();
   // One that can't show other places (a stream that can't seek) lets its
   // connection go.
-  if (failed_ && !path_.empty()) {
+  if (stage_ == Stage::Failed) {
     close();
-    unavailable_ = true;
+    stage_ = Stage::Unavailable;
   }
   if (std::chrono::steady_clock::now() - lastUse_ > kIdle) rest();
 }
@@ -215,14 +231,17 @@ void FrameGrabber::poll() {
     if (ev->event_id == MPV_EVENT_NONE) break;
     switch (ev->event_id) {
       case MPV_EVENT_START_FILE:
-        started_ = !entry_ ||
-                   static_cast<mpv_event_start_file*>(ev->data)->playlist_entry_id == entry_;
+        if (stage_ == Stage::Opening &&
+            (!entry_ || static_cast<mpv_event_start_file*>(ev->data)->playlist_entry_id == entry_))
+          stage_ = Stage::Started;
         break;
       case MPV_EVENT_FILE_LOADED:
-        fileLoaded_ = true;
-        if (pendingSeek_ >= 0 && !seeking_) {
-          sendSeek(pendingSeek_);
-          pendingSeek_ = -1;
+        // Before this file started, the last one's.
+        if (!started()) break;
+        if (stage_ == Stage::Started) stage_ = Stage::Loaded;
+        if (pendingSeek_ && !seeking_) {
+          sendSeek(*pendingSeek_);
+          pendingSeek_.reset();
         }
         break;
       case MPV_EVENT_PROPERTY_CHANGE: {
@@ -231,9 +250,9 @@ void FrameGrabber::poll() {
         if (name == "seekable" || name == "partially-seekable") {
           // Without a value (no file open) it says nothing, nor of the
           // video before.
-          if (prop->format != MPV_FORMAT_FLAG || !started_) break;
+          if (prop->format != MPV_FORMAT_FLAG || !started()) break;
           const bool on = *static_cast<int*>(prop->data) != 0;
-          if (name == "seekable" ? !on : on) failed_ = true;
+          if (name == "seekable" ? !on : on) stage_ = Stage::Failed;
           break;
         }
         const int64_t value = prop->format == MPV_FORMAT_INT64 ? *static_cast<int64_t*>(prop->data) : 0;
@@ -242,20 +261,22 @@ void FrameGrabber::poll() {
         break;
       }
       case MPV_EVENT_PLAYBACK_RESTART:
-        if (fileLoaded_) restarted_ = true;
+        // Before this file loaded, the last one's.
+        if (!started() || stage_ == Stage::Started) break;
+        if (stage_ == Stage::Loaded) stage_ = Stage::Showing;
         seeking_ = false;
-        if (pendingSeek_ >= 0) {
-          sendSeek(pendingSeek_);
-          pendingSeek_ = -1;
-        } else if (!exact_ && target_ >= 0) {
-          sendSeek(target_, true);  // the pointer rests: the exact frame
+        if (pendingSeek_) {
+          sendSeek(*pendingSeek_);
+          pendingSeek_.reset();
+        } else if (!exact_ && target_) {
+          sendSeek(*target_, true);  // the pointer rests: the exact frame
         }
         break;
       case MPV_EVENT_END_FILE: {
         const auto* end = static_cast<mpv_event_end_file*>(ev->data);
-        if (end->reason == MPV_END_FILE_REASON_ERROR &&
+        if (end->reason == MPV_END_FILE_REASON_ERROR && !path_.empty() && stage_ != Stage::Failed &&
             (!entry_ || end->playlist_entry_id == entry_))
-          failed_ = true;
+          stage_ = Stage::Failed;
         // A playlist: what it holds comes under numbers of its own.
         if (end->reason == MPV_END_FILE_REASON_REDIRECT && end->playlist_entry_id == entry_)
           entry_ = 0;
@@ -268,7 +289,7 @@ void FrameGrabber::poll() {
   if (sizeChanged) updateVideoSize();
   if (mpv_render_context_update(render_) & MPV_RENDER_UPDATE_FRAME) framePending_ = true;
   // Before the first restart there is no frame of this file yet.
-  if (!framePending_ || !image_ || !restarted_) return;
+  if (!framePending_ || !image_ || stage_ != Stage::Showing) return;
   framePending_ = false;
 
   // After the frames that showed the last one are done with it.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "decoder_holders.h"
 #include "gesture_input.h"
 #include "settings.h"
 #include "video_format.h"
@@ -7,6 +8,7 @@
 #include <cstdint>
 #include <future>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 
@@ -51,6 +53,24 @@ struct PlaybackStatus {
   bool moving;
 };
 
+// What the notice in place of the picture says while a file opens, or why
+// it doesn't play (PlaybackSession::loadingNotice()).
+enum class LoadingNotice {
+  Loading,
+  FreeingDecoder,  // the Frame's decoder, from Steam (decoder_holders.h)
+  WaitingForDownload,
+  Buffering,
+  // Why it doesn't play: shown with a warning.
+  PhotoFailed,
+  NoGpuMemory,
+  DiscEncrypted,
+  DecoderBusy,
+  PartialDownloadFailed,
+  PlaybackFailed,
+};
+bool loadingNoticeWarns(LoadingNotice notice);
+const char* loadingNoticeText(LoadingNotice notice);
+
 // What plays: opening and closing videos and photos, Previous and Next
 // through a folder or a list, what happens at a video's end, the slideshow,
 // resuming, play counts, the record a file or a link is kept under arriving
@@ -89,7 +109,7 @@ class PlaybackSession {
   void chooseAfterVideo(const MenuCommand& c);
   void setSlideshow(const MenuCommand& c);
   // A seek of the user's: this open's resume no longer applies.
-  void userSeeked() { awaitingResume = false; }
+  void userSeeked() { resumeWait = ResumeWait::None; }
   void keepResume();
   // The command, if it is one of these; false for any other.
   bool handle(const MenuCommand& c);
@@ -115,6 +135,9 @@ class PlaybackSession {
   // Worked out when asked: a command earlier in the frame may have opened
   // or closed a file.
   PlaybackStatus status() const;
+  // While it opens or doesn't play; `decoder`: why the decoder refused the
+  // video (DecoderRescue::busy()).
+  LoadingNotice loadingNotice(decoder_holders::Busy decoder) const;
   // What plays has a record of its own: a file, a server's scene, or a
   // link recognised by its content. Resume, plays and rating need one; any
   // other link, and a partial download, is kept by its address, with its
@@ -166,15 +189,30 @@ class PlaybackSession {
   // apply when it is (they are newer than any videos.conf has).
   bool awaitingRecord = false;
   int64_t openingRecord = 0;
-  bool awaitingResume = false;
-  double resolvedResume = -1, videoOpenedAt = 0;
-  std::future<std::string> neighbor, nextPhoto;
+  // This open's resume, when the record that says where comes after it:
+  // waited for, then due at resumeAt once the video opens (videoOpened),
+  // unless the user seeked or it played on meanwhile.
+  enum class ResumeWait { None, AwaitingRecord, Due };
+  ResumeWait resumeWait = ResumeWait::None;
+  double resumeAt = 0;
+  double videoOpenedAt = 0;
+  std::future<std::string> nextPhoto;
+  // The folder's next or previous file looked for (mediaNeighbor): for
+  // Previous or Next, its steps adding up while it looks; for a video's end
+  // going on, where none opens the menu and seeking back from the end, or
+  // since (the player's seeks sent then: `restarts`), drops it; or for the
+  // slideshow's next photo, after the last the first.
+  struct NeighborLookup {
+    enum class For { Step, End, Slideshow } why;
+    std::future<std::string> found;
+    int step = 0;
+    uint64_t restarts = 0;
+  };
+  std::optional<NeighborLookup> neighbor;
   // What the playing video was opened as, before a copy or Stash's stream
   // took its place: Previous and Next go on from there through a list.
   std::string openedAs;
   double openedAt = -1;  // ... and the start it was given (open()'s startAt)
-  int neighborStep = 0;
-  bool neighborWrap = false;
   // What happens when a video ends: the setting, or Repeat or Shuffle once
   // chosen in this run. Stash's Shuffle play makes it Shuffle until a video
   // is opened by hand or it is chosen again. Shuffle goes round a list once
@@ -185,13 +223,11 @@ class PlaybackSession {
   std::string playStart, playStartFile;
   std::random_device seedSource;
   uint64_t shuffleSeed = 0;
-  bool endStep = false;  // the step under way is a video's end going on: with no next one, the menu opens
-  uint64_t endStepRestarts = 0;  // ... and the player's seeks sent when it began
   // The playing video file was opened (its play counted): where it stops is
   // kept when it is left (and every minute meanwhile), and its duration
   // once known.
   bool videoOpened = false, durationKept = false;
   uint64_t gpuMemoryDialogFor = 0;
   double resumeSaveAt = 0;  // glfwGetTime() to keep the position next
-  double resumeSaved = -2;  // ... and the one kept last
+  std::optional<double> resumeSaved;  // ... and the one kept last
 };

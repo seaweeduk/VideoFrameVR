@@ -51,7 +51,7 @@
 #include "quality.h"
 #include "refresh_rate.h"
 #include "remote.h"
-#include "decoder_holders.h"
+#include "decoder_rescue.h"
 #include "deletion.h"
 #include "diagnostics.h"
 #include "release_update.h"
@@ -592,20 +592,6 @@ int run(Options opts) {
   ReleaseUpdate releaseUpdate;  // inert unless the GitHub install launcher opts in
   bool updateOffered = false, menuWasOpen = false;  // its dialog, once a run as the menu opens
   bool whatsNewWasOpen = false;
-  // The Frame's decoder refused a video while Steam holds part of it
-  // (decoder_holders.h): the menu asks whether to end Steam's holders; if
-  // so, the video opens again where it was, once.
-  struct {
-    std::string path;      // the video refused
-    double at = 0;         // ... where
-    uint64_t handled = 0;  // the opening (VideoPlayer::loadCount()) whose refusal was handled
-    uint64_t retry = 0;    // ... the one after freeing the decoder
-    bool ask = false;      // to ask once no other dialog is open
-    bool openedMenu = false;  // the menu was opened to ask
-    decoder_holders::Busy busy = decoder_holders::Busy::No;
-    std::future<std::vector<decoder_holders::Holder>> holders;
-    std::future<bool> freed;
-  } decoderRescue;
   DiagnosticsExport diagnostics;
   SubtitleOverlay subtitles;
   if (!subtitles.init(uploader)) return 1;
@@ -790,6 +776,7 @@ int run(Options opts) {
   int activeHand = 1;  // the hand whose pointer drives the menu
   PanelFades panelFades{menu, panel, seekPreview, setupPlacement, setupIntro};
   StickSeek stickSeek{player, panel};
+  DecoderRescue decoderRescue{player, menu, panel, settings, running};
   ButtonJobs buttonJobs{player, running, settings, library};
   HoldRepeat turnLeft(0.5, 0.35), turnRight(0.5, 0.35);  // A and D
   // The controllers' buttons as jobs (controls.h), by each hand's type; the
@@ -920,7 +907,7 @@ int run(Options opts) {
     if (c.type == MenuCommand::None) return;
     if (applySettingCommand(c, settings) || quality.handle(c, player) || session.handle(c) ||
         running.handle(c, passthrough) || passthrough.handle(c) || stashCommands.handle(c) ||
-        keyPick.handle(c, running))
+        keyPick.handle(c, running) || decoderRescue.handle(c))
       return;
     switch (c.type) {
       case MenuCommand::Paste: menu.typeText(clipboardText(input)); break;
@@ -1015,17 +1002,6 @@ int run(Options opts) {
         session.openedByHand(c);
         break;
       case MenuCommand::DownloadReleaseUpdate: releaseUpdate.download(); break;
-      case MenuCommand::FreeDecoder:
-        if (c.value != 0 && !settings.freeDecoder) {
-          settings.freeDecoder = true;
-          saveSettings(settings);
-        }
-        if (decoderRescue.busy == decoder_holders::Busy::Steam && !decoderRescue.freed.valid()) {
-          decoderRescue.busy = decoder_holders::Busy::Freeing;
-          decoderRescue.freed = std::async(std::launch::async, decoder_holders::freeFromSteam);
-          if (decoderRescue.openedMenu) panel.open = false;
-        }
-        break;
       case MenuCommand::SaveDiagnostics: diagnostics.start(); break;
       case MenuCommand::None: break;
       // Handled above by their owners, listed so that -Wswitch names a command
@@ -1089,6 +1065,8 @@ int run(Options opts) {
       case MenuCommand::SyncStash: case MenuCommand::ToggleStashWriteBack:
       // KeyPick
       case MenuCommand::PickKeyColour: case MenuCommand::CancelKeyPick:
+      // DecoderRescue
+      case MenuCommand::FreeDecoder:
         break;
     }
   };
@@ -1308,10 +1286,7 @@ int run(Options opts) {
       scripts.sync(status.position, status.moving && xr.userPresence() != 0);
     }
     if (platform.followVisibility) {
-      if (!xr.isVisible() && stickSeek.active()) {
-        if (stickSeek.pausedVideo()) player.setPaused(false);
-        stickSeek.cancel();
-      }
+      if (!xr.isVisible() && stickSeek.active()) stickSeek.cancel(StickSeek::Resume::Yes);
       player.setPresentationActive(xr.isVisible());
     }
     timer.lap(FrameTimer::Events);
@@ -1322,8 +1297,7 @@ int run(Options opts) {
 
     session.pollFailure();
     const bool opened = player.takeOpened();
-    // Played after freeing the decoder: a later refusal (after a sleep) is asked about again.
-    if (opened && player.loadCount() == decoderRescue.retry) decoderRescue.retry = 0;
+    decoderRescue.opened(opened);
     if (opened && setupBanner && !isPhotoFile(running.currentFile)) hideSetupBanner();
     session.countPlay(opened);
 
@@ -1936,69 +1910,7 @@ int run(Options opts) {
   };
 
   auto menuDialogs = [&] {
-    if (kStandaloneHeadset) {
-      using decoder_holders::Busy;
-      auto& r = decoderRescue;
-      auto ready = [](const auto& f) {
-        return f.valid() && f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-      };
-      const bool refused = player.decoderRefused() && !running.currentFile.empty();
-      const uint64_t opening = player.loadCount();
-      if (refused && r.handled != opening && !r.holders.valid() && !r.freed.valid()) {
-        r.handled = opening;
-        r.path = running.currentFile;
-        r.at = player.refusedAt();
-        r.ask = false;
-        // Refused again once freed: not Steam's doing, or not only.
-        if (opening == r.retry) {
-          r.busy = Busy::StillBusy;
-        } else {
-          r.busy = Busy::Checking;
-          r.holders = std::async(std::launch::async, decoder_holders::find);
-        }
-      }
-      const bool current = refused && r.handled == opening;
-      if (ready(r.holders)) {
-        bool steam = false, others = false;
-        for (const decoder_holders::Holder& h : r.holders.get()) {
-          std::printf("Decoder: also held by %s (%d)\n", h.name.c_str(), static_cast<int>(h.pid));
-          (h.steam ? steam : others) = true;
-        }
-        r.busy = !current ? Busy::No : steam ? Busy::Steam : others ? Busy::StillBusy : Busy::No;
-        // Freed without asking once the user chose Always free.
-        if (r.busy == Busy::Steam && settings.freeDecoder) {
-          r.busy = Busy::Freeing;
-          r.freed = std::async(std::launch::async, decoder_holders::freeFromSteam);
-        }
-        r.ask = r.busy == Busy::Steam;
-      }
-      // Not over another question, nor first-run setup. A dialog left in a
-      // closed menu is gone once it opens, as with the menu button.
-      if (r.ask && current && !(panel.open && menu.dialogOpen()) && !menu.setupRunning()) {
-        r.ask = false;
-        r.openedMenu = !panel.open;
-        if (!panel.open) {
-          panel.open = true;
-          menu.showMainPage();
-          if (headValid) panel.placeInFrontOf(headPos, menuAt);
-        }
-        menu.showDecoderBusy();
-      }
-      if (ready(r.freed)) {
-        r.freed.get();
-        r.busy = Busy::No;
-        if (current && running.currentFile == r.path) {
-          r.retry = opening + 1;  // load() counts one more
-          player.load(r.path, r.at);
-        }
-      }
-      // Another video, or none: the question is gone with it.
-      if (r.busy == Busy::Steam && !current) {
-        r.ask = false;
-        menu.closeDecoderBusy();
-        r.busy = Busy::No;
-      }
-    }
+    decoderRescue.update({headValid, headPos, menuAt});
     if (panel.open && !loading) releaseUpdate.menuOpened();
     releaseUpdate.poll();
     // Never over playback: a newer release is offered as the menu opens,
@@ -2067,9 +1979,7 @@ int run(Options opts) {
     deoRemote.fill(view);
     view.playbackFailed = player.failed();
     view.discEncrypted = player.failed() && bdmv::isEncrypted(running.currentFile);
-    view.decoderBusy = player.decoderRefused() && decoderRescue.path == running.currentFile &&
-                       (decoderRescue.busy == decoder_holders::Busy::Steam ||
-                        decoderRescue.busy == decoder_holders::Busy::StillBusy);
+    decoderRescue.fill(view);
     view.videoWidth = photo ? photoWidth : player.width();
     view.videoHeight = photo ? photoHeight : player.height();
     if (photo)
@@ -2301,25 +2211,9 @@ int run(Options opts) {
     }
     if ((stillLoading || (!photo && (player.failed() || player.waiting()))) && headValid) {
       // Where the picture will be, the size of the messages in front of the eyes.
-      using decoder_holders::Busy;
-      const Busy busy = player.decoderRefused() && decoderRescue.path == running.currentFile
-                            ? decoderRescue.busy
-                            : Busy::No;
-      // While the decoder's holders are found or freed, it isn't a failure yet.
-      // A photo's is its own.
-      const bool failed = photo ? session.status().failed
-                                : player.failed() && busy != Busy::Checking && busy != Busy::Freeing;
-      loadingText.set(menu, failed ? NoticeIcon::Warning : NoticeIcon::None,
-                      busy == Busy::Freeing                ? strings().decoderBusy.freeing
-                      : player.waiting() && isPartialDownload(running.currentFile) ? strings().waitingDownload
-                      : player.waiting()                   ? strings().buffering
-                      : !failed                            ? strings().loading
-                      : photo                              ? strings().photoFailed
-                      : player.gpuMemoryFailed()           ? strings().gpuMemoryWarningTitle
-                      : bdmv::isEncrypted(running.currentFile) ? strings().discEncrypted
-                      : busy != Busy::No                   ? strings().decoderBusy.busy
-                      : isPartialDownload(running.currentFile) ? strings().partialFailed
-                                                           : strings().playbackFailed);
+      const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());
+      loadingText.set(menu, loadingNoticeWarns(notice) ? NoticeIcon::Warning : NoticeIcon::None,
+                      loadingNoticeText(notice));
       constexpr float kAt = 2.0f, kScale = kAt / notice_place::kNear * notice_place::kScale;
       const Vec3 center = headPos + transformDir(frame, {0.0f, 0.0f, -kAt});
       overlays.push_back(loadingText.item(translation(center) * frame, kScale));

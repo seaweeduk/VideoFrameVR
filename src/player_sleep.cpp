@@ -75,13 +75,11 @@ bool PlayerSleep::save(const PlaybackState& playback, double destination) {
 int PlayerSleep::close(uint64_t load) {
   export_.close_pending = 1;
   export_.buffers_released = 0;
-  sleepCloseReplied_ = false;
-  videoReleased_ = false;
   setPause(mpv_, true);
   const char* no = "no";
   const int ret = mpv_set_property_async(mpv_, kSleepVideoReply + load,
                                         "vid", MPV_FORMAT_STRING, &no);
-  sleepCloseInFlight_ = ret >= 0;
+  release_ = ret >= 0 ? Release::Sent : Release::Unsent;
   if (ret < 0) return ret;
   videoSleep_ = VideoSleep::Closing;
   sleepActionAt_ = nowSeconds();
@@ -91,11 +89,10 @@ int PlayerSleep::close(uint64_t load) {
 void PlayerSleep::fail(uint64_t load) {
   export_.close_pending = 1;
   export_.buffers_released = 0;
-  sleepCloseReplied_ = false;
-  videoReleased_ = false;
   const char* no = "no";
-  sleepCloseInFlight_ = mpv_set_property_async(mpv_, kSleepVideoReply + load,
-                                             "vid", MPV_FORMAT_STRING, &no) >= 0;
+  release_ = mpv_set_property_async(mpv_, kSleepVideoReply + load, "vid", MPV_FORMAT_STRING, &no) >= 0
+                 ? Release::Sent
+                 : Release::Unsent;
   setPause(mpv_, true);
   videoSleep_ = VideoSleep::Closed;
 }
@@ -108,8 +105,7 @@ int PlayerSleep::open(uint64_t load) {
   if (ret < 0) return ret;
   videoSleep_ = VideoSleep::Opening;
   sleepActionAt_ = nowSeconds();
-  resumeFrameSeen_ = false;
-  resumePictureShown_ = false;
+  resumePicture_ = ResumePicture::Waiting;
   return ret;
 }
 
@@ -119,8 +115,7 @@ void PlayerSleep::resumeSeekSent(uint64_t seek) {
   resumeSeek_ = seek;
   sleepSeekChanged_ = false;
   resumeRestarted_ = false;
-  resumeFrameSeen_ = false;
-  resumePictureShown_ = false;
+  resumePicture_ = ResumePicture::Waiting;
 }
 
 void PlayerSleep::resumed() {
@@ -130,12 +125,11 @@ void PlayerSleep::resumed() {
 }
 
 void PlayerSleep::cancel() {
-  deferredLoadPath_.clear();
-  deferredStop_ = false;
+  postponed_ = NoAction{};
   videoSleep_ = VideoSleep::Awake;
-  if (videoReleased_) export_.close_pending = 0;
+  if (released()) export_.close_pending = 0;
   resumeSeek_ = 0;
-  hiddenSince_ = -1;
+  hiddenSince_.reset();
 }
 
 void PlayerSleep::setActive(bool active) {
@@ -144,7 +138,7 @@ void PlayerSleep::setActive(bool active) {
 }
 
 bool PlayerSleep::shown() {
-  hiddenSince_ = -1;
+  hiddenSince_.reset();
   return videoSleep_ == VideoSleep::Closed;
 }
 
@@ -153,19 +147,21 @@ bool PlayerSleep::timedOut() const {
 }
 
 bool PlayerSleep::hidden() {
-  if (hiddenSince_ < 0) hiddenSince_ = nowSeconds();
-  return videoSleep_ == VideoSleep::Awake && nowSeconds() - hiddenSince_ >= 0.25;
+  if (!hiddenSince_) hiddenSince_ = nowSeconds();
+  return videoSleep_ == VideoSleep::Awake && nowSeconds() - *hiddenSince_ >= 0.25;
 }
 
 PlayerSleep::Reply PlayerSleep::reply(uint64_t userdata, int error, uint64_t load) {
   if (userdata == kSleepVideoReply + load && export_.close_pending) {
-    sleepCloseInFlight_ = false;
+    // Refused: to be sent again. A late reply to an earlier close, after
+    // this one was answered, changes nothing.
     if (error < 0) {
+      if (release_ == Release::Sent) release_ = Release::Unsent;
       std::fprintf(stderr, "Video track could not sleep: %s\n", mpv_error_string(error));
       videoSleep_ = VideoSleep::Closed;
       return Reply::CloseFailed;
     } else {
-      sleepCloseReplied_ = true;
+      if (release_ != Release::Released) release_ = Release::Replied;
       videoSleep_ = VideoSleep::Closed;
       std::printf("Video track closed while the session is hidden\n");
       return Reply::Closed;
@@ -189,49 +185,36 @@ bool PlayerSleep::holdsPicture(bool seekStarted) const {
 
 void PlayerSleep::frameRendered(uint64_t seek, bool seekStarted, bool newFrame) {
   if (videoSleep_ == VideoSleep::Seeking && seek == resumeSeek_ &&
-      (seekStarted || resumeRestarted_) && newFrame)
-    resumeFrameSeen_ = true;
+      (seekStarted || resumeRestarted_) && newFrame && resumePicture_ == ResumePicture::Waiting)
+    resumePicture_ = ResumePicture::Rendered;
 }
 
 void PlayerSleep::pictureShown() {
-  if (videoSleep_ == VideoSleep::Seeking && resumeFrameSeen_) resumePictureShown_ = true;
+  if (videoSleep_ == VideoSleep::Seeking && resumePicture_ == ResumePicture::Rendered)
+    resumePicture_ = ResumePicture::Shown;
 }
 
-bool PlayerSleep::closeUnsent() const {
-  return export_.close_pending && !sleepCloseReplied_ && !sleepCloseInFlight_;
-}
+bool PlayerSleep::closeUnsent() const { return export_.close_pending && release_ == Release::Unsent; }
 
 bool PlayerSleep::setReleased(bool released) {
-  videoReleased_ = released;
-  return videoReleased_;
+  if (released) release_ = Release::Released;
+  return released;
 }
 
 void PlayerSleep::deferLoad(const std::string& path, double start) {
-  deferredLoadPath_ = path;
-  deferredLoadStart_ = start;
-  deferredStop_ = false;
-  deferredActionAt_ = nowSeconds();
+  postponed_ = LoadLater{path, start};
+  postponedAt_ = nowSeconds();
 }
 
 void PlayerSleep::deferStop() {
-  deferredLoadPath_.clear();
-  deferredStop_ = true;
-  deferredActionAt_ = nowSeconds();
+  postponed_ = StopLater{};
+  postponedAt_ = nowSeconds();
 }
 
-PlayerSleep::Deferred PlayerSleep::takeDeferred() {
-  Deferred next;
-  next.path = std::move(deferredLoadPath_);
-  deferredLoadPath_.clear();
-  next.stop = deferredStop_;
-  deferredStop_ = false;
-  next.start = deferredLoadStart_;
-  return next;
-}
+PlayerSleep::Postponed PlayerSleep::takeDeferred() { return std::exchange(postponed_, NoAction{}); }
 
 bool PlayerSleep::giveUpDeferred() {
-  if (nowSeconds() - deferredActionAt_ <= 10) return false;
-  deferredLoadPath_.clear();
-  deferredStop_ = false;
+  if (nowSeconds() - postponedAt_ <= 10) return false;
+  postponed_ = NoAction{};
   return true;
 }

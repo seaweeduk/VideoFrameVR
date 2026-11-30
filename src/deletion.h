@@ -10,6 +10,7 @@
 #include <future>
 #include <memory>
 #include <string>
+#include <variant>
 
 class Library;
 class LibraryIndex;
@@ -77,10 +78,22 @@ class Deletion {
   // source, the one opened for a stream; empty: any (a file here).
   std::string expected_;
   bool throughStash_ = false;  // Stash deletes it: Send to Stash on, its file found
-  std::future<Look> lookup_;   // dropped without waiting
-  // From std::async: dropping it waits for the deletion, so it is only
-  // replaced once taken.
-  std::future<DeleteOutcome> result_;
+
+  // No dialog; the dialog's file looked up (dropped without waiting); the
+  // dialog asks, the only time a confirm acts; the file being deleted (from
+  // std::async: dropping it waits for the deletion, so it ends only once taken).
+  struct Idle {};
+  struct LookingUp {
+    std::future<Look> look;
+  };
+  struct Asking {};
+  struct Deleting {
+    std::future<DeleteOutcome> outcome;
+  };
+  std::variant<Idle, LookingUp, Asking, Deleting> stage_;
+  // The question ends (Cancel, or playback moved on): one confirmed stays.
+  void endQuestion();
+
   bool resume_ = false;  // the video played when the button was pressed
   int64_t copy_ = 0;     // the download whose copy plays
 };

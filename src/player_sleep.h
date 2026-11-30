@@ -3,7 +3,9 @@
 #include "seek_queue.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <variant>
 
 struct PlaybackState;
 struct mpv_handle;
@@ -85,26 +87,29 @@ class PlayerSleep {
   void pictureShown();
   // The resume's picture is shown: it can finish.
   bool resumeShown() const {
-    return videoSleep_ == VideoSleep::Seeking && resumeRestarted_ && resumePictureShown_;
+    return videoSleep_ == VideoSleep::Seeking && resumeRestarted_ &&
+           resumePicture_ == ResumePicture::Shown;
   }
 
   // The closed decoder's release (VideoPlayer::videoReleaseComplete):
   // mpv answered vid=no, then the frames and its session went back.
   bool closeUnsent() const;
-  bool closeReplied() const { return sleepCloseReplied_; }
-  bool released() const { return videoReleased_; }
+  bool closeReplied() const { return release_ == Release::Replied || release_ == Release::Released; }
+  bool released() const { return release_ == Release::Released; }
   bool setReleased(bool released);
 
   // A load() or stop() waiting for the release.
   void deferLoad(const std::string& path, double start);
   void deferStop();
-  bool deferred() const { return !deferredLoadPath_.empty() || deferredStop_; }
-  struct Deferred {
-    bool stop = false;
+  struct NoAction {};
+  struct LoadLater {
     std::string path;
     double start = 0;
   };
-  Deferred takeDeferred();
+  struct StopLater {};
+  using Postponed = std::variant<NoAction, LoadLater, StopLater>;
+  bool deferred() const { return !std::holds_alternative<NoAction>(postponed_); }
+  Postponed takeDeferred();
   // It waited too long: dropped.
   bool giveUpDeferred();
 
@@ -113,16 +118,16 @@ class PlayerSleep {
   mpv_handle* mpv_ = nullptr;
   enum class VideoSleep { Awake, Closing, Closed, Opening, Seeking };
   VideoSleep videoSleep_ = VideoSleep::Awake;
-  bool sleepCloseReplied_ = false;
-  bool sleepCloseInFlight_ = false;
-  bool videoReleased_ = false;
-  bool resumeFrameSeen_ = false;
-  bool resumePictureShown_ = false;
-  bool deferredStop_ = false;
-  std::string deferredLoadPath_;
-  double deferredLoadStart_ = 0;
-  double deferredActionAt_ = 0;
-  double hiddenSince_ = -1;
+  // The closed decoder's (close_pending): vid=no not sent (or refused), sent,
+  // answered, then its frames and session gone back.
+  enum class Release { Unsent, Sent, Replied, Released };
+  Release release_ = Release::Unsent;
+  // Seeking: the resume's picture, waited for, rendered, then shown.
+  enum class ResumePicture { Waiting, Rendered, Shown };
+  ResumePicture resumePicture_ = ResumePicture::Waiting;
+  Postponed postponed_;
+  double postponedAt_ = 0;  // ... when it was
+  std::optional<double> hiddenSince_;  // seconds, steady clock: the session hidden since
   double sleepPosition_ = 0;
   double sleepActionAt_ = 0;
   bool sleepPaused_ = false;

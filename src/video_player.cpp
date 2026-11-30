@@ -386,16 +386,12 @@ static double nowSeconds() {
 }
 
 void VideoPlayer::load(const std::string& path, double start) {
-  gpuMemoryFailed_ = false;
-  gpuMemoryRetryAt_ = 0;
+  gpuRetry_ = GpuRetry::None;
   if (sleep_.closeUnsent())
     closeVideoForSleep(false);
   if (export_.close_pending && !videoReleaseComplete()) {
     sleep_.deferLoad(path, start);
-    loading_ = true;
-    opened_ = false;
-    current_ = positionKnown_ = false;  // what is loaded isn't what is asked for
-    newVideoSized_ = false;
+    startOpening(Opening::Postponed);  // what is loaded isn't what is asked for
     return;
   }
   const bool wasAsleep = !sleep_.awake();
@@ -404,7 +400,7 @@ void VideoPlayer::load(const std::string& path, double start) {
   ++loadRequest_;
   path_ = path;
   remoteFailed_ = false;
-  hardwareRefused_ = decoderRefused_ = false;
+  hardwareRefused_ = false;
   lastPosition_ = start;
   discChapters_ = false;
   sidecarSubtitles_ = {};
@@ -428,20 +424,14 @@ void VideoPlayer::load(const std::string& path, double start) {
     sidecarSubtitles_ = find.get_future();
     std::thread(std::move(find)).detach();
   }
-  loading_ = true;
-  failed_ = false;
+  startOpening(Opening::Sent);
+  failure_ = Failure::None;
   cacheWaitSince_ = -1;
   edge_.load(path);
   playback_.title.clear();  // "Loading …" until this file's title, not the last one's
   playback_.views = TwoViews::No;  // until mpv says (setViews())
   playback_.readAhead = false;     // not the last file's (SeekPreview opens on it)
   exportRefused_ = compressedRefused_ = false;
-  fileLoaded_ = false;
-  newVideoSized_ = false;
-  loadRestarted_ = false;
-  firstFrameDeferred_ = false;
-  opened_ = false;
-  current_ = positionKnown_ = false;
   seeks_.reset();
   // The scene shows nothing until the new first frame, and the old decoder's
   // session lasts while any of its frames is held (pollEvents()).
@@ -464,23 +454,30 @@ void VideoPlayer::load(const std::string& path, double start) {
   loadFile(resumed);
 }
 
+void VideoPlayer::startOpening(Opening stage) {
+  opening_ = stage;
+  firstFrame_ = stage == Opening::Idle ? FirstFrame::Shown : FirstFrame::Waiting;
+  loadRestarted_ = newVideoSized_ = false;
+  opened_ = false;
+  current_ = positionKnown_ = false;
+}
+
 void VideoPlayer::loadFile(const char** cmd) {
   countedEntry_ = -1;
   hardwareRefused_ = logReachedLoad_ = false;
-  loadReplyPending_ = true;
-  loadStarted_ = closeTimedOut_ = false;
+  opening_ = Opening::Sent;
   loadSentAt_ = nowSeconds();
   const int error = mpv_command_async(mpv_, kLoadReply + loadRequest_, cmd);
   if (error < 0) {
     std::fprintf(stderr, "Playback failed: %s\n", mpv_error_string(error));
-    loadReplyPending_ = false;
-    failed_ = true;
-    loading_ = false;
+    opening_ = Opening::Idle;
+    fail(Failure::Error);
+    firstFrame_ = FirstFrame::Shown;
   }
 }
 
 bool VideoPlayer::waiting() const {
-  if (!current_ || loading_ || failed_ || !sleep_.awake() || playback_.endReached) return false;
+  if (!current_ || loading() || failed() || !sleep_.awake() || playback_.endReached) return false;
   const double now = nowSeconds();
   // A partial download's seek past what has arrived, paused or playing.
   if (edge_.seekWaits(now, kSeekWaitShown)) return true;
@@ -488,7 +485,7 @@ bool VideoPlayer::waiting() const {
 }
 
 bool VideoPlayer::takeOpened() {
-  if (loading_ || !loadRestarted_ || !newVideoSized_ || failed_) return false;
+  if (loading() || !firstFrameReady() || failed()) return false;
   const bool opened = opened_;
   opened_ = false;
   return opened;
@@ -499,14 +496,14 @@ void VideoPlayer::stop() {
     closeVideoForSleep(false);
   if (export_.close_pending && !videoReleaseComplete()) {
     sleep_.deferStop();
-    loading_ = opened_ = false;
+    firstFrame_ = FirstFrame::Shown;
+    opened_ = false;
     return;
   }
-  gpuMemoryFailed_ = false;
-  gpuMemoryRetryAt_ = 0;
+  gpuRetry_ = GpuRetry::None;
   sleep_.cancel();
   remoteFailed_ = false;
-  hardwareRefused_ = decoderRefused_ = false;
+  hardwareRefused_ = false;
   sidecarSubtitles_ = {};
   ++sizeRequest_;
   ++loadRequest_;
@@ -514,16 +511,11 @@ void VideoPlayer::stop() {
   mpv_command_async(mpv_, 0, cmd);
   path_.clear();
   updateChapters();
-  loading_ = false;
-  failed_ = false;
+  startOpening(Opening::Idle);
+  failure_ = Failure::None;
   cacheWaitSince_ = -1;
   edge_.stop();
   countedEntry_ = -1;
-  loadReplyPending_ = false;
-  loadSentAt_ = 0;
-  closeTimedOut_ = false;
-  opened_ = false;
-  current_ = positionKnown_ = false;
   seeks_.reset();
   releaseTarget();  // no stale frame from the closed file
 }
@@ -584,11 +576,11 @@ void VideoPlayer::failVideoResume(const char* reason) {
   if (direct_) direct_->cancelPendingStill();
   sleep_.fail(loadRequest_);
   seeks_.reset();
-  failed_ = true;
+  fail(Failure::Error);
 }
 
 void VideoPlayer::setPresentationActive(bool active) {
-  if (!mpv_ || failed_) return;
+  if (!mpv_ || failed()) return;
   sleep_.setActive(active);
   if (!active && sleep_.waking()) {
     closeVideoForSleep(false);
@@ -609,13 +601,14 @@ void VideoPlayer::setPresentationActive(bool active) {
       failVideoResume(mpv_error_string(ret));
       return;
     }
-    loading_ = true;
+    // The same file: its opening stays loaded, from when it loaded.
+    firstFrame_ = FirstFrame::Waiting;
     newVideoSized_ = false;
     ++sizeRequest_;
     return;
   }
   if (!sleep_.hidden() ||
-      path_.empty() || !fileLoaded_ || !positionKnown_ || failed_ || loading_)
+      path_.empty() || !fileLoaded() || !positionKnown_ || failed() || loading())
     return;
   closeVideoForSleep(true);
 }
@@ -635,7 +628,7 @@ void VideoPlayer::seekAfterSleep() {
   sleep_.wake();
   // This is a decoder restart, not a new file waiting for its first picture.
   // The resume seek must be sent before that picture can become available.
-  loading_ = false;
+  firstFrame_ = FirstFrame::Shown;
   seekTo(sleep_.position(), true);
   if (!seeks_.onItsWay()) {
     failVideoResume("resume seek could not be submitted");
@@ -685,7 +678,7 @@ void VideoPlayer::setViews(const char* mode) {
   // 3D gave up during playback (mpv says why): its decoder carries on in 2D
   // from the next keyframe. Decoding again from the last one, out of the
   // cache, keeps the picture going.
-  if (was == TwoViews::Both && views == TwoViews::BaseOnly && current_ && !loading_ &&
+  if (was == TwoViews::Both && views == TwoViews::BaseOnly && current_ && !loading() &&
       sleep_.awake() && !seeking())
     seekTo(playback_.position, true);
 }
@@ -734,7 +727,7 @@ void VideoPlayer::seekTo(double seconds, bool exact) {
 
 bool VideoPlayer::frameStep(bool back) {
   // A seek starting meanwhile would cancel the step's pause (mpv).
-  if (!sleep_.awake() || path_.empty() || loading_ || !fileLoaded_ || seeking())
+  if (!sleep_.awake() || path_.empty() || loading() || !fileLoaded() || seeking())
     return false;
   if (!back) {
     const char* cmd[] = {"frame-step", nullptr};
@@ -754,7 +747,7 @@ void VideoPlayer::requestSeek(const SeekQueue::SeekRequest& request) {
 }
 
 void VideoPlayer::sendSeek() {
-  if (!seeks_.send(!loading_ && fileLoaded_, playback_.position, playback_.duration,
+  if (!seeks_.send(!loading() && fileLoaded(), playback_.position, playback_.duration,
                    edge_.dropBeforeSeek(playback_.endReached)))
     return;
   ++counts_.restarts;
@@ -791,7 +784,7 @@ void VideoPlayer::setSubtitleCanvas(float eyeAspect) {
 }
 
 void VideoPlayer::redrawForSubtitles() {
-  if ((pictureSubtitle_ || subtitlesOut_) && video_.valid() && !loading_ &&
+  if ((pictureSubtitle_ || subtitlesOut_) && video_.valid() && !loading() &&
       subtitles_.changes(pictureSubtitle_, subtitleCanvas_))
     framePending_ = true;
 }
@@ -931,17 +924,17 @@ void VideoPlayer::pollEvents() {
 
 void VideoPlayer::timeOutLoad() {
   // Files without video never deliver a first frame; stop waiting for one.
-  if (loading_ && fileLoaded_ && nowSeconds() - loadedAt_ > 10.0) loading_ = false;
+  if (loading() && fileLoaded() && nowSeconds() - loadedAt_ > 10.0) firstFrame_ = FirstFrame::Shown;
   // Closing the last file can wait for its decoder, which on the Frame may
   // need the frames this app was showing back first: they go back as soon as
   // the GPU is done with them, not only with the next file's first frame.
-  if (loading_ && !loadStarted_ && loadSentAt_ > 0) returnFrames();
+  if (loading() && unstarted()) returnFrames();
   // The new file starts once the last one has closed: not at all if closing
   // it got stuck, which would otherwise load forever.
-  if (loading_ && !loadStarted_ && loadSentAt_ > 0 && nowSeconds() - loadSentAt_ > kCloseTimeout) {
+  if (loading() && unstarted() && nowSeconds() - loadSentAt_ > kCloseTimeout) {
     std::fprintf(stderr, "Playback failed: the last video did not close\n");
-    closeTimedOut_ = failed_ = true;
-    loading_ = false;
+    fail(Failure::CloseTimedOut);
+    firstFrame_ = FirstFrame::Shown;
   }
 }
 
@@ -954,7 +947,7 @@ void VideoPlayer::onLogMessage(const mpv_event* ev) {
   // counts once the log lists the loaded file's video track.
   if (std::strcmp(msg->prefix, "cplayer") == 0 && std::strstr(msg->text, "--vid="))
     logReachedLoad_ = true;
-  if (logReachedLoad_ && (loading_ || current_) && std::strcmp(msg->prefix, "vd") == 0 &&
+  if (logReachedLoad_ && (loading() || current_) && std::strcmp(msg->prefix, "vd") == 0 &&
       std::strncmp(msg->text, "Software decoding fallback is disabled", 38) == 0)
     hardwareRefused_ = true;
 }
@@ -962,10 +955,10 @@ void VideoPlayer::onLogMessage(const mpv_event* ev) {
 void VideoPlayer::onStartFile(const mpv_event* ev) {
   startedEntry_ = static_cast<mpv_event_start_file*>(ev->data)->playlist_entry_id;
   if (countedEntry_ > 0 && startedEntry_ == countedEntry_) {
-    loadStarted_ = true;
-    if (closeTimedOut_) {  // late, but it closed after all
-      closeTimedOut_ = failed_ = false;
-      loading_ = true;
+    opening_ = Opening::Started;
+    if (failure_ == Failure::CloseTimedOut) {  // late, but it closed after all
+      failure_ = Failure::None;
+      firstFrame_ = FirstFrame::Waiting;
     }
   }
   ++counts_.restarts;
@@ -980,8 +973,12 @@ void VideoPlayer::onStartFile(const mpv_event* ev) {
 }
 
 void VideoPlayer::onFileLoaded() {
-  if (loadReplyPending_ || (countedEntry_ > 0 && countedEntry_ != startedEntry_)) return;
-  fileLoaded_ = true;
+  // Not before mpv answered the loadfile (an event before is the last
+  // file's), nor while nothing is asked or the load waits.
+  if (opening_ == Opening::Idle || opening_ == Opening::Postponed || opening_ == Opening::Sent ||
+      (countedEntry_ > 0 && countedEntry_ != startedEntry_))
+    return;
+  opening_ = Opening::Loaded;
   loadedAt_ = nowSeconds();
   updateChapters();
   if (countedEntry_ > 0) {
@@ -1005,7 +1002,7 @@ void VideoPlayer::onVideoReconfig() {
     return;
   }
   // Until the first frame arrives, the VO may still describe the old file.
-  if (loading_ && !loadRestarted_) return;
+  if (loading() && !loadRestarted_) return;
   // mpv can be waiting for render() while configuring its first frame.
   mpv_get_property_async(mpv_, kSizeReply + ++sizeRequest_, "video-out-params", MPV_FORMAT_NODE);
 }
@@ -1020,8 +1017,9 @@ void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
             return t.type == "video" && t.selected;
           })) {
         std::fprintf(stderr, "Playback failed: no video track could be started\n");
-        failed_ = true;
-        loading_ = opened_ = false;
+        fail(Failure::Error);
+        firstFrame_ = FirstFrame::Shown;
+        opened_ = false;
       }
       // A disc's main video, never a 3D disc's second view (mpv may
       // list both when they share a transport stream).
@@ -1053,16 +1051,18 @@ void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
     setViews(ev->error >= 0 && prop->format == MPV_FORMAT_STRING
                  ? *static_cast<char**>(prop->data) : nullptr);
   }
-  if (ev->reply_userdata == kSizeReply + sizeRequest_ && !path_.empty() && !gpuMemoryFailed_) {
+  if (ev->reply_userdata == kSizeReply + sizeRequest_ && !path_.empty() &&
+      gpuRetry_ != GpuRetry::OutOfMemory) {
     const auto* prop = static_cast<mpv_event_property*>(ev->data);
     if (ev->error >= 0 && prop->format == MPV_FORMAT_NODE) {
       const bool sized = updateVideoSize(*static_cast<mpv_node*>(prop->data));
-      if (fileLoaded_ && sized) {
+      if (fileLoaded() && sized) {
         newVideoSized_ = true;
         framePending_ = true;
       }
     } else {
-      if (gpuMemoryRetryAt_ < 0 && current_ && opened_ && !failed_) gpuMemoryFailed_ = true;
+      if (gpuRetry_ == GpuRetry::Asked && current_ && opened_ && !failed())
+        gpuRetry_ = GpuRetry::OutOfMemory;
       releaseTarget();
     }
   }
@@ -1162,8 +1162,8 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
       });
       updateSubtitleVisibility();
       redrawForSubtitles();
-    } else if (name == "video-params" && loading_ && fileLoaded_ && !newVideoSized_ &&
-               gpuMemoryRetryAt_ == 0 && !gpuMemoryFailed_)
+    } else if (name == "video-params" && loading() && fileLoaded() && !newVideoSized_ &&
+               gpuRetry_ == GpuRetry::None)
       // Prepare before decoding reaches the VO; video-out-params still
       // supplies the final filtered size before showing the first frame.
       updateVideoSize(*static_cast<mpv_node*>(prop->data), true);
@@ -1213,12 +1213,12 @@ void VideoPlayer::onPropertyGone(const std::string& name) {
 
 void VideoPlayer::onEndFile(const mpv_event* ev) {
   auto* end = static_cast<mpv_event_end_file*>(ev->data);
-  if (end->reason == MPV_END_FILE_REASON_ERROR && !loadReplyPending_ &&
+  if (end->reason == MPV_END_FILE_REASON_ERROR && opening_ != Opening::Sent &&
       ((countedEntry_ > 0 && end->playlist_entry_id == countedEntry_) ||
        (current_ && end->playlist_entry_id == startedEntry_))) {
     std::fprintf(stderr, "Playback failed: %s\n", mpv_error_string(end->error));
-    loading_ = false;
-    failed_ = true;
+    firstFrame_ = FirstFrame::Shown;
+    fail(Failure::Error);
     opened_ = false;
   }
 }
@@ -1226,8 +1226,8 @@ void VideoPlayer::onEndFile(const mpv_event* ev) {
 void VideoPlayer::onSetPropertyReply(const mpv_event* ev) {
   switch (sleep_.reply(ev->reply_userdata, ev->error, loadRequest_)) {
     case PlayerSleep::Reply::CloseFailed:
-      failed_ = true;
-      loading_ = false;
+      fail(Failure::Error);
+      firstFrame_ = FirstFrame::Shown;
       break;
     case PlayerSleep::Reply::OpenFailed: failVideoResume(mpv_error_string(ev->error)); break;
     case PlayerSleep::Reply::Opened: seekAfterSleep(); break;
@@ -1242,12 +1242,12 @@ void VideoPlayer::onCommandReply(const mpv_event* ev) {
   }
   if (ev->reply_userdata == kCommandReply && ev->error < 0)
     std::fprintf(stderr, "mpv command failed: %s\n", mpv_error_string(ev->error));
-  if (ev->reply_userdata == kLoadReply + loadRequest_ && loadReplyPending_) {
-    loadReplyPending_ = false;
+  if (ev->reply_userdata == kLoadReply + loadRequest_ && opening_ == Opening::Sent) {
+    opening_ = Opening::Answered;
     if (ev->error < 0) {
       std::fprintf(stderr, "Playback failed: %s\n", mpv_error_string(ev->error));
-      failed_ = true;
-      loading_ = false;
+      fail(Failure::Error);
+      firstFrame_ = FirstFrame::Shown;
     } else {
       const auto& result = static_cast<mpv_event_command*>(ev->data)->result;
       if (result.format == MPV_FORMAT_NODE_MAP)
@@ -1262,7 +1262,7 @@ void VideoPlayer::onCommandReply(const mpv_event* ev) {
 }
 
 void VideoPlayer::onPlaybackRestart() {
-  if (loading_ && fileLoaded_) {
+  if (loading() && fileLoaded()) {
     loadRestarted_ = true;
     // Before its size: the format is chosen from both (sized()).
     mpv_get_property_async(mpv_, kViewsReply + loadRequest_, "video-mvc", MPV_FORMAT_STRING);
@@ -1278,48 +1278,54 @@ void VideoPlayer::onPlaybackRestart() {
 void VideoPlayer::runDeferred() {
   if (export_.close_pending && sleep_.deferred()) {
     if (videoReleaseComplete()) {
-      const PlayerSleep::Deferred next = sleep_.takeDeferred();
-      if (next.stop) stop();
-      else load(next.path, next.start);
+      const PlayerSleep::Postponed next = sleep_.takeDeferred();
+      if (std::holds_alternative<PlayerSleep::StopLater>(next))
+        stop();
+      else if (const auto* later = std::get_if<PlayerSleep::LoadLater>(&next))
+        load(later->path, later->start);
     } else if (sleep_.giveUpDeferred()) {
-      failed_ = true;
-      loading_ = false;
+      fail(Failure::Error);
+      firstFrame_ = FirstFrame::Shown;
       std::fprintf(stderr, "Playback failed: previous decoder did not release\n");
     }
   }
 }
 
 void VideoPlayer::retryVideoTarget() {
-  if (gpuMemoryRetryAt_ <= 0 || !opened_ || failed_ || nowSeconds() < gpuMemoryRetryAt_) return;
-  gpuMemoryRetryAt_ = -1;
+  if (gpuRetry_ != GpuRetry::Scheduled || !opened_ || failed() || nowSeconds() < gpuRetryAt_) return;
+  gpuRetry_ = GpuRetry::Asked;
   if (mpv_get_property_async(mpv_, kSizeReply + ++sizeRequest_, "video-out-params", MPV_FORMAT_NODE) < 0)
-    gpuMemoryFailed_ = true;  // the real allocation already failed, and no reply will come
+    gpuRetry_ = GpuRetry::OutOfMemory;  // the real allocation already failed, and no reply will come
 }
 
 void VideoPlayer::stopFailedPlayback() {
   // mpv can treat a custom-stream read error as EOF or keep retrying it, and
   // plays sound alone if the decoder or the video image couldn't start.
   // The refusal stops the sound even after another failure was reported.
-  if (((remoteFailed_.load(std::memory_order_relaxed) || gpuMemoryFailed_) && !failed_) ||
+  // One out of GPU memory that failed otherwise meanwhile failed for it.
+  const bool outOfMemory = gpuRetry_ == GpuRetry::OutOfMemory;
+  if (outOfMemory && failed()) fail(Failure::GpuMemory);
+  if (((remoteFailed_.load(std::memory_order_relaxed) || outOfMemory) && !failed()) ||
       hardwareRefused_) {
-    if (gpuMemoryFailed_) std::fprintf(stderr, "Playback failed: not enough GPU memory for the video image\n");
+    if (outOfMemory) std::fprintf(stderr, "Playback failed: not enough GPU memory for the video image\n");
+    fail(outOfMemory ? Failure::GpuMemory : Failure::Error);
     if (hardwareRefused_) {
       std::fprintf(stderr, "Playback failed: the hardware decoder can't start this video\n");
-      decoderRefused_ = true;
+      fail(Failure::DecoderRefused);
       refusedAt_ = lastPosition_;
     }
     hardwareRefused_ = false;
     const char* cmd[] = {"stop", nullptr};
     mpv_command_async(mpv_, 0, cmd);
-    failed_ = true;
-    loading_ = opened_ = false;
+    firstFrame_ = FirstFrame::Shown;
+    opened_ = false;
     sidecarSubtitles_ = {};
     seeks_.reset();
   }
 }
 
 void VideoPlayer::addSidecarSubtitles() {
-  if (current_ && fileLoaded_ && sidecarSubtitles_.valid() &&
+  if (current_ && fileLoaded() && sidecarSubtitles_.valid() &&
       sidecarSubtitles_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     for (const Sidecar& sub : sidecarSubtitles_.get()) {
       const char* cmd[] = {"sub-add", sub.url.c_str(), "auto", sub.title.empty() ? nullptr : sub.title.c_str(),
@@ -1357,12 +1363,12 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
   }
   if (video_.valid() && w == width_ && h == height_) {
     if (!preparing) {
-      gpuMemoryRetryAt_ = 0;
-      if (loading_) logPixelPath(displayW, displayH, maxSize, video_.levels());
+      gpuRetry_ = GpuRetry::None;
+      if (loading()) logPixelPath(displayW, displayH, maxSize, video_.levels());
     }
     return true;
   }
-  const bool firstPicture = current_ && opened_ && !failed_ && (!newVideoSized_ || loading_);
+  const bool firstPicture = current_ && opened_ && !failed() && (!newVideoSized_ || loading());
   releaseTarget();
   width_ = static_cast<int>(w);
   height_ = static_cast<int>(h);
@@ -1375,15 +1381,19 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
     // The early size is only a guess. Retry the actual size once after old
     // images have had time to retire, before failing this open.
     if (!preparing && firstPicture && resized == VideoTexture::Resize::OutOfDeviceMemory) {
-      if (gpuMemoryRetryAt_ < 0) gpuMemoryFailed_ = true;
-      else if (gpuMemoryRetryAt_ == 0) gpuMemoryRetryAt_ = nowSeconds() + kVideoMemoryRetry;
+      if (gpuRetry_ == GpuRetry::None) {
+        gpuRetry_ = GpuRetry::Scheduled;
+        gpuRetryAt_ = nowSeconds() + kVideoMemoryRetry;
+      } else if (gpuRetry_ != GpuRetry::Scheduled) {
+        gpuRetry_ = GpuRetry::OutOfMemory;
+      }
     }
     releaseTarget();
     return false;
   }
   framePending_ = true;
   if (!preparing) {
-    gpuMemoryRetryAt_ = 0;
+    gpuRetry_ = GpuRetry::None;
     logPixelPath(displayW, displayH, maxSize, video_.levels());
   }
   return true;
@@ -1433,7 +1443,7 @@ void VideoPlayer::logPixelPath(int64_t displayW, int64_t displayH, int maxSize, 
 
 void VideoPlayer::releaseTarget() {
   video_.release();
-  firstFrameDeferred_ = false;
+  if (firstFrame_ == FirstFrame::Rendered) firstFrame_ = FirstFrame::Waiting;
   ++pictureVersion_;
   width_ = height_ = 0;
   dropDirect();
@@ -1529,12 +1539,12 @@ void VideoPlayer::showDirect(DirectFrame* frame) {
   if (pipelined_) {
     direct_->hold(directPending_, false);
     directPending_ = frame;
-    if (newVideoSized_ && loadRestarted_ && loading_) firstFrameDeferred_ = true;
+    if (firstFrameDue()) firstFrame_ = FirstFrame::Rendered;
   } else {
     direct_->hold(directCurrent_, false);
     directCurrent_ = frame;
     ++pictureVersion_;
-    if (newVideoSized_ && loadRestarted_) loading_ = false;
+    if (firstFrameDue()) firstFrame_ = FirstFrame::Shown;
   }
 }
 
@@ -1563,10 +1573,7 @@ void VideoPlayer::showRendered() {
     advanced = true;
   }
   if (advanced) ++pictureVersion_;
-  if (advanced && firstFrameDeferred_) {
-    firstFrameDeferred_ = false;
-    loading_ = false;
-  }
+  if (advanced && firstFrame_ == FirstFrame::Rendered) firstFrame_ = FirstFrame::Shown;
 }
 
 void VideoPlayer::render() {
@@ -1595,7 +1602,7 @@ void VideoPlayer::render() {
     sleep_.frameRendered(seeks_.count(), seeks_.started(),
                          infoResult >= 0 && (info.flags & MPV_RENDER_FRAME_INFO_PRESENT) &&
                              !(info.flags & (MPV_RENDER_FRAME_INFO_REDRAW | MPV_RENDER_FRAME_INFO_REPEAT)));
-  if (!video_.valid() || (loading_ && (!loadRestarted_ || !newVideoSized_))) {
+  if (!video_.valid() || (loading() && !firstFrameReady())) {
     // While opening, mpv can redraw the old file through an unused converter.
     // Consume these updates without drawing; playback-restart requests the
     // new file's first picture again, once its size is known.
@@ -1677,10 +1684,9 @@ void VideoPlayer::render() {
                 (directPending_ && directPending_->id() == export_.id))) {
       countFrame(rendered);  // the frame handed out last, still shown
       sleep_.pictureShown();
-      if (newVideoSized_ && loadRestarted_ && loading_) {
-        if (directCurrent_ && directCurrent_->id() == export_.id) loading_ = false;
-        else firstFrameDeferred_ = true;
-      }
+      if (firstFrameDue())
+        firstFrame_ = directCurrent_ && directCurrent_->id() == export_.id ? FirstFrame::Shown
+                                                                         : FirstFrame::Rendered;
       return;
     }
     // Drawn below as a redraw of what that call took: counted as that frame.
@@ -1712,9 +1718,9 @@ void VideoPlayer::render() {
     if (direct_) direct_->hold(directPending_, false);
     directPending_ = nullptr;
     // the new video's first frame, shown from the next showRendered() on
-    if (newVideoSized_ && loadRestarted_ && loading_) firstFrameDeferred_ = true;
+    if (firstFrameDue()) firstFrame_ = FirstFrame::Rendered;
   } else {
-    if (newVideoSized_ && loadRestarted_) loading_ = false;  // this was the new video's first frame
+    if (firstFrameDue()) firstFrame_ = FirstFrame::Shown;  // this was the new video's first frame
     video_.swap();
     if (direct_) direct_->hold(directCurrent_, false);
     directCurrent_ = nullptr;
@@ -1788,7 +1794,7 @@ void VideoPlayer::logTiming(bool controlsVisible, bool previewBusy, bool xrRende
               delta(counts_.decoderDrops, t.lastDecoderDrops),
               static_cast<long long>(counts_.decoderDrops),
               t.avSync * 1000, t.cacheSeconds, playback_.paused, t.buffering, t.seeking,
-              loading_, playback_.endReached, 100.0 * t.controls / t.loops,
+              loading(), playback_.endReached, 100.0 * t.controls / t.loops,
               100.0 * t.previews / t.loops, 100.0 * t.xrFrames / t.loops,
               100.0 * t.xrFocused / t.loops, t.direct);
   std::fflush(stdout);

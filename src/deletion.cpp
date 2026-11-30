@@ -61,7 +61,7 @@ bool Deletion::request(const MenuCommand& c, const std::string& currentFile,
     menu_.cancelDelete();
     return false;
   }
-  if (result_.valid()) return false;
+  if (std::holds_alternative<Deleting>(stage_)) return false;
   info_ = {};
   info_.file = c.path;
   info_.name = std::filesystem::path(c.path).filename().string();
@@ -99,7 +99,7 @@ bool Deletion::request(const MenuCommand& c, const std::string& currentFile,
     }
   resume_ = !info_.photo && !player_.playback().paused;
   if (resume_) player_.setPaused(true);
-  lookup_ = detached([file = target_, stream, check = stream || !source.empty(),
+  stage_ = LookingUp{detached([file = target_, stream, check = stream || !source.empty(),
                       expected = expected_,
                       ask = settings_.stash.writeBack && scene_ != 0 &&
                             mediaServer(settings_.stash.kind).abilities().deleteFiles,
@@ -120,21 +120,25 @@ bool Deletion::request(const MenuCommand& c, const std::string& currentFile,
     r.asked = true;
     r.stash = lookUpStashFile(url, key, unverified, scene, r.oshash, stashPath);
     return r;
-  });
+  })};
   return true;
 }
 
+void Deletion::endQuestion() {
+  if (!std::holds_alternative<Deleting>(stage_)) stage_ = Idle{};
+}
+
 void Deletion::cancel(const std::string& currentFile) {
-  lookup_ = {};
+  endQuestion();
   if (resume_ && currentFile == info_.file) player_.setPaused(false);
   resume_ = false;
 }
 
 void Deletion::confirm(const MenuCommand& c, const std::string& currentFile) {
   // Only the file the dialog showed, as it showed it.
-  if (!info_.ready || c.path != info_.file || c.path != currentFile ||
-      result_.valid())
+  if (!std::holds_alternative<Asking>(stage_) || c.path != info_.file || c.path != currentFile)
     return;
+  stage_ = Idle{};
   resume_ = false;
   const std::string target = target_;
   // Stash deletes it only with Send to Stash on still; its stream
@@ -161,7 +165,7 @@ void Deletion::confirm(const MenuCommand& c, const std::string& currentFile) {
     return;
   }
   throughStash_ = throughStash;
-  result_ = std::async(std::launch::async, [target, stamp = stamp_, throughStash,
+  stage_ = Deleting{std::async(std::launch::async, [target, stamp = stamp_, throughStash,
                                             writeBack = settings_.stash.writeBack,
                                             url = settings_.stash.url,
                                             key = settings_.stash.apiKey,
@@ -180,14 +184,16 @@ void Deletion::confirm(const MenuCommand& c, const std::string& currentFile) {
     if (r.status == DeleteStatus::Ok && here)
       dropThumbnail(target, stamp.size, stamp.modified, stamp.nanos);
     return r;
-  });
+  })};
 }
 
 void Deletion::poll() {
   // The delete dialog's file looked up; a deletion finished.
-  if (lookup_.valid() &&
-      lookup_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    const Deletion::Look look = lookup_.get();
+  const auto ready = [](const auto& f) {
+    return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+  };
+  if (auto* lookingUp = std::get_if<LookingUp>(&stage_); lookingUp && ready(lookingUp->look)) {
+    const Deletion::Look look = lookingUp->look.get();
     DeleteInfo& info = info_;
     const bool stream = isStashScene(target_);
     DeleteStatus status = look.status;
@@ -218,14 +224,17 @@ void Deletion::poll() {
     info.sourceFound = !info.source.empty() && status == DeleteStatus::Ok;
     info.sourceChanged = !info.source.empty() && status == DeleteStatus::Changed;
     info.ready = status == DeleteStatus::Ok || !info.source.empty();
-    if (info.ready)
+    if (info.ready) {
+      stage_ = Asking{};
       menu_.askDelete(info);
-    else
+    } else {
+      stage_ = Idle{};
       menu_.showDeleteError(deleteError(status, std::string()));
+    }
   }
-  if (result_.valid() &&
-      result_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    const DeleteOutcome outcome = result_.get();
+  if (auto* deleting = std::get_if<Deleting>(&stage_); deleting && ready(deleting->outcome)) {
+    const DeleteOutcome outcome = deleting->outcome.get();
+    stage_ = Idle{};
     const std::string& target = target_;
     const bool stream = isStashScene(target);
     std::printf("Delete: %s%s%s: %s%s%s\n",
@@ -262,7 +271,7 @@ void Deletion::poll() {
 }
 
 void Deletion::dropDialog() {
-  lookup_ = {};
+  endQuestion();
   resume_ = false;
   menu_.cancelDelete();
 }
