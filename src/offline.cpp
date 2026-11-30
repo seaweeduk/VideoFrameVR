@@ -172,10 +172,12 @@ void Offline::Shared::save() {
     if (!dirty || !deleting.empty() || (current != 0 && stopCurrent)) return;
     dirty = false;
     paused = pausedAll;
-    for (const Download& d : items)
+    for (const Download& d : items) {
+      const Done* done = std::get_if<Done>(&d.state);
       list.push_back({{"source", d.source}, {"root", d.root}, {"path", d.path},
                       {"oshash", d.oshash}, {"size", d.size}, {"mtime", d.mtime},
-                      {"done", d.doneAt}, {"subtitles", d.subtitles}});
+                      {"done", done ? done->at : int64_t(0)}, {"subtitles", d.subtitles}});
+    }
   }
   const fs::path dir = dataDir();
   std::error_code ec;
@@ -229,7 +231,7 @@ void Offline::Shared::scan() {
   {
     std::lock_guard lock(mutex);
     for (const Download& d : items)
-      if (d.state == State::Done) done.emplace_back(d.id, d.path);
+      if (d.done()) done.emplace_back(d.id, d.path);
   }
   std::map<int64_t, bool> there;
   for (const auto& [id, path] : done) there[id] = exists(path);
@@ -239,13 +241,14 @@ void Offline::Shared::scan() {
     changes = found[i].root != drives[i].root || found[i].free / kChunk != drives[i].free / kChunk;
   for (Download& d : items) {
     const auto it = there.find(d.id);
-    if (it == there.end() || it->second == d.present) continue;
-    d.present = it->second;
+    Done* done = std::get_if<Done>(&d.state);
+    if (it == there.end() || !done || it->second == done->present) continue;
+    done->present = it->second;
     changes = true;
   }
   for (Drive& drive : found)
     for (const Download& d : items)
-      if (d.root == drive.root && d.present) drive.used += d.size;
+      if (d.root == drive.root && d.present()) drive.used += d.size;
   drives = std::move(found);
   if (changes) ++version;
 }
@@ -275,16 +278,15 @@ void Offline::Shared::work() {
       const Download* pick = nullptr;
       if (!pausedAll && !playing)
         for (const Download& d : items) {
-          if (d.state == State::Done || d.state == State::Failed) continue;
+          if (d.done() || d.is<Failed>()) continue;
+          const Waiting* waiting = std::get_if<Waiting>(&d.state);
           const auto at = retryAt.find(d.id);
-          if (d.state == State::Waiting && at != retryAt.end() && at->second > Clock::now()) continue;
+          if (waiting && at != retryAt.end() && at->second > Clock::now()) continue;
           const bool unreachable = remote::isRemote(d.source) ? down.count(remote::root(d.source)) > 0
                                                         : isStashSource(d.source) && stashDown;
           if (unreachable) {
-            if (d.why != Why::Server) {
-              Download& w = *item(d.id);
-              w.state = State::Waiting;
-              w.why = Why::Server;
+            if (!waiting || waiting->why != Wait::Server) {
+              item(d.id)->state = Waiting{Wait::Server};
               ++version;
             }
             continue;
@@ -305,12 +307,12 @@ void Offline::Shared::work() {
     current = 0;
     // Cancelled while it was copied, at whatever step: its .part is of no use.
     if (stopCurrent && !next.path.empty()) deleting.push_back(next.path + ".part");
-    if (const Download* d = item(next.id); d && d->state == State::Waiting)
+    if (const Download* d = item(next.id); d && d->is<Waiting>())
       retryAt[next.id] = Clock::now() + std::chrono::seconds(10);
   }
 }
 
-// Copies one download as far as it gets: done, paused (a video plays, Pause
+// Copies one download as far as it gets: done, held (a video plays, Pause
 // all), cancelled, or waiting for its server or drive. d.path is left as the
 // copy's path once it has one.
 void Offline::Shared::copy(Download& d) {
@@ -322,17 +324,11 @@ void Offline::Shared::copy(Download& d) {
     ++version;
     return true;
   };
-  auto wait = [&](Why why) {
-    update([&](Download& item) {
-      item.state = State::Waiting;
-      item.why = why;
-    });
+  auto wait = [&](Wait why) {
+    update([&](Download& item) { item.state = Waiting{why}; });
   };
-  auto fail = [&](Why why) {
-    update([&](Download& item) {
-      item.state = State::Failed;
-      item.why = why;
-    });
+  auto fail = [&](Failure why) {
+    update([&](Download& item) { item.state = Failed{why}; });
   };
 
   // The source as it is now; a source changed since its copy started is
@@ -348,13 +344,13 @@ void Offline::Shared::copy(Download& d) {
     } else if (!stash) {
       gone = missing(d.source);
     }
-    gone ? fail(Why::Gone) : wait(local ? Why::Unreadable : Why::Server);
+    gone ? fail(Failure::Gone) : wait(local ? Wait::Unreadable : Wait::Server);
     return;
   }
   {
     std::lock_guard lock(mutex);
     for (const Download& other : items)
-      if (other.id != d.id && other.oshash == source.oshash && other.state == State::Done) {
+      if (other.id != d.id && other.oshash == source.oshash && other.done()) {
         items.erase(std::remove_if(items.begin(), items.end(),
                                    [&](const Download& x) { return x.id == d.id; }), items.end());
         if (!d.path.empty()) deleting.push_back(d.path + ".part");
@@ -364,7 +360,7 @@ void Offline::Shared::copy(Download& d) {
   }
   struct statvfs room;
   if (statvfs(d.root.c_str(), &room) != 0) {
-    wait(Why::Drive);
+    wait(Wait::Drive);
     return;
   }
   const fs::path folder = fs::path(d.root) / kFolder;
@@ -408,13 +404,13 @@ void Offline::Shared::copy(Download& d) {
   offset = std::min<uint64_t>(offset, source.size);
   const uint64_t free = static_cast<uint64_t>(room.f_bavail) * room.f_frsize;
   if (free < source.size - offset + kSpare) {
-    fail(Why::NoRoom);
+    fail(Failure::NoRoom);
     return;
   }
   const int out = ::open(part.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
   if (out < 0 || ::ftruncate(out, static_cast<off_t>(offset)) != 0) {
     if (out >= 0) ::close(out);
-    wait(Why::Drive);
+    wait(Wait::Drive);
     return;
   }
   if (!update([&](Download& item) {
@@ -425,8 +421,7 @@ void Offline::Shared::copy(Download& d) {
         item.mtime = source.mtime;
         item.oshash = source.oshash;
         item.copied = offset;
-        item.state = State::Copying;
-        item.why = Why::None;
+        item.state = Copying{};
         if (persist) dirty = true;
       })) {
     ::close(out);
@@ -530,17 +525,17 @@ void Offline::Shared::copy(Download& d) {
     if (outcome == Stopped) {
       update([&](Download& item) {
         item.copied = offset;
-        item.state = State::Paused;
+        item.state = Held{};
       });
       return;
     }
     if (sourceChanged) {  // copied again from the start, at once
       std::printf("Offline: a download's source changed; starting it again\n");
-      update([&](Download& item) { item.state = State::Queued; });
+      update([&](Download& item) { item.state = Queued{}; });
       return;
     }
     const bool driveThere = exists(d.root);
-    wait(!driveThere ? Why::Drive : unread ? Why::Unreadable : Why::Server);
+    wait(!driveThere ? Wait::Drive : unread ? Wait::Unreadable : Wait::Server);
     return;
   }
   ::fdatasync(out);
@@ -552,8 +547,7 @@ void Offline::Shared::copy(Download& d) {
     std::fprintf(stderr, "Offline: a copy didn't match its source; starting it again\n");
     fs::remove(part, ec);
     update([&](Download& item) {
-      item.state = State::Waiting;
-      item.why = Why::Broken;
+      item.state = Waiting{Wait::Broken};
       item.mtime = 0;  // from the start next time
       item.copied = 0;
     });
@@ -561,7 +555,7 @@ void Offline::Shared::copy(Download& d) {
   }
   fs::rename(part, d.path, ec);
   if (ec) {
-    wait(Why::Drive);
+    wait(Wait::Drive);
     return;
   }
   // Subtitles beside it with its name, under the copy's; Stash's captions as
@@ -604,17 +598,15 @@ void Offline::Shared::copy(Download& d) {
     for (const std::string& sub : subtitles) deleting.push_back(sub);
     return;
   }
-  item->state = State::Done;
-  item->doneAt = unixNow();
+  item->state = Done{unixNow(), true};
   item->copied = item->size;
   item->subtitles = subtitles;
-  item->present = true;
   Download f = *item;
   f.mtime = st.st_mtime;  // the copy's, for the library
   finished.push_back(f);
   // Done ones after those to go.
   std::stable_partition(items.begin(), items.end(),
-                        [](const Download& x) { return x.state != State::Done; });
+                        [](const Download& x) { return !x.done(); });
   changed();
   std::printf("Offline: a download finished\n");
 }
@@ -627,7 +619,7 @@ void Offline::Shared::watch() {
     const std::set<std::string> hosts = this->hosts;
     std::set<std::string> nowDown = down;
     const bool askStash = watchStash || std::any_of(items.begin(), items.end(), [](const Download& d) {
-                            return d.state != State::Done && isStashSource(d.source);
+                            return !d.done() && isStashSource(d.source);
                           });
     bool stashNowDown = stashDown;
     lock.unlock();
@@ -696,12 +688,12 @@ void Offline::start() {
       d.oshash = e.value("oshash", "");
       d.size = e.value("size", uint64_t(0));
       d.mtime = e.value("mtime", int64_t(0));
-      d.doneAt = e.value("done", int64_t(0));
       if (e.contains("subtitles") && e["subtitles"].is_array())
         for (const json& s : e["subtitles"])
           if (s.is_string()) d.subtitles.push_back(s);
-      if (d.doneAt) {
-        d.state = State::Done;
+      // Whether its copy is there, the worker's first scan says.
+      if (const int64_t doneAt = e.value("done", int64_t(0))) {
+        d.state = Done{doneAt, false};
         d.copied = d.size;
       }
       sh.items.push_back(std::move(d));
@@ -738,7 +730,7 @@ bool Offline::poll(std::vector<Download>& finished) {
     bySource_.emplace(d.source, i);
     if (!d.path.empty()) byPath_.emplace(d.path, i);
     // A copy there now first.
-    if (!d.oshash.empty() && (!byHash_.count(d.oshash) || d.present)) byHash_[d.oshash] = i;
+    if (!d.oshash.empty() && (!byHash_.count(d.oshash) || d.present())) byHash_[d.oshash] = i;
   }
   return true;
 }
@@ -751,14 +743,14 @@ const Offline::Drive* Offline::drive(const std::string& root) const {
 
 int Offline::toGo() const {
   int n = 0;
-  for (const Download& d : downloads_) n += d.state != State::Done;
+  for (const Download& d : downloads_) n += !d.done();
   return n;
 }
 
 uint64_t Offline::pending(const std::string& root) const {
   uint64_t bytes = 0;
   for (const Download& d : downloads_)
-    if (d.root == root && d.state != State::Done && d.size > d.copied) bytes += d.size - d.copied;
+    if (d.root == root && !d.done() && d.size > d.copied) bytes += d.size - d.copied;
   return bytes;
 }
 
@@ -774,11 +766,11 @@ const Offline::Download* Offline::find(const std::string& path, const std::strin
 
 std::string Offline::copyOf(const std::string& path, const std::string& oshash) const {
   const Download* d = find(path, oshash);
-  if ((!d || !d->present) && !oshash.empty()) {
+  if ((!d || !d->present()) && !oshash.empty()) {
     const auto it = byHash_.find(oshash);
     d = it != byHash_.end() ? &downloads_[it->second] : nullptr;
   }
-  return d && d->present ? d->path : std::string();
+  return d && d->present() ? d->path : std::string();
 }
 
 void Offline::add(const std::string& location, uint64_t size, const std::string& oshash,
@@ -803,7 +795,7 @@ void Offline::add(const std::string& location, uint64_t size, const std::string&
     d.size = size;
     d.oshash = oshash;
     sh.items.insert(std::find_if(sh.items.begin(), sh.items.end(),
-                                 [](const Download& x) { return x.state == State::Done; }),
+                                 [](const Download& x) { return x.done(); }),
                     d);
     sh.changed();
     if (remote::isRemote(source)) sh.hosts.insert(remote::root(source));
@@ -817,7 +809,7 @@ void Offline::cancel(int64_t id) {
   {
     std::lock_guard lock(sh.mutex);
     const Download* d = sh.item(id);
-    if (!d || d->state == State::Done) return;
+    if (!d || d->done()) return;
     if (sh.current == id) {
       sh.stopCurrent = true;
       sh.cancelRead();
@@ -836,7 +828,7 @@ void Offline::remove(int64_t id) {
   {
     std::lock_guard lock(sh.mutex);
     const Download* d = sh.item(id);
-    if (!d || d->state != State::Done) return;
+    if (!d || !d->done()) return;
     sh.deleting.push_back(d->path);
     for (const std::string& sub : d->subtitles) sh.deleting.push_back(sub);
     sh.items.erase(std::remove_if(sh.items.begin(), sh.items.end(),
@@ -851,9 +843,8 @@ void Offline::retry(int64_t id) {
   {
     std::lock_guard lock(sh.mutex);
     Download* d = sh.item(id);
-    if (!d || d->state != State::Failed) return;
-    d->state = State::Queued;
-    d->why = Why::None;
+    if (!d || !d->is<Failed>()) return;
+    d->state = Queued{};
     sh.changed();
   }
   sh.wake.notify_all();
@@ -866,9 +857,6 @@ void Offline::pauseAll(bool paused) {
     std::lock_guard lock(sh.mutex);
     sh.pausedAll = paused;
     if (paused) sh.cancelRead();
-    if (!paused)
-      for (Download& d : sh.items)
-        if (d.state == State::Paused) d.state = State::Queued;
     sh.changed();
   }
   sh.wake.notify_all();
@@ -884,10 +872,7 @@ void Offline::setPlaying(bool playing) {
     std::lock_guard lock(sh.mutex);
     sh.playing = playing;
     if (playing) sh.cancelRead();
-    if (!playing)
-      for (Download& d : sh.items)
-        if (d.state == State::Paused) d.state = State::Queued;
-    ++sh.version;
+    ++sh.version;  // held ones show as paused or queued now (paused())
   }
   sh.wake.notify_all();
 }
@@ -898,7 +883,8 @@ void Offline::drivesChanged() {
     std::lock_guard lock(sh.mutex);
     sh.rescan = true;
     for (Download& d : sh.items)
-      if (d.state == State::Waiting && d.why == Why::Drive) d.state = State::Queued;
+      if (const Waiting* w = std::get_if<Waiting>(&d.state); w && w->why == Wait::Drive)
+        d.state = Queued{};
   }
   sh.wake.notify_all();
 }
@@ -909,7 +895,7 @@ void Offline::setServers(const std::vector<std::string>& hosts) {
   {
     std::lock_guard lock(sh.mutex);
     for (const Download& d : sh.items)
-      if (d.state != State::Done && remote::isRemote(d.source)) wanted.insert(remote::root(d.source));
+      if (!d.done() && remote::isRemote(d.source)) wanted.insert(remote::root(d.source));
     if (wanted == sh.hosts) return;
     sh.hosts = std::move(wanted);
     ++sh.version;

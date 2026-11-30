@@ -27,6 +27,11 @@ class Intiface {
     int strokes = 1;    // how many of its parts move so: all of them get each move
   };
 
+  // How far a connection has got: Closed; Handshake, inside connect() (the
+  // WebSocket's opening, then Intiface's ServerInfo awaited); Connected (the
+  // device list asked for); Listed (the server has said which devices it has).
+  enum class Phase { Closed, Handshake, Connected, Listed };
+
   Intiface() = default;
   ~Intiface();
   Intiface(const Intiface&) = delete;
@@ -37,16 +42,17 @@ class Intiface {
   // nothing there answers as Intiface within `timeoutMs`.
   bool connect(const std::string& address, int timeoutMs);
   void close();
-  bool connected() const { return fd_ >= 0; }
+  Phase phase() const { return session_.phase; }
+  bool connected() const { return session_.phase != Phase::Closed; }
   // The socket, to wait on for what the server sends (-1: not connected).
-  int fd() const { return fd_; }
+  int fd() const { return session_.fd; }
   // Takes in what the server has sent. False once the connection is lost
   // (it is closed then).
   bool receive();
 
-  const std::vector<Device>& devices() const { return devices_; }
+  const std::vector<Device>& devices() const { return session_.devices; }
   // Whether the server has said which devices it has: until then the list is empty.
-  bool listed() const { return listed_; }
+  bool listed() const { return session_.phase == Phase::Listed; }
   // Counts the devices that have appeared, over all connections.
   int added() const { return added_; }
   // Moves every device to `position` (0 the stroke's bottom .. 1 its top)
@@ -55,12 +61,12 @@ class Intiface {
 
   // Whether the server looks for devices (Bluetooth ones are only found
   // while it does). It may stop by itself.
-  bool scanning() const { return scanning_; }
+  bool scanning() const { return session_.scanning; }
   void scan(bool on);
 
   // The server closes a connection it hears no Ping on for this long,
   // milliseconds; 0: it asks for none.
-  int maxPingMs() const { return maxPingMs_; }
+  int maxPingMs() const { return session_.maxPingMs; }
   void ping();
 
  private:
@@ -74,16 +80,19 @@ class Intiface {
   bool nextMessage(std::string& text);
   void handle(const std::string& text);
 
-  int fd_ = -1;
-  bool gotServerInfo_ = false;
-  bool listed_ = false;
+  // What one connection knows: all of it forgotten when it closes.
+  struct Session {
+    int fd = -1;
+    Phase phase = Phase::Closed;
+    bool scanning = false;
+    bool errorShown = false;
+    int maxPingMs = 0;
+    std::string in;       // bytes read, not yet a whole frame
+    std::string message;  // the frames of a message still arriving
+    bool fragmentText = false;
+    std::vector<Device> devices;
+  };
+  Session session_;
   int added_ = 0;
-  bool scanning_ = false;
-  bool errorShown_ = false;
-  int maxPingMs_ = 0;
   uint32_t nextId_ = 1;
-  std::string in_;       // bytes read, not yet a whole frame
-  std::string message_;  // the frames of a message still arriving
-  bool fragmentText_ = false;
-  std::vector<Device> devices_;
 };

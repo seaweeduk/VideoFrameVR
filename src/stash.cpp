@@ -147,8 +147,8 @@ bool Stash::poll() {
     // A sync that worked: Stash can be reached, and the copy knows its
     // scenes; what waits is sent.
     const StashStatus& status = sync_->status();
-    if (settings_.writeBack && status.synced && status.lastSync != deliveredAfter_) {
-      deliveredAfter_ = status.lastSync;
+    if (settings_.writeBack && status.workedAt && status.workedAt != deliveredAfter_) {
+      deliveredAfter_ = status.workedAt;
       writeBack_->deliver();
     }
     const StashTagSave& tags = writeBack_->tagSave();

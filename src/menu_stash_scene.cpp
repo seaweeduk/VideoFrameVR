@@ -143,7 +143,7 @@ void StashPages::updateSceneDetails(Menu& m) {
   const uint64_t catalogNow = m.stash_->generation();
   const uint64_t libraryNow = m.library_ ? m.library_->generation() : 0;
   const StashStatus& status = m.stash_->status();
-  const int64_t sync = status.syncing ? -2 : status.lastSync;
+  const int64_t sync = status.syncing() ? -2 : status.lastSync;
   const StashWriteBack* w = m.stash_->writeBack();
   const int save = w ? static_cast<int>(w->tagSave().state) : -1;
   if (catalogNow == d.shownCatalog && libraryNow == d.shownLibrary && sync == d.shownSync &&
@@ -367,11 +367,11 @@ void StashPages::SceneDetails::notInStash() {
   if (path.empty()) {
     m.addLabel(kRightX, kTop - 4, kRight - kRightX, 48, t.nothingPlaying, kit::kRowSize, true);
   } else if (!c && local) {
-    const StashStatus& status = m.stash_->status();
+    const StashStatus::Failed* failed = m.stash_->status().failed();
     m.addLabel(kRightX, kTop - 4, kRight - kRightX, 48,
-               status.problem == StashProblem::TooOld ? status.error
-               : status.error.empty()                 ? std::string(ts.loading)
-                                                      : std::string(ts.noCatalog),
+               !failed                                   ? std::string(ts.loading)
+               : failed->problem == StashProblem::TooOld ? failed->error
+                                                         : std::string(ts.noCatalog),
                kit::kRowSize, true);
   } else {
     m.addLabel(kRightX, kTop - 4, kRight - kRightX, 48,
@@ -407,10 +407,10 @@ void StashPages::SceneDetails::notInStash() {
       sync.x = bx;
       sync.y = d.boxY + d.boxH - 28 - 56;
       sync.h = 56;
-      sync.disabled = status.syncing;
+      sync.disabled = status.syncing();
       m.buttons_.push_back(sync);
       const std::string state =
-          status.syncing ? ts.syncing
+          status.syncing() ? ts.syncing
           : status.lastSync > 0
               ? stashPrinted(t.lastSync, stashAgo(status.lastSync), stashScenes(status.scenes))
               : ts.notSynced;

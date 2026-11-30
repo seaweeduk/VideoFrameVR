@@ -483,7 +483,7 @@ using StashPages = Menu::StashPages;  // as its own files name it
 // "2 min ago", "3 h ago", "4 days ago".
 std::string stashAgo(int64_t when);
 // What a sync under way is doing: "Downloading your Stash … 3.4 MB".
-std::string stashSyncStep(const StashStatus& status);
+std::string stashSyncStep(const StashStatus::Syncing& syncing);
 // "1 play", "96 plays"; none for none.
 std::string stashPlays(int plays);
 // "1 scene", "96 scenes".

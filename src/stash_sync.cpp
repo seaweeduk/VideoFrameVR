@@ -54,51 +54,53 @@ std::shared_ptr<const StashCatalog> loadCopy(const StashSettings& settings,
 }
 
 // Fetches, keeps and builds, telling `step` as each starts; null (and
-// status.error) if the fetch failed.
+// status Failed) if the fetch failed.
 std::shared_ptr<const StashCatalog> sync(MediaClient& client, const StashSettings& settings,
                                          const StashLibraryFormats& library, StashStatus& status,
                                          const std::function<void(const StashStatus&)>& step) {
+  using Step = StashStatus::Syncing::Step;
   StashData data;
   MediaClient::Timings timings;
-  status.step = StashStatus::Step::Fetching;
-  status.received = 0;
+  status.phase = StashStatus::Syncing{Step::Fetching, 0};
   step(status);
   const bool fetched = client.fetch(data, timings);
   data.kind = client.kind().id();
   status.fetchMs = timings.fetchMs;
   status.parseMs = timings.parseMs;
   status.bytes = timings.bytes;
-  status.problem = client.problem();
-  status.otherAnswered = !fetched && client.reached() && status.problem == StashProblem::Other;
   if (!fetched) {
-    status.error = client.error();
-    status.synced = false;
+    const StashProblem problem = client.problem();
+    status.phase = StashStatus::Failed{client.error(), problem,
+                                       client.reached() && problem == StashProblem::Other};
+    status.workedAt = 0;
     return nullptr;
   }
-  status.step = StashStatus::Step::Saving;
-  status.received = client.received();
+  const size_t received = client.received();
+  status.phase = StashStatus::Syncing{Step::Saving, received};
   step(status);
   const auto storeStart = std::chrono::steady_clock::now();
+  std::string notSaved;
   {
     std::lock_guard<std::mutex> lock(storeMutex);
     // Stopped (Stash off, or another server): the copy may already be the
     // next sync's.
     if (client.cancelled()) {
-      status.error = std::string(client.kind().name()) + ": stopped";
-      status.synced = false;
+      status.phase = StashStatus::Failed{std::string(client.kind().name()) + ": stopped"};
+      status.workedAt = 0;
       return nullptr;
     }
     // Not kept, it is still used: the next start syncs again anyway. Nor
     // while --first-run's setup holds the profile as it was.
     StashStore store(client.kind());
-    status.error = settingsHeld() || store.save(data) ? std::string() : store.error();
+    if (!settingsHeld() && !store.save(data)) notSaved = store.error();
   }
   status.storeMs = msSince(storeStart);
-  status.step = StashStatus::Step::Building;
+  status.phase = StashStatus::Syncing{Step::Building, received};
   step(status);
-  status.synced = true;
   auto catalog = StashCatalog::build(data, settings, library);
   describe(*catalog, status);
+  status.phase = StashStatus::Synced{notSaved};
+  status.workedAt = status.lastSync;
   return catalog;
 }
 
@@ -144,13 +146,15 @@ bool StashSync::poll() {
   if (!shared_->changed) {
     // While fetching: what has come so far, four times a second (each
     // change redraws what shows it).
-    if (!shared_->client || status_.step != StashStatus::Step::Fetching) return false;
+    auto* syncing = std::get_if<StashStatus::Syncing>(&status_.phase);
+    if (!shared_->client || !syncing || syncing->step != StashStatus::Syncing::Step::Fetching)
+      return false;
     const double now =
         std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     const size_t received = shared_->client->received();
-    if (now - receivedAt_ < 0.25 || received == status_.received) return false;
+    if (now - receivedAt_ < 0.25 || received == syncing->received) return false;
     receivedAt_ = now;
-    status_.received = received;
+    syncing->received = received;
     return true;
   }
   shared_->changed = false;
@@ -197,7 +201,8 @@ void StashSync::work(std::shared_ptr<Shared> shared) {
       shared->changed = true;
       continue;  // then the sync
     }
-    status.syncing = true;
+    // How the last one went is no longer said while this one runs.
+    status.phase = StashStatus::Syncing{};
     shared->status = status;
     shared->changed = true;
     const MediaServer& kind = mediaServer(settings.kind);
@@ -211,12 +216,11 @@ void StashSync::work(std::shared_ptr<Shared> shared) {
       shared->status = now;
       shared->changed = true;
     });
-    status.syncing = false;
     if (catalog)
       std::printf("%s: synced, %d scenes (%d here, %d streamed) in %.0f ms\n", kind.name(),
                   status.scenes, status.listed, status.streamed, msSince(start));
     else
-      std::fprintf(stderr, "%s: sync failed: %s\n", kind.name(), status.error.c_str());
+      std::fprintf(stderr, "%s: sync failed: %s\n", kind.name(), status.failed()->error.c_str());
     lock.lock();
     shared->client = nullptr;
     if (catalog) shared->catalog = std::move(catalog);

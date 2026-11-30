@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 // Offline downloads (docs/alpha/offline-downloads.md): copies of videos kept
@@ -35,9 +36,25 @@ class Offline {
     uint64_t total = 0, free = 0;
     uint64_t used = 0;  // by the copies on it
   };
-  enum class State { Queued, Copying, Paused, Waiting, Failed, Done };
-  // Waiting or Failed. Unreadable: a local source there but not readable.
-  enum class Why { None, Server, Drive, Gone, NoRoom, Broken, Unreadable };
+  // Why a download waits (tried again by itself) or failed (until Try
+  // again). Unreadable: a local source there but not readable. Broken: its
+  // copy didn't match its source, and is made again from the start.
+  enum class Wait { Server, Drive, Broken, Unreadable };
+  enum class Failure { Gone, NoRoom };
+  // A download's state, as its worker leaves it. Held: copied part way, then
+  // held back as a video played or Pause all was on; it shows as paused while
+  // downloads still are (paused()), else as queued, and goes on when it is
+  // picked again.
+  struct Queued {};
+  struct Copying {};
+  struct Held {};
+  struct Waiting { Wait why; };
+  struct Failed { Failure why; };
+  struct Done {
+    int64_t at = 0;        // Unix seconds
+    bool present = false;  // the copy is there now
+  };
+  using State = std::variant<Queued, Copying, Held, Waiting, Failed, Done>;
   struct Download {
     int64_t id = 0;
     std::string source;  // a path, a remote locator (remote.h) or a Stash scene's (stashSource())
@@ -46,13 +63,17 @@ class Offline {
     std::string oshash;  // the video's, once known
     uint64_t size = 0, copied = 0;
     int64_t mtime = 0;   // the source's, when copying started
-    int64_t doneAt = 0;  // Unix seconds
     std::vector<std::string> subtitles;  // copied beside it (its funscript too)
-    State state = State::Queued;
-    Why why = Why::None;
-    bool present = false;   // done, and the copy is there now
+    State state;
     double speed = 0;       // bytes a second, while copying
     double fraction() const { return size ? static_cast<double>(copied) / size : 0; }
+    template <class S> bool is() const { return std::holds_alternative<S>(state); }
+    bool done() const { return is<Done>(); }
+    // Done, and the copy is there now.
+    bool present() const {
+      const Done* d = std::get_if<Done>(&state);
+      return d && d->present;
+    }
   };
 
   Offline();
@@ -93,6 +114,8 @@ class Offline {
   bool pausedAll() const { return pausedAll_; }
   // While a video plays, nothing is copied.
   void setPlaying(bool playing);
+  // A held download while downloads are still held back.
+  bool paused(const Download& d) const { return d.is<Held>() && (pausedAll_ || playing_); }
   // Whether a video's funscript (funscript.h) is copied with it.
   void setScripts(bool on);
   // Drives came or went: looked at again now.

@@ -109,10 +109,8 @@ void StashPages::update(Menu& m) {
     m.dirty_ = true;  // Edit tags
   if (st.settings != s) st.settings = s;
   const StashStatus& now = m.stash_->status();
-  if (now.syncing != st.status.syncing || now.synced != st.status.synced ||
-      now.lastSync != st.status.lastSync || now.error != st.status.error ||
-      now.scenes != st.status.scenes || now.libraryMatched != st.status.libraryMatched ||
-      now.step != st.status.step || now.received != st.status.received) {
+  if (!(now.phase == st.status.phase) || now.lastSync != st.status.lastSync ||
+      now.scenes != st.status.scenes || now.libraryMatched != st.status.libraryMatched) {
     st.status = now;
     // ... and the pages waiting for a first copy say what the sync does.
     if (settings || (m.stashPage() && !catalog(m))) m.dirty_ = true;
@@ -296,7 +294,8 @@ MenuCommand StashPages::saveServer(Menu& m) {
   const StashSettings& now = *m.view_.stash;
   const bool inUse = now.kind == st.draftKind;
   const bool unverified = draftUnverified(m);
-  const bool other = m.stash_ && !m.stash_->status().syncing && m.stash_->status().otherAnswered;
+  const StashStatus::Failed* failed = m.stash_ ? m.stash_->status().failed() : nullptr;
+  const bool other = failed && failed->otherAnswered;
   const bool moved = !inUse || st.draft[0] != now.url || unverified != now.unverified() || other;
   if (st.draft[kStashPassword].empty() && !moved) return serverCommand(m);
   auto done = std::make_shared<std::promise<StashMenu::SignIn>>();

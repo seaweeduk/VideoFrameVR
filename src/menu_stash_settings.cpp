@@ -18,29 +18,30 @@ std::string stashAgo(int64_t when) {
   return days == 1 ? std::string(t.oneDayAgo) : stashPrinted(t.daysAgo, days);
 }
 
-std::string stashSyncStep(const StashStatus& status) {
+std::string stashSyncStep(const StashStatus::Syncing& syncing) {
   const StashSetupStrings& t = strings().stashSetup;
-  switch (status.step) {
-    case StashStatus::Step::Saving: return t.saving;
-    case StashStatus::Step::Building: return t.building;
-    case StashStatus::Step::Fetching: break;
+  switch (syncing.step) {
+    case StashStatus::Syncing::Step::Saving: return t.saving;
+    case StashStatus::Syncing::Step::Building: return t.building;
+    case StashStatus::Syncing::Step::Fetching: break;
   }
-  if (status.received == 0) return t.connecting;
-  if (status.received < 100000) return t.downloadingStart;
-  return stashPrinted(t.downloading, stashPrinted("%.1f", status.received / 1e6));
+  if (syncing.received == 0) return t.connecting;
+  if (syncing.received < 100000) return t.downloadingStart;
+  return stashPrinted(t.downloading, stashPrinted("%.1f", syncing.received / 1e6));
 }
 
+// Without a catalog: what the sync does, or why there is none.
 void StashPages::drawWaiting(const Menu& m, cairo_t* cr, double x, double y, double w) {
   const StashStatus& status = m.stash_->status();
   const Palette& pal = m.palette();
-  const bool failed = !status.error.empty();
-  const std::string line = status.problem == StashProblem::TooOld ? status.error
-                           : failed                               ? strings().stash.noCatalog
-                           : status.syncing                       ? stashSyncStep(status)
-                                                                  : strings().stash.loading;
+  const StashStatus::Failed* failed = status.failed();
+  const StashStatus::Syncing* syncing = status.syncing();
+  std::string line = strings().stash.loading;
+  if (failed) line = failed->problem == StashProblem::TooOld ? failed->error : strings().stash.noCatalog;
+  else if (syncing) line = stashSyncStep(*syncing);
   m.drawText(cr, line, x, y, w, kFileRowH, 27, false, false, pal.textDim.r, pal.textDim.g,
              pal.textDim.b, pal.textDim.a);
-  if (failed || !status.syncing) return;
+  if (!syncing) return;
   const double ink[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
   m.drawTextLines(cr, strings().stashSetup.firstSync, x, y + kFileRowH, w, 22, 2, ink, false);
 }
@@ -224,21 +225,26 @@ StashSettingsShown StashPages::settingsShown(Menu& m) {
                            stashNumber(stats.libraryMatched), stashNumber(stats.libraryVideos));
   }
   const bool synced = status.lastSync > 0 || (c && c->syncedAt() > 0);
-  shown.syncing = status.syncing;
+  const StashStatus::Failed* failed = status.failed();
+  const StashProblem problem = failed ? failed->problem : StashProblem::None;
+  // What a sync that worked couldn't keep is said as a failure is.
+  const std::string error = failed           ? failed->error
+                            : status.synced() ? status.synced()->notSaved
+                                              : std::string();
+  shown.syncing = status.syncing() != nullptr;
   // Its certificate isn't trusted: said in a few words (Sync now's tooltip
   // the rest), and Sync now asks whether to connect anyway.
-  shown.certificate = status.problem == StashProblem::Certificate && !status.syncing;
+  shown.certificate = problem == StashProblem::Certificate;
   // Stash has a login the app hasn't signed in to: Sign in.
-  shown.signIn = !status.syncing && (status.problem == StashProblem::NeedsSignIn ||
-                                     status.problem == StashProblem::KeyRefused);
-  if (status.syncing) {
-    shown.state = stashSyncStep(status);
+  shown.signIn = problem == StashProblem::NeedsSignIn || problem == StashProblem::KeyRefused;
+  if (const StashStatus::Syncing* syncing = status.syncing()) {
+    shown.state = stashSyncStep(*syncing);
     shown.lamp = static_cast<int>(Lamp::Busy);
   } else if (shown.certificate) {
     shown.state = strings().stashSetup.untrustedStatus;
     shown.lamp = static_cast<int>(Lamp::Failed);
-  } else if (!status.error.empty()) {
-    shown.state = status.error;
+  } else if (!error.empty()) {
+    shown.state = error;
     shown.lamp = static_cast<int>(Lamp::Failed);
   } else if (synced) {
     shown.state = stashPrinted(t.synced, stashAgo(status.lastSync > 0 ? status.lastSync : c->syncedAt()),
@@ -247,7 +253,7 @@ StashSettingsShown StashPages::settingsShown(Menu& m) {
   } else {
     shown.state = c ? t.notSynced : t.loadingCopy;
   }
-  shown.firstSync = !c && status.syncing;
+  shown.firstSync = !c && shown.syncing;
 
   // Write-back: what waits or was sent, and what went wrong.
   shown.writeBack = s.writeBack;

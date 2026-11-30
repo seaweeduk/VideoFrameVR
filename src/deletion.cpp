@@ -69,7 +69,7 @@ bool Deletion::request(const MenuCommand& c, const std::string& currentFile,
   expected_.clear();
   // A downloaded copy plays instead of its source (openVideo).
   if (const Offline::Download* d = offline_.find(c.path);
-      d && d->state == Offline::State::Done && d->present && d->path == c.path) {
+      d && d->present() && d->path == c.path) {
     info_.source = d->source;
     info_.copyRoot = d->root;
     info_.size = d->size;
@@ -149,7 +149,7 @@ void Deletion::confirm(const MenuCommand& c, const std::string& currentFile) {
   // The player, the seek preview and a download from it let go of it.
   const std::string from = isStashScene(target) ? stashSource(target) : target;
   if (const Offline::Download* d = offline_.find(from);
-      d && d->source == from && d->state != Offline::State::Done)
+      d && d->source == from && !d->done())
     offline_.cancel(d->id);
   closeVideo();
   if (c.value > 0) {  // only the downloaded copy

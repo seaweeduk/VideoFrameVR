@@ -65,10 +65,11 @@ int runStashSyncDiagnostic(const StashSettings& settings) {
   const auto catalog = stashSyncOnce(settings, formats, status);
   const double totalMs = msSince(start);
   if (!catalog) {
-    std::printf("%s: sync failed: %s\n", name, status.error.c_str());
+    std::printf("%s: sync failed: %s\n", name, status.failed()->error.c_str());
     return 1;
   }
-  if (!status.error.empty()) std::printf("%s: %s\n", name, status.error.c_str());
+  if (const std::string& notSaved = status.synced()->notSaved; !notSaved.empty())
+    std::printf("%s: %s\n", name, notSaved.c_str());
   const StashCatalogStats& stats = catalog->stats();
 
   std::printf("Server: %s %s\n", name, catalog->version().c_str());

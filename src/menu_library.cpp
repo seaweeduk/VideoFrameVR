@@ -390,8 +390,8 @@ constexpr double kBandTextX = kit::kSpace + 28 + 12;
 Menu::FirstSync Menu::firstSync() const {
   if (!stash_ || stash_->catalog()) return FirstSync::None;
   const StashStatus& s = stash_->status();
-  if (s.syncing) return FirstSync::Running;
-  return s.error.empty() ? FirstSync::None : FirstSync::Failed;
+  if (s.syncing()) return FirstSync::Running;
+  return s.failed() ? FirstSync::Failed : FirstSync::None;
 }
 
 // Running: its step, as Settings → Stash words it. Failed: the sync's own
@@ -400,11 +400,13 @@ Menu::FirstSync Menu::firstSync() const {
 std::string Menu::firstSyncText(bool line) const {
   const StashStatus& s = stash_->status();
   const SetupStrings& t = text().setup;
-  if (s.syncing) return line ? stashPrinted(t.gettingScenesLine, stashSyncStep(s)) : stashSyncStep(s);
+  if (const StashStatus::Syncing* syncing = s.syncing())
+    return line ? stashPrinted(t.gettingScenesLine, stashSyncStep(*syncing)) : stashSyncStep(*syncing);
+  const std::string error = s.failed() ? s.failed()->error : std::string();
   const StashSetupStrings& e = text().stashSetup;
-  const bool stopped = s.error == e.refused || s.error == e.timeout || s.error == e.unreachable;
-  if (line) return stashPrinted(t.couldntGetLine, stopped ? t.stoppedAnsweringShort : s.error);
-  return stopped ? t.stoppedAnswering : s.error;
+  const bool stopped = error == e.refused || error == e.timeout || error == e.unreachable;
+  if (line) return stashPrinted(t.couldntGetLine, stopped ? t.stoppedAnsweringShort : error);
+  return stopped ? t.stoppedAnswering : error;
 }
 
 Menu::LibraryBands Menu::libraryBands() const {

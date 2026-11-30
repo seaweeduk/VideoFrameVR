@@ -8,28 +8,55 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <variant>
 
 // How the last load or sync went, for the Settings page.
 struct StashStatus {
-  bool syncing = false;      // a sync is under way
-  // ... and what it is doing: fetching (received: bytes so far, updated a
-  // few times a second), keeping the copy, or building the catalog (which
-  // looks for Stash's files here).
-  enum class Step { Fetching, Saving, Building } step = Step::Fetching;
-  size_t received = 0;
-  bool synced = false;       // the last sync (this session) worked
+  // None yet this session: the local copy loads first, then one starts.
+  struct NotSynced {
+    bool operator==(const NotSynced&) const { return true; }
+  };
+  // Under way, and what it is doing: fetching (received: bytes so far,
+  // updated a few times a second), keeping the copy, or building the
+  // catalog (which looks for Stash's files here).
+  struct Syncing {
+    enum class Step { Fetching, Saving, Building } step = Step::Fetching;
+    size_t received = 0;
+    bool operator==(const Syncing& o) const { return step == o.step && received == o.received; }
+  };
+  // It worked (this session); notSaved: why its copy couldn't be kept, empty
+  // if it was.
+  struct Synced {
+    std::string notSaved;
+    bool operator==(const Synced& o) const { return notSaved == o.notSaved; }
+  };
+  // It didn't: why, and the kind of problem the menu acts on; otherAnswered:
+  // because something answered, but not as this kind of server would:
+  // another kind may be there (Settings looks when the server is saved).
+  struct Failed {
+    std::string error;
+    StashProblem problem = StashProblem::None;
+    bool otherAnswered = false;
+    bool operator==(const Failed& o) const {
+      return error == o.error && problem == o.problem && otherAnswered == o.otherAnswered;
+    }
+  };
+  std::variant<NotSynced, Syncing, Synced, Failed> phase;
+  const Syncing* syncing() const { return std::get_if<Syncing>(&phase); }
+  const Synced* synced() const { return std::get_if<Synced>(&phase); }
+  const Failed* failed() const { return std::get_if<Failed>(&phase); }
+
   int scenes = 0;            // in Stash
   int listed = 0;            // ... with a file here
   int streamed = 0;          // ... listed without one, from its stream
   int libraryVideos = 0;     // fingerprinted videos of the library
   int libraryMatched = 0;    // ... found in Stash
   int64_t lastSync = 0;      // when the copy in use was fetched (Unix seconds), 0 = none
+  // The last sync to end this session: when its copy was fetched if it
+  // worked, 0 if it failed (or none has ended). Kept while the next one
+  // runs, as write-back delivers after it (Stash::poll()).
+  int64_t workedAt = 0;
   std::string version;       // Stash's
-  std::string error;         // why the last sync failed; empty if it didn't
-  StashProblem problem = StashProblem::None;  // ... the kind the menu acts on
-  // ... because something answered, but not as this kind of server would:
-  // another kind may be there (Settings looks when the server is saved).
-  bool otherAnswered = false;
   // The last sync's steps, in milliseconds.
   double fetchMs = 0, parseMs = 0, storeMs = 0, checkMs = 0, buildMs = 0;
   size_t bytes = 0;          // received
