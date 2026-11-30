@@ -168,10 +168,9 @@ void StashPages::showPerformers(Menu& m) {
 void StashPages::leavePerformers(Menu& m) {
   StashMenu& st = state(m);
   StashPerformersState& ps = st.performers;
-  if (st.full == StashFull::None) ps.scroll = m.list_.offset + m.list_.fraction;
+  if (!st.full) ps.scroll = m.list_.offset + m.list_.fraction;
   ps.railPosition = m.side_.position;
-  st.full = StashFull::None;  // a look's full list in place of the cards
-  st.fullSearch.clear();
+  st.full.reset();  // a look's full list in place of the cards
 }
 
 void StashPages::changePerformers(Menu& m, const std::function<void(StashPerformerChoice&)>& f) {
@@ -179,7 +178,7 @@ void StashPages::changePerformers(Menu& m, const std::function<void(StashPerform
   StashPerformersState& s = st.performers;
   f(s.choice);
   s.stale = true;
-  if (st.full == StashFull::None) {
+  if (!st.full) {
     m.list_.offset = 0;
     m.list_.fraction = 0;
   } else {
@@ -263,7 +262,7 @@ void StashPages::layoutPerformers(Menu& m) {
   m.listColumns_ = false;
   m.list_.bottom = bottom;
   m.list_.top = kCardsTop;
-  const bool full = st.full != StashFull::None;  // a look's, in place of the letters and cards
+  const bool full = st.full.has_value();  // a look's, in place of the letters and cards
   if (c) {
     layoutRail(m, ps.rail, ps.railHeight, kCardsTop, bottom);
     if (full) {
@@ -368,6 +367,7 @@ void StashPages::layoutPerformers(Menu& m) {
       m, fx, t.performerSorts, 5, static_cast<int>(ps.sort), ps.descending,
       [&m](int f) {
         StashPerformersState& s = state(m).performers;
+        m.list_.setPosition(0);
         const StashPerformerSort sort = static_cast<StashPerformerSort>(f);
         // A–Z for names, else the most first.
         if (s.sort != sort) s.descending = sort != StashPerformerSort::Name;
@@ -378,6 +378,7 @@ void StashPages::layoutPerformers(Menu& m) {
       },
       [&m] {
         StashPerformersState& s = state(m).performers;
+        m.list_.setPosition(0);
         s.descending = !s.descending;
         s.stale = true;
         return MenuCommand{MenuCommand::SetStashPerformersSort, double(s.descending),
@@ -410,7 +411,7 @@ void StashPages::drawPerformersHeading(const Menu& m, cairo_t* cr) {
   if (!c)
     drawWaiting(m, cr, m.list_.left + kit::kSpace, kCardsTop + 20,
                 kContentRight - m.list_.left - 2 * kit::kSpace);
-  else if (ps.shown.empty() && m.stashMenu_->full == StashFull::None)
+  else if (ps.shown.empty() && !m.stashMenu_->full)
     m.drawEmptyPage(cr, Menu::Icon::People, t.noPerformers);
   drawFullHeading(m, cr);
 }
@@ -450,7 +451,7 @@ void StashPages::showPerformer(Menu& m, int64_t id) {
 void StashPages::enterPerformer(Menu& m) {
   StashMenu& st = state(m);
   StashPerformersState& ps = st.performers;
-  if (ps.scenes || enterList(m, ps.scenes, ps.her, st.performer)) return;
+  if (st.scenesAside || enterList(m, ps.her, st.performer)) return;
   st.list.performers = {st.performer};
   const StashCatalog* c = catalog(m);
   if (c && st.list.format != StashFormat::All &&
@@ -462,7 +463,7 @@ void StashPages::enterPerformer(Menu& m) {
 // page's put back.
 void StashPages::leavePerformer(Menu& m) {
   StashMenu& st = state(m);
-  leaveList(m, st.performers.scenes, st.performers.her, st.performer);
+  leaveList(m, st.performers.her, st.performer);
 }
 
 // Her profile, a column at the page's right: portrait with her history in

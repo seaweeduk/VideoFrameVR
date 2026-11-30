@@ -52,7 +52,7 @@ struct StashStudiosPage {
   std::array<int, 3> counts{};          // cards per StashFormat
   std::vector<int> cards;               // the studios listed, in order
 
-  std::optional<StashSavedList> scenes, studio;
+  std::optional<StashKeptList> studio;  // its list, kept for coming back to the same one
 };
 
 namespace {
@@ -220,7 +220,7 @@ void StashPages::showStudio(Menu& m, int64_t id) {
 void StashPages::enterStudio(Menu& m) {
   StashMenu& st = state(m);
   StashStudiosPage& p = pageOf(st);
-  if (!p.scenes) enterList(m, p.scenes, p.studio, st.studio);
+  if (!st.scenesAside) enterList(m, p.studio, st.studio);
 }
 
 // Its list kept for coming back (after playing one of its scenes, say),
@@ -228,7 +228,7 @@ void StashPages::enterStudio(Menu& m) {
 void StashPages::leaveStudio(Menu& m) {
   StashMenu& st = state(m);
   StashStudiosPage& p = pageOf(st);
-  leaveList(m, p.scenes, p.studio, st.studio);
+  leaveList(m, p.studio, st.studio);
 }
 
 // On the texture's pixels, with its soft shadow; while it comes, nothing
@@ -369,6 +369,7 @@ void StashPages::layoutStudios(Menu& m) {
       m, x, t.studioSorts, 5, static_cast<int>(p.sort), p.descending,
       [&m](int f) {
         StashStudiosPage& page = pageOf(state(m));
+        m.list_.setPosition(0);
         const StudioSort sort = static_cast<StudioSort>(f);
         // A–Z for names, else the most (newest, best …) first.
         if (page.sort != sort) page.descending = sort != StudioSort::Name;
@@ -379,6 +380,7 @@ void StashPages::layoutStudios(Menu& m) {
       },
       [&m] {
         StashStudiosPage& page = pageOf(state(m));
+        m.list_.setPosition(0);
         page.descending = !page.descending;
         page.stale = true;
         return MenuCommand{MenuCommand::SetStashStudiosSort, double(page.descending),

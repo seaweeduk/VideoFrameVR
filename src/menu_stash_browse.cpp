@@ -720,14 +720,15 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
   st.fullStale = false;
   st.fullRows.clear();
   const StashCatalog* c = src.catalog();
-  if (!c) return;
+  if (!c || !st.full) return;
+  const Full& full = *st.full;
   const StashResult& r = st.result;
   const int total = static_cast<int>(r.scenes.size());
-  const std::string search = stashFold(st.fullSearch);
+  const std::string search = stashFold(full.search);
   auto change = [this](std::function<void(StashList&)> f) {
     return [this, f] { host.changeList(f); };
   };
-  if (st.full == StashFull::Pins) {
+  if (full.kind == StashFull::Pins) {
     const std::vector<StashHistory>* history =
         st.history.size() == c->scenes().size() ? &st.history : nullptr;
     for (size_t i = 0; i < st.pins.size(); ++i) {
@@ -742,7 +743,7 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
     }
     return;
   }
-  if (st.full == StashFull::Years) {
+  if (full.kind == StashFull::Years) {
     for (const auto& [year, count] : r.years) {
       const bool on = st.list.year == year;
       if (!on && count >= total && !st.list.year) continue;
@@ -766,10 +767,10 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
     for (const auto& k : keys) sorted.push_back(std::move(st.fullRows[k.second]));
     st.fullRows = std::move(sorted);
   };
-  if (st.full == StashFull::Look) {
+  if (full.kind == StashFull::Look) {
     // As the rail lists them: the Performers page's counted in performers,
     // the scenes' otherwise.
-    const int k = static_cast<int>(st.fullLook);
+    const int k = static_cast<int>(full.look);
     const bool cards = page.cards;
     const StashLooks& looks = cards ? performers.choice.looks : st.list.looks;
     const std::vector<StashFacet>& facet = (cards ? performers.looks : r.looks)[k];
@@ -778,7 +779,7 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
       if (cards) return changePerformers([f](StashPerformerChoice& s) { f(s.looks); });
       return [this, f] { host.changeList([f](StashList& l) { f(l.looks); }); };
     };
-    const std::vector<std::string>& names = c->lookNames(st.fullLook);
+    const std::vector<std::string>& names = c->lookNames(full.look);
     auto add = [&](const std::string& name, int count, int state) {
       if (!state && st.fullByName) keys.emplace_back(stashCollateKey(name), st.fullRows.size());
       st.fullRows.push_back({stashLookRow(k, name), count > 0 ? stashNumber(count) : "", state,
@@ -805,8 +806,8 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
     sortByName();
     return;
   }
-  const int kind = st.full == StashFull::Performers ? kPerformers
-                   : st.full == StashFull::Tags     ? kTags
+  const int kind = full.kind == StashFull::Performers ? kPerformers
+                   : full.kind == StashFull::Tags     ? kTags
                                                     : kStudios;
   if (!offered(page, kind)) return;
   const StashPick& pick = pickOf(st.filter, kind);

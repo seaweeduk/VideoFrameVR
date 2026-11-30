@@ -81,7 +81,7 @@ void StashPages::layoutNavigation(Menu& m, double y, double bottom) {
   StashMenu& st = state(m);
   const StashStrings& t = strings().stash;
   const bool scenes = m.page_ == Menu::Page::StashScenes;
-  const bool allPins = scenes && st.full == StashFull::Pins;
+  const bool allPins = scenes && st.showsFull(StashFull::Pins);
   const int pin = allPins ? -1 : shownPin(m);
   auto row = [&](const std::string& label, Menu::Icon icon, bool chosen, bool place,
                  std::function<void()> open) {
@@ -92,7 +92,7 @@ void StashPages::layoutNavigation(Menu& m, double y, double bottom) {
   const Menu::Page page = m.page_;
   row(t.group, Menu::Icon::Layers, false, false, [&m] { showHome(m); });
   row(t.navHome, Menu::Icon::Home, page == Menu::Page::StashHome, true, [&m] { showHome(m); });
-  row(t.navScenes, Menu::Icon::Film, scenes && !allPins && !st.ownScenes, true,
+  row(t.navScenes, Menu::Icon::Film, scenes && !allPins && !st.pinShown(), true,
       [&m] { showOwnScenes(m); });
   row(t.navPerformers, Menu::Icon::People,
       page == Menu::Page::StashPerformers || page == Menu::Page::StashPerformer, true,

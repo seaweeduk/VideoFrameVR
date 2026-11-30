@@ -180,9 +180,9 @@ struct StashPerformersBrowse {
 };
 
 // What the full list (More …) in place of the results lists: Look is a
-// named look's values (StashMenu::fullLook), also in place of the
+// named look's values (StashBrowse::Full::look), also in place of the
 // Performers page's cards.
-enum class StashFull { None, Performers, Tags, Studios, Years, Pins, Look };
+enum class StashFull { Performers, Tags, Studios, Years, Pins, Look };
 
 struct StashHomePage;
 
@@ -225,10 +225,16 @@ struct StashBrowse {
   StashList list;                 // what the Scenes page shows
   std::optional<StashList> undo;  // ... before the last change of its filters
   bool editSections = false;  // the rail lists its sections to show, hide and order
-  StashFull full = StashFull::None;
-  StashLookKind fullLook = StashLookKind::Hair;  // Look: which
+  // A full list in place of the results (StashPages::showFull()), with its
+  // own search; none while the page shows its results.
+  struct Full {
+    StashFull kind = StashFull::Pins;
+    StashLookKind look = StashLookKind::Hair;  // Look: which
+    std::string search;
+  };
+  std::optional<Full> full;
+  bool showsFull(StashFull kind) const { return full && full->kind == kind; }
   bool fullByName = false;  // the full list A–Z, else most first (years: oldest first, else newest)
-  std::string fullSearch;
   std::vector<StashPin> pins;
   uint64_t seed = 1;  // Random's order
 

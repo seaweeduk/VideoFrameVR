@@ -175,7 +175,7 @@ const std::string& Menu::stashText() const {
     case StashMenu::Typing::Search:
       return st.list.text;
     case StashMenu::Typing::FullSearch:
-      return st.fullSearch;
+      return st.full ? st.full->search : none;
     case StashMenu::Typing::PinName:
       return st.renaming ? st.pins[*st.renaming].name : none;
     case StashMenu::Typing::Server:
@@ -196,14 +196,10 @@ void StashPages::setText(Menu& m, const std::string& text) {
     case StashMenu::Typing::Search:
       if (text == st.list.text) return;
       st.list.text = text;
-      st.stale = true;
-      if (st.full == StashFull::None) {
-        m.list_.offset = 0;
-        m.list_.fraction = 0;
-      }
+      resultsChanged(m);
       break;
     case StashMenu::Typing::FullSearch:
-      st.fullSearch = text;
+      if (st.full) st.full->search = text;
       st.fullStale = true;
       m.list_.offset = 0;
       m.list_.fraction = 0;

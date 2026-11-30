@@ -112,23 +112,27 @@ struct StashSceneTab {
 };
 
 // A performer's or a studio's page shows its scenes with the Scenes page's
-// list, rail and results: the Scenes page's list is kept aside meanwhile,
-// and the page's own while away.
+// list, rail and results, and a pinned list shows in the Scenes page's
+// place: a list put aside meanwhile, as it was left.
 struct StashSavedList {
   StashList list;
   std::optional<StashList> undo;
   double scroll = 0, rail = 0;
   bool fullByName = false;
-  int64_t id = 0;  // the performer's or the studio's
   ListPlace place;
 };
 
+// A performer's or a studio's list, kept for coming back to the same one.
+struct StashKeptList {
+  int64_t id = 0;
+  StashSavedList saved;
+};
+
 // The Performers page's state: its model's, where its grid and rail were
-// left, the Scenes page's list while the performer page shows her scenes in
-// its place, and where her profile is.
+// left, her list kept for coming back to her, and where her profile is.
 struct StashPerformersState : StashPerformersBrowse {
   double scroll = 0, railPosition = 0;  // the grid's position (rows) and the rail's, while away
-  std::optional<StashSavedList> scenes, her;
+  std::optional<StashKeptList> her;
   // The performer page's profile: where it is, and whether a picture of it
   // is still coming (it is redrawn when one arrives).
   double profileX = 0, profileTop = 0, profileBottom = 0, coStarsTop = -1;
@@ -177,10 +181,20 @@ struct StashMenu : StashBrowse {
   // The host whose certificate the fields accept without verifying it (as
   // StashSettings::unverifiedHost).
   std::string draftUnverified;
-  // A pinned list shown in the Scenes page's place (openPin()): the page's
-  // own list meanwhile, and which pin it is (-1 once unpinned).
-  std::optional<StashSavedList> ownScenes;
-  int pin = -1;
+  // The Scenes page's list: its own, or a pinned list shown in its place
+  // (openPin()) with its own put aside; which pin, none once unpinned while
+  // shown (Pin takes it back).
+  struct OwnScenes {};
+  struct PinShown {
+    std::optional<int> pin;
+    StashSavedList own;
+  };
+  std::variant<OwnScenes, PinShown> scenesList;
+  PinShown* pinShown() { return std::get_if<PinShown>(&scenesList); }
+  const PinShown* pinShown() const { return std::get_if<PinShown>(&scenesList); }
+  // While a performer's or a studio's page shows its scenes in the list
+  // (enterList()): the Scenes page's, put aside.
+  std::optional<StashSavedList> scenesAside;
   bool pinsLoaded = false;
   std::future<std::vector<StashPin>> pendingPins;
   // The kind of server all of this was chosen on (attach()): the pins are
@@ -422,13 +436,23 @@ struct Menu::StashPages {
   static void layoutScenes(Menu& m);
   static void drawScenesHeading(const Menu& m, cairo_t* cr);
   // A performer's or a studio's scenes in the Scenes page's place: its list
-  // put aside in `scenes`, and `own` brought back if it is the page's for
-  // `id` (else a new list in the format chosen, and false); then put back.
-  static bool enterList(Menu& m, std::optional<StashSavedList>& scenes,
-                        const std::optional<StashSavedList>& own, int64_t id);
-  static void leaveList(Menu& m, std::optional<StashSavedList>& scenes,
-                        std::optional<StashSavedList>& own, int64_t id);
+  // put aside (scenesAside), and `kept` brought back if it is the page's for
+  // `id` (else a new list in the format chosen, and false); then put back,
+  // the page's kept.
+  static bool enterList(Menu& m, const std::optional<StashKeptList>& kept, int64_t id);
+  static void leaveList(Menu& m, std::optional<StashKeptList>& kept, int64_t id);
+  // The list as its page shows it (where it was left while a full list or
+  // its place still to come shows), or as it was left while another page
+  // shows: to be put aside.
+  static StashSavedList listShown(Menu& m);
+  static StashSavedList listParked(Menu& m);
+  // A list put back: shown on its page, or parked while another page shows.
+  static void showList(Menu& m, StashSavedList saved);
+  static void parkList(Menu& m, StashSavedList saved);
   static void changeList(Menu& m, const std::function<void(StashList&)>& change);
+  // The list's filters, search, format or order changed: its results start
+  // at the top.
+  static void resultsChanged(Menu& m);
   static void editSections(Menu& m, bool on);
   static void layoutHeader(Menu& m, double x);
   static void layoutTools(Menu& m);
@@ -461,7 +485,9 @@ struct Menu::StashPages {
   static void openPin(Menu& m, int pin);
   // The Scenes page's own list back where it was left (the page shows).
   static void leavePin(Menu& m);
-  static void showFull(Menu& m, StashFull full, StashLookKind look = StashLookKind::Hair);
+  static void showFull(Menu& m, StashFull kind, StashLookKind look = StashLookKind::Hair);
+  // Back: the page's results (or cards) again, where they were.
+  static void leaveFull(Menu& m);
   static Button facetButton(Menu& m, const std::string& label, const std::string& count, int state,
                             std::function<void()> include, double x, double y, double w, double h);
   static Button excludeButton(Menu& m, int state, std::function<void()> exclude, double x, double y,
