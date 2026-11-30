@@ -291,10 +291,10 @@ namespace {
 void arrangeAsShown(std::vector<std::string>& names, const std::vector<std::string>& shown) {
   if (shown.empty()) return;
   std::unordered_map<std::string, size_t> place;
-  for (size_t i = 0; i < shown.size(); ++i) {
-    place.emplace(shown[i], i);
+  for (size_t i = 0; i < shown.size(); ++i) place.emplace(shown[i], i);
+  // After every exact name, so one shown keeps its own place.
+  for (size_t i = 0; i < shown.size(); ++i)
     if (isPartialDownload(shown[i])) place.emplace(fs::path(shown[i]).stem().string(), i);
-  }
   auto at = [&](const std::string& name) {
     const auto found = place.find(name);
     return found == place.end() ? shown.size() : found->second;
