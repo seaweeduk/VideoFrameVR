@@ -438,6 +438,9 @@ class Keyframes {
       c->flags2 |= AV_CODEC_FLAG2_FAST;
     });
     if (!codec_) return;
+    // Nothing of the sound, the subtitles or other renditions is read.
+    for (unsigned i = 0; i < format_->nb_streams; ++i)
+      if (static_cast<int>(i) != stream_) format_->streams[i]->discard = AVDISCARD_ALL;
     duration_ = double(format_->duration) / AV_TIME_BASE;
   }
   ~Keyframes() {
