@@ -1280,6 +1280,9 @@ void StashPages::layoutFull(Menu& m, double x0, double top) {
 // full list), the File explorer's list or cards.
 void StashPages::layoutResults(Menu& m, double top, double right) {
   StashMenu& st = state(m);
+  // A pin being renamed that the list no longer is (its filters changed)
+  // keeps the name typed: the heading and Unpin go with the list's own.
+  if (st.renaming && pinOfList(m) != *st.renaming) endRename(m);
   const bool editing = m.editingFilter();
   const double bottom = editing ? kKeyboardY - 16 : kListBottom;
   double resultsX = kContentLeft;
