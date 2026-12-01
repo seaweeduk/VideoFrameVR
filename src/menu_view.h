@@ -267,7 +267,7 @@ struct MenuViewPage {
   const Presets* presets = nullptr;
   FocusView focus;  // stereo focus of the running video
   bool motionEmulation = true;  // global: head translation emulation (motion.h)
-  int motionDistance = 75;      // ... cm
+  int motionDistance = 200;     // ... cm
 };
 
 // Parts whose fields redraw in different ways: Menu::update() (and

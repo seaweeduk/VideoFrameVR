@@ -73,7 +73,7 @@ struct Settings {
   FocusPreferences focusPrefs;
   std::string gazeLearned;        // what the eye tracker was off by in earlier sittings (gaze_correction.h)
   bool motionEmulation = true;    // surround video: head translation shown as parallax (motion.h)
-  int motionDistance = 75;        // ... of things this far away, cm
+  int motionDistance = 200;       // ... of things this far away, cm
   bool resume = true;             // videos start where they were left (library.h)
   bool freeDecoder = false;       // Frame: free the decoder from Steam without asking (decoder_holders.h)
   AfterVideo afterVideo = AfterVideo::Next;  // Stop or Next
