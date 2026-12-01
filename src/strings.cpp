@@ -1,5 +1,7 @@
 #include "strings.h"
 
+#include "viewpoint.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -1676,12 +1678,33 @@ const char* shownLanguageCode() {
   return "en";
 }
 
-std::string viewpointText(int percent) {
+std::string viewpointText(ViewAxis axis, int percent) {
   const ViewpointStrings& t = strings().viewpoint;
   if (percent == 0) return t.centered;
+  const char* format = "";
+  switch (axis) {
+    case ViewAxis::Forward: format = percent > 0 ? t.closer : t.back; break;
+    case ViewAxis::Count: break;
+  }
   char buf[96];
-  std::snprintf(buf, sizeof(buf), percent > 0 ? t.closer : t.back, std::abs(percent));
+  std::snprintf(buf, sizeof(buf), format, std::abs(percent));
   return buf;
+}
+
+const char* viewpointLabel(ViewAxis axis) {
+  switch (axis) {
+    case ViewAxis::Forward: return strings().viewpoint.label;
+    case ViewAxis::Count: break;
+  }
+  return "";
+}
+
+const char* viewpointTip(ViewAxis axis) {
+  switch (axis) {
+    case ViewAxis::Forward: return strings().viewpoint.tip;
+    case ViewAxis::Count: break;
+  }
+  return "";
 }
 
 std::string clockTime(double seconds) {

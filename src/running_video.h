@@ -45,9 +45,12 @@ class RunningVideo {
   std::function<void()> matchPreset;
 
   void zoomBy(double percent);
-  // The viewpoint moved forward (direction 1) or back (-1) for `dt` seconds
-  // of the stick held.
-  void moveViewpoint(int direction, float dt);
+  // A held zoom let go: in whole percents, as the slider sets it; stored soon.
+  void zoomLetGo();
+  // The viewpoint moved by `radii` along `axis`, or put at `radii` on it,
+  // within its range; stored soon.
+  void moveViewpoint(ViewAxis axis, float radii);
+  void setViewpoint(ViewAxis axis, float radii);
   // Stores these parts (VideoSettings::Part) of the running video's
   // settings: only what the user changed, so the rest of a record still
   // being found stays as it is.

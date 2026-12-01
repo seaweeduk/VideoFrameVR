@@ -104,6 +104,10 @@ bool colourField(const json& object, const char* key, KeyColour& out) {
   return true;
 }
 
+// The viewpoint's keys, by ViewAxis.
+const char* const kViewpointKeys[] = {"origin_forward"};
+static_assert(std::size(kViewpointKeys) == kViewAxes, "a key per ViewAxis");
+
 // Per-video settings as JSON, with only what differs from the defaults (so
 // later defaults apply to the rest). "{}" means the defaults were chosen,
 // unlike no settings at all, after which videos.conf may still have some.
@@ -123,7 +127,8 @@ std::string settingsJson(const VideoSettings& s) {
   if (s.balance.tint) j["tint"] = s.balance.tint;
   if (s.balance.exposure) j["exposure"] = s.balance.exposure;
   if (s.zoom != 1.0f) j["zoom"] = std::round(s.zoom * 1000.0) / 1000.0;
-  if (s.originForward != 0) j["origin_forward"] = s.originForward;
+  for (int a = 0; a < kViewAxes; ++a)
+    if (s.viewpoint.along[a] != 0) j[kViewpointKeys[a]] = s.viewpoint.along[a];
   // Kept off too once chosen by hand, so that it is not switched on by itself.
   if (s.passthroughChosen) j["passthrough"] = s.passthrough;
   if (s.greenCheckVersion > 0)
@@ -198,8 +203,8 @@ bool parseSettings(const std::string& text, VideoSettings& s) {
   s.balance.tint = std::clamp(number(j, "tint", 0), -100, 100);
   s.balance.exposure = std::clamp(number(j, "exposure", 0), -100, 100);
   s.zoom = number(j, "zoom", 1.0f);
-  s.originForward = std::clamp(number(j, "origin_forward", 0.0f), -VideoSettings::kMaxOriginForward,
-                               VideoSettings::kMaxOriginForward);
+  for (int a = 0; a < kViewAxes; ++a)
+    s.viewpoint.set(static_cast<ViewAxis>(a), number(j, kViewpointKeys[a], 0.0f));
   if (const auto p = j.find("passthrough"); p != j.end() && p->is_boolean()) {
     s.passthrough = p->get<bool>();
     s.passthroughChosen = true;  // (older versions stored it only when on)

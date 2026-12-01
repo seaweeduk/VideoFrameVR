@@ -224,7 +224,7 @@ void Menu::update(const MenuView& view) {
       a.chapters.size() != b.chapters.size() || a.chapter != b.chapter;
   // These values change only their slider rows, not the strip or the page's layout.
   const auto& [brightness, contrast, saturation, balance, matchColour, matchBrightness, zoom,
-               originForward, opacity, sharpen, audioOffsetMs, screen, subtitleSize, subtitleRaise,
+               viewpoint, opacity, sharpen, audioOffsetMs, screen, subtitleSize, subtitleRaise,
                subtitleDistance, pointerHue, appFps] = static_cast<const MenuViewRows&>(view);
   if (brightness != view_.brightness) sliderChanged(MenuCommand::SetBrightness);
   if (contrast != view_.contrast) sliderChanged(MenuCommand::SetContrast);
@@ -235,7 +235,8 @@ void Menu::update(const MenuView& view) {
   if (matchColour != view_.matchColour) sliderChanged(MenuCommand::SetMatchColour);
   if (matchBrightness != view_.matchBrightness) sliderChanged(MenuCommand::SetMatchBrightness);
   if (zoom != view_.zoom) sliderChanged(MenuCommand::SetZoom);
-  if (originForward != view_.originForward) sliderChanged(MenuCommand::SetOriginForward);
+  for (int a = 0; a < kViewAxes; ++a)
+    if (viewpoint[a] != view_.viewpoint[a]) sliderChanged(viewpointCommand(static_cast<ViewAxis>(a)));
   if (opacity != view_.opacity) sliderChanged(MenuCommand::SetOpacity);
   if (sharpen != view_.sharpen) sliderChanged(MenuCommand::SetSharpen);
   if (audioOffsetMs != view_.audioOffsetMs) sliderChanged(MenuCommand::SetAudioOffset);

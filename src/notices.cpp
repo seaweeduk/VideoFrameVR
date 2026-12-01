@@ -182,9 +182,9 @@ void Notices::update(Menu& menu, const Frame& f) {
     if (opacity) {
       std::snprintf(text, sizeof(text), strings().opacityOverlay, f.video->opacity);
     } else {
-      const int percent = static_cast<int>(std::lround(f.video->originForward * 100));
+      const int percent = static_cast<int>(std::lround(f.video->viewpoint[ViewAxis::Forward] * 100));
       std::snprintf(text, sizeof(text), strings().viewpoint.overlay,
-                    viewpointText(percent).c_str());
+                    viewpointText(ViewAxis::Forward, percent).c_str());
     }
     show(menu, Value, opacity ? NoticeIcon::None : NoticeIcon::Viewpoint, text);
   }

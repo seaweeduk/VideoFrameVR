@@ -32,6 +32,12 @@ void RunningVideo::zoomBy(double percent) {
   unsavedParts |= VideoSettings::kZoom;  // stored with the rest if the video changes first
 }
 
+void RunningVideo::zoomLetGo() {
+  video.zoom = std::round(video.zoom * 100) / 100;
+  screen.zoom = video.zoom;
+  storeVideoSoon(VideoSettings::kZoom);
+}
+
 void RunningVideo::storeVideo(unsigned parts) { library.setSettings(currentFile, video, parts); }
 
 void RunningVideo::storeVideoSoon(unsigned parts) {
@@ -99,10 +105,13 @@ void RunningVideo::saveDue(bool zoomHeld) {
   if (sharpenSaveAt && glfwGetTime() >= *sharpenSaveAt) keepSharpen();
 }
 
-void RunningVideo::moveViewpoint(int direction, float dt) {
-  constexpr float kMax = VideoSettings::kMaxOriginForward;
-  video.originForward = std::clamp(video.originForward + direction * 0.05f * dt, -kMax, kMax);
-  storeVideoSoon(VideoSettings::kOrigin);
+void RunningVideo::moveViewpoint(ViewAxis axis, float radii) {
+  setViewpoint(axis, video.viewpoint[axis] + radii);
+}
+
+void RunningVideo::setViewpoint(ViewAxis axis, float radii) {
+  video.viewpoint.set(axis, radii);
+  storeVideoSoon(VideoSettings::viewpointPart(axis));
 }
 
 void RunningVideo::applyPassthroughToggle(bool available, Passthrough& passthrough) {
@@ -154,14 +163,11 @@ bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough) {
       video.balance = {};
       passthrough.pictureReset();
       video.zoom = 1.0f;
-      video.originForward = 0;
-      applyPicture(VideoSettings::kPicture | VideoSettings::kOrigin);
+      video.viewpoint = {};
+      applyPicture(VideoSettings::kPicture | VideoSettings::kViewpoint);
       break;
     case MenuCommand::SetOriginForward:
-      video.originForward = std::clamp(static_cast<float>(c.value / 100.0),
-                                       -VideoSettings::kMaxOriginForward,
-                                       VideoSettings::kMaxOriginForward);
-      storeVideoSoon(VideoSettings::kOrigin);
+      setViewpoint(ViewAxis::Forward, static_cast<float>(c.value / 100.0));
       break;
     case MenuCommand::SetScreenDistance:
     case MenuCommand::SetScreenHeight:
@@ -267,5 +273,6 @@ void RunningVideo::fill(MenuView& view) const {
   view.contrast = video.contrast;
   view.saturation = video.saturation;
   view.zoom = video.zoom;
-  view.originForward = static_cast<int>(std::lround(video.originForward * 100));
+  for (int a = 0; a < kViewAxes; ++a)
+    view.viewpoint[a] = static_cast<int>(std::lround(video.viewpoint.along[a] * 100));
 }

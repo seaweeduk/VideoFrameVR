@@ -7,6 +7,7 @@
 #include "stash_settings.h"
 #include "value_ranges.h"
 #include "video_format.h"
+#include "viewpoint.h"
 
 #include <algorithm>
 #include <cstring>
@@ -293,4 +294,12 @@ bool commandInRange(const MenuCommand& c) {
       return true;
   }
   return false;
+}
+
+MenuCommand::Type viewpointCommand(ViewAxis axis) {
+  switch (axis) {
+    case ViewAxis::Forward: return MenuCommand::SetOriginForward;
+    case ViewAxis::Count: break;
+  }
+  return MenuCommand::None;
 }

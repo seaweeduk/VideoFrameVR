@@ -165,13 +165,17 @@ void Menu::layoutVideoSection(VideoSection section) {
           .format(withUnit(" %"))
           .mark(100)
           .disable(flat);
-      picture
-          .value(t.viewpoint.label, MenuCommand::SetOriginForward, view_.originForward,
-                 kViewpoint.least, kViewpoint.most, viewpointText(view_.originForward),
-                 kViewpoint.step)
-          .format([](int v, bool tick) { return tick ? std::to_string(v) : viewpointText(v); })
-          .tip(t.viewpoint.tip)
-          .disable(flat);
+      for (int a = 0; a < kViewAxes; ++a) {
+        const ViewAxis axis = static_cast<ViewAxis>(a);
+        const ValueRange range = viewpointRange(axis);
+        const int now = view_.viewpoint[a];
+        picture
+            .value(viewpointLabel(axis), viewpointCommand(axis), now, range.least, range.most,
+                   viewpointText(axis, now), range.step)
+            .format([axis](int v, bool tick) { return tick ? std::to_string(v) : viewpointText(axis, v); })
+            .tip(viewpointTip(axis))
+            .disable(flat);
+      }
     }
 
     layoutPassthroughGroup(page, 2);

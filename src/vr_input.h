@@ -64,6 +64,7 @@ inline StickDirections stickDirections(const HandState& hand) {
 class ForwardStick {
  public:
   static constexpr double kHoldSeconds = 0.35;
+  static constexpr float kRadiiPerSecond = 0.05f;  // how fast it then moves (viewpoint.h)
   void update(const HandState& hand, double now) {
     const float x = std::abs(hand.stickX), y = std::abs(hand.stickY);
     if (x < 0.3f && y < 0.3f)

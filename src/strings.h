@@ -10,7 +10,10 @@
 // setServerName() shows another server's in its place. For that, Strings
 // and the structs in it hold nothing but const char* (singly or in arrays).
 
+#include <cstdint>
 #include <string>
+
+enum class ViewAxis : uint8_t;  // viewpoint.h
 
 // Stash's text (docs/stash.md): its Settings group, navigation section and
 // Scenes page. printf formats where marked; %s for numbers written with
@@ -1661,6 +1664,8 @@ const char* shownLanguageCode();
 
 // A time as a clock shows it: "4:05", or "1:04:05" from an hour on.
 std::string clockTime(double seconds);
-// The viewpoint's place, `percent` of the sphere's radius toward the picture:
-// "15 % closer", "10 % back" or "Centered".
-std::string viewpointText(int percent);
+// The viewpoint's place along an axis, `percent` of the sphere's radius:
+// "15 % closer", "10 % back" or "Centered"; its row's name and tooltip.
+std::string viewpointText(ViewAxis axis, int percent);
+const char* viewpointLabel(ViewAxis axis);
+const char* viewpointTip(ViewAxis axis);

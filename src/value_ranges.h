@@ -41,7 +41,6 @@ namespace value_range {
 // The limits VideoSettings (video_memory.h) and ScreenSize (flat_screen.h)
 // keep their values in, under the same names there.
 constexpr int kMinZoomPercent = 50, kMaxZoomPercent = 250, kZoomStepPercent = 1;
-constexpr float kMaxOriginForward = 0.8f;
 constexpr float kMinScreenDistance = 0.1f, kMaxScreenDistance = 11.0f;  // meters
 constexpr float kMinScreenHeight = 0.1f, kMaxScreenHeight = 11.0f;      // meters
 constexpr float kMaxScreenCurve = 1.0f;
@@ -69,8 +68,9 @@ constexpr ValueRange kAccentHue{0, 359, 1};  // the menu's and the pointer's own
 constexpr ValueRange kPicture{-100, 100, 1};
 constexpr ValueRange kSharpen{0, 300, 1};  // hundredths
 constexpr ValueRange kZoom{kMinZoomPercent, kMaxZoomPercent, kZoomStepPercent};
-// The surround viewpoint, in percent of the sphere's radius toward the picture.
-constexpr ValueRange kViewpoint{-hundredths(kMaxOriginForward), hundredths(kMaxOriginForward), 1};
+// The surround viewpoint (viewpoint.h), in percent of the sphere's radius
+// toward the picture.
+constexpr ValueRange kViewpoint{-80, 80, 1};
 // The flat screen: centimetres, and its curve in hundredths.
 constexpr ValueRange kScreenHeight{hundredths(kMinScreenHeight), hundredths(kMaxScreenHeight), 1};
 constexpr ValueRange kScreenDistance{hundredths(kMinScreenDistance), hundredths(kMaxScreenDistance), 1};

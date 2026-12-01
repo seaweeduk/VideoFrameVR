@@ -5,6 +5,7 @@
 #include "settings.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -54,11 +55,11 @@ class ButtonJobs {
   // Each frame, before the presses: the running video's see-through, for
   // See-through to go back to.
   void keepSeeThrough();
-  // Each frame, after the presses: a held Zoom in or out goes on. True if
-  // the zoom changed (its ring shows).
-  bool holdZoom(const JobInput& jobs, double now);
+  // Each frame, after the presses: a held job that changes a value (Zoom in
+  // and out) goes on. The value it changed (its ring shows), else Count.
+  GestureValue holdJob(const JobInput& jobs, double now);
   // A zoom is held: it is stored once let go.
-  bool zoomHeld() const { return zoomHold.hand >= 0; }
+  bool zoomHeld() const;
 
  private:
   const VideoPlayer& player;
@@ -68,6 +69,9 @@ class ButtonJobs {
   const Library& library;
 
   std::string seeThroughKey() const;
+  // A held job's value changed `by` (in its units), and that value let go.
+  void change(GestureValue value, double by);
+  void letGo(GestureValue value);
 
   // The buttons' Subtitles and Opacity jobs: what they turn back on; the
   // opacity, each video's last see-through value however it was set, for
@@ -76,12 +80,13 @@ class ButtonJobs {
   std::unordered_map<std::string, int> lastSeeThrough;
   std::string seeThroughFile;
   int seeThroughSeen = 100;
-  // Zoom in or out held: by which hand (-1 none), since when, and how far
-  // it has gone, on which file. It is stored once, when let go.
-  struct ZoomHold {
-    Job job = Job::None;
-    int hand = -1;
-    double start = 0, at = 0;
+  // A job that changes a value held: by which hand, since when, and how far
+  // it has gone, on which file.
+  struct Hold {
+    Job job;
+    int hand;
+    double start, at;
     std::string file;
-  } zoomHold;
+  };
+  std::optional<Hold> hold;
 };

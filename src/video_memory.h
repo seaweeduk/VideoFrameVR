@@ -5,6 +5,7 @@
 #include "focus_settings.h"
 #include "value_ranges.h"
 #include "video_format.h"
+#include "viewpoint.h"
 
 #include <cstdint>
 #include <map>
@@ -84,11 +85,8 @@ struct VideoSettings {
   static constexpr int kMinZoomPercent = value_range::kMinZoomPercent,
                        kMaxZoomPercent = value_range::kMaxZoomPercent,
                        kZoomStepPercent = value_range::kZoomStepPercent;
-  float originForward = 0;  // surround viewpoint, in sphere radii toward the picture
+  Viewpoint viewpoint;  // 180°/360° video: where the eyes are in its sphere
   int opacity = 100;  // percent, over the room (where the runtime blends)
-  // Persisted control range. The combined origin and head motion are eased
-  // inside the sphere by stereo_correction.cpp, not clamped at this value.
-  static constexpr float kMaxOriginForward = value_range::kMaxOriginForward;
   bool passthrough = false;
   // Passthrough was set by hand for this video, on or off: it is then never
   // switched automatically (autoPassthrough(), see_through.h).
@@ -161,7 +159,7 @@ struct VideoSettings {
   // Nothing remembered: the video follows the defaults.
   bool isDefault() const {
     return !hasFormat && pictureIsDefault() && volume < 0 && greenScreen == GreenScreen() &&
-           !hasFocus && !hasScreen && !passthrough && !passthroughChosen && originForward == 0 &&
+           !hasFocus && !hasScreen && !passthrough && !passthroughChosen && viewpoint.centered() &&
            greenCheckVersion == 0 && fillCheckVersion == 0 && !packedMask && opacity == 100 &&
            maskLayersVersion == 0 &&
            !maskLayersFound && !secondLayerHidden && formatCheckVersion == 0;
@@ -170,12 +168,22 @@ struct VideoSettings {
   // The parts the user changes one at a time.
   enum Part : unsigned { kFormat = 1, kBrightness = 2, kContrast = 4, kSaturation = 8, kZoom = 16,
                          kVolume = 32, kGreenScreen = 64, kFocus = 128, kPassthrough = 256,
-                         kScreen = 512, kOrigin = 1024, kGreenCheck = 2048, kPackedMask = 4096,
+                         kScreen = 512, kOriginForward = 1024, kGreenCheck = 2048, kPackedMask = 4096,
                          kOpacity = 8192, kWarmth = 16384, kTint = 32768, kExposure = 65536,
                          kMaskLayers = 131072, kSecondLayer = 262144, kFillCheck = 524288,
                          kFormatCheck = 1048576, kAll = 2097151,
                          kBalance = kWarmth | kTint | kExposure,
-                         kPicture = kBrightness | kContrast | kSaturation | kBalance | kZoom };
+                         kPicture = kBrightness | kContrast | kSaturation | kBalance | kZoom,
+                         kViewpoint = kOriginForward };
+  // The part each axis of the viewpoint is, so that one moved alone doesn't
+  // take the others with it.
+  static constexpr unsigned viewpointPart(ViewAxis axis) {
+    switch (axis) {
+      case ViewAxis::Forward: return kOriginForward;
+      case ViewAxis::Count: break;
+    }
+    return 0;
+  }
   // Takes these parts from `other`.
   void take(const VideoSettings& other, unsigned parts) {
     if (parts & kFormat) {
@@ -189,7 +197,8 @@ struct VideoSettings {
     if (parts & kTint) balance.tint = other.balance.tint;
     if (parts & kExposure) balance.exposure = other.balance.exposure;
     if (parts & kZoom) zoom = other.zoom;
-    if (parts & kOrigin) originForward = other.originForward;
+    for (int a = 0; a < kViewAxes; ++a)
+      if (parts & viewpointPart(static_cast<ViewAxis>(a))) viewpoint.along[a] = other.viewpoint.along[a];
     if (parts & kPassthrough) {
       passthrough = other.passthrough;
       passthroughChosen = other.passthroughChosen;
@@ -233,7 +242,7 @@ struct VideoSettings {
            zoom == o.zoom && passthrough == o.passthrough && volume == o.volume &&
            greenScreen == o.greenScreen &&
            hasFocus == o.hasFocus && focus == o.focus && hasScreen == o.hasScreen &&
-           screen == o.screen && originForward == o.originForward &&
+           screen == o.screen && viewpoint == o.viewpoint &&
            passthroughChosen == o.passthroughChosen && greenCheckVersion == o.greenCheckVersion &&
            greenScreenFound == o.greenScreenFound && fillCheckVersion == o.fillCheckVersion &&
            fillFound == o.fillFound && fillColour == o.fillColour && packedMask == o.packedMask &&

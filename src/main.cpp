@@ -1165,7 +1165,7 @@ int run(Options opts) {
       case V::Exposure: return balance.exposure;
       case V::Sharpen: return settings.sharpen;
       case V::Zoom: return running.video.zoom * 100.0;
-      case V::Viewpoint: return running.video.originForward * 100.0;
+      case V::Viewpoint: return running.video.viewpoint[ViewAxis::Forward] * 100.0;
       case V::ScreenDistance: return running.screen.size.distance * 100.0;
       case V::ScreenHeight: return running.screen.size.height * 100.0;
       case V::ScreenCurve: return running.screen.size.curve * 100.0;
@@ -1457,12 +1457,12 @@ int run(Options opts) {
     if (!headValid) return;
     if (const std::optional<Recentering::Due> due = recentering.take(menu.setupRunning())) {
       if (*due == Recentering::Due::Recenter) {
-        if (running.video.originForward != 0)
+        if (!running.video.viewpoint.centered())
           notices.viewpointChanged(now);  // "Centered": it did go back
-        running.video.originForward = 0;
+        running.video.viewpoint = {};
         // Also mark a provisional zero: a late identity restore must not
         // bring back a remembered origin after an explicit recenter.
-        running.storeVideoSoon(VideoSettings::kOrigin);
+        running.storeVideoSoon(VideoSettings::kViewpoint);
       }
       running.screen.anchorPosition = headPos;
       running.screen.anchorRotation = frame;
@@ -1654,7 +1654,8 @@ int run(Options opts) {
       if (std::string text = buttonJobs.saidAfter(job, session.afterVideo()); !text.empty()) say(std::move(text));
     }
     peeking = !practising && jobs.held[static_cast<int>(Job::PeekRoom)] != 0;
-    if (buttonJobs.holdZoom(jobs, now)) gestureInput.show(GestureValue::Zoom, now);
+    if (const GestureValue held = buttonJobs.holdJob(jobs, now); held != GestureValue::Count)
+      gestureInput.show(held, now);
     if (jobs.wasPressed(Job::Recenter) && !menu.setupRunning()) {
       recentering.askNow();
       recentered = true;
@@ -1815,7 +1816,7 @@ int run(Options opts) {
           if (!onMenu[i] && forwardStick[i].held(now))
             direction += input.hands[i].stickY > 0 ? 1 : -1;
         if (direction) {
-          running.moveViewpoint(direction, dt);
+          running.moveViewpoint(ViewAxis::Forward, direction * ForwardStick::kRadiiPerSecond * dt);
           notices.viewpointChanged(now);
         }
       }
@@ -1869,9 +1870,8 @@ int run(Options opts) {
     focusIn.head = headRot;
     focusIn.picture = running.screen.rotation();
     // Static placement and head motion share the correction's sphere limit.
-    if (running.format.projection != Projection::Flat && running.video.originForward != 0)
-      focusIn.motion = focusIn.motion +
-                       transformDir(focusIn.picture, {0, 0, -running.video.originForward});
+    if (running.format.projection != Projection::Flat && !running.video.viewpoint.centered())
+      focusIn.motion = focusIn.motion + transformDir(focusIn.picture, running.video.viewpoint.offset());
     focusIn.zoom = running.screen.zoom;
     // Only passthrough the eye images show: without alpha blending or
     // key green the video is drawn whole.

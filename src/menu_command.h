@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+
+enum class ViewAxis : uint8_t;  // viewpoint.h
 
 // Something the menu asks the app to do.
 struct MenuCommand {
@@ -130,3 +133,5 @@ bool commandType(const char* name, MenuCommand::Type& type);
 // only those; what sends commands from outside (the control socket) checks
 // with this first. A value a handler clamps itself is always in range.
 bool commandInRange(const MenuCommand& c);
+// What sets the viewpoint along an axis, in percent of the sphere's radius.
+MenuCommand::Type viewpointCommand(ViewAxis axis);

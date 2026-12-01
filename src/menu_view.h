@@ -234,7 +234,7 @@ struct MenuViewRows {
   ColourBalance balance;  // the video's, or Match the room's while it is on and applies
   int matchColour = 70, matchBrightness = 60;  // percent (Settings::matchColour)
   float zoom = 1.0f;
-  int originForward = 0;  // surround viewpoint: percent of the sphere's radius toward the picture
+  std::array<int, kViewAxes> viewpoint{};  // percent of the sphere's radius, by ViewAxis
   int opacity = 100;            // of the running video, percent
   int sharpen = 0;           // global: video sharpening in percent, 0 = off
   int audioOffsetMs = 0;     // global: the sound plays this much earlier (Settings::audioOffsetMs)

@@ -2,6 +2,7 @@
 
 #include "settings.h"
 #include "strings.h"
+#include "viewpoint.h"
 
 #include <array>
 #include <cmath>
@@ -770,7 +771,7 @@ std::string gestureValueText(GestureValue value, double number) {
     case GestureFormat::Centimetres: std::snprintf(text, sizeof(text), "%d cm", n); break;
     case GestureFormat::Metres: std::snprintf(text, sizeof(text), "%g m", n / 100.0); break;
     case GestureFormat::Hundredths: std::snprintf(text, sizeof(text), "%.2f", n / 100.0); break;
-    case GestureFormat::Viewpoint: return viewpointText(n);
+    case GestureFormat::Viewpoint: return viewpointText(ViewAxis::Forward, n);
     case GestureFormat::Milliseconds:
       std::snprintf(text, sizeof(text), n > 0 ? "+%d ms" : n < 0 ? "\u2212%d ms" : "%d ms", std::abs(n));
       break;

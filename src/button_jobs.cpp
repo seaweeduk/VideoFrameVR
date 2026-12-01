@@ -12,17 +12,31 @@
 #include "video_player.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <vector>
 
 namespace {
 
-// The buttons' Zoom in and out: a press steps the Zoom (180°/360°) setting
-// as the menu's slider does; held past kZoomDelay, it goes on at kZoomRate
-// until let go.
-constexpr double kZoomDelay = 0.4;  // seconds
-constexpr double kZoomRate = 40;    // percent a second
+// The jobs that change a value while held (Zoom in and out): a press steps it
+// once, as its slider does; held past kHoldDelay, it goes on at the job's
+// rate until let go.
+constexpr double kHoldDelay = 0.4;  // seconds
+
+// What such a job changes, which way and how fast (its units a second);
+// value Count for any other job.
+struct HeldJob {
+  GestureValue value = GestureValue::Count;
+  int direction = 0;
+  double rate = 0;
+};
+
+HeldJob heldJob(Job job) {
+  switch (job) {
+    case Job::ZoomIn: return {GestureValue::Zoom, 1, 40};
+    case Job::ZoomOut: return {GestureValue::Zoom, -1, 40};
+    default: return {};
+  }
+}
 
 template <typename... Args>
 std::string printed(const char* format, Args... args) {
@@ -55,6 +69,17 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
   c = info.command;
   if (info.length != JobLength::None)
     c.value *= info.length == JobLength::Skip ? settings.skipSeconds : settings.bigSkipSeconds;
+  // A job that changes a value while held: surround video's only.
+  if (const HeldJob held = heldJob(job); held.value != GestureValue::Count) {
+    if (running.format.projection == Projection::Flat) {
+      say(said.notForFlat);
+    } else {
+      hold = Hold{job, hand, now, now, running.currentFile};
+      change(held.value, held.direction * gestureValueInfo(held.value).range.step);
+      action.showRing = held.value;
+    }
+    return action;
+  }
   const PlaybackState& p = player.playback();
   switch (job) {
     case Job::PlayPause:
@@ -189,16 +214,6 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
       }
       break;
     case Job::ResetPicture: say(said.pictureReset); break;
-    case Job::ZoomIn:
-    case Job::ZoomOut:
-      if (running.format.projection == Projection::Flat) {
-        say(said.notForFlat);
-        break;
-      }
-      zoomHold = {job, hand, now, now, running.currentFile};
-      running.zoomBy(job == Job::ZoomIn ? VideoSettings::kZoomStepPercent : -VideoSettings::kZoomStepPercent);
-      action.showRing = GestureValue::Zoom;
-      break;
     case Job::StereoFocus:
     case Job::ShowFocusTarget: {
       const bool stereo = job == Job::StereoFocus;
@@ -243,29 +258,48 @@ void ButtonJobs::keepSeeThrough() {
   seeThroughSeen = running.video.opacity;
 }
 
-bool ButtonJobs::holdZoom(const JobInput& jobs, double now) {
-  if (zoomHold.hand >= 0) {
-    if (running.currentFile != zoomHold.file) {
-      zoomHold.hand = -1;  // stored as the video changed
-    } else if (const int other = 1 - zoomHold.hand;
-               running.format.projection != Projection::Flat && !jobs.isHeld(zoomHold.job, zoomHold.hand) &&
-               (jobs.isHeld(Job::ZoomIn, other) || jobs.isHeld(Job::ZoomOut, other))) {
-      // Let go while the other hand holds a zoom too: it goes on with that.
-      zoomHold.job = jobs.isHeld(Job::ZoomIn, other) ? Job::ZoomIn : Job::ZoomOut;
-      zoomHold.hand = other;
-      zoomHold.at = now;
-    } else if (running.format.projection == Projection::Flat || !jobs.isHeld(zoomHold.job, zoomHold.hand)) {
-      // In whole percents, as the slider sets it.
-      running.video.zoom = std::round(running.video.zoom * 100) / 100;
-      running.screen.zoom = running.video.zoom;
-      running.storeVideoSoon(VideoSettings::kZoom);
-      zoomHold.hand = -1;
-    } else if (now > zoomHold.start + kZoomDelay) {
-      const double from = std::max(zoomHold.at, zoomHold.start + kZoomDelay);
-      running.zoomBy((zoomHold.job == Job::ZoomIn ? kZoomRate : -kZoomRate) * (now - from));
-      zoomHold.at = now;
-      return true;
-    }
+void ButtonJobs::change(GestureValue value, double by) {
+  switch (value) {
+    case GestureValue::Zoom: running.zoomBy(by); break;
+    default: break;
   }
-  return false;
+}
+
+void ButtonJobs::letGo(GestureValue value) {
+  if (value == GestureValue::Zoom) running.zoomLetGo();
+}
+
+bool ButtonJobs::zoomHeld() const { return hold && heldJob(hold->job).value == GestureValue::Zoom; }
+
+GestureValue ButtonJobs::holdJob(const JobInput& jobs, double now) {
+  if (!hold) return GestureValue::Count;
+  const GestureValue value = heldJob(hold->job).value;
+  if (running.currentFile != hold->file) {
+    hold.reset();  // stored as the video changed
+    return GestureValue::Count;
+  }
+  const bool flat = running.format.projection == Projection::Flat;
+  // A job of these the other hand holds, if any.
+  Job other = Job::None;
+  for (int j = 0; j < kJobs && other == Job::None; ++j)
+    if (heldJob(static_cast<Job>(j)).value != GestureValue::Count &&
+        jobs.isHeld(static_cast<Job>(j), 1 - hold->hand))
+      other = static_cast<Job>(j);
+  if (!flat && !jobs.isHeld(hold->job, hold->hand) && other != Job::None) {
+    // Let go while the other hand holds one too: it goes on with that.
+    if (heldJob(other).value != value) letGo(value);
+    hold->job = other;
+    hold->hand = 1 - hold->hand;
+    hold->at = now;
+  } else if (flat || !jobs.isHeld(hold->job, hold->hand)) {
+    letGo(value);
+    hold.reset();
+  } else if (now > hold->start + kHoldDelay) {
+    const HeldJob held = heldJob(hold->job);
+    const double from = std::max(hold->at, hold->start + kHoldDelay);
+    change(value, held.direction * held.rate * (now - from));
+    hold->at = now;
+    return value;
+  }
+  return GestureValue::Count;
 }
