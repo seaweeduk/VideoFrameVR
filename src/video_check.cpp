@@ -262,14 +262,11 @@ bool sameFill(const Fill& a, const Fill& b) {
 // would (a dark studio, a smaller picture's border), so they aren't
 // taken. `fill`: the first eye's.
 bool fillSample(const Sample& s, const VideoFormat& format, Fill& fill) {
-  const bool fisheye = format.projection == Projection::Fisheye180 ||
-                       format.projection == Projection::Fisheye190 ||
-                       format.projection == Projection::Fisheye200;
   Fill eyes[2];
   Part parts[2];
   const int count = eyeParts(s, format.stereo, parts);
   for (int i = 0; i < count; ++i) {
-    eyes[i] = fillOf(s, parts[i], fisheye);
+    eyes[i] = fillOf(s, parts[i], isFisheye(format.projection));
     if (eyes[i].share < 0.35 || eyes[i].top < 0.6 || eyes[i].corner < 0.6) return false;
   }
   if (count == 2 && !sameFill(eyes[0], eyes[1])) return false;

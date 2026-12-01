@@ -9,10 +9,7 @@ bool packedMask(const std::string& path, const VideoSettings& video) {
 }
 
 bool maskFormat(const VideoFormat& format) {
-  return format.stereo == StereoLayout::SideBySide &&
-         (format.projection == Projection::Fisheye180 ||
-          format.projection == Projection::Fisheye190 ||
-          format.projection == Projection::Fisheye200);
+  return format.stereo == StereoLayout::SideBySide && isFisheye(format.projection);
 }
 
 namespace {

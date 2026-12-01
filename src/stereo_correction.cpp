@@ -32,10 +32,7 @@ Vec3 limitedMotion(Vec3 m) {
 bool stereoCorrectionSupported(const VideoFormat& format) {
   if (format.stereo != StereoLayout::SideBySide && format.stereo != StereoLayout::TopBottom)
     return false;
-  return format.projection == Projection::Equirect180 ||
-         format.projection == Projection::Fisheye180 ||
-         format.projection == Projection::Fisheye190 ||
-         format.projection == Projection::Fisheye200;
+  return format.projection == Projection::Equirect180 || isFisheye(format.projection);
 }
 
 StereoCorrection stereoCorrection(float distance, float baseline, Vec3 leftEye, Vec3 rightEye,

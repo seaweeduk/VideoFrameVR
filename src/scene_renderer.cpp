@@ -49,12 +49,10 @@ void stereoRect(StereoLayout stereo, int eye, float* rect) {
 }
 
 int surroundProjection(const VideoFormat& format, float eyeAspect, float& fisheyeFov) {
-  fisheyeFov = 0.0f;
+  fisheyeFov = fisheyeDegrees(format.projection) * kPi / 180.0f;
+  if (fisheyeFov > 0) return 2;
   switch (format.projection) {
     case Projection::Equirect360: return 1;
-    case Projection::Fisheye180: fisheyeFov = kPi; return 2;
-    case Projection::Fisheye190: fisheyeFov = 190.0f * kPi / 180.0f; return 2;
-    case Projection::Fisheye200: fisheyeFov = 200.0f * kPi / 180.0f; return 2;
     // A cubemap is wider than tall; a tall eye picture holds it turned.
     case Projection::EquiAngularCubemap: return eyeAspect < 1.0f ? 4 : 3;
     default: return 0;

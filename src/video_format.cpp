@@ -176,10 +176,7 @@ FormatGuess guessFormat(const std::string& path, int width, int height, TwoViews
 
   // Fisheye video is side by side unless tagged otherwise (SLR's
   // "_FISHEYE190" files carry no stereo tag).
-  const bool fisheye = f.projection == Projection::Fisheye180 ||
-                       f.projection == Projection::Fisheye190 ||
-                       f.projection == Projection::Fisheye200;
-  if (fisheye && !stereoTagged && width > 0 && height > 0 &&
+  if (isFisheye(f.projection) && !stereoTagged && width > 0 && height > 0 &&
       std::abs(static_cast<double>(width) / height - 2.0) < 0.02)
     f.stereo = StereoLayout::SideBySide;
 

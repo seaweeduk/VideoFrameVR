@@ -1151,11 +1151,6 @@ bool DepthEstimator::request(const DepthRequest& q) {
   job.held = q.held;
   job.accuracy = accuracy;
 
-  int projection = 0;
-  float fisheyeFov = 0;
-  if (q.format.projection == Projection::Fisheye180) projection = 2, fisheyeFov = 180 * kDegree;
-  if (q.format.projection == Projection::Fisheye190) projection = 2, fisheyeFov = 190 * kDegree;
-  if (q.format.projection == Projection::Fisheye200) projection = 2, fisheyeFov = 200 * kDegree;
   const bool sbs = q.format.stereo == StereoLayout::SideBySide;
 
   DepthPatch patch;
@@ -1165,8 +1160,8 @@ bool DepthEstimator::request(const DepthRequest& q) {
   patch.start[0] = alpha - 0.5f * width * step;
   patch.start[1] = beta - 0.5f * height * step;
   patch.step = step;
-  patch.projection = projection;
-  patch.fisheyeFov = fisheyeFov;
+  patch.projection = isFisheye(q.format.projection) ? 2 : 0;
+  patch.fisheyeFov = fisheyeDegrees(q.format.projection) * kDegree;
   patch.flip = q.flip;
   patch.sbs = sbs;
   patch.alphaPacked = maskRule(q.seeThrough);

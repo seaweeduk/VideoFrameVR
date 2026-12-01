@@ -22,14 +22,13 @@ void describeEyeSampling(std::string& out, const VideoFormat& format, int frameW
       break;
     case Projection::Equirect180: perDegree = eyeW / 180.0f; break;
     case Projection::Equirect360: perDegree = eyeW / 360.0f; break;
-    case Projection::Fisheye180: perDegree = eyeW / 180.0f; break;
-    case Projection::Fisheye190: perDegree = eyeW / 190.0f; break;
-    case Projection::Fisheye200: perDegree = eyeW / 200.0f; break;
     case Projection::EquiAngularCubemap:
       perDegree = std::max(eyeW, eyeH) / 3 / 90.0f;  // three faces of 90° along the long side
       forcedLevel0 = true;
       break;
-    default: break;
+    default:
+      if (isFisheye(format.projection)) perDegree = eyeW / fisheyeDegrees(format.projection);
+      break;
   }
   const float viewPerDegree = perDegree / std::max(zoom, 0.01f);
   char level[64];

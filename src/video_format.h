@@ -16,6 +16,17 @@ constexpr Projection kProjectionOrder[] = {
     Projection::Fisheye180, Projection::Fisheye190,  Projection::Fisheye200,
     Projection::EquiAngularCubemap};
 
+// A fisheye projection's field of view in degrees; 0 for the others.
+constexpr float fisheyeDegrees(Projection p) {
+  switch (p) {
+    case Projection::Fisheye180: return 180;
+    case Projection::Fisheye190: return 190;
+    case Projection::Fisheye200: return 200;
+    default: return 0;
+  }
+}
+constexpr bool isFisheye(Projection p) { return fisheyeDegrees(p) > 0; }
+
 // How the two eye images are packed into one video frame.
 enum class StereoLayout { Mono, SideBySide, TopBottom, kCount };
 
