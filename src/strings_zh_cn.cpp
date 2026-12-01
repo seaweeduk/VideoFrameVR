@@ -760,9 +760,13 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.focusStatus.targets[5] = "运行时或头显不支持眼动追踪，改用头部朝向";
   s.focusStatus.far = "远处";
   s.focusStatus.unavailable = "自动对焦不可用，深度估算器未能启动";
+  s.releaseUpdate.offer = "%s 已可用。应用将重启以完成更新。";
   s.releaseUpdate.downloading = "正在下载 %s…";
+  s.releaseUpdate.restarting = "正在重启以使用 %s…";
   s.releaseUpdate.ready = "重启应用以使用 %s";
   s.releaseUpdate.downloadFailed = "无法安装更新。请检查网络连接和可用空间。";
+  s.releaseUpdate.updateNow = "立即更新";
+  s.releaseUpdate.notNow = "暂不";
   s.releaseUpdate.tryAgain = "重试";
   s.releaseUpdate.notice = "有可用更新";
   s.diagnostics.group = "帮助";
@@ -1057,6 +1061,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.setup.holdPowerButton = "长按电源键或系统键直至指示灯亮起。";
   s.setup.controlsTitle = "手柄操作";
   s.setup.controlsText = "按下任意按键查看其功能。";
+  s.setup.turnOnControllers = "请开启手柄";
   s.setup.stashTitle = "你使用 Stash 吗？";
   s.setup.stashText = "将 Stash 中关于视频的全部信息带进头显。";
   s.setup.stashFeatures[0] = "封面与真实标题";

@@ -760,9 +760,13 @@ Strings frenchStrings(const Strings& english) {
   s.focusStatus.targets[5] = "Suivi oculaire non pris en charge par le runtime ou le casque : direction de la tête";
   s.focusStatus.far = "loin";
   s.focusStatus.unavailable = "Mode auto indisponible (échec du démarrage de l'estimation de profondeur)";
+  s.releaseUpdate.offer = "%s est disponible. L'app redémarre pour terminer la mise à jour.";
   s.releaseUpdate.downloading = "Téléchargement de %s …";
+  s.releaseUpdate.restarting = "Redémarrage avec %s …";
   s.releaseUpdate.ready = "Redémarrer l'app pour utiliser %s";
   s.releaseUpdate.downloadFailed = "Installation impossible. Vérifier la connexion et l'espace libre.";
+  s.releaseUpdate.updateNow = "Mettre à jour";
+  s.releaseUpdate.notNow = "Pas maintenant";
   s.releaseUpdate.tryAgain = "Réessayer";
   s.releaseUpdate.notice = "Mise à jour disponible";
   s.diagnostics.group = "Aide";
@@ -1057,6 +1061,7 @@ Strings frenchStrings(const Strings& english) {
   s.setup.holdPowerButton = "Maintenez son bouton d'alimentation ou système jusqu'à ce qu'elle s'allume.";
   s.setup.controlsTitle = "Vos manettes";
   s.setup.controlsText = "Appuyez sur n'importe quel bouton pour voir son action.";
+  s.setup.turnOnControllers = "Allumez vos manettes";
   s.setup.stashTitle = "Utilisez-vous Stash ?";
   s.setup.stashText = "Tout ce que Stash sait de vos vidéos, dans le casque.";
   s.setup.stashFeatures[0] = "Jaquettes et vrais titres";

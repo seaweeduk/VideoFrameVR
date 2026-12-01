@@ -760,9 +760,13 @@ Strings japaneseStrings(const Strings& english) {
   s.focusStatus.targets[5] = "ランタイムかヘッドセットが視線追跡非対応。頭の向きを使用";
   s.focusStatus.far = "遠方";
   s.focusStatus.unavailable = "自動調整不可（深度推定を開始できませんでした）";
+  s.releaseUpdate.offer = "%sが利用可能です。アプリを再起動してアップデートを完了します。";
   s.releaseUpdate.downloading = "%sをダウンロード中…";
+  s.releaseUpdate.restarting = "%sで再起動中…";
   s.releaseUpdate.ready = "%sを使うにはアプリを再起動してください";
   s.releaseUpdate.downloadFailed = "インストールできません。接続と空き容量を確認してください。";
+  s.releaseUpdate.updateNow = "今すぐアップデート";
+  s.releaseUpdate.notNow = "今はしない";
   s.releaseUpdate.tryAgain = "再試行";
   s.releaseUpdate.notice = "アップデートあり";
   s.diagnostics.group = "ヘルプ";
@@ -1057,6 +1061,7 @@ Strings japaneseStrings(const Strings& english) {
   s.setup.holdPowerButton = "ランプが点灯するまで電源ボタンまたはシステムボタンを長押ししてください。";
   s.setup.controlsTitle = "コントローラーの操作";
   s.setup.controlsText = "ボタンを押すと、その役割が表示されます。";
+  s.setup.turnOnControllers = "コントローラーの電源を入れてください";
   s.setup.stashTitle = "Stashを使っていますか？";
   s.setup.stashText = "Stashに登録された動画情報を、そのままヘッドセットで。";
   s.setup.stashFeatures[0] = "カバー画像と正式タイトル";

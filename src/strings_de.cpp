@@ -760,9 +760,13 @@ Strings germanStrings(const Strings& english) {
   s.focusStatus.targets[5] = "Eye Tracking von Laufzeit oder Headset nicht unterstützt: Kopfrichtung nutzen";
   s.focusStatus.far = "fern";
   s.focusStatus.unavailable = "Automatik nicht verfügbar (Tiefenschätzung konnte nicht starten)";
+  s.releaseUpdate.offer = "%s ist verfügbar. Die App startet neu, um das Update abzuschließen.";
   s.releaseUpdate.downloading = "%s wird heruntergeladen …";
+  s.releaseUpdate.restarting = "Neustart mit %s …";
   s.releaseUpdate.ready = "App neu starten, um %s zu nutzen";
   s.releaseUpdate.downloadFailed = "Installation fehlgeschlagen. Verbindung und Speicherplatz prüfen.";
+  s.releaseUpdate.updateNow = "Jetzt aktualisieren";
+  s.releaseUpdate.notNow = "Jetzt nicht";
   s.releaseUpdate.tryAgain = "Wiederholen";
   s.releaseUpdate.notice = "Update verfügbar";
   s.diagnostics.group = "Hilfe";
@@ -1057,6 +1061,7 @@ Strings germanStrings(const Strings& english) {
   s.setup.holdPowerButton = "Halte seine Power- oder Systemtaste gedrückt, bis er aufleuchtet.";
   s.setup.controlsTitle = "Deine Controller";
   s.setup.controlsText = "Drücke eine beliebige Taste, um zu sehen, was sie tut.";
+  s.setup.turnOnControllers = "Schalte deine Controller ein";
   s.setup.stashTitle = "Nutzt du Stash?";
   s.setup.stashText = "Alles, was Stash über deine Videos weiß, direkt im Headset.";
   s.setup.stashFeatures[0] = "Cover und echte Titel";

@@ -760,9 +760,13 @@ Strings spanishStrings(const Strings& english) {
   s.focusStatus.targets[5] = "Seguimiento ocular no compatible con el runtime o visor: se usa la cabeza";
   s.focusStatus.far = "lejos";
   s.focusStatus.unavailable = "Auto no disponible, no se pudo iniciar la estimación de profundidad";
+  s.releaseUpdate.offer = "%s está disponible. La app se reinicia para terminar de actualizarse.";
   s.releaseUpdate.downloading = "Descargando %s …";
+  s.releaseUpdate.restarting = "Reiniciando con %s …";
   s.releaseUpdate.ready = "Reinicia la app para usar %s";
   s.releaseUpdate.downloadFailed = "No se pudo instalar. Revisa la conexión y el espacio libre.";
+  s.releaseUpdate.updateNow = "Actualizar ahora";
+  s.releaseUpdate.notNow = "Ahora no";
   s.releaseUpdate.tryAgain = "Reintentar";
   s.releaseUpdate.notice = "Actualización disponible";
   s.diagnostics.group = "Ayuda";
@@ -1057,6 +1061,7 @@ Strings spanishStrings(const Strings& english) {
   s.setup.holdPowerButton = "Mantén pulsado su botón de encendido o de sistema hasta que se ilumine.";
   s.setup.controlsTitle = "Tus mandos";
   s.setup.controlsText = "Pulsa cualquier botón para ver qué hace.";
+  s.setup.turnOnControllers = "Enciende tus mandos";
   s.setup.stashTitle = "¿Usas Stash?";
   s.setup.stashText = "Todo lo que Stash sabe de tus vídeos, en el visor.";
   s.setup.stashFeatures[0] = "Portadas y títulos reales";
