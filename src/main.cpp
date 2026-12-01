@@ -18,6 +18,7 @@
 #include "foveation.h"
 #include "frame_reuse.h"
 #include "frame_timer.h"
+#include "haptics.h"
 #include "hints.h"
 #include "video_check.h"
 #include "removable_drives.h"
@@ -817,27 +818,7 @@ int run(Options opts) {
   };
   HoldRepeat cursorLeft(0.5, 0.07), cursorRight(0.5, 0.07);  // as the keyboard's keys repeat
   ValueStick valueStick;  // a pointed value stepped by either stick (value_adjust.h)
-  // A short pulse on a controller (0 left, 1 right, -1 both), on events
-  // only, unless Settings has Controller vibration off. Pulses asked for in
-  // one frame go out together at its end (sendBuzzes()), the strongest per
-  // hand: a later request would cut an earlier one short.
-  struct Buzz {
-    float amplitude = 0;
-    double seconds = 0;
-    float frequency = 0;
-  } buzzes[2];
-  auto buzz = [&](int hand, float amplitude, double seconds, float frequency = 0) {
-    for (int h = 0; h < 2; ++h)
-      if ((hand < 0 || hand == h) && amplitude > buzzes[h].amplitude)
-        buzzes[h] = {amplitude, seconds, frequency};
-  };
-  auto sendBuzzes = [&] {
-    for (int h = 0; h < 2; ++h) {
-      if (buzzes[h].amplitude > 0 && settings.vibration)
-        xr.input().vibrate(h, buzzes[h].amplitude, buzzes[h].seconds, buzzes[h].frequency);
-      buzzes[h] = {};
-    }
-  };
+  Haptics haptics;
   ListScroll listScroll;
   PlaybackSession session{player, settings, library, memory, offline, stash, scripts, running, menu,
                           notices, photoPreloader, seekPreview, deletion, passthrough, stickSeek,
@@ -1206,10 +1187,10 @@ int run(Options opts) {
     stickSeek.endScrub(released);
   };
   gestureHost.say = [&](const char* text) { say(text); };
-  gestureHost.buzz = [&](int hand, float amplitude, double seconds) { buzz(hand, amplitude, seconds); };
-  stickSeek.buzz = [&](int hand, float amplitude, double seconds) { buzz(hand, amplitude, seconds); };
-  menuGrab.buzz = [&](int hand, float amplitude, double seconds) { buzz(hand, amplitude, seconds); };
-  turnDrag.buzz = [&](int hand, float amplitude, double seconds) { buzz(hand, amplitude, seconds); };
+  gestureHost.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
+  stickSeek.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
+  menuGrab.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
+  turnDrag.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
 
   bool xrQuit = false;
   FrameTimer timer(opts.timing);
@@ -1453,7 +1434,7 @@ int run(Options opts) {
     headValid = xr.headPose(headPos, headRot);
     frame = headFrame(headRot);
     menuAt = menuFrame(headRot);
-    if (recentering.update(now)) buzz(-1, 0.3f, 0.020);  // the menu's countdown is over
+    if (recentering.update(now)) haptics.pulse(-1, 0.3f, 0.020);  // the menu's countdown is over
     if (!headValid) return;
     if (const std::optional<Recentering::Due> due = recentering.take(menu.setupRunning())) {
       if (*due == Recentering::Due::Recenter) {
@@ -1592,7 +1573,7 @@ int run(Options opts) {
       const Job job = static_cast<Job>(j);
       const int hand = jobs.pressedBy(job);
       if (hand < 0 || job == Job::Recenter || job == Job::Choose) continue;
-      buzz(hand, 0.2f, 0.014);
+      haptics.pulse(hand, 0.2f, 0.014);
       const JobInfo& info = jobInfo(job);
       const JobStrings& said = strings().jobs;
       if ((info.needs == JobNeeds::File || info.needs == JobNeeds::Video) && !session.status().open) {
@@ -1658,7 +1639,7 @@ int run(Options opts) {
     if (jobs.wasPressed(Job::Recenter) && !menu.setupRunning()) {
       recentering.askNow();
       recentered = true;
-      buzz(-1, 0.3f, 0.020);
+      haptics.pulse(-1, 0.3f, 0.020);
     }
   };
 
@@ -1716,7 +1697,7 @@ int run(Options opts) {
       for (int h = 0; h < 2; ++h) screenFrame.triggerTaken[h] = gestureInput.claims(h, Control::Trigger);
       const bool wasHolding = screenControl.holding();
       if (screenControl.update(input, screenFrame, running.screen)) running.keepScreenSize();
-      if (!wasHolding && screenControl.holding()) buzz(screenControl.hand(), 0.25f, 0.012);
+      if (!wasHolding && screenControl.holding()) haptics.pulse(screenControl.hand(), 0.25f, 0.012);
     } else {
       screenControl.reset();
     }
@@ -2063,14 +2044,8 @@ int run(Options opts) {
     // button or not; then what the menu felt on the pointing hand.
     if (panel.open)
       for (int h = 0; h < 2; ++h)
-        if (input.hands[h].selectPressed) buzz(h, 0.2f, 0, 20);
-    switch (menu.takeFeel()) {
-      case Menu::Feel::Tick: buzz(activeHand, 0.08f, 0, 1); break;
-      case Menu::Feel::Enter: buzz(activeHand, 0.16f, 0, 1); break;
-      case Menu::Feel::Detent: buzz(activeHand, 0.2f, 0, 1); break;
-      case Menu::Feel::Edge: buzz(activeHand, 1.0f, 0, 1); break;
-      case Menu::Feel::None: break;
-    }
+        if (input.hands[h].selectPressed) haptics.pulse(h, 0.2f, 0, 20);
+    haptics.feel(menu.takeFeel(), activeHand);
     quality.afterMenu(menu.draggingSlider());
     session.updateFailureDialog(panel, {headValid && !keyPicking && !hand.select, headPos, menuAt});
   };
@@ -2444,7 +2419,7 @@ int run(Options opts) {
       // A command may have closed or replaced the picture chosen above (Stop
       // frees the video's images, a new file is loading): choose it again.
       choosePicture();
-      sendBuzzes();
+      haptics.send(xr.input(), settings.vibration);
       showHints(input);
       buildScene(hand, focusIn, focusOut);
     }
