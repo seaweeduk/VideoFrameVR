@@ -68,8 +68,6 @@ Strings germanStrings(const Strings& english) {
   s.tipDelete = "Video löschen";
   s.tipPrevious = "Voriges Video";
   s.tipNext = "Nächstes Video";
-  s.tipBack10 = "10 s zurück";
-  s.tipForward10 = "10 s vor";
   s.tipPlay = "Abspielen";
   s.tipPause = "Pause";
   s.tipStop = "Stopp";

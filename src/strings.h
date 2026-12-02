@@ -1380,8 +1380,6 @@ struct Strings {
   const char* tipDelete;
   const char* tipPrevious;
   const char* tipNext;
-  const char* tipBack10;
-  const char* tipForward10;
   const char* tipPlay;
   const char* tipPause;
   const char* tipStop;

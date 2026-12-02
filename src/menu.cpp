@@ -260,6 +260,8 @@ void Menu::update(const MenuView& view) {
   }
   if (const auto pageUpdate = pageKind().update) pageUpdate(*this, view);
   updateControls(view);
+  // The strip's Back and Forward show Skip's length.
+  if (view.controls.skipSeconds != view_.controls.skipSeconds) stripDirty_ = true;
   if (library_ && (changed || library_->generation() != currentGeneration_)) {
     const VideoRecord current = library_->record(view.currentFile);
     if (current.rating != current_.rating || current.id != current_.id) stripDirty_ = true;

@@ -44,9 +44,10 @@ void ellipse(cairo_t* cr, double cx, double cy, double rx, double ry, double fro
 }  // namespace
 
 // Draws an icon in colour r, g, b centered at (cx, cy) in an s-sized box;
-// one drawn in one paint (onePaint()) can be drawn at alpha a.
+// one drawn in one paint (onePaint()) can be drawn at alpha a. SkipBack
+// and SkipForward show `number`, the seconds they jump.
 void Menu::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s, double r, double g,
-                    double b, double a) {
+                    double b, double a, int number) {
   const double x = cx - s / 2, y = cy - s / 2;
   cairo_save(cr);
   cairo_new_path(cr);  // no line from where text left the current point
@@ -88,10 +89,10 @@ void Menu::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s, doub
       triangle(cr, x + s * 0.1, y + s * 0.1, x + s * 0.1, y + s * 0.9, x + s * 0.8, y + s / 2);
       cairo_fill(cr);
       break;
-    case Icon::Back10:
-    case Icon::Forward10: {
-      // A circular arrow around a small "10".
-      const bool back = icon == Icon::Back10;
+    case Icon::SkipBack:
+    case Icon::SkipForward: {
+      // A circular arrow around the seconds it jumps.
+      const bool back = icon == Icon::SkipBack;
       beginIcon24(cr, x, y, s);
       // Most of a circle, from the side to the upper corner, then the arrow head.
       if (back) {
@@ -113,10 +114,11 @@ void Menu::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s, doub
       PangoFontDescription* font = pango_font_description_from_string("Sans Bold");
       pango_font_description_set_absolute_size(font, s * 0.3 * PANGO_SCALE);
       pango_layout_set_font_description(layout, font);
-      pango_layout_set_text(layout, "10", -1);
+      pango_layout_set_text(layout, std::to_string(number).c_str(), -1);
       int tw = 0, th = 0;
       pango_layout_get_pixel_size(layout, &tw, &th);
-      cairo_move_to(cr, cx - tw / 2.0, cy - th / 2.0);
+      // Half a unit (of 24) below the middle, so that two digits clear the arrow head.
+      cairo_move_to(cr, cx - tw / 2.0, cy + s / 48 - th / 2.0);
       pango_cairo_show_layout(cr, layout);
       pango_font_description_free(font);
       g_object_unref(layout);
@@ -890,8 +892,8 @@ bool Menu::onePaint(Icon icon) {
     case Icon::Stop:
     case Icon::Previous:
     case Icon::Next:
-    case Icon::Back10:
-    case Icon::Forward10:
+    case Icon::SkipBack:
+    case Icon::SkipForward:
     case Icon::VolumeUp:
     case Icon::Mute:
     case Icon::Folder:

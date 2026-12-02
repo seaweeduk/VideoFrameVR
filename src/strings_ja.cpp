@@ -68,8 +68,6 @@ Strings japaneseStrings(const Strings& english) {
   s.tipDelete = "動画を削除";
   s.tipPrevious = "前の動画";
   s.tipNext = "次の動画";
-  s.tipBack10 = "10秒戻る";
-  s.tipForward10 = "10秒進む";
   s.tipPlay = "再生";
   s.tipPause = "一時停止";
   s.tipStop = "停止";

@@ -68,8 +68,6 @@ Strings spanishStrings(const Strings& english) {
   s.tipDelete = "Eliminar vídeo";
   s.tipPrevious = "Vídeo anterior";
   s.tipNext = "Vídeo siguiente";
-  s.tipBack10 = "Retroceder 10 s";
-  s.tipForward10 = "Avanzar 10 s";
   s.tipPlay = "Reproducir";
   s.tipPause = "Pausar";
   s.tipStop = "Detener";

@@ -91,8 +91,6 @@ constexpr Strings englishStrings() {
   s.tipDelete = "Delete video";
   s.tipPrevious = "Previous video";
   s.tipNext = "Next video";
-  s.tipBack10 = "Back 10 s";
-  s.tipForward10 = "Forward 10 s";
   s.tipPlay = "Play";
   s.tipPause = "Pause";
   s.tipStop = "Stop";

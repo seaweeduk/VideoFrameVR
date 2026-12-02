@@ -179,7 +179,7 @@ void Menu::layoutTransport(StripLayout& strip) {
   using namespace strip;
   const int count = view_.photo ? 4 : 6;
   double x = (kMainWidth - (count - 1) * (kButton + kButtonGap) - StripLayout::kPlayW) / 2;
-  auto round = [&](Icon i, const char* tip, std::function<MenuCommand()> action) -> Button& {
+  auto round = [&](Icon i, const std::string& tip, std::function<MenuCommand()> action) -> Button& {
     Button& b = strip.round(x, i, tip, std::move(action));
     x += b.w + kButtonGap;
     return b;
@@ -192,6 +192,14 @@ void Menu::layoutTransport(StripLayout& strip) {
   // Nothing open: nothing to play, seek, stop, or step from (Previous and
   // Next go from the open file).
   const bool none = view_.currentFile.empty();
+  // Back and Forward jump by Skip's length (Settings' Controls), its number in their arrows.
+  const ControlsView& controls = view_.controls;
+  auto skip = [&](Icon i, Job job, int direction) {
+    Button& b = round(i, jobLabel(job, t, controls.skipSeconds, controls.bigSkipSeconds),
+                      command(MenuCommand::Seek, direction * controls.skipSeconds));
+    b.iconNumber = controls.skipSeconds;
+    b.disabled = none;
+  };
   round(Icon::Previous, t.tipPrevious, command(MenuCommand::PreviousVideo)).disabled = none;
   const bool slideshowOpen =
       view_.photo && view_.slideshowSeconds <= 0 && openList_.is(Dropdown::Slideshow);
@@ -211,7 +219,7 @@ void Menu::layoutTransport(StripLayout& strip) {
     if (!running) b.opens = Dropdown::Slideshow;
     slideshow = b;
   } else {
-    round(Icon::Back10, t.tipBack10, command(MenuCommand::Seek, -10)).disabled = none;
+    skip(Icon::SkipBack, Job::SkipBack, -1);
     const bool paused = p.paused || none;
     Button& playPause = play(paused ? Icon::Play : Icon::Pause, paused ? t.tipPlay : t.tipPause,
                              command(MenuCommand::TogglePause));
@@ -222,7 +230,7 @@ void Menu::layoutTransport(StripLayout& strip) {
     }
   }
   round(Icon::Stop, t.tipStop, command(MenuCommand::Stop)).disabled = none;
-  if (!view_.photo) round(Icon::Forward10, t.tipForward10, command(MenuCommand::Seek, 10)).disabled = none;
+  if (!view_.photo) skip(Icon::SkipForward, Job::SkipForward, 1);
   round(Icon::Next, t.tipNext, command(MenuCommand::NextVideo)).disabled = none;
 
   // What happens when a video ends, after its Next: the choice as the icon,

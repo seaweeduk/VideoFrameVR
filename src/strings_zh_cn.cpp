@@ -68,8 +68,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.tipDelete = "删除视频";
   s.tipPrevious = "上一个视频";
   s.tipNext = "下一个视频";
-  s.tipBack10 = "后退 10 秒";
-  s.tipForward10 = "快进 10 秒";
   s.tipPlay = "播放";
   s.tipPause = "暂停";
   s.tipStop = "停止";

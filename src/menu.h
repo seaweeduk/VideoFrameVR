@@ -467,7 +467,7 @@ class Menu {
   const PageKind& pageKind() const { return kPages[static_cast<int>(page_)]; }
   bool pageIs(unsigned flags) const { return (pageKind().is & flags) == flags; }
   enum class FileKind { Video, Subtitle };
-  enum class Icon { None, Play, Pause, Stop, Previous, Next, Back10, Forward10, VolumeUp,
+  enum class Icon { None, Play, Pause, Stop, Previous, Next, SkipBack, SkipForward, VolumeUp,
                     Mute, Folder, FolderUp, Settings, Recenter, Trash, Power,
                     Globe, FormatDome, ProjFlat, Proj180, Proj360,
                     Fisheye180, Fisheye190, Fisheye200, Cube, StereoMono, StereoSbs, StereoTb,
@@ -594,6 +594,7 @@ class Menu {
     double inner = 0;           // a switch row (a field): room left of its switch (at its end) for a button of its own
     int lamp = 0;               // a label: a state's lamp before it (Lamp, menu_parts.h)
     double iconSize = 0;        // an icon-only button's icon, 0 = from its size
+    int iconNumber = 0;         // ... the number in it (SkipBack's and SkipForward's seconds)
     // A slider (not None): click or drag sets this command's value from the
     // pointer's x, sliderMin..sliderMax in sliderStep steps; it shows
     // sliderText, else the value.
@@ -1580,7 +1581,7 @@ class Menu {
   double fadeFrom_ = 0, fadeTo_ = 0, fadeAt_ = -1e9;
   void fadeTowards(double to);
   static void drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s, double r = 1,
-                       double g = 1, double b = 1, double a = 1);
+                       double g = 1, double b = 1, double a = 1, int number = 0);
   // The path of an icon drawn in a 24-unit box, for those Stash's pages also
   // draw at their own stroke (StashPages::drawIcon()): Pin, Shuffle and
   // Stash's section's.

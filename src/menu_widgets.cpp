@@ -1103,7 +1103,8 @@ void Menu::drawPlainButton(cairo_t* cr, const Button& b, const double ink[4], do
                         : b.w == b.h   ? b.w * (b.w >= 72 ? 0.42 : 0.5)
                                        : std::min(kIconSize, b.h * 0.62);
     if (alpha < 1) fadedColour(icon, alpha, icon);
-    drawIcon(cr, b.icon, b.x + b.w / 2, b.y + b.h / 2, size, icon[0], icon[1], icon[2], alpha);
+    drawIcon(cr, b.icon, b.x + b.w / 2, b.y + b.h / 2, size, icon[0], icon[1], icon[2], alpha,
+             b.iconNumber);
     return;
   }
   double textX = b.x + 8, textW = b.w - 16;

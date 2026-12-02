@@ -68,8 +68,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.tipDelete = "Excluir vídeo";
   s.tipPrevious = "Vídeo anterior";
   s.tipNext = "Próximo vídeo";
-  s.tipBack10 = "Voltar 10 s";
-  s.tipForward10 = "Avançar 10 s";
   s.tipPlay = "Reproduzir";
   s.tipPause = "Pausar";
   s.tipStop = "Parar";
