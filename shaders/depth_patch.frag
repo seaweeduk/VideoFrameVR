@@ -66,15 +66,23 @@ vec3 yuvTexel(vec2 p) {
   return mix(e / 12.92, pow((e + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), e));
 }
 
-vec3 picture(vec2 p, vec2 dx, vec2 dy) {
+// Y' alone, in linear light: the scene-cut thumbnail (mode 1) keeps only
+// luminance, so it skips the chroma lookups and the conversion.
+float lumaTexel(vec2 p) {
+  float y = clamp(lumaAt(p) * u.yuvRange.x + u.yuvRange.y, 0.0, 1.0);
+  return y < 0.04045 ? y / 12.92 : pow((y + 0.055) / 1.055, 2.4);
+}
+
+vec3 picture(vec2 p, vec2 dx, vec2 dy, bool lumaOnly) {
   vec2 size = pictureSize();
   int nx = clamp(int(ceil(length(dx * size))), 1, kMaxTaps);
   int ny = clamp(int(ceil(length(dy * size))), 1, kMaxTaps);
   vec3 sum = vec3(0.0);
   for (int j = 0; j < ny; ++j)
-    for (int i = 0; i < nx; ++i)
-      sum += yuvTexel(p + ((float(i) + 0.5) / float(nx) - 0.5) * dx +
-                      ((float(j) + 0.5) / float(ny) - 0.5) * dy);
+    for (int i = 0; i < nx; ++i) {
+      vec2 q = p + ((float(i) + 0.5) / float(nx) - 0.5) * dx + ((float(j) + 0.5) / float(ny) - 0.5) * dy;
+      sum += lumaOnly ? vec3(lumaTexel(q)) : yuvTexel(q);
+    }
   return sum / float(nx * ny);
 }
 
@@ -147,13 +155,13 @@ void main() {
   if (u.flip != 0) uv.y = 1.0 - uv.y;
   vec2 dx = dFdx(uv), dy = dFdy(uv);
   vec3 c = picture(u.eyeOffset + clamp(uv, 0.0005, 0.9995) * u.eyeScale, dx * u.eyeScale,
-                   dy * u.eyeScale);
+                   dy * u.eyeScale, u.mode == 1);
   float l = pow(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0), 1.0 / 2.2);
   bool clear = false;
   if (u.mode == 0 && u.alphaPacked != 0) {
     vec2 m = uv - 0.5;
     vec3 mask = picture(fract(u.alphaCenter + m * u.alphaScale), dx * u.alphaScale,
-                        dy * u.alphaScale);
+                        dy * u.alphaScale, false);
     // Red below 0.5 in display values; or its colours, as the scene adds them up.
     if (u.alphaPacked == 1) {
       clear = mask.r < 0.214;
