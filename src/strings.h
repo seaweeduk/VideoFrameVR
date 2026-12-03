@@ -503,14 +503,24 @@ struct KeyboardStrings {
 };
 
 // The surround viewpoint moved toward or away from the picture (the stick's
-// forward and back).
+// forward and back), up or down and sideways.
 struct ViewpointStrings {
   const char* label;    // Video settings' row (only 180° and 360° video have one)
-  const char* closer;   // printf format with one %d (percent of the sphere's radius)
+  const char* closer;   // printf format with one %s (the percent of the sphere's radius, "10.5")
   const char* back;     // the same, away from the picture
   const char* centered;
-  const char* overlay;  // printf format with one %s (closer, back or centered), shown as it changes
+  const char* overlay;  // printf format with one %s (closer, back, up ... or centered), shown as it changes
   const char* tip;
+  // Up or down and sideways: their rows (and gestures), places in the same
+  // printf formats, and tooltips.
+  const char* height;
+  const char* sideways;
+  const char* up;
+  const char* down;
+  const char* left;
+  const char* right;
+  const char* heightTip;
+  const char* sidewaysTip;
 };
 
 // Passthrough switching itself on (Settings → View, see_through.h).
@@ -909,6 +919,10 @@ struct JobStrings {
   const char* subtitles;  // on or off
   const char* zoomIn;     // the Zoom (180°/360°) setting
   const char* zoomOut;
+  const char* viewpointUp;  // the surround viewpoint, a step each way (viewpoint.h)
+  const char* viewpointDown;
+  const char* viewpointLeft;
+  const char* viewpointRight;
   const char* resetScreen;  // the flat screen's size and place
   // The sections (General, Playback and Picture are the app's own).
   const char* videos;
@@ -925,6 +939,7 @@ struct JobStrings {
   const char* nextAudioTrackTip;
   const char* opacityTip;
   const char* zoomTip;  // Zoom in's and Zoom out's
+  const char* viewpointTip;  // Viewpoint up's, down's, left's and right's
   const char* resetScreenTip;
   // The other jobs' labels: the Controls page's own, so they can be shorter
   // than the menu's words for the same.
@@ -1026,6 +1041,10 @@ struct ControlsPageStrings {
   const char* moveTip;
   const char* seekHow;
   const char* seekTip;
+  // The stick sideways with grip held: seeks, or on 180°/360° video moves
+  // the viewpoint sideways.
+  const char* gripSeek;
+  const char* gripSeekTip;
   const char* closer;
   const char* closerHow;
   const char* closerTip;
@@ -1664,8 +1683,10 @@ const char* shownLanguageCode();
 
 // A time as a clock shows it: "4:05", or "1:04:05" from an hour on.
 std::string clockTime(double seconds);
-// The viewpoint's place along an axis, `percent` of the sphere's radius:
-// "15 % closer", "10 % back" or "Centered"; its row's name and tooltip.
-std::string viewpointText(ViewAxis axis, int percent);
+// The viewpoint's place along an axis, in tenths of a percent of the
+// sphere's radius (kViewpointUnits): "15 % closer", "10.5 % back" or
+// "Centered"; the number alone, "−10.5"; its row's name and tooltip.
+std::string viewpointText(ViewAxis axis, int units);
+std::string viewpointNumber(int units);
 const char* viewpointLabel(ViewAxis axis);
 const char* viewpointTip(ViewAxis axis);

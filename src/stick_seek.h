@@ -23,6 +23,7 @@ class StickSeek {
     double now = 0;
     bool seekable = false;     // a video is open, not a photo
     bool sticksTaken = false;  // typing, or a stick steps a value: no stick seeks
+    bool stickTaken[2] = {};   // that hand's stick sideways moves the viewpoint
     bool backKey = false, forwardKey = false;  // the arrow keys held down
     int skipSeconds = 10;      // Skip's length, a stick's tap
     bool headValid = false;

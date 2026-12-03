@@ -164,6 +164,8 @@ const char* commandName(MenuCommand::Type type) {
     case C::StepRating: return "StepRating";
     case C::ToggleRemoteControl: return "ToggleRemoteControl";
     case C::ToggleControllerModels: return "ToggleControllerModels";
+    case C::SetOriginUp: return "SetOriginUp";
+    case C::SetOriginRight: return "SetOriginRight";
   }
   return nullptr;
 }
@@ -291,6 +293,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetSkipSeconds: case C::SetBigSkipSeconds: case C::RemoveGesture:
     case C::RestoreGestures: case C::ToggleMenu: case C::SetPaused: case C::OpenFileAt:
     case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl: case C::ToggleControllerModels:
+    case C::SetOriginUp: case C::SetOriginRight:
       return true;
   }
   return false;
@@ -299,6 +302,8 @@ bool commandInRange(const MenuCommand& c) {
 MenuCommand::Type viewpointCommand(ViewAxis axis) {
   switch (axis) {
     case ViewAxis::Forward: return MenuCommand::SetOriginForward;
+    case ViewAxis::Up: return MenuCommand::SetOriginUp;
+    case ViewAxis::Right: return MenuCommand::SetOriginRight;
     case ViewAxis::Count: break;
   }
   return MenuCommand::None;

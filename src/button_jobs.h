@@ -20,7 +20,7 @@ struct JobInput;
 struct JobAction {
   std::string said;          // empty: nothing
   bool showOpacity = false;  // See-through: the opacity's value shows
-  GestureValue showRing = GestureValue::Count;  // this value's ring shows (Zoom in and out)
+  GestureValue showRing = GestureValue::Count;  // this value's ring shows (Zoom in, Viewpoint up ...)
   MenuCommand command;       // None: nothing
 };
 
@@ -56,7 +56,8 @@ class ButtonJobs {
   // See-through to go back to.
   void keepSeeThrough();
   // Each frame, after the presses: a held job that changes a value (Zoom in
-  // and out) goes on. The value it changed (its ring shows), else Count.
+  // and out, Viewpoint up ...) goes on. The value it changed (its ring
+  // shows), else Count.
   GestureValue holdJob(const JobInput& jobs, double now);
   // A zoom is held: it is stored once let go.
   bool zoomHeld() const;

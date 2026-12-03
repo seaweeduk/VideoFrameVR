@@ -105,6 +105,14 @@ const JobInfo kJobTable[] = {
     {"zoom_in", S::Picture, [](const Strings& t) { return t.jobs.zoomIn; }, N::File, L::None, {}, true},
     {"zoom_out", S::Picture, [](const Strings& t) { return t.jobs.zoomOut; }, N::File, L::None,
      {}, true},
+    {"viewpoint_up", S::Picture, [](const Strings& t) { return t.jobs.viewpointUp; }, N::File, L::None,
+     {}, true},
+    {"viewpoint_down", S::Picture, [](const Strings& t) { return t.jobs.viewpointDown; }, N::File,
+     L::None, {}, true},
+    {"viewpoint_left", S::Picture, [](const Strings& t) { return t.jobs.viewpointLeft; }, N::File,
+     L::None, {}, true},
+    {"viewpoint_right", S::Picture, [](const Strings& t) { return t.jobs.viewpointRight; }, N::File,
+     L::None, {}, true},
     {"stereo_focus", S::Picture, [](const Strings& t) { return t.jobs.stereoFocus; }, N::Nothing,
      L::None, {}},
     {"show_focus_target", S::Picture, [](const Strings& t) { return t.jobs.showFocusTarget; },
@@ -307,6 +315,12 @@ std::vector<GestureValueInfo> makeGestureValues() {
       {"audio_timing", G::Sound, [](const Strings& t) { return t.sound.audioOffset; }, nullptr,
        W::Anywhere, vr::kAudioOffset, acrossTurn(vr::kAudioOffset), tenth(vr::kAudioOffset), true, kNoMark,
        F::Milliseconds, M::SetAudioOffset},
+      {"viewpoint_height", G::Place, [](const Strings& t) { return t.viewpoint.height; }, nullptr,
+       W::Surround, vr::kViewpointAcross, acrossTurn(vr::kViewpointAcross), tenth(vr::kViewpointAcross), true,
+       kNoMark, F::Viewpoint, M::SetOriginUp},
+      {"viewpoint_sideways", G::Place, [](const Strings& t) { return t.viewpoint.sideways; }, nullptr,
+       W::Surround, vr::kViewpointAcross, acrossTurn(vr::kViewpointAcross), tenth(vr::kViewpointAcross), true,
+       kNoMark, F::Viewpoint, M::SetOriginRight},
   };
   return v;
 }
@@ -375,6 +389,10 @@ const char* jobTip(Job job, const Strings& t) {
     case Job::TvGamma: return t.tvGammaHint;
     case Job::ZoomIn:
     case Job::ZoomOut: return j.zoomTip;
+    case Job::ViewpointUp:
+    case Job::ViewpointDown:
+    case Job::ViewpointLeft:
+    case Job::ViewpointRight: return j.viewpointTip;
     case Job::StereoFocus: return t.focus.enabledHint;
     case Job::ShowFocusTarget: return t.focus.showTargetHint;
     case Job::ResetScreen: return j.resetScreenTip;
@@ -758,6 +776,12 @@ std::string gestureValueLabel(GestureValue value, const Strings& t) {
   return label;
 }
 
+ViewAxis viewAxis(GestureValue value) {
+  return value == GestureValue::ViewpointHeight     ? ViewAxis::Up
+         : value == GestureValue::ViewpointSideways ? ViewAxis::Right
+                                                    : ViewAxis::Forward;
+}
+
 std::string gestureValueText(GestureValue value, double number) {
   const int n = static_cast<int>(std::lround(number));
   char text[64];
@@ -771,7 +795,7 @@ std::string gestureValueText(GestureValue value, double number) {
     case GestureFormat::Centimetres: std::snprintf(text, sizeof(text), "%d cm", n); break;
     case GestureFormat::Metres: std::snprintf(text, sizeof(text), "%g m", n / 100.0); break;
     case GestureFormat::Hundredths: std::snprintf(text, sizeof(text), "%.2f", n / 100.0); break;
-    case GestureFormat::Viewpoint: return viewpointText(ViewAxis::Forward, n);
+    case GestureFormat::Viewpoint: return viewpointText(viewAxis(value), n);
     case GestureFormat::Milliseconds:
       std::snprintf(text, sizeof(text), n > 0 ? "+%d ms" : n < 0 ? "\u2212%d ms" : "%d ms", std::abs(n));
       break;

@@ -105,7 +105,7 @@ bool colourField(const json& object, const char* key, KeyColour& out) {
 }
 
 // The viewpoint's keys, by ViewAxis.
-const char* const kViewpointKeys[] = {"origin_forward"};
+const char* const kViewpointKeys[] = {"origin_forward", "origin_up", "origin_right"};
 static_assert(std::size(kViewpointKeys) == kViewAxes, "a key per ViewAxis");
 
 // Per-video settings as JSON, with only what differs from the defaults (so

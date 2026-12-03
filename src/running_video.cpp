@@ -167,7 +167,13 @@ bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough) {
       applyPicture(VideoSettings::kPicture | VideoSettings::kViewpoint);
       break;
     case MenuCommand::SetOriginForward:
-      setViewpoint(ViewAxis::Forward, static_cast<float>(c.value / 100.0));
+      setViewpoint(ViewAxis::Forward, static_cast<float>(c.value / kViewpointUnits));
+      break;
+    case MenuCommand::SetOriginUp:
+      setViewpoint(ViewAxis::Up, static_cast<float>(c.value / kViewpointUnits));
+      break;
+    case MenuCommand::SetOriginRight:
+      setViewpoint(ViewAxis::Right, static_cast<float>(c.value / kViewpointUnits));
       break;
     case MenuCommand::SetScreenDistance:
     case MenuCommand::SetScreenHeight:
@@ -274,5 +280,5 @@ void RunningVideo::fill(MenuView& view) const {
   view.saturation = video.saturation;
   view.zoom = video.zoom;
   for (int a = 0; a < kViewAxes; ++a)
-    view.viewpoint[a] = static_cast<int>(std::lround(video.viewpoint.along[a] * 100));
+    view.viewpoint[a] = static_cast<int>(std::lround(video.viewpoint.along[a] * kViewpointUnits));
 }

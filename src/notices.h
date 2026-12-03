@@ -5,6 +5,7 @@
 #include "menu_view.h"
 #include "removable_drives.h"
 #include "scene_renderer.h"
+#include "viewpoint.h"
 #include "xmath.h"
 
 #include <optional>
@@ -87,8 +88,8 @@ class Notices {
   bool init(Uploader& uploader);
   // What a button's job said (JobSaid), from `now` (glfwGetTime()).
   void say(std::string text, double now);
-  // The viewpoint, or the opacity, changed: it shows a while.
-  void viewpointChanged(double now);
+  // The viewpoint (along `axis`), or the opacity, changed: it shows a while.
+  void viewpointChanged(double now, ViewAxis axis = ViewAxis::Forward);
   void opacityChanged(double now);
   // Another video, or none: the last one's opacity doesn't show.
   void videoChanged() { opacityShownUntil = 0; }
@@ -114,6 +115,7 @@ class Notices {
   NoticeIcon driveIcon = NoticeIcon::Drive;
   double driveShownUntil = 0;
   double viewpointShownUntil = 0;  // glfwGetTime() it goes away
+  ViewAxis viewpointAxis = ViewAxis::Forward;  // the one it says
   double opacityShownUntil = 0;    // ... and the opacity See-through on or off set
   // A button's job saying what it did, where that doesn't show by itself, or
   // why it did nothing; the newest of it, the viewpoint and the opacity shows.

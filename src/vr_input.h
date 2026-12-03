@@ -57,33 +57,6 @@ inline StickDirections stickDirections(const HandState& hand) {
   return d;
 }
 
-// A thumbstick held forward or back, to move the surround viewpoint: only
-// once it has been held there a moment, and not after it went sideways (a
-// seek) until it is let go, so that a thumb sweeping round to seek
-// or brushing past doesn't move the picture.
-class ForwardStick {
- public:
-  static constexpr double kHoldSeconds = 0.35;
-  static constexpr float kRadiiPerSecond = 0.05f;  // how fast it then moves (viewpoint.h)
-  void update(const HandState& hand, double now) {
-    const float x = std::abs(hand.stickX), y = std::abs(hand.stickY);
-    if (x < 0.3f && y < 0.3f)
-      clean_ = true;
-    else if (x > y && x > 0.5f)
-      clean_ = false;
-    if (clean_ && y > x && y > 0.75f) {
-      if (since_ < 0) since_ = now;
-    } else {
-      since_ = -1;
-    }
-  }
-  bool held(double now) const { return since_ >= 0 && now - since_ >= kHoldSeconds; }
-
- private:
-  bool clean_ = true;   // back in the middle since it last went sideways
-  double since_ = -1;   // held forward or back from then, else -1
-};
-
 // How far a hand turned about its pointer from orientation `from` to its
 // current one, in degrees, clockwise as the user sees it positive.
 inline float wristTwist(const Quat& from, const HandState& hand) {

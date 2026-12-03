@@ -157,7 +157,7 @@ std::vector<FixedGesture> fixedGestures(ControllerType type, const Strings& t) {
   out.push_back({cp.horizon, {"button_trigger"}, false, gp.drag, true, gp.surround, cp.horizonTip});
   if (grip && stick)
     out.push_back({cp.height, {"button_grip", "button_thumbstick_scroll"}, false, cp.closerHow, false,
-                   cp.heightHow, cp.heightTip});
+                   "", cp.heightTip});  // flat screen and 180°/360°: no caption
   out.push_back({gp.resize, {"button_trigger"}, true, gp.move, false, cp.sizeHow, cp.sizeTip});
   if (grip) out.push_back({cp.move, {"button_grip"}, true, gp.move, false, gp.onMenu, gp.moveMenuTip});
   if (grip && stick)

@@ -434,7 +434,8 @@ bool fixedLabel(Part& part, std::string& tooltip, const Item& item, const Layout
       break;
     case Item::Seek:
       part.glyphs = {"button_thumbstick_move"};
-      part.text = cp.seek, part.how = cp.seekHow, tooltip = cp.seekTip;
+      if (c.view == View::Grip) part.text = cp.gripSeek, part.how = cp.seekHow, tooltip = cp.gripSeekTip;
+      else part.text = cp.seek, part.how = cp.seekHow, tooltip = cp.seekTip;
       break;
     case Item::Closer:
       part.glyphs = {"button_thumbstick_scroll"};

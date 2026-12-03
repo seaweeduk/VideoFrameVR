@@ -172,7 +172,7 @@ void Menu::layoutVideoSection(VideoSection section) {
         picture
             .value(viewpointLabel(axis), viewpointCommand(axis), now, range.least, range.most,
                    viewpointText(axis, now), range.step)
-            .format([axis](int v, bool tick) { return tick ? std::to_string(v) : viewpointText(axis, v); })
+            .format([axis](int v, bool tick) { return tick ? viewpointNumber(v) : viewpointText(axis, v); })
             .tip(viewpointTip(axis))
             .disable(flat);
       }

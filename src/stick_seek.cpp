@@ -30,14 +30,14 @@ bool StickSeek::update(const ControllerState& input, const Frame& frame) {
     float most = 0.0f;
     for (int h = 0; h < 2; ++h) {
       const HandState& g = input.hands[h];
-      if (std::abs(g.stickX) > std::abs(g.stickY) && std::abs(g.stickX) > most) {
+      if (!frame.stickTaken[h] && std::abs(g.stickX) > std::abs(g.stickY) && std::abs(g.stickX) > most) {
         most = std::abs(g.stickX);
         heldSeekHand = h;
       }
     }
   }
   const HandState& seekStick = input.hands[heldSeekHand];
-  const float x = frame.sticksTaken ? 0.0f : seekStick.stickX;
+  const float x = frame.sticksTaken || frame.stickTaken[heldSeekHand] ? 0.0f : seekStick.stickX;
   const float sideways =
       heldSeek.active() || std::abs(x) > std::abs(seekStick.stickY) ? x : 0.0f;
   const float back = frame.seekable ? std::max(frame.backKey ? 1.0f : 0.0f, -sideways) : 0.0f;

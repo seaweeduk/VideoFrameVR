@@ -89,7 +89,10 @@ bool Notices::init(Uploader& uploader) {
 
 void Notices::say(std::string text, double now) { jobSaid = {std::move(text), now + kValueShown}; }
 
-void Notices::viewpointChanged(double now) { viewpointShownUntil = now + kValueShown; }
+void Notices::viewpointChanged(double now, ViewAxis axis) {
+  viewpointShownUntil = now + kValueShown;
+  viewpointAxis = axis;
+}
 
 void Notices::opacityChanged(double now) { opacityShownUntil = now + kValueShown; }
 
@@ -182,9 +185,8 @@ void Notices::update(Menu& menu, const Frame& f) {
     if (opacity) {
       std::snprintf(text, sizeof(text), strings().opacityOverlay, f.video->opacity);
     } else {
-      const int percent = static_cast<int>(std::lround(f.video->viewpoint[ViewAxis::Forward] * 100));
-      std::snprintf(text, sizeof(text), strings().viewpoint.overlay,
-                    viewpointText(ViewAxis::Forward, percent).c_str());
+      const int units = static_cast<int>(std::lround(f.video->viewpoint[viewpointAxis] * kViewpointUnits));
+      std::snprintf(text, sizeof(text), strings().viewpoint.overlay, viewpointText(viewpointAxis, units).c_str());
     }
     show(menu, Value, opacity ? NoticeIcon::None : NoticeIcon::Viewpoint, text);
   }

@@ -17,9 +17,9 @@
 
 namespace {
 
-// The jobs that change a value while held (Zoom in and out): a press steps it
-// once, as its slider does; held past kHoldDelay, it goes on at the job's
-// rate until let go.
+// The jobs that change a value while held (Zoom in and out, the viewpoint's
+// moves): a press steps it once, as its slider does; held past kHoldDelay, it
+// goes on at the job's rate until let go.
 constexpr double kHoldDelay = 0.4;  // seconds
 
 // What such a job changes, which way and how fast (its units a second);
@@ -34,6 +34,11 @@ HeldJob heldJob(Job job) {
   switch (job) {
     case Job::ZoomIn: return {GestureValue::Zoom, 1, 40};
     case Job::ZoomOut: return {GestureValue::Zoom, -1, 40};
+    // Half the radius in five seconds.
+    case Job::ViewpointUp: return {GestureValue::ViewpointHeight, 1, 100};
+    case Job::ViewpointDown: return {GestureValue::ViewpointHeight, -1, 100};
+    case Job::ViewpointRight: return {GestureValue::ViewpointSideways, 1, 100};
+    case Job::ViewpointLeft: return {GestureValue::ViewpointSideways, -1, 100};
     default: return {};
   }
 }
@@ -261,6 +266,10 @@ void ButtonJobs::keepSeeThrough() {
 void ButtonJobs::change(GestureValue value, double by) {
   switch (value) {
     case GestureValue::Zoom: running.zoomBy(by); break;
+    case GestureValue::ViewpointHeight:
+    case GestureValue::ViewpointSideways:
+      running.moveViewpoint(viewAxis(value), static_cast<float>(by / kViewpointUnits));
+      break;
     default: break;
   }
 }

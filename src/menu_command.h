@@ -87,12 +87,16 @@ struct MenuCommand {
               FrameStep,   // the paused video a frame back (value -1) or forward (1)
               StepRating,  // the open video's rating by `value` half stars
               ToggleRemoteControl,  // other apps' remote control (deo_remote.h), on or off
-              ToggleControllerModels };  // no payload: show/hide the tracked models in menus
+              ToggleControllerModels,  // no payload: show/hide the tracked models in menus
+              // The surround viewpoint up (down if negative) and to the
+              // right (left), value: tenths of a percent of the sphere's
+              // radius (viewpoint.h).
+              SetOriginUp, SetOriginRight };
   Type type = None;
   // seconds (Seek, SeekTo), enum index, track id (0 = off), volume in percent,
   // 1 = only the downloaded copy (DeleteFile), picture value
-  // -100..100, zoom in percent, the surround viewpoint in percent of the
-  // sphere's radius toward the picture, slideshow seconds per photo (0 = off),
+  // -100..100, zoom in percent, the surround viewpoint in tenths of a percent
+  // of the sphere's radius toward the picture, slideshow seconds per photo (0 = off),
   // AfterVideo (SetAfterVideo), green
   // screen setting 0..100, Packing (SetPacking), the flat screen's distance
   // and height in centimeters, its curve in percent, StashFormat
@@ -133,5 +137,6 @@ bool commandType(const char* name, MenuCommand::Type& type);
 // only those; what sends commands from outside (the control socket) checks
 // with this first. A value a handler clamps itself is always in range.
 bool commandInRange(const MenuCommand& c);
-// What sets the viewpoint along an axis, in percent of the sphere's radius.
+// What sets the viewpoint along an axis, in tenths of a percent of the
+// sphere's radius.
 MenuCommand::Type viewpointCommand(ViewAxis axis);

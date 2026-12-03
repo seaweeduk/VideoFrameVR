@@ -119,6 +119,8 @@ std::string gestureValueLabel(GestureValue value, const Strings& t);
 // Its number as the ring says it ("64 %", "−12", "+20 ms", "1.00"); Scrub's
 // and Rating's are drawn otherwise.
 std::string gestureValueText(GestureValue value, double number);
+// The axis a viewpoint value (Viewpoint, its height or sideways) moves along.
+ViewAxis viewAxis(GestureValue value);
 
 // Settings' Controls lists a type's gestures in three columns of
 // kGestureRows rows: the left controller's (0), either's (1) and the right

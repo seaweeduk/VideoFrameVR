@@ -171,15 +171,18 @@ struct VideoSettings {
                          kScreen = 512, kOriginForward = 1024, kGreenCheck = 2048, kPackedMask = 4096,
                          kOpacity = 8192, kWarmth = 16384, kTint = 32768, kExposure = 65536,
                          kMaskLayers = 131072, kSecondLayer = 262144, kFillCheck = 524288,
-                         kFormatCheck = 1048576, kAll = 2097151,
+                         kFormatCheck = 1048576, kOriginUp = 2097152, kOriginRight = 4194304,
+                         kAll = 8388607,
                          kBalance = kWarmth | kTint | kExposure,
                          kPicture = kBrightness | kContrast | kSaturation | kBalance | kZoom,
-                         kViewpoint = kOriginForward };
+                         kViewpoint = kOriginForward | kOriginUp | kOriginRight };
   // The part each axis of the viewpoint is, so that one moved alone doesn't
   // take the others with it.
   static constexpr unsigned viewpointPart(ViewAxis axis) {
     switch (axis) {
       case ViewAxis::Forward: return kOriginForward;
+      case ViewAxis::Up: return kOriginUp;
+      case ViewAxis::Right: return kOriginRight;
       case ViewAxis::Count: break;
     }
     return 0;

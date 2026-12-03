@@ -171,6 +171,7 @@ add_executable(videoframevr
   src/photo_preloader.cpp
   src/picture_drag.cpp
   src/value_stick.cpp
+  src/viewpoint_stick.cpp
   src/pipelines.cpp
   src/places.cpp
   src/pointer_filter.cpp

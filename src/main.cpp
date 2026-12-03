@@ -82,6 +82,7 @@
 #include "video_format.h"
 #include "video_memory.h"
 #include "value_stick.h"
+#include "viewpoint_stick.h"
 #include "video_player.h"
 #include "value_adjust.h"
 #include "vr_input.h"
@@ -166,7 +167,9 @@ void printControls() {
       "                 (change what each button does in Settings > Controls)\n"
       "  Stick          left/right: seek (hold to go faster)\n"
       "  Stick up/down  scroll lists; flat screen: distance (with a grip held: height);\n"
-      "                 180°/360°: move toward or away from the picture (also while dragging)\n"
+      "                 180°/360°: move toward or away from the picture (also while dragging);\n"
+      "                 with a grip held, up/down and left/right move the viewpoint up, down\n"
+      "                 and sideways (no seek)\n"
       "  Grip           hold on the menu to move it\n"
       "  Gestures       hold and twist the wrist (change them in Settings > Controls):\n"
       "                 opacity: Frame right Y or left D-pad up, Touch left Y, Index A;\n"
@@ -755,7 +758,7 @@ int run(Options opts) {
   GestureInput gestureInput;
   GestureInput::Host gestureHost;
   PictureDrag turnDrag;
-  ForwardStick forwardStick[2];
+  ViewpointStick viewpointStick;
   Recentering recentering;
   double lastFrameTime = glfwGetTime();
   SettledLine samplingLog;  // the pixel path per eye, for the console
@@ -1057,6 +1060,7 @@ int run(Options opts) {
       case MenuCommand::SetSaturation: case MenuCommand::SetWarmth: case MenuCommand::SetTint:
       case MenuCommand::SetExposure: case MenuCommand::SetOpacity: case MenuCommand::SetZoom:
       case MenuCommand::ResetPicture: case MenuCommand::SetOriginForward:
+      case MenuCommand::SetOriginUp: case MenuCommand::SetOriginRight:
       case MenuCommand::SetScreenDistance: case MenuCommand::SetScreenHeight:
       case MenuCommand::SetScreenCurve: case MenuCommand::ResetScreen: case MenuCommand::SetSharpen:
       case MenuCommand::TogglePackedMask: case MenuCommand::ToggleSecondLayer:
@@ -1165,7 +1169,9 @@ int run(Options opts) {
       case V::Exposure: return balance.exposure;
       case V::Sharpen: return settings.sharpen;
       case V::Zoom: return running.video.zoom * 100.0;
-      case V::Viewpoint: return running.video.viewpoint[ViewAxis::Forward] * 100.0;
+      case V::Viewpoint:
+      case V::ViewpointHeight:
+      case V::ViewpointSideways: return running.video.viewpoint[viewAxis(v)] * kViewpointUnits;
       case V::ScreenDistance: return running.screen.size.distance * 100.0;
       case V::ScreenHeight: return running.screen.size.height * 100.0;
       case V::ScreenCurve: return running.screen.size.curve * 100.0;
@@ -1761,15 +1767,15 @@ int run(Options opts) {
 
   auto stickInput = [&](const ControllerState& input) {
     // Either stick sideways seeks; up/down scrolls lists, else moves the
-    // viewpoint or flat screen. Only the dominant axis counts. While the
-    // keyboard is up, sideways moves the text cursor instead.
+    // viewpoint or flat screen. With a grip held on 180°/360° video, both
+    // ways move the viewpoint (height, sideways) instead. Only the dominant
+    // axis counts. While the keyboard is up, sideways moves the text cursor
+    // instead.
     const bool typing = panel.open && menu.textInputActive();
     const StickDirections left = stickDirections(input.hands[0]);
     const StickDirections right = stickDirections(input.hands[1]);
     if (cursorLeft.update(typing && (left.left || right.left), now)) menu.moveCursor(-1);
     if (cursorRight.update(typing && (left.right || right.right), now)) menu.moveCursor(1);
-    for (int i = 0; i < 2; ++i) forwardStick[i].update(input.hands[i], now);
-
     {
       ValueStick::Frame valueFrame;
       valueFrame.now = now;
@@ -1781,10 +1787,32 @@ int run(Options opts) {
     }
 
     {
+      ViewpointStick::Frame viewFrame;
+      viewFrame.now = now;
+      viewFrame.dt = dt;
+      viewFrame.surround = running.format.projection != Projection::Flat && videoImage;
+      viewFrame.sticksFree = !listMode && !typing && !valueStick.held();
+      viewFrame.menuHeld = menuGrab.hand() >= 0;
+      for (int h = 0; h < 2; ++h) viewFrame.onMenu[h] = onMenu[h];
+      const ViewpointStick::Moves moves = viewpointStick.update(input, viewFrame);
+      // Its notice: an axis that moved, else one held at its limit.
+      ViewAxis shown = ViewAxis::Count;
+      for (int a = 0; a < kViewAxes; ++a) {
+        if (moves.by[a] == 0) continue;
+        const ViewAxis axis = static_cast<ViewAxis>(a);
+        const float was = running.video.viewpoint[axis];
+        execute({viewpointCommand(axis), (was + moves.by[a]) * kViewpointUnits});
+        if (running.video.viewpoint[axis] != was || shown == ViewAxis::Count) shown = axis;
+      }
+      if (shown != ViewAxis::Count) notices.viewpointChanged(now, shown);
+    }
+
+    {
       StickSeek::Frame seekFrame;
       seekFrame.now = now;
       seekFrame.seekable = session.status().open && !photo;
       seekFrame.sticksTaken = typing || valueStick.held();
+      for (int h = 0; h < 2; ++h) seekFrame.stickTaken[h] = viewpointStick.takesSideways(h);
       seekFrame.backKey = keys.seekBackKey;
       seekFrame.forwardKey = keys.seekForwardKey;
       seekFrame.skipSeconds = settings.skipSeconds;
@@ -1808,18 +1836,6 @@ int run(Options opts) {
       }
     } else {
       listScroll.reset();
-      // Stick up/down off the menu, no grip held: the viewpoint.
-      if (running.format.projection != Projection::Flat && videoImage &&
-          !input.hands[0].grip && !input.hands[1].grip) {
-        int direction = 0;
-        for (int i = 0; i < 2; ++i)
-          if (!onMenu[i] && forwardStick[i].held(now))
-            direction += input.hands[i].stickY > 0 ? 1 : -1;
-        if (direction) {
-          running.moveViewpoint(ViewAxis::Forward, direction * ForwardStick::kRadiiPerSecond * dt);
-          notices.viewpointChanged(now);
-        }
-      }
     }
   };
 

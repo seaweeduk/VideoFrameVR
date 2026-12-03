@@ -68,9 +68,13 @@ constexpr ValueRange kAccentHue{0, 359, 1};  // the menu's and the pointer's own
 constexpr ValueRange kPicture{-100, 100, 1};
 constexpr ValueRange kSharpen{0, 300, 1};  // hundredths
 constexpr ValueRange kZoom{kMinZoomPercent, kMaxZoomPercent, kZoomStepPercent};
-// The surround viewpoint (viewpoint.h), in percent of the sphere's radius
-// toward the picture.
-constexpr ValueRange kViewpoint{-80, 80, 1};
+// The surround viewpoint (viewpoint.h), in tenths of a percent of the
+// sphere's radius:
+// toward the picture, and up or sideways. Across, past half the radius the
+// picture stretches more out of shape than it does at 80 % forward, and up or
+// down gives the eyes more vertical disparity than 60 % forward does.
+constexpr ValueRange kViewpoint{-800, 800, 1};
+constexpr ValueRange kViewpointAcross{-500, 500, 1};
 // The flat screen: centimetres, and its curve in hundredths.
 constexpr ValueRange kScreenHeight{hundredths(kMinScreenHeight), hundredths(kMaxScreenHeight), 1};
 constexpr ValueRange kScreenDistance{hundredths(kMinScreenDistance), hundredths(kMaxScreenDistance), 1};

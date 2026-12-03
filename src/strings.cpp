@@ -899,11 +899,19 @@ constexpr Strings englishStrings() {
   s.keyboard.tipLeft = "Cursor left";
   s.keyboard.tipRight = "Cursor right";
   s.viewpoint.label = "Viewpoint";
-  s.viewpoint.closer = "%d %% closer";
-  s.viewpoint.back = "%d %% back";
+  s.viewpoint.closer = "%s %% closer";
+  s.viewpoint.back = "%s %% back";
   s.viewpoint.centered = "Centered";
   s.viewpoint.overlay = "Viewpoint: %s";
   s.viewpoint.tip = "Hold either stick forward or back to move toward or away from the picture. Saved for this video; Recenter or Reset puts it back in the middle.";
+  s.viewpoint.height = "Viewpoint height";
+  s.viewpoint.sideways = "Viewpoint sideways";
+  s.viewpoint.up = "%s %% up";
+  s.viewpoint.down = "%s %% down";
+  s.viewpoint.left = "%s %% left";
+  s.viewpoint.right = "%s %% right";
+  s.viewpoint.heightTip = "For a camera that stood above or below eye level: moves you up or down in the picture. Hold grip and push either stick up or down. Saved for this video; Recenter or Reset puts it back in the middle.";
+  s.viewpoint.sidewaysTip = "For a camera that stood off to one side: moves you left or right in the picture. Hold grip and push either stick left or right. Saved for this video; Recenter or Reset puts it back in the middle.";
   s.autoPassthrough.setting = "Automatic passthrough";
   s.autoPassthrough.hint = "Passthrough switches itself on for videos made for it: with a mask, a green screen or a solid background. Turned off for a video, it stays off.";
   s.autoPassthrough.unavailable = "Unavailable. This runtime or headset doesn't let apps show the room.";
@@ -1332,6 +1340,10 @@ constexpr Strings englishStrings() {
   s.jobs.subtitles = "Subtitles on or off";
   s.jobs.zoomIn = "Zoom in";
   s.jobs.zoomOut = "Zoom out";
+  s.jobs.viewpointUp = "Viewpoint up";
+  s.jobs.viewpointDown = "Viewpoint down";
+  s.jobs.viewpointLeft = "Viewpoint left";
+  s.jobs.viewpointRight = "Viewpoint right";
   s.jobs.resetScreen = "Reset screen";
   s.jobs.videos = "Videos";
   s.jobs.sound = "Sound";
@@ -1346,6 +1358,7 @@ constexpr Strings englishStrings() {
   s.jobs.nextAudioTrackTip = "Goes to the video's next audio track.";
   s.jobs.opacityTip = "Switches the video between see-through, at its last value, and solid.";
   s.jobs.zoomTip = "A step of Zoom (180°/360°), the Video setting; held, it goes on. Not the stick's Closer, which moves your viewpoint.";
+  s.jobs.viewpointTip = "Moves the viewpoint one step in 180°/360° video. Hold the button to keep moving.";
   s.jobs.resetScreenTip = "The flat screen back to its first size, distance and curve.";
   s.jobs.menu = "Menu";
   s.jobs.recenter = "Recenter";
@@ -1427,6 +1440,8 @@ constexpr Strings englishStrings() {
   s.controlsPage.moveTip = "Hold grip on the menu to move it. Held with another button, it gives that button's grip job or a gesture.";
   s.controlsPage.seekHow = "left or right";
   s.controlsPage.seekTip = "A tap skips; held, the video glides on, faster the further you push. On a value pointed at in the menu, steps it as − and + do.";
+  s.controlsPage.gripSeek = "Seek / move";
+  s.controlsPage.gripSeekTip = "Flat video: seeks, as without grip. 180°/360°: held a moment, moves you left or right in the picture (Viewpoint sideways).";
   s.controlsPage.closer = "Closer";
   s.controlsPage.closerHow = "up or down";
   s.controlsPage.closerTip = "180°/360°: held a moment, moves you toward or away from the picture (Viewpoint). Flat screen: its distance. On a list in the menu: scrolls it.";
@@ -1434,7 +1449,7 @@ constexpr Strings englishStrings() {
   s.controlsPage.volume = "Volume";
   s.controlsPage.twist = "twist";
   s.controlsPage.heightHow = "flat screen";
-  s.controlsPage.heightTip = "Grip and the stick up or down: the flat screen's height; the width follows.";
+  s.controlsPage.heightTip = "Grip and the stick up or down: the flat screen's height (the width follows). 180°/360°: held a moment, moves you up or down in the picture (Viewpoint height).";
   s.controlsPage.sizeHow = "screen corner";
   s.controlsPage.sizeTip = "Hold the trigger on a corner of the flat screen to resize it.";
   s.controlsPage.horizon = "Horizon";
@@ -1678,22 +1693,33 @@ const char* shownLanguageCode() {
   return "en";
 }
 
-std::string viewpointText(ViewAxis axis, int percent) {
+std::string viewpointNumber(int units) {
+  char buf[16];
+  if (units % 10 == 0) std::snprintf(buf, sizeof(buf), "%d", units / 10);
+  else std::snprintf(buf, sizeof(buf), "%.1f", units / 10.0);
+  return buf;
+}
+
+std::string viewpointText(ViewAxis axis, int units) {
   const ViewpointStrings& t = strings().viewpoint;
-  if (percent == 0) return t.centered;
+  if (units == 0) return t.centered;
   const char* format = "";
   switch (axis) {
-    case ViewAxis::Forward: format = percent > 0 ? t.closer : t.back; break;
+    case ViewAxis::Forward: format = units > 0 ? t.closer : t.back; break;
+    case ViewAxis::Up: format = units > 0 ? t.up : t.down; break;
+    case ViewAxis::Right: format = units > 0 ? t.right : t.left; break;
     case ViewAxis::Count: break;
   }
   char buf[96];
-  std::snprintf(buf, sizeof(buf), format, std::abs(percent));
+  std::snprintf(buf, sizeof(buf), format, viewpointNumber(std::abs(units)).c_str());
   return buf;
 }
 
 const char* viewpointLabel(ViewAxis axis) {
   switch (axis) {
     case ViewAxis::Forward: return strings().viewpoint.label;
+    case ViewAxis::Up: return strings().viewpoint.height;
+    case ViewAxis::Right: return strings().viewpoint.sideways;
     case ViewAxis::Count: break;
   }
   return "";
@@ -1702,6 +1728,8 @@ const char* viewpointLabel(ViewAxis axis) {
 const char* viewpointTip(ViewAxis axis) {
   switch (axis) {
     case ViewAxis::Forward: return strings().viewpoint.tip;
+    case ViewAxis::Up: return strings().viewpoint.heightTip;
+    case ViewAxis::Right: return strings().viewpoint.sidewaysTip;
     case ViewAxis::Count: break;
   }
   return "";

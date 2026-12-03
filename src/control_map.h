@@ -27,6 +27,7 @@ enum class Job : uint8_t {
   PreviousVideo, NextVideo, AfterVideo, RatingUp, RatingDown, DeleteVideo,
   VolumeUp, VolumeDown, Mute, NextAudioTrack, Subtitles,
   Passthrough, PeekRoom, SeeThrough, MatchRoom, RemoveBackground, ToneLook, TvGamma, Motion, ZoomIn, ZoomOut,
+  ViewpointUp, ViewpointDown, ViewpointLeft, ViewpointRight,
   StereoFocus, ShowFocusTarget, ResetScreen, ResetPicture,
   Count
 };
@@ -133,6 +134,7 @@ enum class GestureValue : uint8_t {
   ScriptTiming,
   SubtitleSize, SubtitleRaise, SubtitleDistance,
   AudioOffset,
+  ViewpointHeight, ViewpointSideways,  // with Viewpoint in the chooser (its section's)
   Count
 };
 constexpr int kGestureValues = static_cast<int>(GestureValue::Count);
