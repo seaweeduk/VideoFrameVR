@@ -276,6 +276,7 @@ Strings spanishStrings(const Strings& english) {
   s.tipLookAgain = "Buscar vídeos nuevos ahora";
   s.tipLookingNow = "Buscando ahora";
   s.tipLookWaits = "Buscar vídeos nuevos · empieza cuando no hay ninguno abierto";
+  s.tipShuffleVideos = "Reproducir estos vídeos en orden aleatorio";
   s.libraryNoPinsTitle = "Fija carpetas para llenar tu Biblioteca";
   s.libraryNoPinsText = "La Biblioteca reúne todos los vídeos de tus carpetas fijadas, vistos o no. Abre una carpeta en el Explorador y pulsa la chincheta arriba a la derecha.";
   s.openFileExplorer = "Abrir el Explorador";

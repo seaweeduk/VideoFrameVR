@@ -1045,6 +1045,9 @@ class Menu {
   // from (Previous and Next keep it), and left with it in its place.
   // `shuffle`: the player then shuffles that list (MenuCommand::option).
   MenuCommand openVideo(const std::string& path, bool shuffle = false);
+  // Shuffle play: one of `videos` at random, the player shuffling them from
+  // it (Previous and Next go through them).
+  MenuCommand openShuffled(std::vector<std::string> videos);
   // Where the playing video was opened from: the page, the file while it
   // opens, and for Previous / next the locations of the list it came from
   // (the Library, Stash's scenes) and the one it is at.
@@ -1481,6 +1484,8 @@ class Menu {
   void folderRead();
   int folderColumns() const;  // of the folder's list now: 1, or the thumbnails' columns
   int folderRows() const;     // ... and its rows shown at once
+  bool listedVideo(const FolderListing::Entry& entry) const;
+  std::vector<std::string> listedVideos() const;
   std::vector<std::string> listedPaths() const;
   bool listAnchor(std::string& path, double& rowsFromTop, int* index = nullptr) const;
   void scrollToItem(const std::string& path, double rowsFromTop, int index = -1);

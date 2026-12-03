@@ -305,6 +305,7 @@ constexpr Strings englishStrings() {
   s.tipLookAgain = "Look for new videos now";
   s.tipLookingNow = "Looking now";
   s.tipLookWaits = "Look for new videos · starts when no video is open";
+  s.tipShuffleVideos = "Play these videos in random order";
   s.libraryNoPinsTitle = "Pin folders to fill your Library";
   s.libraryNoPinsText = "The Library lists every video in your pinned folders in one place, played or not. Open a folder in the File explorer and press the pin at the top right.";
   s.libraryNoPinsStash = "Stash's scenes show here once it has synced. You can also pin folders: open one in the File explorer and press the pin at the top right.";

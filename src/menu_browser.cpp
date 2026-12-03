@@ -189,6 +189,20 @@ int Menu::folderRows() const {
   return editingFilter() ? kEditingFileRows : kFileRows;
 }
 
+// A video (or a partial download Previous and Next go through) the folder's
+// list shows.
+bool Menu::listedVideo(const FolderListing::Entry& entry) const {
+  return !entry.directory && (isVideoFile(entry.path) || isListedPartial(entry.path)) &&
+         matchesFilter(entry, files_.filter);
+}
+
+std::vector<std::string> Menu::listedVideos() const {
+  std::vector<std::string> paths;
+  for (const FolderListing::Entry& entry : files_.listing.entries())
+    if (listedVideo(entry)) paths.push_back(entry.path);
+  return paths;
+}
+
 // The paths the folder's list shows, in order.
 std::vector<std::string> Menu::listedPaths() const {
   std::vector<std::string> paths;
@@ -864,10 +878,16 @@ void Menu::layoutFilesPage() {
   up.panel = kBrowser;
   up.bare = true;
   up.iconSize = 30;
-  // Where it is (drawFilesHeading()): pointing shows all of it.
   const bool picking = stashFolders_.pick != StashFolders::Pick::Off;
-  const double whereRight =
-      picking ? layoutStashFolderChoice() : kContentRight - kBrowserRowH - kColumnGap;
+  // Shuffle play, beside Pin.
+  double right = kContentRight - kBrowserRowH - kit::kSpaceTight;
+  const std::vector<FolderListing::Entry>& entries = files_.listing.entries();
+  if (!picking && files_.kind == FileKind::Video &&
+      std::any_of(entries.begin(), entries.end(),
+                  [this](const FolderListing::Entry& e) { return listedVideo(e); }))
+    headerRound(right, Icon::Shuffle, t.tipShuffleVideos, [this] { return openShuffled(listedVideos()); });
+  // Where it is (drawFilesHeading()): pointing shows all of it.
+  const double whereRight = picking ? layoutStashFolderChoice() : right + kit::kSpaceTight - kColumnGap;
   Button where;
   where.panel = kBrowser;
   where.x = kContentLeft + kBrowserRowH + kit::kSpaceTight;

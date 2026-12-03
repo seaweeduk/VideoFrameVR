@@ -5,6 +5,7 @@
 #include "platform.h"
 
 #include <ctime>
+#include <random>
 
 // The playback strip: along the top the clock,
 // the tabs that open the larger panels above it and what is playing; across
@@ -435,6 +436,19 @@ MenuCommand Menu::openVideo(const std::string& path, bool shuffle) {
   c.path = path;
   c.option = shuffle ? 1 : 0;
   return c;
+}
+
+MenuCommand Menu::openShuffled(std::vector<std::string> videos) {
+  if (videos.empty()) return {};  // the list emptied since its layout
+  // Not a download still arriving, while there is a finished one: the
+  // shuffle would stop where its data ends.
+  std::vector<std::string> finished;
+  std::copy_if(videos.begin(), videos.end(), std::back_inserter(finished),
+               [](const std::string& path) { return !isPartialDownload(path); });
+  const std::vector<std::string>& starts = finished.empty() ? videos : finished;
+  played_.at = starts[std::random_device{}() % starts.size()];
+  played_.list = std::move(videos);
+  return openVideo(played_.at, true);
 }
 
 bool Menu::showListPage(Page page) {

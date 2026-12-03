@@ -276,6 +276,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.tipLookAgain = "Procurar novos vídeos agora";
   s.tipLookingNow = "Procurando agora";
   s.tipLookWaits = "Procurar novos vídeos · começa quando nenhum vídeo está aberto";
+  s.tipShuffleVideos = "Reproduzir estes vídeos em ordem aleatória";
   s.libraryNoPinsTitle = "Fixe pastas para preencher sua Biblioteca";
   s.libraryNoPinsText = "A Biblioteca reúne todos os vídeos das pastas fixadas em um só lugar, reproduzidos ou não. Abra uma pasta em Arquivos e toque no alfinete no canto superior direito.";
   s.openFileExplorer = "Abrir Arquivos";

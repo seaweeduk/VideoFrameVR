@@ -276,6 +276,7 @@ Strings frenchStrings(const Strings& english) {
   s.tipLookAgain = "Rechercher de nouvelles vidéos maintenant";
   s.tipLookingNow = "Recherche en cours";
   s.tipLookWaits = "Rechercher de nouvelles vidéos · démarre quand aucune vidéo n'est ouverte";
+  s.tipShuffleVideos = "Lire ces vidéos dans un ordre aléatoire";
   s.libraryNoPinsTitle = "Épinglez des dossiers pour remplir votre Bibliothèque";
   s.libraryNoPinsText = "La Bibliothèque rassemble toutes les vidéos de vos dossiers épinglés, lues ou non. Ouvrez un dossier dans l'Explorateur et appuyez sur l'épingle en haut à droite.";
   s.openFileExplorer = "Ouvrir l'Explorateur";

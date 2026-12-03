@@ -276,6 +276,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.tipLookAgain = "立即查找新视频";
   s.tipLookingNow = "正在查找";
   s.tipLookWaits = "查找新视频 · 未打开视频时开始";
+  s.tipShuffleVideos = "随机播放这些视频";
   s.libraryNoPinsTitle = "固定文件夹以填充媒体库";
   s.libraryNoPinsText = "媒体库会集中列出固定文件夹中的所有视频，无论是否播放过。在文件浏览器中打开一个文件夹，然后点按右上角的图钉。";
   s.openFileExplorer = "打开文件浏览器";

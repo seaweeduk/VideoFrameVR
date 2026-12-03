@@ -276,6 +276,7 @@ Strings japaneseStrings(const Strings& english) {
   s.tipLookAgain = "今すぐ新しい動画を検索";
   s.tipLookingNow = "検索中";
   s.tipLookWaits = "新しい動画を検索 · 動画を開いていないときに開始";
+  s.tipShuffleVideos = "表示中の動画をランダムな順番で再生";
   s.libraryNoPinsTitle = "フォルダを固定してライブラリに追加";
   s.libraryNoPinsText = "ライブラリには、固定したフォルダ内のすべての動画が再生済みかどうかを問わず一覧表示されます。ファイル一覧でフォルダを開き、右上のピンを押してください。";
   s.openFileExplorer = "ファイル一覧を開く";

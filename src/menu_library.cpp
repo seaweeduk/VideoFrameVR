@@ -627,8 +627,10 @@ void Menu::layoutLibraryPage() {
                 if (index_) index_->lookAgain();
                 return MenuCommand{};
               }).on = s.looking;
+  // Shuffle play, while the list shows a video; the list makes the counts too.
+  if (!libraryListItems().empty())
+    headerRound(right, Icon::Shuffle, t.tipShuffleVideos, [this] { return openShuffled(libraryPaths()); });
   // How many: all of them, or what the search and Show leave of them.
-  libraryListItems();  // the counts
   int total = 0;
   for (const LibraryItem& item : libraryPage_.items) total += !item.entry.path.empty();
   const std::string count =

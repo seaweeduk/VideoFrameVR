@@ -276,6 +276,7 @@ Strings germanStrings(const Strings& english) {
   s.tipLookAgain = "Jetzt nach neuen Videos suchen";
   s.tipLookingNow = "Suche läuft";
   s.tipLookWaits = "Nach neuen Videos suchen · startet, sobald kein Video geöffnet ist";
+  s.tipShuffleVideos = "Diese Videos in zufälliger Reihenfolge abspielen";
   s.libraryNoPinsTitle = "Ordner anheften, um die Bibliothek zu füllen";
   s.libraryNoPinsText = "Die Bibliothek zeigt alle Videos deiner angehefteten Ordner an einem Ort, gespielt oder nicht. Öffne einen Ordner im Dateibrowser und drücke oben rechts auf die Stecknadel.";
   s.openFileExplorer = "Dateibrowser öffnen";
