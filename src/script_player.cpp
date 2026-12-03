@@ -14,7 +14,9 @@
 #include <cstdio>
 #include <future>
 #include <mutex>
+#include <optional>
 #include <thread>
+#include <variant>
 
 namespace {
 
@@ -79,220 +81,290 @@ struct ScriptPlayer::Shared {
 
 namespace {
 
-void run(std::shared_ptr<ScriptPlayer::Shared> shared) {
-  ScriptPlayer::Shared& s = *shared;
-  Intiface link;
-  std::string connectedTo;
-  bool tried = false;  // the first try's outcome is known
-  int64_t retryAt = 0, scanAt = 0, pingAt = 0;
-  int devicesSeen = 0;  // Intiface::added() as of the last move
-  // What the device was last sent: which break in the clock, script and
-  // settings it was for, the action it is on its way from, and where to.
-  uint64_t sentJump = 0;
-  const Funscript* sentScript = nullptr;
-  ScriptSettings sentSettings;
-  int sentAction = -2;
-  bool sent = false;  // any of the script since the video last started moving
-  // The last move sent, which says where the device is: from and to where
-  // along the stroke, when, and how long it takes.
-  struct Move {
-    double from = 0, to = 0, ms = 1;
-    int64_t at = 0;
-    bool known = false;  // anything was sent since the device appeared
-    bool under = false;  // it may still be on its way
-    bool guessed = false;  // it set off from an unknown place: only where it ends is known
-  } move;
+int64_t nowMs() { return static_cast<int64_t>(steadySeconds() * 1000); }
 
-  const auto nowMs = [] { return static_cast<int64_t>(steadySeconds() * 1000); };
-  const auto where = [&] {
-    return move.from + (move.to - move.from) * std::clamp((nowMs() - move.at) / move.ms, 0.0, 1.0);
-  };
-  // Whether where() is where the device is.
-  const auto placed = [&] { return move.known && (!move.guessed || nowMs() - move.at >= move.ms); };
-  for (;;) {
+// Where a script's 0..100 is along the device's stroke, 0..1.
+double place(const ScriptSettings& settings, double pos) {
+  return (settings.rangeLow + pos / 100.0 * (settings.rangeHigh - settings.rangeLow)) / 100.0;
+}
+
+// A move sent to the device: to where along the stroke, when, and how long
+// it takes; from where, unless it set off from a place not known.
+struct Move {
+  std::optional<double> from;
+  double to = 0, ms = 1;
+  int64_t at = 0;
+
+  // Where it has taken the device by `now`; none while one from a place not
+  // known is on its way.
+  std::optional<double> where(int64_t now) const {
+    const double done = std::clamp((now - at) / ms, 0.0, 1.0);
+    if (!from) return done < 1 ? std::nullopt : std::optional<double>(to);
+    return *from + (to - *from) * done;
+  }
+  bool over(int64_t now) const { return now - at >= ms; }
+};
+
+// The way to Intiface: not tried at the address there is now (or there is
+// none), connected, or tried in vain and to be tried again.
+struct NotTried {};
+struct Connected {
+  std::string to;
+  int64_t scanAt = 0, pingAt = 0;  // when a scan and a ping are due
+};
+struct Retrying {
+  std::string to;
+  int64_t at = 0;
+};
+
+// What the device follows: the script as it was at one break in the
+// video's clock, with the settings then, and the action it is on its way
+// from (-1: before the first).
+struct Following {
+  uint64_t jump = 0;
+  const Funscript* script = nullptr;
+  ScriptSettings settings;
+  int action = -1;
+};
+
+// The worker thread: keeps the connection to Intiface and sends the device
+// its moves.
+struct Worker {
+  // What the app wants, as one turn of the loop reads it.
+  struct Wanted {
     ScriptSettings settings;
     std::shared_ptr<const Funscript> script;
-    bool quit, playing;
-    double base;
-    uint64_t jump;
-    {
-      std::lock_guard lock(s.mutex);
-      quit = s.quit;
-      settings = s.settings;
-      script = s.script;
-      playing = s.playing;
-      base = s.base;
-      jump = s.jump;
-    }
-    const auto place = [&](double pos) {
-      return (settings.rangeLow + pos / 100.0 * (settings.rangeHigh - settings.rangeLow)) / 100.0;
-    };
-    // Stops the device: a short move to where its last one has taken it.
-    // Whatever stopped the video (or the script, the connection's address,
-    // the app), the device doesn't finish a stroke the video didn't. Except
-    // one from an unknown place: sent where it is guessed to be, it would
-    // hurry there. (Intiface's StopDeviceCmd doesn't stop a stroke.)
-    const auto hold = [&] {
-      if (move.under && !move.guessed && link.connected() && !link.devices().empty() &&
-          nowMs() - move.at < move.ms) {
-        const double here = where();
-        link.move(here, kHoldMs);
-        move = {here, here, kHoldMs, nowMs(), true, false, false};
-      }
-      move.under = false;
-    };
-    if (quit) {
+    bool quit = false, playing = false;
+    double base = 0;
+    uint64_t jump = 0;
+  };
+
+  void run();
+  Wanted read() const;
+  bool connect(const std::string& address);
+  void lost();
+  bool connected() const { return std::holds_alternative<Connected>(connection); }
+  ScriptStatus keepUp(const std::string& address, int64_t& wakeAt);
+  void follow(const Wanted& wanted, int64_t& wakeAt);
+  void send(const Wanted& wanted, double t, int at, bool fresh);
+  void hold();
+  void forget();
+  bool publish(ScriptStatus status);
+  void wait(int64_t wakeAt);
+
+  ScriptPlayer::Shared& s;
+  Intiface link;
+  std::variant<NotTried, Connected, Retrying> connection;
+  int devicesSeen = 0;  // Intiface::added() as of the last move
+  // None: the device stands still, or is held where the video stopped.
+  std::optional<Following> following;
+  // The last move sent since the device appeared; none: it may be anywhere.
+  std::optional<Move> lastMove;
+};
+
+void Worker::run() {
+  for (;;) {
+    const Wanted wanted = read();
+    if (wanted.quit) {
       hold();
       break;
     }
-
-    // The connection: another address closes it, and none is tried again
-    // every few seconds.
-    const std::string address = scriptAddress(settings);
-    ScriptStatus status;
-    if (link.connected() && address != connectedTo) {
-      hold();
-      link.close();
-      retryAt = 0;
-      tried = false;
-    }
-    if (address != connectedTo && !link.connected()) {
-      tried = false;
-      retryAt = 0;
-    }
-    if (!link.connected() && !address.empty() && nowMs() >= retryAt) {
-      if (!tried) {
-        std::lock_guard lock(s.mutex);
-        s.status.link = ScriptLink::Connecting;
-        s.status.device.clear();
-        s.status.devices = 0;
-      }
-      connectedTo = address;
-      if (link.connect(address, kConnectMs)) {
-        std::printf("Intiface: connected\n");
-        pingAt = scanAt = 0;
-        sent = false;
-      } else {
-        retryAt = nowMs() + kRetryMs;
-      }
-      tried = true;
-      continue;  // the settings may have changed meanwhile
-    }
+    const std::string address = scriptAddress(wanted.settings);
+    if (connect(address)) continue;  // the settings may have changed meanwhile
     int64_t wakeAt = INT64_MAX;
-    const int64_t now = nowMs();
-    const bool wasConnected = link.connected();
-    if (!link.connected()) {
-      status.link = address.empty() ? ScriptLink::NoAddress
-                    : tried         ? ScriptLink::NoServer
-                                    : ScriptLink::Connecting;
-      if (!address.empty()) wakeAt = retryAt;
-      move = {};
-      sent = false;
-    } else {
-      // Bluetooth devices are only found while the server scans: it does
-      // until one is there. Not before it has said which it has already.
-      if (link.devices().empty()) {
-        if (link.listed() && !link.scanning() && now >= scanAt) {
-          link.scan(true);
-          scanAt = now + kScanAgainMs;
-        }
-        if (link.listed() && !link.scanning()) wakeAt = std::min(wakeAt, scanAt);
-      } else if (link.scanning()) {
-        link.scan(false);
-      }
-      if (link.maxPingMs() > 0) {
-        if (now >= pingAt) {
-          link.ping();
-          pingAt = now + std::max(1, link.maxPingMs() / 2);
-        }
-        wakeAt = std::min(wakeAt, pingAt);
-      }
-      status.link = !link.listed()            ? ScriptLink::Connecting
-                    : link.devices().empty() ? ScriptLink::NoDevice
-                                             : ScriptLink::Ready;
-      status.devices = static_cast<int>(link.devices().size());
-      if (!link.devices().empty()) status.device = link.devices().front().name;
-      // A device that has just appeared may be anywhere, and is sent to the
-      // script at once, with the others.
-      if (link.devices().empty() || link.added() != devicesSeen) {
-        devicesSeen = link.added();
-        move = {};
-        sent = false;
-      }
-    }
-
-    // The script: at each action, the move to the next one.
-    if (link.connected() && !link.devices().empty() && script && playing) {
-      const double t = (steadySeconds() + base) * 1000 + settings.offsetMs;
-      const std::vector<Funscript::Action>& actions = script->actions;
-      const int count = static_cast<int>(actions.size());
-      const int at = script->actionAt(t);
-      const bool fresh = !sent || jump != sentJump || script.get() != sentScript ||
-                         settings != sentSettings;
-      const bool due = fresh || at > sentAction;
-      const int64_t soonest = move.known ? move.at + kMinGapMs : 0;
-      if (due && nowMs() < soonest) {
-        wakeAt = std::min(wakeAt, soonest);
-      } else {
-        if (due) {
-          // After the last action, its place: where the script ends, also
-          // when the actions before it came too close together to send.
-          const Funscript::Action& next = actions[std::min(at + 1, count - 1)];
-          const double target = place(next.pos);
-          const bool known = placed();
-          const double from = known ? where() : target;
-          // A device not where the script has it takes its time to get there.
-          const double catchUp = !fresh ? 0 : (known ? std::abs(target - from) : 1.0) * kCatchUpMs;
-          // While the script rests it is already there, not on its way until the rest ends.
-          const bool resting = fresh && (at < 0 || actions[at].pos == next.pos);
-          const double ms = std::max({resting ? 0.0 : next.at - t, catchUp, 1.0});
-          // One already there (the script rests) isn't sent again.
-          if (fresh || target != move.to) {
-            link.move(target, static_cast<int>(std::lround(ms)));
-            move = {from, target, ms, nowMs(), true, true, !known};
-          }
-          sentAction = at;
-          sentJump = jump;
-          sentScript = script.get();
-          sentSettings = settings;
-          sent = true;
-        }
-        if (sentAction + 1 < count)
-          wakeAt = std::min(wakeAt, nowMs() + static_cast<int64_t>(std::ceil(std::max(
-                                                  0.0, actions[sentAction + 1].at - t))));
-      }
-    } else if (link.connected()) {
-      hold();
-      sent = false;
-    }
+    const ScriptStatus status = keepUp(address, wakeAt);
+    follow(wanted, wakeAt);
     // A command that couldn't be sent closed the connection.
-    if (wasConnected && !link.connected()) {
-      std::printf("Intiface: connection lost\n");
-      retryAt = nowMs() + 1000;
+    if (connected() && !link.connected()) {
+      lost();
       continue;
     }
-
-    {
-      std::lock_guard lock(s.mutex);
-      if (s.quit) continue;
-      status.script = s.script != nullptr;
-      s.status = status;
-    }
-    pollfd waits[2] = {{s.wake, POLLIN, 0}, {link.fd(), POLLIN, 0}};
-    const int64_t wait = wakeAt == INT64_MAX ? -1 : std::max<int64_t>(0, wakeAt - nowMs());
-    poll(waits, link.connected() ? 2 : 1, static_cast<int>(std::min<int64_t>(wait, 60000)));
-    if (waits[0].revents) {
-      uint64_t count;
-      while (read(s.wake, &count, sizeof(count)) > 0) {
-      }
-    }
-    if (link.connected() && waits[1].revents && !link.receive()) {
-      std::printf("Intiface: connection lost\n");
-      retryAt = nowMs() + 1000;
-    }
+    if (!publish(status)) continue;
+    wait(wakeAt);
   }
   link.close();
-  s.done.set_value();
+}
+
+Worker::Wanted Worker::read() const {
+  std::lock_guard lock(s.mutex);
+  return {s.settings, s.script, s.quit, s.playing, s.base, s.jump};
+}
+
+// The connection: another address closes it, and none is tried again every
+// few seconds. True if it was tried now.
+bool Worker::connect(const std::string& address) {
+  if (const Connected* c = std::get_if<Connected>(&connection); c && c->to != address) {
+    hold();
+    link.close();
+    connection = NotTried{};
+  }
+  if (const Retrying* r = std::get_if<Retrying>(&connection); r && r->to != address)
+    connection = NotTried{};
+  if (connected() || address.empty()) return false;
+  if (const Retrying* r = std::get_if<Retrying>(&connection); r && nowMs() < r->at) return false;
+  if (std::holds_alternative<NotTried>(connection)) {
+    std::lock_guard lock(s.mutex);
+    s.status.link = ScriptLink::Connecting;
+    s.status.device.clear();
+    s.status.devices = 0;
+  }
+  if (link.connect(address, kConnectMs)) {
+    std::printf("Intiface: connected\n");
+    connection = Connected{address};
+    following.reset();
+  } else {
+    connection = Retrying{address, nowMs() + kRetryMs};
+  }
+  return true;
+}
+
+// The connection closed by itself: tried again in a second.
+void Worker::lost() {
+  std::printf("Intiface: connection lost\n");
+  if (const Connected* c = std::get_if<Connected>(&connection))
+    connection = Retrying{c->to, nowMs() + 1000};
+}
+
+// What the connection needs meanwhile (a scan, a ping), and how far it has got.
+ScriptStatus Worker::keepUp(const std::string& address, int64_t& wakeAt) {
+  ScriptStatus status;
+  const int64_t now = nowMs();
+  Connected* c = std::get_if<Connected>(&connection);
+  if (!c) {
+    if (const Retrying* retrying = std::get_if<Retrying>(&connection)) {
+      status.link = ScriptLink::NoServer;
+      wakeAt = retrying->at;
+    } else {
+      status.link = address.empty() ? ScriptLink::NoAddress : ScriptLink::Connecting;
+    }
+    forget();
+    return status;
+  }
+  // Bluetooth devices are only found while the server scans: it does
+  // until one is there. Not before it has said which it has already.
+  if (link.devices().empty()) {
+    if (link.listed() && !link.scanning() && now >= c->scanAt) {
+      link.scan(true);
+      c->scanAt = now + kScanAgainMs;
+    }
+    if (link.listed() && !link.scanning()) wakeAt = std::min(wakeAt, c->scanAt);
+  } else if (link.scanning()) {
+    link.scan(false);
+  }
+  if (link.maxPingMs() > 0) {
+    if (now >= c->pingAt) {
+      link.ping();
+      c->pingAt = now + std::max(1, link.maxPingMs() / 2);
+    }
+    wakeAt = std::min(wakeAt, c->pingAt);
+  }
+  status.link = !link.listed()            ? ScriptLink::Connecting
+                : link.devices().empty() ? ScriptLink::NoDevice
+                                         : ScriptLink::Ready;
+  status.devices = static_cast<int>(link.devices().size());
+  if (!link.devices().empty()) status.device = link.devices().front().name;
+  // A device that has just appeared may be anywhere, and is sent to the
+  // script at once, with the others.
+  if (link.devices().empty() || link.added() != devicesSeen) {
+    devicesSeen = link.added();
+    forget();
+  }
+  return status;
+}
+
+// The script: at each action, the move to the next one.
+void Worker::follow(const Wanted& wanted, int64_t& wakeAt) {
+  if (!link.connected()) return;
+  if (link.devices().empty() || !wanted.script || !wanted.playing) {
+    hold();
+    return;
+  }
+  const double t = (steadySeconds() + wanted.base) * 1000 + wanted.settings.offsetMs;
+  const std::vector<Funscript::Action>& actions = wanted.script->actions;
+  const int count = static_cast<int>(actions.size());
+  const int at = wanted.script->actionAt(t);
+  const bool fresh = !following || following->jump != wanted.jump ||
+                     following->script != wanted.script.get() || following->settings != wanted.settings;
+  const bool due = fresh || at > following->action;
+  const int64_t soonest = lastMove ? lastMove->at + kMinGapMs : 0;
+  if (due && nowMs() < soonest) {
+    wakeAt = std::min(wakeAt, soonest);
+    return;
+  }
+  if (due) send(wanted, t, at, fresh);
+  if (const int next = following->action + 1; next < count)
+    wakeAt = std::min(wakeAt, nowMs() + static_cast<int64_t>(std::ceil(std::max(
+                                            0.0, actions[next].at - t))));
+}
+
+// The move from action `at` (the video at `t`, ms) to the next.
+void Worker::send(const Wanted& wanted, double t, int at, bool fresh) {
+  const std::vector<Funscript::Action>& actions = wanted.script->actions;
+  const int count = static_cast<int>(actions.size());
+  // After the last action, its place: where the script ends, also
+  // when the actions before it came too close together to send.
+  const Funscript::Action& next = actions[std::min(at + 1, count - 1)];
+  const double target = place(wanted.settings, next.pos);
+  const std::optional<double> here = lastMove ? lastMove->where(nowMs()) : std::nullopt;
+  // A device not where the script has it takes its time to get there.
+  const double catchUp = !fresh ? 0 : (here ? std::abs(target - *here) : 1.0) * kCatchUpMs;
+  // While the script rests it is already there, not on its way until the rest ends.
+  const bool resting = fresh && (at < 0 || actions[at].pos == next.pos);
+  const double ms = std::max({resting ? 0.0 : next.at - t, catchUp, 1.0});
+  // One already there (the script rests) isn't sent again.
+  if (fresh || !lastMove || target != lastMove->to) {
+    link.move(target, static_cast<int>(std::lround(ms)));
+    lastMove = Move{here, target, ms, nowMs()};
+  }
+  following = Following{wanted.jump, wanted.script.get(), wanted.settings, at};
+}
+
+// Stops the device: a short move to where its last one has taken it.
+// Whatever stopped the video (or the script, the connection's address,
+// the app), the device doesn't finish a stroke the video didn't. Except
+// one from an unknown place: sent where it is guessed to be, it would
+// hurry there. (Intiface's StopDeviceCmd doesn't stop a stroke.)
+void Worker::hold() {
+  if (following && lastMove && lastMove->from && !lastMove->over(nowMs()) && link.connected() &&
+      !link.devices().empty()) {
+    const double here = *lastMove->where(nowMs());
+    link.move(here, kHoldMs);
+    lastMove = Move{here, here, kHoldMs, nowMs()};
+  }
+  following.reset();
+}
+
+// The device may be anywhere: it is new, or the connection closed.
+void Worker::forget() {
+  following.reset();
+  lastMove.reset();
+}
+
+// False if the app has quit meanwhile.
+bool Worker::publish(ScriptStatus status) {
+  std::lock_guard lock(s.mutex);
+  if (s.quit) return false;
+  status.script = s.script != nullptr;
+  s.status = status;
+  return true;
+}
+
+// Until `wakeAt` (steady ms), the app's next change, or a message from Intiface.
+void Worker::wait(int64_t wakeAt) {
+  pollfd waits[2] = {{s.wake, POLLIN, 0}, {link.fd(), POLLIN, 0}};
+  const int64_t wait = wakeAt == INT64_MAX ? -1 : std::max<int64_t>(0, wakeAt - nowMs());
+  poll(waits, link.connected() ? 2 : 1, static_cast<int>(std::min<int64_t>(wait, 60000)));
+  if (waits[0].revents) {
+    uint64_t count;
+    while (::read(s.wake, &count, sizeof(count)) > 0) {
+    }
+  }
+  if (link.connected() && waits[1].revents && !link.receive()) lost();
+}
+
+void run(std::shared_ptr<ScriptPlayer::Shared> shared) {
+  Worker{*shared}.run();
+  shared->done.set_value();
 }
 
 }  // namespace
@@ -319,7 +391,7 @@ void ScriptPlayer::start() {
   shared_->settings = settings_;
   shared_->status.link = ScriptLink::Connecting;
   playing_ = false;
-  lastSeconds_ = -1;
+  seen_.reset();
   std::thread(run, shared_).detach();
   load();
 }
@@ -373,16 +445,15 @@ void ScriptPlayer::load() {
 void ScriptPlayer::sync(double seconds, bool playing) {
   if (!shared_) return;
   const double now = steadySeconds();
-  if (seconds != lastSeconds_) {
-    lastSeconds_ = seconds;
-    lastChange_ = now;
+  if (!seen_ || seconds != seen_->seconds) {
+    seen_ = Seen{seconds, now};
   } else if (!playing_ && !playing) {
     return;
   }
-  const bool moving = playing && now - lastChange_ < kStallSeconds;
+  const bool moving = playing && now - seen_->since < kStallSeconds;
   const double base = seconds - now;
   if (moving == playing_) {
-    if (!moving || lastChange_ != now) return;
+    if (!moving || seen_->since != now) return;
     // Each new position corrects the clock a little: readily forward (a
     // late one only looks behind), slowly back.
     const double off = base - base_;

@@ -3,6 +3,7 @@
 #include "value_ranges.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 
 // Plays a video's funscript (funscript.h) on a device through Intiface
@@ -94,9 +95,12 @@ class ScriptPlayer {
   std::shared_ptr<Shared> shared_;  // while enabled
   ScriptSettings settings_;
   std::string location_;
-  // sync()'s own: the position last seen and when it changed, and what the
-  // worker was last told.
-  double lastSeconds_ = -1, lastChange_ = 0;
+  // sync()'s own: the position last seen and when it changed (none since
+  // start()), and what the worker was last told.
+  struct Seen {
+    double seconds = 0, since = 0;
+  };
+  std::optional<Seen> seen_;
   bool playing_ = false;
   double base_ = 0;
 };

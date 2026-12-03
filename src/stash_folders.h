@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -50,9 +51,11 @@ class StashFolderFinder {
             std::vector<std::string> also = {});
   bool poll();  // main thread: true once when a search has finished
   bool running() const;
-  // The search under way (or the last): its jobs, and how many are done.
-  int jobs() const;
-  int done() const;
+  // The search under way: its jobs, and how many are done; none while none runs.
+  struct Progress {
+    int jobs = 0, done = 0;
+  };
+  std::optional<Progress> progress() const;
   // The last search's results, one per job in order.
   const std::vector<Result>& found() const { return found_; }
   // ... for one of Stash's folders; none found (or not looked for): empty.

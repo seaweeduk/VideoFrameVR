@@ -23,6 +23,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 #include <fcntl.h>
@@ -130,10 +131,15 @@ struct Offline::Shared {
   std::vector<std::string> deleting;  // files of downloads cancelled or removed
   uint64_t version = 1;
   bool dirty = false;      // offline.json is to be written
-  int64_t current = 0;     // the download being copied
-  bool stopCurrent = false;  // ... is cancelled
-  remote::Reader* reader = nullptr;
-  StashReader* stashReader = nullptr;
+  // The download being copied, whether it has been cancelled, and its
+  // source's reader while one is open (to stop a read under way).
+  struct Current {
+    int64_t id = 0;
+    bool cancelled = false;
+    remote::Reader* reader = nullptr;
+    StashReader* stashReader = nullptr;
+  };
+  std::optional<Current> current;
   std::thread worker, watcher;
 
   Download* item(int64_t id) {
@@ -146,15 +152,60 @@ struct Offline::Shared {
     dirty = true;
   }
   void cancelRead() {
-    if (reader) reader->cancel();
-    if (stashReader) stashReader->cancel();
+    if (!current) return;
+    if (current->reader) current->reader->cancel();
+    if (current->stashReader) current->stashReader->cancel();
   }
+  void cancelCurrent() {
+    current->cancelled = true;
+    cancelRead();
+  }
+  // Changes download `id`, if it is still listed.
+  template <class Change>
+  bool update(int64_t id, Change change) {
+    std::lock_guard lock(mutex);
+    Download* found = item(id);
+    if (!found) return false;
+    change(*found);
+    ++version;
+    return true;
+  }
+  void wait(int64_t id, Wait why) {
+    update(id, [&](Download& item) { item.state = Waiting{why}; });
+  }
+  void fail(int64_t id, Failure why) {
+    update(id, [&](Download& item) { item.state = Failed{why}; });
+  }
+
+  // A copy's source, opened: a remote file, Stash's stream, or a local file.
+  struct SourceReader {
+    std::unique_ptr<remote::Reader> remote;
+    std::unique_ptr<StashReader> streamed;
+    int in = -1;
+  };
+  // How a copy's reading ended.
+  enum class Outcome { Copying, Stopped, Cancelled };
+  struct Copied {
+    Outcome outcome = Outcome::Copying;
+    bool failed = false;
+    bool unread = false;  // the source's fault, not the copy's
+    bool sourceChanged = false;
+  };
 
   void work();
   void watch();
   void scan();
   void save();
   void copy(Download& d);
+  std::optional<FileFingerprint> checkSource(const Download& d);
+  void chooseName(Download& d, const fs::path& folder);
+  int openPart(const Download& d, const FileFingerprint& source, bool same, const struct statvfs& room,
+               uint64_t& offset);
+  SourceReader openSource(const Download& d, const FileFingerprint& source, uint64_t offset);
+  Copied copyBytes(const Download& d, uint64_t size, SourceReader& in, int out, uint64_t& offset);
+  void leave(const Download& d, const Copied& copied, uint64_t offset);
+  void finish(const Download& d, const FileFingerprint& source, const fs::path& folder);
+  std::vector<std::string> copySubtitles(const Download& d, const fs::path& folder);
   bool removeQueued();
   void settle();
 };
@@ -169,7 +220,7 @@ void Offline::Shared::save() {
     // Not while files of downloads no longer listed are still to be deleted: a kill then leaves a
     // cancelled download listed, not its files with nothing naming them. A deletion that fails
     // is not tried again.
-    if (!dirty || !deleting.empty() || (current != 0 && stopCurrent)) return;
+    if (!dirty || !deleting.empty() || (current && current->cancelled)) return;
     dirty = false;
     paused = pausedAll;
     for (const Download& d : items) {
@@ -299,14 +350,15 @@ void Offline::Shared::work() {
         continue;
       }
       next = *pick;
-      current = next.id;
-      stopCurrent = false;
+      current = Current{next.id};
     }
     copy(next);
     std::lock_guard lock(mutex);
-    current = 0;
     // Cancelled while it was copied, at whatever step: its .part is of no use.
-    if (stopCurrent && !next.path.empty()) deleting.push_back(next.path + ".part");
+    if (current->cancelled && !next.path.empty()) deleting.push_back(next.path + ".part");
+    current.reset();
+    for (auto at = retryAt.begin(); at != retryAt.end();)
+      at = at->second <= Clock::now() ? retryAt.erase(at) : std::next(at);
     if (const Download* d = item(next.id); d && d->is<Waiting>())
       retryAt[next.id] = Clock::now() + std::chrono::seconds(10);
   }
@@ -316,23 +368,36 @@ void Offline::Shared::work() {
 // all), cancelled, or waiting for its server or drive. d.path is left as the
 // copy's path once it has one.
 void Offline::Shared::copy(Download& d) {
-  auto update = [&](auto change) {
-    std::lock_guard lock(mutex);
-    Download* item = this->item(d.id);
-    if (!item) return false;
-    change(*item);
-    ++version;
-    return true;
-  };
-  auto wait = [&](Wait why) {
-    update([&](Download& item) { item.state = Waiting{why}; });
-  };
-  auto fail = [&](Failure why) {
-    update([&](Download& item) { item.state = Failed{why}; });
-  };
+  const std::optional<FileFingerprint> source = checkSource(d);
+  if (!source) return;
+  struct statvfs room;
+  if (statvfs(d.root.c_str(), &room) != 0) {
+    wait(d.id, Wait::Drive);
+    return;
+  }
+  const fs::path folder = fs::path(d.root) / kFolder;
+  std::error_code ec;
+  fs::create_directories(folder, ec);
+  const bool same = d.size == source->size && d.mtime == source->mtime && !d.path.empty();
+  if (d.path.empty() || exists(d.path)) chooseName(d, folder);
+  uint64_t offset = 0;
+  const int out = openPart(d, *source, same, room, offset);
+  if (out < 0) return;
+  SourceReader in = openSource(d, *source, offset);
+  const Copied copied = copyBytes(d, source->size, in, out, offset);
+  ::fdatasync(out);
+  ::close(out);
+  if (copied.outcome != Outcome::Copying || copied.failed || offset < source->size) {
+    leave(d, copied, offset);
+    return;
+  }
+  finish(d, *source, folder);
+}
 
-  // The source as it is now; a source changed since its copy started is
-  // copied from the start.
+// The source as it is now; a source changed since its copy started is
+// copied from the start. None if there is nothing to copy now: it can't be
+// read, or a copy of the same video is done already (this one is dropped).
+std::optional<FileFingerprint> Offline::Shared::checkSource(const Download& d) {
   const bool stash = isStashSource(d.source);
   const bool local = !stash && !remote::isRemote(d.source);
   bool gone = false;
@@ -344,58 +409,56 @@ void Offline::Shared::copy(Download& d) {
     } else if (!stash) {
       gone = missing(d.source);
     }
-    gone ? fail(Failure::Gone) : wait(local ? Wait::Unreadable : Wait::Server);
-    return;
+    gone ? fail(d.id, Failure::Gone) : wait(d.id, local ? Wait::Unreadable : Wait::Server);
+    return std::nullopt;
   }
-  {
-    std::lock_guard lock(mutex);
-    for (const Download& other : items)
-      if (other.id != d.id && other.oshash == source.oshash && other.done()) {
-        items.erase(std::remove_if(items.begin(), items.end(),
-                                   [&](const Download& x) { return x.id == d.id; }), items.end());
-        if (!d.path.empty()) deleting.push_back(d.path + ".part");
-        changed();
-        return;
-      }
-  }
-  struct statvfs room;
-  if (statvfs(d.root.c_str(), &room) != 0) {
-    wait(Wait::Drive);
-    return;
-  }
-  const fs::path folder = fs::path(d.root) / kFolder;
-  std::error_code ec;
-  fs::create_directories(folder, ec);
-  const bool same = d.size == source.size && d.mtime == source.mtime && !d.path.empty();
-  if (d.path.empty() || exists(d.path)) {
-    // Its name: the source's, or "Name (2).ext" when that is taken.
-    const std::string name = fileName(d.source), base = stem(name),
-                      ext = fs::path(name).extension().string();
-    std::lock_guard lock(mutex);
-    for (int n = 1;; ++n) {
-      const std::string path =
-          (folder / (n == 1 ? name : base + " (" + std::to_string(n) + ")" + ext)).string();
-      // A path still to be deleted is taken as well: its deletion would hit this copy's file.
-      // Without regard to case, as an exFAT, FAT or NTFS drive holds names.
-      const std::string folded = foldFileName(path);
-      auto other = [&](const Download& x) {
-        return x.id != d.id && foldFileName(x.path) == folded;
-      };
-      auto doomed = [&](const std::string& x) {
-        const std::string queued = foldFileName(x);
-        return queued == folded || queued == folded + ".part";
-      };
-      const bool taken = exists(path) || exists(path + ".part") ||
-                         std::any_of(items.begin(), items.end(), other) ||
-                         std::any_of(deleting.begin(), deleting.end(), doomed);
-      if (!taken) {
-        d.path = path;
-        break;
-      }
+  std::lock_guard lock(mutex);
+  for (const Download& other : items)
+    if (other.id != d.id && other.oshash == source.oshash && other.done()) {
+      items.erase(std::remove_if(items.begin(), items.end(),
+                                 [&](const Download& x) { return x.id == d.id; }), items.end());
+      if (!d.path.empty()) deleting.push_back(d.path + ".part");
+      changed();
+      return std::nullopt;
+    }
+  return source;
+}
+
+// Its name: the source's, or "Name (2).ext" when that is taken.
+void Offline::Shared::chooseName(Download& d, const fs::path& folder) {
+  const std::string name = fileName(d.source), base = stem(name),
+                    ext = fs::path(name).extension().string();
+  std::lock_guard lock(mutex);
+  for (int n = 1;; ++n) {
+    const std::string path =
+        (folder / (n == 1 ? name : base + " (" + std::to_string(n) + ")" + ext)).string();
+    // A path still to be deleted is taken as well: its deletion would hit this copy's file.
+    // Without regard to case, as an exFAT, FAT or NTFS drive holds names.
+    const std::string folded = foldFileName(path);
+    auto other = [&](const Download& x) {
+      return x.id != d.id && foldFileName(x.path) == folded;
+    };
+    auto doomed = [&](const std::string& x) {
+      const std::string queued = foldFileName(x);
+      return queued == folded || queued == folded + ".part";
+    };
+    const bool taken = exists(path) || exists(path + ".part") ||
+                       std::any_of(items.begin(), items.end(), other) ||
+                       std::any_of(deleting.begin(), deleting.end(), doomed);
+    if (!taken) {
+      d.path = path;
+      return;
     }
   }
+}
+
+// The .part file, opened where its copy goes on from (`offset`), and the
+// download marked as copying. -1 if it can't be: no room, no drive, or the
+// download is gone.
+int Offline::Shared::openPart(const Download& d, const FileFingerprint& source, bool same,
+                              const struct statvfs& room, uint64_t& offset) {
   const std::string part = d.path + ".part";
-  uint64_t offset = 0;
+  offset = 0;
   if (same) {
     struct stat st;
     if (::stat(part.c_str(), &st) == 0)
@@ -404,16 +467,16 @@ void Offline::Shared::copy(Download& d) {
   offset = std::min<uint64_t>(offset, source.size);
   const uint64_t free = static_cast<uint64_t>(room.f_bavail) * room.f_frsize;
   if (free < source.size - offset + kSpare) {
-    fail(Failure::NoRoom);
-    return;
+    fail(d.id, Failure::NoRoom);
+    return -1;
   }
   const int out = ::open(part.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
   if (out < 0 || ::ftruncate(out, static_cast<off_t>(offset)) != 0) {
     if (out >= 0) ::close(out);
-    wait(Wait::Drive);
-    return;
+    wait(d.id, Wait::Drive);
+    return -1;
   }
-  if (!update([&](Download& item) {
+  if (!update(d.id, [&](Download& item) {
         const bool persist = item.path != d.path || item.size != source.size ||
                              item.mtime != source.mtime || item.oshash != source.oshash;
         item.path = d.path;
@@ -425,62 +488,76 @@ void Offline::Shared::copy(Download& d) {
         if (persist) dirty = true;
       })) {
     ::close(out);
-    return;
+    return -1;
   }
   settle();
   std::printf("Offline: %s a download\n", offset ? "continuing" : "starting");
+  return out;
+}
 
-  std::unique_ptr<remote::Reader> remote;
-  std::unique_ptr<StashReader> streamed;
-  int in = -1;
+// The source from `offset` on. A remote or Stash reader is kept where a
+// cancel, Pause all or a video can stop its read, and dropped if one of them
+// came while it opened.
+Offline::Shared::SourceReader Offline::Shared::openSource(const Download& d,
+                                                          const FileFingerprint& source,
+                                                          uint64_t offset) {
+  SourceReader in;
   if (remote::isRemote(d.source)) {
     remote::Status status;
-    remote = remote::Reader::open(d.source, offset, status);
+    in.remote = remote::Reader::open(d.source, offset, status);
     std::lock_guard lock(mutex);
-    reader = remote.get();
-    if (quit || stopCurrent || pausedAll || playing) reader = nullptr, remote.reset();
-  } else if (stash) {
-    streamed = StashReader::open(d.source, offset, source);
+    if (quit || current->cancelled || pausedAll || playing) in.remote.reset();
+    else current->reader = in.remote.get();
+  } else if (isStashSource(d.source)) {
+    in.streamed = StashReader::open(d.source, offset, source);
     std::lock_guard lock(mutex);
-    stashReader = streamed.get();
-    if (quit || stopCurrent || pausedAll || playing) stashReader = nullptr, streamed.reset();
+    if (quit || current->cancelled || pausedAll || playing) in.streamed.reset();
+    else current->stashReader = in.streamed.get();
   } else {
-    in = ::open(d.source.c_str(), O_RDONLY | O_CLOEXEC);
+    in.in = ::open(d.source.c_str(), O_RDONLY | O_CLOEXEC);
   }
+  return in;
+}
+
+// Copies from `offset` to `size` while nothing stops it, then closes the
+// source; `offset` is left where it got.
+Offline::Shared::Copied Offline::Shared::copyBytes(const Download& d, uint64_t size, SourceReader& in,
+                                                   int out, uint64_t& offset) {
+  const bool local = !isStashSource(d.source) && !remote::isRemote(d.source);
   std::vector<char> buffer(kChunk);
-  bool failed = !remote && !streamed && in < 0;
-  bool unread = local && failed;  // the source's fault, not the copy's
+  Copied copied;
+  copied.failed = !in.remote && !in.streamed && in.in < 0;
+  copied.unread = local && copied.failed;
   uint64_t synced = offset;
   auto windowStart = Clock::now();
   uint64_t windowBytes = 0;
   double speed = 0;
   auto lastShown = Clock::now();
-  enum { Copying, Stopped, Cancelled } outcome = Copying;
-  while (!failed && offset < source.size) {
+  while (!copied.failed && offset < size) {
     {
       std::lock_guard lock(mutex);
-      if (stopCurrent || quit) outcome = Cancelled;
-      else if (pausedAll || playing) outcome = Stopped;
+      if (current->cancelled || quit) copied.outcome = Outcome::Cancelled;
+      else if (pausedAll || playing) copied.outcome = Outcome::Stopped;
     }
-    if (outcome != Copying) break;
-    const uint64_t want = std::min<uint64_t>(kChunk, source.size - offset);
-    const int64_t n = remote     ? remote->read(buffer.data(), want)
-                      : streamed ? streamed->read(buffer.data(), want)
-                                 : ::pread(in, buffer.data(), want, static_cast<off_t>(offset));
+    if (copied.outcome != Outcome::Copying) break;
+    const uint64_t want = std::min<uint64_t>(kChunk, size - offset);
+    const int64_t n = in.remote     ? in.remote->read(buffer.data(), want)
+                      : in.streamed ? in.streamed->read(buffer.data(), want)
+                                    : ::pread(in.in, buffer.data(), want, static_cast<off_t>(offset));
     if (n <= 0) {
-      failed = true;
-      unread = local;
+      copied.failed = true;
+      copied.unread = local;
       break;
     }
     for (int64_t at = 0; at < n;) {
       const ssize_t w = ::pwrite(out, buffer.data() + at, n - at, static_cast<off_t>(offset + at));
       if (w <= 0) {
-        failed = true;
+        copied.failed = true;
         break;
       }
       at += w;
     }
-    if (failed) break;
+    if (copied.failed) break;
     offset += n;
     windowBytes += n;
     if (offset - synced >= kSyncEvery) {
@@ -497,7 +574,7 @@ void Offline::Shared::copy(Download& d) {
     }
     if (now - lastShown >= std::chrono::milliseconds(500)) {
       lastShown = now;
-      update([&](Download& item) {
+      update(d.id, [&](Download& item) {
         item.copied = offset;
         item.speed = speed;
       });
@@ -508,45 +585,48 @@ void Offline::Shared::copy(Download& d) {
   }
   {
     std::lock_guard lock(mutex);
-    reader = nullptr;
-    stashReader = nullptr;
+    current->reader = nullptr;
+    current->stashReader = nullptr;
     // A read cancelled to stop it.
-    if (failed && (stopCurrent || quit)) outcome = Cancelled;
-    else if (failed && (pausedAll || playing)) outcome = Stopped;
+    if (copied.failed && (current->cancelled || quit)) copied.outcome = Outcome::Cancelled;
+    else if (copied.failed && (pausedAll || playing)) copied.outcome = Outcome::Stopped;
   }
-  const bool sourceChanged = streamed && streamed->changed();
-  remote.reset();
-  streamed.reset();
-  if (in >= 0) ::close(in);
-  if (outcome == Cancelled || failed || outcome == Stopped || offset < source.size) {
-    ::fdatasync(out);
-    ::close(out);
-    if (outcome == Cancelled) return;
-    if (outcome == Stopped) {
-      update([&](Download& item) {
-        item.copied = offset;
-        item.state = Held{};
-      });
-      return;
-    }
-    if (sourceChanged) {  // copied again from the start, at once
-      std::printf("Offline: a download's source changed; starting it again\n");
-      update([&](Download& item) { item.state = Queued{}; });
-      return;
-    }
-    const bool driveThere = exists(d.root);
-    wait(!driveThere ? Wait::Drive : unread ? Wait::Unreadable : Wait::Server);
+  copied.sourceChanged = in.streamed && in.streamed->changed();
+  in.remote.reset();
+  in.streamed.reset();
+  if (in.in >= 0) ::close(in.in);
+  return copied;
+}
+
+// A copy that stopped before its end: held, queued again, or waiting.
+void Offline::Shared::leave(const Download& d, const Copied& copied, uint64_t offset) {
+  if (copied.outcome == Outcome::Cancelled) return;
+  if (copied.outcome == Outcome::Stopped) {
+    update(d.id, [&](Download& item) {
+      item.copied = offset;
+      item.state = Held{};
+    });
     return;
   }
-  ::fdatasync(out);
-  ::close(out);
+  if (copied.sourceChanged) {  // copied again from the start, at once
+    std::printf("Offline: a download's source changed; starting it again\n");
+    update(d.id, [&](Download& item) { item.state = Queued{}; });
+    return;
+  }
+  const bool driveThere = exists(d.root);
+  wait(d.id, !driveThere ? Wait::Drive : copied.unread ? Wait::Unreadable : Wait::Server);
+}
 
+// A copy read to its end: checked, given its name, its subtitles beside it, and done.
+void Offline::Shared::finish(const Download& d, const FileFingerprint& source, const fs::path& folder) {
+  const std::string part = d.path + ".part";
+  std::error_code ec;
   // Checked as Stash would know it before it is the copy.
   const FileFingerprint copied = fingerprintFile(part);
   if (copied.size != source.size || copied.oshash != source.oshash) {
     std::fprintf(stderr, "Offline: a copy didn't match its source; starting it again\n");
     fs::remove(part, ec);
-    update([&](Download& item) {
+    update(d.id, [&](Download& item) {
       item.state = Waiting{Wait::Broken};
       item.mtime = 0;  // from the start next time
       item.copied = 0;
@@ -555,11 +635,36 @@ void Offline::Shared::copy(Download& d) {
   }
   fs::rename(part, d.path, ec);
   if (ec) {
-    wait(Wait::Drive);
+    wait(d.id, Wait::Drive);
     return;
   }
-  // Subtitles beside it with its name, under the copy's; Stash's captions as
-  // WebVTT, as it serves them.
+  const std::vector<std::string> subtitles = copySubtitles(d, folder);
+  struct stat st {};
+  ::stat(d.path.c_str(), &st);
+  std::lock_guard lock(mutex);
+  Download* item = this->item(d.id);
+  if (!item) {  // cancelled meanwhile
+    deleting.push_back(d.path);
+    for (const std::string& sub : subtitles) deleting.push_back(sub);
+    return;
+  }
+  item->state = Done{unixNow(), true};
+  item->copied = item->size;
+  item->subtitles = subtitles;
+  Download f = *item;
+  f.mtime = st.st_mtime;  // the copy's, for the library
+  finished.push_back(f);
+  // Done ones after those to go.
+  std::stable_partition(items.begin(), items.end(),
+                        [](const Download& x) { return !x.done(); });
+  changed();
+  std::printf("Offline: a download finished\n");
+}
+
+// Subtitles beside it with its name, under the copy's; Stash's captions as
+// WebVTT, as it serves them. The files written.
+std::vector<std::string> Offline::Shared::copySubtitles(const Download& d, const fs::path& folder) {
+  const bool stash = isStashSource(d.source);
   std::vector<std::string> subtitles, beside;
   if (remote::isRemote(d.source)) beside = remote::subtitlesBeside(d.source);
   else if (!stash) beside = localSubtitles(d.source);
@@ -589,26 +694,7 @@ void Offline::Shared::copy(Download& d) {
     if (const std::string script = stash ? stashFunscript(d.source) : readFunscript(d.source);
         !script.empty())
       keep(copyStem + ".funscript", script);
-  struct stat st {};
-  ::stat(d.path.c_str(), &st);
-  std::lock_guard lock(mutex);
-  Download* item = this->item(d.id);
-  if (!item) {  // cancelled meanwhile
-    deleting.push_back(d.path);
-    for (const std::string& sub : subtitles) deleting.push_back(sub);
-    return;
-  }
-  item->state = Done{unixNow(), true};
-  item->copied = item->size;
-  item->subtitles = subtitles;
-  Download f = *item;
-  f.mtime = st.st_mtime;  // the copy's, for the library
-  finished.push_back(f);
-  // Done ones after those to go.
-  std::stable_partition(items.begin(), items.end(),
-                        [](const Download& x) { return !x.done(); });
-  changed();
-  std::printf("Offline: a download finished\n");
+  return subtitles;
 }
 
 void Offline::Shared::watch() {
@@ -810,9 +896,8 @@ void Offline::cancel(int64_t id) {
     std::lock_guard lock(sh.mutex);
     const Download* d = sh.item(id);
     if (!d || d->done()) return;
-    if (sh.current == id) {
-      sh.stopCurrent = true;
-      sh.cancelRead();
+    if (sh.current && sh.current->id == id) {
+      sh.cancelCurrent();
     } else if (!d->path.empty()) {
       sh.deleting.push_back(d->path + ".part");
     }

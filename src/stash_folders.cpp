@@ -12,6 +12,7 @@
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
+#include <variant>
 
 #include <dirent.h>
 #include <mntent.h>
@@ -269,43 +270,61 @@ struct Search {
 }  // namespace
 
 struct StashFolderFinder::State : StashWorkerShared {
+  // A search: asked for, under way, or found and waiting for poll(). Under
+  // the mutex, which nobody holds for more than a moment.
+  struct Idle {};
+  struct Queued {
+    std::vector<Job> jobs;
+    std::vector<std::string> folders, also;
+  };
+  struct Searching {
+    int jobs = 0, done = 0;
+  };
+  struct Finished {
+    std::vector<Result> results;
+  };
+  std::variant<Idle, Queued, Searching, Finished> stage;
+  // Counts the searches asked for: the one under way stops once it is no
+  // longer the last (Search reads it without the lock).
   std::atomic<uint64_t> generation{0};
-  std::atomic<bool> busy{false};
-  std::atomic<int> jobCount{0}, jobsDone{0};
-  bool pending = false, ready = false;
-  std::vector<Job> jobs;
-  std::vector<std::string> folders, also;
-  std::vector<Result> result;
 
+  // A search's jobs and results are let go of outside the lock: the menu
+  // reads the progress while it draws.
   void run() {
-    std::unique_lock lock(mutex);
     for (;;) {
-      wake.wait(lock, [this] { return stop || pending; });
-      if (stop) return;
-      const uint64_t id = generation;
-      auto input = std::move(jobs);
-      auto roots = std::move(folders);
-      auto first = std::move(also);
-      pending = false;
-      lock.unlock();
-      Search search{generation, id};
-      std::vector<Result> results;
-      // The likely places are found once, for every job.
-      if (roots.empty() && !input.empty()) {
-        roots = search.roots();
-        roots.insert(roots.begin(), first.begin(), first.end());
+      Queued asked;
+      uint64_t id = 0;
+      {
+        std::unique_lock lock(mutex);
+        wake.wait(lock, [this] { return stop || std::holds_alternative<Queued>(stage); });
+        if (stop) return;
+        asked = std::move(std::get<Queued>(stage));
+        id = generation;
+        stage = Searching{static_cast<int>(asked.jobs.size())};
       }
-      for (const Job& job : input) {
-        results.push_back({job.folder, search.run(job.files, roots)});
-        if (generation == id) ++jobsDone;
-      }
-      lock.lock();
-      if (generation == id) {
-        result = std::move(results);
-        ready = true;
-        busy = false;
-      }
+      std::vector<Result> results = search(asked, id);
+      std::lock_guard lock(mutex);
+      if (generation == id) stage = Finished{std::move(results)};
     }
+  }
+
+  // The results of search `id`'s jobs, in order. A job counts as done only
+  // while `id` is the last search asked for.
+  std::vector<Result> search(Queued& asked, uint64_t id) {
+    Search search{generation, id};
+    std::vector<Result> results;
+    // The likely places are found once, for every job.
+    if (asked.folders.empty() && !asked.jobs.empty()) {
+      asked.folders = search.roots();
+      asked.folders.insert(asked.folders.begin(), asked.also.begin(), asked.also.end());
+    }
+    for (const Job& job : asked.jobs) {
+      results.push_back({job.folder, search.run(job.files, asked.folders)});
+      std::lock_guard lock(mutex);
+      if (Searching* searching = std::get_if<Searching>(&stage); searching && generation == id)
+        ++searching->done;
+    }
+    return results;
   }
 };
 
@@ -326,29 +345,31 @@ void StashFolderFinder::find(std::vector<Job> jobs, std::vector<std::string> fol
                              std::vector<std::string> also) {
   state_.hand([&] {
     ++state_->generation;
-    state_->jobCount = static_cast<int>(jobs.size());
-    state_->jobsDone = 0;
-    state_->jobs = std::move(jobs);
-    state_->folders = std::move(folders);
-    state_->also = std::move(also);
-    state_->pending = true;
-    state_->ready = false;
-    state_->busy = true;
+    state_->stage = State::Queued{std::move(jobs), std::move(folders), std::move(also)};
   });
   found_.clear();
 }
 
 bool StashFolderFinder::poll() {
   std::unique_lock lock(state_->mutex, std::try_to_lock);
-  if (!lock || !state_->ready) return false;
-  found_.swap(state_->result);
-  state_->ready = false;
+  if (!lock) return false;
+  State::Finished* finished = std::get_if<State::Finished>(&state_->stage);
+  if (!finished) return false;
+  found_ = std::move(finished->results);
+  state_->stage = State::Idle{};
   return true;
 }
 
-bool StashFolderFinder::running() const { return state_->busy; }
-int StashFolderFinder::jobs() const { return state_->jobCount; }
-int StashFolderFinder::done() const { return state_->jobsDone; }
+bool StashFolderFinder::running() const { return progress().has_value(); }
+
+std::optional<StashFolderFinder::Progress> StashFolderFinder::progress() const {
+  std::lock_guard lock(state_->mutex);
+  if (const auto* queued = std::get_if<State::Queued>(&state_->stage))
+    return Progress{static_cast<int>(queued->jobs.size()), 0};
+  if (const auto* searching = std::get_if<State::Searching>(&state_->stage))
+    return Progress{searching->jobs, searching->done};
+  return std::nullopt;
+}
 
 const std::vector<StashFolderFinder::Mapping>& StashFolderFinder::foundFor(
     const std::string& folder) const {

@@ -231,9 +231,10 @@ void StashPages::shownFolders(Menu& m, StashSettingsShown& shown) {
     }
   }
   if (looking && !shown.folders.empty()) {
-    const int jobs = finder.jobs();
-    shown.looking = jobs > 1 ? stashPrinted(tf.lookingFolders, finder.done() + 1, jobs)
-                             : std::string(tf.looking);
+    const auto progress = finder.progress();
+    shown.looking = progress && progress->jobs > 1
+                        ? stashPrinted(tf.lookingFolders, std::min(progress->done + 1, progress->jobs), progress->jobs)
+                        : std::string(tf.looking);
   }
 }
 
