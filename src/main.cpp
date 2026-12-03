@@ -41,6 +41,7 @@
 #include "notices.h"
 #include "offline.h"
 #include "options.h"
+#include "paired_controllers.h"
 #include "panel_fades.h"
 #include "passthrough.h"
 #include "performance_readout.h"
@@ -770,7 +771,7 @@ int run(Options opts) {
   // run's once its setup ends.
   Hints hints;
   hints.load(setupForced ? std::string() : settings.hints, !setupForced);
-  uint64_t hintBindingsSeen = 0;  // controlsVersion the menu's hints have
+  uint64_t hintBindingsSeen = 0;  // paired.version() the menu's hints have
   const Texture* hintTexture = nullptr;
   int hintW = 0, hintH = 0;
   // The Library's "You're all set" once setup is finished, until dismissed
@@ -790,31 +791,10 @@ int run(Options opts) {
   DecoderRescue decoderRescue{player, menu, panel, settings, running};
   ButtonJobs buttonJobs{player, sound, running, settings, library};
   HoldRepeat turnLeft(0.5, 0.35), turnRight(0.5, 0.35);  // A and D
-  // The controllers' buttons as jobs (controls.h), by each hand's type; the
-  // bindings Your controllers and the hints show, made again when the
-  // profiles change (controlsVersion).
+  // The controllers' buttons as jobs (controls.h), by each hand's type.
   ControlInput controlInput;
   SetupInput setupInput{menu, setupPlacement, setupIntro, controlInput};
-  ControllerType controllerTypes[2] = {ControllerType::Count, ControllerType::Count};
-  uint64_t profilesSeen = 0, controlsVersion = 1;
-  ControllerBindings shownBindings;
-  // The type Settings' Controls shows: the right hand's, else the left's;
-  // with neither known, the Frame's on the Frame, else the last one seen.
-  auto shownControllerType = [&] {
-    for (int h : {1, 0})
-      if (controllerTypes[h] != ControllerType::Count) return controllerTypes[h];
-    if (kStandaloneHeadset) return ControllerType::Frame;
-    return settings.controllersSeen != ControllerType::Count ? settings.controllersSeen : ControllerType::Touch;
-  };
-  auto describeBindings = [&] {
-    std::string profiles[2];
-    xr.input().pairedProfiles(profiles);
-    ControllerBindings bindings = describeControls(profiles, settings.controls, settings.gestures);
-    if (bindings == shownBindings) return;
-    shownBindings = std::move(bindings);
-    ++controlsVersion;
-    logControls(shownBindings);
-  };
+  PairedControllers paired{xr.input()};
   HoldRepeat cursorLeft(0.5, 0.07), cursorRight(0.5, 0.07);  // as the keyboard's keys repeat
   ValueStick valueStick;  // a pointed value stepped by either stick (value_adjust.h)
   // A short pulse on a controller (0 left, 1 right, -1 both), on events
@@ -917,7 +897,8 @@ int run(Options opts) {
 
   auto execute = [&](const MenuCommand& c) {
     if (c.type == MenuCommand::None) return;
-    if (applySettingCommand(c, settings) || quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
+    if (applySettingCommand(c, settings) || paired.handle(c, settings) ||
+        quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
         running.handle(c, passthrough) || passthrough.handle(c) || stashCommands.handle(c) ||
         keyPick.handle(c, running) || decoderRescue.handle(c))
       return;
@@ -973,15 +954,6 @@ int run(Options opts) {
         saveSettings(settings);
         switchReadout(settings.showPerformance);
         break;
-      case MenuCommand::SetButtonJob:
-      case MenuCommand::RestoreButton:
-      case MenuCommand::ResetButtons:
-      case MenuCommand::AddGesture:
-      case MenuCommand::ChangeGesture:
-      case MenuCommand::RemoveGesture:
-      case MenuCommand::RestoreGestures:
-        if (changeControls(c, settings)) describeBindings();
-        break;
       case MenuCommand::ToggleScripts:
       case MenuCommand::SetScriptAddress:
       case MenuCommand::SetScriptOffset:
@@ -1029,6 +1001,11 @@ int run(Options opts) {
       case MenuCommand::SetStashScenesSort: case MenuCommand::SetStashPerformersSort:
       case MenuCommand::SetStashStudiosSort: case MenuCommand::ToggleFreeDecoder:
       case MenuCommand::ToggleRemoteControl: case MenuCommand::ToggleSeekPreview3d:
+      // PairedControllers
+      case MenuCommand::SetButtonJob: case MenuCommand::RestoreButton:
+      case MenuCommand::ResetButtons: case MenuCommand::AddGesture:
+      case MenuCommand::ChangeGesture: case MenuCommand::RemoveGesture:
+      case MenuCommand::RestoreGestures:
       // Quality
       case MenuCommand::ToggleTvGamma: case MenuCommand::ToggleVideoMipmaps:
       case MenuCommand::SetAntiShimmer: case MenuCommand::SetVideoResolution:
@@ -1474,17 +1451,7 @@ int run(Options opts) {
 
   auto readControllers = [&]() -> const JobInput& {
     // --- Controller and keyboard input ---
-    if (xr.input().profilesVersion() != profilesSeen) {
-      profilesSeen = xr.input().profilesVersion();
-      for (int h = 0; h < 2; ++h) controllerTypes[h] = controllerType(xr.input().interactionProfile(h));
-      describeBindings();
-      const ControllerType seen =
-          controllerTypes[1] != ControllerType::Count ? controllerTypes[1] : controllerTypes[0];
-      if (seen != ControllerType::Count && seen != settings.controllersSeen) {
-        settings.controllersSeen = seen;
-        saveSettings(settings);
-      }
-    }
+    paired.update(settings);
     const ControllerState& raw = xr.input().controllers();
     // Presses that do something else, and nothing more: grip held and a
     // stick's click on the stars clears the rating; any press skips setup's
@@ -1496,7 +1463,7 @@ int run(Options opts) {
     setupInput.takeIntroPresses(raw, now);
     takeGestureRecordingPresses(raw, panel, menu, controlInput);
     // While setup shows what each button does, a press shows at once.
-    const JobInput& jobs = controlInput.update(raw, controllerTypes, settings.controls,
+    const JobInput& jobs = controlInput.update(raw, paired.types(), settings.controls,
                                                menu.setupShowsControls() ? nullptr : &settings.gestures, now);
     const ControllerState& input = jobs.state;
     {
@@ -1524,8 +1491,8 @@ int run(Options opts) {
       const bool recenterAsked = recentering.takeBring();
       s.bring = menuPressed || jobs.wasPressed(Job::Recenter) || app.toggleMenu || recenterAsked;
       s.jobs = &jobs;
-      s.controlsVersion = controlsVersion;
-      s.bindings = &shownBindings;
+      s.controlsVersion = paired.version();
+      s.bindings = &paired.bindings();
       openedNow = setupInput.update(s, panel);  // that press doesn't click
       if (!kStandaloneHeadset) {
         int w = 0, h = 0;
@@ -1693,7 +1660,7 @@ int run(Options opts) {
       g.blocked = practising || (panel.open && menu.recordingGesture());
       g.lost = jobs.lost;
       for (int h = 0; h < 2; ++h) {
-        g.types[h] = controllerTypes[h];
+        g.types[h] = paired.types()[h];
         g.onMenu[h] = onMenu[h] || menuGrab.hand() == h;
       }
       gestureInput.update(input, settings.gestures, settings.controls, g, controlInput, gestureHost);
@@ -2005,7 +1972,7 @@ int run(Options opts) {
     view.focus.unavailable = !autofocus.available();
     view.focus.targetNotice = targetNotice(focusTargets.status());
     view.showPerformance = showPerformance;
-    view.controls.type = shownControllerType();
+    view.controls.type = paired.shownType(settings);
     view.setupBanner = setupBanner;
     view.appFps = appFps;
     view.focus.headsetIpdTenthMm =
@@ -2079,9 +2046,9 @@ int run(Options opts) {
     // The hints after setup: their situations, and the controls they name
     // used; a hint's line drawn once as it starts.
     if (hints.any()) {
-      if (!menu.setupRunning() && controlsVersion != hintBindingsSeen) {
-        hintBindingsSeen = controlsVersion;
-        menu.setHintBindings(shownBindings);
+      if (!menu.setupRunning() && paired.version() != hintBindingsSeen) {
+        hintBindingsSeen = paired.version();
+        menu.setHintBindings(paired.bindings());
       }
       Hints::Frame f;
       f.now = now;
@@ -2091,7 +2058,7 @@ int run(Options opts) {
       f.longListPointed = panel.open && menu.pointingAtLongList(f.listPage);
       // Only where a gesture sets the volume (the hint names its buttons).
       f.volumePointed = panel.open &&
-                        std::any_of(shownBindings.twists.begin(), shownBindings.twists.end(),
+                        std::any_of(paired.bindings().twists.begin(), paired.bindings().twists.end(),
                                     [](const ControllerBindings::Twist& twist) {
                                       return twist.value == static_cast<int>(GestureValue::Volume);
                                     }) &&
@@ -2102,8 +2069,8 @@ int run(Options opts) {
         // Only where something recenters (a hint names it).
         const int recenter = static_cast<int>(ControlAction::Recenter);
         f.videoAway = dot(ahead, centre) < std::cos(70.0f * kPi / 180) &&
-                      (!shownBindings.sources[recenter].empty() ||
-                       !shownBindings.gripSources[recenter].empty());
+                      (!paired.bindings().sources[recenter].empty() ||
+                       !paired.bindings().gripSources[recenter].empty());
       }
       f.scrolled = stickScrolled;
       f.recentered = recentered;

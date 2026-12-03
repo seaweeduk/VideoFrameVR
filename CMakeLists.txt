@@ -166,6 +166,7 @@ add_executable(videoframevr
   src/options.cpp
   src/oshash.cpp
   src/range_fingerprint.cpp
+  src/paired_controllers.cpp
   src/panel_fades.cpp
   src/performance_readout.cpp
   src/photo_preloader.cpp
