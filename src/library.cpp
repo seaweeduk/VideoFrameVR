@@ -289,7 +289,7 @@ double resumePoint(double position, double duration) {
   return position;
 }
 
-void Library::Change::merge(const Change& later) {
+void LibraryChange::merge(const LibraryChange& later) {
   if (later.rating) {
     rating = true;
     ratingValue = later.ratingValue;
@@ -313,7 +313,7 @@ void Library::Change::merge(const Change& later) {
   }
 }
 
-VideoSettings Library::Change::settingsOver(const VideoSettings* own, int64_t record) const {
+VideoSettings LibraryChange::settingsOver(const VideoSettings* own, int64_t record) const {
   const bool carry = carryOver && (!carriedRecord || carriedRecord == record);
   VideoSettings s = own ? *own : carry ? carriedValue : VideoSettings{};
   s.take(settingsValue, settingsParts);
@@ -523,10 +523,15 @@ struct Library::Checker {
     // Resolve: the fingerprint known without reading the file, if it still
     // has the size and date it was listed with.
     std::string oshash;
+    // Resolve: a file with a record, whose size and date are wanted if it
+    // can't be read (handleResolved()).
+    bool recorded = false;
   };
   struct Result {
     Job job;
     FileFingerprint print;  // no oshash: not read, or unreadable
+    // Resolve, unreadable: its size and date, if it is there.
+    std::optional<remote::Entry> unread;
     std::vector<std::string> gone;  // Move, Prune: candidates no longer there
     // Verify, Move: the file was fingerprinted, or found as recorded after all.
     bool decided = false;
@@ -576,6 +581,15 @@ struct Library::Checker {
             result.print = {job.oshash, job.size, job.mtime};
           else
             result.print = fingerprintFile(job.path);
+          // Those of the file it opened, else of what is at the path.
+          if (result.print.oshash.empty() && job.recorded) {
+            if (result.print.size > 0) {
+              result.unread.emplace();
+              result.unread->size = result.print.size;
+              result.unread->modified = result.print.mtime;
+            } else if (metadata(job.path, st) == remote::Status::Ok)
+              result.unread = st;
+          }
           break;
         case Job::Verify:
           if (metadata(job.path, st) != remote::Status::Ok) break;
@@ -608,14 +622,19 @@ Library::~Library() {
   if (checker_) {
     // Changes to files new to the library wait for their fingerprints.
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-    while (!resolving_.empty() && std::chrono::steady_clock::now() < until) {
+    auto anyReading = [this] {
+      return std::any_of(unresolved_.begin(), unresolved_.end(), [](const auto& u) {
+        return u.second.stage == Resolution::Stage::Reading;
+      });
+    };
+    while (anyReading() && std::chrono::steady_clock::now() < until) {
       poll();
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     poll();
     if (openLink_) close(openLink_->address);
-    const size_t lost = std::count_if(pending_.begin(), pending_.end(),
-                                      [](const auto& p) { return !p.second.empty(); });
+    const size_t lost = std::count_if(unresolved_.begin(), unresolved_.end(),
+                                      [](const auto& u) { return !u.second.waiting.empty(); });
     if (lost)
       std::fprintf(stderr, "Library: changes to %zu new files not saved (not readable)\n", lost);
     {
@@ -795,7 +814,7 @@ bool Library::poll() {
     }
     switch (job.kind) {
       case Checker::Job::Resolve:
-        handleResolved(job.path, p.oshash, p.size, p.mtime, !p.oshash.empty());
+        handleResolved(job.path, p, r.unread);
         break;
       case Checker::Job::Verify:
         if (!p.oshash.empty()) handleVerified(job.path, p.oshash, p.size, p.mtime);
@@ -819,9 +838,7 @@ void Library::takeLinkPrint() {
     return;
   const FileFingerprint print = fingerprinting->print.get();
   const std::string& link = openLink_->address;
-  const auto waiting = pending_.find(link);
-  Change c = waiting != pending_.end() ? waiting->second : Change{};
-  pending_.erase(link);
+  Change c = fingerprinting->waiting;
   ++generation_;
   if (print.oshash.empty()) {
     std::printf("Library: the link is kept by its address (no fingerprint)\n");
@@ -855,27 +872,71 @@ void Library::link(const std::string& path, const File& file) {
   unindexFile(path);
   indexFile(path, file);
   writeFile(path);
-  if (const auto waiting = pending_.find(path); waiting != pending_.end()) {
-    const Change c = waiting->second;
-    pending_.erase(waiting);
-    apply(file.videoId, c);
+  settle(path);
+}
+
+// What waits for a file's fingerprint gets `c`; its fingerprint is read,
+// unless it is on the way.
+void Library::resolve(const std::string& path, const Change& c) {
+  const auto [it, added] = unresolved_.try_emplace(path);
+  Resolution& r = it->second;
+  r.waiting.merge(c);
+  if (added || !c.empty()) ++generation_;  // record() shows it already
+  if (!added && r.stage == Resolution::Stage::Reading) return;
+  r.stage = Resolution::Stage::Reading;
+  Checker::Job job{Checker::Job::Resolve, path, 0, 0, {}};
+  job.recorded = files_.count(path) > 0;
+  if (const auto known = knownPrints_.find(path); known != knownPrints_.end()) {
+    job.oshash = known->second.oshash;
+    job.size = known->second.size;
+    job.mtime = known->second.mtime;
   }
+  checker_->push(std::move(job), true);
+}
+
+// The file (in files_) has its record: what waited for it applies.
+void Library::settle(const std::string& path) {
+  const auto it = unresolved_.find(path);
+  if (it == unresolved_.end()) return;
+  const Change c = it->second.waiting;
+  unresolved_.erase(it);
+  apply(files_.at(path).videoId, c);
+}
+
+bool Library::reading(const std::string& path) const {
+  const auto it = unresolved_.find(path);
+  return it != unresolved_.end() && it->second.stage == Resolution::Stage::Reading;
 }
 
 // A file opened, rated or played that the library did not know: its record
 // is the one with the same content (a copy, or a moved file), else a new one.
-void Library::handleResolved(const std::string& path, const std::string& oshash, uint64_t size,
-                             int64_t mtime, bool ok) {
-  resolving_.erase(path);
+// A known file opened again keeps its record if it is the same content, or
+// takes that of its new content.
+void Library::handleResolved(const std::string& path, const FileFingerprint& print,
+                             const std::optional<remote::Entry>& unread) {
+  const auto waiting = unresolved_.find(path);
   // Found by listing its folder meanwhile: its changes went with it.
-  if (!pending_.count(path)) return;
-  if (!ok) {
+  if (waiting == unresolved_.end()) return;
+  if (print.oshash.empty()) {
+    // Unreadable, but as recorded: a known file keeps its record, as a
+    // folder listing would show it.
+    const auto file = files_.find(path);
+    if (file != files_.end() && unread && !unread->folder && unread->size > 0 && unread->modified != 0 &&
+        unread->size == file->second.size && unread->modified == file->second.mtime) {
+      std::fprintf(stderr,
+                   "Library: a file could not be read for its fingerprint; unchanged, it keeps "
+                   "its record\n");
+      settle(path);
+      ++generation_;
+      return;
+    }
     // Its changes stay waiting: the next one tries again.
     std::fprintf(stderr, "Library: a file could not be read for its fingerprint\n");
+    waiting->second.stage = Resolution::Stage::Failed;
     return;
   }
   int64_t id;
-  if (const auto same = byHash_.find(oshash); same != byHash_.end()) {
+  if (const auto same = byHash_.find(print.oshash); same != byHash_.end()) {
     id = same->second;
     // A moved file opened before its folder was listed: the paths it had
     // before are dropped if they are gone, in the background.
@@ -884,9 +945,9 @@ void Library::handleResolved(const std::string& path, const std::string& oshash,
       if (file.videoId == id) job.candidates.push_back(other);
     checker_->push(std::move(job), false);
   } else {
-    id = addVideo(oshash, "");
+    id = addVideo(print.oshash, "");
   }
-  link(path, {id, size, mtime, now()});
+  link(path, {id, print.size, print.mtime, now()});
   ++generation_;
 }
 
@@ -894,7 +955,14 @@ void Library::handleResolved(const std::string& path, const std::string& oshash,
 // and its other paths keep their history and settings.
 void Library::handleVerified(const std::string& path, const std::string& oshash, uint64_t size,
                              int64_t mtime) {
-  if (pending_.count(path)) return;  // an open has its own fingerprint on the way
+  const auto waiting = unresolved_.find(path);
+  const bool settles = waiting != unresolved_.end();
+  if (settles) {
+    switch (waiting->second.stage) {
+      case Resolution::Stage::Reading: return;  // an open has its own fingerprint on the way
+      case Resolution::Stage::Failed: break;    // its own could not be read: this one settles it
+    }
+  }
   const auto it = files_.find(path);
   if (it == files_.end()) return;
   File f = it->second;
@@ -905,7 +973,7 @@ void Library::handleVerified(const std::string& path, const std::string& oshash,
   const auto same = byHash_.find(oshash);
   f.videoId = same != byHash_.end() ? same->second : addVideo(oshash, "");
   link(path, f);
-  if (f.videoId != id) ++generation_;
+  if (f.videoId != id || settles) ++generation_;
 }
 
 // An unknown file the size of a recorded one: if it has the content of a
@@ -950,8 +1018,8 @@ std::vector<VideoRecord> Library::lookup(const std::vector<FolderListing::Entry>
     }
     const std::string path = normalPath(e.path);
     const bool detailsKnown = e.size != 0 && e.modified != 0;
-    if (const auto waiting = pending_.find(path); waiting != pending_.end()) {
-      overlay(records[i], waiting->second);
+    if (const auto waiting = unresolved_.find(path); waiting != unresolved_.end()) {
+      overlay(records[i], waiting->second.waiting);
       if (files_.count(path)) continue;
     }
     const auto it = files_.find(path);
@@ -974,7 +1042,7 @@ std::vector<VideoRecord> Library::lookup(const std::vector<FolderListing::Entry>
     }
     // Unknown: only a file the size of a recorded one can be a recorded
     // video, moved or copied here.
-    if (!detailsKnown || resolving_.count(path)) continue;
+    if (!detailsKnown || reading(path)) continue;
     if (fingerprintSource_ && takeKnownFingerprint(path, e)) {
       if (const auto found = files_.find(path); found != files_.end())
         records[i] = videos_.at(found->second.videoId).record;
@@ -1029,7 +1097,7 @@ bool Library::checkDue(const std::string& path, const FolderListing::Entry& e) {
 }
 
 const Library::Video* Library::videoAt(const std::string& key, bool stream) const {
-  if (pending_.count(key)) return nullptr;
+  if (waitingFor(key, stream)) return nullptr;
   if (stream) {
     if (const auto located = located_.find(key); located != located_.end()) {
       const auto it = byHash_.find(located->second);
@@ -1042,13 +1110,23 @@ const Library::Video* Library::videoAt(const std::string& key, bool stream) cons
   return it != files_.end() ? &videos_.at(it->second.videoId) : nullptr;
 }
 
+// The changes waiting for a file's fingerprint, or for the awaited link's.
+const Library::Change* Library::waitingFor(const std::string& key, bool stream) const {
+  if (stream) {
+    if (!openLink_ || openLink_->address != key) return nullptr;
+    const Fingerprinting* fingerprinting = std::get_if<Fingerprinting>(&openLink_->by);
+    return fingerprinting ? &fingerprinting->waiting : nullptr;
+  }
+  const auto it = unresolved_.find(key);
+  return it != unresolved_.end() ? &it->second.waiting : nullptr;
+}
+
 VideoRecord Library::record(const std::string& location) const {
   VideoRecord r;
   if (!available_ || location.empty()) return r;
   const std::string key = keyOf(location);
   if (const Video* v = videoAt(key, byAddress(location))) return v->record;
-  if (const auto waiting = pending_.find(key); waiting != pending_.end())
-    overlay(r, waiting->second);
+  if (const Change* waiting = waitingFor(key, byAddress(location))) overlay(r, *waiting);
   return r;
 }
 
@@ -1058,7 +1136,7 @@ bool Library::known(const std::string& location) const {
 
 bool Library::awaited(const std::string& location) const {
   if (!available_ || location.empty()) return false;
-  return keptAlone(location) ? pending_.count(keyOf(location)) > 0 : !known(location);
+  return keptAlone(location) ? waitingFor(keyOf(location), true) != nullptr : !known(location);
 }
 
 int64_t Library::addedAt(int64_t id) const {
@@ -1079,18 +1157,17 @@ bool Library::settings(const std::string& location, VideoSettings& settings) con
     settings = v->settings;
     return true;
   }
-  const auto waiting = pending_.find(key);
-  if (waiting == pending_.end()) return false;
+  const Change* waiting = waitingFor(key, byAddress(location));
+  if (!waiting) return false;
   // The awaited link is its address's until the answer, with what waits
   // over that.
   const Video* address = nullptr;
   if (const auto row = byAddress(location) ? byStream_.find(key) : byStream_.end();
       row != byStream_.end() && videos_.at(row->second).hasSettings)
     address = &videos_.at(row->second);
-  if (!address && !waiting->second.settingsParts &&
-      (!waiting->second.carryOver || waiting->second.carriedRecord))
+  if (!address && !waiting->settingsParts && (!waiting->carryOver || waiting->carriedRecord))
     return false;
-  settings = waiting->second.settingsOver(address ? &address->settings : nullptr);
+  settings = waiting->settingsOver(address ? &address->settings : nullptr);
   return true;
 }
 
@@ -1163,12 +1240,11 @@ void Library::open(const std::string& location) {
   if (available_ && openLink_) close(openLink_->address);
   if (available_ && isLink(location)) {
     if (!isHttpLink(location)) return;  // nothing to find: its address's
-    pending_[location] = Change{};
     ++generation_;
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     std::packaged_task<FileFingerprint()> task(
         [location, cancel] { return linkFingerprint(location, *cancel); });
-    openLink_ = OpenLink{location, Fingerprinting{task.get_future(), cancel}};
+    openLink_ = OpenLink{location, Fingerprinting{task.get_future(), cancel, {}}};
     std::thread(std::move(task)).detach();
     return;
   }
@@ -1176,8 +1252,9 @@ void Library::open(const std::string& location) {
   // resolve before its settings, resume or new plays can use the record.
   if (available_ && !location.empty() && !byAddress(location)) {
     const std::string path = normalPath(location);
-    if (pending_.try_emplace(path).second) ++generation_;
     knownPrints_.erase(path);
+    resolve(path, Change{});
+    return;
   }
   change(location, Change{});
 }
@@ -1185,16 +1262,15 @@ void Library::open(const std::string& location) {
 void Library::close(const std::string& location) {
   if (!openLink_ || location != openLink_->address) return;
   const std::string link = openLink_->address;  // `location` may be it
-  if (const Fingerprinting* fingerprinting = std::get_if<Fingerprinting>(&openLink_->by))
+  std::optional<Change> waited;
+  if (const Fingerprinting* fingerprinting = std::get_if<Fingerprinting>(&openLink_->by)) {
     *fingerprinting->cancel = true;  // its thread ends at its next check
+    waited = fingerprinting->waiting;
+  }
   openLink_.reset();
   located_.erase(link);
   ++generation_;
-  const auto waiting = pending_.find(link);
-  if (waiting == pending_.end()) return;
-  const Change c = waiting->second;
-  pending_.erase(waiting);
-  change(link, c);  // its address's now
+  if (waited) change(link, *waited);  // its address's now
 }
 
 namespace {
@@ -1275,8 +1351,10 @@ void Library::change(const std::string& location, const Change& c) {
   }
   if (byAddress(location)) {
     const std::string key = keyOf(location);
-    if (const auto waiting = pending_.find(key); waiting != pending_.end()) {
-      waiting->second.merge(c);
+    Fingerprinting* awaited = nullptr;
+    if (openLink_ && openLink_->address == key) awaited = std::get_if<Fingerprinting>(&openLink_->by);
+    if (awaited) {
+      awaited->waiting.merge(c);
       if (!c.empty()) ++generation_;  // record() shows it already
       return;
     }
@@ -1288,22 +1366,11 @@ void Library::change(const std::string& location, const Change& c) {
     return;
   }
   const std::string path = normalPath(location);
-  if (const auto it = files_.find(path); it != files_.end() && !pending_.count(path)) {
+  if (const auto it = files_.find(path); it != files_.end() && !unresolved_.count(path)) {
     apply(it->second.videoId, c);
     return;
   }
-  Change& waiting = pending_[path];
-  waiting.merge(c);
-  if (!c.empty()) ++generation_;  // record() shows it already
-  if (resolving_.insert(path).second) {
-    Checker::Job job{Checker::Job::Resolve, path, 0, 0, {}};
-    if (const auto known = knownPrints_.find(path); known != knownPrints_.end()) {
-      job.oshash = known->second.oshash;
-      job.size = known->second.size;
-      job.mtime = known->second.mtime;
-    }
-    checker_->push(std::move(job), true);
-  }
+  resolve(path, c);
 }
 
 void Library::apply(int64_t id, const Change& c) {

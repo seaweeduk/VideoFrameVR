@@ -2,6 +2,7 @@
 
 #include "folder_listing.h"
 #include "oshash.h"
+#include "remote.h"  // remote::Entry
 #include "video_memory.h"  // VideoSettings
 
 #include <atomic>
@@ -31,6 +32,30 @@ struct VideoRecord {
 // known) resumes, -1 = from the start: the first 10 seconds are not worth
 // keeping, and the last 30 seconds or 2 % count as watched to the end.
 double resumePoint(double position, double duration);
+
+// A change to one video's record, made now or once it is found
+// (Library::Change). Outside the class, so that its own types can hold one.
+struct LibraryChange {
+  bool rating = false;
+  float ratingValue = 0;
+  int plays = 0;
+  int64_t playedAt = 0;
+  bool resume = false;
+  double resumeSeconds = -1;
+  bool duration = false;
+  double durationSeconds = -1;
+  unsigned settingsParts = 0;  // VideoSettings::Part, set from settingsValue
+  VideoSettings settingsValue;
+  bool carryOver = false;  // ... and those from videos.conf, for a video without any
+  VideoSettings carriedValue;
+  int64_t carriedRecord = 0;
+  bool empty() const {
+    return !rating && plays == 0 && !resume && !duration && !settingsParts && !carryOver;
+  }
+  void merge(const LibraryChange& later);
+  // The settings a video gets from this, if it has `own` (null: none).
+  VideoSettings settingsOver(const VideoSettings* own, int64_t record = 0) const;
+};
 
 // The media library (docs/library.md): ratings, play counts, last played,
 // resume position and per-video settings, in library.db in dataDir(). A
@@ -142,10 +167,12 @@ class Library {
 
   // A video starts playing: a file's identity is checked on every open,
   // even if its path, size and date match. Until its fingerprint arrives the
-  // calls below wait for it, in order, and are never lost. An http(s) link
-  // is fingerprinted on a thread of its own, and the link open before it is
-  // closed: what waits goes to its content's video once the fingerprint
-  // comes, else to its address, which keeps its settings alone.
+  // calls below wait for it, in order, and are never lost. A known file that
+  // can't be read keeps its record only if its size and date are as
+  // recorded; any other waits for the next change to read it again. An
+  // http(s) link is fingerprinted on a thread of its own, and the link open
+  // before it is closed: what waits goes to its content's video once the
+  // fingerprint comes, else to its address, which keeps its settings alone.
   void open(const std::string& location);
   // ... has stopped playing: an open link is no longer awaited or its
   // content's (opened again, it is fingerprinted again). Nothing for
@@ -169,28 +196,7 @@ class Library {
   void carryOverSettings(const std::string& location, const VideoSettings& settings,
                          int64_t record = 0);
 
-  // A change to one video's record, made now or once it is found.
-  struct Change {
-    bool rating = false;
-    float ratingValue = 0;
-    int plays = 0;
-    int64_t playedAt = 0;
-    bool resume = false;
-    double resumeSeconds = -1;
-    bool duration = false;
-    double durationSeconds = -1;
-    unsigned settingsParts = 0;  // VideoSettings::Part, set from settingsValue
-    VideoSettings settingsValue;
-    bool carryOver = false;  // ... and those from videos.conf, for a video without any
-    VideoSettings carriedValue;
-    int64_t carriedRecord = 0;
-    bool empty() const {
-      return !rating && plays == 0 && !resume && !duration && !settingsParts && !carryOver;
-    }
-    void merge(const Change& later);
-    // The settings a video gets from this, if it has `own` (null: none).
-    VideoSettings settingsOver(const VideoSettings* own, int64_t record = 0) const;
-  };
+  using Change = LibraryChange;
 
  private:
   struct Video {
@@ -219,16 +225,20 @@ class Library {
   void writeFile(const std::string& path);
   void writeDroppedFile(const std::string& path);
   void link(const std::string& path, const File& file);
+  void resolve(const std::string& path, const Change& c);
+  void settle(const std::string& path);
+  bool reading(const std::string& path) const;
   bool checkDue(const std::string& path, const FolderListing::Entry& entry);
   bool takeKnownFingerprint(const std::string& path, const FolderListing::Entry& entry);
-  void handleResolved(const std::string& path, const std::string& oshash, uint64_t size,
-                      int64_t mtime, bool ok);
+  void handleResolved(const std::string& path, const FileFingerprint& print,
+                      const std::optional<remote::Entry>& unread);
   void handleVerified(const std::string& path, const std::string& oshash, uint64_t size,
                       int64_t mtime);
   void handleMoved(const std::string& path, const std::string& oshash, uint64_t size,
                    int64_t mtime, const std::vector<std::string>& gone);
   bool dropGoneFiles(const std::string& path, const std::vector<std::string>& gone);
   const Video* videoAt(const std::string& key, bool stream) const;
+  const Change* waitingFor(const std::string& key, bool stream) const;
   void takeLinkPrint();
 
   bool available_ = false;
@@ -239,10 +249,17 @@ class Library {
   std::unordered_map<std::string, File> files_;                 // by path
   std::unordered_map<std::string, std::string> located_;        // locate()'s oshashes
   std::unordered_multimap<uint64_t, std::string> bySize_;       // paths of files_, for moves
-  // Files (and the awaited link) waiting for their fingerprint, with what
-  // is to happen to them.
-  std::unordered_map<std::string, Change> pending_;
-  std::unordered_set<std::string> resolving_;  // ... and those being fingerprinted
+  // A file whose record waits for its fingerprint: one opened (a known one
+  // too, see open()), or rated or played while the library didn't know it.
+  // What is changed meanwhile waits with it. Failed: it could not be read,
+  // and is no known file with its recorded size and date (that one keeps its
+  // record); the next change reads it again.
+  struct Resolution {
+    enum class Stage { Reading, Failed };
+    Stage stage = Stage::Reading;
+    Change waiting;
+  };
+  std::unordered_map<std::string, Resolution> unresolved_;  // by path
   // Files already checked in the background this session (with the size
   // and date they were checked at), so listing a folder again costs nothing;
   // and those being checked.
@@ -254,11 +271,12 @@ class Library {
   // date they were listed with.
   std::unordered_map<std::string, FileFingerprint> knownPrints_;
   // The http(s) link open, from open() to close(). Awaited while its
-  // fingerprint is on the way (its changes wait in pending_), then its
+  // fingerprint is on the way, with the changes waiting for it, then its
   // content's (located_, until it closes) or its address's.
   struct Fingerprinting {
     std::future<FileFingerprint> print;
     std::shared_ptr<std::atomic<bool>> cancel;  // shared with its thread
+    Change waiting;
   };
   struct ByContent {};
   struct ByAddress {};
