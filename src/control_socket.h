@@ -39,6 +39,7 @@ class ControlSocket {
     const PlaybackSession& session;
     const VideoPlayer& player;
     bool menuOpen;
+    bool locked;  // the app lock's (app_lock.h)
   };
   void update(CommandInbox& inbox, const Status& status);
 

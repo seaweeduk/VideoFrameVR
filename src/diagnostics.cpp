@@ -44,7 +44,7 @@ fs::path downloadDir() {
 }
 
 // settings.conf without what could identify someone: folders, addresses and
-// keys.
+// keys, nor the app lock's PIN.
 std::string anonymisedSettings(const std::string& text) {
   std::istringstream in(text);
   std::string out;
@@ -52,7 +52,7 @@ std::string anonymisedSettings(const std::string& text) {
     const size_t eq = line.find('=');
     if (eq != std::string::npos && eq + 1 < line.size()) {
       const std::string key = line.substr(0, eq), value = line.substr(eq + 1);
-      bool secret = value.find('/') != std::string::npos;
+      bool secret = value.find('/') != std::string::npos || key == "app_lock_pin";
       for (const char* word : {"key", "url", "path", "folder", "password", "user", "host", "share", "address"})
         secret = secret || key.find(word) != std::string::npos;
       if (secret) line = key + "=<removed>";

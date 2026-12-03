@@ -1,4 +1,5 @@
 #include "app_dirs.h"
+#include "app_lock.h"
 #include "autofocus.h"
 #include "bluray.h"
 #include "button_jobs.h"
@@ -204,11 +205,12 @@ std::string clipboardText(GLFWwindow* window) {
 
 // The desktop window's keys, from GLFW's callbacks (on the GL thread, inside
 // glfwPollEvents): what a command does, they post; the flat screen's and
-// the flip's change it at once; the keys held and what is typed wait for the
-// frame loop.
+// the flip's change it at once, unless the app is locked; the keys held and
+// what is typed wait for the frame loop.
 struct KeyboardInput {
   CommandInbox& inbox;
   RunningVideo& running;
+  const AppLock& lock;
   bool seekBackKey = false;     // arrow keys held down
   bool seekForwardKey = false;
   bool turnLeftKey = false;     // A / D held down
@@ -252,7 +254,6 @@ void KeyboardInput::onKey(GLFWwindow* window, int key, int action, int mods) {
   }
   if (action != GLFW_PRESS) return;
 
-  ScreenPlacement& screen = running.screen;
   switch (key) {
     case GLFW_KEY_ESCAPE: {
       // Quitting takes two presses, so a stray Esc doesn't end the video.
@@ -277,12 +278,19 @@ void KeyboardInput::onKey(GLFWwindow* window, int key, int action, int mods) {
     case GLFW_KEY_L:
       inbox.post({MenuCommand::SetStereo, static_cast<double>(nextStereo(running.format.stereo))});
       break;
+    case GLFW_KEY_T: inbox.post({MenuCommand::TogglePassthrough}); break;
+    case GLFW_KEY_R: inbox.post({MenuCommand::Recenter, 1}); break;
+    default: break;
+  }
+  // What changes the picture at once: not while locked (AppLock refuses the
+  // commands above).
+  if (lock.locked()) return;
+  ScreenPlacement& screen = running.screen;
+  switch (key) {
     case GLFW_KEY_C:
       screen.size.curve = screen.size.curve > 0 ? 0.0f : ScreenSize::kMaxCurve;
       running.screenChanged = true;
       break;
-    case GLFW_KEY_T: inbox.post({MenuCommand::TogglePassthrough}); break;
-    case GLFW_KEY_R: inbox.post({MenuCommand::Recenter, 1}); break;
     case GLFW_KEY_F:
       running.flipVideo = !running.flipVideo;
       std::printf("Video flip: %s\n", running.flipVideo ? "on" : "off");
@@ -684,7 +692,8 @@ int run(Options opts) {
   ControlSocket control;
   if (!opts.control.empty()) control.listen(opts.control);
   DeoRemote deoRemote;  // other apps' remote control (deo_remote.h): nothing runs while off
-  KeyboardInput keys{inbox, running};
+  AppLock appLock{settings};  // locked from the start if a PIN is set
+  KeyboardInput keys{inbox, running, appLock};
   glfwSetWindowUserPointer(input, &keys);
   glfwSetKeyCallback(input, [](GLFWwindow* window, int key, int /*scancode*/, int action, int mods) {
     static_cast<KeyboardInput*>(glfwGetWindowUserPointer(window))->onKey(window, key, action, mods);
@@ -828,6 +837,7 @@ int run(Options opts) {
   };
 
   auto execute = [&](const MenuCommand& c) {
+    if (appLock.handle(c)) return;  // its own, and while locked all but a few
     if (c.type == MenuCommand::None) return;
     if (applySettingCommand(c, settings) || paired.handle(c, settings) ||
         quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
@@ -969,6 +979,9 @@ int run(Options opts) {
       case MenuCommand::SetStashFolders: case MenuCommand::ToggleStashCovers:
       case MenuCommand::ToggleStashTitles: case MenuCommand::ToggleStashMalePerformers:
       case MenuCommand::SyncStash: case MenuCommand::ToggleStashWriteBack:
+      // AppLock
+      case MenuCommand::SetPin: case MenuCommand::ChangePin: case MenuCommand::RemovePin:
+      case MenuCommand::CancelPin: case MenuCommand::EnterPin:
       // KeyPick
       case MenuCommand::PickKeyColour: case MenuCommand::CancelKeyPick:
       // DecoderRescue
@@ -1154,6 +1167,8 @@ int run(Options opts) {
     photoImage = nullptr;
     frameAspect = player.aspect();
     photoWidth = photoHeight = 0;
+    stillLoading = false;
+    if (appLock.locked()) return;  // no picture of it while locked
     if (photo) {
       photoImage = photoPreloader.image(running.currentFile, photoWidth, photoHeight);
       if (photoImage) {
@@ -1206,16 +1221,22 @@ int run(Options opts) {
     if (!xr.isRunning() || !xr.input().controllers().focused || xr.userPresence() == Presence::TakenOff)
       endGazeSitting();
 
-    session.pollFailure();
+    // Locked as the headset has been off for a minute: paused, and the
+    // panels gone at once, not faded out showing what they showed.
+    if (appLock.update(xr.userPresence())) {
+      player.setPaused(true);
+      panelFades.cut();
+    }
+    session.pollFailure(appLock.locked());
     const bool opened = player.takeOpened();
     decoderRescue.opened(opened);
     if (opened && setupBanner && !isPhotoFile(running.currentFile)) hideSetupBanner();
     session.countPlay(opened);
 
-    deoRemote.update({settings.remoteControl, session.status(), menu.setupRunning(),
+    deoRemote.update({settings.remoteControl, session.status(), menu.setupRunning() || appLock.locked(),
                       stash ? stash->catalog().get() : nullptr},
                      inbox);
-    control.update(inbox, {session, player, panel.open});
+    control.update(inbox, {session, player, panel.open, appLock.locked()});
     for (MenuCommand c; inbox.take(c);) execute(c);
 
     running.saveDue(buttonJobs.zoomHeld());
@@ -1224,7 +1245,7 @@ int run(Options opts) {
     // among them.
     session.pollRecord(library.poll());
     if (stash) stash->poll();
-    session.poll();
+    session.poll(appLock.locked());
 
     deletion.poll();
 
@@ -1335,7 +1356,11 @@ int run(Options opts) {
     menuAt = menuFrame(headRot);
     if (recentering.update(now)) haptics.pulse(-1, 0.3f, 0.020);  // the menu's countdown is over
     if (!headValid) return;
-    if (const std::optional<Recentering::Due> due = recentering.take(menu.setupRunning())) {
+    // Locked, a recenter only turns the view and brings the PIN's page: the
+    // paused video's viewpoint stays as it is saved.
+    std::optional<Recentering::Due> due = recentering.take(menu.setupRunning());
+    if (due && appLock.locked()) due = Recentering::Due::Anchor;
+    if (due) {
       if (*due == Recentering::Due::Recenter) {
         if (!running.video.viewpoint.centered())
           notices.viewpointChanged(now);  // "Centered": it did go back
@@ -1384,7 +1409,14 @@ int run(Options opts) {
     openedNow = false;
     menuBroughtBack = false;  // by the menu button (the hints)
     stickScrolled = recentered = volumeTwisted = false;
-    if (menu.setupRunning()) {
+    if (appLock.locked()) {
+      // The PIN's page stays open (over setup too); the menu button brings it in front.
+      if (!panel.open || menuPressed || app.toggleMenu) {
+        openedNow = !panel.open;
+        panel.open = true;
+        if (headValid) panel.placeInFrontOf(headPos, menuAt);
+      }
+    } else if (menu.setupRunning()) {
       SetupInput::Frame s;
       s.now = now;
       s.headValid = headValid;
@@ -1443,6 +1475,13 @@ int run(Options opts) {
 
   auto runJobs = [&](const JobInput& jobs) {
     buttonJobs.keepSeeThrough();
+    // Locked: no job, pressed or held (Zoom, Peek at the room), but
+    // Recenter, as its command (the R key's): it brings the PIN's page.
+    if (appLock.locked()) {
+      if (jobs.wasPressed(Job::Recenter)) execute({MenuCommand::Recenter, 1});
+      peeking = false;
+      return;
+    }
     // The buttons' other jobs, as the menu's or the strip's controls do
     // them. Menu and Recenter are above and below, Choose is the trigger's.
     // Not while setup's Your controllers shows what each does.
@@ -1545,6 +1584,12 @@ int run(Options opts) {
       grabFrame.up = up;
       menuGrab.update(input, grabFrame, panel);
     }
+    // Locked: the PIN's page can be moved; the hands do nothing else (the
+    // gestures, the flat screen, the key's colour, the picture's drag).
+    if (appLock.locked()) {
+      screenControl.reset();
+      return;
+    }
 
     // The gestures: buttons held and a twist of that wrist change a value.
     {
@@ -1619,6 +1664,7 @@ int run(Options opts) {
   };
 
   auto stickInput = [&](const ControllerState& input) {
+    if (appLock.locked()) return;  // the PIN's page has no keyboard, list or values
     // Either stick sideways seeks; up/down scrolls lists, else moves the
     // viewpoint or flat screen. With a grip held on 180°/360° video, both
     // ways move the viewpoint (height, sideways) instead. Only the dominant
@@ -1788,14 +1834,14 @@ int run(Options opts) {
   };
 
   auto menuDialogs = [&] {
-    decoderRescue.update({headValid, headPos, menuAt});
+    if (!appLock.locked()) decoderRescue.update({headValid, headPos, menuAt});
     if (panel.open && !loading) releaseUpdate.menuOpened();
     releaseUpdate.poll();
     const PanelFades::MenuChange menuChange = panelFades.followMenu();
     LaunchDialogs::Frame launchFrame;
     launchFrame.menuOpened = menuChange == PanelFades::MenuChange::Opened;
     launchFrame.menuOpen = panel.open;
-    launchFrame.setupRunning = menu.setupRunning();
+    launchFrame.menuTaken = menu.setupRunning() || appLock.locked() || menu.pinPageShown();
     launchFrame.dialogOpen = menu.dialogOpen();
     launchFrame.updateAvailable = releaseUpdate.state() == ReleaseUpdate::State::Available;
     launchFrame.whatsNewOpen = menu.whatsNewOpen();
@@ -1847,6 +1893,7 @@ int run(Options opts) {
     view.softwareDecoding = softwareSince && now - *softwareSince >= 1.0;
     view.scriptStatus = scripts.status();
     deoRemote.fill(view);
+    appLock.fill(view);
     view.playbackFailed = player.failed();
     view.discEncrypted = player.failed() && bdmv::isEncrypted(running.currentFile);
     decoderRescue.fill(view);
@@ -1937,7 +1984,8 @@ int run(Options opts) {
         if (input.hands[h].selectPressed) haptics.pulse(h, 0.2f, 0, 20);
     haptics.feel(menu.takeFeel(), activeHand);
     quality.afterMenu(menu.draggingSlider());
-    session.updateFailureDialog(panel, {headValid && !keyPicking && !hand.select, headPos, menuAt});
+    session.updateFailureDialog(panel,
+                                {headValid && !keyPicking && !hand.select && !appLock.locked(), headPos, menuAt});
   };
 
   auto showHints = [&](const ControllerState& input) {
@@ -1950,7 +1998,7 @@ int run(Options opts) {
       }
       Hints::Frame f;
       f.now = now;
-      f.allowed = !menu.setupRunning() && input.focused;
+      f.allowed = !menu.setupRunning() && !appLock.locked() && input.focused;
       f.menuOpen = panel.open;
       f.menuBroughtBack = menuBroughtBack;
       f.longListPointed = panel.open && menu.pointingAtLongList(f.listPage);
@@ -2045,7 +2093,9 @@ int run(Options opts) {
                           photo || settings.videoMipmaps);
       samplingLog.update(now);
     }
-    if (menu.setupRunning() && !videoImage) scene.video.reset();  // setup floats in the sky
+    // Setup floats in the sky, and so does the lock (no picture, choosePicture()):
+    // without the empty screen a flat video would leave.
+    if ((menu.setupRunning() || appLock.locked()) && !videoImage) scene.video.reset();
 
     // Over the video, in drawing order: the screen's corner handles, the
     // subtitles, loading text, the performance readout, the menu's panels
@@ -2101,6 +2151,10 @@ int run(Options opts) {
     panelFrame.rayDir = rayDir;
     panelFrame.hitPanel = hitPanel;
     panelFrame.hitPoint = hitPoint;
+    if (appLock.locked()) {  // the PIN's page and the pointer, nothing else
+      overlays.clear();
+      scene.onPicture.clear();
+    }
     panelFades.addTo(overlays, panelFrame);
     ControllerView::Frame controllerFrame;
     controllerFrame.now = now;
@@ -2108,6 +2162,7 @@ int run(Options opts) {
     controllerFrame.show = panel.open && settings.showControllerModels;
     controllerFrame.panel = &panel;
     controllerView.update(scene, controllerFrame);
+    if (appLock.locked()) return;
     // Keep the focus target visible over the menus.
     focusMarker.addTo(overlays);
     // Messages in front of the eyes, last, over everything: the recenter

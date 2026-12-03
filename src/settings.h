@@ -85,6 +85,10 @@ struct Settings {
   bool showControllerModels = true;  // tracked controllers while a menu is open
   bool headsetBattery = false;    // Frame: the battery before the strip's Quit (headset_battery.h)
   bool remoteControl = false;     // other apps control playback over DeoVR's protocol (deo_remote.h)
+  // The app lock's PIN (app_lock.h): a salt and the SHA-256 of it and the
+  // digits (empty: none), and the wrong PINs in a row.
+  std::string appLockPin;
+  int appLockWrongTries = 0;
   int volume = 100;               // mpv's, for all videos: the last one set
   int maxVolume = 100;            // the highest the volume goes, percent (kMaxVolumes)
   int audioOffsetMs = 0;          // the sound plays this much earlier (later if negative)

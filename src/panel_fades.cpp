@@ -36,12 +36,14 @@ void PanelFades::update(bool seekStrip) {
   panelOn[Menu::kMain] = panel.open && menu.panelShown(Menu::kMain);
   panelOn[Menu::kBrowser] = panel.open && menu.panelShown(Menu::kBrowser);
   heldStrip = !panel.open && seekStrip;
-  if (heldStrip) {
-    menuFade.hide();
-    for (PanelFade& f : panelFades) {
-      f.fade.hide();
-      f.shown = false;
-    }
+  if (heldStrip) cut();
+}
+
+void PanelFades::cut() {
+  menuFade.hide();
+  for (PanelFade& f : panelFades) {
+    f.fade.hide();
+    f.shown = false;
   }
 }
 

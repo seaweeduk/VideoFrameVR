@@ -1358,6 +1358,24 @@ struct RemoteControlStrings {
   const char* failed;
 };
 
+// The app lock (app_lock.h): Settings' group and its row, and the PIN's page.
+struct AppLockStrings {
+  const char* group;  // also the PIN's page's title
+  const char* hint;   // what it does, and that it doesn't hide the files
+  const char* set;
+  const char* change;
+  const char* remove;
+  // What the page asks for.
+  const char* enter;
+  const char* enterNew;
+  const char* again;
+  // Its message line.
+  const char* digits;  // a new PIN's length
+  const char* wrong;
+  const char* mismatch;
+  const char* wait;  // printf: the time left ("0:30")
+};
+
 // All text shown in VR.
 struct Strings {
   const char* noVideo;
@@ -1666,6 +1684,7 @@ struct Strings {
   const char* foveationLearnedHint;
   ScriptStrings scripts;
   RemoteControlStrings remoteControl;
+  AppLockStrings appLock;
   JobStrings jobs;
   ControlsPageStrings controlsPage;
   GestureStrings gestures;

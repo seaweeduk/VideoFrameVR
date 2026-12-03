@@ -7,7 +7,8 @@
 #include <cstdio>
 
 // Settings: a page in four sections, built from the menu's parts.
-//   General: the menu and its colour, the view, playback, subtitles, Help.
+//   General: the menu and its colour, the view, playback, the app lock
+//   (menu_app_lock.cpp), subtitles, Help.
 //   Controls: what the controllers' buttons do (menu_controls.cpp).
 //   Stash / XBVR: which media server is used, its server and folders, how
 //   it syncs, and sending to it (menu_stash_settings.cpp).
@@ -272,6 +273,7 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
                 command(MenuCommand::ToggleControllerModels))
         .tip(t.showControllerModelsHint);
   }
+  layoutAppLockGroup(page);
 
   // The timeline's preview, and 3D videos' in 3D; on the Frame, what it
   // costs, said under it.

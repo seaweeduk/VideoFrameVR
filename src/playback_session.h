@@ -89,9 +89,9 @@ class PlaybackSession {
   // At the end of a video, the menu opens on the list it was opened from.
   bool menuAtEnd = false;
 
-  // What the command line gave: opened now, or a Stash scene once Stash's
-  // catalog is there.
-  void start(const std::string& file);
+  // What the command line gave: opened by poll() once the app isn't
+  // locked, a Stash scene once Stash's catalog is there too.
+  void start(const std::string& file) { startFile = file; }
   // Opens a video with what is remembered about it. True if its format was
   // remembered. A video given `startAt` (seconds, 0 or more) starts there,
   // and is not resumed where it was left.
@@ -116,7 +116,10 @@ class PlaybackSession {
   bool handle(const MenuCommand& c);
 
   // Each frame, in this order, with the app's own work between them.
-  void pollFailure();
+  // `locked` (the app lock's): nothing opens. A failed scene's stream, the
+  // command line's file, the next video or photo and the slideshow wait,
+  // and happen once it is unlocked.
+  void pollFailure(bool locked);
   // Once per failed open, without covering another dialog or first-run setup.
   struct FailureDialogFrame {
     bool canShow;
@@ -126,7 +129,7 @@ class PlaybackSession {
   void updateFailureDialog(MenuPanels& panel, const FailureDialogFrame& frame);
   void countPlay(bool opened);
   void pollRecord(bool libraryChanged);
-  void poll();
+  void poll(bool locked);
   void detectFormat();
   // The video's size (so its format) and its settings are known.
   bool settled() const { return knownWidth > 0 && !awaitingRecord; }
@@ -206,8 +209,7 @@ class PlaybackSession {
   EyesLook eyesLook = EyesLook::None;
   double eyesLookAt = 0;  // glfwGetTime() it starts
   bool formatDetected = false;  // for this file: logged once, then as it changes
-  // A Stash scene given on the command line opens once Stash's catalog is there.
-  std::string startScene;
+  std::string startFile;  // start()'s, until it opens
   // The playing file's content record is still being found: its settings
   // apply when it is (they are newer than any videos.conf has).
   bool awaitingRecord = false;

@@ -68,6 +68,7 @@ nlohmann::ordered_json statusJson(const ControlSocket::Status& from) {
   j["seeking"] = s.seeking;
   j["moving"] = s.moving;
   j["menuOpen"] = from.menuOpen;
+  j["locked"] = from.locked;
   j["loadCount"] = from.player.loadCount();
   if (from.player.counting()) {
     const VideoPlayer::Counts& counts = from.player.counts();

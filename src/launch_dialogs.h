@@ -8,7 +8,8 @@
 
 // The dialogs a run shows once, as the menu opens: a newer release offered
 // (release_update.h), then What's new (whats_new.h). Neither opens during
-// setup or over another dialog, and the update's comes first.
+// setup, while the app is locked or over another dialog, and the update's
+// comes first.
 class LaunchDialogs {
  public:
   // What's new's notes since the version last seen (WhatsNewLaunch);
@@ -18,7 +19,9 @@ class LaunchDialogs {
   struct Frame {
     bool menuOpened = false;  // this frame (PanelFades::followMenu())
     bool menuOpen = false;
-    bool setupRunning = false;
+    // By first-run setup or the app lock, or its page still shown (it is
+    // left later in the frame of the unlock, and leaving it closes dialogs).
+    bool menuTaken = false;
     bool dialogOpen = false;
     bool updateAvailable = false;  // ReleaseUpdate::State::Available
     bool whatsNewOpen = false;     // Menu::whatsNewOpen()

@@ -88,7 +88,7 @@ void Menu::draw(PanelId panel, cairo_t* cr) {
 }
 
 const std::vector<Menu::Button>& Menu::layOut() {
-  if (setup_)
+  if (setupShown())
     SetupPages::layout(*this);
   else
     layout(true);
@@ -276,10 +276,12 @@ void Menu::update(const MenuView& view) {
     accent_ = accentColours(accent);
     finishes_.setAccent(accent_);
   }
+  const AppLockView lockWas = view_.appLock;
   if (&view == &nextView_) std::swap(view_, nextView_);
   else view_ = view;
   viewCopies_.take(view_);
   view_.accent = accent;
+  followAppLock(lockWas);
   // This video goes with the video (changed: the page is laid out again).
   if (view_.currentFile.empty() && settingsPages_.videoSection == VideoSection::ThisVideo)
     settingsPages_.videoSection = VideoSection::Display;
@@ -415,6 +417,8 @@ void Menu::updateVideoSettings(const MenuView& view) {
 }
 
 bool Menu::panelShown(PanelId panel) const {
+  // Locked: the PIN's page alone, also over setup.
+  if (view_.appLock.ask == AppLockView::Ask::Unlock) return panel == kBrowser;
   if (setup_) return panel == kSetup;
   switch (panel) {
     case kMain: return true;
@@ -653,7 +657,7 @@ MenuCommand Menu::click() {
   // touch screen), though it may drag on from there.
   const bool stoppedGlide = listGliding();
   dropListPress();
-  if (setup_ && SetupPages::press(*this)) return {};
+  if (setupShown() && SetupPages::press(*this)) return {};
   if (dialog_ != Dialog::None) {
     // Modal: only the dialog's own buttons (and notes that scroll) react, a
     // click next to it does nothing.
@@ -762,7 +766,7 @@ MenuCommand Menu::drag(bool held) {
       !holding<SliderPress>())
     return {};
   if (holding<TreePress>()) {
-    if (setup_ && setup_->folders) return SetupPages::drag(*this, held);
+    if (setupShown() && setup_->folders) return SetupPages::drag(*this, held);
     press_ = {};  // its tree went
   }
   if (holding<RatingPress>()) return dragRating(held);
@@ -870,7 +874,7 @@ void Menu::cancelDrag() {
 }
 
 void Menu::scroll(double rows) {
-  if (setup_) {  // the browser under it stays as it was
+  if (setupShown()) {  // the browser under it stays as it was
     SetupPages::scroll(*this, rows);
     return;
   }
@@ -1131,10 +1135,22 @@ const Menu::PageKind Menu::kPages[] = {
      StashPages::layoutSceneDetails,
      [](Menu& m, cairo_t* cr) { StashPages::drawSceneDetailsHeading(m, cr); },
      StashPages::leaveSceneDetails, nullptr},
+    {PageKind::kAlone | PageKind::kGrouped,  // Pin
+     [](Menu& m) { m.layoutPinPage(); }, nullptr,
+     [](Menu& m) {
+       // Settings' steps are left with the page; locked, it stays.
+       m.pinPad_.typed.clear();
+       using Ask = AppLockView::Ask;
+       if (m.view_.appLock.ask != Ask::Nothing && m.view_.appLock.ask != Ask::Unlock)
+         m.queueCommand({MenuCommand::CancelPin});
+     },
+     [](Menu& m, const MenuView& view) {
+       if (view.appLockWait != m.view_.appLockWait) m.dirty_ = true;  // its countdown, a second at a time
+     }},
 };
 
 void Menu::showPage(Page page) {
-  static_assert(std::size(kPages) == static_cast<size_t>(Page::StashSceneDetails) + 1);
+  static_assert(std::size(kPages) == static_cast<size_t>(Page::Pin) + 1);
   stopPreview();
   // Stash's pages are left only while its menu is there.
   if (const auto leave = pageKind().leave; leave && (stashMenu_ || !stashPage())) leave(*this);
@@ -2033,7 +2049,7 @@ void Menu::drawBrowser(cairo_t* cr) {
 }
 
 void Menu::browserChanged(double y0, double y1, double x0, double x1) {
-  if (setup_) {  // its keyboard and fields
+  if (setupShown()) {  // its keyboard and fields
     if (y0 <= 0 && y1 >= kBrowserHeight && x0 <= 0 && x1 >= kBrowserWidth)
       dirty_ = true;
     else
@@ -2092,7 +2108,7 @@ void Menu::sliderChanged(MenuCommand::Type type, double below, int option) {
 }
 
 void Menu::redraw() {
-  if (setup_) {
+  if (setupShown()) {
     SetupPages::redraw(*this);
     return;
   }

@@ -52,6 +52,7 @@ add_executable(videoframevr
   src/launch_dialogs.cpp
   src/menu_opening.cpp
   src/recentering.cpp
+  src/app_lock.cpp
   src/gl_util.cpp
   src/autofocus.cpp
   src/bluray.cpp
@@ -116,6 +117,7 @@ add_executable(videoframevr
   src/media_server.cpp
   src/menu.cpp
   src/menu_adjust.cpp
+  src/menu_app_lock.cpp
   src/menu_browser.cpp
   src/menu_command.cpp
   src/menu_grab.cpp

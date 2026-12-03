@@ -540,8 +540,8 @@ std::string DeoRemote::openable(const std::string& asked) const {
 void DeoRemote::act(const Frame& frame, CommandInbox& inbox) {
   const PlaybackStatus& s = frame.status;
   const deo::Request& p = *pending_;
-  if (frame.setupRunning) {
-    std::printf("Remote control: a request refused while setup shows\n");
+  if (frame.refuse) {
+    std::printf("Remote control: a request refused while setup or the app lock shows\n");
     pending_.reset();
     return;
   }

@@ -55,7 +55,7 @@ class DeoRemote {
   struct Frame {
     bool enabled;  // Settings::remoteControl
     const PlaybackStatus& status;
-    bool setupRunning;  // first-run setup shows: requests are refused
+    bool refuse;  // requests are refused: first-run setup shows, or the app is locked
     // The media server's scenes, while one is in use: a scene streamed from
     // it is told by the server's path of its file.
     const StashCatalog* catalog;

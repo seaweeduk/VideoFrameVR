@@ -5,6 +5,7 @@
 
 #include "accent.h"
 #include "anti_shimmer.h"
+#include "app_lock.h"
 #include "colour_balance.h"
 #include "control_map.h"
 #include "deo_remote.h"
@@ -187,6 +188,7 @@ struct MenuViewLayout {
   ScriptStatus scriptStatus;    // funscripts: how far the way to a device has got, and whether the video has a script
   bool remoteControl = false;   // other apps' remote control (Settings::remoteControl) ...
   RemoteControlStatus remoteControlStatus;  // ... and how it is doing
+  AppLockView appLock;          // the app lock: a PIN set, what its page asks for (app_lock.h)
   std::string downloadsTo;      // Settings::downloadsTo
   // The strip's delete button (docs/alpha/delete-file.md): not shown
   // (nothing open, a link), shown, or shown disabled for a scene played
@@ -208,7 +210,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
                  freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
-                 crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus,
+                 crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
                  downloadsTo, deletable] = v;
     return std::tie(halfPacked, passthrough, colourKey, keyColour, fillChecked, fillChecking,
                     greenScreenFound, keyPicking, keyPickNote, gpuMemoryFailed, packedAlpha, maskFormat, maskLayers,
@@ -221,7 +223,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
                     freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
-                    crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus,
+                    crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
                     downloadsTo, deletable);
   };
   return fields(a) == fields(b);
@@ -248,7 +250,8 @@ struct MenuViewRows {
 };
 
 // Shown on one page only, which compares them itself (Menu::PageKind's
-// update): Video settings' Display, Focus, and the Library's banner.
+// update): Video settings' Display, Focus, the Library's banner, and the
+// PIN's page.
 struct MenuViewPage {
   // Global eye size: the choice (pixels with stops, otherwise percent),
   // and the requested and allowed scales in percent.
@@ -268,6 +271,7 @@ struct MenuViewPage {
   int userPresetsListed = 0;
   int userPresetShown = -1;
   const Presets* presets = nullptr;
+  int appLockWait = 0;  // seconds before the next PIN may be tried (AppLock), 0: none
   FocusView focus;  // stereo focus of the running video
   bool motionEmulation = true;  // global: head translation emulation (motion.h)
   int motionDistance = 200;     // ... cm

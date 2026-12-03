@@ -107,6 +107,11 @@ To uninstall, right-click VideoFrameVR in the application menu, or open the
 installer again, and choose **Uninstall**. Your settings and history are kept.
 To delete them too, choose **Remove everything**. Offline videos are always kept.
 
+### Forgotten PIN
+
+If you forget the PIN of **Settings → App lock**, close the app and delete the
+line that starts with `app_lock_pin=` from `~/.config/videoframevr/settings.conf`.
+
 ## Report a problem
 
 1. In the app, open **Settings → Help → Save diagnostics**. It saves a zip of the

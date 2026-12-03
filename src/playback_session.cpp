@@ -225,14 +225,6 @@ void PlaybackSession::rememberFormat() {
   running.storeVideo(VideoSettings::kFormat);
 }
 
-void PlaybackSession::start(const std::string& file) {
-  startScene = isStashScene(file) ? file : "";
-  if (!file.empty() && startScene.empty()) {
-    open(file);
-    startShuffle();
-  }
-}
-
 void PlaybackSession::step(int step, bool atEnd) {
   using For = NeighborLookup::For;
   // Previous or Next pressed while an end's step is under way: it is theirs.
@@ -402,7 +394,8 @@ bool PlaybackSession::handle(const MenuCommand& c) {
   return true;
 }
 
-void PlaybackSession::pollFailure() {
+void PlaybackSession::pollFailure(bool locked) {
+  if (locked) return;  // nothing opens; the failure is still there after
   // A Stash scene's file on a server that doesn't play plays from Stash's
   // stream instead (once: the stream is no server's file), if that serves it.
   // Not a local video failure: the stream is the same video.
@@ -494,13 +487,8 @@ void PlaybackSession::pollRecord(bool libraryChanged) {
   }
 }
 
-void PlaybackSession::poll() {
+void PlaybackSession::poll(bool locked) {
   pollFormatCheck();
-  if (!startScene.empty() && stash && stash->catalog()) {
-    open(startScene);
-    startShuffle();
-    startScene.clear();
-  }
   if (nextPhoto.valid() &&
       nextPhoto.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     photoPreloader.preload(nextPhoto.get());
@@ -510,6 +498,14 @@ void PlaybackSession::poll() {
       (!player.playback().endReached || stickSeek.active() ||
        player.counts().restarts != neighbor->restarts))
     neighbor.reset();
+  // Locked: nothing opens. What would waits, and the end isn't taken yet
+  // (wasAtEnd): it steps on once unlocked.
+  if (locked) return;
+  if (!startFile.empty() && (!isStashScene(startFile) || (stash && stash->catalog()))) {
+    open(startFile);
+    startShuffle();
+    startFile.clear();
+  }
   if (neighbor && neighbor->found.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     NeighborLookup done = std::move(*neighbor);
     neighbor.reset();

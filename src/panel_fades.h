@@ -46,6 +46,10 @@ class PanelFades {
   void update(bool seekStrip);
   // The strip has stopped being shown and fades out (the seek preview with it).
   bool stripFading() const;
+  // The panels gone at once, not fading out as they were last drawn (the
+  // app just locked, app_lock.h); the browser fades in again once its page
+  // is drawn.
+  void cut();
   // Drawn over the video, after the readout and before the focus markers.
   void addTo(std::vector<OverlayDraw>& overlays, const Frame& frame);
 

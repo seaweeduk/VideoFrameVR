@@ -9,7 +9,7 @@ LaunchDialogs::LaunchDialogs(std::vector<ReleaseNotes> whatsNew) {
 
 LaunchDialogs::Steps LaunchDialogs::update(const Frame& f) {
   Steps steps;
-  const bool free = f.menuOpen && !f.setupRunning && !f.dialogOpen;
+  const bool free = f.menuOpen && !f.menuTaken && !f.dialogOpen;
   // Never over playback: offered as the menu opens.
   if (offer_ == Offer::NotOffered && f.menuOpened && free && f.updateAvailable) {
     offer_ = Offer::Offered;

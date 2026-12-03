@@ -261,6 +261,8 @@ class Menu {
   // Finished: the places ticked are pinned.
   void endSetup(bool finished);
   bool setupRunning() const { return setup_ != nullptr; }
+  // The app lock's PIN page (menu_app_lock.cpp) is shown.
+  bool pinPageShown() const { return page_ == Page::Pin; }
   // Setup's Your controllers shows: buttons are pressed to see what they do.
   bool setupShowsControls() const;
   // Whether a controller is tracked: Welcome's button waits for one.
@@ -443,7 +445,8 @@ class Menu {
  private:
   enum class Page { Main, Settings, VideoSettings, Files, Library, Focus, StashScenes, StashHome, StashPerformers, StashPerformer,
                     StashStudios, StashStudio, Network, Offline, Places,
-                    StashSceneDetails };  // the strip's Scene tab (menu_stash_scene.cpp)
+                    StashSceneDetails,  // the strip's Scene tab (menu_stash_scene.cpp)
+                    Pin };  // the app lock's PIN asked for (menu_app_lock.cpp)
   // What each page is and does, by Page (kPages, menu.cpp).
   struct PageKind {
     enum : unsigned {
@@ -693,6 +696,17 @@ class Menu {
   // Intiface's address or Stash's server being typed in (over the
   // keyboard), or Stash's ratings and plays being sent.
   enum class SettingsPanel : uint8_t { Sections, ScriptAddress, ServerEditor, SendPanel };
+  // The app lock (app_lock.h, menu_app_lock.cpp): Settings' group, and the
+  // PIN's page, shown alone while locked or for Settings' steps, with its
+  // number pad and the digits typed so far, as dots. The page follows what
+  // the view asks for (update()).
+  void layoutAppLockGroup(PageLayout& page);
+  void layoutPinPage();
+  double pinPageBottom();
+  void followAppLock(const AppLockView& was);
+  struct PinPad {
+    std::string typed;
+  } pinPad_;
   // `stash`: what the Stash section shows, if not what it shows now (the fit check).
   void layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash = nullptr);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
@@ -1099,7 +1113,7 @@ class Menu {
   // submitText() and stopEditing() each do what theirs does.
   enum class TextTarget { Setup, SmbForm, PlaceName, PresetName, ScriptAddress, Stash, Search };
   TextTarget textTarget() const {
-    if (setup_ && setupText()) return TextTarget::Setup;
+    if (setupShown() && setupText()) return TextTarget::Setup;
     if (network_.form.kind != SmbForm::Kind::None) return TextTarget::SmbForm;
     if (page_ == Page::Places) return TextTarget::PlaceName;
     if (page_ == Page::VideoSettings && settingsPages_.presetChange.naming()) return TextTarget::PresetName;
@@ -1110,7 +1124,7 @@ class Menu {
   // Typing into it: the keyboard shows (under the search's results). In
   // setup, only into its own fields.
   bool editingFilter() const {
-    if (setup_) return (network_.form.kind != SmbForm::Kind::None || setupText()) && editing_;
+    if (setupShown()) return (network_.form.kind != SmbForm::Kind::None || setupText()) && editing_;
     return editing_ && (textTarget() != TextTarget::Search || page_ == Page::Files ||
                         page_ == Page::Library || page_ == Page::Network);
   }
@@ -2339,6 +2353,8 @@ class Menu {
   // First-run setup's pages, laid out and drawn by SetupPages (menu_setup.h)
   // while setup_ is set; the Stash step's field typed into, if any.
   std::unique_ptr<SetupMenu> setup_;
+  // ... unless the app is locked: the PIN's page shows in its place.
+  bool setupShown() const { return setup_ && view_.appLock.ask != AppLockView::Ask::Unlock; }
   std::string* setupText() const;
   std::unique_ptr<MenuHints> hints_;  // once setHintBindings() or drawHint() is called
   // Settings' Controls (menu_controls.cpp): SteamVR's drawings of the

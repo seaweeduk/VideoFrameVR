@@ -123,6 +123,8 @@ std::string allLines(const Settings& s) {
   out << "show_controller_models=" << (s.showControllerModels ? 1 : 0) << "\n";
   out << "show_headset_battery=" << (s.headsetBattery ? 1 : 0) << "\n";
   out << "remote_control=" << (s.remoteControl ? 1 : 0) << "\n";
+  out << "app_lock_pin=" << s.appLockPin << "\n";
+  out << "app_lock_wrong_tries=" << s.appLockWrongTries << "\n";
   out << "volume=" << s.volume << "\n";
   out << "max_volume=" << s.maxVolume << "\n";
   out << "audio_offset_ms=" << s.audioOffsetMs << "\n";
@@ -326,6 +328,8 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "show_controller_models") s.showControllerModels = value != "0";
     else if (key == "show_headset_battery") s.headsetBattery = value == "1";
     else if (key == "remote_control") s.remoteControl = value == "1";
+    else if (key == "app_lock_pin") s.appLockPin = value;
+    else if (key == "app_lock_wrong_tries") s.appLockWrongTries = std::max(0, std::atoi(value.c_str()));
     else if (key == "volume") s.volume = std::clamp(std::atoi(value.c_str()), kVolume.least, kVolume.most);
     else if (key == "max_volume") s.maxVolume = maxVolumeChoice(std::atoi(value.c_str()));
     else if (key == "audio_offset_ms")

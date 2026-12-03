@@ -83,6 +83,10 @@ struct MenuCommand {
               // ControllerType, path: GestureMap::listLine()).
               AddGesture, ChangeGesture, RemoveGesture, RestoreGestures,
               ToggleMenu,  // open or close the menu
+              // The app lock (app_lock.h): Settings' steps to set, change or
+              // remove the PIN, begun, or left; the digits typed on the
+              // PIN's page (path, as typed: leading zeros count).
+              SetPin, ChangePin, RemovePin, CancelPin, EnterPin,
               SetPaused,   // value 1 paused, 0 playing
               OpenFileAt,  // OpenFile, starting at `value` seconds
               FrameStep,   // the paused video a frame back (value -1) or forward (1)
@@ -123,6 +127,7 @@ struct MenuCommand {
   // RenameUserPreset: its file and the new name, one per line;
   // MoveUserPreset: its file (value: places, -1 up).
   // SetKeyboardLayout: the layout and the other one, one per line.
+  // EnterPin: the digits.
   std::string path;
   // SetFocus: the FocusControl; SeekTo: 1 = from the seek bar; SetupStash,
   // SetStashServer; OpenFile, OpenFileAt: 1 = Shuffle from it, for the list it is
