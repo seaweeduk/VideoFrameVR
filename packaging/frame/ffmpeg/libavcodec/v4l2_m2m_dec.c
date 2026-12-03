@@ -45,6 +45,8 @@
 #include "libavcodec/bytestream.h"
 #include "codec_internal.h"
 #include "libavcodec/decode.h"
+#include "libavcodec/startcode.h"
+#include "hevc/hevc.h"
 
 #include "libavcodec/hwaccels.h"
 #include "libavcodec/internal.h"
@@ -629,6 +631,87 @@ static int iris_staged_packet_fits(AVCodecContext * const avctx, V4L2m2mContext 
 }
 #endif
 
+// After STOP/LAST/START Iris treats an open GOP as continuous playback. Its
+// RASL pictures can then reach the display without their pre-seek references.
+// Suppress only the RASLs belonging to the first CRA, not later open GOPs.
+// RADL pictures also precede the CRA in display order but are decodable.
+// Only the first slice of a picture moves the state.
+static int iris_skip_seek_slice(enum IrisSeekPictures *state, int type, int layer, int first_slice)
+{
+    const int rasl = type == HEVC_NAL_RASL_N || type == HEVC_NAL_RASL_R;
+    const int radl = type == HEVC_NAL_RADL_N || type == HEVC_NAL_RADL_R;
+    if (layer || type >= HEVC_NAL_VPS)
+        return 0;
+    if (first_slice) {
+        if (*state == IRIS_SEEK_FIRST_PICTURE)
+            *state = type == HEVC_NAL_CRA_NUT ? IRIS_SEEK_CRA_LEADING : IRIS_SEEK_NORMAL;
+        else if (!rasl && !radl)
+            *state = IRIS_SEEK_NORMAL;
+    }
+    return *state == IRIS_SEEK_CRA_LEADING && rasl;
+}
+
+// hevc_mp4toannexb has run. header is the offset of the first header byte;
+// a missing or incomplete two-byte header ends the scan.
+static int iris_next_nal(const AVPacket *pkt, int from)
+{
+    uint32_t code = UINT32_MAX;
+    const uint8_t *end = pkt->data + pkt->size;
+    const uint8_t *p = avpriv_find_start_code(pkt->data + from, end, &code);
+    return p < end && (code >> 8) == 1 ? (int)(p - pkt->data) - 1 : pkt->size;
+}
+
+// The packet can share the demuxer's cached copy, so it is made writable
+// before the first change: moving a kept NAL, or the padding that
+// av_shrink_packet writes. A packet with nothing left to keep is dropped
+// without a copy.
+static int iris_filter_seek_packet(V4L2m2mContext *s, AVPacket *pkt)
+{
+    int header = iris_next_nal(pkt, 0);
+    int start = 0, written = 0, keep_packet = 0;
+    int ret;
+    while (header < pkt->size) {
+        const int type = (pkt->data[header] >> 1) & 63;
+        const int layer = ((pkt->data[header] & 1) << 5) | (pkt->data[header + 1] >> 3);
+        const int first_slice = header + 2 < pkt->size && (pkt->data[header + 2] & 0x80);
+        const int skip = iris_skip_seek_slice(&s->iris_seek_pictures, type, layer, first_slice);
+        int next, end;
+        if (!skip && written == start && s->iris_seek_pictures == IRIS_SEEK_NORMAL)
+            return 0; // no more filtering, even in this packet
+        next = iris_next_nal(pkt, header + 2);
+        end = next == pkt->size ? next : next - 3;
+        if (next < pkt->size && end > header + 2 && !pkt->data[end - 1])
+            --end; // four-byte start code
+        if (skip) {
+            s->iris_seek_skipped += first_slice;
+        } else {
+            // With the last slice removed, don't submit just its AUD or SEI.
+            // Other slices, parameter sets (VPS to PPS follow the slice
+            // types) and sequence boundaries still belong to the decoder.
+            keep_packet |= type <= HEVC_NAL_PPS ||
+                           type == HEVC_NAL_EOS_NUT || type == HEVC_NAL_EOB_NUT;
+            if (written < start) {
+                if ((ret = av_packet_make_writable(pkt)) < 0)
+                    return ret;
+                memmove(pkt->data + written, pkt->data + start, end - start);
+            }
+            written += end - start;
+        }
+        start = end;
+        header = next;
+    }
+    if (written == start)
+        return 0;
+    if (!keep_packet) {
+        av_packet_unref(pkt);
+        return 0;
+    }
+    if ((ret = av_packet_make_writable(pkt)) < 0)
+        return ret;
+    av_shrink_packet(pkt, written);
+    return 0;
+}
+
 static int try_enqueue_src(AVCodecContext * const avctx, V4L2m2mContext * const s, const int do_not_get)
 {
     int ret;
@@ -663,8 +746,23 @@ static int try_enqueue_src(AVCodecContext * const avctx, V4L2m2mContext * const 
                 s->extdata_sent = 0;
             }
 
-            if (s->buf_pkt.size != 0)
+            if (s->buf_pkt.size != 0) {
+                // Only here, on a new packet: one kept after a full queue
+                // must not move the seek state again.
+                if (s->iris_seek_pictures != IRIS_SEEK_NORMAL) {
+                    ret = iris_filter_seek_packet(s, &s->buf_pkt);
+                    if (ret < 0) {
+                        av_packet_unref(&s->buf_pkt);
+                        return ret;
+                    }
+                    if (s->iris_seek_pictures == IRIS_SEEK_NORMAL && s->iris_seek_skipped)
+                        av_log(avctx, AV_LOG_VERBOSE, "Iris seek skipped %d RASL pictures\n",
+                               s->iris_seek_skipped);
+                    if (!s->buf_pkt.size)
+                        continue; // nothing left for the decoder: take the next packet
+                }
                 break;
+            }
 
             if (s->buf_pkt.side_data_elems == 0) {
                 av_log(avctx, AV_LOG_WARNING, "Empty pkt from ff_decode_get_packet - treating as EOF\n");
@@ -1868,6 +1966,8 @@ static int iris_drain_seek(AVCodecContext *avctx, V4L2m2mContext *s)
     s->output.done = s->capture.done = 0;
     s->capture.flag_last = 0;
     s->capture.actual_last = 0;
+    s->iris_seek_pictures = IRIS_SEEK_FIRST_PICTURE;
+    s->iris_seek_skipped = 0;
     ret = 0;
     av_log(avctx, AV_LOG_VERBOSE, "Iris seek kept the decoder session (%.1f ms)\n",
            (av_gettime_relative() - began) / 1000.0);

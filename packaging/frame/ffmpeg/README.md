@@ -43,8 +43,10 @@ All of it works around the Frame's `iris_driver` or fits the decoder to this app
   plus the caller's spare frames, instead of a fixed count.
 - **Seeks.** For HEVC a seek keeps the session. It stops the decoder, discards
   old pictures up to the last one and starts it again, without restarting either
-  queue. `drain_seek_status` tells the caller whether that worked or the decoder
-  must be reopened.
+  queue. If the new position starts at a clean random access picture, the
+  decoder skips its RASL slices: they can reference pictures before the seek.
+  Later groups of pictures play normally. `drain_seek_status` tells the caller
+  whether the restart worked or the decoder must be reopened.
 - **Staged start.** When Iris refuses a new session for a large stream, the
   decoder programs the full-size compressed capture format first and
   provisional, smaller input sizes, so the stream's own headers bring the real

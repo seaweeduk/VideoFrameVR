@@ -84,6 +84,12 @@ enum IrisStartup {
     IRIS_START_READY,
 };
 
+enum IrisSeekPictures {
+    IRIS_SEEK_NORMAL,
+    IRIS_SEEK_FIRST_PICTURE,
+    IRIS_SEEK_CRA_LEADING,
+};
+
 typedef struct V4L2m2mContext {
     char devname[PATH_MAX];
     int fd;
@@ -130,6 +136,8 @@ typedef struct V4L2m2mContext {
     enum IrisStartup iris_startup;
     int64_t iris_startup_deadline;
     int64_t iris_seek_deadline;
+    enum IrisSeekPictures iris_seek_pictures;
+    int iris_seek_skipped;
     // Iris that reports its capture minimum (V4L2_CID_MIN_BUFFERS_FOR_CAPTURE),
     // as the upstream driver in SteamOS 0.5.10 does: it decodes into private
     // reference buffers and follows the stateful decoder sequence, so large
