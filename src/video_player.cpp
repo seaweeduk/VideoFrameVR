@@ -425,11 +425,8 @@ void VideoPlayer::load(const std::string& path, double start) {
     std::thread(std::move(find)).detach();
   }
   startOpening(Sent{nowSeconds()});
-  cacheWaitSince_ = -1;
+  cacheWaitSince_.reset();
   edge_.load(path);
-  playback_.title.clear();  // "Loading …" until this file's title, not the last one's
-  playback_.views = TwoViews::No;  // until mpv says (setViews())
-  playback_.readAhead = false;     // not the last file's (SeekPreview opens on it)
   exportRefused_ = compressedRefused_ = false;
   seeks_.reset();
   // The scene shows nothing until the new first frame, and the old decoder's
@@ -464,6 +461,38 @@ void VideoPlayer::startOpening(Opening stage) {
   logReachedLoad_ = false;
   remoteFailed_ = false;
   gpuRetry_ = GpuRetry::None;
+  playback_.title.clear();  // "Loading …" until this file's title, not the last one's
+  playback_.views = TwoViews::No;  // until mpv says (setViews())
+  playback_.readAhead = false;     // not the last file's (SeekPreview opens on it)
+  if (lastFileOnly()) forgetLastFile();
+}
+
+// What mpv tells of a file as it ends (onPropertyGone()), while it tells
+// nothing more of it (lastFileOnly()).
+void VideoPlayer::forgetLastFile() {
+  PlaybackState& p = playback_;
+  p.position = p.duration = p.bufferedUntil = p.fps = 0;
+  p.audioChannels = 0;
+  p.endReached = false;
+  p.tracks.clear();
+  p.subtitleText.clear();
+  p.videoCodec.clear();
+  p.pixelFormat.clear();
+  p.audioCodec.clear();
+  pictureSubtitle_ = false;
+  updateSubtitleVisibility();
+  mpvChapters_.clear();
+  mpvChapter_ = -1;
+  updateChapters();
+  cacheWaitSince_.reset();
+}
+
+void VideoPlayer::fileStarted() {
+  opening_ = Started{};
+  if (failure_ == Failure::CloseTimedOut) {  // late, but it closed after all
+    failure_ = Failure::None;
+    firstFrame_ = FirstFrame::Waiting;
+  }
 }
 
 void VideoPlayer::reopened() {
@@ -492,7 +521,7 @@ bool VideoPlayer::waiting() const {
   const double now = nowSeconds();
   // A partial download's seek past what has arrived, paused or playing.
   if (edge_.seekWaits(now, kSeekWaitShown)) return true;
-  return cacheWaitSince_ >= 0 && now - cacheWaitSince_ > kWaitShown && !seeks_.onItsWay() && !playback_.paused;
+  return cacheWaitSince_ && now - *cacheWaitSince_ > kWaitShown && !seeks_.onItsWay() && !playback_.paused;
 }
 
 bool VideoPlayer::takeOpened() {
@@ -517,9 +546,7 @@ void VideoPlayer::stop() {
   const char* cmd[] = {"stop", nullptr};
   mpv_command_async(mpv_, 0, cmd);
   path_.clear();
-  updateChapters();
   startOpening(Idle{});
-  cacheWaitSince_ = -1;
   edge_.stop();
   seeks_.reset();
   releaseTarget();  // no stale frame from the closed file
@@ -543,9 +570,12 @@ void VideoPlayer::setVolume(int volume) { command(("set volume " + std::to_strin
 
 void VideoPlayer::setLoop(bool loop) { command(loop ? "set loop-file inf" : "set loop-file no"); }
 
-void VideoPlayer::selectAudio(int64_t id) { command(("set aid " + std::to_string(id)).c_str()); }
+void VideoPlayer::selectAudio(int64_t id) {
+  if (!postponed()) command(("set aid " + std::to_string(id)).c_str());
+}
 
 void VideoPlayer::selectSubtitle(int64_t id) {
+  if (postponed()) return;
   command(id > 0 ? ("set sid " + std::to_string(id)).c_str() : "set sid no");
 }
 
@@ -691,7 +721,7 @@ void VideoPlayer::updateChapters() {
   const std::vector<Chapter> was = std::move(playback_.chapters);
   playback_.chapters = mpvChapters_;
   discChapters_ = false;
-  if (playback_.chapters.empty() && bdmv::isDiscImage(path_))
+  if (playback_.chapters.empty() && !lastFileOnly() && bdmv::isDiscImage(path_))
     if (const auto disc = bdmv::known(path_)) {
       for (const double time : disc->title.chapters) playback_.chapters.push_back({time, {}});
       discChapters_ = !playback_.chapters.empty();
@@ -742,6 +772,7 @@ bool VideoPlayer::frameStep(bool back) {
 }
 
 void VideoPlayer::requestSeek(const SeekQueue::SeekRequest& request) {
+  if (postponed()) return;
   if (sleep_.seek(request, playback_)) return;
   if (path_.empty()) return;
   seeks_.add(request);
@@ -757,6 +788,7 @@ void VideoPlayer::sendSeek() {
 }
 
 void VideoPlayer::addSubtitle(const std::string& path) {
+  if (postponed()) return;
   const std::string url = remote::mpvUrl(path, true);
   const char* cmd[] = {"sub-add", url.c_str(), "select", nullptr};
   mpv_command_async(mpv_, 0, cmd);
@@ -957,13 +989,7 @@ void VideoPlayer::onLogMessage(const mpv_event* ev) {
 
 void VideoPlayer::onStartFile(const mpv_event* ev) {
   startedEntry_ = static_cast<mpv_event_start_file*>(ev->data)->playlist_entry_id;
-  if (countedEntry_ && startedEntry_ == countedEntry_) {
-    opening_ = Started{};
-    if (failure_ == Failure::CloseTimedOut) {  // late, but it closed after all
-      failure_ = Failure::None;
-      firstFrame_ = FirstFrame::Waiting;
-    }
-  }
+  if (countedEntry_ && startedEntry_ == countedEntry_) fileStarted();
   ++counts_.restarts;
   counts_.seek = false;
   if (timing_) {
@@ -1014,6 +1040,7 @@ void VideoPlayer::onVideoReconfig() {
 }
 
 void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
+  if (lastFileOnly()) return;  // the last file's
   if (ev->reply_userdata == kTracksReply + loadRequest_ && current_ && ev->error >= 0 &&
       sleep_.awake()) {
     const auto* prop = static_cast<mpv_event_property*>(ev->data);
@@ -1079,7 +1106,10 @@ void VideoPlayer::onPropertyChange(const mpv_event* ev) {
     onCountedProperty(name, prop);
   else if (prop->format == MPV_FORMAT_NONE)  // property became unavailable
     onPropertyGone(name);
-  else
+  // Nothing of the last file is shown as the asked one's, but pause, volume
+  // and mute (mpv's own) and the transfer (how it draws the last file).
+  else if (!lastFileOnly() || name == "pause" || name == "volume" || name == "mute" ||
+           name == "video-params/gamma")
     onPropertyValue(name, prop);
 }
 
@@ -1142,8 +1172,10 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
     else if (name == "demuxer-cache-idle") playback_.readAhead = v;
     else if (name == "mute") playback_.muted = v;
     else if (name == "eof-reached") playback_.endReached = v;
-    else if (name == "paused-for-cache")
-      cacheWaitSince_ = !v ? -1 : cacheWaitSince_ >= 0 ? cacheWaitSince_ : nowSeconds();
+    else if (name == "paused-for-cache") {
+      if (!v) cacheWaitSince_.reset();
+      else if (!cacheWaitSince_) cacheWaitSince_ = nowSeconds();
+    }
     else if (name == "seeking") edge_.seeking(v, nowSeconds());
   } else if (prop->format == MPV_FORMAT_STRING) {
     const char* s = *static_cast<char**>(prop->data);
@@ -1195,7 +1227,7 @@ void VideoPlayer::onPropertyGone(const std::string& name) {
   }
   else if (name == "sub-text") playback_.subtitleText.clear();
   else if (name == "eof-reached") playback_.endReached = false;
-  else if (name == "paused-for-cache") cacheWaitSince_ = -1;
+  else if (name == "paused-for-cache") cacheWaitSince_.reset();
   else if (name == "seeking") edge_.seeking(false, 0);
   else if (name == "video-format") playback_.videoCodec.clear();
   else if (name == "video-params/pixelformat") playback_.pixelFormat.clear();
@@ -1301,7 +1333,7 @@ void VideoPlayer::retryVideoTarget() {
 void VideoPlayer::stopFailedPlayback() {
   // With nothing asked, or the load waiting for the slept decoder, a read's
   // or the log's failure is the last file's.
-  if (std::holds_alternative<Idle>(opening_) || std::holds_alternative<Postponed>(opening_)) {
+  if (lastFileOnly()) {
     remoteFailed_ = false;
     logFailure_.reset();
     return;
@@ -1488,13 +1520,16 @@ void VideoPlayer::returnFrames() {
 // returnFrames(), this takes no frame mpv queued meanwhile.
 void VideoPlayer::giveBackFrames() {
   uint64_t completed = 0;
-  if (!render_ || !direct_ || releaseAlone_ < 0 || !direct_->returnable(completed)) return;
+  if (!render_ || !direct_ || releaseAlone_ == ReleaseAlone::Refused ||
+      !direct_->returnable(completed))
+    return;
   const mpv_render_param param{static_cast<mpv_render_param_type>(VIDEO_EXPORT_PARAM), &export_};
-  if (!releaseAlone_) {
+  if (releaseAlone_ == ReleaseAlone::Unasked) {
     // Asked with nothing to release: an mpv without it loses no frame.
     export_.release_count = 0;
-    releaseAlone_ = mpv_render_context_set_parameter(render_, param) >= 0 ? 1 : -1;
-    if (releaseAlone_ < 0) return;
+    releaseAlone_ = mpv_render_context_set_parameter(render_, param) >= 0 ? ReleaseAlone::Taken
+                                                                          : ReleaseAlone::Refused;
+    if (releaseAlone_ == ReleaseAlone::Refused) return;
   }
   direct_->release(export_, completed);
   if (export_.release_count) mpv_render_context_set_parameter(render_, param);

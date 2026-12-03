@@ -274,7 +274,9 @@ class VideoPlayer {
   GlInterop* interop_ = nullptr;
   DirectVideo* direct_ = nullptr;
   video_export export_{};
-  int releaseAlone_ = 0;  // mpv takes releases without a render call: 1 yes, -1 no, 0 not asked
+  // Whether mpv takes releases without a render call: not asked yet, it does, it doesn't.
+  enum class ReleaseAlone { Unasked, Taken, Refused };
+  ReleaseAlone releaseAlone_ = ReleaseAlone::Unasked;
   // The frame shown and the next one, when mpv handed them out (else the
   // video_ slots have them).
   DirectFrame* directCurrent_ = nullptr;
@@ -338,7 +340,7 @@ class VideoPlayer {
   bool subtitlesUnhandledLogged_ = false;
   float subtitleCanvas_ = 16.0f / 9.0f;
   SubtitleExport subtitles_;
-  double cacheWaitSince_ = -1;  // seconds, steady clock: mpv paused for its cache, -1 = not
+  std::optional<double> cacheWaitSince_;  // seconds, steady clock: mpv paused for its cache
   // How far the file of the last load() got: nothing asked (stop()); the
   // load postponed while the slept decoder lets go (PlayerSleep); loadfile
   // sent; mpv answered it (countedEntry_); started it; loaded it, and it
@@ -369,6 +371,14 @@ class VideoPlayer {
   // The loadfile went, the file hasn't started: the last one is closing,
   // since it went.
   std::optional<double> unstartedSince() const;
+  // Nothing asked, or the load postponed: what mpv tells is the last file's.
+  // Postponed, as between a loadfile and its file loading, nothing of it is
+  // known, and the commands that would reach the last file are refused.
+  bool lastFileOnly() const {
+    return std::holds_alternative<Idle>(opening_) || std::holds_alternative<Postponed>(opening_);
+  }
+  bool postponed() const { return std::holds_alternative<Postponed>(opening_); }
+  void forgetLastFile();
   // The new file's first frame: waited for (loading()); drawn, and shown from
   // the next showRendered() on; shown, or waited for no longer.
   enum class FirstFrame { Waiting, Rendered, Shown };
@@ -377,8 +387,14 @@ class VideoPlayer {
   bool firstFrameReady() const { return videoRestarted() && videoSized(); }
   bool firstFrameDue() const { return loading() && firstFrameReady(); }
   // Another opening, at `stage`: its first frame waited for (none at Idle),
-  // nothing of it opened yet, and nothing of the last one's failure kept.
+  // nothing of it opened yet, and nothing of the last one's failure, title,
+  // views or read-ahead kept; at Idle and Postponed, nothing of the last
+  // file at all (forgetLastFile()).
   void startOpening(Opening stage);
+  // mpv started the file of the last load(), so the last one has closed: a
+  // failure for its close timing out is withdrawn, and the first frame
+  // waited for again.
+  void fileStarted();
   // The slept decoder of the same file opened again: it stays loaded, from
   // when it loaded, and restarted; its size and first frame are waited for.
   void reopened();
