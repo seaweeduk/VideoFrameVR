@@ -186,6 +186,21 @@ MenuCommand StashPages::chooseServer(Menu& m, int index) {
   return {};
 }
 
+namespace {
+
+// Sending to Stash: "1 rating and 3 plays", "2 ratings", "1 play"; a count
+// of none is left out.
+std::string sendCounts(int ratings, int plays) {
+  const StashWriteBackStrings& t = strings().stashWriteBack;
+  auto count = [](int n, const char* one, const char* many) {
+    return n == 0 ? std::string() : n == 1 ? std::string(one) : stashPrinted(many, n);
+  };
+  return stashJoined({count(ratings, t.oneRating, t.ratings), count(plays, t.play, t.plays)},
+                     strings().stash.and_);
+}
+
+}  // namespace
+
 // What Settings' section shows: which kind is used; with one, its server,
 // and once it runs how it syncs, what it shows, its folders here and
 // sending to it.
@@ -261,9 +276,9 @@ StashSettingsShown StashPages::settingsShown(Menu& m) {
     const StashWriteBackStrings& wb = strings().stashWriteBack;
     const StashWriteBackStatus& a = writeBack->status();
     if (a.waitingRatings || a.waitingPlays)
-      shown.writeBackLine = stashPrinted(wb.waiting, a.waitingRatings, a.waitingPlays);
+      shown.writeBackLine = stashPrinted(wb.waiting, sendCounts(a.waitingRatings, a.waitingPlays));
     else if (a.sentRatings || a.sentPlays)
-      shown.writeBackLine = stashPrinted(wb.sent, a.sentRatings, a.sentPlays);
+      shown.writeBackLine = stashPrinted(wb.sent, sendCounts(a.sentRatings, a.sentPlays));
     if (!a.error.empty()) shown.writeBackLine += (shown.writeBackLine.empty() ? "" : " · ") + a.error;
   }
   return shown;
@@ -405,7 +420,7 @@ StashSettingsShown StashPages::fullestSettings() {
                           stashNumber(2630), stashNumber(11870), stashNumber(12040));
   s.signIn = s.firstSync = true;
   s.writeBack = true;
-  s.writeBackLine = stashPrinted(wb.waiting, 40, 120) + " · " + strings().stashSetup.refused;
+  s.writeBackLine = stashPrinted(wb.waiting, sendCounts(40, 120)) + " · " + strings().stashSetup.refused;
   return s;
 }
 #endif
@@ -568,8 +583,7 @@ bool StashPages::layoutSendPanel(Menu& m) {
     case State::Checking: line(t.checking, false, 1); break;
     case State::Ready:
       if (plan.scenes > 0)
-        line(stashPrinted(t.ready, stashNumber(plan.ratings), stashNumber(plan.plays),
-                          stashNumber(plan.scenes)),
+        line(stashPrinted(t.ready, sendCounts(plan.ratings, plan.plays), stashScenes(plan.scenes)),
              false, 1);
       else
         line(t.nothing, false, 1);
@@ -582,8 +596,10 @@ bool StashPages::layoutSendPanel(Menu& m) {
       break;
     case State::Sending: line(t.sending, false, 1); break;
     case State::Done:
-      line(stashPrinted(t.done, stashNumber(plan.sentRatings), stashNumber(plan.sentPlays)), false,
-           1);
+      line(plan.sentRatings || plan.sentPlays
+               ? stashPrinted(t.done, sendCounts(plan.sentRatings, plan.sentPlays))
+               : strings().stashScene.nothingSent,
+           false, 1);
       break;
     case State::Failed: line(stashPrinted(t.failed, plan.error), false, 2); break;
   }

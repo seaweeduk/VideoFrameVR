@@ -632,19 +632,19 @@ Strings germanStrings(const Strings& english) {
 
   s.stashWriteBack.toggle = "Bewertungen, Verlauf und Tags senden";
   s.stashWriteBack.hint = "Neue Bewertungen, Wiedergaben und Tag-Änderungen senden und hier gelöschte Dateien auch in Stash löschen; kein Rückimport. Vorher Stash stoppen, ~/.stash/stash-go.sqlite samt -wal/-shm sichern, dann Stash neu starten.";
-  s.stashWriteBack.waiting = "%d Bewertungen und %d Wiedergaben warten";
-  s.stashWriteBack.sent = "%d Bewertungen und %d Wiedergaben seit Programmstart gesendet";
+  s.stashWriteBack.waiting = "Noch zu senden: %s";
+  s.stashWriteBack.sent = "%s seit Programmstart gesendet";
   s.stashWriteBack.sendAll = "Bewertungen und Verlauf senden …";
   s.stashWriteBack.title = "Bewertungen und Verlauf an Stash senden";
   s.stashWriteBack.group = "An Stash senden";
   s.stashWriteBack.checking = "Bibliothek wird mit Stash verglichen …";
-  s.stashWriteBack.ready = "%s Bewertungen und %s Wiedergaben für %s Szenen zu senden.";
+  s.stashWriteBack.ready = "%s für %s zu senden.";
   s.stashWriteBack.found = "%s in Stash vorhandene Wiedergaben werden ausgelassen.";
   s.stashWriteBack.waitingToo = "%s Änderungen aus der Zeit ohne Stash-Verbindung werden ebenfalls gesendet.";
   s.stashWriteBack.rules = "Vorhandene Stash-Bewertungen bleiben. Frühere Wiedergaben erhalten den Zeitpunkt der letzten, nur dieser ist lokal gespeichert. Die lokale Bibliothek bleibt unverändert.";
   s.stashWriteBack.nothing = "Stash hat bereits alle Bewertungen und Wiedergaben. Nichts zu senden.";
   s.stashWriteBack.sending = "Wird gesendet …";
-  s.stashWriteBack.done = "%s Bewertungen und %s Wiedergaben gesendet.";
+  s.stashWriteBack.done = "%s gesendet.";
   s.stashWriteBack.failed = "Nicht alles gesendet: %s";
   s.stashWriteBack.backup = "Zuerst Stash-Datenbank sichern (siehe Einstellungen → Stash).";
   s.stashWriteBack.dryRun = "Probelauf";
@@ -653,6 +653,8 @@ Strings germanStrings(const Strings& english) {
   s.stashWriteBack.close = "Schließen";
   s.stashWriteBack.rating = "★ %s (Stash: %s)";
   s.stashWriteBack.none = "keine";
+  s.stashWriteBack.oneRating = "1 Bewertung";
+  s.stashWriteBack.ratings = "%d Bewertungen";
   s.stashWriteBack.play = "1 Wiedergabe";
   s.stashWriteBack.plays = "%d Wiedergaben";
   s.stashWriteBack.more = "… und %s weitere";

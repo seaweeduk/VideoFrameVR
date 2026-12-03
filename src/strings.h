@@ -212,18 +212,18 @@ struct StashStrings {
 struct StashWriteBackStrings {
   const char* toggle;
   const char* hint;
-  const char* waiting;  // printf: ratings, plays
-  const char* sent;     // printf: ratings, plays
+  const char* waiting;  // printf: ratings and plays, "2 ratings and 1 play"
+  const char* sent;     // printf: ratings and plays
   const char* sendAll;
   const char* title;
   const char* checking;
-  const char* ready;       // printf: ratings, plays, scenes
+  const char* ready;       // printf: ratings and plays, scenes
   const char* found;       // printf: plays
   const char* waitingToo;  // printf: changes
   const char* rules;
   const char* nothing;
   const char* sending;
-  const char* done;    // printf: ratings, plays
+  const char* done;    // printf: ratings and plays
   const char* failed;  // printf: why
   const char* backup;
   const char* dryRun;
@@ -232,6 +232,8 @@ struct StashWriteBackStrings {
   const char* close;
   const char* rating;  // printf: stars, Stash's
   const char* none;
+  const char* oneRating;
+  const char* ratings;  // printf: ratings
   const char* play;
   const char* plays;  // printf: plays
   const char* more;   // printf: items not listed

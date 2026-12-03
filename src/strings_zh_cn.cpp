@@ -632,19 +632,19 @@ Strings simplifiedChineseStrings(const Strings& english) {
 
   s.stashWriteBack.toggle = "向 Stash 发送评分、播放记录和标签";
   s.stashWriteBack.hint = "发送新增评分、播放记录和标签修改，并在 Stash 中删除此处删除的文件；不接收数据。发送前请停止 Stash，备份 ~/.stash/stash-go.sqlite 及其 -wal/-shm 文件，再重启 Stash。";
-  s.stashWriteBack.waiting = "%d 个评分和 %d 次播放待发送";
-  s.stashWriteBack.sent = "本次启动以来已发送 %d 个评分和 %d 次播放";
+  s.stashWriteBack.waiting = "%s待发送";
+  s.stashWriteBack.sent = "本次启动以来已发送 %s";
   s.stashWriteBack.sendAll = "发送评分和播放记录…";
   s.stashWriteBack.title = "向 Stash 发送评分和播放记录";
   s.stashWriteBack.group = "发送到 Stash";
   s.stashWriteBack.checking = "正在比对媒体库与 Stash…";
-  s.stashWriteBack.ready = "待发送 %s 个评分和 %s 次播放，涉及 %s 个场景。";
+  s.stashWriteBack.ready = "待发送 %s，涉及 %s。";
   s.stashWriteBack.found = "跳过 Stash 已有的 %s 次播放。";
   s.stashWriteBack.waitingToo = "同时发送未连接 Stash 期间产生的 %s 项更改。";
   s.stashWriteBack.rules = "保留 Stash 已有评分。历史播放统一使用最后一次播放时间，因为本地仅保存此时间。本地媒体库不变。";
   s.stashWriteBack.nothing = "Stash 已有全部评分和播放记录，无需发送。";
   s.stashWriteBack.sending = "正在发送…";
-  s.stashWriteBack.done = "已发送 %s 个评分和 %s 次播放。";
+  s.stashWriteBack.done = "已发送 %s。";
   s.stashWriteBack.failed = "部分内容未发送：%s";
   s.stashWriteBack.backup = "请先备份 Stash 数据库，详见设置 → Stash。";
   s.stashWriteBack.dryRun = "模拟发送";
@@ -653,6 +653,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashWriteBack.close = "关闭";
   s.stashWriteBack.rating = "★ %s (Stash: %s)";
   s.stashWriteBack.none = "无";
+  s.stashWriteBack.oneRating = "1 个评分";
+  s.stashWriteBack.ratings = "%d 个评分";
   s.stashWriteBack.play = "1 次播放";
   s.stashWriteBack.plays = "%d 次播放";
   s.stashWriteBack.more = "…另有 %s 项";

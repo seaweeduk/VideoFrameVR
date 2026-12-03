@@ -632,19 +632,19 @@ Strings brazilianPortugueseStrings(const Strings& english) {
 
   s.stashWriteBack.toggle = "Enviar notas, histórico e tags";
   s.stashWriteBack.hint = "Envia novas notas, reproduções e alterações de tags, e exclui no Stash os arquivos que você excluir aqui; sem importar de volta. Antes, pare o Stash, copie ~/.stash/stash-go.sqlite e -wal/-shm como backup e reinicie o Stash.";
-  s.stashWriteBack.waiting = "%d notas e %d reproduções pendentes";
-  s.stashWriteBack.sent = "%d notas e %d reproduções enviadas nesta sessão";
+  s.stashWriteBack.waiting = "Aguardando envio: %s";
+  s.stashWriteBack.sent = "Enviado nesta sessão: %s";
   s.stashWriteBack.sendAll = "Enviar notas e histórico …";
   s.stashWriteBack.title = "Enviar notas e histórico ao Stash";
   s.stashWriteBack.group = "Enviar ao Stash";
   s.stashWriteBack.checking = "Comparando biblioteca com Stash …";
-  s.stashWriteBack.ready = "%s notas e %s reproduções para enviar em %s cenas.";
+  s.stashWriteBack.ready = "%s para enviar em %s.";
   s.stashWriteBack.found = "%s reproduções já presentes no Stash serão ignoradas.";
   s.stashWriteBack.waitingToo = "%s alterações feitas sem conexão com Stash também serão enviadas.";
   s.stashWriteBack.rules = "Mantém as notas já no Stash. Reproduções antigas usam a data da última, a única salva localmente. A biblioteca local não muda.";
   s.stashWriteBack.nothing = "O Stash já tem todas as notas e reproduções. Nada a enviar.";
   s.stashWriteBack.sending = "Enviando …";
-  s.stashWriteBack.done = "%s notas e %s reproduções enviadas.";
+  s.stashWriteBack.done = "Enviado: %s.";
   s.stashWriteBack.failed = "Envio incompleto: %s";
   s.stashWriteBack.backup = "Faça backup do banco do Stash antes (veja Configurações → Stash).";
   s.stashWriteBack.dryRun = "Simular";
@@ -653,6 +653,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashWriteBack.close = "Fechar";
   s.stashWriteBack.rating = "★ %s (Stash: %s)";
   s.stashWriteBack.none = "nenhuma";
+  s.stashWriteBack.oneRating = "1 nota";
+  s.stashWriteBack.ratings = "%d notas";
   s.stashWriteBack.play = "1 reprodução";
   s.stashWriteBack.plays = "%d reproduções";
   s.stashWriteBack.more = "… e mais %s";

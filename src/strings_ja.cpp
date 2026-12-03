@@ -632,19 +632,19 @@ Strings japaneseStrings(const Strings& english) {
 
   s.stashWriteBack.toggle = "評価・再生履歴・タグをStashに送信";
   s.stashWriteBack.hint = "新しい評価、再生履歴、タグの変更を送信し、ここで削除したファイルをStashでも削除します。受信はしません。事前にStashを停止し、~/.stash/stash-go.sqliteと-wal/-shmをバックアップしてStashを再起動。";
-  s.stashWriteBack.waiting = "評価%d件・再生%d回が送信待ち";
-  s.stashWriteBack.sent = "起動後に評価%d件・再生%d回を送信済み";
+  s.stashWriteBack.waiting = "%sが送信待ち";
+  s.stashWriteBack.sent = "起動後に%sを送信済み";
   s.stashWriteBack.sendAll = "評価と再生履歴を送信…";
   s.stashWriteBack.title = "評価と再生履歴をStashに送信";
   s.stashWriteBack.group = "Stashに送信";
   s.stashWriteBack.checking = "ライブラリとStashを比較中…";
-  s.stashWriteBack.ready = "評価%s件・再生%s回を%sシーン分送信します。";
+  s.stashWriteBack.ready = "%sを%s分送信します。";
   s.stashWriteBack.found = "Stashに登録済みの再生%s回分は除外。";
   s.stashWriteBack.waitingToo = "Stashに接続できない間の変更%s件も送信します。";
   s.stashWriteBack.rules = "Stashの既存評価は変更しません。過去の再生はローカルに残る最終再生日時で登録。ローカルライブラリは変更しません。";
   s.stashWriteBack.nothing = "評価と再生履歴はすべてStashに登録済み。送信するものはありません。";
   s.stashWriteBack.sending = "送信中…";
-  s.stashWriteBack.done = "評価%s件・再生%s回を送信しました。";
+  s.stashWriteBack.done = "%sを送信しました。";
   s.stashWriteBack.failed = "一部を送信できませんでした：%s";
   s.stashWriteBack.backup = "先にStashのDBをバックアップしてください（設定 → Stash）。";
   s.stashWriteBack.dryRun = "送信内容を確認";
@@ -653,6 +653,8 @@ Strings japaneseStrings(const Strings& english) {
   s.stashWriteBack.close = "閉じる";
   s.stashWriteBack.rating = "★ %s (Stash: %s)";
   s.stashWriteBack.none = "なし";
+  s.stashWriteBack.oneRating = "評価1件";
+  s.stashWriteBack.ratings = "評価%d件";
   s.stashWriteBack.play = "再生1回";
   s.stashWriteBack.plays = "再生%d回";
   s.stashWriteBack.more = "…他%s件";

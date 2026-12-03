@@ -632,19 +632,19 @@ Strings spanishStrings(const Strings& english) {
 
   s.stashWriteBack.toggle = "Enviar valoraciones, historial y etiquetas";
   s.stashWriteBack.hint = "Envía nuevas valoraciones, vistas y cambios de etiquetas, y elimina en Stash los archivos que elimines aquí; no reimporta nada. Antes, detén Stash, copia ~/.stash/stash-go.sqlite y sus -wal/-shm, y reinicia Stash.";
-  s.stashWriteBack.waiting = "%d valoraciones y %d vistas pendientes";
-  s.stashWriteBack.sent = "%d valoraciones y %d vistas enviadas desde el inicio";
+  s.stashWriteBack.waiting = "Por enviar: %s";
+  s.stashWriteBack.sent = "Enviado desde el inicio: %s";
   s.stashWriteBack.sendAll = "Enviar valoraciones e historial …";
   s.stashWriteBack.title = "Enviar valoraciones e historial a Stash";
   s.stashWriteBack.group = "Enviar a Stash";
   s.stashWriteBack.checking = "Comparando la biblioteca con Stash …";
-  s.stashWriteBack.ready = "%s valoraciones y %s vistas de %s escenas por enviar.";
+  s.stashWriteBack.ready = "%s de %s por enviar.";
   s.stashWriteBack.found = "Se omitirán %s vistas que ya están en Stash.";
   s.stashWriteBack.waitingToo = "También se enviarán %s cambios hechos sin conexión a Stash.";
   s.stashWriteBack.rules = "Se conservan las valoraciones de Stash. Las vistas antiguas tendrán la fecha de la última, la única guardada localmente. La biblioteca local no cambia.";
   s.stashWriteBack.nothing = "Stash ya tiene todas las valoraciones y vistas. Nada que enviar.";
   s.stashWriteBack.sending = "Enviando …";
-  s.stashWriteBack.done = "%s valoraciones y %s vistas enviadas.";
+  s.stashWriteBack.done = "Enviado: %s.";
   s.stashWriteBack.failed = "Envío incompleto: %s";
   s.stashWriteBack.backup = "Haz antes una copia de la base de datos de Stash, en Ajustes → Stash.";
   s.stashWriteBack.dryRun = "Simular";
@@ -653,6 +653,8 @@ Strings spanishStrings(const Strings& english) {
   s.stashWriteBack.close = "Cerrar";
   s.stashWriteBack.rating = "★ %s (Stash: %s)";
   s.stashWriteBack.none = "ninguna";
+  s.stashWriteBack.oneRating = "1 valoración";
+  s.stashWriteBack.ratings = "%d valoraciones";
   s.stashWriteBack.play = "1 vista";
   s.stashWriteBack.plays = "%d vistas";
   s.stashWriteBack.more = "… y %s más";
