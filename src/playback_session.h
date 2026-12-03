@@ -177,6 +177,8 @@ class PlaybackSession {
   // The open video's rating up or down a half star (MenuCommand::StepRating),
   // and what it is now said.
   void stepRating(int halves);
+  // The A-B loop a step on (MenuCommand::CycleLoop), and what it does said.
+  void cycleLoop();
   // Another video, or none: what the last one had going on ends.
   void videoChanged();
   void startShuffle();

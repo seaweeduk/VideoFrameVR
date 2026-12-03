@@ -912,6 +912,7 @@ struct JobStrings {
   const char* previousChapter;
   const char* nextChapter;
   const char* fromStart;
+  const char* loopPart;  // the A-B loop's start, end, or off, in turn
   const char* scripts;  // funscripts on or off
   const char* ratingUp;    // half a star more
   const char* ratingDown;  // ... less
@@ -934,6 +935,7 @@ struct JobStrings {
   const char* recenterTip;
   const char* chooseTip;
   const char* fromStartTip;
+  const char* loopPartTip;
   const char* scriptsTip;
   const char* ratingUpTip;
   const char* ratingDownTip;
@@ -983,6 +985,9 @@ struct JobStrings {
   const char* noOtherAudio;
   const char* noSubtitles;
   const char* noChapters;
+  const char* loopFrom;  // printf: the loop's start ("12:30")
+  const char* looping;   // printf: its start, then its end
+  const char* loopOff;
   const char* nothingOpen;
   const char* notForPhotos;
   const char* notForStreams;

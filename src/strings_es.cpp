@@ -1306,6 +1306,7 @@ Strings spanishStrings(const Strings& english) {
   s.jobs.previousChapter = "Capítulo anterior";
   s.jobs.nextChapter = "Capítulo siguiente";
   s.jobs.fromStart = "Desde el principio";
+  s.jobs.loopPart = "Repetir un tramo";
   s.jobs.scripts = "Funscripts sí/no";
   s.jobs.ratingUp = "Subir nota";
   s.jobs.ratingDown = "Bajar nota";
@@ -1326,6 +1327,7 @@ Strings spanishStrings(const Strings& english) {
   s.jobs.recenterTip = "Trae el vídeo frente a ti.";
   s.jobs.chooseTip = "Lo mismo que el gatillo.";
   s.jobs.fromStartTip = "Vuelve a 0:00.";
+  s.jobs.loopPartTip = "Pulsa donde debe empezar el bucle y luego donde debe terminar: ese tramo se repite una y otra vez. Pulsa otra vez para quitarlo.";
   s.jobs.scriptsTip = "Activa o desactiva los funscripts en un dispositivo.";
   s.jobs.ratingUpTip = "Media estrella más para el vídeo en reproducción.";
   s.jobs.ratingDownTip = "Media estrella menos para el vídeo en reproducción.";
@@ -1370,6 +1372,9 @@ Strings spanishStrings(const Strings& english) {
   s.jobs.noOtherAudio = "No hay otra pista de audio";
   s.jobs.noSubtitles = "Sin subtítulos";
   s.jobs.noChapters = "Sin capítulos";
+  s.jobs.loopFrom = "Bucle desde %s";
+  s.jobs.looping = "Bucle de %s a %s";
+  s.jobs.loopOff = "Bucle desactivado";
   s.jobs.nothingOpen = "Nada en reproducción";
   s.jobs.notForPhotos = "No es para fotos";
   s.jobs.noRoom = "Este visor no muestra la sala";

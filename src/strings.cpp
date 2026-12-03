@@ -1333,6 +1333,7 @@ constexpr Strings englishStrings() {
   s.jobs.previousChapter = "Previous chapter";
   s.jobs.nextChapter = "Next chapter";
   s.jobs.fromStart = "From the start";
+  s.jobs.loopPart = "Loop part";
   s.jobs.scripts = "Funscripts on or off";
   s.jobs.ratingUp = "Rating up";
   s.jobs.ratingDown = "Rating down";
@@ -1353,6 +1354,7 @@ constexpr Strings englishStrings() {
   s.jobs.recenterTip = "Brings the video in front of you.";
   s.jobs.chooseTip = "The same as the trigger.";
   s.jobs.fromStartTip = "Back to 0:00.";
+  s.jobs.loopPartTip = "Press where the loop should start, then where it should end: that part plays over and over. Press again to stop it.";
   s.jobs.scriptsTip = "Funscripts played on a device, on or off.";
   s.jobs.ratingUpTip = "Half a star more for the video playing.";
   s.jobs.ratingDownTip = "Half a star less for the video playing.";
@@ -1397,6 +1399,9 @@ constexpr Strings englishStrings() {
   s.jobs.noOtherAudio = "No other audio track";
   s.jobs.noSubtitles = "No subtitles";
   s.jobs.noChapters = "No chapters";
+  s.jobs.loopFrom = "Loop from %s";
+  s.jobs.looping = "Looping %s to %s";
+  s.jobs.loopOff = "Loop off";
   s.jobs.nothingOpen = "Nothing is playing";
   s.jobs.notForPhotos = "Not for photos";
   s.jobs.notForStreams = "Not for streams";

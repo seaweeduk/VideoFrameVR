@@ -1306,6 +1306,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.jobs.previousChapter = "Capítulo anterior";
   s.jobs.nextChapter = "Próximo capítulo";
   s.jobs.fromStart = "Do início";
+  s.jobs.loopPart = "Repetir trecho";
   s.jobs.scripts = "Alternar funscripts";
   s.jobs.ratingUp = "Aumentar nota";
   s.jobs.ratingDown = "Diminuir nota";
@@ -1326,6 +1327,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.jobs.recenterTip = "Traz o vídeo para a sua frente.";
   s.jobs.chooseTip = "O mesmo que o gatilho.";
   s.jobs.fromStartTip = "Volta para 0:00.";
+  s.jobs.loopPartTip = "Pressione onde o loop deve começar e depois onde deve terminar: esse trecho se repete sem parar. Pressione de novo para desligar.";
   s.jobs.scriptsTip = "Liga ou desliga os funscripts em um dispositivo.";
   s.jobs.ratingUpTip = "Meia estrela a mais para o vídeo em reprodução.";
   s.jobs.ratingDownTip = "Meia estrela a menos para o vídeo em reprodução.";
@@ -1370,6 +1372,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.jobs.noOtherAudio = "Não há outra faixa de áudio";
   s.jobs.noSubtitles = "Sem legendas";
   s.jobs.noChapters = "Sem capítulos";
+  s.jobs.loopFrom = "Loop a partir de %s";
+  s.jobs.looping = "Loop de %s a %s";
+  s.jobs.loopOff = "Loop desligado";
   s.jobs.nothingOpen = "Nada em reprodução";
   s.jobs.notForPhotos = "Não é para fotos";
   s.jobs.noRoom = "Este headset não mostra o ambiente";

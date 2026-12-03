@@ -23,7 +23,7 @@ enum class Job : uint8_t {
   None,
   Menu, Recenter, Choose,
   PlayPause, Stop, SkipBack, SkipForward, BigSkipBack, BigSkipForward, FrameBack, FrameForward,
-  PreviousChapter, NextChapter, FromStart, Scripts,
+  PreviousChapter, NextChapter, FromStart, LoopPart, Scripts,
   PreviousVideo, NextVideo, AfterVideo, RatingUp, RatingDown, DeleteVideo,
   VolumeUp, VolumeDown, Mute, NextAudioTrack, Subtitles,
   Passthrough, PeekRoom, SeeThrough, MatchRoom, RemoveBackground, ToneLook, TvGamma, Motion, ZoomIn, ZoomOut,

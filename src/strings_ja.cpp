@@ -1306,6 +1306,7 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.previousChapter = "前のチャプター";
   s.jobs.nextChapter = "次のチャプター";
   s.jobs.fromStart = "最初から再生";
+  s.jobs.loopPart = "区間リピート";
   s.jobs.scripts = "Funscript オン/オフ";
   s.jobs.ratingUp = "評価を上げる";
   s.jobs.ratingDown = "評価を下げる";
@@ -1326,6 +1327,7 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.recenterTip = "動画を正面に戻します。";
   s.jobs.chooseTip = "トリガーと同じ操作です。";
   s.jobs.fromStartTip = "0:00に戻ります。";
+  s.jobs.loopPartTip = "リピートを始めたい位置で押し、次に終わりたい位置で押すと、その区間を繰り返し再生します。もう一度押すと解除します。";
   s.jobs.scriptsTip = "デバイスでのFunscript再生をオン・オフします。";
   s.jobs.ratingUpTip = "再生中の動画の評価を星半分上げます。";
   s.jobs.ratingDownTip = "再生中の動画の評価を星半分下げます。";
@@ -1370,6 +1372,9 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.noOtherAudio = "他の音声トラックはありません";
   s.jobs.noSubtitles = "字幕はありません";
   s.jobs.noChapters = "チャプターはありません";
+  s.jobs.loopFrom = "%s から区間リピート";
+  s.jobs.looping = "区間リピート %s～%s";
+  s.jobs.loopOff = "区間リピート解除";
   s.jobs.nothingOpen = "再生中の動画はありません";
   s.jobs.notForPhotos = "写真には使えません";
   s.jobs.noRoom = "このヘッドセットは部屋を表示できません";

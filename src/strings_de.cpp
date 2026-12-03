@@ -1306,6 +1306,7 @@ Strings germanStrings(const Strings& english) {
   s.jobs.previousChapter = "Voriges Kapitel";
   s.jobs.nextChapter = "Nächstes Kapitel";
   s.jobs.fromStart = "Von vorn";
+  s.jobs.loopPart = "Teil wiederholen";
   s.jobs.scripts = "Funscripts an/aus";
   s.jobs.ratingUp = "Bewertung +";
   s.jobs.ratingDown = "Bewertung −";
@@ -1326,6 +1327,7 @@ Strings germanStrings(const Strings& english) {
   s.jobs.recenterTip = "Holt das Video vor dich.";
   s.jobs.chooseTip = "Wie der Trigger.";
   s.jobs.fromStartTip = "Zurück zu 0:00.";
+  s.jobs.loopPartTip = "Drücke, wo die Schleife beginnen soll, dann, wo sie enden soll: Dieser Teil läuft immer wieder. Erneut drücken beendet sie.";
   s.jobs.scriptsTip = "Funscripts auf einem Gerät ein- oder ausschalten.";
   s.jobs.ratingUpTip = "Einen halben Stern mehr für das laufende Video.";
   s.jobs.ratingDownTip = "Einen halben Stern weniger für das laufende Video.";
@@ -1370,6 +1372,9 @@ Strings germanStrings(const Strings& english) {
   s.jobs.noOtherAudio = "Keine weitere Tonspur";
   s.jobs.noSubtitles = "Keine Untertitel";
   s.jobs.noChapters = "Keine Kapitel";
+  s.jobs.loopFrom = "Schleife ab %s";
+  s.jobs.looping = "Schleife %s bis %s";
+  s.jobs.loopOff = "Schleife aus";
   s.jobs.nothingOpen = "Keine Wiedergabe";
   s.jobs.notForPhotos = "Nicht für Fotos";
   s.jobs.noRoom = "Dieses Headset zeigt den Raum nicht";

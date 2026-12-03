@@ -315,6 +315,28 @@ void PlaybackSession::stepRating(int halves) {
   }
 }
 
+void PlaybackSession::cycleLoop() {
+  const PlaybackState& p = player.playback();
+  const std::optional<double> start = p.loopStart, end = p.loopEnd;
+  if (!player.cycleLoop()) return;
+  userSeeked();  // a late resume would jump away from the points
+  const JobStrings& said = strings().jobs;
+  const auto sayf = [&](const char* format, auto... args) {
+    std::string text(std::max(std::snprintf(nullptr, 0, format, args...), 0), '\0');
+    std::snprintf(text.data(), text.size() + 1, format, args...);
+    say(std::move(text));
+  };
+  if (!start) {
+    sayf(said.loopFrom, clockTime(p.position).c_str());
+  } else if (!end) {
+    // mpv loops between the two, whichever comes first.
+    const double from = std::min(*start, p.position), to = std::max(*start, p.position);
+    sayf(said.looping, clockTime(from).c_str(), clockTime(to).c_str());
+  } else {
+    say(said.loopOff);
+  }
+}
+
 bool PlaybackSession::handle(const MenuCommand& c) {
   switch (c.type) {
     case MenuCommand::TogglePause: player.togglePause(); break;
@@ -324,6 +346,7 @@ bool PlaybackSession::handle(const MenuCommand& c) {
       if (!stickSeek.held() && player.frameStep(c.value < 0)) userSeeked();
       break;
     case MenuCommand::StepRating: stepRating(c.value < 0 ? -1 : 1); break;
+    case MenuCommand::CycleLoop: cycleLoop(); break;
     case MenuCommand::Stop:
       close();
       menu.showPlayedFrom();

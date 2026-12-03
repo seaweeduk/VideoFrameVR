@@ -1306,6 +1306,7 @@ Strings frenchStrings(const Strings& english) {
   s.jobs.previousChapter = "Chapitre précédent";
   s.jobs.nextChapter = "Chapitre suivant";
   s.jobs.fromStart = "Depuis le début";
+  s.jobs.loopPart = "Boucler un passage";
   s.jobs.scripts = "Funscripts oui/non";
   s.jobs.ratingUp = "Note +";
   s.jobs.ratingDown = "Note −";
@@ -1326,6 +1327,7 @@ Strings frenchStrings(const Strings& english) {
   s.jobs.recenterTip = "Ramène la vidéo devant vous.";
   s.jobs.chooseTip = "Identique à la gâchette.";
   s.jobs.fromStartTip = "Retour à 0:00.";
+  s.jobs.loopPartTip = "Appuyez là où la boucle doit commencer, puis là où elle doit finir : ce passage se répète sans fin. Appuyez encore pour l'arrêter.";
   s.jobs.scriptsTip = "Active ou désactive la lecture des funscripts sur un appareil.";
   s.jobs.ratingUpTip = "Ajoute une demi-étoile à la vidéo en cours.";
   s.jobs.ratingDownTip = "Retire une demi-étoile à la vidéo en cours.";
@@ -1370,6 +1372,9 @@ Strings frenchStrings(const Strings& english) {
   s.jobs.noOtherAudio = "Aucune autre piste audio";
   s.jobs.noSubtitles = "Aucun sous-titre";
   s.jobs.noChapters = "Aucun chapitre";
+  s.jobs.loopFrom = "Boucle à partir de %s";
+  s.jobs.looping = "Boucle de %s à %s";
+  s.jobs.loopOff = "Boucle désactivée";
   s.jobs.nothingOpen = "Aucune lecture en cours";
   s.jobs.notForPhotos = "Pas pour les photos";
   s.jobs.noRoom = "Ce casque n'affiche pas la pièce";

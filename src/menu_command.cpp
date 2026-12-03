@@ -161,6 +161,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetPaused: return "SetPaused";
     case C::OpenFileAt: return "OpenFileAt";
     case C::FrameStep: return "FrameStep";
+    case C::CycleLoop: return "CycleLoop";
     case C::StepRating: return "StepRating";
     case C::ToggleRemoteControl: return "ToggleRemoteControl";
     case C::ToggleControllerModels: return "ToggleControllerModels";
@@ -259,7 +260,8 @@ bool commandInRange(const MenuCommand& c) {
     case C::AddGesture: case C::ChangeGesture:
       return gestureValid(c.option);
     // Any value: none, or one its handler keeps in range itself.
-    case C::None: case C::TogglePause: case C::Seek: case C::SeekTo: case C::ToggleMute:
+    case C::None: case C::TogglePause: case C::Seek: case C::SeekTo: case C::CycleLoop:
+    case C::ToggleMute:
     case C::PreviousVideo: case C::NextVideo: case C::Recenter: case C::OpenFile:
     case C::SelectAudio: case C::SelectSubtitle: case C::LoadSubtitle:
     case C::ToggleFloatingSubtitles: case C::RequestDelete: case C::CancelDelete: case C::Quit:

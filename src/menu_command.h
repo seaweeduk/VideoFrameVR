@@ -85,6 +85,7 @@ struct MenuCommand {
               SetPaused,   // value 1 paused, 0 playing
               OpenFileAt,  // OpenFile, starting at `value` seconds
               FrameStep,   // the paused video a frame back (value -1) or forward (1)
+              CycleLoop,   // the A-B loop's start, its end, or off, in turn
               StepRating,  // the open video's rating by `value` half stars
               ToggleRemoteControl,  // other apps' remote control (deo_remote.h), on or off
               ToggleControllerModels,  // no payload: show/hide the tracked models in menus

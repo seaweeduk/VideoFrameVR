@@ -3,6 +3,7 @@
 #include "video_format.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,4 +44,7 @@ struct PlaybackState {
   int chapter = -1;  // the current one, -1 = before the first / none
   unsigned chaptersRevision = 0;  // counts the times chapters changed
   TwoViews views = TwoViews::No;  // 3D Blu-ray (MVC) video: as mpv decodes it
+  // The A-B loop's points in seconds (VideoPlayer::cycleLoop()): it loops
+  // once both are set.
+  std::optional<double> loopStart, loopEnd;
 };

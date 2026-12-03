@@ -78,6 +78,10 @@ class VideoPlayer {
   // way, and the next seek replaces it. Neither goes while a seek waits or
   // is on its way. False: nothing was sent.
   bool frameStep(bool back);
+  // The A-B loop (playback().loopStart and loopEnd), a step on: its start
+  // here, then its end here and looping between them, then off. Each file
+  // opens without one. False: nothing was sent.
+  bool cycleLoop();
   // Loads an external subtitle file and selects it.
   void addSubtitle(const std::string& path);
   // Whether mpv draws subtitles into the video frame. Picture subtitles

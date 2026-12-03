@@ -1304,6 +1304,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.previousChapter = "上一章节";
   s.jobs.nextChapter = "下一章节";
   s.jobs.fromStart = "从头播放";
+  s.jobs.loopPart = "区间循环";
   s.jobs.scripts = "Funscript 开关";
   s.jobs.ratingUp = "提高评分";
   s.jobs.ratingDown = "降低评分";
@@ -1324,6 +1325,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.recenterTip = "将视频移到正前方。";
   s.jobs.chooseTip = "与扳机键相同。";
   s.jobs.fromStartTip = "回到 0:00。";
+  s.jobs.loopPartTip = "在循环开始处按一次，再在结束处按一次，这一段就会反复播放。再按一次取消。";
   s.jobs.scriptsTip = "开启或关闭在设备上播放 Funscript。";
   s.jobs.ratingUpTip = "为当前播放的视频增加半星评分。";
   s.jobs.ratingDownTip = "为当前播放的视频减少半星评分。";
@@ -1368,6 +1370,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.noOtherAudio = "没有其他音轨";
   s.jobs.noSubtitles = "没有字幕";
   s.jobs.noChapters = "没有章节";
+  s.jobs.loopFrom = "从 %s 开始循环";
+  s.jobs.looping = "循环 %s 至 %s";
+  s.jobs.loopOff = "循环已关闭";
   s.jobs.nothingOpen = "未在播放";
   s.jobs.notForPhotos = "不适用于照片";
   s.jobs.noRoom = "此头显不支持显示房间";

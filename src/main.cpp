@@ -988,7 +988,7 @@ int run(Options opts) {
       // PlaybackSession
       case MenuCommand::TogglePause: case MenuCommand::SetPaused: case MenuCommand::Stop:
       case MenuCommand::Seek: case MenuCommand::FrameStep: case MenuCommand::StepRating:
-      case MenuCommand::SeekTo:
+      case MenuCommand::SeekTo: case MenuCommand::CycleLoop:
       case MenuCommand::PreviousVideo: case MenuCommand::NextVideo: case MenuCommand::SetProjection:
       case MenuCommand::SetStereo: case MenuCommand::SetPacking: case MenuCommand::SetSlideshow:
       case MenuCommand::SetAfterVideo: case MenuCommand::SelectAudio:

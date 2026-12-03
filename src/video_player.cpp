@@ -354,6 +354,8 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_observe_property(mpv_, 0, "audio-params/channel-count", MPV_FORMAT_INT64);
   mpv_observe_property(mpv_, 0, "chapter-list", MPV_FORMAT_NODE);
   mpv_observe_property(mpv_, 0, "chapter", MPV_FORMAT_INT64);
+  mpv_observe_property(mpv_, 0, "ab-loop-a", MPV_FORMAT_DOUBLE);  // "no" comes as none
+  mpv_observe_property(mpv_, 0, "ab-loop-b", MPV_FORMAT_DOUBLE);
   mpv_observe_property(mpv_, 0, "video-mvc", MPV_FORMAT_STRING);
   // Always: the strip warns of software decoding. It changes only as a
   // decoder starts.
@@ -435,9 +437,10 @@ void VideoPlayer::load(const std::string& path, double start) {
   if (direct_) direct_->dropStill();
   // File-local track selection restores itself when this file closes. A
   // sleeping file's vid=no must never disable the next file or reopen the old.
+  // No file starts with the last one's A-B loop.
   const std::string discOptions = bdmv::mpvOptions(path);
   baseViewRight_ = !discOptions.empty();
-  std::string startOption = "start=" + std::to_string(start) + ",vid=auto,pause=" +
+  std::string startOption = "start=" + std::to_string(start) + ",vid=auto,ab-loop-a=no,ab-loop-b=no,pause=" +
       (wasAsleep && sleep_.paused() ? "yes" : "no") + discOptions;
   // A link is titled by its file name, not by its address and query.
   // %n% quotes n bytes as they are.
@@ -768,6 +771,12 @@ bool VideoPlayer::frameStep(bool back) {
   if (!seeks_.stepBack(playback_.position)) return false;
   ++counts_.restarts;
   counts_.seek = true;
+  return true;
+}
+
+bool VideoPlayer::cycleLoop() {
+  if (path_.empty() || loading() || !loaded()) return false;
+  command("ab-loop");
   return true;
 }
 
@@ -1159,6 +1168,8 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
     }
     else if (name == "volume") playback_.volume = v;
     else if (name == "container-fps") playback_.fps = v;
+    else if (name == "ab-loop-a") playback_.loopStart = v;
+    else if (name == "ab-loop-b") playback_.loopEnd = v;
   } else if (prop->format == MPV_FORMAT_INT64) {
     const int v = static_cast<int>(*static_cast<int64_t*>(prop->data));
     if (name == "audio-params/channel-count") playback_.audioChannels = v;
@@ -1235,6 +1246,8 @@ void VideoPlayer::onPropertyGone(const std::string& name) {
   else if (name == "container-fps") playback_.fps = 0;
   else if (name == "audio-codec-name") playback_.audioCodec.clear();
   else if (name == "audio-params/channel-count") playback_.audioChannels = 0;
+  else if (name == "ab-loop-a") playback_.loopStart.reset();
+  else if (name == "ab-loop-b") playback_.loopEnd.reset();
   // Not while the video sleeps: the file's views stay what they are.
   else if (name == "video-mvc" && sleep_.awake()) setViews(nullptr);
   else if (name == "chapter-list") {

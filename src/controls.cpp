@@ -64,6 +64,8 @@ const JobInfo kJobTable[] = {
      L::None, {}},
     {"from_start", S::Playback, [](const Strings& t) { return t.jobs.fromStart; }, N::Video,
      L::None, command(M::SeekTo, 0)},
+    {"loop_part", S::Playback, [](const Strings& t) { return t.jobs.loopPart; }, N::Video, L::None,
+     command(M::CycleLoop)},
     {"funscripts", S::Playback, [](const Strings& t) { return t.jobs.scripts; }, N::Nothing,
      L::None, command(M::ToggleScripts)},
     {"previous_video", S::Videos, [](const Strings& t) { return t.jobs.previousVideo; }, N::File,
@@ -376,6 +378,7 @@ const char* jobTip(Job job, const Strings& t) {
     case Job::Recenter: return j.recenterTip;
     case Job::Choose: return j.chooseTip;
     case Job::FromStart: return j.fromStartTip;
+    case Job::LoopPart: return j.loopPartTip;
     case Job::Scripts: return j.scriptsTip;
     case Job::RatingUp: return j.ratingUpTip;
     case Job::RatingDown: return j.ratingDownTip;
