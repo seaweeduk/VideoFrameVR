@@ -14,10 +14,11 @@ struct video_export;
 // While the session is hidden, VideoPlayer closes the video track (vid=no),
 // so the decoder lets go of its memory, and opens it again where it was,
 // paused or playing as it was, once the session shows: with the track
-// selected before, an exact seek to the saved position, and the resume
-// done once that seek's first picture is shown. Meanwhile pause commands
-// and seeks change what it restores. A load() or stop() asked while the
-// closed decoder still holds its buffers waits for them.
+// selected before, a seek to the saved position (to its keyframe if it
+// plays on), and the resume done once that seek's first picture is shown.
+// Meanwhile pause commands and seeks change what it restores. A load() or
+// stop() asked while the closed decoder still holds its buffers waits for
+// them.
 //
 // This holds the sleep's state, sends its vid and pause properties and
 // follows mpv's replies to them, and sets video_export's close_pending.

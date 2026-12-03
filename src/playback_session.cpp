@@ -461,11 +461,13 @@ void PlaybackSession::pollRecord(bool libraryChanged) {
   }
   // Identity can arrive before mpv opens, or shortly after playback starts.
   // A user seek or more than three seconds of playback ends this open's resume.
+  // It goes to the keyframe before the point: an exact seek would decode
+  // from there to the point first, seconds on the Frame at 8K.
   if (resumeWait == ResumeWait::Due && videoOpened) {
     resumeWait = ResumeWait::None;
     if (settings.resume && resumeAt > 0 && glfwGetTime() - videoOpenedAt < 3 &&
         player.playback().position < 3) {
-      player.seekTo(resumeAt, true);
+      player.seekTo(resumeAt, false);
       std::printf("Resuming at %s\n", clockTime(resumeAt).c_str());
     }
   }

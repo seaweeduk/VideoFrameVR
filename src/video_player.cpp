@@ -630,7 +630,9 @@ void VideoPlayer::seekAfterSleep() {
   // This is a decoder restart, not a new file waiting for its first picture.
   // The resume seek must be sent before that picture can become available.
   firstFrame_ = FirstFrame::Shown;
-  seekTo(sleep_.position(), true);
+  // A video that plays on goes to the keyframe before it: an exact seek
+  // would decode from there first. A paused one shows the frame it left.
+  seekTo(sleep_.position(), sleep_.paused());
   if (!seeks_.onItsWay()) {
     failVideoResume("resume seek could not be submitted");
     return;

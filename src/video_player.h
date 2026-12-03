@@ -117,7 +117,8 @@ class VideoPlayer {
   void pollEvents();
   // Standalone session visibility, not focus. A hidden session releases its
   // video decoder without selecting a software replacement; waking restores
-  // the selected track and the exact saved position and pause state.
+  // the selected track, the saved position (its keyframe if it plays on)
+  // and pause state.
   void setPresentationActive(bool active);
   // Renders the next frame if mpv has one ready: it is texture() from then
   // on, or with setPipelined() from the next showRendered() on. Its mipmaps

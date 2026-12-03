@@ -3,6 +3,7 @@
 #include <mpv/client.h>
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 
@@ -60,9 +61,12 @@ bool SeekQueue::send(bool ready, double position, double duration, bool dropFirs
     r.amount = std::max(0.0, r.amount);  // mpv counts negative times from the end
     if (duration > 0) r.amount = std::min(r.amount, duration);
   }
-  const std::string amount = std::to_string(r.amount);
+  // Every digit the double needs: a keyframe's time rounded to six decimals
+  // falls just before it, and a keyframe seek then goes to the one before.
+  char amount[64];
+  *std::to_chars(amount, amount + sizeof amount - 1, r.amount, std::chars_format::fixed).ptr = '\0';
   const char* flags = !r.absolute ? "relative+keyframes" : r.exact ? "absolute+exact" : "absolute+keyframes";
-  const char* cmd[] = {"seek", amount.c_str(), flags, nullptr};
+  const char* cmd[] = {"seek", amount, flags, nullptr};
   if (dropFirst) {  // asynchronous too: mpv runs both in order
     const char* drop[] = {"drop-buffers", nullptr};
     mpv_command_async(mpv_, 0, drop);
