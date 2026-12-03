@@ -94,6 +94,7 @@ add_executable(videoframevr
   src/funscript.cpp
   src/gl_interop.cpp
   src/gpu_context.cpp
+  src/headset_battery.cpp
   src/hints.cpp
   src/intiface.cpp
   src/key_mask.cpp

@@ -891,6 +891,38 @@ void Menu::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s, doub
   cairo_restore(cr);
 }
 
+void Menu::batteryIcon(cairo_t* cr, double x, double y, double w, double h, double level, bool charging,
+                       double r, double g, double b) {
+  const double line = strip::kTabIcon * 1.8 / 24;  // as the tabs' icons (beginIcon24())
+  const double tip = 2.5, body = w - tip;
+  const double in = line + 1.25;  // the fill from the outline's outside: a hair inside it
+  cairo_save(cr);
+  cairo_new_path(cr);
+  cairo_set_source_rgb(cr, r, g, b);
+  cairo_set_line_width(cr, line);
+  cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+  // The outline, then its tip: a short stroke with round ends.
+  roundedRect(cr, x + line / 2, y + line / 2, body - line, h - line, 2.5);
+  cairo_move_to(cr, x + body + tip - line / 2, y + h * 0.34);
+  cairo_line_to(cr, x + body + tip - line / 2, y + h * 0.66);
+  cairo_stroke(cr);
+  // The fill; while charging, the bolt in the same path, filled even-odd:
+  // cut out of the fill and drawn where it isn't.
+  const double full = body - 2 * in;
+  barPath(cr, x + in, y + in, full * level, h - 2 * in, 1, full);
+  if (charging) {
+    const double bh = h * 0.72, bw = bh * 0.85;
+    const double bx = x + (body - bw) / 2, by = y + (h - bh) / 2;
+    const double corners[][2] = {{0.64, 0}, {0, 0.6}, {0.44, 0.6}, {0.36, 1}, {1, 0.4}, {0.56, 0.4}};
+    cairo_new_sub_path(cr);
+    for (const auto& c : corners) cairo_line_to(cr, bx + c[0] * bw, by + c[1] * bh);
+    cairo_close_path(cr);
+  }
+  cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+  cairo_fill(cr);
+  cairo_restore(cr);
+}
+
 // Faded at alpha in place, an icon whose parts overlap would show the
 // overlap: those are faded through a temporary surface (drawButtons()).
 bool Menu::onePaint(Icon icon) {

@@ -116,6 +116,9 @@ constexpr double kInset = kit::kSpace;
 constexpr double kTabIcon = 26, kTabIconGap = 10;
 constexpr int kTabSize = 24;
 constexpr int kClockSize = 26, kInfoSize = 22, kBandSize = 26;
+// The headset's battery (Frame), before Quit: its number, then its icon
+// (as tall as the info text's digits).
+constexpr double kBatteryW = 28, kBatteryH = 15.5, kBatteryNumberGap = 7;
 // A label on the top row (Software decoding, a found update): a chip.
 constexpr double kChipH = 40, kChipPad = 14, kChipCorner = kit::kPieceCorner;
 constexpr int kChipSize = 22;

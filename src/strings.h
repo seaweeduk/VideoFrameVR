@@ -559,6 +559,8 @@ struct AccentStrings {
   const char* brightness;
   const char* brightnessHint;
   const char* saturation;
+  const char* battery;  // the setting (Frame): the headset's battery before the strip's Quit
+  const char* batteryHint;
 };
 
 // Offline downloads (offline.h, menu_offline.cpp): the Offline place, the

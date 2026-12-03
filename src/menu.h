@@ -1606,6 +1606,14 @@ class Menu {
   // draw at their own stroke (StashPages::drawIcon()): Pin, Shuffle and
   // Stash's section's.
   static void iconPath24(cairo_t* cr, Icon icon);
+  // The headset's battery before Quit: the room kept for it (its icon and
+  // "100 %") while it shows, and its drawing in that room. Its icon: an
+  // outline w × h from x, y, its tip on the right, filled to `level`
+  // (0..1), a bolt cut out of the fill while charging.
+  double batteryRoom() const;
+  void drawBattery(cairo_t* cr, const BatteryLevel& battery) const;
+  static void batteryIcon(cairo_t* cr, double x, double y, double w, double h, double level,
+                          bool charging, double r, double g, double b);
   // The button's text colour, and its icon's (the accent's on a chosen row or piece).
   // On a filled finish (the accent's, red), white whatever the button is.
   void buttonInk(const Button& b, double ink[4]) const;
@@ -1785,6 +1793,7 @@ class Menu {
     std::string infoText;  // what is playing, along the strip's top
     double infoX = 0, infoRight = 0;  // ... from, to (the frame rate's after it)
     std::optional<long> clockMinute;  // the minute the strip's clock shows
+    std::optional<double> batteryX;  // the headset's battery's box before Quit, from, while it shows
     // The second ticking over while playing, and the clock's minute: only
     // what shows them is redrawn (tickBoxes()).
     bool bandTicked = false, clockTicked = false;

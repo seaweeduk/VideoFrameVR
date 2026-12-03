@@ -12,6 +12,7 @@
 #include "flat_screen.h"
 #include "focus_settings.h"
 #include "foveation_level.h"
+#include "headset_battery.h"
 #include "playback_state.h"
 #include "presets.h"
 #include "release_update.h"
@@ -24,6 +25,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -172,6 +174,7 @@ struct MenuViewLayout {
   bool showPerformance = false;  // the performance readout, this run's (--show-performance)
   bool vibration = true;        // controllers buzz on clicks, seeks and grabs
   bool showControllerModels = true;
+  bool headsetBattery = false;   // Frame: the battery before the strip's Quit
   bool thumbnails = true;       // file browser and library: thumbnails, else a video icon
   bool setupBanner = false;     // the Library's "You're all set" after setup (DismissSetupBanner)
   bool showWhatsNew = true;     // What's new opens after updates (Settings::showWhatsNew)
@@ -203,7 +206,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  foveationAvailable, foveation,
                  showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, thumbnails, setupBanner,
+                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus,
                  downloadsTo, deletable] = v;
@@ -216,7 +219,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     foveationAvailable, foveation,
                     showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, thumbnails, setupBanner,
+                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus,
                     downloadsTo, deletable);
@@ -282,6 +285,9 @@ struct MenuViewParts {
   // the settings' own, by pointer (MenuViewCopies).
   const StashSettings* stash = defaultShown<StashSettings>();
   ControlsView controls;
+  // Frame: the headset's battery, before the strip's Quit, once read (its
+  // own box is redrawn).
+  std::optional<BatteryLevel> battery;
 };
 
 // Read when the menu is drawn, but a change of one redraws nothing by

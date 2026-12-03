@@ -61,6 +61,7 @@ struct MenuCommand {
               StashCard,  // the menu's "Use Stash?" card, used or dismissed
               DismissSetupBanner,  // the Library's "You're all set" after setup
               ToggleShowWhatsNew,  // What's new opens by itself after updates
+              ToggleHeadsetBattery,  // the Frame's battery before the strip's Quit
               // Funscripts (script_player.h): on or off, Intiface's address
               // (path), and the timing offset and stroke range (value).
               ToggleScripts, SetScriptAddress, SetScriptOffset, SetScriptRangeLow,

@@ -143,6 +143,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::StashCard: return "StashCard";
     case C::DismissSetupBanner: return "DismissSetupBanner";
     case C::ToggleShowWhatsNew: return "ToggleShowWhatsNew";
+    case C::ToggleHeadsetBattery: return "ToggleHeadsetBattery";
     case C::ToggleScripts: return "ToggleScripts";
     case C::SetScriptAddress: return "SetScriptAddress";
     case C::SetScriptOffset: return "SetScriptOffset";
@@ -289,7 +290,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::SaveUserPreset: case C::ApplyUserPreset: case C::RenameUserPreset:
     case C::DeleteUserPreset: case C::MoveUserPreset: case C::TogglePackedMask:
     case C::ToggleSecondLayer: case C::SetKeyboardLayout: case C::EndSetup: case C::SetupPlaces:
-    case C::StashCard: case C::DismissSetupBanner: case C::ToggleShowWhatsNew:
+    case C::StashCard: case C::DismissSetupBanner: case C::ToggleShowWhatsNew: case C::ToggleHeadsetBattery:
     case C::ToggleScripts: case C::SetScriptAddress: case C::SetScriptOffset:
     case C::SetScriptRangeLow: case C::SetScriptRangeHigh: case C::ResetButtons:
     case C::SetSkipSeconds: case C::SetBigSkipSeconds: case C::RemoveGesture:

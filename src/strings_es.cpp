@@ -994,6 +994,8 @@ Strings spanishStrings(const Strings& english) {
   s.accent.hue = "Tono";
   s.accent.brightness = "Brillo";
   s.accent.saturation = "Saturación";
+  s.accent.battery = "Mostrar la batería del visor";
+  s.accent.batteryHint = "Junto a «Salir» en el menú.";
   s.accent.brightnessHint = "En los colores más claros, el texto blanco se lee peor";
   s.presets.label = "Preajuste";
   s.presets.names[0] = "Bajo";

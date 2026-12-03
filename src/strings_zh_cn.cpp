@@ -994,6 +994,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.accent.hue = "色相";
   s.accent.brightness = "亮度";
   s.accent.saturation = "饱和度";
+  s.accent.battery = "显示头显电量";
+  s.accent.batteryHint = "显示在菜单的“退出”旁边。";
   s.accent.brightnessHint = "颜色越亮，上面的白色文字越难看清";
   s.presets.label = "预设";
   s.presets.names[0] = "低画质";

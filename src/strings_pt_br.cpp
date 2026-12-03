@@ -994,6 +994,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.accent.hue = "Matiz";
   s.accent.brightness = "Brilho";
   s.accent.saturation = "Saturação";
+  s.accent.battery = "Mostrar a bateria do headset";
+  s.accent.batteryHint = "Ao lado de “Sair” no menu.";
   s.accent.brightnessHint = "Em cores mais claras, o texto branco fica mais difícil de ler";
   s.presets.label = "Predefinição";
   s.presets.names[0] = "Baixo";

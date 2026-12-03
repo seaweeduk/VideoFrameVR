@@ -4,6 +4,8 @@
 #include "menu_stash.h"
 #include "platform.h"
 
+#include <pango/pangocairo.h>
+
 #include <ctime>
 
 // The playback strip: along the top the clock,
@@ -20,6 +22,11 @@ std::string upper(std::string s) {
                  [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
   return s;
 }
+
+// The headset's battery as its number shows it, and below what it turns red
+// while not charging.
+std::string percentText(const BatteryLevel& battery) { return std::to_string(battery.percent) + " %"; }
+constexpr int kBatteryLow = 20;
 
 // The codecs the Frame decodes in hardware: AV1 too where its decoder takes it.
 bool hardwareCodec(const std::string& codec, bool av1) {
@@ -133,8 +140,15 @@ void Menu::layoutStripTop(StripLayout& strip) {
     openDialog(Dialog::ConfirmQuit, "");
     return MenuCommand{};
   });
-  // The frames the app draws per second just before Quit (drawMainPage()).
+  // The headset's battery just before Quit, then the frames the app draws
+  // per second (drawMainPage()). The battery's room is kept from the menu's
+  // first frame, before its first reading, so nothing moves when it arrives.
   strip_.infoRight = quit.x - kit::kSpace;
+  strip_.batteryX.reset();
+  if (const double room = batteryRoom(); room > 0) {
+    strip_.batteryX = strip_.infoRight - room;
+    strip_.infoRight = *strip_.batteryX - kit::kSpace;
+  }
   if (view_.appFps > 0)
     strip_.infoRight -= textWidth(std::to_string(view_.appFps) + " FPS", kInfoSize, false) + kit::kSpace;
 
@@ -586,6 +600,34 @@ Menu::BandMarks Menu::bandMarks() const {
   return m;
 }
 
+// Kept whether or not it has been read, so that the info text doesn't
+// change when it is; none on a PC or with the switch off.
+double Menu::batteryRoom() const {
+  using namespace strip;
+  if (!kStandaloneHeadset || !view_.headsetBattery) return 0;
+  return textWidth("100 %", kInfoSize, false) + kBatteryNumberGap + kBatteryW;
+}
+
+// The battery's icon at the end of its room, its bottom on the info text's
+// baseline, and its number right up to it in the info text's colour: only
+// the number's left end moves with its digits, into the room's open side.
+void Menu::drawBattery(cairo_t* cr, const BatteryLevel& battery) const {
+  using namespace strip;
+  const Palette& pal = palette();
+  const Rgba& ink = battery.percent < kBatteryLow && !battery.charging ? pal.danger : pal.textDim;
+  const std::string number = percentText(battery);
+  PangoLayout* layout = textLayout(cr, number, kInfoSize, false, -1, 0, false);
+  int numberW = 0, numberH = 0;
+  pango_layout_get_pixel_size(layout, &numberW, &numberH);
+  const double baseline =
+      onPixel(kTabsY + (kTabsH - numberH) / 2) + pango_layout_get_baseline(layout) / double(PANGO_SCALE);
+  const double x = *strip_.batteryX + batteryRoom() - kBatteryW;
+  batteryIcon(cr, x, baseline - kBatteryH, kBatteryW, kBatteryH, battery.percent / 100.0, battery.charging,
+              ink.r, ink.g, ink.b);
+  const double numberX = x - kBatteryNumberGap - numberW;
+  drawText(cr, number, numberX, kTabsY, numberW + 4, kTabsH, kInfoSize, false, false, ink.r, ink.g, ink.b);
+}
+
 // The clock, what is playing and the frame rate along the top, then the
 // band: the timeline, a well filled in the accent up to the position (the
 // downloaded part of a stream lighter beyond it), the looped part, chapter
@@ -608,11 +650,12 @@ void Menu::drawMainPage(cairo_t* cr) {
            kClockSize, false, false, pal.text.r, pal.text.g, pal.text.b);
   drawText(cr, strip_.infoText, strip_.infoX, kTabsY, strip_.infoRight - strip_.infoX, kTabsH, kInfoSize, false, false,
            pal.textDim.r, pal.textDim.g, pal.textDim.b);
-  if (view_.appFps > 0) {  // the frames the app draws per second, before Quit
+  if (view_.appFps > 0) {  // the frames the app draws per second, before the battery and Quit
     const std::string fps = std::to_string(view_.appFps) + " FPS";
     drawText(cr, fps, strip_.infoRight + kit::kSpace, kTabsY, textWidth(fps, kInfoSize, false) + 4, kTabsH,
              kInfoSize, false, false, pal.faint.r, pal.faint.g, pal.faint.b);
   }
+  if (strip_.batteryX && view_.battery) drawBattery(cr, *view_.battery);
 
   const double x = kLeft, w = kRight - kLeft;
   const BandMarks marks = bandMarks();

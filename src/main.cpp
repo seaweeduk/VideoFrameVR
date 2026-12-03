@@ -20,6 +20,7 @@
 #include "frame_timer.h"
 #include "haptics.h"
 #include "hints.h"
+#include "headset_battery.h"
 #include "video_check.h"
 #include "removable_drives.h"
 #include "gl_interop.h"
@@ -734,6 +735,7 @@ int run(Options opts) {
   PanelFades panelFades{menu, panel, seekPreview, setupPlacement, setupIntro};
   ControllerView controllerView{xr.controllerModels(), menu};
   StickSeek stickSeek{player, panel};
+  HeadsetBattery headsetBattery;
   DecoderRescue decoderRescue{player, menu, panel, settings, running};
   ButtonJobs buttonJobs{player, sound, running, settings, library};
   HoldRepeat turnLeft(0.5, 0.35), turnRight(0.5, 0.35);  // A and D
@@ -910,7 +912,8 @@ int run(Options opts) {
       case MenuCommand::ToggleThumbnails: case MenuCommand::SetSkipSeconds:
       case MenuCommand::SetBigSkipSeconds: case MenuCommand::ToggleVibration:
       case MenuCommand::ToggleControllerModels:
-      case MenuCommand::ToggleShowWhatsNew: case MenuCommand::ToggleFloatingSubtitles:
+      case MenuCommand::ToggleShowWhatsNew: case MenuCommand::ToggleHeadsetBattery:
+      case MenuCommand::ToggleFloatingSubtitles:
       case MenuCommand::SetStashSections: case MenuCommand::SetStashFormat:
       case MenuCommand::SetStashScenesSort: case MenuCommand::SetStashPerformersSort:
       case MenuCommand::SetStashStudiosSort: case MenuCommand::ToggleFreeDecoder:
@@ -1864,6 +1867,8 @@ int run(Options opts) {
     passthrough.fill(view, blended, roomMatching, now);
     quality.fill(view);
     stashCommands.fill(view);
+    headsetBattery.update(panel.open && settings.headsetBattery, now);
+    headsetBattery.fill(view);
     view.focus.settings = focusSettings;
     view.focus.preferences = settings.focusPrefs;
     view.focus.own = running.video.hasFocus;

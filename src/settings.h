@@ -83,6 +83,7 @@ struct Settings {
   bool showPerformance = false;   // frame rates and drops shown over the video (performance_readout.h)
   bool vibration = true;          // controllers buzz on clicks, seeks, turns and grabs (main.cpp)
   bool showControllerModels = true;  // tracked controllers while a menu is open
+  bool headsetBattery = false;    // Frame: the battery before the strip's Quit (headset_battery.h)
   bool remoteControl = false;     // other apps control playback over DeoVR's protocol (deo_remote.h)
   int volume = 100;               // mpv's, for all videos: the last one set
   int maxVolume = 100;            // the highest the volume goes, percent (kMaxVolumes)

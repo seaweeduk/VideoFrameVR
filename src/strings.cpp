@@ -1022,6 +1022,8 @@ constexpr Strings englishStrings() {
   s.accent.brightness = "Brightness";
   s.accent.brightnessHint = "Brighter colours make the white text on them harder to read";
   s.accent.saturation = "Saturation";
+  s.accent.battery = "Show the headset's battery";
+  s.accent.batteryHint = "Next to Quit in the menu.";
   s.presets.label = "Preset";
   s.presets.names[0] = "Low";
   s.presets.names[1] = "Balanced";

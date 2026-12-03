@@ -134,7 +134,8 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
 
   // Appearance: the menu's colour, a preset or (Custom) a hue, brightness
   // and saturation of one's own, then the pointer's, a preset or a hue.
-  // Hue is drawn as the colours to choose from.
+  // Hue is drawn as the colours to choose from. On the Frame, the battery
+  // before the strip's Quit.
   {
     const AccentStrings& at = t.accent;
     GroupLayout look = page.group(0, at.group);
@@ -176,6 +177,9 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
                  command(MenuCommand::SetPointerHue, (hue + 1) % 360))
           .format(withUnit("°"));
     }
+    if (kStandaloneHeadset)
+      look.toggle(at.battery, view_.headsetBattery, command(MenuCommand::ToggleHeadsetBattery))
+          .tip(at.batteryHint);
   }
 
   // Remote control (deo_remote.h): the switch; while on, this device's

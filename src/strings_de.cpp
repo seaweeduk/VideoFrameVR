@@ -994,6 +994,8 @@ Strings germanStrings(const Strings& english) {
   s.accent.hue = "Farbton";
   s.accent.brightness = "Helligkeit";
   s.accent.saturation = "Sättigung";
+  s.accent.battery = "Akku des Headsets anzeigen";
+  s.accent.batteryHint = "Neben „Beenden“ im Menü.";
   s.accent.brightnessHint = "Auf helleren Farben ist weiße Schrift schwerer zu lesen";
   s.presets.label = "Voreinstellung";
   s.presets.names[0] = "Niedrig";

@@ -100,6 +100,10 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       settings.showWhatsNew = !settings.showWhatsNew;
       saveSettings(settings);
       break;
+    case MenuCommand::ToggleHeadsetBattery:
+      settings.headsetBattery = !settings.headsetBattery;
+      saveSettings(settings);
+      break;
     case MenuCommand::ToggleRemoteControl:  // DeoRemote starts or stops in its update()
       settings.remoteControl = !settings.remoteControl;
       saveSettings(settings);
@@ -239,6 +243,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.thumbnails = settings.thumbnails;
   view.vibration = settings.vibration;
   view.showControllerModels = settings.showControllerModels;
+  view.headsetBattery = settings.headsetBattery;
   view.remoteControl = settings.remoteControl;
   view.controls.map = &settings.controls;
   view.controls.gestures = &settings.gestures;

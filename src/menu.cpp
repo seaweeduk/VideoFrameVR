@@ -269,6 +269,9 @@ void Menu::update(const MenuView& view) {
     currentGeneration_ = library_->generation();
   }
   if (appFps != view_.appFps) stripDirty_ = true;
+  if (view.battery != view_.battery && strip_.batteryX)  // its own box, kept for it before Quit
+    stripChanged(*strip_.batteryX - 4, strip::kTabsY - 4, *strip_.batteryX + batteryRoom() + 4,
+                 strip::kTabsY + strip::kTabsH + 4);
   if (accent != view_.accent) {
     accent_ = accentColours(accent);
     finishes_.setAccent(accent_);
