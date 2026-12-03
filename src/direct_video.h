@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <variant>
 #include <vector>
 
 struct DirectBuffer;
@@ -174,8 +175,10 @@ class DirectVideo : public FrameParticipant {
   void destroyBuffer(std::unique_ptr<DirectBuffer>& b);
   void computeColor(DirectFrame& f) const;
   static void placeChroma(DirectFrame& f);
+  // The frame a still is being copied from, or nullptr.
+  DirectFrame* stillSource() const;
   void recordStillCopy(VkCommandBuffer cmd);
-  void recordStillDraw(VkCommandBuffer cmd);
+  void recordStillDraw(VkCommandBuffer cmd, const DirectFrame& source);
   void barriers(VkCommandBuffer cmd, bool acquire);
   void addBarriers(std::vector<VkImageMemoryBarrier>& list, DirectFrame& frame, bool acquire);
   bool fenceDone(DirectFrame& f);
@@ -219,11 +222,17 @@ class DirectVideo : public FrameParticipant {
   std::vector<VkImageMemoryBarrier> barriers_;  // reused by barriers() and recordBarriers()
   std::vector<Semaphore> semaphores_;   // idle once the GPU passed freeAfter
   std::vector<size_t> frameSemaphores_;  // waited on by the frame being recorded
-  // still(): its planes, the frame shown from them (never mpv's), and the
-  // frame they are copied from, pinned until the copy is submitted.
+  // still(): its planes and the frame shown from them (never mpv's), kept
+  // for the next still. A copy into them waits for the next frame's
+  // submission, its source pinned until then; Ready once submitted.
   GpuImage stillPlanes_[2];
   std::unique_ptr<DirectFrame> still_;
-  DirectFrame* stillSource_ = nullptr;
+  struct NoStill {};
+  struct Copying {
+    DirectFrame* source = nullptr;
+  };
+  struct Ready {};
+  std::variant<NoStill, Copying, Ready> stillCopy_;
   // A Q10C frame's still: a pass, pipeline and framebuffer for each plane.
   VkRenderPass stillPass_[2] = {};
   VkPipelineLayout stillLayout_ = VK_NULL_HANDLE;

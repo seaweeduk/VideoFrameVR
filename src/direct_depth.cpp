@@ -42,7 +42,7 @@ bool thumbnail(const DepthPatch& patch) { return patch.thumbnail && !patch.maskP
 
 DirectDepth::~DirectDepth() {
   if (!gpu_) return;
-  if (frame_) direct_->unpin(*frame_, 0);
+  if (const Queued* queued = std::get_if<Queued>(&draw_)) direct_->unpin(*queued->frame, 0);
   VkDevice d = gpu_->device();
   VkRenderPass pass = pass_;
   VkSampler sampler = sampler_;
@@ -184,28 +184,28 @@ DepthPatchDrawer* DirectDepth::source(DirectFrame* frame) {
 bool DirectDepth::draw(const DepthPatch& patch) {
   const int rows = patch.keyPick ? patch.height
                                  : 2 * patch.height + (thumbnail(patch) ? DepthEstimator::kThumbH : 0);
-  if (!source_ || frame_ || patch.width > static_cast<int>(width_) || rows > static_cast<int>(rows_))
+  if (!source_ || std::holds_alternative<Queued>(draw_) || patch.width > static_cast<int>(width_) ||
+      rows > static_cast<int>(rows_))
     return false;
-  frame_ = source_;
-  direct_->pin(*frame_);
-  patch_ = patch;
-  done_ = 0;
+  draw_ = Queued{source_, patch};
+  direct_->pin(*source_);
   return true;
 }
 
 void DirectDepth::submit() {
-  if (!frame_) return;
-  DirectFrame& frame = *frame_;
-  frame_ = nullptr;
+  const Queued* queued = std::get_if<Queued>(&draw_);
+  if (!queued) return;
+  DirectFrame& frame = *queued->frame;
+  const DepthPatch patch = queued->patch;
   VkCommandBuffer cmd = gpu_->beginOneShot();
   if (!cmd) {
     direct_->unpin(frame, 0);
-    done_ = UINT64_MAX;  // never: the measurement waits for the next one
+    draw_ = Failed{};
     return;
   }
   direct_->recordBarriers(cmd, frame, true);
-  const int w = patch_.width, h = patch_.height;
-  const int parts = patch_.keyPick ? 1 : thumbnail(patch_) ? 3 : 2;
+  const int w = patch.width, h = patch.height;
+  const int parts = patch.keyPick ? 1 : thumbnail(patch) ? 3 : 2;
   const uint32_t rows =
       static_cast<uint32_t>(parts == 1 ? h : 2 * h + (parts == 3 ? DepthEstimator::kThumbH : 0));
   VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
@@ -250,21 +250,21 @@ void DirectDepth::submit() {
     p.yuvRange[i] = frame.color().neutralRange[i];
     p.yuvMatrix[i] = frame.color().matrix[i];
   }
-  p.start[0] = patch_.start[0];
-  p.start[1] = patch_.start[1];
-  p.eyeScale[0] = patch_.sbs ? 0.5f : 1.0f;
-  p.eyeScale[1] = patch_.sbs ? 1.0f : 0.5f;
-  p.alphaScale[0] = patch_.alphaScale[0];
-  p.alphaScale[1] = patch_.alphaScale[1];
-  p.step = patch_.step;
-  p.fisheyeFov = patch_.fisheyeFov;
-  p.projection = patch_.projection;
-  p.flip = patch_.flip;
-  p.alphaPacked = patch_.alphaPacked;
-  p.greenKey = patch_.greenKey;
+  p.start[0] = patch.start[0];
+  p.start[1] = patch.start[1];
+  p.eyeScale[0] = patch.sbs ? 0.5f : 1.0f;
+  p.eyeScale[1] = patch.sbs ? 1.0f : 0.5f;
+  p.alphaScale[0] = patch.alphaScale[0];
+  p.alphaScale[1] = patch.alphaScale[1];
+  p.step = patch.step;
+  p.fisheyeFov = patch.fisheyeFov;
+  p.projection = patch.projection;
+  p.flip = patch.flip;
+  p.alphaPacked = patch.alphaPacked;
+  p.greenKey = patch.greenKey;
   p.tvGamma = frame.color().tvGamma;
-  p.keyColour = patch_.keyColour;
-  p.keyCut = patch_.keyCut;
+  p.keyColour = patch.keyColour;
+  p.keyCut = patch.keyCut;
   for (int part = 0; part < parts; ++part) {
     const bool thumb = part == 2;
     const VkRect2D area{{0, part * h},
@@ -279,18 +279,18 @@ void DirectDepth::submit() {
     p.rect[2] = static_cast<float>(area.extent.width);
     p.rect[3] = static_cast<float>(area.extent.height);
     const int eye = thumb ? 0 : part;
-    p.eyeOffset[0] = thumb || !patch_.sbs ? 0.0f : 0.5f * eye;
-    p.eyeOffset[1] = thumb || patch_.sbs ? 0.0f : 0.5f * eye;
+    p.eyeOffset[0] = thumb || !patch.sbs ? 0.0f : 0.5f * eye;
+    p.eyeOffset[1] = thumb || patch.sbs ? 0.0f : 0.5f * eye;
     p.alphaCenter[0] = eye == 0 ? 0.5f : 0.0f;  // as SceneRenderer
     p.alphaCenter[1] = 0.0f;
-    p.mode = patch_.keyPick ? 3 : patch_.maskProbe ? 2 : thumb ? 1 : 0;
-    if (patch_.keyPick) {
-      p.start[0] = patch_.pickUv[0];
-      p.start[1] = patch_.pickUv[1];
-      p.eyeOffset[0] = patch_.pickPart[0];
-      p.eyeOffset[1] = patch_.pickPart[1];
-      p.eyeScale[0] = patch_.pickPart[2];
-      p.eyeScale[1] = patch_.pickPart[3];
+    p.mode = patch.keyPick ? 3 : patch.maskProbe ? 2 : thumb ? 1 : 0;
+    if (patch.keyPick) {
+      p.start[0] = patch.pickUv[0];
+      p.start[1] = patch.pickUv[1];
+      p.eyeOffset[0] = patch.pickPart[0];
+      p.eyeOffset[1] = patch.pickPart[1];
+      p.eyeScale[0] = patch.pickPart[2];
+      p.eyeScale[1] = patch.pickPart[3];
     }
     vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(p), &p);
     vkCmdDraw(cmd, 3, 1, 0, 0);
@@ -314,24 +314,20 @@ void DirectDepth::submit() {
   // first: the acquire above is ordered after that release.
   const uint64_t value = gpu_->submitOneShot(cmd, {direct_->useWait(frame)});
   direct_->unpin(frame, value);
-  done_ = value ? value : UINT64_MAX;
+  if (value) draw_ = InFlight{value};
+  else draw_ = Failed{};
 }
 
 bool DirectDepth::ready() {
-  if (!done_ || done_ == UINT64_MAX || gpu_->completed() < done_) {
-    // A draw that could not be submitted: no values, the next request goes on.
-    if (done_ == UINT64_MAX) {
-      done_ = 0;
-      return true;
-    }
-    return false;
-  }
-  return true;
+  if (std::holds_alternative<Failed>(draw_)) return true;
+  const InFlight* inFlight = std::get_if<InFlight>(&draw_);
+  return inFlight && gpu_->completed() >= inFlight->value;
 }
 
 const float* DirectDepth::values() {
-  if (!done_) return nullptr;
-  done_ = 0;
+  const bool drawn = std::holds_alternative<InFlight>(draw_);
+  if (drawn || std::holds_alternative<Failed>(draw_)) draw_ = Idle{};
+  if (!drawn) return nullptr;
   if (!coherent_) {
     VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
     range.memory = memory_;

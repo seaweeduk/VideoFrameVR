@@ -69,9 +69,9 @@ int scaledSize(int base, int recommended, float scale) {
 }  // namespace
 
 XrContext::~XrContext() {
-  if (launchDashboard_.valid()) launchDashboard_.wait();
-  if (making_.valid())
-    for (Swapchain& sc : making_.get()) destroySwapchain(sc);
+  if (Hiding* hiding = std::get_if<Hiding>(&launchDashboard_)) hiding->worker.wait();
+  if (making_)
+    for (Swapchain& sc : making_->images.get()) destroySwapchain(sc);
   for (auto& job : unmaking_) job.wait();
   VkDevice device = gpu_.device;
   if (device != VK_NULL_HANDLE) vkDeviceWaitIdle(device);
@@ -171,11 +171,11 @@ bool XrContext::init(const GpuRequirements& gpu) {
     std::printf("OpenXR runtime: %s\n", props.runtimeName);
     runtimeVersion_ = props.runtimeVersion;
     const char* appId = g_getenv("SteamAppId");
-    launchDashboardPending_ = kStandaloneHeadset &&
-        std::strncmp(props.runtimeName, "SteamVR", 7) == 0 && appId && *appId &&
+    if (kStandaloneHeadset && std::strncmp(props.runtimeName, "SteamVR", 7) == 0 && appId && *appId &&
         std::strcmp(appId, "0") != 0 &&
         std::all_of(appId, appId + std::strlen(appId), [](char c) { return c >= '0' && c <= '9'; }) &&
-        access(kVrcmd, X_OK) == 0;
+        access(kVrcmd, X_OK) == 0)
+      launchDashboard_ = WaitingForFirstScene{};
   }
   {
     XrSystemEyeGazeInteractionPropertiesEXT gazeProps{
@@ -670,13 +670,12 @@ void XrContext::startMakingImages(float scale) {
   for (const auto& cv : configViews_)
     sizes.emplace_back(scaledSize(baseWidth_, static_cast<int>(cv.recommendedImageRectWidth), scale),
                        scaledSize(baseHeight_, static_cast<int>(cv.recommendedImageRectHeight), scale));
-  makingScale_ = scale;
-  makingSince_ = std::chrono::steady_clock::now();
+  const auto since = std::chrono::steady_clock::now();
   std::printf("Eye resolution: making %dx%d images\n", sizes[0].first, sizes[0].second);
   // xrCreateSwapchain may not use our queue (XR_KHR_vulkan_enable2), so it
   // runs beside the frame loop.
   const XrFoveationProfileFB profile = foveated_ ? profiles_[static_cast<int>(foveationLevel_)] : XR_NULL_HANDLE;
-  making_ = std::async(std::launch::async, [this, sizes, foveated = foveated_, profile] {
+  auto images = std::async(std::launch::async, [this, sizes, foveated = foveated_, profile] {
     std::vector<Swapchain> made;
     for (const auto& [width, height] : sizes) {
       Swapchain sc;
@@ -690,6 +689,7 @@ void XrContext::startMakingImages(float scale) {
     }
     return made;
   });
+  making_ = Making{scale, since, std::move(images)};
 }
 
 bool XrContext::useScale(float scale) {
@@ -723,16 +723,19 @@ bool XrContext::updateEyeSize() {
                                  }),
                   unmaking_.end());
   bool changed = false;
-  if (making_.valid() && making_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    std::vector<Swapchain> made = making_.get();
+  if (making_ && making_->images.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    Making done = std::move(*making_);
+    making_.reset();
+    std::vector<Swapchain> made = done.images.get();
+    const float madeScale = done.scale;
     const double ms =
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - makingSince_).count();
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - done.since).count();
     if (made.size() != swapchains_.size()) {
       std::fprintf(stderr, "Eye resolution: the images could not be made; staying at %dx%d\n",
                    swapchains_[0].width, swapchains_[0].height);
       retireSwapchains(std::move(made));
       requestedScale_ = activeScale_;
-    } else if (imageScaleFor(requestedScale_, imageScale_) != makingScale_) {
+    } else if (imageScaleFor(requestedScale_, imageScale_) != madeScale) {
       retireSwapchains(std::move(made));  // asked for another size meanwhile
     } else {
       // Between frames nothing is acquired: the old images go as they are.
@@ -741,13 +744,13 @@ bool XrContext::updateEyeSize() {
       retireSwapchains(std::move(swapchains_));
       swapchains_ = std::move(made);
       layerHeld_ = false;
-      imageScale_ = makingScale_;
+      imageScale_ = madeScale;
       ++targetsVersion_;
       changed = true;
     }
   }
   const float images = imageScaleFor(requestedScale_, imageScale_);
-  if (images != imageScale_ && !making_.valid()) startMakingImages(images);
+  if (images != imageScale_ && !making_) startMakingImages(images);
   // The size asked for once the images hold it; until then the one in use.
   return useScale(holds(imageScale_, requestedScale_) ? requestedScale_ : activeScale_) || changed;
 }
@@ -871,9 +874,10 @@ void XrContext::pollEvents(bool& quit) {
         // FramePlayerX launch-handoff approach; attribution above hideLaunchDashboard.
         // First focus ends the launch handoff, even if another event in this
         // batch takes focus away again. Never close a dashboard opened later.
-        if (e->state == XR_SESSION_STATE_FOCUSED || e->state == XR_SESSION_STATE_STOPPING ||
-            e->state == XR_SESSION_STATE_EXITING || e->state == XR_SESSION_STATE_LOSS_PENDING)
-          launchDashboardPending_ = false;
+        if ((e->state == XR_SESSION_STATE_FOCUSED || e->state == XR_SESSION_STATE_STOPPING ||
+             e->state == XR_SESSION_STATE_EXITING || e->state == XR_SESSION_STATE_LOSS_PENDING) &&
+            !std::holds_alternative<Hiding>(launchDashboard_))
+          launchDashboard_ = NotNeeded{};
         layerHeld_ = false;  // shown again only within one unbroken run of frames
         switch (e->state) {
           case XR_SESSION_STATE_READY: {
@@ -908,8 +912,10 @@ void XrContext::pollEvents(bool& quit) {
         input_.readInteractionProfiles();
         break;
       case XR_TYPE_EVENT_DATA_USER_PRESENCE_CHANGED_EXT:
-        userPresence_ = reinterpret_cast<XrEventDataUserPresenceChangedEXT*>(&event)->isUserPresent;
-        std::printf("Headset presence: %s\n", userPresence_ ? "worn" : "taken off");
+        userPresence_ = reinterpret_cast<XrEventDataUserPresenceChangedEXT*>(&event)->isUserPresent
+                            ? Presence::Worn
+                            : Presence::TakenOff;
+        std::printf("Headset presence: %s\n", userPresence_ == Presence::Worn ? "worn" : "taken off");
         break;
       case XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING:
         quit = true;
@@ -922,22 +928,21 @@ void XrContext::pollEvents(bool& quit) {
     }
     event = {XR_TYPE_EVENT_DATA_BUFFER};
   }
-  if (launchDashboardPending_ && sceneSubmitted_ && running_ && !failed_ && !quit &&
+  if (std::holds_alternative<FirstSceneShown>(launchDashboard_) && running_ && !failed_ && !quit &&
       sessionState_ == XR_SESSION_STATE_VISIBLE) {
     // One attempt, only after the scene is ready. Process startup stays off
     // the render thread; a failed spawn must not turn into retries.
-    launchDashboardPending_ = false;
     try {
-      launchDashboard_ = std::async(std::launch::async, hideLaunchDashboard);
+      launchDashboard_ = Hiding{std::async(std::launch::async, hideLaunchDashboard)};
     } catch (const std::system_error& error) {
+      launchDashboard_ = NotNeeded{};
       std::fprintf(stderr, "OpenXR: launch dashboard worker failed: %s\n", error.what());
     }
   }
 }
 
 bool XrContext::beginFrame() {
-  frameBegun_ = false;
-  viewsValid_ = false;
+  frame_ = Frame::None;
   viewStateFlags_ = 0;
   XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
   frameState_ = {XR_TYPE_FRAME_STATE};
@@ -946,7 +951,7 @@ bool XrContext::beginFrame() {
   // XR_FRAME_DISCARDED (a success code): the frame before was not ended;
   // this one begins all the same.
   if (!checkFrame(xrBeginFrame(session_, &beginInfo), "xrBeginFrame")) return false;
-  frameBegun_ = true;
+  frame_ = Frame::Begun;
 
   input_.sync(frameState_.predictedDisplayTime);
   controllerModels_.update(frameState_.predictedDisplayTime, isFocused());
@@ -981,24 +986,25 @@ bool XrContext::beginFrame() {
     eyes_[i].tanDown = std::tan(v.fov.angleDown);
   }
   logFieldOfView();
-  viewsValid_ = true;
+  frame_ = Frame::Located;
   return true;
 }
 
 const EyeFrame* XrContext::acquireEyes() {
-  if (!frameBegun_ || !viewsValid_) return nullptr;
+  if (frame_ != Frame::Located) return nullptr;
   for (size_t i = 0; i < swapchains_.size(); ++i) {
     Swapchain& sc = swapchains_[i];
-    if (!sc.isAcquired) {
+    if (std::holds_alternative<Swapchain::Released>(sc.image)) {
       XrSwapchainImageAcquireInfo acquireInfo{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
-      if (!checkFrame(xrAcquireSwapchainImage(sc.handle, &acquireInfo, &sc.acquired),
+      uint32_t index = 0;
+      if (!checkFrame(xrAcquireSwapchainImage(sc.handle, &acquireInfo, &index),
                       "xrAcquireSwapchainImage"))
         return nullptr;
-      sc.isAcquired = true;
+      sc.image = Swapchain::Acquired{index};
     }
     // A timeout keeps the image acquired: it is waited for again, a few
     // times, before the runtime counts as hung.
-    for (int tries = 0; !sc.isWaited; ++tries) {
+    for (int tries = 0; const auto* acquired = std::get_if<Swapchain::Acquired>(&sc.image); ++tries) {
       XrSwapchainImageWaitInfo imageWaitInfo{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
       imageWaitInfo.timeout = kImageWaitTimeout;
       const XrResult result = xrWaitSwapchainImage(sc.handle, &imageWaitInfo);
@@ -1010,18 +1016,19 @@ const EyeFrame* XrContext::acquireEyes() {
         return nullptr;
       }
       if (!checkFrame(result, "xrWaitSwapchainImage")) return nullptr;
-      sc.isWaited = true;
+      sc.image = Swapchain::Ready{acquired->index};
     }
+    const uint32_t index = std::get<Swapchain::Ready>(sc.image).index;
     EyeImage& e = eyeFrame_.eyes[i];
-    e.image = sc.images[sc.acquired];
-    e.view = sc.views[sc.acquired];
-    e.index = sc.acquired;
+    e.image = sc.images[index];
+    e.view = sc.views[index];
+    e.index = index;
     e.width = sc.width;
     e.height = sc.height;
     e.area = sc.area;
     const std::vector<VkImageView>& maps = densityMapViews(static_cast<int>(i));
-    const bool density = foveated_ && useDensityMaps_ && sc.acquired < maps.size();
-    e.densityMap = density ? maps[sc.acquired] : VK_NULL_HANDLE;
+    const bool density = foveated_ && useDensityMaps_ && index < maps.size();
+    e.densityMap = density ? maps[index] : VK_NULL_HANDLE;
     e.densityOffset = density ? sc.densityOffset : VkOffset2D{};
   }
   eyeFrame_.count = static_cast<int>(swapchains_.size());
@@ -1032,10 +1039,10 @@ void XrContext::releaseEyes() {
   for (auto& sc : swapchains_) {
     // An image acquired but never waited for cannot be released; the next
     // acquireEyes() waits for it again.
-    if (!sc.isWaited) continue;
+    if (!std::holds_alternative<Swapchain::Ready>(sc.image)) continue;
     XrSwapchainImageReleaseInfo releaseInfo{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
     checkFrame(xrReleaseSwapchainImage(sc.handle, &releaseInfo), "xrReleaseSwapchainImage");
-    sc.isAcquired = sc.isWaited = false;
+    sc.image = Swapchain::Released{};
   }
   eyeFrame_.count = 0;
 }
@@ -1070,12 +1077,12 @@ float XrContext::eyePixelsPerDegree(int i, bool vertical) const {
 }
 
 void XrContext::endFrame(bool drawn) {
-  if (!frameBegun_) return;
+  if (frame_ == Frame::None) return;
   // Only images drawn, submitted and released go to the compositor.
-  bool layerReady = drawn && viewsValid_;
+  bool layerReady = drawn && frame_ == Frame::Located;
   for (size_t i = 0; i < swapchains_.size(); ++i) {
     const Swapchain& sc = swapchains_[i];
-    if (sc.isAcquired) layerReady = false;
+    if (!std::holds_alternative<Swapchain::Released>(sc.image)) layerReady = false;
     XrCompositionLayerProjectionView& pv = projViews_[i];
     pv.pose = views_[i].pose;
     pv.fov = views_[i].fov;
@@ -1089,20 +1096,20 @@ void XrContext::endFrame(bool drawn) {
 }
 
 bool XrContext::canShowAgain() const {
-  if (!frameBegun_ || !layerHeld_) return false;
+  if (frame_ == Frame::None || !layerHeld_) return false;
   for (const Swapchain& sc : swapchains_)
-    if (sc.isAcquired) return false;
+    if (!std::holds_alternative<Swapchain::Released>(sc.image)) return false;
   return true;
 }
 
 void XrContext::endFrameShownAgain() {
-  if (!frameBegun_) return;
+  if (frame_ == Frame::None) return;
   // projViews_ are still the last drawn frame's.
   submitFrame(canShowAgain());
 }
 
 void XrContext::submitFrame(bool layerReady) {
-  frameBegun_ = false;
+  frame_ = Frame::None;
   XrCompositionLayerProjection layer{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
   layer.space = headLocked_ ? viewSpace_ : localSpace_;
   layer.viewCount = static_cast<uint32_t>(projViews_.size());
@@ -1120,7 +1127,8 @@ void XrContext::submitFrame(bool layerReady) {
   endInfo.layerCount = layerReady ? 1 : 0;
   endInfo.layers = layerReady ? layers : nullptr;
   layerHeld_ = checkFrame(xrEndFrame(session_, &endInfo), "xrEndFrame") && layerReady;
-  if (layerHeld_) sceneSubmitted_ = true;
+  if (layerHeld_ && std::holds_alternative<WaitingForFirstScene>(launchDashboard_))
+    launchDashboard_ = FirstSceneShown{};
 }
 
 bool XrContext::checkFrame(XrResult result, const char* what) {
@@ -1151,7 +1159,7 @@ bool XrContext::headPose(Vec3& position, Quat& orientation) const {
     orientation = {};
     return true;
   }
-  if (!frameBegun_) return false;
+  if (frame_ == Frame::None) return false;
   XrSpaceLocation location{XR_TYPE_SPACE_LOCATION};
   const bool located = XR_SUCCEEDED(
       xrLocateSpace(viewSpace_, localSpace_, frameState_.predictedDisplayTime, &location));

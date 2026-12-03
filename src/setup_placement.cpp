@@ -51,9 +51,11 @@ void SetupPlacement::update(const Frame& f, MenuPanels& panel) {
     last_ = f.headRot;
     lastAt_ = f.now;
     if (angleBetween(first_, f.headRot) > kHeadTurn) moved_ = true;
-    const bool worn = kStandaloneHeadset || f.presence == 1 || (f.presence < 0 && moved_);
+    const bool worn = kStandaloneHeadset || f.presence == Presence::Worn ||
+                      (f.presence == Presence::Unknown && moved_);
     if (!f.pressed && !(worn && f.now - stillSince_ >= kStill)) return;
-    std::printf("Setup: placed (%s)\n", f.pressed ? "a button" : f.presence == 1 ? "worn" : "moved, then still");
+    std::printf("Setup: placed (%s)\n",
+                f.pressed ? "a button" : f.presence == Presence::Worn ? "worn" : "moved, then still");
     placed_ = true;
     panel.open = true;
     place(f, panel);

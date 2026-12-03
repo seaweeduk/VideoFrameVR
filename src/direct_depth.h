@@ -7,6 +7,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <variant>
 
 // Automatic focus's patches (DepthEstimator), or MaskProbe's or
 // KeyPicker's, from the decoded frames mpv hands out (Frame,
@@ -60,8 +61,18 @@ class DirectDepth : public DepthPatchDrawer {
   bool coherent_ = false;
   float* mapped_ = nullptr;
   DirectFrame* source_ = nullptr;  // the frame source() was last asked for
-  DirectFrame* frame_ = nullptr;   // the queued draw's, pinned until submitted
-  DepthPatch patch_;
   uint32_t width_ = 0, rows_ = 0;  // the image's
-  uint64_t done_ = 0;  // the frame timeline value of the submitted draw (0: none)
+  // The patch draw() queued, its frame pinned until submit(); then on the
+  // GPU until the frame timeline passes `value`, or failed to submit (no
+  // values: the next request goes on). values() ends either.
+  struct Idle {};
+  struct Queued {
+    DirectFrame* frame = nullptr;
+    DepthPatch patch;
+  };
+  struct InFlight {
+    uint64_t value = 0;
+  };
+  struct Failed {};
+  std::variant<Idle, Queued, InFlight, Failed> draw_;
 };

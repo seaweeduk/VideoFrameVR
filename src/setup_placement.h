@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scene_renderer.h"
+#include "user_presence.h"
 #include "vr_space.h"
 #include "xmath.h"
 
@@ -23,7 +24,7 @@ class SetupPlacement {
     bool headValid = false;
     Vec3 headPos;
     Quat headRot;
-    int presence = -1;     // XrContext::userPresence()
+    Presence presence = Presence::Unknown;  // XrContext::userPresence()
     bool pressed = false;  // any button or key: while waiting, they're wearing it
     bool bring = false;    // B, Tab or recenter: in front of them
   };

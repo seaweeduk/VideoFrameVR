@@ -5,6 +5,7 @@
 #include "foveation_level.h"
 #include "gpu_context.h"
 #include "tile_grid.h"
+#include "user_presence.h"
 #include "xmath.h"
 #include "xr_controller_models.h"
 #include "xr_input.h"
@@ -15,7 +16,9 @@
 #include <chrono>
 #include <functional>
 #include <future>
+#include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 // One eye's swapchain image of this frame, acquired and waited for.
@@ -144,9 +147,8 @@ class XrContext {
   bool isVisible() const {
     return sessionState_ == XR_SESSION_STATE_VISIBLE || sessionState_ == XR_SESSION_STATE_FOCUSED;
   }
-  // Whether someone wears the headset (XR_EXT_user_presence): 1 yes, 0 no,
-  // -1 not known (the runtime or the headset can't tell, or hasn't yet).
-  int userPresence() const { return userPresence_; }
+  // Whether someone wears the headset (XR_EXT_user_presence).
+  Presence userPresence() const { return userPresence_; }
   // The OpenXR runtime's version, as it packs it.
   uint64_t runtimeVersion() const { return runtimeVersion_; }
   // The session or instance was lost, or the runtime hung: the app stops.
@@ -219,9 +221,17 @@ class XrContext {
     AppMap appMap;
     VkOffset2D densityOffset{};
     VkRect2D area{};
-    uint32_t acquired = 0;
-    // This frame's image: acquired, then successfully waited for.
-    bool isAcquired = false, isWaited = false;
+    // This frame's image, by its index: acquired, then waited for (Ready to
+    // draw). One whose wait failed stays acquired into the next frame, which
+    // waits for it again.
+    struct Released {};
+    struct Acquired {
+      uint32_t index = 0;
+    };
+    struct Ready {
+      uint32_t index = 0;
+    };
+    std::variant<Released, Acquired, Ready> image;
   };
 
   // The OpenXR system's name, as the runtime reports it.
@@ -265,7 +275,7 @@ class XrContext {
   XrSpace localSpace_ = XR_NULL_HANDLE;
   XrSpace viewSpace_ = XR_NULL_HANDLE;
   bool presenceExtension_ = false;  // XR_EXT_user_presence enabled
-  int userPresence_ = -1;
+  Presence userPresence_ = Presence::Unknown;
   uint64_t runtimeVersion_ = 0;
   XrFrameState frameState_{XR_TYPE_FRAME_STATE};
   XrSessionState sessionState_ = XR_SESSION_STATE_UNKNOWN;
@@ -273,13 +283,22 @@ class XrContext {
   XrControllerModels controllerModels_;
   bool running_ = false;
   bool failed_ = false;
-  // Native SteamVR launch only: one dismissal before first focus, never rearmed.
-  bool launchDashboardPending_ = false;
-  bool sceneSubmitted_ = false;
+  // Native SteamVR launch only: one dismissal before first focus, never
+  // rearmed. It waits for the first frame shown with the scene, and then for
+  // the session to be visible; the worker hiding it is waited for at the end.
+  // First focus, or the session ending, makes it not needed.
+  struct NotNeeded {};
+  struct WaitingForFirstScene {};
+  struct FirstSceneShown {};
+  struct Hiding {
+    std::future<void> worker;
+  };
+  std::variant<NotNeeded, WaitingForFirstScene, FirstSceneShown, Hiding> launchDashboard_;
   bool layerHeld_ = false;  // the last frame ended with the eyes, still the swapchains' newest
-  std::future<void> launchDashboard_;
-  bool frameBegun_ = false;
-  bool viewsValid_ = false;  // this frame's eyes are located and should be drawn
+  // From beginFrame() to the frame's end: begun, then its eyes located and
+  // to be drawn.
+  enum class Frame { None, Begun, Located };
+  Frame frame_ = Frame::None;
   XrViewStateFlags viewStateFlags_ = 0;  // current locate only, even if partly valid
   bool alphaBlend_ = false, useAlphaBlend_ = false;
   bool headLocked_ = false;
@@ -304,10 +323,13 @@ class XrContext {
   int baseWidth_ = 0, baseHeight_ = 0;
   float activeScale_ = 1.0f, imageScale_ = 1.0f, requestedScale_ = 1.0f, capScale_ = 1.0f;
   uint64_t targetsVersion_ = 0;
-  // Images being made on a worker, and old ones being destroyed.
-  std::future<std::vector<Swapchain>> making_;
-  float makingScale_ = 0;
-  std::chrono::steady_clock::time_point makingSince_;
+  // Images of `scale` being made on a worker, and old ones being destroyed.
+  struct Making {
+    float scale = 0;
+    std::chrono::steady_clock::time_point since;
+    std::future<std::vector<Swapchain>> images;
+  };
+  std::optional<Making> making_;
   std::vector<std::future<void>> unmaking_;
   std::string systemName_;
   std::vector<XrViewConfigurationView> configViews_;

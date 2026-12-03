@@ -1296,7 +1296,7 @@ int run(Options opts) {
     if (settings.scripts.enabled) {
       // Held too while the headset is taken off, though the video plays on.
       const PlaybackStatus status = session.status();
-      scripts.sync(status.position, status.moving && xr.userPresence() != 0);
+      scripts.sync(status.position, status.moving && xr.userPresence() != Presence::TakenOff);
     }
     if (platform.followVisibility) {
       if (!xr.isVisible() && stickSeek.active()) stickSeek.cancel(StickSeek::Resume::Yes);
@@ -1306,7 +1306,8 @@ int run(Options opts) {
     if (player.shutdownRequested()) return false;
     // Also while nothing is drawn. The input focus here is the last drawn
     // frame's: a frame checks its own before the gaze correction sees its input.
-    if (!xr.isRunning() || !xr.input().controllers().focused || xr.userPresence() == 0) endGazeSitting();
+    if (!xr.isRunning() || !xr.input().controllers().focused || xr.userPresence() == Presence::TakenOff)
+      endGazeSitting();
 
     session.pollFailure();
     const bool opened = player.takeOpened();
@@ -2047,7 +2048,7 @@ int run(Options opts) {
         gaze.dot = normalize(transformDir(toHead, hitPoint - headPos));
         gaze.pressed = clicked && menu.pointedButton();
       }
-      if (input.focused && xr.userPresence() != 0)
+      if (input.focused && xr.userPresence() != Presence::TakenOff)
         gazeSitting = true;
       else
         endGazeSitting();

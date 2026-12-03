@@ -1,6 +1,7 @@
 #pragma once
 
 #include "controller_state.h"
+#include "user_presence.h"
 #include "xmath.h"
 
 #include <cstdint>
@@ -32,7 +33,7 @@ class SetupInput {
     bool headValid = false;
     Vec3 headPos;
     Quat headRot;
-    int presence = -1;   // XrContext::userPresence()
+    Presence presence = Presence::Unknown;  // XrContext::userPresence()
     bool bring = false;  // the menu button, recenter, Tab or R: the panel in front of them
     const JobInput* jobs = nullptr;
     uint64_t controlsVersion = 0;  // of the bindings below
