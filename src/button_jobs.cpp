@@ -74,17 +74,7 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
   c = info.command;
   if (info.length != JobLength::None)
     c.value *= info.length == JobLength::Skip ? settings.skipSeconds : settings.bigSkipSeconds;
-  // A job that changes a value while held: surround video's only.
-  if (const HeldJob held = heldJob(job); held.value != GestureValue::Count) {
-    if (running.format.projection == Projection::Flat) {
-      say(said.notForFlat);
-    } else {
-      hold = Hold{job, hand, now, now, running.currentFile};
-      change(held.value, held.direction * gestureValueInfo(held.value).range.step);
-      action.showRing = held.value;
-    }
-    return action;
-  }
+  if (pressHeld(job, hand, now, action)) return action;
   const PlaybackState& p = player.playback();
   switch (job) {
     case Job::PlayPause:
@@ -96,23 +86,7 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
       }
       break;
     case Job::PreviousChapter:
-    case Job::NextChapter: {
-      if (player.loading()) break;
-      if (p.chapters.empty()) {
-        say(said.noChapters);
-        break;
-      }
-      // Back: to the start of this chapter first, more than 5 s into it.
-      const bool into = job == Job::PreviousChapter && p.chapter >= 0 &&
-                        p.chapter < static_cast<int>(p.chapters.size()) &&
-                        p.position - p.chapters[p.chapter].time > 5;
-      const int to = p.chapter + (job == Job::NextChapter ? 1 : into ? 0 : -1);
-      if (to >= 0 && to < static_cast<int>(p.chapters.size()))
-        c = {MenuCommand::SeekTo, p.chapters[to].time};
-      else
-        say(to < 0 ? said.firstChapter : said.lastChapter);
-      break;
-    }
+    case Job::NextChapter: chapterJob(job, p, action); break;
     case Job::AfterVideo:
       // As the strip's list, the next choice.
       c = {MenuCommand::SetAfterVideo, static_cast<double>((static_cast<int>(context.afterVideo) + 1) % 4)};
@@ -125,40 +99,7 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
       break;
     }
     case Job::NextAudioTrack:
-    case Job::Subtitles: {
-      if (player.loading()) break;  // the last file's tracks until it opens
-      const char* type = job == Job::Subtitles ? "sub" : "audio";
-      std::vector<const Track*> tracks;
-      int chosen = -1;
-      for (const Track& t : p.tracks)
-        if (t.type == type) {
-          if (t.selected) chosen = static_cast<int>(tracks.size());
-          tracks.push_back(&t);
-        }
-      const Strings& words = strings();
-      if (job == Job::NextAudioTrack) {
-        if (tracks.size() > 1) {
-          const Track& next = *tracks[(chosen + 1) % tracks.size()];
-          c = {MenuCommand::SelectAudio, static_cast<double>(next.id)};
-          sayf(said.audioTrack, trackName(next, words).c_str());
-        } else {
-          say(said.noOtherAudio);
-        }
-      } else if (chosen >= 0) {
-        lastSubtitle = tracks[chosen]->id;
-        c = {MenuCommand::SelectSubtitle, 0};
-        sayf(said.switched, words.subtitles, words.off);
-      } else if (!tracks.empty()) {
-        const Track* on = tracks[0];
-        for (const Track* t : tracks)
-          if (t->id == lastSubtitle) on = t;
-        c = {MenuCommand::SelectSubtitle, static_cast<double>(on->id)};
-        sayf(said.switched, words.subtitles, trackName(*on, words).c_str());
-      } else {
-        say(said.noSubtitles);
-      }
-      break;
-    }
+    case Job::Subtitles: trackJob(job, p, action); break;
     case Job::Mute: switching(said.sound, p.muted); break;
     case Job::Passthrough:
       if (!passthroughAvailable) {
@@ -171,22 +112,7 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
     case Job::PeekRoom:
       if (!context.alphaBlend) say(said.noRoom);
       break;
-    case Job::SeeThrough:
-      // Solid, and back to the see-through it had.
-      if (!context.alphaBlend) {
-        say(said.noRoom);
-        break;
-      }
-      if (running.video.opacity < 100) {
-        c = {MenuCommand::SetOpacity, 100.0};
-      } else {
-        // (stored before the library knew it: by where it is)
-        auto last = lastSeeThrough.find(seeThroughKey());
-        if (last == lastSeeThrough.end()) last = lastSeeThrough.find(running.currentFile);
-        c = {MenuCommand::SetOpacity, last != lastSeeThrough.end() ? last->second : 50.0};
-      }
-      action.showOpacity = true;
-      break;
+    case Job::SeeThrough: seeThroughJob(context, action); break;
     case Job::MatchRoom:
       // Where the menu shows its switch: where the room's light is read.
       if (!context.roomReadable) {
@@ -234,6 +160,91 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
     default: break;
   }
   return action;
+}
+
+bool ButtonJobs::pressHeld(Job job, int hand, double now, JobAction& action) {
+  const HeldJob held = heldJob(job);
+  if (held.value == GestureValue::Count) return false;
+  // Surround video's only.
+  if (running.format.projection == Projection::Flat) {
+    action.said = strings().jobs.notForFlat;
+  } else {
+    hold = Hold{job, hand, now, now, running.currentFile};
+    change(held.value, held.direction * gestureValueInfo(held.value).range.step);
+    action.showRing = held.value;
+  }
+  return true;
+}
+
+void ButtonJobs::chapterJob(Job job, const PlaybackState& p, JobAction& action) const {
+  if (player.loading()) return;
+  const JobStrings& said = strings().jobs;
+  if (p.chapters.empty()) {
+    action.said = said.noChapters;
+    return;
+  }
+  // Back: to the start of this chapter first, more than 5 s into it.
+  const bool into = job == Job::PreviousChapter && p.chapter >= 0 &&
+                    p.chapter < static_cast<int>(p.chapters.size()) &&
+                    p.position - p.chapters[p.chapter].time > 5;
+  const int to = p.chapter + (job == Job::NextChapter ? 1 : into ? 0 : -1);
+  if (to >= 0 && to < static_cast<int>(p.chapters.size()))
+    action.command = {MenuCommand::SeekTo, p.chapters[to].time};
+  else
+    action.said = to < 0 ? said.firstChapter : said.lastChapter;
+}
+
+void ButtonJobs::trackJob(Job job, const PlaybackState& p, JobAction& action) {
+  if (player.loading()) return;  // the last file's tracks until it opens
+  const char* type = job == Job::Subtitles ? "sub" : "audio";
+  std::vector<const Track*> tracks;
+  int chosen = -1;
+  for (const Track& t : p.tracks)
+    if (t.type == type) {
+      if (t.selected) chosen = static_cast<int>(tracks.size());
+      tracks.push_back(&t);
+    }
+  const Strings& words = strings();
+  const JobStrings& said = words.jobs;
+  MenuCommand& c = action.command;
+  if (job == Job::NextAudioTrack) {
+    if (tracks.size() > 1) {
+      const Track& next = *tracks[(chosen + 1) % tracks.size()];
+      c = {MenuCommand::SelectAudio, static_cast<double>(next.id)};
+      action.said = printed(said.audioTrack, trackName(next, words).c_str());
+    } else {
+      action.said = said.noOtherAudio;
+    }
+  } else if (chosen >= 0) {
+    lastSubtitle = tracks[chosen]->id;
+    c = {MenuCommand::SelectSubtitle, 0};
+    action.said = printed(said.switched, words.subtitles, words.off);
+  } else if (!tracks.empty()) {
+    const Track* on = tracks[0];
+    for (const Track* t : tracks)
+      if (t->id == lastSubtitle) on = t;
+    c = {MenuCommand::SelectSubtitle, static_cast<double>(on->id)};
+    action.said = printed(said.switched, words.subtitles, trackName(*on, words).c_str());
+  } else {
+    action.said = said.noSubtitles;
+  }
+}
+
+void ButtonJobs::seeThroughJob(const Context& context, JobAction& action) const {
+  // Solid, and back to the see-through it had.
+  if (!context.alphaBlend) {
+    action.said = strings().jobs.noRoom;
+    return;
+  }
+  if (running.video.opacity < 100) {
+    action.command = {MenuCommand::SetOpacity, 100.0};
+  } else {
+    // (stored before the library knew it: by where it is)
+    auto last = lastSeeThrough.find(seeThroughKey());
+    if (last == lastSeeThrough.end()) last = lastSeeThrough.find(running.currentFile);
+    action.command = {MenuCommand::SetOpacity, last != lastSeeThrough.end() ? last->second : 50.0};
+  }
+  action.showOpacity = true;
 }
 
 std::string ButtonJobs::saidAfter(Job job, AfterVideo afterVideo) const {

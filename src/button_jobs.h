@@ -14,6 +14,7 @@ class RunningVideo;
 class Sound;
 class VideoPlayer;
 struct JobInput;
+struct PlaybackState;
 
 // What a press of a button's job does, in this order: what it says, then the
 // command, as if the menu sent it.
@@ -70,6 +71,13 @@ class ButtonJobs {
   const Library& library;
 
   std::string seeThroughKey() const;
+  // Parts of press(), each setting what the job says and its command: a job
+  // that changes a value while held (false for any other job), Previous and
+  // Next chapter, Next audio track and Subtitles, and See-through.
+  bool pressHeld(Job job, int hand, double now, JobAction& action);
+  void chapterJob(Job job, const PlaybackState& p, JobAction& action) const;
+  void trackJob(Job job, const PlaybackState& p, JobAction& action);
+  void seeThroughJob(const Context& context, JobAction& action) const;
   // A held job's value changed `by` (in its units), and that value let go.
   void change(GestureValue value, double by);
   void letGo(GestureValue value);
