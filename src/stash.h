@@ -167,7 +167,7 @@ class Stash {
   bool videoOpen_ = false;
   bool foldersLookedThrough_ = false;
   int64_t deliveredAfter_ = 0;                 // the sync write-back last sent after
-  int64_t tagsSavedAt_ = 0;                    // the tag save last synced after
+  bool syncAfterTags_ = false;                 // a sync follows the tag save under way
   void ratedOrPlayed(const std::string& oshash, bool rated, float rating, int plays,
                      int64_t playedAt);
   std::vector<StashLibraryEntry> libraryEntries() const;

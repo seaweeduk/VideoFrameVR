@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -56,12 +57,9 @@ class Reader {
 // playerState is dropped. duration and playbackSpeed are checked, never
 // taken.
 struct Request {
-  bool hasPath = false;
-  std::string path;
-  bool hasTime = false;
-  double time = 0;  // currentTime, seconds
-  bool hasState = false;
-  bool paused = false;  // playerState 1
+  std::optional<std::string> path;
+  std::optional<double> time;  // currentTime, seconds
+  std::optional<bool> paused;  // playerState 1, else 0
 };
 // False if the body isn't a JSON object or DeoVR would drop it (then
 // `request` asks for nothing).
@@ -76,8 +74,7 @@ struct Report {
   bool open = false;  // nothing open: a packet of length 0
   std::string path;
   double duration = 0, position = 0;
-  bool paused = true;
-  bool ended = false;  // at the end: playerState 2
+  enum class State { Playing, Paused, Ended } state = State::Paused;  // playerState 0, 1, 2
 };
 // Appends the report's packet to `out`. Its speed is always 1.
 void write(const Report& report, std::string& out);

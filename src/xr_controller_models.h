@@ -7,6 +7,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -56,8 +57,8 @@ class XrControllerModels {
   struct Asset {
     XrUuidEXT id{};
     std::shared_ptr<const ControllerModel> model;
-    // The model's node for each of the runtime's moving ones, -1 none.
-    std::vector<int> nodes;
+    // The model's node for each of the runtime's moving ones, if it has one.
+    std::vector<std::optional<size_t>> nodes;
   };
   // What the worker thread made.
   struct Read {
@@ -75,7 +76,7 @@ class XrControllerModels {
     std::future<Read> reading;  // while beingRead()
     XrRenderModelEXT handle = XR_NULL_HANDLE;
     XrSpace space = XR_NULL_HANDLE;
-    int asset = -1;  // in assets_
+    std::optional<size_t> asset;  // in assets_: Ready
     std::vector<XrRenderModelNodeStateEXT> states;
     bool beingRead() const { return stage == Stage::Reading || stage == Stage::Abandoned; }
   };

@@ -18,7 +18,7 @@ constexpr double kAwayFor = 3, kVolumeFor = 1;  // seconds the situation lasts f
 
 void Hints::load(const std::string& line, bool persist) {
   persist_ = persist;
-  std::fill(std::begin(shown_), std::end(shown_), -1);
+  std::fill(std::begin(shown_), std::end(shown_), std::nullopt);
   std::istringstream in(line);
   std::string entry;
   while (in >> entry) {
@@ -38,19 +38,20 @@ void Hints::begin(bool persist) {
 std::string Hints::line() const {
   std::string out;
   for (int i = 0; i < kHints; ++i)
-    if (shown_[i] >= 0) out += (out.empty() ? "" : " ") + std::string(kNames[i]) + ":" + std::to_string(shown_[i]);
+    if (shown_[i]) out += (out.empty() ? "" : " ") + std::string(kNames[i]) + ":" + std::to_string(*shown_[i]);
   return out;
 }
 
 bool Hints::any() const {
   return showing_ != Hint::Count ||
-         std::any_of(std::begin(shown_), std::end(shown_), [](int n) { return n >= 0; });
+         std::any_of(std::begin(shown_), std::end(shown_),
+                     [](const std::optional<int>& n) { return n.has_value(); });
 }
 
 void Hints::use(Hint hint, double now) {
-  int& shown = shown_[static_cast<int>(hint)];
-  if (shown >= 0) {
-    shown = -1;
+  std::optional<int>& shown = shown_[static_cast<int>(hint)];
+  if (shown) {
+    shown.reset();
     changed_ = persist_;
     std::printf("Hints: %s used\n", kNames[static_cast<int>(hint)]);
   }
@@ -69,7 +70,7 @@ Hint Hints::update(const Frame& f) {
   arose[static_cast<int>(Hint::Menu)] = menuWasOpen_ && !f.menuOpen;
   menuWasOpen_ = f.menuOpen;
   if (f.menuOpen && f.listPage != listPage_) listArmed_ = true;
-  listPage_ = f.menuOpen ? f.listPage : -1;
+  listPage_ = f.menuOpen ? std::optional<int>(f.listPage) : std::nullopt;
   arose[static_cast<int>(Hint::Scroll)] = listArmed_ && f.longListPointed;
   auto lasting = [&](bool on, std::optional<double>& since, bool& done, double seconds) {
     if (!on) {
@@ -84,12 +85,12 @@ Hint Hints::update(const Frame& f) {
   arose[static_cast<int>(Hint::Volume)] = lasting(f.volumePointed, volumeSince_, volumeDone_, kVolumeFor);
 
   for (int i = 0; i < kHints; ++i) {
-    if (!arose[i] || shown_[i] < 0 || !f.allowed || showing_ != Hint::Count) continue;
+    if (!arose[i] || !shown_[i] || !f.allowed || showing_ != Hint::Count) continue;
     const Hint hint = static_cast<Hint>(i);
     if (hint == Hint::Scroll) listArmed_ = false;
     if (hint == Hint::Recenter) awayDone_ = true;
     if (hint == Hint::Volume) volumeDone_ = true;
-    if (++shown_[i] >= kTimes) shown_[i] = -1;
+    if (++*shown_[i] >= kTimes) shown_[i].reset();
     changed_ = persist_;
     showing_ = hint;
     shownAt_ = f.now;

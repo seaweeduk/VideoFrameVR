@@ -464,13 +464,16 @@ void DeoRemote::update(const Frame& frame, CommandInbox& inbox) {
   const double duration = s.video ? finite(s.duration) : 0;
   const double position = !s.video ? 0 : ended && duration > 0 ? duration : finite(s.position);
   const bool paused = !s.video || !s.playing;
+  const deo::Report::State state = ended    ? deo::Report::State::Ended
+                                   : paused ? deo::Report::State::Paused
+                                            : deo::Report::State::Playing;
   // Clients hear at once of another video, a pause, play, the end or a
   // seek: one that lands, a move while paused, or a jump while playing
   // (playing moves the position by a frame's time).
-  const bool changed = newPath || s.open != said_.open || paused != said_.paused ||
-                       ended != said_.ended || duration != said_.duration || (seeking_ && !s.seeking) ||
+  const bool changed = newPath || s.open != said_.open || state != said_.state ||
+                       duration != said_.duration || (seeking_ && !s.seeking) ||
                        (paused && position != said_.position) || std::abs(position - said_.position) > 1;
-  said_ = {s.open, {}, duration, position, paused, ended};
+  said_ = {s.open, {}, duration, position, state};
   seeking_ = s.seeking;
   std::optional<deo::Request> request;
   {
@@ -480,8 +483,7 @@ void DeoRemote::update(const Frame& frame, CommandInbox& inbox) {
     if (newPath) r.path = reported_;
     r.duration = duration;
     r.position = position;
-    r.paused = paused;
-    r.ended = ended;
+    r.state = state;
     shared.changed = shared.changed || changed;
     request = std::exchange(shared.request, std::nullopt);
     if (shared.generation != shownGeneration_ && now >= shownAt_ + kShowEvery) {
@@ -545,12 +547,12 @@ void DeoRemote::act(const Frame& frame, CommandInbox& inbox) {
   }
   // A path always opens, the one open too, as in DeoVR: at the packet's
   // time, else from the start.
-  const bool opens = p.hasPath;
+  const bool opens = p.path.has_value();
   if (opens) {
     const Clock::time_point now = Clock::now();
     if (now < nextOpen_) return;  // waits; newer requests replace it
     nextOpen_ = now + kOpenGap;
-    std::string target = openable(p.path);
+    std::string target = openable(*p.path);
     if (target.empty()) {
       std::printf("Remote control: a request refused (not something the app opens here)\n");
       pending_.reset();
@@ -559,14 +561,14 @@ void DeoRemote::act(const Frame& frame, CommandInbox& inbox) {
     MenuCommand c;
     c.type = MenuCommand::OpenFileAt;
     c.path = std::move(target);
-    c.value = p.hasTime ? p.time : 0;
+    c.value = p.time.value_or(0);
     inbox.post(std::move(c));
   }
-  if (!opens && p.hasTime && s.video) {
+  if (!opens && p.time && s.video) {
     // As the seek bar lands: exactly for a short jump, on the keyframe
     // before for a long one.
-    inbox.post({MenuCommand::SeekTo, p.time, {}, 1});
+    inbox.post({MenuCommand::SeekTo, *p.time, {}, 1});
   }
-  if (p.hasState && (opens || s.video)) inbox.post({MenuCommand::SetPaused, p.paused ? 1.0 : 0.0});
+  if (p.paused && (opens || s.video)) inbox.post({MenuCommand::SetPaused, *p.paused ? 1.0 : 0.0});
   pending_.reset();
 }

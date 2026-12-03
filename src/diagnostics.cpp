@@ -230,22 +230,21 @@ void DiagnosticsExport::start() {
   if (state_ == State::Saving) return;
   if (worker_.joinable()) worker_.join();
   state_ = State::Saving;
-  done_ = false;
+  finished_.reset();
   worker_ = std::thread([this] {
     std::string error;
     const std::string path = saveDiagnostics(error);
     if (path.empty()) std::fprintf(stderr, "Diagnostics: %s\n", error.c_str());
     else std::printf("Diagnostics saved: %s\n", path.c_str());
     std::lock_guard<std::mutex> lock(lock_);
-    result_ = path;
-    done_ = true;
+    finished_ = Finished{path.empty() ? State::Failed : State::Saved, fs::path(path).filename().string()};
   });
 }
 
 void DiagnosticsExport::poll() {
   if (state_ != State::Saving) return;
   std::lock_guard<std::mutex> lock(lock_);
-  if (!done_) return;
-  state_ = result_.empty() ? State::Failed : State::Saved;
-  fileName_ = fs::path(result_).filename().string();
+  if (!finished_) return;
+  state_ = finished_->state;
+  fileName_ = finished_->fileName;
 }

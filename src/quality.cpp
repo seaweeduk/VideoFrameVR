@@ -56,7 +56,7 @@ int Quality::chosenResolution() const {
 float Quality::pixelScale(int pixels) const { return (pixels + 0.5f) / resolutionBase; }
 
 float Quality::askedScale() const {
-  return overrideScale > 0 ? overrideScale
+  return overrideScale ? *overrideScale
          : resolutionStops.empty() ? settings.videoResolution / 100.0f
                                    : pixelScale(settings.videoResolutionPixels);
 }
@@ -65,9 +65,9 @@ bool Quality::createEyeImages(GpuContext& gpu, bool foveationAsked) {
   chosenFoveation = opts.foveationSet ? opts.foveation : settings.foveation;
   if (opts.resolutionPixels > 0) overrideScale = pixelScale(opts.resolutionPixels);
   if (opts.resolutionPercent > 0) overrideScale = static_cast<float>(opts.resolutionPercent / 100);
-  if (overrideScale > 0)
+  if (overrideScale)
     std::printf("Eye resolution: %d pixels across for this run (--resolution)\n",
-                static_cast<int>(std::floor(resolutionBase * overrideScale)));
+                static_cast<int>(std::floor(resolutionBase * *overrideScale)));
   if (kPanelWidth > 0)
     std::printf("Eye resolution: 1x is the panel's %dx%d per eye\n", kPanelWidth, kPanelHeight);
   else
@@ -107,14 +107,14 @@ void Quality::matchPreset() {
 
 void Quality::switchResolution(int value) {
   pendingResolution.reset();
-  if (value == chosenResolution() && overrideScale == 0) return;
+  if (value == chosenResolution() && !overrideScale) return;
   settings.videoResolutionPixels = resolutionStops.empty() ? 0 : value;
   settings.videoResolution = resolutionStops.empty()
                                  ? value : static_cast<int>(std::lround(value * 100.0 / resolutionBase));
   settings.resolutionNotice = false;
   matchPreset();
   saveSettings(settings);
-  overrideScale = 0;  // the command line's size gives way to the setting
+  overrideScale.reset();  // the command line's size gives way to the setting
   xr.requestEyeScale(askedScale());
 }
 
@@ -188,7 +188,7 @@ bool Quality::handle(const MenuCommand& c, VideoPlayer& player) {
                             ? std::clamp(choice, kMinResolution, kMaxResolution)
                             : resolutionStops[std::clamp(choice, 0, static_cast<int>(resolutionStops.size()) - 1)];
       if (value == (pendingResolution ? pendingResolution->value : chosenResolution()) &&
-          (pendingResolution || overrideScale == 0))
+          (pendingResolution || !overrideScale))
         break;
       pendingResolution = PendingResolution{value, glfwGetTime() + kResolutionSettle};
       break;
@@ -307,7 +307,7 @@ void Quality::afterMenu(MenuCommand::Type draggingSlider) {
 
 void Quality::overrideResolution(int pixels) {
   overrideScale = pixelScale(pixels);
-  xr.requestEyeScale(overrideScale);
+  xr.requestEyeScale(*overrideScale);
 }
 
 void Quality::pollUserPresets() {
@@ -334,7 +334,7 @@ void Quality::fill(MenuView& view) const {
   view.videoResolutionActive = static_cast<int>(std::lround(askedScale() * 100));
   view.videoResolutionEffective = static_cast<int>(std::lround(xr.requestedEyeScale() * 100));
   view.resolutionOverride =
-      overrideScale > 0 ? static_cast<int>(std::floor(resolutionBase * overrideScale)) : 0;
+      overrideScale ? static_cast<int>(std::floor(resolutionBase * *overrideScale)) : 0;
   view.resolutionBase = resolutionBase;
   view.foveationAvailable = foveation.active();
   view.foveation = foveation.level();

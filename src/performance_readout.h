@@ -6,6 +6,7 @@
 #include "xmath.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 // A small readout of how smoothly the app runs, head-locked at the bottom
@@ -71,10 +72,12 @@ class PerformanceReadout {
     double displaySpan = 0;
     double gpuSum = 0;
     int gpuFrames = 0;
-    bool videoValid = false;  // played through the whole step
-    uint64_t videoFrames = 0;
-    double videoSpan = 0;
-    long long drops = 0;
+    struct Video {
+      uint64_t frames = 0;
+      double span = 0;
+      long long drops = 0;
+    };
+    std::optional<Video> video;  // played through the whole step
   };
   void draw();
 
@@ -89,7 +92,7 @@ class PerformanceReadout {
   Step steps_[kDropSteps];
   int stepCount_ = 0, stepAt_ = 0;  // filled steps, the next one to write
   uint64_t lastNewFrames_ = 0;
-  long long lastDrops_ = -1;
+  std::optional<long long> lastDrops_;  // none: not known
   uint64_t lastRestarts_ = 0;
   bool wasPlaying_ = false;
   long long dropsSince_ = 0;  // since the file opened or the last seek

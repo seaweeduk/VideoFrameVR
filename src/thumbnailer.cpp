@@ -27,6 +27,7 @@ extern "C" {
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sys/stat.h>
 #include <utility>
 
@@ -428,7 +429,7 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
     worker->gpu.rest();
     std::string path;
     Size size;
-    Worker::Cached cached;
+    std::optional<Worker::Cached> cached;  // none: not tried before
     {
       std::unique_lock<std::mutex> lock(worker->mutex);
       if (!worker->wake.wait_for(lock, kRetryInterval,
@@ -453,8 +454,8 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
         cached = it->second;
         // Redraws request the same files repeatedly. Revisit checks are cheap
         // on the worker; failures get at most one attempt per minute.
-        const auto interval = cached.ok ? std::chrono::seconds(1) : kRetryInterval;
-        if ((!cached.ok || cached.width == size.width) && Clock::now() - cached.checked < interval) {
+        const auto interval = cached->ok ? std::chrono::seconds(1) : kRetryInterval;
+        if ((!cached->ok || cached->width == size.width) && Clock::now() - cached->checked < interval) {
           worker->busy.erase(path);
           continue;
         }
@@ -491,9 +492,9 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
       exists = stat(path.c_str(), &file) == 0;
     }
     if (worker->quit) break;
-    if (exists && cached.ok && cached.width == size.width && file.st_size == cached.file.st_size &&
-        file.st_mtim.tv_sec == cached.file.st_mtim.tv_sec &&
-        file.st_mtim.tv_nsec == cached.file.st_mtim.tv_nsec) {
+    if (exists && cached && cached->ok && cached->width == size.width &&
+        file.st_size == cached->file.st_size && file.st_mtim.tv_sec == cached->file.st_mtim.tv_sec &&
+        file.st_mtim.tv_nsec == cached->file.st_mtim.tv_nsec) {
       std::lock_guard<std::mutex> lock(worker->mutex);
       worker->cache[path].checked = Clock::now();
       continue;
@@ -512,7 +513,7 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
       // CPU only, so its retries don't keep the CUDA context. The Frame has
       // no CUDA.
       const bool photo = isPhotoFile(path);
-      const bool retry = cached.checked != Clock::time_point{} && !cached.ok;
+      const bool retry = cached && !cached->ok;
       AVBufferRef* gpu = nullptr;  // this decode's reference to the shared device
       if (!kStandaloneHeadset && !photo && !retry && !Interrupt::check(&interrupt))
         gpu = worker->gpu.take();

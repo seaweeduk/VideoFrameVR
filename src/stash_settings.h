@@ -3,6 +3,7 @@
 #include "server_kind.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -153,7 +154,7 @@ class StashSettingsReader {
  private:
   StashSettings& inUse_;
   std::vector<StashSettings>& others_;
-  int on_ = -1;  // `stash`, -1 while not read: on or off is then left as it is
+  std::optional<bool> on_;  // `stash`; none while not read: on or off is then left as it is
   std::string chosen_;
 };
 // One of a setup's lines by its name without the kind's id ("filters",

@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <unordered_set>
 #include <utility>
@@ -189,7 +190,8 @@ struct LibraryIndex::Shared {
   std::unordered_set<std::string> failed;  // pins this look could not list
   std::shared_ptr<const StashCatalog> stash;
   std::unordered_set<std::string> generated;  // Stash's generated folders this start found
-  int64_t done = 0, total = -1;  // folders this look listed, of those known before it (-1: not)
+  int64_t done = 0;
+  std::optional<int64_t> total;  // folders this look listed, of those known before it (none: not)
   bool pinsKnown = false;
   bool fullLook = true;
   int64_t verifiedAt = 0;
@@ -380,7 +382,7 @@ void LibraryIndex::Shared::load() {
   rows("SELECT key, value FROM meta", [this](std::string key, sqlite3_stmt* st) {
     const int64_t value = sqlite3_column_int64(st, 1);
     if (key == "done") done = value;
-    else if (key == "total") total = value;
+    else if (key == "total") total = value >= 0 ? std::optional<int64_t>(value) : std::nullopt;
     else if (key == "full") fullLook = value != 0;
     else if (key == "verified_at") verifiedAt = value;
   });
@@ -399,7 +401,9 @@ void LibraryIndex::Shared::handOver() {
     oldest = oldest ? std::min(oldest, lookedAt) : lookedAt;
   }
   s.firstLook = s.looking && !all;
-  s.percent = s.looking && total > 0 ? static_cast<int>(std::min<int64_t>(99, done * 100 / total)) : -1;
+  s.percent = s.looking && total && *total > 0
+                  ? static_cast<int>(std::min<int64_t>(99, done * 100 / *total))
+                  : -1;
   s.lookedAt = all ? oldest : 0;
   {
     std::lock_guard<std::mutex> lock(mutex);
@@ -512,7 +516,7 @@ void LibraryIndex::Shared::save() {
     });
     run("INSERT OR REPLACE INTO meta VALUES ('done', ?1), ('total', ?2)", [&](sqlite3_stmt* st) {
       sqlite3_bind_int64(st, 1, done);
-      sqlite3_bind_int64(st, 2, total);
+      sqlite3_bind_int64(st, 2, total.value_or(-1));
       step(st);
     });
     run("INSERT OR REPLACE INTO meta VALUES ('full', ?1), ('verified_at', ?2)", [&](sqlite3_stmt* st) {
@@ -592,7 +596,7 @@ void LibraryIndex::Shared::startLook(const std::vector<std::string>& from, bool 
     fullLook = full || verifiedAt <= 0 || t < verifiedAt || t - verifiedAt >= kVerifyAfter;
   }
   for (const std::string& root : from)
-    if (roots.at(root) == 0) total = -1;  // never looked through: how many is not known
+    if (roots.at(root) == 0) total.reset();  // never looked through: how many is not known
   for (const std::string& path : from) todo.push_back({path, {}});
   dirtyTodo = true;
 }
@@ -647,7 +651,7 @@ void LibraryIndex::Shared::lookNext() {
   if (fullLook && failed.empty()) verifiedAt = t;
   failed.clear();
   done = 0;
-  total = -1;
+  total.reset();
   dirtyTodo = true;
 }
 

@@ -4,6 +4,8 @@
 #include "control_map.h"
 #include "flat_screen.h"
 
+#include <optional>
+#include <variant>
 #include <vector>
 
 // The controllers' hold on the flat screen:
@@ -37,8 +39,8 @@ class ScreenControl {
   // Lets go and hides the handle: no flat screen (or no picture) now.
   void reset();
 
-  bool holding() const { return hand_ >= 0; }
-  int hand() const { return hand_; }  // -1 = none
+  bool holding() const { return hold_.has_value(); }
+  int hand() const { return hold_ ? hold_->hand : -1; }  // -1 = none
   // The corner handle to draw, empty for none.
   const std::vector<Quad>& handle() const { return handle_; }
   // The value the stick last changed (ScreenDistance or ScreenHeight), and
@@ -54,20 +56,31 @@ class ScreenControl {
     ScreenCorner corner;
   };
 
-  void takeHold(int hand, const HandState& h, const ScreenSurface& surface,
-                const ScreenPlacement& screen);
-  void carry(const HandState& h, Vec3 up, ScreenPlacement& screen);
-  void resize(const HandState& h, float aspect, ScreenPlacement& screen) const;
-
-  int hand_ = -1;
   // Carrying: the hand's pose and the screen's centre at the start.
-  Mat4 startInverse_;
-  Vec3 startCentre_;
+  struct Carrying {
+    Mat4 startInverse;
+    Vec3 startCentre;
+  };
   // Resizing: the corner, the place it was taken at, the corner's place
   // and the height then.
-  ScreenCorner corner_;
-  Pointing start_;
-  float startCornerX_ = 0, startCornerY_ = 0, startHeight_ = 0;
+  struct Resizing {
+    ScreenCorner corner;
+    Pointing start;
+    float startCornerX = 0, startCornerY = 0, startHeight = 0;
+  };
+  // A hand's trigger holds the screen.
+  struct Hold {
+    int hand = 0;
+    std::variant<Carrying, Resizing> how;
+  };
+
+  void takeHold(int hand, const HandState& h, const ScreenSurface& surface,
+                const ScreenPlacement& screen);
+  static void carry(const Carrying& carrying, const HandState& h, Vec3 up, ScreenPlacement& screen);
+  static void resize(const Resizing& resizing, const HandState& h, float aspect,
+                     ScreenPlacement& screen);
+
+  std::optional<Hold> hold_;
   Pointing pointing_[2];
   std::vector<Quad> handle_;
   GestureValue shown_ = GestureValue::Count;

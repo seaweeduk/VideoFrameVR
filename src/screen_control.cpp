@@ -28,10 +28,7 @@ int verticalPushes(const ControllerState& input) {
 bool ScreenControl::update(const ControllerState& input, const Frame& frame,
                            ScreenPlacement& screen) {
   const ScreenSize before = screen.size;
-  if (hand_ >= 0 && !input.hands[hand_].select) {
-    hand_ = -1;
-    corner_ = {};
-  }
+  if (hold_ && !input.hands[hold_->hand].select) hold_.reset();
   {
     const ScreenSurface surface(screen, frame.aspect);
     for (int i = 0; i < 2; ++i) {
@@ -42,22 +39,23 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
       p.onScreen = surface.hit(h.aimPosition, h.pointDir, p.x, p.y);
       if (p.onScreen) p.corner = cornerAt(surface, p.x, p.y);
     }
-    for (int i = 0; i < 2 && hand_ < 0 && !frame.menuHeld; ++i) {
+    for (int i = 0; i < 2 && !hold_ && !frame.menuHeld; ++i) {
       const HandState& h = input.hands[i];
       if (h.selectPressed && h.poseValid && !frame.onMenu[i] && !h.grip && !frame.triggerTaken[i])
         takeHold(i, h, surface, screen);
     }
   }
 
-  if (hand_ >= 0 && input.hands[hand_].poseValid) {
-    if (corner_.valid())
-      resize(input.hands[hand_], frame.aspect, screen);
+  const Resizing* resizing = hold_ ? std::get_if<Resizing>(&hold_->how) : nullptr;
+  if (hold_ && input.hands[hold_->hand].poseValid) {
+    if (resizing)
+      resize(*resizing, input.hands[hold_->hand], frame.aspect, screen);
     else
-      carry(input.hands[hand_], frame.up, screen);
+      carry(std::get<Carrying>(hold_->how), input.hands[hold_->hand], frame.up, screen);
   }
 
   // A corner held takes the stick's job of sizing the screen.
-  if (frame.sticksFree && !frame.menuHeld && !corner_.valid()) {
+  if (frame.sticksFree && !frame.menuHeld && !resizing) {
     const float push = verticalPushes(input) * frame.dt;
     const int grips = input.hands[0].grip + input.hands[1].grip;
     if (push != 0 && grips < 2) {
@@ -71,7 +69,7 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
     }
   }
 
-  ScreenCorner corner = corner_;
+  ScreenCorner corner = resizing ? resizing->corner : ScreenCorner{};
   for (const Pointing& p : pointing_)
     if (!corner.valid()) corner = p.corner;
   handle_ = cornerHandle(ScreenSurface(screen, frame.aspect), corner);
@@ -79,8 +77,7 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
 }
 
 void ScreenControl::reset() {
-  hand_ = -1;
-  corner_ = {};
+  hold_.reset();
   pointing_[0] = pointing_[1] = {};
   handle_.clear();
   shownAt_ = -1e9;
@@ -88,24 +85,22 @@ void ScreenControl::reset() {
 
 void ScreenControl::takeHold(int hand, const HandState& h, const ScreenSurface& surface,
                              const ScreenPlacement& screen) {
-  hand_ = hand;
   const Pointing& p = pointing_[hand];
-  corner_ = p.corner;
-  if (corner_.valid()) {
-    start_ = p;
-    startCornerX_ = corner_.sx * surface.width() / 2;
-    startCornerY_ = corner_.sy * surface.height() / 2;
-    startHeight_ = screen.size.height;
+  if (p.corner.valid()) {
+    hold_ = Hold{hand, Resizing{p.corner, p, p.corner.sx * surface.width() / 2,
+                                p.corner.sy * surface.height() / 2, screen.size.height}};
   } else {
-    startInverse_ = poseInverse(h.aimPosition, h.aimOrientation);
-    startCentre_ = transformPoint(screen.pose(), {0.0f, 0.0f, -screen.size.distance});
+    hold_ = Hold{hand, Carrying{poseInverse(h.aimPosition, h.aimOrientation),
+                                transformPoint(screen.pose(), {0.0f, 0.0f, -screen.size.distance})}};
   }
 }
 
-void ScreenControl::carry(const HandState& h, Vec3 up, ScreenPlacement& screen) {
+void ScreenControl::carry(const Carrying& carrying, const HandState& h, Vec3 up,
+                          ScreenPlacement& screen) {
   // The centre moves with the hand; the screen turns about the viewer to face it.
   const Vec3 centre =
-      transformPoint(poseMatrix(h.aimPosition, h.aimOrientation) * startInverse_, startCentre_);
+      transformPoint(poseMatrix(h.aimPosition, h.aimOrientation) * carrying.startInverse,
+                     carrying.startCentre);
   const Vec3 offset = centre - screen.anchorPosition;
   const float distance = length(offset);
   Mat4 basis;
@@ -118,14 +113,16 @@ void ScreenControl::carry(const HandState& h, Vec3 up, ScreenPlacement& screen) 
   }
 }
 
-void ScreenControl::resize(const HandState& h, float aspect, ScreenPlacement& screen) const {
+void ScreenControl::resize(const Resizing& resizing, const HandState& h, float aspect,
+                           ScreenPlacement& screen) {
   // The place pointed at along the line from the centre through the corner,
   // as a part of where it was taken: the screen grows by as much.
   float x, y;
   if (!ScreenSurface(screen, aspect).hit(h.aimPosition, h.pointDir, x, y)) return;
-  const float taken = start_.x * startCornerX_ + start_.y * startCornerY_;
+  const float taken =
+      resizing.start.x * resizing.startCornerX + resizing.start.y * resizing.startCornerY;
   if (taken <= 1e-6f) return;
-  const float now = x * startCornerX_ + y * startCornerY_;
-  screen.size.height = startHeight_ * now / taken;
+  const float now = x * resizing.startCornerX + y * resizing.startCornerY;
+  screen.size.height = resizing.startHeight * now / taken;
   screen.size = screen.size.clamped();
 }

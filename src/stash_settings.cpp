@@ -262,7 +262,7 @@ bool readServerSetting(const std::string& key, const std::string& value, StashSe
 }
 
 bool StashSettingsReader::read(const std::string& key, const std::string& value) {
-  if (key == "stash") on_ = value == "1" ? 1 : 0;
+  if (key == "stash") on_ = value == "1";
   else if (key == "media_server") chosen_ = value;
   else if (key == "stash_card") inUse_.card = value == "1";
   else {
@@ -284,7 +284,7 @@ bool StashSettingsReader::read(const std::string& key, const std::string& value)
 }
 
 void StashSettingsReader::finish() {
-  if (on_ >= 0) inUse_.enabled = on_ == 1;
+  if (on_) inUse_.enabled = *on_;
   // Another kind in use; one this build doesn't know leaves the first, as
   // `stash` has it.
   for (const MediaServer* server : mediaServers())

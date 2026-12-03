@@ -52,7 +52,7 @@ class Hints {
  private:
   void use(Hint hint, double now);
 
-  int shown_[kHints] = {-1, -1, -1, -1};  // times shown; -1: not to show again
+  std::optional<int> shown_[kHints];  // times shown; none: not to show again
   bool persist_ = false;
   bool changed_ = false;
   Hint showing_ = Hint::Count;
@@ -62,7 +62,7 @@ class Hints {
   // on the volume, each shown once until it ends.
   bool menuWasOpen_ = false;
   bool listArmed_ = false;
-  int listPage_ = -1;
+  std::optional<int> listPage_;  // the menu's page last frame; none: it was closed
   std::optional<double> awaySince_, volumeSince_;
   bool awayDone_ = false, volumeDone_ = false;
 };

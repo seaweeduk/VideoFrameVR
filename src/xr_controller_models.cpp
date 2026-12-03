@@ -174,7 +174,9 @@ bool XrControllerModels::readFile(Read& out) const {
     name.uniqueName[sizeof name.uniqueName - 1] = 0;
     const auto node = std::find_if(model->nodes.begin(), model->nodes.end(),
                                    [&](const ControllerModel::Node& n) { return n.name == name.uniqueName; });
-    out.asset.nodes.push_back(node == model->nodes.end() ? -1 : static_cast<int>(node - model->nodes.begin()));
+    out.asset.nodes.push_back(node == model->nodes.end()
+                                  ? std::nullopt
+                                  : std::optional<size_t>(node - model->nodes.begin()));
   }
   out.asset.model = std::move(model);
   return true;
@@ -192,12 +194,12 @@ void XrControllerModels::finish(Entry& entry) {
   }
   const auto asset = std::find_if(assets_.begin(), assets_.end(),
                                   [&](const Asset& a) { return same(a.id, read.id); });
-  entry.asset = asset == assets_.end() ? -1 : static_cast<int>(asset - assets_.begin());
-  if (entry.asset < 0 && read.fileRead) {
-    entry.asset = static_cast<int>(assets_.size());
+  if (asset != assets_.end()) {
+    entry.asset = static_cast<size_t>(asset - assets_.begin());
+  } else if (read.fileRead) {
+    entry.asset = assets_.size();
     assets_.push_back(std::move(read.asset));
-  }
-  if (entry.asset < 0) {
+  } else {
     std::fprintf(stderr, "Controller model: not shown, %s\n", read.error.c_str());
     release(entry);
     entry.stage = Stage::Failed;
@@ -225,7 +227,7 @@ void XrControllerModels::place(Entry& entry, XrTime time) {
   if (XR_FAILED(xrLocateSpace(entry.space, localSpace_, time, &location)) ||
       (location.locationFlags & tracked) != tracked)
     return;
-  const Asset& asset = assets_[entry.asset];
+  const Asset& asset = assets_[*entry.asset];
   XrRenderModelStateGetInfoEXT stateInfo{XR_TYPE_RENDER_MODEL_STATE_GET_INFO_EXT};
   stateInfo.displayTime = time;
   XrRenderModelStateEXT state{XR_TYPE_RENDER_MODEL_STATE_EXT};
@@ -236,9 +238,9 @@ void XrControllerModels::place(Entry& entry, XrTime time) {
   if (!entry.states.empty() && XR_FAILED(modelState_(entry.handle, &stateInfo, &state))) return;
   held.moved.assign(asset.model->nodes.size(), NodePlace{});
   for (size_t i = 0; i < entry.states.size() && i < asset.nodes.size(); ++i) {
-    if (asset.nodes[i] < 0) continue;
+    if (!asset.nodes[i]) continue;
     const XrPosef& pose = entry.states[i].nodePose;
-    held.moved[asset.nodes[i]] = {translation(toVec3(pose.position)) * rotation(toQuat(pose.orientation)),
+    held.moved[*asset.nodes[i]] = {translation(toVec3(pose.position)) * rotation(toQuat(pose.orientation)),
                                   true, entry.states[i].isVisible != XR_FALSE};
   }
   held.pose = translation(toVec3(location.pose.position)) * rotation(toQuat(location.pose.orientation));

@@ -32,7 +32,7 @@ void PerformanceReadout::restart(double now) {
   gpuFrames_ = 0;
   stepDisplay_ = lastDisplay_ = 0;
   stepCount_ = stepAt_ = 0;
-  lastDrops_ = -1;
+  lastDrops_.reset();
   wasPlaying_ = false;
   dropsSince_ = 0;
   lastAt_ = now;
@@ -53,25 +53,25 @@ void PerformanceReadout::update(double now, const State& s) {
   stepDisplay_ = lastDisplay_;
 
   // mpv's drops: the output's and the decoder's, as far as known.
-  long long drops = -1;
+  std::optional<long long> drops;
   if (c.voDrops >= 0 || c.decoderDrops >= 0)
     drops = std::max<int64_t>(c.voDrops, 0) + std::max<int64_t>(c.decoderDrops, 0);
   if (c.restarts != lastRestarts_) {  // a new file or a seek: what was before does not count
     lastRestarts_ = c.restarts;
     sinceSeek_ = c.seek;
     dropsSince_ = 0;
-    for (Step& old : steps_) old.videoValid = false;
+    for (Step& old : steps_) old.video.reset();
     wasPlaying_ = false;
   }
   const bool playing = s.video && !s.paused && !s.waiting;
   // Only steps played through from start to end count: one that began paused
   // or seeking would show a rate too low.
   if (playing && wasPlaying_) {
-    step.videoValid = true;
-    step.videoFrames = c.newFrames - lastNewFrames_;
-    step.videoSpan = now - lastAt_;
-    if (drops >= 0 && lastDrops_ >= 0 && drops >= lastDrops_) step.drops = drops - lastDrops_;
-    dropsSince_ += step.drops;
+    Step::Video& video = step.video.emplace();
+    video.frames = c.newFrames - lastNewFrames_;
+    video.span = now - lastAt_;
+    if (drops && lastDrops_ && *drops >= *lastDrops_) video.drops = *drops - *lastDrops_;
+    dropsSince_ += video.drops;
   }
   wasPlaying_ = playing;
   lastNewFrames_ = c.newFrames;
@@ -94,13 +94,13 @@ void PerformanceReadout::update(double now, const State& s) {
       displaySpan += p.displaySpan;
       gpuSum += p.gpuSum;
       gpuFrames += p.gpuFrames;
-      if (p.videoValid) {
+      if (p.video) {
         ++videoSteps;
-        videoFrames += p.videoFrames;
-        videoSpan += p.videoSpan;
+        videoFrames += p.video->frames;
+        videoSpan += p.video->span;
       }
     }
-    if (p.videoValid) recentDrops += p.drops;
+    if (p.video) recentDrops += p.video->drops;
   }
 
   char lines[5][96] = {};

@@ -71,6 +71,15 @@ size_t spaceAt(std::string_view text, bool atEnd) {
   return 0;
 }
 
+int playerState(Report::State state) {
+  switch (state) {
+    case Report::State::Playing: return 0;
+    case Report::State::Paused: return 1;
+    case Report::State::Ended: return 2;
+  }
+  return 1;
+}
+
 }  // namespace
 
 void Reader::feed(const char* data, size_t size) {
@@ -116,37 +125,22 @@ bool parse(std::string_view body, Request& request) {
     std::string_view text = path->get_ref<const std::string&>();
     while (const size_t n = spaceAt(text, false)) text.remove_prefix(n);
     while (const size_t n = spaceAt(text, true)) text.remove_suffix(n);
-    if (!text.empty()) {
-      request.hasPath = true;
-      request.path = text;
-    }
+    if (!text.empty()) request.path = std::string(text);
   }
-  if (time && std::isfinite(t) && t <= kMaxTime) {
-    request.hasTime = true;
-    request.time = std::max(0.0, t);
-  }
-  if (state && !request.hasPath && (s == 0 || s == 1)) {
-    request.hasState = true;
-    request.paused = s == 1;
-  }
+  if (time && std::isfinite(t) && t <= kMaxTime) request.time = std::max(0.0, t);
+  if (state && !request.path && (s == 0 || s == 1)) request.paused = s == 1;
   return true;
 }
 
 void merge(Request& into, Request&& later) {
-  if (later.hasPath) {
-    into.hasPath = true;
+  if (later.path) {
     into.path = std::move(later.path);
-    into.hasTime = later.hasTime;
     into.time = later.time;
-    into.hasState = false;
-  } else if (later.hasTime) {
-    into.hasTime = true;
+    into.paused.reset();
+  } else if (later.time) {
     into.time = later.time;
   }
-  if (later.hasState) {
-    into.hasState = true;
-    into.paused = later.paused;
-  }
+  if (later.paused) into.paused = later.paused;
 }
 
 void write(const Report& report, std::string& out) {
@@ -159,7 +153,7 @@ void write(const Report& report, std::string& out) {
   j["duration"] = report.duration;
   j["currentTime"] = report.position;
   j["playbackSpeed"] = 1.0;
-  j["playerState"] = report.ended ? 2 : report.paused ? 1 : 0;
+  j["playerState"] = playerState(report.state);
   // A file name that isn't UTF-8 is sent with replacement characters.
   const std::string text = j.dump(-1, ' ', false, json::error_handler_t::replace);
   appendLength(static_cast<uint32_t>(text.size()), out);

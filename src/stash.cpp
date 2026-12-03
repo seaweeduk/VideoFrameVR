@@ -153,8 +153,8 @@ bool Stash::poll() {
       writeBack_->deliver();
     }
     const StashTagSave& tags = writeBack_->tagSave();
-    if (tags.state == StashTagSave::State::Saved && tags.at != tagsSavedAt_) {
-      tagsSavedAt_ = tags.at;
+    if (tags.state == StashTagSave::State::Saved && syncAfterTags_) {
+      syncAfterTags_ = false;
       syncNow();
     }
   }
@@ -299,7 +299,7 @@ void Stash::closeSend() {
 
 void Stash::saveTags(int64_t scene, std::vector<int64_t> add, std::vector<int64_t> remove) {
   if (!settings_.writeBack || !writeBack_) return;
-  tagsSavedAt_ = -1;  // synced after once saved
+  syncAfterTags_ = true;
   writeBack_->saveTags(scene, std::move(add), std::move(remove));
 }
 

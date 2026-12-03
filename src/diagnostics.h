@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -24,8 +25,12 @@ class DiagnosticsExport {
  private:
   std::thread worker_;
   std::mutex lock_;
-  bool done_ = false;
-  std::string result_;  // the zip's path, "" if it failed
+  // What the worker found, none while it saves.
+  struct Finished {
+    State state;
+    std::string fileName;
+  };
+  std::optional<Finished> finished_;
   State state_ = State::Idle;
   std::string fileName_;
 };

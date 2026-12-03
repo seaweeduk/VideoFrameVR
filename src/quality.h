@@ -86,7 +86,7 @@ class Quality {
   // The eye size asked for, as a scale of 1x: the command line's for this
   // run (--resolution, --resolution-cycle) until the menu's Resolution is
   // changed, else the setting. Applied while running (XrContext::requestEyeScale).
-  float overrideScale = 0;
+  std::optional<float> overrideScale;
   // The Anti-shimmer this run draws with: the command line's until the menu
   // changes it. Pushed with each video draw, so a change applies from the next frame.
   AntiShimmer antiShimmer = AntiShimmer::On;
