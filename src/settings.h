@@ -126,6 +126,8 @@ struct Settings {
 // settings.conf keeps only what differs from them.
 Settings defaultSettings();
 Settings loadSettings();
+// Written on the config queue, at most twice a second: saves made meanwhile
+// are written together, the newest last.
 void saveSettings(const Settings& settings);
 // While held (--first-run's setup), saveSettings() writes nothing, and
 // Stash's sync keeps no local copy (stash_sync.cpp).

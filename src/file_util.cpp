@@ -393,38 +393,54 @@ bool replaceFile(const fs::path& path, const std::string& contents, bool ownerOn
   return true;
 }
 
-void queueConfigWork(std::function<void()> work) {
-  struct Writer {
-    std::mutex mutex;
-    std::condition_variable wake;
-    std::deque<std::function<void()>> jobs;
-    bool quit = false;
-    std::thread worker{[this] {
-      while (true) {
-        std::function<void()> job;
-        {
-          std::unique_lock<std::mutex> lock(mutex);
-          wake.wait(lock, [&] { return quit || !jobs.empty(); });
-          if (jobs.empty()) return;
-          job = std::move(jobs.front());
-          jobs.pop_front();
-        }
-        job();
-      }
-    }};
-    ~Writer() {
-      {
-        std::lock_guard<std::mutex> lock(mutex);
-        quit = true;
-      }
-      wake.notify_one();
-      worker.join();
-    }
+namespace {
+
+struct ConfigWriter {
+  struct Job {
+    std::function<void()> work;
+    std::chrono::steady_clock::time_point notBefore;
   };
-  static Writer writer;
+  std::mutex mutex;
+  std::condition_variable wake;
+  std::deque<Job> jobs;
+  bool quit = false;
+  std::thread worker{[this] {
+    while (true) {
+      std::function<void()> job;
+      {
+        std::unique_lock<std::mutex> lock(mutex);
+        wake.wait(lock, [&] { return quit || !jobs.empty(); });
+        if (jobs.empty()) return;
+        while (!quit && std::chrono::steady_clock::now() < jobs.front().notBefore)
+          wake.wait_until(lock, jobs.front().notBefore);
+        job = std::move(jobs.front().work);
+        jobs.pop_front();
+      }
+      job();
+    }
+  }};
+  ~ConfigWriter() {
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      quit = true;
+    }
+    wake.notify_one();
+    worker.join();
+  }
+};
+
+ConfigWriter& configWriter() {
+  static ConfigWriter writer;
+  return writer;
+}
+
+}  // namespace
+
+void queueConfigWork(std::function<void()> work, std::chrono::steady_clock::time_point notBefore) {
+  ConfigWriter& writer = configWriter();
   {
     std::lock_guard<std::mutex> lock(writer.mutex);
-    writer.jobs.push_back(std::move(work));
+    writer.jobs.push_back({std::move(work), notBefore});
   }
   writer.wake.notify_one();
 }
@@ -432,6 +448,12 @@ void queueConfigWork(std::function<void()> work) {
 bool drainConfigWork(double seconds) {
   auto done = std::make_shared<std::promise<void>>();
   auto finished = done->get_future();
-  queueConfigWork([done] { done->set_value(); });
+  ConfigWriter& writer = configWriter();
+  {
+    std::lock_guard<std::mutex> lock(writer.mutex);
+    for (ConfigWriter::Job& job : writer.jobs) job.notBefore = {};
+    writer.jobs.push_back({[done] { done->set_value(); }, {}});
+  }
+  writer.wake.notify_one();
   return finished.wait_for(std::chrono::duration<double>(seconds)) == std::future_status::ready;
 }

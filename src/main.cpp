@@ -2505,6 +2505,8 @@ int main(int argc, char** argv) {
   const int rc = run(opts);
   disarmQuitWatchdog();
   Stash::finishStopping();  // a sync under way gives up within about a second
+  // The writes still waiting, while the static tables they read (gestureValues()) exist.
+  drainConfigWork(kQuitLimit);
 
   glfwTerminate();
   return rc;

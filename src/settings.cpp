@@ -11,12 +11,15 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <mutex>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
@@ -390,8 +393,33 @@ static void writeSettings(const Settings& s) {
 
 static std::atomic<bool> held{false};  // read by Stash's sync worker too
 
+// The newest settings not yet written, and when the last write began. A write
+// is queued only when there are none, runs at least kWriteGap after the last
+// and takes the newest: a slider dragged (a save a frame) writes the file at
+// once, then twice a second, ending with its last value.
+static struct {
+  std::mutex mutex;
+  std::optional<Settings> settings;
+  std::chrono::steady_clock::time_point writtenAt;
+} unsaved;
+constexpr std::chrono::milliseconds kWriteGap{500};
+
 void saveSettings(const Settings& s) {
-  if (!held) queueConfigWork([s] { writeSettings(s); });
+  if (held) return;
+  std::lock_guard<std::mutex> lock(unsaved.mutex);
+  const bool queued = unsaved.settings.has_value();
+  unsaved.settings = s;
+  if (queued) return;
+  queueConfigWork(
+      [] {
+        std::unique_lock<std::mutex> lock(unsaved.mutex);
+        const Settings s = std::move(*unsaved.settings);
+        unsaved.settings.reset();
+        unsaved.writtenAt = std::chrono::steady_clock::now();
+        lock.unlock();
+        writeSettings(s);
+      },
+      unsaved.writtenAt + kWriteGap);
 }
 
 void holdSettings(bool hold) { held = hold; }

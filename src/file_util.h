@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -86,7 +87,10 @@ std::future<std::string> mediaNeighbor(const std::string& current, int step, boo
 bool replaceFile(const std::filesystem::path& path, const std::string& contents, bool ownerOnly = false);
 
 // Config reads and writes, in order. Disk work runs outside the queue lock;
-// shutdown waits for the last write, the frame loop never does.
-void queueConfigWork(std::function<void()> work);
-// Waits up to `seconds` for the config writes queued so far; whether they finished.
+// shutdown waits for the last write, the frame loop never does. A job runs no
+// earlier than `notBefore` (those after it wait with it), unless drained.
+void queueConfigWork(std::function<void()> work,
+                     std::chrono::steady_clock::time_point notBefore = {});
+// Runs the config work queued so far without waiting for its `notBefore`, and
+// waits up to `seconds` for it; whether it finished.
 bool drainConfigWork(double seconds);
