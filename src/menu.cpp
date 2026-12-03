@@ -179,7 +179,7 @@ void Menu::languageChanged() {
   // Rails and similar-scene reasons keep translated text between redraws.
   stashMenu_->stale = stashMenu_->fullStale = true;
   stashMenu_->performers.stale = true;
-  stashMenu_->sceneTab.similarGeneration = ~0ull;
+  stashMenu_->sceneTab.similar.madeFor.reset();
   StashPages::staleHome(*this);
   StashPages::staleStudios(*this);
 }
@@ -740,7 +740,7 @@ MenuCommand Menu::drag(bool held) {
     pressSpot_ = {};
     pressChanged(spot);
   }
-  if (keyboard_.keyDown.at >= 0) keyHeld(held);
+  if (keyboard_.keyDown) keyHeld(held);
   if (keyboard_.popup && keyboard_.popup->held && !held) {
     // Let go after holding a key: over one of its popup's keys, that one;
     // anywhere else it closes, so it never covers the keys typed next.
@@ -1116,7 +1116,7 @@ const Menu::PageKind Menu::kPages[] = {
      [](Menu& m) {
        const size_t first = m.buttons_.size();
        m.layoutPlacesPage();
-       if (m.navigation_.placeRename.path.empty())
+       if (!m.navigation_.placeRename)
          m.scrollGroups(first);
        else
          m.pageScrollMax_ = 0;  // over the keyboard, it fits
@@ -1153,7 +1153,7 @@ void Menu::showPage(Page page) {
   if (pageIs(PageKind::kKept)) lastBrowserPage_ = page;
   editing_ = false;
   network_.form = {};
-  navigation_.placeRename = {};
+  navigation_.placeRename.reset();
   settingsPages_.presetChange.end();
   // The panels typed into go with the keyboard; the send panel once Stash
   // sees the page left (StashPages::update()).
@@ -1580,7 +1580,7 @@ void Menu::layoutNavigation() {
   constexpr double settingsY = kBrowserHeight - kNavTop - kNavRowH;
   navRow(t.settings, Icon::Settings, settingsShown(), settingsY, false,
          [this] { showPage(Page::Settings); });
-  navigation_.stashCardY = -1;
+  navigation_.stashCardY.reset();
   if (stash_)
     StashPages::layoutNavigation(*this, y, settingsY - 12);
   else if (view_.stash->card)
@@ -1852,16 +1852,17 @@ void Menu::tickBoxes(bool band, bool clock) {
                  kLeft + kInset + textWidth("00:00", kClockSize, false) + 8, kTabsY + kTabsH + 4);
   if (!band || view_.keyPicking) return;
   const BandMarks now = bandMarks();
-  const BandMarks& was = strip_.bandDrawn;
+  const std::optional<BandMarks>& drawn = strip_.bandDrawn;
   const double x = kLeft, w = kRight - kLeft;
   // Shadows and lit edges, and half of a held head.
   const double reach = std::max({MenuFinishes::reach(Finish::Sunk), MenuFinishes::reach(Finish::Filled),
                                  MenuFinishes::reach(Finish::Head)}) + 8;
   const double y0 = kBandY - reach, y1 = kBandY + kBandH + reach;
-  if (!strip_.bandDrawnKnown || now.timeline != was.timeline || now.dragging != was.dragging ||
-      now.of != was.of || now.titleRight != was.titleRight) {  // the title's room too
+  if (!drawn || now.timeline != drawn->timeline || now.dragging != drawn->dragging ||
+      now.of != drawn->of || now.titleRight != drawn->titleRight) {  // the title's room too
     stripChanged(x - reach, y0, x + w + reach, y1);
   } else if (now.timeline) {
+    const BandMarks& was = *drawn;
     if (now.fraction != was.fraction) {
       double left = x + w * std::min(now.fraction, was.fraction) - reach;
       // The well is drawn whole under a fill that ends near its start.
@@ -1877,7 +1878,6 @@ void Menu::tickBoxes(bool band, bool clock) {
     if (now.at != was.at) stripChanged(now.titleRight + 12, y0, x + w + reach, y1);
   }
   strip_.bandDrawn = now;
-  strip_.bandDrawnKnown = true;
 }
 
 size_t Menu::stripLook() const {
@@ -1909,7 +1909,9 @@ size_t Menu::browserLook(double scroll, double page, double side, double notes) 
   const auto mix = [&h](size_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); };
   const std::hash<double> number;
   const std::hash<std::string> text;
-  for (const double v : {panelTop_, scroll, page, side, notes, navigation_.stashCardY}) mix(number(v));
+  for (const double v : {panelTop_, scroll, page, side, notes}) mix(number(v));
+  mix(navigation_.stashCardY.has_value());
+  if (navigation_.stashCardY) mix(number(*navigation_.stashCardY));
   // What the page draws besides its buttons: its heading, the folder, and
   // what a list shows in place of its rows.
   Icon state = Icon::None;
@@ -1989,8 +1991,8 @@ void Menu::drawBrowser(cairo_t* cr) {
     setColor(cr, pal.rule);
     cairo_fill(cr);
   }
-  if (!pageAlone() && navigation_.stashCardY >= 0) {  // the "Use Stash?" card's box
-    groupFrame(cr, kNavLeft, navigation_.stashCardY, kNavWidth, 124);
+  if (!pageAlone() && navigation_.stashCardY) {  // the "Use Stash?" card's box
+    groupFrame(cr, kNavLeft, *navigation_.stashCardY, kNavWidth, 124);
   }
   drawKeyboard(cr);
   // Headings and labels.
@@ -2184,10 +2186,10 @@ void Menu::redraw() {
   if (browser && !whole) {
     PointedPart now[3];
     const int count = pointedParts(now);
-    const double listUp = listMoved && list_.drawn >= 0
-                              ? (list_.offset + list_.fraction - list_.drawn) * list_.rowHeight
+    const double listUp = listMoved && list_.drawn
+                              ? (list_.offset + list_.fraction - *list_.drawn) * list_.rowHeight
                               : 0;
-    const double sideUp = sideMoved && side_.drawn >= 0 ? side_.position - side_.drawn : 0;
+    const double sideUp = sideMoved && side_.drawn ? side_.position - *side_.drawn : 0;
     for (int i = 0; i < pointedWasCount; ++i) {
       const double up = pointedWas[i].scrolls ? listUp : pointedWas[i].side ? sideUp : 0;
       pointedWas[i].y0 -= up;
@@ -2251,7 +2253,6 @@ void Menu::redraw() {
     }
     if (stripAll && !view_.keyPicking) {
       strip_.bandDrawn = bandMarks();
-      strip_.bandDrawnKnown = true;
     }
   }
   stripParts_ = 0;
@@ -2289,12 +2290,11 @@ void Menu::redraw() {
   // where they were and where it took them.
   if (!whole && !movedOnly && (listMoved || sideMoved) &&
       area <= kBrowserWidth * kBrowserHeight / 4) {
-    const double listUp = dialog_ == Dialog::WhatsNew
-                              ? whatsNew_.scroll - whatsNew_.drawn
-                              : list_.drawn < 0
-                                    ? 0
-                                    : (list_.offset + list_.fraction - list_.drawn) * list_.rowHeight;
-    const double sideUp = side_.drawn < 0 ? 0 : side_.position - side_.drawn;
+    const std::optional<double> drawn = dialog_ == Dialog::WhatsNew ? whatsNew_.drawn : list_.drawn;
+    const double listUp = !drawn                         ? 0
+                          : dialog_ == Dialog::WhatsNew ? whatsNew_.scroll - *drawn
+                                                        : (list_.offset + list_.fraction - *drawn) * list_.rowHeight;
+    const double sideUp = side_.drawn ? side_.position - *side_.drawn : 0;
     if (sideMoved && !shiftSide()) {
       drawBrowserPart(static_cast<int>(side_.y) - 4, static_cast<int>(side_.y + side_.h) + 4,
                       static_cast<int>(side_.x) - 4, static_cast<int>(side_.x + side_.w) + 4);
@@ -2404,7 +2404,7 @@ void Menu::DrawnAsBegun::swap() {
 bool Menu::shiftList() {
   if ((page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
        !stashListPage()) ||
-      dialog_ != Dialog::None || holding<RatingPress>() || list_.drawn < 0)
+      dialog_ != Dialog::None || holding<RatingPress>() || !list_.drawn)
     return false;
   if (tooltip_ >= 0 && tooltip_ < static_cast<int>(buttons_.size()) &&
       buttons_[tooltip_].panel == kBrowser)
@@ -2412,7 +2412,7 @@ bool Menu::shiftList() {
   for (const Button& b : buttons_)
     if (b.popup && b.panel == kBrowser) return false;
   const double position = list_.offset + list_.fraction;
-  const double up = (position - list_.drawn) * list_.rowHeight;  // layout pixels the list moves up
+  const double up = (position - *list_.drawn) * list_.rowHeight;  // layout pixels the list moves up
   const double pixels = up * menu_geometry::kRasterScale;
   const int y0 = static_cast<int>(list_.top) - 2, y1 = static_cast<int>(list_.bottom);
   if (std::abs(pixels - std::round(pixels)) > 1e-3 || std::abs(up) >= y1 - y0 - 1) return false;
@@ -2436,7 +2436,7 @@ bool Menu::shiftList() {
       const ScrollExtent e = scrollExtent(&b);
       const double range = e.total - e.shown;
       const double was =
-          b.y + (b.h - thumbH) * (range > 0 ? std::clamp(list_.drawn / range, 0.0, 1.0) : 0.0);
+          b.y + (b.h - thumbH) * (range > 0 ? std::clamp(*list_.drawn / range, 0.0, 1.0) : 0.0);
       double top = std::max(b.y, std::min(was, thumbY));
       double bottom = std::min(b.y + b.h, std::max(was, thumbY) + thumbH);
       const bool pressed = drawnPressed(b);
@@ -2457,13 +2457,13 @@ bool Menu::shiftList() {
 // The side column, as shiftList(): its texture pixels move up by what it
 // scrolled, and only what comes into view is drawn.
 bool Menu::shiftSide() {
-  if (side_.w <= 0 || dialog_ != Dialog::None || side_.drawn < 0) return false;
+  if (side_.w <= 0 || dialog_ != Dialog::None || !side_.drawn) return false;
   if (tooltip_ >= 0 && tooltip_ < static_cast<int>(buttons_.size()) &&
       buttons_[tooltip_].panel == kBrowser)
     return false;
   for (const Button& b : buttons_)
     if (b.popup && b.panel == kBrowser) return false;
-  const double up = side_.position - side_.drawn;
+  const double up = side_.position - *side_.drawn;
   const double pixels = up * menu_geometry::kRasterScale;
   const int y0 = static_cast<int>(side_.y), y1 = static_cast<int>(side_.y + side_.h);
   if (std::abs(pixels - std::round(pixels)) > 1e-3 || std::abs(up) >= y1 - y0 - 1) return false;

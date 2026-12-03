@@ -520,11 +520,12 @@ void Menu::layoutKeyBackground(GroupLayout& group) {
   row.tip(t.keyBackgroundHint);
   Button& opener = row.control();
   opener.opens = Dropdown::KeyBackground;
-  opener.keySwatch = view_.colourKey ? (view_.keyColour.r << 16 | view_.keyColour.g << 8 |
-                                        view_.keyColour.b)
-                     : checking           ? kPendingKeySwatch
-                     : !keyRemoves(view_) ? kNoKeySwatch
-                                          : kGreenKeySwatch;
+  using Shows = Button::KeySwatch::Shows;
+  const KeyColour& c = view_.keyColour;
+  opener.keySwatch = view_.colourKey      ? Button::KeySwatch{Shows::Colour, c.r << 16 | c.g << 8 | c.b}
+                     : checking           ? Button::KeySwatch{Shows::Pending}
+                     : !keyRemoves(view_) ? Button::KeySwatch{Shows::NothingRemoved}
+                                          : Button::KeySwatch{Shows::Greens};
   if (!open) return;
   const Button below = opener;
   std::vector<Button> entries;

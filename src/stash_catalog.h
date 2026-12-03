@@ -227,7 +227,7 @@ struct StashHistory {
   float rating = 0;  // 0 = unrated
   int plays = 0;
   int64_t lastPlayedAt = 0;
-  int8_t vr = -1;  // the format chosen in the player since the catalog was made: 1 VR, 0 2D, -1 none
+  std::optional<bool> vr;  // the format chosen in the player since the catalog was made: VR or 2D
   bool hidden = false;  // its server doesn't answer and there is no copy on this device
 };
 

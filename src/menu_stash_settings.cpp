@@ -454,7 +454,7 @@ void StashPages::layoutServerEditor(Menu& m) {
     b.h = h;
     b.field = true;
     b.on = active;
-    b.caret = active ? m.caret() : -1;
+    b.caret = active ? std::optional<int>(m.caret()) : std::nullopt;
     b.radius = 12;
     b.fontSize = Menu::kTextSize;
     b.part = PartKind::Stash, b.look = static_cast<int>(StashLook::Field);

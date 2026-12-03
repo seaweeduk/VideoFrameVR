@@ -4,6 +4,7 @@
 #include "xmath.h"
 
 #include <functional>
+#include <optional>
 
 struct MenuPanels;
 
@@ -26,10 +27,10 @@ class MenuGrab {
   // Each frame: takes, follows or lets go of the menu.
   void update(const ControllerState& input, const Frame& frame, MenuPanels& panel);
 
-  int hand() const { return hand_; }  // -1 = not held
+  std::optional<int> hand() const { return hand_; }  // the hand holding it, if held
 
  private:
-  int hand_ = -1;
+  std::optional<int> hand_;
   Mat4 startInverse_;  // inverse of the hand pose at the grab
   Vec3 startPoint_;    // the menu's front at the grab
 };

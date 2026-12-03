@@ -305,14 +305,15 @@ void Menu::drawSwatch(cairo_t* cr, const Button& b) const {
   }
 }
 
-// A background key's swatch: its colour (0xRRGGBB, display values), or the
-// green keyer's greens, lit to shaded, as a green screen's are; with
-// nothing removed, a grey circle crossed out; with no colour yet, an empty
-// dashed ring.
-void Menu::drawKeySwatch(cairo_t* cr, int colour, double cx, double cy, double r) const {
+// A background key's swatch: its colour (display values), or the green
+// keyer's greens, lit to shaded, as a green screen's are; with nothing
+// removed, a grey circle crossed out; with no colour yet, an empty dashed
+// ring.
+void Menu::drawKeySwatch(cairo_t* cr, const Button::KeySwatch& swatch, double cx, double cy, double r) const {
+  using Shows = Button::KeySwatch::Shows;
   cairo_new_path(cr);  // not joined to where the last text ended
   cairo_arc(cr, cx, cy, r, 0, 2 * M_PI);
-  if (colour == kPendingKeySwatch) {
+  if (swatch.shows == Shows::Pending) {
     const double dash = M_PI * r / 6;  // twelve dashes around
     setColor(cr, palette().text, 0.6);
     cairo_set_line_width(cr, 2.5);
@@ -321,7 +322,7 @@ void Menu::drawKeySwatch(cairo_t* cr, int colour, double cx, double cy, double r
     cairo_set_dash(cr, nullptr, 0, 0);
     return;
   }
-  if (colour == kNoKeySwatch) {
+  if (swatch.shows == Shows::NothingRemoved) {
     setColor(cr, palette().text, 0.15);
     cairo_fill_preserve(cr);
     const double d = r * M_SQRT1_2;
@@ -332,7 +333,7 @@ void Menu::drawKeySwatch(cairo_t* cr, int colour, double cx, double cy, double r
     cairo_stroke(cr);
     return;
   }
-  if (colour == kGreenKeySwatch) {
+  if (swatch.shows == Shows::Greens) {
     cairo_pattern_t* greens = cairo_pattern_create_linear(cx, cy - r, cx, cy + r);
     cairo_pattern_add_color_stop_rgb(greens, 0, 0.45, 0.92, 0.35);
     cairo_pattern_add_color_stop_rgb(greens, 1, 0.04, 0.38, 0.1);
@@ -340,6 +341,7 @@ void Menu::drawKeySwatch(cairo_t* cr, int colour, double cx, double cy, double r
     cairo_fill_preserve(cr);
     cairo_pattern_destroy(greens);
   } else {
+    const int colour = swatch.colour;
     cairo_set_source_rgb(cr, ((colour >> 16) & 255) / 255.0, ((colour >> 8) & 255) / 255.0,
                          (colour & 255) / 255.0);
     cairo_fill_preserve(cr);
@@ -608,7 +610,8 @@ bool Menu::pressDrawn(const Button& b) const {
   const PartKind k = b.part;
   return (b.panel == kMain || b.panel == kBrowser) && !b.scrolls && !b.side && !b.card &&
          k != PartKind::Stash && k != PartKind::Offline && b.ratingPath.empty() && k != PartKind::Swatch &&
-         b.keySwatch < 0 && b.slider == MenuCommand::None && k != PartKind::VolumeSlider &&
+         !(b.keySwatch && b.keySwatch->shows == Button::KeySwatch::Shows::Colour) &&
+         b.slider == MenuCommand::None && k != PartKind::VolumeSlider &&
          k != PartKind::Band && k != PartKind::Chip && !b.field && !b.staticText && !b.disabled &&
          !b.well && b.action;
 }
@@ -616,7 +619,7 @@ bool Menu::pressDrawn(const Button& b) const {
 bool Menu::drawnPressed(const Button& b) const {
   // A key: while it is down (keyboard_.keyDown: held on it, and a moment after a
   // quick click, long enough to be seen).
-  if (b.keyCap) return pressDrawn(b) && keyboard_.keyDown.at >= 0 && keyboard_.keyDown.x == b.x && keyboard_.keyDown.y == b.y;
+  if (b.keyCap) return pressDrawn(b) && keyboard_.keyDown && keyboard_.keyDown->x == b.x && keyboard_.keyDown->y == b.y;
   return pressSpot_.panel == b.panel && pressSpot_ == HoverSpot{b.panel, b.x, b.y, b.w, b.h} &&
          pressDrawn(b);
 }
@@ -902,9 +905,9 @@ void Menu::drawButtonContent(cairo_t* cr, const Button& b, const double ink[4], 
       constexpr double caret = 24;
       double x = b.x + kit::kSpace;
       const double end = b.x + b.w - kit::kSpace - caret - 12;
-      if (b.keySwatch != -1) {  // a key's colour before it
+      if (b.keySwatch) {  // a key's colour before it
         const double r = 12;
-        drawKeySwatch(cr, b.keySwatch, x + r, b.y + b.h / 2, r);
+        drawKeySwatch(cr, *b.keySwatch, x + r, b.y + b.h / 2, r);
         x += 2 * r + 12;
       }
       drawText(cr, b.label, x, b.y, end - x, b.h, b.fontSize > 0 ? b.fontSize : kTextSize, false,
@@ -1138,9 +1141,9 @@ void Menu::drawPlainButton(cairo_t* cr, const Button& b, const double ink[4], do
     drawFieldText(cr, b, ink);
     return;
   }
-  if (b.keySwatch != -1) {  // a key's colour before the label
+  if (b.keySwatch) {  // a key's colour before the label
     const double r = b.h * 0.34;
-    drawKeySwatch(cr, b.keySwatch, textX + r, b.y + b.h / 2, r);
+    drawKeySwatch(cr, *b.keySwatch, textX + r, b.y + b.h / 2, r);
     textX += 2 * r + 14;
     textW -= 2 * r + 14;
   }
@@ -1157,7 +1160,7 @@ bool Menu::fadesInPlace(const Button& b, bool surface) const {
       b.card || b.listRow)
     return false;
   if (b.label.empty()) return onePaint(b.icon);
-  return b.icon == Icon::None && !b.crossed && b.keySwatch == -1;
+  return b.icon == Icon::None && !b.crossed && !b.keySwatch;
 }
 
 void Menu::fieldTextBox(const Button& b, double& x, double& w, int& size) const {
@@ -1189,13 +1192,13 @@ void Menu::drawFieldText(cairo_t* cr, const Button& b, const double ink[4]) cons
     cairo_fill(cr);
   };
   if (b.label.empty() && !b.example.empty()) {
-    const double in = b.caret >= 0 ? 4 : 0;  // clear of the caret
+    const double in = b.caret ? 4 : 0;  // clear of the caret
     drawText(cr, b.example, x + in, b.y, w - in, b.h, size, false, false, pal.faint.r, pal.faint.g,
              pal.faint.b);
-    if (b.caret >= 0) caretAt(x + 1);
+    if (b.caret) caretAt(x + 1);
     return;
   }
-  if (b.caret < 0) {
+  if (!b.caret) {
     drawText(cr, b.label, x, b.y, w, b.h, size, false, false, ink[0], ink[1], ink[2]);
     return;
   }
@@ -1204,7 +1207,7 @@ void Menu::drawFieldText(cairo_t* cr, const Button& b, const double ink[4]) cons
   pango_layout_get_pixel_size(layout, &textW, &textH);
   const char* text = b.label.c_str();
   PangoRectangle at;
-  pango_layout_index_to_pos(layout, static_cast<int>(g_utf8_offset_to_pointer(text, b.caret) - text), &at);
+  pango_layout_index_to_pos(layout, static_cast<int>(g_utf8_offset_to_pointer(text, *b.caret) - text), &at);
   const double caretX = static_cast<double>(at.x) / PANGO_SCALE;
   constexpr double kBeside = 24;
   fieldShift_ = std::clamp(fieldShift_, caretX + kBeside - w, caretX - kBeside);
@@ -1227,7 +1230,7 @@ MenuCommand Menu::clickField(const Button& b) {
     int size = 0;
     fieldTextBox(b, x, w, size);
     PangoLayout* layout = textLayout(canvases_[kMain].cr(), b.label, size, false, -1, 0, false);
-    const double shift = b.caret >= 0 ? fieldShift_ : 0;
+    const double shift = b.caret ? fieldShift_ : 0;
     int index = 0, trailing = 0;
     pango_layout_xy_to_index(layout, static_cast<int>((pointerX_ - x + shift) * PANGO_SCALE), 0, &index,
                              &trailing);
@@ -1238,7 +1241,7 @@ MenuCommand Menu::clickField(const Button& b) {
     const long n = std::min<long>(chars, g_utf8_strlen(text, -1));
     setCursor(static_cast<size_t>(g_utf8_offset_to_pointer(text, n) - text));
   };
-  if (b.caret >= 0) {  // only the caret moves
+  if (b.caret) {  // only the caret moves
     if (chars >= 0) place();
     typedChanged();
     return {};

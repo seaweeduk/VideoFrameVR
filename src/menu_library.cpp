@@ -442,8 +442,8 @@ void Menu::updateLibraryFirstSync() {
     dirty_ = true;
   } else if (words != libraryPage_.firstSyncText) {
     const LibraryBands b = libraryBands();
-    if (b.sync >= 0)
-      browserChanged(b.sync, b.sync + kSyncLineH, kPageX, kPageX + kPageWidth);
+    if (b.sync)
+      browserChanged(*b.sync, *b.sync + kSyncLineH, kPageX, kPageX + kPageWidth);
     else
       browserChanged(kCentreTextY - 4, kCentreButtonsY - 4, kPageX, kPageX + kPageWidth);
   }
@@ -456,7 +456,7 @@ void Menu::updateLibraryFirstSync() {
 void Menu::layoutLibraryBands(const LibraryBands& bands) {
   const Strings& t = text();
   constexpr double in = kit::kSpacePiece;
-  if (bands.banner >= 0) {
+  if (bands.banner) {
     // Leave a gap before the button itself, not just before its label.
     const std::string words = allSetText() + " " + t.setup.changeItIn;
     Button link = textButton(t.videoSettings, Icon::None, [this] {
@@ -469,23 +469,23 @@ void Menu::layoutLibraryBands(const LibraryBands& bands) {
     link.fontSize = kit::kRowSize;
     link.w = textWidth(t.videoSettings, kit::kRowSize, false) + 2 * kit::kSpaceTight;
     link.x = kContentLeft + kBandTextX + textWidth(words, kit::kRowSize, false) + kit::kSpaceTight;
-    link.y = bands.banner + in;
+    link.y = *bands.banner + in;
     link.h = kBandButtonH;
     link.radius = kit::kPieceCorner;
     buttons_.push_back(link);
     Button& close = addRound(Icon::Close, t.setup.dismiss, command(MenuCommand::DismissSetupBanner),
-                             kContentRight - in - kBandButtonH, bands.banner + in, kBandButtonH);
+                             kContentRight - in - kBandButtonH, *bands.banner + in, kBandButtonH);
     close.panel = kBrowser;
     close.bare = true;
     close.iconSize = 26;
   }
-  if (bands.sync >= 0 && firstSync() == FirstSync::Failed) {
+  if (bands.sync && firstSync() == FirstSync::Failed) {
     Button again = textButton(t.setup.tryAgain, Icon::None, command(MenuCommand::SyncStash), true);
     again.panel = kBrowser;
     again.fontSize = kit::kWellSize;
     again.w = textWidth(t.setup.tryAgain, kit::kWellSize, false) + 2 * kButtonPadX;
     again.x = kContentRight - in - again.w;
-    again.y = bands.sync + in;
+    again.y = *bands.sync + in;
     again.h = kBandButtonH;
     again.radius = kit::kPieceCorner;
     buttons_.push_back(again);
@@ -540,8 +540,8 @@ void Menu::drawLibraryBands(cairo_t* cr, const LibraryBands& bands) {
   const Palette& pal = palette();
   const double x = kContentLeft, w = kContentRight - kContentLeft;
   constexpr double icon = 28;
-  if (bands.banner >= 0) {
-    const double y = bands.banner;
+  if (bands.banner) {
+    const double y = *bands.banner;
     roundedRect(cr, x, y, w, kBannerH, kit::kCorner);
     setColor(cr, pal.accentSoft);
     cairo_fill(cr);
@@ -551,8 +551,8 @@ void Menu::drawLibraryBands(cairo_t* cr, const LibraryBands& bands) {
              w - kBandTextX - kBannerH, kBannerH, kit::kRowSize, false, false, pal.text.r, pal.text.g,
              pal.text.b);
   }
-  if (bands.sync >= 0) {
-    const double y = bands.sync;
+  if (bands.sync) {
+    const double y = *bands.sync;
     const bool failed = firstSync() == FirstSync::Failed;
     drawFinish(cr, Finish::Sunk, x, y, w, kSyncLineH, kit::kCorner);
     const Rgba& k = failed ? pal.gold : pal.textAccent;

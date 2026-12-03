@@ -573,7 +573,7 @@ class Menu {
     std::string badge;          // short mark on a bright disc at the top-right corner
     bool scrolls = false;       // part of a smoothly scrolled list: cut off at its edges
     bool field = false;         // a text field: drawn as one, its label is the text
-    int caret = -1;             // ... typed into: its cursor, after this many characters of it
+    std::optional<int> caret;   // ... typed into: its cursor, after this many characters of it
     bool key = false;           // an on-screen key: its action redraws only what it changes
     bool placeholder = false;   // ... and that is only a hint (dimmed)
     bool staticText = false;    // only text (a label or hint): fontSize, `lines` lines at most
@@ -582,11 +582,14 @@ class Menu {
     bool dim = false;           // ... in the dimmer text colour
     bool on = false;
     bool nav = false;           // a navigation row: no background unless `on` (chosen)
-    // A background key's colour (0xRRGGBB, kGreenKeySwatch: the green
-    // keyer's greens, kNoKeySwatch: nothing removed, a grey circle crossed
-    // out, kPendingKeySwatch: none yet, an empty dashed ring) in a
-    // swatch before its label.
-    int keySwatch = -1;
+    // A background key in a swatch before its label: its colour, the green
+    // keyer's greens, nothing removed (a grey circle crossed out) or none
+    // yet (an empty dashed ring).
+    struct KeySwatch {
+      enum class Shows : uint8_t { Colour, Greens, NothingRemoved, Pending } shows = Shows::Colour;
+      int colour = 0;  // Colour's: 0xRRGGBB
+    };
+    std::optional<KeySwatch> keySwatch;
     int swatchColour = -1;      // a swatch's colour (0xRRGGBB), else its accent preset's
     bool alignLeft = false;     // its label from the left (a list of names)
     bool faint = false;         // a label (staticText) in the faint colour: a note
@@ -866,7 +869,7 @@ class Menu {
   void layoutPlaceRename();
   void savePlaceName();
   struct PlaceRename {
-    std::string path;  // empty: none is being renamed
+    std::string path;
     std::string ownName, text;
   };
   // The navigation column's: its places (Edit places changes them, a place
@@ -875,8 +878,8 @@ class Menu {
     Places places;
     int placeOffset = 0;
     double lineY = 0;  // the line under the places
-    double stashCardY = -1;  // the "Use Stash?" card's top, -1 none (StashPages::layoutCard())
-    PlaceRename placeRename;
+    std::optional<double> stashCardY;  // the "Use Stash?" card's top, if shown (StashPages::layoutCard())
+    std::optional<PlaceRename> placeRename;  // the place being renamed
   } navigation_;
   void openPlace(const std::string& path);
   void refreshPlaces();
@@ -1014,13 +1017,16 @@ class Menu {
     std::string text, date;  // a version's date
     double y = 0, h = 0;     // from the notes' top
   };
+  struct WhatsNewNotes {
+    std::vector<WhatsNewPiece> pieces;
+    double width = 0, height = 0;
+  };
   struct WhatsNewDialog {
     std::vector<ReleaseNotes> releases;
     std::string from, to;
-    std::vector<WhatsNewPiece> pieces;
-    double width = 0, height = 0;  // as laid out; width 0: not yet
+    std::optional<WhatsNewNotes> notes;  // as laid out, once they are
     double scroll = 0, max = 0, remainder = 0;
-    double drawn = -1;  // the visible texture's position; -1 until its first complete drawing
+    std::optional<double> drawn;  // the visible texture's position, from its first complete drawing
   } whatsNew_;
   // Where the dialog is, as its notes were laid out: its left, top and
   // height, and its notes' height.
@@ -1050,7 +1056,7 @@ class Menu {
   // (the Library, Stash's scenes) and the one it is at.
   struct Played {
     Page from = Page::Files;
-    std::string opening;
+    std::optional<std::string> opening;
     std::vector<std::string> list;
     std::string at;
     std::string folder;  // the file browser's, a file was last opened from
@@ -1059,7 +1065,7 @@ class Menu {
   // browser shows it (showFolderOrder()): when a file is opened from it, and
   // when the browser shows it again, maybe sorted again.
   void keepFolderOrder();
-  const std::string& playingFile() const { return played_.opening.empty() ? view_.currentFile : played_.opening; }
+  const std::string& playingFile() const { return played_.opening ? *played_.opening : view_.currentFile; }
   // Height of the strip's seek bar line.
   double seekLineY() const;
   // The pointer on the seek bar, with nothing drawn in front of it there.
@@ -1268,7 +1274,7 @@ class Menu {
     double position = 0, max = 0;       // how far it is scrolled down, and can be
     double remainder = 0;  // as the list's, in layout pixels
     bool moved = false;    // only its position changed since the last redraw
-    double drawn = -1;     // where the texture shows it, -1 = not known
+    std::optional<double> drawn;  // where the texture shows it, if known
   } side_;
   bool overSide() const;
   void scrollSide(double pixels);
@@ -1423,7 +1429,8 @@ class Menu {
   // line (with pins), their tops (-1: not shown); the tools and the list
   // move down by `shift`.
   struct LibraryBands {
-    double banner = -1, sync = -1, shift = 0;
+    std::optional<double> banner, sync;  // their tops, where shown
+    double shift = 0;
   };
   LibraryBands libraryBands() const;
   double toolsShift() const { return page_ == Page::Library ? libraryBands().shift : 0; }
@@ -1483,7 +1490,7 @@ class Menu {
     std::string filter;
     std::string anchor;  // the item in view (see listAnchor())
     double rowsFromTop = 0;
-    int index = -1;  // ... its index: the item there then takes its place if it is gone
+    std::optional<int> index;  // ... its index: the item there then takes its place if it is gone
   };
   bool listShowsFolder_ = false;  // the last layout listed the folder
   void saveBrowsing();
@@ -1491,8 +1498,8 @@ class Menu {
   int folderColumns() const;  // of the folder's list now: 1, or the thumbnails' columns
   int folderRows() const;     // ... and its rows shown at once
   std::vector<std::string> listedPaths() const;
-  bool listAnchor(std::string& path, double& rowsFromTop, int* index = nullptr) const;
-  void scrollToItem(const std::string& path, double rowsFromTop, int index = -1);
+  bool listAnchor(std::string& path, double& rowsFromTop, std::optional<int>* index = nullptr) const;
+  void scrollToItem(const std::string& path, double rowsFromTop, std::optional<int> index = std::nullopt);
   void scrollIntoView(const std::string& path);
   void showPage(Page page);
   int buttonAt(int panel, double px, double py) const;
@@ -1536,8 +1543,7 @@ class Menu {
   MenuCommand sliderAtPointer(const Button& slider) const;
   void drawSlider(cairo_t* cr, const Button& b) const;
   void drawSwatch(cairo_t* cr, const Button& b) const;
-  static constexpr int kGreenKeySwatch = -2, kPendingKeySwatch = -3, kNoKeySwatch = -4;
-  void drawKeySwatch(cairo_t* cr, int colour, double cx, double cy, double r) const;
+  void drawKeySwatch(cairo_t* cr, const Button::KeySwatch& swatch, double cx, double cy, double r) const;
   // A value row's field held (Button::magnify, ValuePress), and Magnify's
   // scale over it (menu_adjust.cpp). Kept by what it is, not by button: a
   // page's buttons are laid out again as it changes.
@@ -1772,13 +1778,12 @@ class Menu {
   struct Strip {
     std::string infoText;  // what is playing, along the strip's top
     double infoX = 0, infoRight = 0;  // ... from, to (the frame rate's after it)
-    long clockMinute = -1;  // the minute the strip's clock shows
+    std::optional<long> clockMinute;  // the minute the strip's clock shows
     // The second ticking over while playing, and the clock's minute: only
     // what shows them is redrawn (tickBoxes()).
     bool bandTicked = false, clockTicked = false;
-    BandMarks bandDrawn;
-    bool bandDrawnKnown = false;
-    double seekX = -1;  // where on the seek bar the pointer counts as being (steadySeek()); < 0 = off it
+    std::optional<BandMarks> bandDrawn;
+    std::optional<double> seekX;  // where on the seek bar the pointer counts as being (steadySeek()), while on it
   } strip_;
   void tickBoxes(bool band, bool clock);
   // What the strip's laid-out controls show (redraw() checks that the
@@ -1828,7 +1833,7 @@ class Menu {
   static double sliderFraction(const Button& slider, double value);
   double seekAtPointer() const;  // seconds under the pointer on the seek bar
   void steadySeek();
-  double seekX() const { return strip_.seekX >= 0 ? strip_.seekX : pointerX_; }
+  double seekX() const { return strip_.seekX.value_or(pointerX_); }
   // The list open, if one is. It is open only while a button that opens it
   // (Button::opens) is laid out: settle(), after each layout, closes one
   // whose opener went (the next video has no chapters, the last preset was
@@ -1945,7 +1950,7 @@ class Menu {
     double right = 1560;  // right edge of the list (left of the scroll bar)
     double left = 0;      // ... and its left edge on the browser
     bool moved = false;   // only its position changed since the last redraw
-    double drawn = -1;    // where the browser's texture shows the list, -1 = not known
+    std::optional<double> drawn;  // where the browser's texture shows the list, if known
     double remainder = 0; // scrolling of less than a texture pixel, kept for the next
     // Scrolled `position` rows down: offset whole rows and a fraction of the next.
     void setPosition(double position) {
@@ -2121,7 +2126,7 @@ class Menu {
   // The key pressed, lit while the trigger is held on it (Backspace repeats).
   // Held on, a letter shows its accents and the layout key all layouts.
   struct KeyDown {
-    double x = 0, y = 0, w = 0, at = -1, next = 0;
+    double x = 0, y = 0, w = 0, at = 0, next = 0;
     std::function<void()> repeat;  // held, done again and again (Backspace, the arrows)
     enum class Hold { None, Accents, Layouts } hold = Hold::None;
     std::string letter;  // Accents: the letter typed, as typed
@@ -2161,7 +2166,7 @@ class Menu {
     ShiftKey shift;
     bool symbols = false;  // its symbols instead of the letters
     std::string layout, other;  // see setKeyboardLayout()
-    KeyDown keyDown;
+    std::optional<KeyDown> keyDown;  // none while no key is down
     std::optional<KeyPopup> popup;
   } keyboard_;
   void keyHeld(bool held);

@@ -42,8 +42,9 @@ void StashPages::attach(Menu& m) {
   ps.statsCatalog = ps.statsLibrary = ~0ull;
   ps.stale = true;
   StashSceneTab& d = st.sceneTab;
-  d.similarGeneration = d.countGeneration = ~0ull;
-  d.shownCatalog = d.shownLibrary = ~0ull;
+  d.similar.madeFor.reset();
+  d.count.madeFor.reset();
+  d.shown.reset();
   staleHome(m);
   staleStudios(m);
   if (!st.pinsLoaded && !st.pendingPins.valid()) {

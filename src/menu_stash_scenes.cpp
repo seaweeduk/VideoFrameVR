@@ -754,13 +754,13 @@ void StashPages::layoutRail(Menu& m, const std::vector<StashRailLine>& rail, dou
         b.h = h;
         b.side = true;
         m.buttons_.push_back(b);
-        if (l.mode >= 0) {
+        if (l.allOf) {
           std::vector<Menu::ToolPiece> modes;
           for (int all = 0; all < 2; ++all) {
             Menu::ToolPiece p;
             p.label = all ? t.allOf : t.anyOf;
             p.tooltip = t.tipMatch[all];
-            p.chosen = l.mode == all;
+            p.chosen = *l.allOf == (all == 1);
             p.action = [setAll = l.setAll, all] {
               setAll(all == 1);
               return MenuCommand{};

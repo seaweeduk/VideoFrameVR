@@ -605,14 +605,11 @@ double Menu::PageLayout::columnX(int column) { return kPageL + column * (kColumn
 
 void Menu::PageLayout::sections(const std::vector<std::string>& names, int chosen,
                                 std::function<void(int)> pick) {
-  sections_ = names;
-  sectionsOff_.assign(names.size(), {});
-  section_ = chosen;
-  pick_ = std::move(pick);
+  sections_ = Sections{names, std::vector<std::string>(names.size()), chosen, std::move(pick)};
 }
 
 void Menu::PageLayout::disableSection(int index, const std::string& tooltip) {
-  sectionsOff_.at(static_cast<size_t>(index)) = tooltip;
+  sections_.value().off.at(static_cast<size_t>(index)) = tooltip;
 }
 
 void Menu::PageLayout::pageSwitch(const std::string& label, bool on,
@@ -631,10 +628,11 @@ void Menu::PageLayout::header() {
   head.title = title_;
   head.titleX = kPageL + kit::kSpace;
   double x = head.titleX + m.textWidth(title_, kit::kTitleSize, true) + gap;
-  if (!sections_.empty()) {
+  if (sections_ && !sections_->names.empty()) {
+    const Sections& sections = *sections_;
     std::vector<double> widths;
-    double total = 2 * in + in * (sections_.size() - 1);
-    for (const std::string& name : sections_) {
+    double total = 2 * in + in * (sections.names.size() - 1);
+    for (const std::string& name : sections.names) {
       widths.push_back(m.textWidth(name, kit::kRowSize, false) + 2 * 22);
       total += widths.back();
     }
@@ -648,13 +646,13 @@ void Menu::PageLayout::header() {
     well.radius = kit::kCorner;
     m.buttons_.push_back(well);
     double px = x + in;
-    for (size_t i = 0; i < sections_.size(); ++i) {
-      Button b = m.textButton(sections_[i], Icon::None,
-                              [pick = pick_, i] {
+    for (size_t i = 0; i < sections.names.size(); ++i) {
+      Button b = m.textButton(sections.names[i], Icon::None,
+                              [pick = sections.pick, i] {
                                 pick(static_cast<int>(i));
                                 return MenuCommand{};
                               },
-                              static_cast<int>(i) == section_);
+                              static_cast<int>(i) == sections.chosen);
       b.panel = kBrowser;
       b.piece = true;
       b.radius = kit::kPieceCorner;
@@ -663,8 +661,8 @@ void Menu::PageLayout::header() {
       b.w = widths[i];
       b.h = h - 2 * in;
       b.fontSize = kit::kRowSize;
-      b.disabled = !sectionsOff_[i].empty();
-      b.tooltip = sectionsOff_[i];
+      b.disabled = !sections.off[i].empty();
+      b.tooltip = sections.off[i];
       m.buttons_.push_back(b);
       px += widths[i] + in;
     }
@@ -904,7 +902,7 @@ size_t Menu::addField(double x, double y, double w, const Field& f) {
   b.example = f.example;
   b.field = true;
   b.on = f.typing;  // the accent ring
-  b.caret = f.typing ? caret() : -1;
+  b.caret = f.typing ? std::optional<int>(caret()) : std::nullopt;
   b.action = f.action;
   b.tooltip = f.tooltip;
   b.x = x;

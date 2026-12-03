@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 // A media server's API as the sync and write-back use it, whatever its kind
@@ -165,12 +166,19 @@ class ServerSearch {
 };
 struct FoundServer {
   ServerKind kind = ServerKind::Stash;  // the one that answered; else `first`
-  bool found = false;      // one answered as its kind, open or wanting a sign-in
-  // ... which of the two; else how the first kind asked failed.
-  MediaClient::Answer answer = MediaClient::Answer::Unreached;
-  std::string url;         // ... there
-  bool untrusted = false;  // stopped by a certificate that isn't trusted
-  std::string error;       // why none was found, as the first kind asked says it
+  // One answered as its kind, open or wanting a sign-in (`answer`), there.
+  struct Answered {
+    MediaClient::Answer answer = MediaClient::Answer::Open;
+    std::string url;
+  };
+  // None did: how the first kind asked failed, as it says it.
+  struct Missed {
+    MediaClient::Answer answer = MediaClient::Answer::Unreached;
+    bool untrusted = false;  // stopped by a certificate that isn't trusted
+    std::string error;
+  };
+  // Set here: GCC 13 can't default-construct the variant inside its enclosing class.
+  std::variant<Missed, Answered> result{Missed{}};
 };
 FoundServer findServer(const std::string& url, bool unverified, ServerKind first,
                        bool ownNames = false, ServerSearch* search = nullptr);

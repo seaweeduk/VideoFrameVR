@@ -89,9 +89,9 @@ StashResult StashCatalog::query(const StashFilter& f, const StashOrder& order,
   Bits vr = vrBits_;
   if (history)
     for (size_t i = 0; i < n; ++i)
-      if ((*history)[i].vr >= 0) {
+      if (const std::optional<bool> chosen = (*history)[i].vr) {
         const uint64_t bit = uint64_t(1) << (i % 64);
-        vr[i / 64] = (*history)[i].vr ? vr[i / 64] | bit : vr[i / 64] & ~bit;
+        vr[i / 64] = *chosen ? vr[i / 64] | bit : vr[i / 64] & ~bit;
       }
 
   std::array<Bits, kKinds> masks;

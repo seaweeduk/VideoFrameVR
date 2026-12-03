@@ -1712,7 +1712,7 @@ int run(Options opts) {
       screenFrame.now = now;
       screenFrame.onMenu[0] = onMenu[0];
       screenFrame.onMenu[1] = onMenu[1];
-      screenFrame.menuHeld = menuGrab.hand() >= 0;
+      screenFrame.menuHeld = menuGrab.hand().has_value();
       screenFrame.sticksFree = !listMode;
       for (int h = 0; h < 2; ++h) screenFrame.triggerTaken[h] = gestureInput.claims(h, Control::Trigger);
       const bool wasHolding = screenControl.holding();

@@ -87,7 +87,7 @@ void rebuild(StashMenu& st, StashStudiosPage& p, const StashCatalog& c, uint64_t
     const StashScene& s = c.scenes()[i];
     if (s.studio < 0 || (history && st.history[i].hidden)) continue;
     bool vr = s.vr;
-    if (history && st.history[i].vr >= 0) vr = st.history[i].vr == 1;
+    if (history && st.history[i].vr) vr = *st.history[i].vr;
     const int kind = vr ? static_cast<int>(StashFormat::VR) : static_cast<int>(StashFormat::Flat);
     ++p.any[s.studio][0];
     ++p.any[s.studio][kind];

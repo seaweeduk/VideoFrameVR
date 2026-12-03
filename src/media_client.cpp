@@ -208,6 +208,7 @@ FoundServer findServer(const std::string& url, bool unverified, ServerKind first
                        ServerSearch* search) {
   FoundServer found;
   found.kind = first;
+  FoundServer::Missed missed;
   std::vector<const MediaServer*> kinds{&mediaServer(first)};
   for (const MediaServer* kind : mediaServers())
     if (kind->kind() != first) kinds.push_back(kind);
@@ -219,25 +220,22 @@ FoundServer findServer(const std::string& url, bool unverified, ServerKind first
     if (search && !search->asking(nullptr)) break;
     if (answer == MediaClient::Answer::Open || answer == MediaClient::Answer::NeedsSignIn) {
       found.kind = kind->kind();
-      found.found = true;
-      found.answer = answer;
-      found.url = client->server();
-      found.untrusted = false;
-      found.error.clear();
+      found.result = FoundServer::Answered{answer, client->server()};
       return found;
     }
     // Why not, as the first kind says it, unless a later one is there and
     // can't be used (too old).
     const bool own = answer == MediaClient::Answer::Failed && !client->foreign();
     if (kind == kinds.front() || own) {
-      found.answer = answer;
-      found.untrusted = answer == MediaClient::Answer::Failed &&
-                        client->problem() == StashProblem::Certificate;
-      found.error = client->error();
+      missed.answer = answer;
+      missed.untrusted = answer == MediaClient::Answer::Failed &&
+                         client->problem() == StashProblem::Certificate;
+      missed.error = client->error();
     }
     // Its own way of failing, a certificate, or nothing there at all: no
     // other kind is asked.
     if (!client->foreign()) break;
   }
+  found.result = std::move(missed);
   return found;
 }

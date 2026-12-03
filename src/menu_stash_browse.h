@@ -114,8 +114,9 @@ struct StashRailLine {
   std::string label, count;
   int state = 0;                           // Row: 1 included, 2 left out
   std::function<void()> include, exclude;  // exclude empty: none offered
-  // Heading of performers or tags with two or more included: All of / Any of.
-  int mode = -1;  // -1 none, else 1 = All of chosen, 0 = Any of
+  // Heading of performers or tags with two or more included: whether All of
+  // is chosen (else Any of); none: not offered.
+  std::optional<bool> allOf;
   std::function<void(bool)> setAll;
   // Editing the rail's sections (StashMenu::editSections): a Row is a
   // switch, `command` its action (and a Link's), up and down its moves. A
@@ -173,7 +174,7 @@ struct StashPerformersBrowse {
   std::vector<int> shown;       // the performers listed, in order
   int all = 0;                  // ... and without the choices and search
   std::array<int, 3> formats{};  // performers listed per StashFormat, with them
-  int theirScenes = -1;                    // scenes with the chosen looks, -1 = not offered
+  std::optional<int> theirScenes;          // scenes with the chosen looks; none: not offered
   std::array<std::vector<StashFacet>, kStashLookKinds> looks;  // the rail's counts, most first
   std::vector<StashRailLine> rail;
   double railHeight = 0;

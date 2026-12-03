@@ -151,7 +151,7 @@ void Menu::moveCursor(int chars) {
   for (; chars < 0 && p > text; ++chars) p = g_utf8_prev_char(p);
   for (; chars > 0 && *p; --chars) p = g_utf8_next_char(p);
   setCursor(static_cast<size_t>(p - text));
-  if (std::any_of(buttons_.begin(), buttons_.end(), [](const Button& b) { return b.caret >= 0; }))
+  if (std::any_of(buttons_.begin(), buttons_.end(), [](const Button& b) { return b.caret.has_value(); }))
     typedChanged();
   else
     dirty_ = true;
@@ -163,8 +163,10 @@ const std::string& Menu::filterText() const {
       return *setupText();
     case TextTarget::SmbForm:
       return network_.form.text[network_.form.field];
-    case TextTarget::PlaceName:
-      return navigation_.placeRename.text;
+    case TextTarget::PlaceName: {
+      static const std::string none;
+      return navigation_.placeRename ? navigation_.placeRename->text : none;
+    }
     case TextTarget::PresetName:
       return settingsPages_.presetChange.naming()->text;
     case TextTarget::ScriptAddress:
@@ -186,7 +188,8 @@ void Menu::setFilter(const std::string& text) {
       typedIntoSmbForm(text);
       return;
     case TextTarget::PlaceName:
-      navigation_.placeRename.text = text;
+      if (!navigation_.placeRename) return;
+      navigation_.placeRename->text = text;
       typedChanged();
       return;
     case TextTarget::ScriptAddress:
@@ -230,7 +233,7 @@ MenuCommand Menu::submitText() {
     case TextTarget::SmbForm:
       return submitSmbForm();
     case TextTarget::PlaceName:
-      if (navigation_.placeRename.path.empty()) break;
+      if (!navigation_.placeRename) break;
       savePlaceName();
       return {};
     case TextTarget::PresetName:
@@ -274,13 +277,13 @@ void Menu::typedChanged() {
 // repeats, as fast as what it changes is drawn. A letter held shows its
 // accents; the layout key switches layouts when let go, held it lists them.
 void Menu::keyHeld(bool held) {
-  KeyDown& k = keyboard_.keyDown;
+  KeyDown& k = *keyboard_.keyDown;
   const double now = steadySeconds();
   const bool over = pointerPanel_ == (setup_ ? kSetup : kBrowser) && pointerX_ >= k.x && pointerX_ <= k.x + k.w &&
                     pointerY_ >= k.y && pointerY_ <= k.y + kKeyH;
   const bool on = held && over;
   if (on && k.repeat && now >= k.next && !bands_) {
-    keyboard_.keyDown.next = now + 0.07;
+    k.next = now + 0.07;
     k.repeat();
   }
   if (k.hold != KeyDown::Hold::None && !k.done) {
@@ -301,7 +304,7 @@ void Menu::keyHeld(bool held) {
   }
   if (on || now - k.at < 0.12) return;
   keyChanged(k.x, k.y, k.w);
-  keyboard_.keyDown = {};
+  keyboard_.keyDown.reset();
 }
 
 int Menu::activeLayout() const {
@@ -329,7 +332,7 @@ MenuCommand Menu::useLayouts(int active, int other) {
 // every layout. Opened by holding, it lasts until let go, over one of its
 // keys to type it (drag()); opened by a tap, until a click.
 void Menu::openKeyPopup(KeyPopup::Kind kind, bool held) {
-  const KeyDown& k = keyboard_.keyDown;
+  const KeyDown& k = *keyboard_.keyDown;
   KeyPopup p;
   p.kind = kind;
   p.held = held;
@@ -437,10 +440,10 @@ void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
     const double y = top + row * kKeyStep;
     Button b = textButton(label, Icon::None, nullptr);
     b.action = [this, x, y, w, repeat, action = std::move(action)] {
-      const KeyDown& k = keyboard_.keyDown;  // the key before comes back up
-      if (k.at >= 0) keyChanged(k.x, k.y, k.w);
+      // The key before comes back up.
+      if (const std::optional<KeyDown>& was = keyboard_.keyDown) keyChanged(was->x, was->y, was->w);
       const double now = steadySeconds();
-      keyboard_.keyDown = {x, y, w, now, now + 0.5, repeat};
+      keyboard_.keyDown = KeyDown{x, y, w, now, now + 0.5, repeat};
       keyChanged(x, y, w);
       return action();
     };
@@ -462,10 +465,11 @@ void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
       const size_t at = cursorAt();
       typeText(label);
       if (!accentsOf(lowerKey(label)).empty()) {
-        keyboard_.keyDown.hold = KeyDown::Hold::Accents;
-        keyboard_.keyDown.letter = label;
-        keyboard_.keyDown.before = before;
-        keyboard_.keyDown.cursor = at;
+        KeyDown& down = *keyboard_.keyDown;
+        down.hold = KeyDown::Hold::Accents;
+        down.letter = label;
+        down.before = before;
+        down.cursor = at;
       }
       if (keyboard_.shift.letterTyped()) keysChanged();  // one capital, like a phone keyboard
       return MenuCommand{};
@@ -523,7 +527,7 @@ void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
   }, true);
   // The layout key: what it does is decided when let go or held (keyHeld()).
   key(layout.key, x0 + 4 * unit, 4, keyW, [this] {
-    keyboard_.keyDown.hold = KeyDown::Hold::Layouts;
+    keyboard_.keyDown->hold = KeyDown::Hold::Layouts;
     return MenuCommand{};
   }, true);
   if (otherLayout() == 0) {

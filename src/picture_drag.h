@@ -4,6 +4,7 @@
 #include "xmath.h"
 
 #include <functional>
+#include <optional>
 
 struct ScreenPlacement;
 
@@ -16,7 +17,7 @@ class PictureDrag {
   // What else is going on this frame.
   struct Frame {
     bool noDrag = false;      // the flat screen shows, or is held
-    int menuHand = -1;        // the hand holding the menu (MenuGrab), -1 = none
+    std::optional<int> menuHand;  // the hand holding the menu (MenuGrab)
     bool onMenu[2] = {false, false};        // each hand's pointer is on the menu
     bool triggerTaken[2] = {false, false};  // a gesture has each hand's trigger
     bool keyPicking = false;  // the trigger picks the key's colour

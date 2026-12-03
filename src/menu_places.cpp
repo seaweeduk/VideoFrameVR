@@ -4,7 +4,7 @@
 // each: its name in a field (to rename it), where it is, whether it shows
 // and its moves; Reset at the group's title, Done under it.
 void Menu::layoutPlacesPage() {
-  if (!navigation_.placeRename.path.empty()) {
+  if (navigation_.placeRename) {
     layoutPlaceRename();
     return;
   }
@@ -44,7 +44,7 @@ void Menu::layoutPlacesPage() {
     name.text = p.label;
     name.tooltip = t.tipRename;
     name.action = [this, path = p.path, own = p.ownName, label = p.label] {
-      navigation_.placeRename = {path, own, label};
+      navigation_.placeRename = PlaceRename{path, own, label};
       editing_ = true;
       dirty_ = true;
       return MenuCommand{};
@@ -91,12 +91,13 @@ void Menu::layoutPlacesPage() {
 void Menu::layoutPlaceRename() {
   const PlacesStrings& t = text().places;
   char title[256];
-  std::snprintf(title, sizeof(title), t.renameTitle, navigation_.placeRename.ownName.c_str());
+  const PlaceRename& rename = *navigation_.placeRename;
+  std::snprintf(title, sizeof(title), t.renameTitle, rename.ownName.c_str());
   PageLayout page(*this, t.title);
   GroupLayout group = page.group(0, title);
   Field field;
-  field.text = navigation_.placeRename.text;
-  field.example = navigation_.placeRename.ownName;
+  field.text = rename.text;
+  field.example = rename.ownName;
   field.typing = editing_;
   field.action = [this] {
     editing_ = true;
@@ -110,7 +111,7 @@ void Menu::layoutPlaceRename() {
               }};
   save.primary = true;
   group.buttons({save, {strings().cancel, "", [this] {
-                          navigation_.placeRename = {};
+                          navigation_.placeRename.reset();
                           editing_ = false;
                           dirty_ = true;
                           return MenuCommand{};
@@ -119,8 +120,10 @@ void Menu::layoutPlaceRename() {
 }
 
 void Menu::savePlaceName() {
-  navigation_.places.rename(navigation_.placeRename.path, navigation_.placeRename.text);
-  navigation_.placeRename = {};
+  // Enter and a press of Save in one frame: the second finds it saved.
+  if (!navigation_.placeRename) return;
+  navigation_.places.rename(navigation_.placeRename->path, navigation_.placeRename->text);
+  navigation_.placeRename.reset();
   editing_ = false;
   dirty_ = true;
 }

@@ -429,7 +429,7 @@ MenuCommand Menu::openVideo(const std::string& path, bool shuffle) {
   played_.from = page_;
   played_.opening = path;
   showPage(Page::Main);
-  played_.opening.clear();
+  played_.opening.reset();
   MenuCommand c;
   c.type = MenuCommand::OpenFile;
   c.path = path;
@@ -473,13 +473,13 @@ double Menu::seekAtPointer() const {
 // video jumps to the time the preview showed.
 void Menu::steadySeek() {
   if (!holding<SeekPress>() && !onSeekBand()) {
-    strip_.seekX = -1;
+    strip_.seekX.reset();
     return;
   }
   if (pointerPanel_ != kMain) return;  // dragged off the strip: where it was
-  strip_.seekX = strip_.seekX < 0 ? pointerX_
-                                  : std::clamp(strip_.seekX, pointerX_ - strip::kSeekSteady,
-                                               pointerX_ + strip::kSeekSteady);
+  strip_.seekX = !strip_.seekX ? pointerX_
+                               : std::clamp(*strip_.seekX, pointerX_ - strip::kSeekSteady,
+                                            pointerX_ + strip::kSeekSteady);
 }
 
 // Popups (an open list's entries and the pane behind them, a dialog's

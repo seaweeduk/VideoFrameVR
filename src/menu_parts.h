@@ -17,6 +17,7 @@
 
 #include "menu_style.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -243,10 +244,14 @@ class Menu::PageLayout {
   void titleAction(const Group& g, const Action& action);
   Menu& menu_;
   std::string title_, about_;
-  std::vector<std::string> sections_;
-  std::vector<std::string> sectionsOff_;  // a greyed-out section's tooltip, else empty
-  int section_ = -1;
-  std::function<void(int)> pick_;
+  // The header's sections, if it has them (sections()).
+  struct Sections {
+    std::vector<std::string> names;
+    std::vector<std::string> off;  // a greyed-out section's tooltip, else empty
+    int chosen = 0;
+    std::function<void(int)> pick;
+  };
+  std::optional<Sections> sections_;
   struct Switch {
     std::string label, tooltip;
     bool on = false;

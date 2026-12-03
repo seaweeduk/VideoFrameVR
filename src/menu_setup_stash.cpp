@@ -152,11 +152,16 @@ void SetupPages::askStash(Menu& m) {
       const FoundServer found =
           findServer(url, unverified, mediaServers().front()->kind(), false, search.get());
       SetupStash::Reply r;
-      r.answer = static_cast<int>(found.answer);
       r.kind = found.kind;
-      r.url = found.url;
-      r.error = found.error;
-      r.untrusted = found.untrusted;
+      if (const auto* answered = std::get_if<FoundServer::Answered>(&found.result)) {
+        r.answer = static_cast<int>(answered->answer);
+        r.url = answered->url;
+      } else {
+        const auto& missed = std::get<FoundServer::Missed>(found.result);
+        r.answer = static_cast<int>(missed.answer);
+        r.error = missed.error;
+        r.untrusted = missed.untrusted;
+      }
       return r;
     });
   }

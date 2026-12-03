@@ -349,7 +349,7 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
       const std::vector<StashFacet>& facet = facetOf(r, kind);
       const int skip = kind == kPerformers ? fixed : -1;
       if (kind != kStudios && pick.include.size() >= 2 && skip < 0) {
-        rail.back().mode = pick.all ? 1 : 0;
+        rail.back().allOf = pick.all;
         rail.back().setAll = [this, kind](bool all) {
           host.changeList([kind, all](StashList& l) {
             (kind == kTags ? l.tagsAll : l.performersAll) = all;
@@ -869,7 +869,7 @@ const std::vector<std::array<StashPerformerStats, 3>>& StashBrowse::performerSta
     if (history && st.history[i].hidden) continue;
     const StashScene& s = c->scenes()[i];
     bool vr = s.vr;
-    if (history && st.history[i].vr >= 0) vr = st.history[i].vr == 1;
+    if (history && st.history[i].vr) vr = *st.history[i].vr;
     const int kind = vr ? static_cast<int>(StashFormat::VR) : static_cast<int>(StashFormat::Flat);
     for (const int p : s.performers)
       for (const int f : {0, kind}) {
@@ -922,7 +922,7 @@ void StashBrowse::buildPerformers(StashPerformersBrowse& ps, const Sources& src,
   ps.rail.clear();
   ps.all = 0;
   ps.formats = {};
-  ps.theirScenes = -1;
+  ps.theirScenes.reset();
   const StashCatalog* c = src.catalog();
   if (!c || stats.size() != c->performers().size()) {
     ps.railHeight = 0;

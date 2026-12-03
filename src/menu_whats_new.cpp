@@ -71,8 +71,8 @@ void Menu::showWhatsNew(std::vector<ReleaseNotes> releases, const std::string& f
 void Menu::layoutWhatsNewNotes(double width) {
   using Piece = WhatsNewPiece;
   WhatsNewDialog& d = whatsNew_;
-  d.pieces.clear();
-  d.width = width;
+  WhatsNewNotes notes;
+  notes.width = width;
   cairo_t* cr = canvases_[kMain].cr();
   const double versionH = [&] {
     int w = 0, h = 0;
@@ -85,36 +85,37 @@ void Menu::layoutWhatsNewNotes(double width) {
     const ReleaseNotes& release = d.releases[r];
     if (r > 0) {
       y += kReleaseGap;
-      d.pieces.push_back({Piece::ReleaseRule, "", "", y, kRuleH});
+      notes.pieces.push_back({Piece::ReleaseRule, "", "", y, kRuleH});
       y += kRuleH + kReleaseRulePad;
     }
-    d.pieces.push_back({Piece::Version, release.version, release.date, y, versionH});
+    notes.pieces.push_back({Piece::Version, release.version, release.date, y, versionH});
     y += versionH + kVersionGap;
     for (size_t s = 0; s < release.sections.size(); ++s) {
       const ReleaseNotes::Section& section = release.sections[s];
       if (s > 0) {
-        d.pieces.push_back({Piece::SectionRule, "", "", y, kRuleH});
+        notes.pieces.push_back({Piece::SectionRule, "", "", y, kRuleH});
         y += kRuleH;
       }
       y += kSectionPad;
-      d.pieces.push_back({Piece::Section, section.name, "", y + kLineGap, kNoteLineH});
+      notes.pieces.push_back({Piece::Section, section.name, "", y + kLineGap, kNoteLineH});
       double lines = y + kLineGap;
       for (size_t i = 0; i < section.lines.size(); ++i) {
         if (i > 0) lines += kLineGap;
         PangoLayout* layout =
             textLayout(cr, section.lines[i], kNoteSize, false, lineW, kMaxLines, false);
         const double h = kNoteLineH * pango_layout_get_line_count(layout);
-        d.pieces.push_back({Piece::Line, section.lines[i], "", lines, h});
+        notes.pieces.push_back({Piece::Line, section.lines[i], "", lines, h});
         lines += h;
       }
       y = std::max(y + kLineGap + kNoteLineH, lines) + kLineGap + kSectionPad;
     }
   }
-  d.height = std::ceil(y);
+  notes.height = std::ceil(y);
+  d.notes = std::move(notes);
 }
 
 Menu::WhatsNewBox Menu::whatsNewBox() const {
-  const double notesH = std::min(whatsNew_.height, kMaxNotesH);
+  const double notesH = std::min(whatsNew_.notes ? whatsNew_.notes->height : 0.0, kMaxNotesH);
   const double h = kNotesY + notesH + kFooter;
   return {kPageCenterX - kW / 2, std::round((kBrowserHeight - h) / 2), h, notesH};
 }
@@ -124,11 +125,11 @@ void Menu::layoutWhatsNew() {
   // The notes at the full width while they fit; narrower, beside their
   // scroll bar, once they don't.
   WhatsNewDialog& d = whatsNew_;
-  if (d.width <= 0) {
+  if (!d.notes) {
     layoutWhatsNewNotes(kFullW);
-    if (d.height > kMaxNotesH) layoutWhatsNewNotes(kScrollingW);
+    if (d.notes->height > kMaxNotesH) layoutWhatsNewNotes(kScrollingW);
   }
-  d.max = std::max(0.0, d.height - kMaxNotesH);
+  d.max = std::max(0.0, d.notes->height - kMaxNotesH);
   d.scroll = std::clamp(d.scroll, 0.0, d.max);
   const WhatsNewBox box = whatsNewBox();
   // Its head and notes are drawWhatsNew()'s; the box is as whatsNewBox() has it.
@@ -189,7 +190,8 @@ void Menu::drawWhatsNew(cairo_t* cr) {
            false, false, pal.textDim.r, pal.textDim.g, pal.textDim.b);
 
   // The notes, cut off at their edges.
-  const double x = box.x + kPad, top = box.y + kNotesY, w = d.width;
+  if (!d.notes) return;
+  const double x = box.x + kPad, top = box.y + kNotesY, w = d.notes->width;
   const double lineW = w - kNameW - kBulletW;
   const Rgba& dim = pal.textDim;
   cairo_save(cr);
@@ -197,7 +199,7 @@ void Menu::drawWhatsNew(cairo_t* cr) {
   cairo_clip(cr);
   double clipX0, clipY0, clipX1, clipY1;
   cairo_clip_extents(cr, &clipX0, &clipY0, &clipX1, &clipY1);
-  for (const Piece& p : d.pieces) {
+  for (const Piece& p : d.notes->pieces) {
     const double y = top + p.y - d.scroll;
     if (y + p.h < clipY0 - 4 || y > clipY1 + 4) continue;
     switch (p.kind) {
@@ -272,13 +274,13 @@ void Menu::scrollWhatsNew(double pixels) {
 bool Menu::shiftWhatsNew() {
   WhatsNewDialog& d = whatsNew_;
   const WhatsNewBox box = whatsNewBox();
-  const int x0 = static_cast<int>(box.x + kPad), x1 = x0 + static_cast<int>(d.width);
+  const int x0 = static_cast<int>(box.x + kPad), x1 = x0 + static_cast<int>(d.notes->width);
   const int y0 = static_cast<int>(box.y + kNotesY);
   const int y1 = y0 + static_cast<int>(box.notesH);
   const int clearEnd = y1 - static_cast<int>(kFadeH);
-  const double up = d.scroll - d.drawn;
+  const double up = d.drawn ? d.scroll - *d.drawn : 0;
   const double pixels = up * menu_geometry::kRasterScale;
-  if (d.drawn >= 0 && std::abs(pixels - std::round(pixels)) < 1e-3 &&
+  if (d.drawn && std::abs(pixels - std::round(pixels)) < 1e-3 &&
       std::abs(up) < clearEnd - y0 - 1) {
     canvases_[kBrowser].shiftUp(x0, y0, x1, clearEnd, up);
     if (up > 0)
@@ -300,9 +302,9 @@ bool Menu::shiftWhatsNew() {
 }
 
 bool Menu::overWhatsNewNotes() const {
-  if (dialog_ != Dialog::WhatsNew || pointerPanel_ != kBrowser) return false;
+  if (dialog_ != Dialog::WhatsNew || pointerPanel_ != kBrowser || !whatsNew_.notes) return false;
   const WhatsNewBox box = whatsNewBox();
   const double x = box.x + kPad, y = box.y + kNotesY;
-  return pointerX_ >= x && pointerX_ <= x + whatsNew_.width && pointerY_ >= y &&
+  return pointerX_ >= x && pointerX_ <= x + whatsNew_.notes->width && pointerY_ >= y &&
          pointerY_ <= y + box.notesH;
 }

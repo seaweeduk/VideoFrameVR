@@ -212,7 +212,7 @@ int Menu::folderMatchCount() const {
 // item last scrolled to if it still is (so switching list and thumbnails
 // back and forth stays put), else the first item shown whole; and how many
 // rows below the list's top it is.
-bool Menu::listAnchor(std::string& path, double& rowsFromTop, int* index) const {
+bool Menu::listAnchor(std::string& path, double& rowsFromTop, std::optional<int>* index) const {
   if (!listShowsFolder_) return false;
   const std::vector<std::string> paths = listedPaths();
   const int columns = folderColumns();
@@ -239,12 +239,13 @@ bool Menu::listAnchor(std::string& path, double& rowsFromTop, int* index) const 
 // Scrolls so the item is that many rows below the list's top (as near as the
 // list allows); if it is not listed, the one now at `index` (none: to the
 // top).
-void Menu::scrollToItem(const std::string& path, double rowsFromTop, int index) {
+void Menu::scrollToItem(const std::string& path, double rowsFromTop, std::optional<int> index) {
   files_.lastAnchor = path;
   const std::vector<std::string> paths = listedPaths();
   const auto found = std::find(paths.begin(), paths.end(), path);
   const int i = found != paths.end() ? static_cast<int>(found - paths.begin())
-                                     : std::min(index, static_cast<int>(paths.size()) - 1);
+                : index             ? std::min(*index, static_cast<int>(paths.size()) - 1)
+                                    : -1;
   double position = 0;
   if (i >= 0) {
     const int columns = folderColumns();
@@ -573,8 +574,8 @@ void Menu::addScrollbar() {
 
 Menu::ScrollExtent Menu::scrollExtent(const Button* bar) const {
   if (dialog_ == Dialog::WhatsNew && (!bar || bar->popup)) {
-    const double shown = whatsNew_.height - whatsNew_.max;
-    return {whatsNew_.scroll, shown, whatsNew_.height};
+    const double height = whatsNew_.notes ? whatsNew_.notes->height : 0;
+    return {whatsNew_.scroll, height - whatsNew_.max, height};
   }
   if (groupedPage()) {
     const double shown = list_.bottom - list_.top;

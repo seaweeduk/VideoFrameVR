@@ -279,9 +279,9 @@ void StashPages::layoutPerformers(Menu& m) {
   if (editing) m.layoutKeyboard();
 
   // Their scenes, at the header's right.
-  if (ps.theirScenes > 0) {
+  if (ps.theirScenes && *ps.theirScenes > 0) {
     Button their = actionButton(
-        m, std::string(t.theirScenes) + "  " + stashNumber(ps.theirScenes), StashIcon::Scenes,
+        m, std::string(t.theirScenes) + "  " + stashNumber(*ps.theirScenes), StashIcon::Scenes,
         [&m] {
           StashMenu& s = state(m);
           StashList list;
@@ -483,7 +483,7 @@ void StashPages::layoutProfile(Menu& m, int index, double x, double top, double 
   if (!p.image.empty()) pictures.push_back(Stash::portraitRequest(p, stashPixels(kPortraitW)));
   double y = top + kPortraitH + 16 + factsOf(p).size() * kFactStep;
   ps.profileBottom = y;
-  ps.coStarsTop = -1;
+  ps.coStarsTop.reset();
 
   // Those chosen first, then the most frequent.
   std::vector<std::pair<int, int>> coStars;  // performer, scenes with her here
@@ -571,7 +571,7 @@ void StashPages::layoutPerformer(Menu& m) {
   // Her profile first: its pictures go before the results' covers.
   ps.profileX = profileX;
   ps.profileTop = ps.profileBottom = kGridTop;
-  ps.coStarsTop = -1;
+  ps.coStarsTop.reset();
   if (index >= 0) layoutProfile(m, index, profileX, kGridTop, bottom);
   layoutResults(m, kGridTop, profileX - kit::kSpaceEdge);
   Button back = actionButton(
@@ -625,8 +625,8 @@ void StashPages::drawProfile(const Menu& m, cairo_t* cr, const StashPerformer& p
                pal.text.b);
     y += kFactStep;
   }
-  if (ps.coStarsTop >= 0)  // as a group's title
-    m.drawText(cr, t.oftenWith, x, ps.coStarsTop, kProfileW, 40, kit::kGroupTitleSize, true, false,
+  if (ps.coStarsTop)  // as a group's title
+    m.drawText(cr, t.oftenWith, x, *ps.coStarsTop, kProfileW, 40, kit::kGroupTitleSize, true, false,
                pal.textDim.r, pal.textDim.g, pal.textDim.b);
 }
 

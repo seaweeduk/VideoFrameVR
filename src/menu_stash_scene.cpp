@@ -140,19 +140,15 @@ void StashPages::updateSceneDetails(Menu& m) {
   followTagSaves(m);
   if (m.page_ != Menu::Page::StashSceneDetails) return;
   StashSceneTab& d = state(m).sceneTab;
-  const uint64_t catalogNow = m.stash_->generation();
-  const uint64_t libraryNow = m.library_ ? m.library_->generation() : 0;
   const StashStatus& status = m.stash_->status();
-  const int64_t sync = status.syncing() ? -2 : status.lastSync;
   const StashWriteBack* w = m.stash_->writeBack();
-  const int save = w ? static_cast<int>(w->tagSave().state) : -1;
-  if (catalogNow == d.shownCatalog && libraryNow == d.shownLibrary && sync == d.shownSync &&
-      save == d.shownSave)
-    return;
-  d.shownCatalog = catalogNow;
-  d.shownLibrary = libraryNow;
-  d.shownSync = sync;
-  d.shownSave = save;
+  StashSceneTab::Shown now;
+  now.catalog = m.stash_->generation();
+  now.library = m.library_ ? m.library_->generation() : 0;
+  if (!status.syncing()) now.lastSync = status.lastSync;
+  if (w) now.save = w->tagSave().state;
+  if (d.shown == now) return;
+  d.shown = now;
   m.browserChanged();
 }
 
@@ -573,7 +569,7 @@ void StashPages::SceneDetails::addTags() {
   field.fontSize = Menu::kTextSize;
   field.field = true;
   field.on = typing;
-  field.caret = typing ? m.caret() : -1;
+  field.caret = typing ? std::optional<int>(m.caret()) : std::nullopt;
   field.example = hint;  // while empty, typed into or not
   field.part = PartKind::Stash, field.look = static_cast<int>(StashLook::Field);  // its icon even while empty
   field.radius = 12;
@@ -597,36 +593,36 @@ void StashPages::SceneDetails::addTags() {
   }
   // The rows: every tag with all the words, most used first, as the
   // full tag list finds and names them.
-  if (d.foundFor != edit.search || d.foundGeneration != m.stash_->generation()) {
-    d.foundFor = edit.search;
-    d.foundGeneration = m.stash_->generation();
-    d.found.clear();
+  const StashSceneTab::TagsFound::For foundFor{edit.search, m.stash_->generation()};
+  if (d.found.madeFor != foundFor) {
+    d.found.madeFor = foundFor;
+    d.found.tags.clear();
     const std::string words = stashFold(edit.search);
     for (int i = 0; i < static_cast<int>(allTags.size()); ++i) {
       bool match = words.empty();
       for (size_t n = 0; !match && n < allTags[i].names.size(); ++n)
         match = stashFold(allTags[i].names[n]).find(words) != std::string::npos;
-      if (match) d.found.push_back(i);
+      if (match) d.found.tags.push_back(i);
     }
-    std::stable_sort(d.found.begin(), d.found.end(),
+    std::stable_sort(d.found.tags.begin(), d.found.tags.end(),
                      [&](int a, int b) { return allTags[a].scenes > allTags[b].scenes; });
   }
   columnTop = field.y + field.h + 16;
   columnBottom = typing ? kKeyboardY - 16 : kColumnBottom;
-  if (d.found.empty() && !edit.search.empty())
+  if (d.found.tags.empty() && !edit.search.empty())
     text(kRightX, 0, kTextW, 48, stashPrinted(t.noTagFound, edit.search), kit::kWellSize, true, 1);
   // Only the rows in view are made: the list may hold every tag.
   constexpr double rowStep = 54, rowH = 50;
   const double cellW = (kTextW - 16) / 2;
-  const size_t rows = (d.found.size() + 1) / 2;
+  const size_t rows = (d.found.tags.size() + 1) / 2;
   // Held in the column first (as below), so that these are the rows it shows.
   m.side_.position = std::clamp(m.side_.position, 0.0,
                                 std::max(0.0, rows * rowStep + 8 - (columnBottom - columnTop)));
   const size_t from = static_cast<size_t>(std::max(0.0, m.side_.position / rowStep));
   const size_t to = std::min(
       rows, static_cast<size_t>((m.side_.position + columnBottom - columnTop) / rowStep) + 2);
-  for (size_t i = from * 2; i < std::min(d.found.size(), to * 2); ++i) {
-    const StashTag& tg = allTags[d.found[i]];
+  for (size_t i = from * 2; i < std::min(d.found.tags.size(), to * 2); ++i) {
+    const StashTag& tg = allTags[d.found.tags[i]];
     const int64_t id = tg.ids.empty() ? 0 : tg.ids.front();
     const bool there = onScene(id);
     std::string label = tg.name;
@@ -981,34 +977,31 @@ void StashPages::SceneDetails::similar() {
   const Wrapped hint = wrapped(measure, t.similarHint, kHintSize, kTextW, 2);
   text(kRightX, cy, kTextW, hint.height, t.similarHint, kHintSize, true, 2);
   cy += hint.height + 16;
-  if (d.similarGeneration != m.stash_->generation() || d.similarOf != s->id ||
-      d.similarMale != male || d.similarAway != st.awayGeneration) {
-    d.similarGeneration = m.stash_->generation();
-    d.similarOf = s->id;
-    d.similarMale = male;
-    d.similarAway = st.awayGeneration;
-    d.similarScenes = similarScenes(*c, index, male, st.history);
+  const StashSceneTab::SimilarScenes::For similarFor{m.stash_->generation(), st.awayGeneration, s->id, male};
+  if (d.similar.madeFor != similarFor) {
+    d.similar.madeFor = similarFor;
+    d.similar.scenes = similarScenes(*c, index, male, st.history);
   }
-  if (d.similarScenes.empty()) {
+  if (d.similar.scenes.empty()) {
     text(kRightX, cy, kTextW, 48, t.noSimilar, kit::kWellSize, true, 1);
     cy += 56;
   }
   // Played from here, Previous and Next go through them after this one.
   std::vector<std::string> paths{stashSceneLocation(*s, m.offline_)};
-  for (const auto& [i, why] : d.similarScenes)
+  for (const auto& [i, why] : d.similar.scenes)
     paths.push_back(stashSceneLocation(c->scenes()[i], m.offline_));
   constexpr int columns = 3;
   const double cardW = (kTextW - (columns - 1) * kTileGap) / columns;
   const double pictureW = cardW - 16;
   const double tileH = cardHeight(cardW);
   std::vector<int> studios;
-  for (size_t k = 0; k < d.similarScenes.size(); ++k) {
-    const StashScene& sc = c->scenes()[d.similarScenes[k].first];
+  for (size_t k = 0; k < d.similar.scenes.size(); ++k) {
+    const StashScene& sc = c->scenes()[d.similar.scenes[k].first];
     const std::string& location = paths[k + 1];
     Button b = sceneCard(m, *c, sc, m.library_ ? m.library_->record(location).playCount : 0, 0,
                          kRightX + (k % columns) * (cardW + kTileGap),
                          cy + (k / columns) * (tileH + kTileGap), cardW);
-    b.byline = d.similarScenes[k].second;  // why it is similar, in place of her name
+    b.byline = d.similar.scenes[k].second;  // why it is similar, in place of her name
     b.action = [&m, paths, path = location] {
       m.played_.list = paths;
       m.played_.at = path;
@@ -1032,7 +1025,7 @@ void StashPages::SceneDetails::similar() {
     }
     if (m.view_.thumbnails && !m.stashCovers_->coverComing(location)) frames.push_back(location);
   }
-  cy += ((d.similarScenes.size() + columns - 1) / columns) * (tileH + kTileGap);
+  cy += ((d.similar.scenes.size() + columns - 1) / columns) * (tileH + kTileGap);
 }
 
 void StashPages::SceneDetails::showColumn() {
@@ -1156,18 +1149,16 @@ void StashPages::SceneDetails::actions() {
     list.descending = st.list.descending;
     list.tags = d.video.tags;
     list.tagsAll = true;
-    if (d.countTags != d.video.tags || d.countGeneration != m.stash_->generation() ||
-        d.countFormat != list.format) {
-      d.countTags = d.video.tags;
-      d.countGeneration = m.stash_->generation();
-      d.countFormat = list.format;
-      d.count = st.count(list, *c, male);
+    StashSceneTab::SceneCount::For countFor{d.video.tags, m.stash_->generation(), list.format};
+    if (d.count.madeFor != countFor) {
+      d.count.madeFor = std::move(countFor);
+      d.count.scenes = st.count(list, *c, male);
     }
     const int merged = c->tagById(d.video.tags.front());
     const std::string label = d.video.tags.size() == 1 && merged >= 0
                                   ? stashPrinted(t.scenesWithTag, c->tags()[merged].name)
                                   : stashPrinted(t.scenesWithTags, static_cast<int>(d.video.tags.size()));
-    go(label, stashNumber(d.count), StashIcon::Scenes,
+    go(label, stashNumber(d.count.scenes), StashIcon::Scenes,
        [&m, list] {
          openScenes(m, list);
          return MenuCommand{};

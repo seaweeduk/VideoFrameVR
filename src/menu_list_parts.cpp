@@ -376,7 +376,7 @@ void Menu::toolsSearch(double x, double y, double right, const std::string& word
   search.fontSize = kit::kWellSize;
   search.field = true;
   search.on = typing;  // an accent ring while typing
-  search.caret = typing ? caret() : -1;
+  search.caret = typing ? std::optional<int>(caret()) : std::nullopt;
   search.example = hint;  // while empty, typed into or not
   search.tooltip = hint;
   search.radius = kit::kCorner;

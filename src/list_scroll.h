@@ -2,6 +2,8 @@
 
 #include "controller_state.h"
 
+#include <optional>
+
 // Lists glide with the stick up/down: the further it is tilted, the faster
 // (up to ~14 rows a second), with a small dead zone around the middle. Kept
 // pushed well over for more than a second, a long list speeds up smoothly
@@ -13,7 +15,7 @@ class ListScroll {
   struct Frame {
     float dt = 0;            // seconds since the last frame
     bool valueStick = false;  // the sticks step a pointed value (ValueStick)
-    int menuHand = -1;       // the hand holding the menu (MenuGrab), -1 = none
+    std::optional<int> menuHand;  // the hand holding the menu (MenuGrab)
     int screenHand = -1;     // the hand holding the flat screen (ScreenControl), -1 = none
   };
 

@@ -79,17 +79,36 @@ struct StashSceneTab {
   Video video;
   int tagOrder = 0;      // StashSceneStrings::tagOrders
   double otherSide = 0;  // the side column's position of the page before (the rail)
-  // Similar scenes, made when first shown (by catalog generation and scene,
-  // and the scenes hidden away from home).
-  uint64_t similarGeneration = ~0ull, similarAway = ~0ull;
-  int64_t similarOf = 0;
-  bool similarMale = false;
-  std::vector<std::pair<int, std::string>> similarScenes;  // scene index, why
-  // How many scenes the chosen tags give.
-  uint64_t countGeneration = ~0ull;
-  std::vector<int64_t> countTags;
-  StashFormat countFormat = StashFormat::VR;
-  int count = 0;
+  // Similar scenes, made when first shown, and what for: the catalog's
+  // generation, the scenes hidden away from home's, the scene and whether
+  // its male performers count.
+  struct SimilarScenes {
+    struct For {
+      uint64_t catalog = 0, away = 0;
+      int64_t scene = 0;
+      bool male = false;
+      bool operator==(const For& o) const {
+        return catalog == o.catalog && away == o.away && scene == o.scene && male == o.male;
+      }
+      bool operator!=(const For& o) const { return !(*this == o); }
+    };
+    std::optional<For> madeFor;
+    std::vector<std::pair<int, std::string>> scenes;  // scene index, why
+  };
+  SimilarScenes similar;
+  // How many scenes the chosen tags give, and what for.
+  struct SceneCount {
+    struct For {
+      std::vector<int64_t> tags;
+      uint64_t catalog = 0;
+      StashFormat format = StashFormat::VR;
+      bool operator==(const For& o) const { return tags == o.tags && catalog == o.catalog && format == o.format; }
+      bool operator!=(const For& o) const { return !(*this == o); }
+    };
+    std::optional<For> madeFor;
+    int scenes = 0;
+  };
+  SceneCount count;
   // Edit tags (with write-back on), by the first Stash id of each merged
   // tag: those added, and those struck (to be removed, or an added one
   // taken back); nothing is sent until Save. None while the tags are only
@@ -105,9 +124,19 @@ struct StashSceneTab {
   bool adding() const { return video.column == Column::AddTags; }  // only while editing
   bool sent() const { return editing && editing->sent; }
   bool confirming() const { return editing && editing->confirm; }
-  std::vector<int> found;  // Add tags' rows, tag indexes, made for:
-  std::string foundFor;
-  uint64_t foundGeneration = ~0ull;
+  // Add tags' rows, tag indexes, and what they were made for: the find
+  // field's words and the catalog's generation.
+  struct TagsFound {
+    struct For {
+      std::string search;
+      uint64_t catalog = 0;
+      bool operator==(const For& o) const { return search == o.search && catalog == o.catalog; }
+      bool operator!=(const For& o) const { return !(*this == o); }
+    };
+    std::optional<For> madeFor;
+    std::vector<int> tags;
+  };
+  TagsFound found;
   // Save's request, from Save until Stash answers, whatever shows meanwhile
   // (one at a time): its scene, the tags it adds and removes (by the first
   // Stash id of each merged tag), and what the note says once it worked.
@@ -130,10 +159,19 @@ struct StashSceneTab {
       if (s.scene == scene) return &s;
     return nullptr;
   }
-  // What the page last showed, to redraw it when that changes.
-  uint64_t shownCatalog = ~0ull, shownLibrary = ~0ull;
-  int64_t shownSync = -1;
-  int shownSave = -1;
+  // What the page last showed, to redraw it when that changes: the
+  // catalog's and the library's generations, the last sync (none while one
+  // runs) and how a tag save goes (none without write-back).
+  struct Shown {
+    uint64_t catalog = 0, library = 0;
+    std::optional<int64_t> lastSync;
+    std::optional<StashTagSave::State> save;
+    bool operator==(const Shown& o) const {
+      return catalog == o.catalog && library == o.library && lastSync == o.lastSync && save == o.save;
+    }
+    bool operator!=(const Shown& o) const { return !(*this == o); }
+  };
+  std::optional<Shown> shown;
   // Where the last layout put what its heading draws.
   double dividerY = 0, boxY = 0, boxH = 0;
 };
@@ -162,7 +200,8 @@ struct StashPerformersState : StashPerformersBrowse {
   std::optional<StashKeptList> her;
   // The performer page's profile: where it is, and whether a picture of it
   // is still coming (it is redrawn when one arrives).
-  double profileX = 0, profileTop = 0, profileBottom = 0, coStarsTop = -1;
+  double profileX = 0, profileTop = 0, profileBottom = 0;
+  std::optional<double> coStarsTop;  // "Often with", where there is room for it
   bool waiting = false;
 };
 
@@ -262,7 +301,7 @@ struct StashMenu : StashBrowse {
   bool bandPending = false;  // a studio's logo was not there when its page was drawn
   std::shared_ptr<StashStudiosPage> studios;
   StashStatus status;
-  long minute = -1;
+  std::optional<long> minute;  // the one the status was last drawn in ("synced 2 min ago")
   // The pinned list whose name is typed (Typing::PinName), by its place in
   // pins: from Rename (startRename()) to endRename(); none meanwhile.
   std::optional<int> renaming;
