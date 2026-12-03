@@ -146,9 +146,28 @@ void SetupPages::startFolders(Menu& m) {
 }
 
 void SetupPages::readFolder(Menu& m, const std::string& path) {
-  SetupFolders::Folder& folder = m.setup_->folders->folders[path];
-  folder.read = false;
-  folder.reading.start([path] { return setup_places::readFolder(path); });
+  SetupFolders::Reading reading;
+  reading.job.start([path] { return setup_places::readFolder(path); });
+  m.setup_->folders->folders[path] = std::move(reading);
+}
+
+const SetupFolders::Listed* SetupFolders::listed(const std::string& path) const {
+  const auto it = folders.find(path);
+  return it != folders.end() ? std::get_if<Listed>(&it->second) : nullptr;
+}
+
+const SetupFolders::Failed* SetupFolders::failed(const std::string& path) const {
+  const auto it = folders.find(path);
+  return it != folders.end() ? std::get_if<Failed>(&it->second) : nullptr;
+}
+
+bool SetupFolders::reading(const std::string& path) const {
+  const auto it = folders.find(path);
+  return it != folders.end() && std::holds_alternative<Reading>(it->second);
+}
+
+bool SetupFolders::needsReading(const std::string& path) const {
+  return !folders.count(path) || failed(path);
 }
 
 // Every frame while setup runs: the drives found, folders read, Stash's
@@ -165,11 +184,16 @@ void SetupPages::update(Menu& m) {
   if (s.row >= 0) return;
   if (f.scroll != f.drawnScroll && scrolls(m)) moveList(m);
   for (auto& [path, folder] : f.folders) {
-    if (!folder.reading.take(folder.listing)) continue;
-    folder.read = true;
+    SetupFolders::Reading* reading = std::get_if<SetupFolders::Reading>(&folder);
+    setup_places::Folder read;
+    if (!reading || !reading->job.take(read)) continue;
+    if (read.status == remote::Status::Ok)
+      folder = SetupFolders::Listed{std::move(read.folders), read.videos};
+    else
+      folder = SetupFolders::Failed{read.status};
     if (s.step != SetupMenu::Step::Folders || f.page != SetupFolders::Page::Pick || placeOf(m, path) != f.shown) continue;
     if (path == f.shown) {  // the place itself: its folders, or its sign-in
-      const remote::Status status = folder.listing.status;
+      const remote::Status status = read.status;
       if ((status == remote::Status::NeedsLogin ||
            (path.rfind("sftp://", 0) == 0 &&
             (status == remote::Status::HostKeyUnknown || status == remote::Status::HostKeyChanged))) &&
@@ -306,12 +330,12 @@ void SetupPages::showPlace(Menu& m, const std::string& root) {
     f.port = "22";
     f.sftp = false;
     f.field = 0;
-  } else if (!f.folders.count(root) || (!f.folders[root].read && !f.folders[root].reading.running()) ||
-             (f.folders[root].read && f.folders[root].listing.status != remote::Status::Ok &&
-              f.folders[root].listing.status != remote::Status::NeedsLogin)) {
-    readFolder(m, root);
-  } else if (f.folders[root].read && f.folders[root].listing.status == remote::Status::NeedsLogin) {
+  } else if (const SetupFolders::Failed* failed = f.failed(root);
+             failed && failed->status == remote::Status::NeedsLogin) {
+    // Its sign-in: read again, it would only say so again.
     askLogin(m, remote::root(root));
+  } else if (f.needsReading(root)) {
+    readFolder(m, root);
   }
   m.dirty_ = true;
 }
@@ -482,16 +506,16 @@ void SetupPages::treeRows(Menu& m) {
   };
   // A folder's rows; `depth` is its subfolders'.
   std::function<void(const std::string&, int)> walk = [&](const std::string& path, int depth) {
-    const auto it = f.folders.find(path);
-    if (it == f.folders.end() || !it->second.read) {
+    if (const SetupFolders::Failed* failed = f.failed(path)) {
+      line(path, depth - 1, failed->status == remote::Status::Offline ? m.text().network.offline : t.cantOpen, true);
+      return;
+    }
+    const SetupFolders::Listed* listed = f.listed(path);
+    if (!listed) {
       line(path, depth - 1, t.opening, false);
       return;
     }
-    const setup_places::Folder& listing = it->second.listing;
-    if (listing.status != remote::Status::Ok) {
-      line(path, depth - 1, listing.status == remote::Status::Offline ? m.text().network.offline : t.cantOpen, true);
-      return;
-    }
+    const SetupFolders::Listed& listing = *listed;
     for (const setup_places::Folder::Sub& sub : listing.folders) {
       SetupFolders::Row r;
       r.path = path + (path.back() == '/' ? "" : "/") + sub.name;
@@ -499,10 +523,8 @@ void SetupPages::treeRows(Menu& m) {
       r.depth = depth;
       r.opened = f.open.count(r.path) > 0;
       // Its chevron unless it is known to have no subfolders.
-      const auto read = f.folders.find(r.path);
-      r.chevron = read != f.folders.end() && read->second.read && read->second.listing.status == remote::Status::Ok
-                      ? !read->second.listing.folders.empty()
-                      : sub.folders != 0;
+      const SetupFolders::Listed* read = f.listed(r.path);
+      r.chevron = read ? !read->folders.empty() : sub.folders != 0;
       r.y = y;
       r.h = kRowH;
       f.rows.push_back(r);
@@ -534,13 +556,11 @@ void SetupPages::treeRows(Menu& m) {
     y += kRowStep;
     if (r.opened) walk(path, 1);
   };
-  const auto root = f.folders.find(f.shown);
   if (kind == Kind::Home) {
     top(homeDir(), t.home, false);
     top("/", t.fileSystem, false);
   } else {
-    if (kind != Kind::Computer && root != f.folders.end() && root->second.read &&
-        root->second.listing.status == remote::Status::Ok)
+    if (kind != Kind::Computer && f.listed(f.shown))
       top(f.shown, kind == Kind::Card ? t.wholeCard : t.wholeDrive, true);
     walk(f.shown, 0);
   }
@@ -556,8 +576,7 @@ void SetupPages::layoutTree(Menu& m) {
   const SetupStrings& t = m.text().setup;
   treeRows(m);
   // The place itself not read: Try again.
-  const auto root = f.folders.find(f.shown);
-  if (root != f.folders.end() && root->second.read && root->second.listing.status != remote::Status::Ok) {
+  if (f.failed(f.shown)) {
     Menu::Button again = m.textButton(t.tryAgain, Menu::Icon::None, [&m] {
       readFolder(m, m.setup_->folders->shown);
       return MenuCommand{};
@@ -696,7 +715,8 @@ void SetupPages::toggleTick(Menu& m, const std::string& path) {
   damaged(m, kFooterY - MenuFinishes::reach(Finish::Primary), kH, kW - 560, kW);
 }
 
-// The name opens the folder in place (read the first time), or closes it.
+// The name opens the folder in place (read the first time, and again after
+// it failed: one needing a login, with one given since), or closes it.
 void SetupPages::toggleOpen(Menu& m, const std::string& path) {
   SetupFolders& f = *m.setup_->folders;
   double y = 0;
@@ -704,11 +724,8 @@ void SetupPages::toggleOpen(Menu& m, const std::string& path) {
     if (r.path == path && r.folder) y = r.y;
   if (f.open.erase(path) == 0) {
     f.open.insert(path);
-    const auto it = f.folders.find(path);
-    if (it == f.folders.end() || (!it->second.read && !it->second.reading.running()) ||
-        (it->second.read && it->second.listing.status != remote::Status::Ok))
-      readFolder(m, path);
-    f.reveal = f.folders[path].read ? "" : path;
+    if (f.needsReading(path)) readFolder(m, path);
+    f.reveal = f.reading(path) ? path : "";
   }
   // Read already: in view at once.
   const double before = f.scroll;

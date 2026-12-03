@@ -126,14 +126,6 @@ constexpr int kPiecesW = kPieces * (kBrandSize + kCellGap) - kCellGap;
 constexpr int kPiecesH = kBrandSize + kCellGap + kNameH;
 }  // namespace
 
-bool Menu::setupIntroDue() const {
-  return setup_ && setup_->intro.due && setup_->step == Step::Welcome;
-}
-
-void Menu::startSetupIntro() {
-  if (setup_) setup_->intro.due = false;
-}
-
 void Menu::dropSetupIntro() {
   if (!setup_) return;
   setup_->intro.backdrop.reset();

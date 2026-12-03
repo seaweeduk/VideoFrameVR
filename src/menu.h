@@ -316,18 +316,16 @@ class Menu {
   // pointer on the strip's volume.
   bool pointingAtLongList(int& page) const;
   bool pointingAtVolume() const;
-  // Welcome's intro (docs/alpha/first-run.md, step 1; setup_intro.h), due
-  // until it starts, once a run. Its layers are drawn on the first call and
-  // dropped with dropSetupIntro(): each the part of its texture it shows,
-  // and where on the setup panel that ends up (layout pixels).
+  // Welcome's intro (docs/alpha/first-run.md, step 1; setup_intro.h): its
+  // layers, drawn on the first call and dropped with dropSetupIntro() once
+  // it has played; each the part of its texture it shows, and where on the
+  // setup panel that ends up (layout pixels).
   enum class IntroLayer { Backdrop, Tile, Blue, Green, Lens, Play, Name, Black, Count };
   struct IntroPiece {
     const Texture* texture = nullptr;
     float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
     float x = 0, y = 0, w = 0, h = 0;
   };
-  bool setupIntroDue() const;
-  void startSetupIntro();
   IntroPiece setupIntroPiece(IntroLayer layer);
   void dropSetupIntro();
   // microSD cards or USB drives were mounted or taken out (removable_drives.h):

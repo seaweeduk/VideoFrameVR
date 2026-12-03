@@ -49,7 +49,6 @@ class SetupInput {
   SetupIntro& intro;
   ControlInput& controls;
   bool introPressed_ = false;  // this frame's press, taken for the intro
-  bool introDropped_ = false;  // its layers, once it has played
   double controllerSeen_ = -10;  // glfwGetTime() a controller was last tracked
   uint64_t bindingsSeen_ = 0;    // controlsVersion setup has
 };

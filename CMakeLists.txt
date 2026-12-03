@@ -50,6 +50,7 @@ add_executable(videoframevr
   src/deletion.cpp
   src/passthrough.cpp
   src/launch_dialogs.cpp
+  src/menu_opening.cpp
   src/recentering.cpp
   src/gl_util.cpp
   src/autofocus.cpp

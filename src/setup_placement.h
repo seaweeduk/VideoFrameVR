@@ -5,6 +5,8 @@
 #include "vr_space.h"
 #include "xmath.h"
 
+#include <optional>
+#include <variant>
 #include <vector>
 
 class Menu;
@@ -30,28 +32,42 @@ class SetupPlacement {
   };
   // Places and moves `panel`, opening it once placed.
   void update(const Frame& f, MenuPanels& panel);
-  bool waiting() const { return !placed_; }
+  bool waiting() const { return !std::holds_alternative<Placed>(state_); }
   // Fading out or in: nothing to point at meanwhile.
-  bool fading() const { return fade_ != Fade::None; }
+  bool fading() const;
   float opacity() const;
   // The arrow toward it, its label and, after a while, the line about B.
   void addCues(std::vector<OverlayDraw>& overlays, Menu& menu, Vec3 headPos, Quat headRot,
                double now) const;
 
  private:
-  enum class Fade { None, Out, In };
-  void place(const Frame& f, MenuPanels& panel) const;
+  // No head pose yet.
+  struct Unseen {};
+  // The head watched until it is worn and still: where it started, as of
+  // the last frame, and since when it has been still.
+  struct Watching {
+    Quat first, last;
+    double lastAt = 0, stillSince = 0;
+    bool moved = false;  // turned like a head since it started
+  };
+  // Brought in front of them: fading out where it was, then in where it is
+  // now, since then.
+  struct Fade {
+    enum class Way { Out, In };
+    Way way = Way::Out;
+    double since = 0;
+  };
+  struct Placed {
+    bool tilted = false;                // facing someone lying back
+    std::optional<double> pitchSince;  // looking up (or, tilted, ahead) since
+    std::optional<double> awaySince;   // looked away from since
+    Vec3 front;                         // the panel's, as of the last update
+    std::optional<Fade> fade;
+  };
+  void watch(const Frame& f, MenuPanels& panel);
+  void follow(const Frame& f, MenuPanels& panel, Placed& placed);
+  void place(const Frame& f, MenuPanels& panel, bool tilted) const;
 
-  bool placed_ = false;
-  bool started_ = false;  // a head pose has come
-  bool moved_ = false;    // ... and turned like a head since
-  Quat first_, last_;
-  double lastAt_ = 0, stillSince_ = 0;
-  bool tilted_ = false;     // facing someone lying back
-  double pitchSince_ = -1;  // looking up (or, tilted, ahead) since
-  bool away_ = false;
-  double awaySince_ = 0;
-  Vec3 front_;  // the panel's, as of the last update
-  Fade fade_ = Fade::None;
-  double fadeAt_ = 0, now_ = 0;
+  std::variant<Unseen, Watching, Placed> state_;
+  double now_ = 0;
 };

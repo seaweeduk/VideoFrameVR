@@ -104,7 +104,7 @@ bool Menu::working() const {
   if (!setup_->folders) return false;
   if (setup_->folders->finding.running()) return true;
   for (const auto& [path, folder] : setup_->folders->folders)
-    if (folder.reading.running()) return true;
+    if (std::holds_alternative<SetupFolders::Reading>(folder)) return true;
   return false;
 }
 

@@ -51,20 +51,33 @@ CurvedPanel placed(const CurvedPanel& panel, const Menu::IntroPiece& p, float dx
 
 }  // namespace
 
-void SetupIntro::skip(double now) {
-  if (playing(now)) start_ = now - kLength;
+void SetupIntro::update(double now, bool placed, Menu& menu) {
+  if (std::holds_alternative<Due>(state_) && placed) state_ = Playing{now};
+  if (const Playing* p = std::get_if<Playing>(&state_); p && now - p->start >= kLength) played(menu);
 }
 
-bool SetupIntro::playing(double now) const { return start_ >= 0 && now - start_ < kLength; }
+void SetupIntro::skip(Menu& menu) {
+  if (std::holds_alternative<Playing>(state_)) played(menu);
+}
+
+void SetupIntro::played(Menu& menu) {
+  state_ = Played{};
+  menu.dropSetupIntro();
+}
+
+bool SetupIntro::playing(double now) const {
+  const Playing* p = std::get_if<Playing>(&state_);
+  return p && now - p->start < kLength;
+}
 
 float SetupIntro::pageOpacity(double now) const {
-  return playing(now) ? easeOut(along(now - start_, 3.7, 0.6)) : 1.0f;
+  return playing(now) ? easeOut(along(now - std::get<Playing>(state_).start, 3.7, 0.6)) : 1.0f;
 }
 
 void SetupIntro::addUnder(std::vector<OverlayDraw>& overlays, Menu& menu, const CurvedPanel& panel,
                           float opacity, double now) const {
   if (!playing(now)) return;
-  const double t = now - start_;
+  const double t = now - std::get<Playing>(state_).start;
   const float shown = opacity * easeOut(along(t, 0.9, 0.7));
   auto add = [&](Layer layer, float alpha, float dx = 0, float dy = 0, float scale = 1) {
     const Menu::IntroPiece p = menu.setupIntroPiece(layer);
@@ -94,7 +107,11 @@ void SetupIntro::addUnder(std::vector<OverlayDraw>& overlays, Menu& menu, const 
 
 void SetupIntro::addCover(std::vector<OverlayDraw>& overlays, Menu& menu, Vec3 headPos,
                           Quat headRot, double now) const {
-  const float black = started() ? 1 - easeOut(along(now - start_, 0, 1.6)) : 1.0f;
+  float black = 0;
+  if (std::holds_alternative<Due>(state_))
+    black = 1;
+  else if (const Playing* p = std::get_if<Playing>(&state_))
+    black = 1 - easeOut(along(now - p->start, 0, 1.6));
   if (black <= 0) return;
   const Menu::IntroPiece p = menu.setupIntroPiece(Layer::Black);
   if (!p.texture) return;

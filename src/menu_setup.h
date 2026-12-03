@@ -13,6 +13,7 @@
 
 #include <map>
 #include <set>
+#include <variant>
 
 class MediaClient;
 class ServerSearch;
@@ -69,13 +70,25 @@ struct SetupFolders {
   int field = 0;
   setup_places::Async<std::vector<RemovableDrives::Drive>> finding;
   std::vector<RemovableDrives::Drive> drives;
-  // The folders read or being read, by path; those open.
-  struct Folder {
-    setup_places::Async<setup_places::Folder> reading;
-    bool read = false;
-    setup_places::Folder listing;
+  // A folder's read: on its thread, its subfolders and videos, or why it
+  // couldn't be read. By path; one not there isn't read yet.
+  struct Reading {
+    setup_places::Async<setup_places::Folder> job;
   };
+  struct Listed {
+    std::vector<setup_places::Folder::Sub> folders;
+    int videos = 0;
+  };
+  struct Failed {
+    remote::Status status;
+  };
+  using Folder = std::variant<Reading, Listed, Failed>;
   std::map<std::string, Folder> folders;
+  const Listed* listed(const std::string& path) const;
+  const Failed* failed(const std::string& path) const;
+  bool reading(const std::string& path) const;
+  // Opened or shown, it is read (again): not read yet, or failed.
+  bool needsReading(const std::string& path) const;
   std::set<std::string> open;
   std::string reveal;  // opened: scrolled into view once read
   // The tree's rows as laid out, in its own pixels from its top (drawn
@@ -193,10 +206,9 @@ struct SetupMenu {
   int rowsShown = Menu::kSetupHeight;
   CairoCanvas arrow, label, hint, mirror;  // Menu::SetupCue
   bool cuesDrawn = false;   // ... in the language shown
-  // Welcome's intro (setup_intro.h, Menu::setupIntroPiece()): due until it
-  // plays, once a run; its layers drawn once, before it, and dropped after.
+  // Welcome's intro's layers (Menu::setupIntroPiece()), drawn once before
+  // it plays and dropped after (SetupIntro).
   struct Intro {
-    bool due = true;
     std::unique_ptr<CairoCanvas> backdrop;  // the panel with nothing on it
     std::unique_ptr<CairoCanvas> pieces;    // the icon's parts side by side, the name under them
     int nameW = 0;                          // ... its cell's width

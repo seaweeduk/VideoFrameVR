@@ -41,20 +41,13 @@ bool SetupInput::update(const Frame& frame, MenuPanels& panel) {
   // it, and does nothing else (consumed in takeIntroPresses()).
   const bool skipped = intro.playing(now) && (s.pressed || introPressed_);
   if (skipped) {
-    intro.skip(now);
+    intro.skip(menu);
     s.pressed = s.bring = false;
   }
   const bool waited = placement.waiting();
   placement.update(s, panel);
   const bool opened = (waited && !placement.waiting()) || skipped;
-  if (!placement.waiting() && menu.setupIntroDue()) {
-    intro.start(now);
-    menu.startSetupIntro();
-  }
-  if (intro.started() && !intro.playing(now) && !introDropped_) {
-    menu.dropSetupIntro();
-    introDropped_ = true;
-  }
+  intro.update(now, !placement.waiting(), menu);
   menu.setSetupController(now - controllerSeen_ < 1.0);
   // Your controllers: the bindings when they changed, and what is held.
   if (frame.controlsVersion != bindingsSeen_) {

@@ -765,8 +765,9 @@ int run(Options opts) {
 
   MenuPanels panel;
   SubtitlePlacement subtitlePlacement;
-  // Without a video, start in the file browser as soon as the head is tracked.
-  bool showBrowserAtStart = opts.file.empty() && !showSetup;
+  // --open-menu's page, or without a video the file browser, as soon as the
+  // head is tracked.
+  StartPage startPage{opts.startMenu, opts.file.empty() && !showSetup};
   SetupPlacement setupPlacement;
   SetupIntro setupIntro;
   // The hints after setup (hints.h): this profile's, or (--first-run) the
@@ -785,7 +786,6 @@ int run(Options opts) {
     settings.setupBanner = false;
     saveSettings(settings);
   };
-  StartMenu startMenu = opts.startMenu;  // ... or on this page, then
   int activeHand = 1;  // the hand whose pointer drives the menu
   PanelFades panelFades{menu, panel, seekPreview, setupPlacement, setupIntro};
   ControllerView controllerView{xr.controllerModels(), menu};
@@ -854,7 +854,8 @@ int run(Options opts) {
   // Setup ended: the language chosen and Stash connected are kept (with
   // --first-run only if it was finished: Set up later leaves the profile as
   // it was), Stash not set up leaves the menu's "Use Stash?" card, and the
-  // Library opens, recentred (once finished, with its "You're all set").
+  // Library opens, recentred (once finished, with its "You're all set"), or
+  // the start page waiting (StartPage).
   // Stash's folders are looked for in the places ticked too, and saved as
   // found.
   auto finishSetup = [&](SetupEnd end) {
@@ -907,7 +908,10 @@ int run(Options opts) {
       menu.findStashFolders(false);
     std::printf("Setup: %s, quality preset %s\n", finished ? "finished" : "set up later",
                 performancePresetName(settings.performancePreset));
-    menu.showLibrary();
+    if (startPage.waiting())
+      startPage.show(menu);
+    else
+      menu.showLibrary();
     panel.open = true;
     recentering.anchorAgain();
   };
@@ -1542,8 +1546,7 @@ int run(Options opts) {
     } else {
       MenuOpeningInput opening;
       opening.headValid = headValid;
-      opening.startPage = startMenu != StartMenu::None;
-      opening.startBrowser = showBrowserAtStart;
+      opening.startPage = startPage.waiting();
       opening.videoEnded = session.menuAtEnd;
       opening.pressed = menuPressed || app.toggleMenu;
       opening.keyPicking = keyPick.picking();
@@ -1551,17 +1554,7 @@ int run(Options opts) {
         case MenuOpening::StartPage:
           panel.open = true;
           panel.placeInFrontOf(headPos, menuAt);
-          if (startMenu == StartMenu::Browser) menu.showFileBrowser();
-          else if (startMenu == StartMenu::Settings) menu.showSettings();
-          else menu.showMainPage();
-          startMenu = StartMenu::None;
-          showBrowserAtStart = false;
-          break;
-        case MenuOpening::StartBrowser:
-          showBrowserAtStart = false;
-          panel.open = true;
-          panel.placeInFrontOf(headPos, menuAt);
-          menu.showFileBrowser();
+          startPage.show(menu);
           break;
         case MenuOpening::AtVideoEnd:
           session.menuAtEnd = false;
@@ -2298,8 +2291,7 @@ int run(Options opts) {
       hints.addTo(overlays, hintTexture, hintW, hintH, headPos, headRot, now);
     }
     if (menu.setupRunning() && headValid) setupPlacement.addCues(overlays, menu, headPos, headRot, now);
-    if (menu.setupRunning() && headValid && (menu.setupIntroDue() || setupIntro.playing(now)))
-      setupIntro.addCover(overlays, menu, headPos, headRot, now);
+    if (menu.setupRunning() && headValid) setupIntro.addCover(overlays, menu, headPos, headRot, now);
   };
 
   auto submitFrame = [&] {

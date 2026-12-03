@@ -33,84 +33,96 @@ Vec3 forward(Quat q) { return transformDir(rotation(q), {0.0f, 0.0f, -1.0f}); }
 
 }  // namespace
 
-void SetupPlacement::place(const Frame& f, MenuPanels& panel) const {
-  panel.placeInFrontOf(f.headPos, tilted_ ? menuFrame(f.headRot) : headFrame(f.headRot));
+void SetupPlacement::place(const Frame& f, MenuPanels& panel, bool tilted) const {
+  panel.placeInFrontOf(f.headPos, tilted ? menuFrame(f.headRot) : headFrame(f.headRot));
 }
 
 void SetupPlacement::update(const Frame& f, MenuPanels& panel) {
   if (!f.headValid) return;
   now_ = f.now;
-  if (!placed_) {
-    if (!started_) {
-      started_ = true;
-      first_ = last_ = f.headRot;
-      lastAt_ = stillSince_ = f.now;
-    }
-    const double dt = f.now - lastAt_;
-    if (dt > 0 && angleBetween(last_, f.headRot) / dt > kStillSpeed) stillSince_ = f.now;
-    last_ = f.headRot;
-    lastAt_ = f.now;
-    if (angleBetween(first_, f.headRot) > kHeadTurn) moved_ = true;
-    const bool worn = kStandaloneHeadset || f.presence == Presence::Worn ||
-                      (f.presence == Presence::Unknown && moved_);
-    if (!f.pressed && !(worn && f.now - stillSince_ >= kStill)) return;
-    std::printf("Setup: placed (%s)\n",
-                f.pressed ? "a button" : f.presence == Presence::Worn ? "worn" : "moved, then still");
-    placed_ = true;
-    panel.open = true;
-    place(f, panel);
-    front_ = panel.front();
-    return;
-  }
+  if (std::holds_alternative<Unseen>(state_)) state_ = Watching{f.headRot, f.headRot, f.now, f.now};
+  if (Placed* placed = std::get_if<Placed>(&state_))
+    follow(f, panel, *placed);
+  else
+    watch(f, panel);
+}
 
-  if (fade_ == Fade::Out && f.now - fadeAt_ >= kFade) {
-    place(f, panel);
-    fade_ = Fade::In;
-    fadeAt_ = f.now;
-    away_ = false;
-  } else if (fade_ == Fade::In && f.now - fadeAt_ >= kFade) {
-    fade_ = Fade::None;
+void SetupPlacement::watch(const Frame& f, MenuPanels& panel) {
+  Watching& w = std::get<Watching>(state_);
+  const double dt = f.now - w.lastAt;
+  if (dt > 0 && angleBetween(w.last, f.headRot) / dt > kStillSpeed) w.stillSince = f.now;
+  w.last = f.headRot;
+  w.lastAt = f.now;
+  if (angleBetween(w.first, f.headRot) > kHeadTurn) w.moved = true;
+  const bool worn = kStandaloneHeadset || f.presence == Presence::Worn ||
+                    (f.presence == Presence::Unknown && w.moved);
+  if (!f.pressed && !(worn && f.now - w.stillSince >= kStill)) return;
+  std::printf("Setup: placed (%s)\n",
+              f.pressed ? "a button" : f.presence == Presence::Worn ? "worn" : "moved, then still");
+  panel.open = true;
+  place(f, panel, false);
+  Placed placed;
+  placed.front = panel.front();
+  state_ = placed;
+}
+
+void SetupPlacement::follow(const Frame& f, MenuPanels& panel, Placed& p) {
+  if (p.fade && p.fade->way == Fade::Way::Out && f.now - p.fade->since >= kFade) {
+    place(f, panel, p.tilted);
+    p.fade = Fade{Fade::Way::In, f.now};
+    p.awaySince.reset();
+  } else if (p.fade && p.fade->way == Fade::Way::In && f.now - p.fade->since >= kFade) {
+    p.fade.reset();
   }
   const Vec3 ahead = forward(f.headRot);
-  if (fade_ == Fade::None) {
+  if (!p.fade) {
     // Lying back (or sitting up again) for a while, or B: out, and back in
     // front of them.
     const float up = std::asin(std::clamp(ahead.y, -1.0f, 1.0f));
-    if (tilted_ ? up >= kSittingUp : up <= kLyingBack)
-      pitchSince_ = -1;
-    else if (pitchSince_ < 0)
-      pitchSince_ = f.now;
-    const bool turn = pitchSince_ >= 0 && f.now - pitchSince_ >= (tilted_ ? kSittingAfter : kLyingAfter);
+    if (p.tilted ? up >= kSittingUp : up <= kLyingBack)
+      p.pitchSince.reset();
+    else if (!p.pitchSince)
+      p.pitchSince = f.now;
+    const bool turn = p.pitchSince && f.now - *p.pitchSince >= (p.tilted ? kSittingAfter : kLyingAfter);
     if (turn || f.bring) {
-      tilted_ = up > (tilted_ ? kSittingUp : kLyingBack);
-      pitchSince_ = -1;
-      fade_ = Fade::Out;
-      fadeAt_ = f.now;
+      p.tilted = up > (p.tilted ? kSittingUp : kLyingBack);
+      p.pitchSince.reset();
+      p.fade = Fade{Fade::Way::Out, f.now};
     }
   }
-  front_ = panel.front();
-  const Vec3 toPanel = normalize(front_ - f.headPos);
+  p.front = panel.front();
+  const Vec3 toPanel = normalize(p.front - f.headPos);
   const float off = std::acos(std::clamp(dot(ahead, toPanel), -1.0f, 1.0f));
-  if (!away_ && off > kAway) {
-    away_ = true;
-    awaySince_ = f.now;
-  } else if (away_ && off < kBack) {
-    away_ = false;
-  }
+  if (!p.awaySince && off > kAway)
+    p.awaySince = f.now;
+  else if (p.awaySince && off < kBack)
+    p.awaySince.reset();
+}
+
+bool SetupPlacement::fading() const {
+  const Placed* placed = std::get_if<Placed>(&state_);
+  return placed && placed->fade;
 }
 
 float SetupPlacement::opacity() const {
-  const float t = std::clamp(static_cast<float>((now_ - fadeAt_) / kFade), 0.0f, 1.0f);
-  return fade_ == Fade::Out ? 1 - t : fade_ == Fade::In ? t : 1;
+  const Placed* placed = std::get_if<Placed>(&state_);
+  if (!placed || !placed->fade) return 1;
+  const float t = std::clamp(static_cast<float>((now_ - placed->fade->since) / kFade), 0.0f, 1.0f);
+  switch (placed->fade->way) {
+    case Fade::Way::Out: return 1 - t;
+    case Fade::Way::In: return t;
+  }
+  return 1;
 }
 
 void SetupPlacement::addCues(std::vector<OverlayDraw>& overlays, Menu& menu, Vec3 headPos,
                              Quat headRot, double now) const {
-  if (!placed_ || !away_ || fade_ != Fade::None) return;
+  const Placed* placed = std::get_if<Placed>(&state_);
+  if (!placed || !placed->awaySince || placed->fade) return;
   const Mat4 gaze = rotation(headRot);
   // Toward the panel across the view; from behind, sideways (right if
   // it is straight behind).
-  const Vec3 d = transformDir(transposedRotation(gaze), front_ - headPos);
+  const Vec3 d = transformDir(transposedRotation(gaze), placed->front - headPos);
   float x = d.x, y = d.y;
   if (d.z >= 0) {
     x = std::abs(d.x) < 0.1f * length(d) || d.x > 0 ? 1.0f : -1.0f;
@@ -135,6 +147,6 @@ void SetupPlacement::addCues(std::vector<OverlayDraw>& overlays, Menu& menu, Vec
   int w = 0, h = 0;
   menu.setupCue(Menu::SetupCue::Label, w, h);
   add(Menu::SetupCue::Label, at + Vec3{0.0f, -(arrowH + h * kCueScale) / 2, 0.0f}, 0);
-  if (now - awaySince_ >= kHintAfter)
+  if (now - *placed->awaySince >= kHintAfter)
     add(Menu::SetupCue::Hint, {0.0f, -0.12f, -kNear}, 0);
 }
