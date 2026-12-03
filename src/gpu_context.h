@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -180,9 +181,10 @@ class GpuContext {
   // Work outside the frames (setup, a new texture's first transition): a
   // command buffer to record into, then submitted on its own as the next
   // frame timeline value (returned, 0 on failure), its GPU work after
-  // `waits`. Never waits on the CPU.
+  // `waits`. Never waits on the CPU. Command buffers the GPU has finished
+  // are recorded again, not allocated anew.
   VkCommandBuffer beginOneShot();
-  uint64_t submitOneShot(VkCommandBuffer cmd, const std::vector<SemaphoreWait>& waits = {});
+  uint64_t submitOneShot(VkCommandBuffer cmd, std::initializer_list<SemaphoreWait> waits = {});
 
   // Runs `destroy` once the GPU has finished every submission made so far
   // (and the one being recorded), and GL has passed glValue on the GL
@@ -212,6 +214,11 @@ class GpuContext {
     VkDeviceSize bytes = 0;
   };
   bool createPipelineCache();
+  // Submits cmd, ended, after `waits`, signalling the frame timeline's next
+  // value and `signals` (binary). That value, 0 on failure (nothing was
+  // submitted).
+  uint64_t queueSubmit(VkCommandBuffer cmd, const SemaphoreWait* waits, size_t waitCount,
+                       const VkSemaphore* signals, size_t signalCount, const char* what);
   uint64_t currentUse() const { return recording_ ? submitted_ + 1 : submitted_; }
 
   GpuDevice device_;
@@ -223,11 +230,12 @@ class GpuContext {
   uint64_t frameSubmissions_ = 0;  // of frames (beginFrame()), choosing the next slot
   bool recording_ = false;
   FrameSlot slots_[kFramesInFlight];
-  // submit()'s arrays, kept as the slots' waits and signals are.
+  // queueSubmit()'s arrays, kept as the slots' waits and signals are.
   std::vector<VkSemaphore> waitSemaphores_, signalSemaphores_;
   std::vector<uint64_t> waitValues_, signalValues_;
   std::vector<VkPipelineStageFlags> waitStages_;
   VkCommandPool oneShotPool_ = VK_NULL_HANDLE;
+  std::vector<VkCommandBuffer> oneShotFree_;  // finished on the GPU, to be begun again
   std::deque<Retired> retired_;
   VkDeviceSize liveBytes_ = 0, retiredBytes_ = 0;
   VkPipelineCache pipelineCache_ = VK_NULL_HANDLE;

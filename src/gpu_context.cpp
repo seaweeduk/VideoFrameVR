@@ -94,8 +94,9 @@ bool GpuContext::init(const GpuDevice& device) {
         return false;
     }
   }
+  // One-shot command buffers are reset as they are begun again.
   VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
-  poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+  poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
   poolInfo.queueFamilyIndex = device_.queueFamily;
   if (!check(vkCreateCommandPool(d, &poolInfo, nullptr, &oneShotPool_), "one-shot command pool"))
     return false;
@@ -301,18 +302,28 @@ uint64_t GpuContext::submit(FrameSlot& slot, const std::vector<SemaphoreWait>& w
                             const std::vector<VkSemaphore>& signals) {
   recording_ = false;
   if (!check(vkEndCommandBuffer(slot.cmd), "ending a frame")) return 0;
+  const uint64_t value = queueSubmit(slot.cmd, waits.data(), waits.size(), signals.data(),
+                                     signals.size(), "submitting a frame");
+  if (!value) return 0;
+  slot.completion = value;
+  ++frameSubmissions_;
+  return value;
+}
+
+uint64_t GpuContext::queueSubmit(VkCommandBuffer cmd, const SemaphoreWait* waits, size_t waitCount,
+                                 const VkSemaphore* signals, size_t signalCount, const char* what) {
   waitSemaphores_.clear();
   waitValues_.clear();
   waitStages_.clear();
-  for (const SemaphoreWait& w : waits) {
-    waitSemaphores_.push_back(w.semaphore);
-    waitValues_.push_back(w.value);
-    waitStages_.push_back(w.stage);
+  for (size_t i = 0; i < waitCount; ++i) {
+    waitSemaphores_.push_back(waits[i].semaphore);
+    waitValues_.push_back(waits[i].value);
+    waitStages_.push_back(waits[i].stage);
   }
   signalSemaphores_.assign(1, frameTimeline_);
   signalValues_.assign(1, submitted_ + 1);
-  for (VkSemaphore s : signals) {
-    signalSemaphores_.push_back(s);
+  for (size_t i = 0; i < signalCount; ++i) {
+    signalSemaphores_.push_back(signals[i]);
     signalValues_.push_back(0);
   }
   VkTimelineSemaphoreSubmitInfo timeline{VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO};
@@ -326,17 +337,15 @@ uint64_t GpuContext::submit(FrameSlot& slot, const std::vector<SemaphoreWait>& w
   info.pWaitSemaphores = waitSemaphores_.data();
   info.pWaitDstStageMask = waitStages_.data();
   info.commandBufferCount = 1;
-  info.pCommandBuffers = &slot.cmd;
+  info.pCommandBuffers = &cmd;
   info.signalSemaphoreCount = static_cast<uint32_t>(signalSemaphores_.size());
   info.pSignalSemaphores = signalSemaphores_.data();
-  if (!check(vkQueueSubmit(device_.queue, 1, &info, VK_NULL_HANDLE), "submitting a frame")) {
+  if (!check(vkQueueSubmit(device_.queue, 1, &info, VK_NULL_HANDLE), what)) {
     // Nothing waits for a value that was never submitted; the app stops.
     lost_ = true;
     return 0;
   }
-  slot.completion = ++submitted_;
-  ++frameSubmissions_;
-  return submitted_;
+  return ++submitted_;
 }
 
 void GpuContext::abandonFrame(FrameSlot& slot) {
@@ -365,13 +374,18 @@ bool GpuContext::readTimestamps(const FrameSlot& slot, uint64_t* ticks) {
 }
 
 VkCommandBuffer GpuContext::beginOneShot() {
-  VkCommandBufferAllocateInfo info{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-  info.commandPool = oneShotPool_;
-  info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-  info.commandBufferCount = 1;
   VkCommandBuffer cmd = VK_NULL_HANDLE;
-  if (!check(vkAllocateCommandBuffers(device(), &info, &cmd), "one-shot command buffer"))
-    return VK_NULL_HANDLE;
+  if (!oneShotFree_.empty()) {
+    cmd = oneShotFree_.back();
+    oneShotFree_.pop_back();
+  } else {
+    VkCommandBufferAllocateInfo info{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+    info.commandPool = oneShotPool_;
+    info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    info.commandBufferCount = 1;
+    if (!check(vkAllocateCommandBuffers(device(), &info, &cmd), "one-shot command buffer"))
+      return VK_NULL_HANDLE;
+  }
   VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   if (!check(vkBeginCommandBuffer(cmd, &begin), "beginning one-shot commands")) {
@@ -381,7 +395,7 @@ VkCommandBuffer GpuContext::beginOneShot() {
   return cmd;
 }
 
-uint64_t GpuContext::submitOneShot(VkCommandBuffer cmd, const std::vector<SemaphoreWait>& waits) {
+uint64_t GpuContext::submitOneShot(VkCommandBuffer cmd, std::initializer_list<SemaphoreWait> waits) {
   if (!cmd) return 0;
   // A frame being recorded counts on the next value: one-shot work started
   // meanwhile (a texture made while recording) waits for the frame instead.
@@ -390,42 +404,16 @@ uint64_t GpuContext::submitOneShot(VkCommandBuffer cmd, const std::vector<Semaph
     vkFreeCommandBuffers(device(), oneShotPool_, 1, &cmd);
     return 0;
   }
-  VkDevice d = device();
-  VkCommandPool pool = oneShotPool_;
-  if (!check(vkEndCommandBuffer(cmd), "ending one-shot commands")) {
-    vkFreeCommandBuffers(d, pool, 1, &cmd);
+  const uint64_t value =
+      check(vkEndCommandBuffer(cmd), "ending one-shot commands")
+          ? queueSubmit(cmd, waits.begin(), waits.size(), nullptr, 0, "submitting one-shot work")
+          : 0;
+  if (!value) {
+    vkFreeCommandBuffers(device(), oneShotPool_, 1, &cmd);
     return 0;
   }
-  const uint64_t value = submitted_ + 1;
-  std::vector<VkSemaphore> waitSemaphores;
-  std::vector<uint64_t> waitValues;
-  std::vector<VkPipelineStageFlags> waitStages;
-  for (const SemaphoreWait& w : waits) {
-    waitSemaphores.push_back(w.semaphore);
-    waitValues.push_back(w.value);
-    waitStages.push_back(w.stage);
-  }
-  VkTimelineSemaphoreSubmitInfo timeline{VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO};
-  timeline.waitSemaphoreValueCount = static_cast<uint32_t>(waitValues.size());
-  timeline.pWaitSemaphoreValues = waitValues.data();
-  timeline.signalSemaphoreValueCount = 1;
-  timeline.pSignalSemaphoreValues = &value;
-  VkSubmitInfo info{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-  info.pNext = &timeline;
-  info.waitSemaphoreCount = static_cast<uint32_t>(waitSemaphores.size());
-  info.pWaitSemaphores = waitSemaphores.data();
-  info.pWaitDstStageMask = waitStages.data();
-  info.commandBufferCount = 1;
-  info.pCommandBuffers = &cmd;
-  info.signalSemaphoreCount = 1;
-  info.pSignalSemaphores = &frameTimeline_;
-  if (!check(vkQueueSubmit(device_.queue, 1, &info, VK_NULL_HANDLE), "submitting one-shot work")) {
-    lost_ = true;
-    vkFreeCommandBuffers(d, pool, 1, &cmd);
-    return 0;
-  }
-  submitted_ = value;
-  retire([d, pool, cmd]() mutable { vkFreeCommandBuffers(d, pool, 1, &cmd); });
+  // Recorded again by a later beginOneShot().
+  retire([this, cmd] { oneShotFree_.push_back(cmd); });
   return value;
 }
 
