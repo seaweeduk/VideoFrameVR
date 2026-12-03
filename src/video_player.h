@@ -17,6 +17,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 struct mpv_event;
@@ -48,7 +49,7 @@ class VideoPlayer {
   bool takeOpened();
   // Whether mpv has said where the file of the last load() is (its
   // position) since it opened; playback().position is 0 until then.
-  bool positionKnown() const { return positionKnown_; }
+  bool positionKnown() const { return loaded() && loaded()->positionKnown; }
   // The decoder is put to sleep (the session hidden): the video stands
   // still, whatever playback().paused, which keeps what it resumes to, says.
   bool asleep() const { return !sleep_.awake(); }
@@ -184,7 +185,8 @@ class VideoPlayer {
   // Whether width() and height() (and playback().views) are this file's,
   // not still the last one's while it opens.
   bool sized() const {
-    return width_ > 0 && !path_.empty() && !failed() && (!loading() || newVideoSized_);
+    return width_ > 0 && !path_.empty() && !failed() && !std::holds_alternative<Idle>(opening_) &&
+           (!loading() || videoSized());
   }
   // The current frame for the scene, nullptr before the first one.
   const Texture* texture();
@@ -297,11 +299,12 @@ class VideoPlayer {
   std::future<std::vector<Sidecar>> sidecarSubtitles_;
   bool hardwareAv1_ = false;  // hwdec-codecs includes AV1
   std::atomic<bool> remoteFailed_{false};  // a remote file's read, or Stash's stream
-  // Why playback failed: an error; the last file didn't close in time (the
-  // load goes on if it closes after all: onStartFile()); the hardware decoder
+  // Why playback failed: the last file didn't close in time (the load goes
+  // on if it closes after all: onStartFile()); an error; the hardware decoder
   // refused the video; its image doesn't fit in GPU memory. A failure keeps
-  // the weightiest of its reasons, the last of these.
-  enum class Failure { None, Error, CloseTimedOut, DecoderRefused, GpuMemory };
+  // the weightiest of its reasons, the last of these: any other outweighs a
+  // close that may still come.
+  enum class Failure { None, CloseTimedOut, Error, DecoderRefused, GpuMemory };
   Failure failure_ = Failure::None;
   void fail(Failure why) { failure_ = std::max(failure_, why); }
   // The opening, or the video playing, failed: its first frame is waited
@@ -338,27 +341,47 @@ class VideoPlayer {
   double cacheWaitSince_ = -1;  // seconds, steady clock: mpv paused for its cache, -1 = not
   // How far the file of the last load() got: nothing asked (stop()); the
   // load postponed while the slept decoder lets go (PlayerSleep); loadfile
-  // sent (loadSentAt_); mpv answered it (countedEntry_); started it; loaded
-  // it (loadedAt_), and it stays loaded while it plays.
-  enum class Opening { Idle, Postponed, Sent, Answered, Started, Loaded };
-  Opening opening_ = Opening::Idle;
-  double loadSentAt_ = 0;  // seconds, steady clock
-  double loadedAt_ = 0;    // seconds, steady clock
-  bool fileLoaded() const { return opening_ == Opening::Loaded; }
-  // The loadfile went, the file hasn't started: the last one is closing.
-  bool unstarted() const { return opening_ == Opening::Sent || opening_ == Opening::Answered; }
+  // sent; mpv answered it (countedEntry_); started it; loaded it, and it
+  // stays loaded while it plays. Times are seconds, steady clock.
+  struct Idle {};
+  struct Postponed {};
+  struct Sent {
+    double at;
+  };
+  struct Answered {
+    double sentAt;
+  };
+  struct Started {};
+  // Loaded at `at`; since then its first decoded frame has reached the
+  // render API (restarted), its video has been configured (sized, again
+  // after the slept decoder opens: reopened()), and mpv has said where it
+  // is (positionKnown()).
+  struct Loaded {
+    double at;
+    bool restarted = false, sized = false, positionKnown = false;
+  };
+  using Opening = std::variant<Idle, Postponed, Sent, Answered, Started, Loaded>;
+  Opening opening_;
+  const Loaded* loaded() const { return std::get_if<Loaded>(&opening_); }
+  Loaded* loaded() { return std::get_if<Loaded>(&opening_); }
+  bool videoRestarted() const { return loaded() && loaded()->restarted; }
+  bool videoSized() const { return loaded() && loaded()->sized; }
+  // The loadfile went, the file hasn't started: the last one is closing,
+  // since it went.
+  std::optional<double> unstartedSince() const;
   // The new file's first frame: waited for (loading()); drawn, and shown from
   // the next showRendered() on; shown, or waited for no longer.
   enum class FirstFrame { Waiting, Rendered, Shown };
   FirstFrame firstFrame_ = FirstFrame::Shown;
-  bool newVideoSized_ = false;  // the loaded file's video has been configured
-  bool loadRestarted_ = false;  // ... and its first decoded frame has reached the render API
   // Its first frame can be drawn, and is waited for.
-  bool firstFrameReady() const { return loadRestarted_ && newVideoSized_; }
+  bool firstFrameReady() const { return videoRestarted() && videoSized(); }
   bool firstFrameDue() const { return loading() && firstFrameReady(); }
   // Another opening, at `stage`: its first frame waited for (none at Idle),
-  // nothing of it opened yet.
+  // nothing of it opened yet, and nothing of the last one's failure kept.
   void startOpening(Opening stage);
+  // The slept decoder of the same file opened again: it stays loaded, from
+  // when it loaded, and restarted; its size and first frame are waited for.
+  void reopened();
   // mpv's playlist entry of the last load() until it opens, and
   // of the file started last: a file replaced before it started is not a new
   // play. Only events of that entry count for the load. mpv replies to
@@ -367,8 +390,7 @@ class VideoPlayer {
   std::optional<int64_t> countedEntry_;
   std::optional<int64_t> startedEntry_;
   bool opened_ = false;
-  bool current_ = false;  // the file of the last load() has opened ...
-  bool positionKnown_ = false;  // ... and its position came since
+  bool current_ = false;  // the file of the last load() has opened
   bool framePending_ = false;
   bool pipelined_ = false;
   double pipelineDelay_ = 0, audioOffset_ = 0;  // seconds: mpv's audio-delay is the first less the second
