@@ -60,13 +60,25 @@ enum class StashIcon { None, Stash, Scenes, Performers, Studios, Pin, Shuffle, F
 // The Scene tab's page (menu_stash_scene.cpp): what it shows of the playing
 // video, kept while the same video plays.
 struct StashSceneTab {
-  std::string path;  // the video the choices below are for
-  int64_t scene = 0;  // ... and its Stash id (0: Stash doesn't know it)
-  std::vector<int64_t> tags;  // chosen, by the first Stash id of each merged tag
-  int tagOrder = 0;           // StashSceneStrings::tagOrders
-  bool tagsOpen = false, detailsOpen = false, similar = false;
-  double scroll = 0;     // the right column's position, kept while away
-  double otherSide = 0;  // ... and the side column's of the page before (the rail)
+  // What the right column shows: the scene's details and tags, similar
+  // scenes in their place, or Add tags while they are edited.
+  enum class Column : uint8_t { About, Similar, AddTags };
+  // The video the choices are for, and what was chosen there; all of it
+  // starts afresh with another video.
+  struct Video {
+    std::string path;
+    std::optional<int64_t> scene;  // its Stash id; none: Stash doesn't know it
+    std::vector<int64_t> tags;  // chosen, by the first Stash id of each merged tag
+    Column column = Column::About;
+    bool tagsOpen = false, detailsOpen = false;  // About's sections, kept while it shows another
+    double scroll = 0;  // the right column's position, kept while away
+    // "Saved: 2 added": its edit's save worked, said until a tag is tapped
+    // or the tags are edited again.
+    std::optional<std::string> savedNote;
+  };
+  Video video;
+  int tagOrder = 0;      // StashSceneStrings::tagOrders
+  double otherSide = 0;  // the side column's position of the page before (the rail)
   // Similar scenes, made when first shown (by catalog generation and scene,
   // and the scenes hidden away from home).
   uint64_t similarGeneration = ~0ull, similarAway = ~0ull;
@@ -83,27 +95,41 @@ struct StashSceneTab {
   // taken back); nothing is sent until Save. None while the tags are only
   // shown.
   struct TagEdit {
-    // The chips, or Add tags in the column's place (`search` its find field's words).
-    enum class Pane : uint8_t { Chips, AddTags };
-    Pane pane = Pane::Chips;
+    std::vector<int64_t> added, struck;
+    std::string search;    // Add tags' find field's words
     bool sent = false;     // Save sent them (StashTagSave says how it goes); a change after it takes it back
     bool confirm = false;  // Cancel asks first whether to throw the changes away (after a failed save too)
+    void changed() { sent = confirm = false; }
   };
   std::optional<TagEdit> editing;
-  bool adding() const { return editing && editing->pane == TagEdit::Pane::AddTags; }
+  bool adding() const { return video.column == Column::AddTags; }  // only while editing
   bool sent() const { return editing && editing->sent; }
   bool confirming() const { return editing && editing->confirm; }
-  std::vector<int64_t> added, struck;
-  std::string summary;     // "2 added, 1 removed", as last laid out
-  std::vector<int64_t> sentAdded, sentRemoved;  // the save under way
-  std::string search;
   std::vector<int> found;  // Add tags' rows, tag indexes, made for:
   std::string foundFor;
   uint64_t foundGeneration = ~0ull;
-  // Saved: shown over the catalog's tags until a sync after it, and said.
-  int64_t savedScene = 0, savedAt = 0;
-  std::vector<int64_t> savedAdded, savedRemoved;
-  std::string savedNote;
+  // Save's request, from Save until Stash answers, whatever shows meanwhile
+  // (one at a time): its scene, the tags it adds and removes (by the first
+  // Stash id of each merged tag), and what the note says once it worked.
+  struct Sending {
+    int64_t scene = 0;
+    std::vector<int64_t> added, removed;
+    std::string summary;
+  };
+  std::optional<Sending> sending;
+  // Saves that worked, one per scene, shown over the catalog's tags until a
+  // sync after the last of them.
+  struct SavedTags {
+    int64_t scene = 0;
+    int64_t at = 0;  // the last save's time (Unix seconds)
+    std::vector<int64_t> added, removed;
+  };
+  std::vector<SavedTags> saved;
+  const SavedTags* savedTags(int64_t scene) const {
+    for (const SavedTags& s : saved)
+      if (s.scene == scene) return &s;
+    return nullptr;
+  }
   // What the page last showed, to redraw it when that changes.
   uint64_t shownCatalog = ~0ull, shownLibrary = ~0ull;
   int64_t shownSync = -1;
@@ -368,7 +394,8 @@ struct Menu::StashPages {
   static void layoutSceneTab(Menu& m, Menu::StripLayout& strip);
   static void showSceneDetails(Menu& m);
   static void leaveSceneDetails(Menu& m);
-  static void updateSceneDetails(Menu& m);
+  static void updateSceneDetails(Menu& m);  // each frame, the page shown or not
+  static void followTagSaves(Menu& m);
   static void layoutSceneDetails(Menu& m);
   // Edit tags begins; or it ends (Cancel, a save that worked, another
   // video): what was added and struck goes, and Add tags' keyboard.

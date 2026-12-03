@@ -185,7 +185,7 @@ const std::string& Menu::stashText() const {
     case StashMenu::Typing::Studios:
       return st.studioSearch;
     case StashMenu::Typing::Tags:
-      return st.sceneTab.search;
+      return st.sceneTab.editing ? st.sceneTab.editing->search : none;
   }
   return none;
 }
@@ -233,8 +233,8 @@ void StashPages::setText(Menu& m, const std::string& text) {
       m.list_.fraction = 0;
       break;
     case StashMenu::Typing::Tags:
-      if (text == st.sceneTab.search) return;
-      st.sceneTab.search = text;
+      if (!st.sceneTab.editing || text == st.sceneTab.editing->search) return;
+      st.sceneTab.editing->search = text;
       m.side_.position = 0;
       break;
   }

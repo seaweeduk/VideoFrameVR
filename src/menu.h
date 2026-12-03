@@ -82,10 +82,12 @@ std::string trackName(const Track& track, const Strings& t);
 
 // Where a list of paths was left (the Library, Stash's scenes): the row
 // kept in its place on the screen when it comes back, maybe changed
-// meanwhile; if that row is gone, the one then at its index.
+// meanwhile (of a file listed more than once, the row nearest to its
+// index); if that row is gone, the one then at its index.
 struct ListPlace {
   std::string path;  // the one playing if it showed, else the top one; none: nothing listed
   int index = 0;
+  int listing = 0;   // which of the path's rows, for a file listed more than once
   double rowsFromTop = 0;
 };
 
@@ -1355,12 +1357,21 @@ class Menu {
   void updateStash();
   // Stash thumbnail previews (menu_stash_preview.cpp). Only the pointed-at
   // picture changes, at the preview's frame rate, without relaying out the menu.
+  // The picture pointed at and where it is drawn: waiting for the pointer
+  // to stay on it, then asked for once (not again after a failure, until
+  // another picture is pointed at); none while no picture is.
   struct HoverPreview {
     std::string path;
     double x = 0, y = 0, w = 0, h = 0;
-    double since = 0;
-    bool requested = false;
-  } preview_;
+    struct Waiting {
+      double since;
+    };
+    struct Requested {};
+    std::variant<Waiting, Requested> stage;
+    bool requested() const { return std::holds_alternative<Requested>(stage); }
+    void request() { stage = Requested{}; }
+  };
+  std::optional<HoverPreview> preview_;
   void updatePreview();
   void stopPreview();
   void drawPreview();

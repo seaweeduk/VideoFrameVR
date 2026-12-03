@@ -2550,13 +2550,13 @@ const Texture* Menu::texture(PanelId panel) {
     } else if (browserRow_ < 0 && !dirty_) {
       updatePreview();  // a new layout may have moved another tile under the pointer
       if (browserDirty_) redraw();
-      if (stash_ && !preview_.path.empty() && stash_->preview().update()) drawPreview();
+      if (stash_ && preview_ && stash_->preview().update()) drawPreview();
     }
   }
   // Drawn in place with nothing left to draw (and no preview frame, until
   // its stop is drawn): the texture is the page as it is.
   if (lookStale_ && browserRow_ < 0 && !dirty_ && !browserDirty_ && !list_.moved && !side_.moved &&
-      preview_.path.empty() && panelShown(kBrowser)) {
+      !preview_ && panelShown(kBrowser)) {
     publishedLook_ = browserLook(list_.offset + list_.fraction, pageScroll_, side_.position, whatsNew_.scroll);
     lookStale_ = false;
   }

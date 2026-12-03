@@ -124,20 +124,20 @@ void StashPages::showSceneDetails(Menu& m) {
   StashSceneTab& d = state(m).sceneTab;
   m.showPage(Menu::Page::StashSceneDetails);
   d.otherSide = m.side_.position;
-  m.side_.position = d.path == m.view_.currentFile ? d.scroll : 0;
+  m.side_.position = d.video.path == m.view_.currentFile ? d.video.scroll : 0;
 }
 
 void StashPages::leaveSceneDetails(Menu& m) {
   StashSceneTab& d = state(m).sceneTab;
-  d.scroll = m.side_.position;
+  d.video.scroll = m.side_.position;
   m.side_.position = d.otherSide;
 }
 
 // Each frame while it shows: a new catalog, the library's ratings and
 // plays, a sync started or done (the note on a video Stash doesn't know),
-// or a tag save's progress. A save that worked ends the editing: its tags
-// show at once, until a sync after it has them.
+// or a tag save's progress.
 void StashPages::updateSceneDetails(Menu& m) {
+  followTagSaves(m);
   if (m.page_ != Menu::Page::StashSceneDetails) return;
   StashSceneTab& d = state(m).sceneTab;
   const uint64_t catalogNow = m.stash_->generation();
@@ -153,44 +153,61 @@ void StashPages::updateSceneDetails(Menu& m) {
   d.shownLibrary = libraryNow;
   d.shownSync = sync;
   d.shownSave = save;
-  if (d.sent() && w && w->tagSave().scene == d.scene &&
-      w->tagSave().state == StashTagSave::State::Saved) {
-    // Over an earlier save no sync has brought yet.
-    if (d.savedScene != d.scene || status.lastSync > d.savedAt) {
-      d.savedAdded.clear();
-      d.savedRemoved.clear();
-    }
-    auto move = [](std::vector<int64_t>& from, std::vector<int64_t>& to, int64_t id) {
-      from.erase(std::remove(from.begin(), from.end(), id), from.end());
-      to.push_back(id);
-    };
-    for (const int64_t id : d.sentAdded) move(d.savedRemoved, d.savedAdded, id);
-    for (const int64_t id : d.sentRemoved) move(d.savedAdded, d.savedRemoved, id);
-    d.savedScene = d.scene;
-    d.savedAt = w->tagSave().at;
-    d.savedNote = d.summary;
-    stopTags(m);
-  }
   m.browserChanged();
+}
+
+// Saves a sync has brought go. The save under way ends when Stash answers,
+// whatever shows: one that worked shows over its scene's tags at once, and
+// ends its edit if that still shows; one that failed is said by its edit.
+void StashPages::followTagSaves(Menu& m) {
+  StashSceneTab& d = state(m).sceneTab;
+  const int64_t lastSync = m.stash_->status().lastSync;
+  d.saved.erase(std::remove_if(d.saved.begin(), d.saved.end(),
+                               [&](const StashSceneTab::SavedTags& s) { return lastSync > s.at; }),
+                d.saved.end());
+  if (!d.sending) return;
+  const StashWriteBack* w = m.stash_->writeBack();
+  const StashTagSave* save = w && w->tagSave().scene == d.sending->scene ? &w->tagSave() : nullptr;
+  if (save && save->state == StashTagSave::State::Saving) return;
+  if (save && save->state == StashTagSave::State::Saved) {
+    using SavedTags = StashSceneTab::SavedTags;
+    const StashSceneTab::Sending& sent = *d.sending;
+    // Not if a sync since has brought it already (or what came after it).
+    if (lastSync <= save->at) {
+      auto tags = std::find_if(d.saved.begin(), d.saved.end(),
+                               [&](const SavedTags& s) { return s.scene == sent.scene; });
+      if (tags == d.saved.end()) tags = d.saved.insert(d.saved.end(), SavedTags{sent.scene});
+      auto move = [](std::vector<int64_t>& from, std::vector<int64_t>& to, int64_t id) {
+        from.erase(std::remove(from.begin(), from.end(), id), from.end());
+        to.push_back(id);
+      };
+      for (const int64_t id : sent.added) move(tags->removed, tags->added, id);
+      for (const int64_t id : sent.removed) move(tags->added, tags->removed, id);
+      tags->at = save->at;
+    }
+    if (d.sent() && d.video.scene == sent.scene) {
+      d.video.savedNote = sent.summary;
+      stopTags(m);
+    }
+  }
+  d.sending.reset();  // done, failed, or write-back turned off meanwhile
 }
 
 void StashPages::startTags(Menu& m) {
   StashSceneTab& d = state(m).sceneTab;
   d.editing = StashSceneTab::TagEdit{};
-  d.added.clear();
-  d.struck.clear();
-  d.tags.clear();
-  d.savedNote.clear();
+  d.video.tags.clear();
+  d.video.savedNote.reset();
 }
 
 void StashPages::stopTags(Menu& m) {
   StashMenu& st = state(m);
   StashSceneTab& d = st.sceneTab;
   d.editing.reset();
-  d.added.clear();
-  d.struck.clear();
-  d.search.clear();
-  if (st.typing == StashMenu::Typing::Tags) m.editing_ = false;
+  if (d.video.column == StashSceneTab::Column::AddTags) d.video.column = StashSceneTab::Column::About;
+  // Add tags' keyboard (a save that worked ends the edit on any page).
+  if (st.typing == StashMenu::Typing::Tags && m.page_ == Menu::Page::StashSceneDetails)
+    m.editing_ = false;
 }
 
 // layoutSceneDetails()'s parts, a section of the page each, and what they
@@ -224,6 +241,7 @@ struct StashPages::SceneDetails {
   std::vector<int> have;
   std::vector<int64_t> sendAdd, sendRemove, removed;  // removed: by the first id of each
   int addCount = 0, removeCount = 0;
+  std::string summary;  // "2 added, 1 removed"
   bool busy = false, failed = false;
 
   void leftColumn();
@@ -270,15 +288,12 @@ void StashPages::layoutSceneDetails(Menu& m) {
   // for another video.
   const bool canEdit = s && m.view_.stash->writeBack && m.stash_->writeBack() &&
                        mediaServer(m.view_.stash->kind).abilities().editTags;
-  if (path != d.path || (s ? s->id : 0) != d.scene || (d.editing && !canEdit)) stopTags(m);
+  const std::optional<int64_t> scene = s ? std::optional<int64_t>(s->id) : std::nullopt;
+  const bool another = path != d.video.path || scene != d.video.scene;
+  if (another || (d.editing && !canEdit)) stopTags(m);
   // Another video (or Stash knows it now): its choices start afresh.
-  if (path != d.path || (s ? s->id : 0) != d.scene) {
-    d.path = path;
-    d.scene = s ? s->id : 0;
-    d.tags.clear();
-    d.tagsOpen = d.detailsOpen = d.similar = false;
-    d.savedNote.clear();
-    d.scroll = 0;
+  if (another) {
+    d.video = {path, scene};
     m.side_.position = 0;
   }
   const bool typing = d.adding() && m.editing_ && st.typing == StashMenu::Typing::Tags;
@@ -296,13 +311,17 @@ void StashPages::layoutSceneDetails(Menu& m) {
     return;
   }
   p.tagChanges();
-  if (d.adding()) {
-    p.addTags();
-  } else if (!d.similar) {
-    p.about();
-    p.tags();
-  } else {
-    p.similar();
+  switch (d.video.column) {
+    case StashSceneTab::Column::About:
+      p.about();
+      p.tags();
+      break;
+    case StashSceneTab::Column::Similar:
+      p.similar();
+      break;
+    case StashSceneTab::Column::AddTags:
+      p.addTags();
+      break;
   }
   p.showColumn();
   p.actions();
@@ -481,8 +500,8 @@ bool StashPages::SceneDetails::onScene(int64_t id) const {
 }
 
 bool StashPages::SceneDetails::saving(Menu& m) {
-  const StashWriteBack* w = m.stash_->writeBack();
-  return state(m).sceneTab.sent() && w && w->tagSave().state == StashTagSave::State::Saving;
+  const StashSceneTab& d = state(m).sceneTab;
+  return d.sent() && d.sending;
 }
 
 void StashPages::SceneDetails::tagChanges() {
@@ -491,21 +510,21 @@ void StashPages::SceneDetails::tagChanges() {
   const auto& allTags = c->tags();
   auto firstId = [&](int tag) { return allTags[tag].ids.empty() ? 0 : allTags[tag].ids.front(); };
   have = s->tags;
-  if (d.savedScene == s->id && m.stash_->status().lastSync <= d.savedAt) {
+  if (const StashSceneTab::SavedTags* saved = d.savedTags(s->id)) {
     have.erase(std::remove_if(have.begin(), have.end(),
-                              [&](int tag) { return has(d.savedRemoved, firstId(tag)); }),
+                              [&](int tag) { return has(saved->removed, firstId(tag)); }),
                have.end());
-    for (const int64_t id : d.savedAdded) {
+    for (const int64_t id : saved->added) {
       const int tag = c->tagById(id);
-      if (tag >= 0 && !has(d.savedRemoved, id) && std::find(have.begin(), have.end(), tag) == have.end())
+      if (tag >= 0 && !has(saved->removed, id) && std::find(have.begin(), have.end(), tag) == have.end())
         have.push_back(tag);
     }
   }
   if (d.editing) {
-    for (const int64_t id : d.added)
-      if (!has(d.struck, id) && !onScene(id)) sendAdd.push_back(id);
+    for (const int64_t id : d.editing->added)
+      if (!has(d.editing->struck, id) && !onScene(id)) sendAdd.push_back(id);
     for (const int tag : have)
-      if (has(d.struck, firstId(tag))) {
+      if (has(d.editing->struck, firstId(tag))) {
         sendRemove.insert(sendRemove.end(), allTags[tag].ids.begin(), allTags[tag].ids.end());
         removed.push_back(firstId(tag));
       }
@@ -513,13 +532,12 @@ void StashPages::SceneDetails::tagChanges() {
   addCount = static_cast<int>(sendAdd.size());
   removeCount = static_cast<int>(removed.size());
   if (d.editing)
-    d.summary = stashJoined({addCount ? stashPrinted(t.added, addCount) : "",
+    summary = stashJoined({addCount ? stashPrinted(t.added, addCount) : "",
                              removeCount ? stashPrinted(t.removed, removeCount) : ""},
                             ", ");
   const StashWriteBack* wb = m.stash_->writeBack();
-  const StashTagSave::State saveState = wb ? wb->tagSave().state : StashTagSave::State::None;
-  busy = d.sent() && saveState == StashTagSave::State::Saving;
-  failed = d.sent() && saveState == StashTagSave::State::Failed;
+  busy = saving(m);
+  failed = d.sent() && !d.sending && wb && wb->tagSave().state == StashTagSave::State::Failed;
 }
 
 // Add tags in the column's place: a find field over every tag, the
@@ -527,12 +545,13 @@ void StashPages::SceneDetails::tagChanges() {
 void StashPages::SceneDetails::addTags() {
   Menu& m = this->m;  // as its actions capture it
   const auto& allTags = c->tags();
+  const StashSceneTab::TagEdit& edit = *d.editing;  // Add tags shows only while editing
   m.addLabel(kRightX, kTop - 4, kTextW - 300, 56, t.addTags, kit::kTitleSize, false);
   Button back = actionButton(
       m, t.backToTags, StashIcon::Back,
       [&m] {
         StashSceneTab& tab = state(m).sceneTab;
-        if (tab.editing) tab.editing->pane = StashSceneTab::TagEdit::Pane::Chips;
+        tab.video.column = StashSceneTab::Column::About;
         m.editing_ = false;
         m.side_.position = 0;
         return MenuCommand{};
@@ -541,7 +560,7 @@ void StashPages::SceneDetails::addTags() {
   back.x = kRight - back.w;
   m.buttons_.push_back(back);
   const std::string hint = stashPrinted(t.findTag, stashNumber(static_cast<long>(allTags.size())));
-  Button field = m.textButton(d.search, Menu::Icon::Search, [&m] {
+  Button field = m.textButton(edit.search, Menu::Icon::Search, [&m] {
     state(m).typing = StashMenu::Typing::Tags;
     m.editing_ = true;
     return MenuCommand{};
@@ -559,7 +578,7 @@ void StashPages::SceneDetails::addTags() {
   field.part = PartKind::Stash, field.look = static_cast<int>(StashLook::Field);  // its icon even while empty
   field.radius = 12;
   m.buttons_.push_back(field);
-  if (!d.search.empty()) {
+  if (!edit.search.empty()) {
     Button clear = m.textButton(base.clear, Menu::Icon::None, [&m] {
       state(m).typing = StashMenu::Typing::Tags;
       setText(m, "");
@@ -578,11 +597,11 @@ void StashPages::SceneDetails::addTags() {
   }
   // The rows: every tag with all the words, most used first, as the
   // full tag list finds and names them.
-  if (d.foundFor != d.search || d.foundGeneration != m.stash_->generation()) {
-    d.foundFor = d.search;
+  if (d.foundFor != edit.search || d.foundGeneration != m.stash_->generation()) {
+    d.foundFor = edit.search;
     d.foundGeneration = m.stash_->generation();
     d.found.clear();
-    const std::string words = stashFold(d.search);
+    const std::string words = stashFold(edit.search);
     for (int i = 0; i < static_cast<int>(allTags.size()); ++i) {
       bool match = words.empty();
       for (size_t n = 0; !match && n < allTags[i].names.size(); ++n)
@@ -594,8 +613,8 @@ void StashPages::SceneDetails::addTags() {
   }
   columnTop = field.y + field.h + 16;
   columnBottom = typing ? kKeyboardY - 16 : kColumnBottom;
-  if (d.found.empty() && !d.search.empty())
-    text(kRightX, 0, kTextW, 48, stashPrinted(t.noTagFound, d.search), kit::kWellSize, true, 1);
+  if (d.found.empty() && !edit.search.empty())
+    text(kRightX, 0, kTextW, 48, stashPrinted(t.noTagFound, edit.search), kit::kWellSize, true, 1);
   // Only the rows in view are made: the list may hold every tag.
   constexpr double rowStep = 54, rowH = 50;
   const double cellW = (kTextW - 16) / 2;
@@ -613,19 +632,20 @@ void StashPages::SceneDetails::addTags() {
     std::string label = tg.name;
     for (size_t n = 1; n < tg.names.size(); ++n) label += " · " + tg.names[n];
     Button b = facetButton(m, label, there ? t.onScene : stashNumber(tg.scenes),
-                           has(d.added, id) && !has(d.struck, id) ? 1 : 0,
+                           has(edit.added, id) && !has(edit.struck, id) ? 1 : 0,
                            [&m, id] {
-                             if (saving(m)) return;
                              StashSceneTab& tab = state(m).sceneTab;
-                             const auto it = std::find(tab.added.begin(), tab.added.end(), id);
-                             const auto out = std::find(tab.struck.begin(), tab.struck.end(), id);
-                             if (it != tab.added.end() && out == tab.struck.end()) {
-                               tab.added.erase(it);
+                             if (saving(m) || !tab.editing) return;
+                             StashSceneTab::TagEdit& e = *tab.editing;
+                             const auto it = std::find(e.added.begin(), e.added.end(), id);
+                             const auto out = std::find(e.struck.begin(), e.struck.end(), id);
+                             if (it != e.added.end() && out == e.struck.end()) {
+                               e.added.erase(it);
                              } else {
-                               if (it == tab.added.end()) tab.added.push_back(id);
-                               if (out != tab.struck.end()) tab.struck.erase(out);
+                               if (it == e.added.end()) e.added.push_back(id);
+                               if (out != e.struck.end()) e.struck.erase(out);
                              }
-                             if (tab.editing) tab.editing->confirm = tab.editing->sent = false;
+                             e.changed();
                            },
                            kRightX + (i % 2) * (cellW + 16), (i / 2) * rowStep, cellW, rowH);
     b.disabled = there;
@@ -700,7 +720,7 @@ void StashPages::SceneDetails::about() {
 
   // The details: three lines, More shows all of them.
   if (!s->details.empty()) {
-    const bool open = d.detailsOpen;
+    const bool open = d.video.detailsOpen;
     const bool more =
         wrapped(measure, s->details, kit::kWellSize, kTextW - 130, kDetailLines).lines > kDetailLines;
     const double w = more && !open ? kTextW - 130 : kTextW;
@@ -709,7 +729,7 @@ void StashPages::SceneDetails::about() {
     text(kRightX, cy, w, shown.height, s->details, kit::kWellSize, false, lines);
     if (more) {
       const char* label = open ? t.lessText : t.moreText;
-      chip(label, "", false, true, [&m] { state(m).sceneTab.detailsOpen ^= true; },
+      chip(label, "", false, true, [&m] { state(m).sceneTab.video.detailsOpen ^= true; },
            kRightX + kTextW - 110, open ? cy + shown.height + 8 : cy + shown.height - kTagH, 110);
     }
     cy += shown.height + (more && open ? kTagH + 16 : 0) + 20;
@@ -792,13 +812,13 @@ void StashPages::SceneDetails::tagHeading(const std::vector<int>& tags) {
     right = edit.x - kit::kSpace;
   }
   const std::string note = d.editing         ? std::string(t.editHint)
-                           : !d.savedNote.empty() ? stashPrinted(t.saved, d.savedNote)
-                           : d.tags.empty()  ? std::string(t.pickTags)
+                           : d.video.savedNote ? stashPrinted(t.saved, *d.video.savedNote)
+                           : d.video.tags.empty()  ? std::string(t.pickTags)
                                              : std::string();
   if (!note.empty()) {
     const double hw = m.textWidth(note, kHintSize, false) + 4;
     if (right - hw > sx + kit::kSpace)
-      text(right - hw, headY, hw, kOrderH, note, kHintSize, d.savedNote.empty() || d.editing, 1);
+      text(right - hw, headY, hw, kOrderH, note, kHintSize, !d.video.savedNote || d.editing, 1);
   }
   cy += kTagStep + 4;
 }
@@ -807,23 +827,24 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
   Menu& m = this->m;  // as its actions capture it
   // A tag struck, or kept again; an added one taken back.
   auto strike = [&m](int64_t id) {
-    if (saving(m)) return;
     StashSceneTab& tab = state(m).sceneTab;
-    const auto it = std::find(tab.struck.begin(), tab.struck.end(), id);
-    if (it != tab.struck.end())
-      tab.struck.erase(it);
+    if (saving(m) || !tab.editing) return;
+    std::vector<int64_t>& struck = tab.editing->struck;
+    const auto it = std::find(struck.begin(), struck.end(), id);
+    if (it != struck.end())
+      struck.erase(it);
     else
-      tab.struck.push_back(id);
-    if (tab.editing) tab.editing->confirm = tab.editing->sent = false;
+      struck.push_back(id);
+    tab.editing->changed();
   };
   const auto& all = c->tags();
   auto chosen = [&](int tag) {
-    return std::any_of(d.tags.begin(), d.tags.end(),
+    return std::any_of(d.video.tags.begin(), d.video.tags.end(),
                        [&](int64_t id) { return c->tagById(id) == tag; });
   };
   // Wrapping chips, row by row; folded, kTagRows of them with "+N more".
   // Editing: all of them, after Add tags and those added, each with ×.
-  const bool open = d.tagsOpen || d.editing;
+  const bool open = d.video.tagsOpen || d.editing;
   const double end = kRightX + kTextW;
   double x = kRightX;
   int row = 0;
@@ -841,7 +862,7 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
   // An edited chip: × to strike it, struck faded with ↶ to keep it.
   auto editable = [&](Button* b, int64_t id) {
     b->icon = Menu::Icon::Close;
-    b->crossed = has(d.struck, id);
+    b->crossed = has(d.editing->struck, id);
     if (b->crossed) {  // flat and faded, to be removed
       b->latched = false;
       b->bare = true;
@@ -858,16 +879,16 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
                          if (saving(m)) return;
                          StashSceneTab& tab = state(m).sceneTab;
                          if (!tab.editing) return;
-                         tab.editing->pane = StashSceneTab::TagEdit::Pane::AddTags;
+                         tab.video.column = StashSceneTab::Column::AddTags;
                          tab.editing->confirm = false;
-                         tab.search.clear();
+                         tab.editing->search.clear();
                          state(m).typing = StashMenu::Typing::Tags;
                          m.editing_ = true;
                          m.side_.position = 0;
                        },
                        place(w), cy, w);
     add->icon = Menu::Icon::Plus;
-    for (const int64_t id : d.added) {
+    for (const int64_t id : d.editing->added) {
       const int tag = c->tagById(id);
       if (tag < 0 || onScene(id)) continue;
       const std::string count = stashNumber(all[tag].scenes);
@@ -895,15 +916,15 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
           StashSceneTab& tab = state(m).sceneTab;
           const StashCatalog* now = catalog(m);
           const int merged = now ? now->tagById(id) : -1;
-          const size_t before = tab.tags.size();
-          tab.tags.erase(std::remove_if(tab.tags.begin(), tab.tags.end(),
+          const size_t before = tab.video.tags.size();
+          tab.video.tags.erase(std::remove_if(tab.video.tags.begin(), tab.video.tags.end(),
                                         [&](int64_t other) {
                                           return other == id ||
                                                  (merged >= 0 && now->tagById(other) == merged);
                                         }),
-                         tab.tags.end());
-          if (tab.tags.size() == before) tab.tags.push_back(id);
-          tab.savedNote.clear();
+                         tab.video.tags.end());
+          if (tab.video.tags.size() == before) tab.video.tags.push_back(id);
+          tab.video.savedNote.reset();
         },
         at, cy + row * kTagStep, w);
     if (d.editing) editable(b, id);
@@ -920,13 +941,13 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
       const std::string more = stashPrinted(t.moreTags, static_cast<int>(tags.size() - shown));
       const double w = chipW(more, "");
       if (column.size() == first) {
-        chip(more, "", false, true, [&m] { state(m).sceneTab.tagsOpen = true; }, kRightX, cy, w);
+        chip(more, "", false, true, [&m] { state(m).sceneTab.video.tagsOpen = true; }, kRightX, cy, w);
         break;
       }
       const double lastEnd = column.back().x + column.back().w, lastY = column.back().y;
       if (lastEnd + kTagGap + w <= end) {
         row = static_cast<int>(std::lround((lastY - cy) / kTagStep));
-        chip(more, "", false, true, [&m] { state(m).sceneTab.tagsOpen = true; },
+        chip(more, "", false, true, [&m] { state(m).sceneTab.video.tagsOpen = true; },
              lastEnd + kTagGap, lastY, w);
         break;
       }
@@ -936,7 +957,7 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
   } else if (open && !d.editing) {
     const double w = chipW(t.fewerTags, "");
     const double at = place(w);
-    chip(t.fewerTags, "", false, true, [&m] { state(m).sceneTab.tagsOpen = false; }, at,
+    chip(t.fewerTags, "", false, true, [&m] { state(m).sceneTab.video.tagsOpen = false; }, at,
          cy + row * kTagStep, w);
   }
   cy += (row + 1) * kTagStep;
@@ -949,7 +970,7 @@ void StashPages::SceneDetails::similar() {
   Button back = actionButton(
       m, t.backToDetails, StashIcon::Back,
       [&m] {
-        state(m).sceneTab.similar = false;
+        state(m).sceneTab.video.column = StashSceneTab::Column::About;
         m.side_.position = 0;
         return MenuCommand{};
       },
@@ -1032,14 +1053,13 @@ void StashPages::SceneDetails::showColumn() {
 
 void StashPages::SceneDetails::actions() {
   Menu& m = this->m;  // as its actions capture it
-  auto save = [&m, scene = s->id, sendAdd = sendAdd, sendRemove = sendRemove, removed = removed] {
-    if (saving(m)) return MenuCommand{};
+  auto save = [&m, scene = s->id, sendAdd = sendAdd, sendRemove = sendRemove, removed = removed,
+               summary = summary] {
     StashSceneTab& tab = state(m).sceneTab;
-    if (!tab.editing) return MenuCommand{};
+    if (tab.sending || !tab.editing) return MenuCommand{};  // one at a time
     tab.editing->sent = true;
     tab.editing->confirm = false;
-    tab.sentAdded = sendAdd;
-    tab.sentRemoved = removed;
+    tab.sending = StashSceneTab::Sending{scene, sendAdd, removed, summary};
     m.stash_->saveTags(scene, sendAdd, sendRemove);
     return MenuCommand{};
   };
@@ -1111,14 +1131,15 @@ void StashPages::SceneDetails::actions() {
     go(t.tryAgain, "", StashIcon::Stash, save, 220, true);
     go(base.cancel, "", StashIcon::None, cancel, 160, false);
   } else if (d.editing) {
-    go(busy ? t.saving : t.saveToStash, changes ? d.summary : t.noChanges, StashIcon::Stash, save,
+    go(busy ? t.saving : t.saveToStash, changes ? summary : t.noChanges, StashIcon::Stash, save,
        460, true);
-    m.buttons_.back().disabled = changes == 0;
+    // ... and while another video's save is under way.
+    m.buttons_.back().disabled = changes == 0 || (d.sending && !busy);
     go(base.cancel, "", StashIcon::None, cancel, 160, false);
     m.buttons_.back().disabled = busy;
     // The last merged tag struck: which of Stash's tags it removes.
     int merged = -1;
-    for (auto it = d.struck.rbegin(); it != d.struck.rend() && merged < 0; ++it)
+    for (auto it = d.editing->struck.rbegin(); it != d.editing->struck.rend() && merged < 0; ++it)
       if (has(removed, *it) && allTags[c->tagById(*it)].ids.size() > 1) merged = c->tagById(*it);
     if (busy) {
       note(t.onlyChanges);
@@ -1128,24 +1149,24 @@ void StashPages::SceneDetails::actions() {
                ? stashPrinted(t.removesBoth, stashJoined(names, ", "))
                : stashPrinted(t.removesAll, static_cast<int>(names.size()), stashJoined(names, ", ")));
     }
-  } else if (!d.tags.empty()) {
+  } else if (!d.video.tags.empty()) {
     StashList list;
     list.format = st.list.format;
     list.sort = st.list.sort;
     list.descending = st.list.descending;
-    list.tags = d.tags;
+    list.tags = d.video.tags;
     list.tagsAll = true;
-    if (d.countTags != d.tags || d.countGeneration != m.stash_->generation() ||
+    if (d.countTags != d.video.tags || d.countGeneration != m.stash_->generation() ||
         d.countFormat != list.format) {
-      d.countTags = d.tags;
+      d.countTags = d.video.tags;
       d.countGeneration = m.stash_->generation();
       d.countFormat = list.format;
       d.count = st.count(list, *c, male);
     }
-    const int merged = c->tagById(d.tags.front());
-    const std::string label = d.tags.size() == 1 && merged >= 0
+    const int merged = c->tagById(d.video.tags.front());
+    const std::string label = d.video.tags.size() == 1 && merged >= 0
                                   ? stashPrinted(t.scenesWithTag, c->tags()[merged].name)
-                                  : stashPrinted(t.scenesWithTags, static_cast<int>(d.tags.size()));
+                                  : stashPrinted(t.scenesWithTags, static_cast<int>(d.video.tags.size()));
     go(label, stashNumber(d.count), StashIcon::Scenes,
        [&m, list] {
          openScenes(m, list);
@@ -1154,7 +1175,7 @@ void StashPages::SceneDetails::actions() {
        560, true);
     go(base.clear, "", StashIcon::None,
        [&m] {
-         state(m).sceneTab.tags.clear();
+         state(m).sceneTab.video.tags.clear();
          return MenuCommand{};
        },
        150, false);
@@ -1183,11 +1204,13 @@ void StashPages::SceneDetails::actions() {
     go(t.similar, "", StashIcon::Scenes,
        [&m] {
          StashSceneTab& tab = state(m).sceneTab;
-         tab.similar = !tab.similar;
+         StashSceneTab::Column& column = tab.video.column;
+         column = column == StashSceneTab::Column::Similar ? StashSceneTab::Column::About
+                                                           : StashSceneTab::Column::Similar;
          m.side_.position = 0;
          return MenuCommand{};
        },
-       third, d.similar);
+       third, d.video.column == StashSceneTab::Column::Similar);
   }
 }
 

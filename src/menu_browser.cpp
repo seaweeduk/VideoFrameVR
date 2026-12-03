@@ -9,6 +9,7 @@
 #include "thumbnailer.h"
 #include "video_memory.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <numeric>
@@ -274,7 +275,9 @@ ListPlace Menu::listPlace(const std::vector<std::string>& paths, int columns) co
     const double row = i / columns;
     if (row < top - 1e-6 || row > top + list_.rows - 1 + 1e-6) continue;
     const bool playing = paths[i] == playingFile();
-    if (place.path.empty() || playing) place = {paths[i], i, row - top};
+    if (place.path.empty() || playing)
+      place = {paths[i], i, static_cast<int>(std::count(paths.begin(), paths.begin() + i, paths[i])),
+               row - top};
     if (playing) break;
   }
   return place;
@@ -283,8 +286,14 @@ ListPlace Menu::listPlace(const std::vector<std::string>& paths, int columns) co
 void Menu::scrollToPlace(const ListPlace& place, const std::vector<std::string>& paths,
                          int columns) {
   if (place.path.empty()) return;
-  const auto found = std::find(paths.begin(), paths.end(), place.path);
-  const int i = found != paths.end() ? static_cast<int>(found - paths.begin()) : place.index;
+  // A file listed more than once (two Stash scenes of it): the same one of
+  // its rows, else its last; a file no longer listed: the row it was at.
+  int i = place.index;
+  for (int k = 0, seen = 0; k < static_cast<int>(paths.size()); ++k)
+    if (paths[k] == place.path) {
+      i = k;
+      if (seen++ == place.listing) break;
+    }
   const double position = std::max(0.0, i / columns - place.rowsFromTop);
   list_.setPosition(position);
 }
