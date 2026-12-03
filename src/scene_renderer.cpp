@@ -107,6 +107,169 @@ bool correctEye(const VideoDraw& v, int index, EyeData& eye) {
   return true;
 }
 
+// mpv's image: BT.709's Kr and Kb.
+constexpr float kImageKr = 0.2126f, kImageKb = 0.0722f;
+
+// A video's picture as the pipelines read it.
+struct VideoSource {
+  const DirectFrame* yuv = nullptr;  // a decoded frame, else none
+  // A Q10C frame: its TP10 descriptors, for the pipelines for them; a Q08C
+  // one: its image, for those of its chroma siting (no sharpening: with it
+  // on, VideoPlayer::setSharpened has mpv convert frames).
+  bool tp10 = false;
+  int q08c = -1;  // its chroma siting; -1 for other frames
+  Pipelines::SurroundSource surround = Pipelines::kImage;
+};
+
+// direct: decoded frames are drawn as they came (DirectVideo).
+VideoSource videoSource(const Texture* texture, bool direct) {
+  VideoSource s;
+  s.yuv = texture ? texture->yuv : nullptr;
+  s.tp10 = s.yuv && s.yuv->tp10() && direct;
+  s.q08c = s.yuv && direct ? s.yuv->q08c() : -1;
+  s.surround = s.tp10        ? Pipelines::kTp10
+               : s.q08c >= 0 ? static_cast<Pipelines::SurroundSource>(Pipelines::kYcbcr + s.q08c)
+               : s.yuv       ? Pipelines::kPlanes
+                             : Pipelines::kImage;
+  return s;
+}
+
+// What the eyes can read of a frame that changes the colour key's mask
+// (none: the whole part): a rectangle per eye's part, one for both of a
+// mono video. Returns how many.
+int keyMaskNeeds(const VideoDraw& v, const EyeFrame& eyes, const EyeMatrices* matrices, bool mono,
+                 KeyMask::Rect (&needs)[2]) {
+  int count = 0;
+  for (int i = 0; i < eyes.count && i < 2; ++i) {
+    // As drawVideo() draws this eye.
+    EyeData eye = eyeData(matrices[i], eyes.eyes[i].area, i);
+    stereoRect(v.format.stereo, i, eye.stereo);
+    VisibleView view;
+    for (int k = 0; k < 4; ++k) {
+      view.tangents[k] = eye.tangents[k];
+      view.orientation[k] = eye.orientation[k];
+    }
+    float columns[3][4];
+    toPicture(v, columns);
+    for (int c = 0; c < 3; ++c)
+      for (int k = 0; k < 3; ++k) view.toPicture[c][k] = columns[c][k];
+    view.zoom = v.screen.zoom;
+    view.correct = correctEye(v, i, eye) && eye.viewer[3] > 0.0f;
+    for (int k = 0; k < 3; ++k) {
+      view.viewer[k] = eye.viewer[k];
+      view.camera[k] = eye.camera[k];
+    }
+    view.distance = eye.viewer[3];
+    view.projection = surroundProjection(
+        v.format, v.frameAspect * eye.stereo[0] / eye.stereo[1], view.fisheyeFov);
+    view.flip = v.flip;
+    UvBounds bounds;
+    if (!visiblePart(view, bounds)) return 0;
+    const KeyMask::Rect r =
+        KeyMask::needed(eye.stereo, bounds, v.texture->width, v.texture->height);
+    if (count == 1 && mono)
+      needs[0] = {std::min(needs[0].x0, r.x0), std::min(needs[0].y0, r.y0),
+                  std::max(needs[0].x1, r.x1), std::max(needs[0].y1, r.y1)};
+    else
+      needs[count++] = r;
+  }
+  return count;
+}
+
+// The flat screen's push constants. flags: drawVideo()'s.
+ScreenPush screenPush(const VideoDraw& v, ClearMode clear, float sharpen, uint32_t flags,
+                      const DirectFrame* yuv) {
+  const ScreenSurface surface(v.screen, eyeDisplayAspect(v.format, v.frameAspect));
+  ScreenPush p{};
+  const Mat4& pose = surface.pose();
+  for (int r = 0; r < 3; ++r)
+    for (int c = 0; c < 4; ++c) p.pose[r][c] = pose.m[c * 4 + r];
+  p.size[0] = surface.width();
+  p.size[1] = surface.height();
+  p.size[2] = surface.distance();
+  p.size[3] = surface.radius();
+  for (int c = 0; c < 3; ++c) {
+    p.color[c] = v.texture ? v.balance[c] : kScreenColor[c];
+    p.adjust[c] = v.adjust[c];
+  }
+  p.color[3] = clear == ClearMode::Transparent ? v.opacity / 100.0f : 1.0f;
+  p.adjust[3] = sharpen;
+  if (v.texture) flags |= kTexture;
+  p.mode[1] = flags;
+  p.mode[2] = static_cast<uint32_t>(antiShimmerTaps(v.antiShimmer));
+  if (yuv)
+    for (int i = 0; i < 4; ++i) {
+      p.yuv[i] = yuv->color().range[i];
+      p.yuvMatrix[i] = yuv->color().matrix[i];
+    }
+  return p;
+}
+
+// A surround draw's push constants for eye `index`, its correction (if on)
+// into eye. flags: drawVideo()'s; with this draw's added, in mode.y.
+SurroundPush surroundPush(EyeData& eye, int index, const VideoDraw& v, ClearMode clear,
+                          float sharpen, uint32_t flags, const DirectFrame* yuv) {
+  SurroundPush p{};
+  // Turned with the screen (head translation only through the correction's
+  // motion emulation, stereo_correction.h): local space into the picture's
+  // axes, the transpose of its rotation.
+  toPicture(v, p.toPicture);
+  for (int c = 0; c < 3; ++c) p.toPicture[c][3] = v.balance[c];
+  float fisheyeFov = 0.0f;
+  const int projection =
+      surroundProjection(v.format, v.frameAspect * eye.stereo[0] / eye.stereo[1], fisheyeFov);
+  p.params[0] = fisheyeFov;
+  p.params[1] = v.screen.zoom;
+  for (int c = 0; c < 3; ++c) p.adjust[c] = v.adjust[c];
+  p.adjust[3] = sharpen;
+  if (clear == ClearMode::KeyGreen) flags |= kKeyGreen;
+  if (clear == ClearMode::Transparent) flags |= kAlphaOut;
+  if (clear != ClearMode::Dark) {
+    // The packed mask is centred on each eye's part at 40% of its size.
+    if (v.seeThrough.packedAlpha) flags |= kPackedAlpha;
+    else if (v.seeThrough.greenKey > 0) flags |= kChromaKey;
+    else if (v.seeThrough.colourKey) flags |= kColourKey;
+    p.alpha[0] = 0.4f * eye.stereo[0];
+    p.alpha[1] = 0.4f * eye.stereo[1];
+    // The green screen settings (0..100) as the shader's thresholds.
+    p.chroma[0] = v.seeThrough.greenKey;
+    p.chroma[1] = 0.005f + 0.045f * v.key.softness / 100.0f;
+    p.chroma[2] = v.key.spill / 50.0f;
+    p.chroma[3] = 6.0f * v.key.shrink / 100.0f;
+    if (flags & kColourKey) {
+      // A flat background: its colour in alpha.x (keyColour() in
+      // video.glsl), its cut, and the part of its mask's image the frame's
+      // mask fills (drawKeyMask()).
+      p.chroma[0] = v.seeThrough.keyCut;
+      p.chroma[1] = v.seeThrough.keySoft;
+      KeyMask::scale(v.texture->width, v.texture->height, &p.chroma[2]);
+      p.alpha[0] = v.seeThrough.packedKeyColour();
+    }
+  }
+  if (correctEye(v, index, eye)) flags |= kCorrect;
+  p.mode[0] = static_cast<uint32_t>(projection);
+  p.mode[1] = flags;
+  p.mode[2] = static_cast<uint32_t>(antiShimmerTaps(v.antiShimmer));
+  p.mode[3] = clear == ClearMode::Transparent ? static_cast<uint32_t>(v.opacity) : 100;
+  // A mask or key reads the frame as it came (VideoDraw::readsFrame); the
+  // picture settings are applied to what is shown (a general pipeline, as
+  // they aren't neutral then), a video's as mpv does (its Kr, Kb).
+  const bool readsFrame = (flags & (kPackedAlpha | kChromaKey | kColourKey)) ||
+                          (clear != ClearMode::Dark && v.seeThrough.picking);
+  if (yuv) {
+    const YuvColor& c = yuv->color();
+    for (int i = 0; i < 4; ++i) p.yuv[i] = readsFrame ? c.neutralRange[i] : c.range[i];
+    p.params[2] = c.matrix[0];
+    p.params[3] = c.matrix[1];
+    p.alpha[2] = c.matrix[2];
+    p.alpha[3] = c.matrix[3];
+  } else if (readsFrame) {
+    p.params[2] = kImageKr;
+    p.params[3] = kImageKb;
+  }
+  return p;
+}
+
 }  // namespace
 
 SceneRenderer::~SceneRenderer() {
@@ -409,9 +572,8 @@ void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMo
   if (!v.texture || clear == ClearMode::Dark || v.format.projection == Projection::Flat ||
       see.packedAlpha || see.greenKey > 0 || !see.colourKey)
     return;
-  const DirectFrame* yuv = v.texture->yuv;
-  const bool tp10 = yuv && yuv->tp10() && direct_;
-  const int q08c = yuv && direct_ ? yuv->q08c() : -1;
+  const VideoSource src = videoSource(v.texture, direct_);
+  const DirectFrame* yuv = src.yuv;
   const uint32_t width = v.texture->width, height = v.texture->height;
   KeyMaskPush p{};
   p.frame[0] = static_cast<float>(width);
@@ -431,10 +593,10 @@ void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMo
       p.matrix[i] = yuv->color().matrix[i];
     }
   } else {
-    p.matrix[0] = 0.2126f;  // mpv's image: BT.709
-    p.matrix[1] = 0.0722f;
+    p.matrix[0] = kImageKr;
+    p.matrix[1] = kImageKb;
   }
-  p.mode[0] = q08c >= 0 ? 2 : yuv ? 1 : 0;  // video.glsl's kSource...
+  p.mode[0] = src.q08c >= 0 ? 2 : yuv ? 1 : 0;  // video.glsl's kSource...
   p.mode[1] = (yuv ? yuv->color().tvGamma : v.tvGamma) ? static_cast<uint32_t>(kTvGamma) : 0u;
   float stereo[4], fisheyeFov;
   stereoRect(v.format.stereo, 0, stereo);
@@ -450,47 +612,10 @@ void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMo
                               : yuv      ? yuv->serial()
                               : v.texture->shared ? v.texture->shared->content()
                                                   : ++unsharedMasks_;
-  // What the eyes can read of a frame that changes the mask (none: the
-  // whole part): a rectangle per eye's part, one for both of a mono video.
   KeyMask::Rect needs[2];
-  int count = 0;
-  if (distances && matrices && (p.mode[3] == 0 || p.mode[3] == 2)) {
-    for (int i = 0; i < eyes.count && i < 2; ++i) {
-      // As drawVideo() draws this eye.
-      EyeData eye = eyeData(matrices[i], eyes.eyes[i].area, i);
-      stereoRect(v.format.stereo, i, eye.stereo);
-      VisibleView view;
-      for (int k = 0; k < 4; ++k) {
-        view.tangents[k] = eye.tangents[k];
-        view.orientation[k] = eye.orientation[k];
-      }
-      float columns[3][4];
-      toPicture(v, columns);
-      for (int c = 0; c < 3; ++c)
-        for (int k = 0; k < 3; ++k) view.toPicture[c][k] = columns[c][k];
-      view.zoom = v.screen.zoom;
-      view.correct = correctEye(v, i, eye) && eye.viewer[3] > 0.0f;
-      for (int k = 0; k < 3; ++k) {
-        view.viewer[k] = eye.viewer[k];
-        view.camera[k] = eye.camera[k];
-      }
-      view.distance = eye.viewer[3];
-      view.projection = surroundProjection(
-          v.format, v.frameAspect * eye.stereo[0] / eye.stereo[1], view.fisheyeFov);
-      view.flip = v.flip;
-      UvBounds bounds;
-      if (!visiblePart(view, bounds)) {
-        count = 0;
-        break;
-      }
-      const KeyMask::Rect r = KeyMask::needed(eye.stereo, bounds, width, height);
-      if (count == 1 && p.mode[2] == 0)
-        needs[0] = {std::min(needs[0].x0, r.x0), std::min(needs[0].y0, r.y0),
-                    std::max(needs[0].x1, r.x1), std::max(needs[0].y1, r.y1)};
-      else
-        needs[count++] = r;
-    }
-  }
+  const int count = distances && matrices && (p.mode[3] == 0 || p.mode[3] == 2)
+                        ? keyMaskNeeds(v, eyes, matrices, p.mode[2] == 0, needs)
+                        : 0;
   if (keyMask_.current(image, generation, p, needs, count, width, height)) return;
 
   auto push = [&] {
@@ -498,16 +623,11 @@ void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMo
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p);
   };
   if (distances) {
-    const auto source =
-        tp10        ? Pipelines::kTp10
-        : q08c >= 0 ? static_cast<Pipelines::SurroundSource>(Pipelines::kYcbcr + q08c)
-        : yuv       ? Pipelines::kPlanes
-                    : Pipelines::kImage;
     for (int i = 0; i < keyMask_.distanceCount(); ++i) {
       keyMask_.begin(cmd, 0, width, height, keyMask_.distance(i));
-      vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.keyDistance(source));
-      if (tp10) direct_->bindTp10(cmd, pipelines_.tp10Layout(), *yuv);
-      else if (q08c >= 0) pipelines_.bindQ08c(cmd, q08c, *v.texture);
+      vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.keyDistance(src.surround));
+      if (src.tp10) direct_->bindTp10(cmd, pipelines_.tp10Layout(), *yuv);
+      else if (src.q08c >= 0) pipelines_.bindQ08c(cmd, src.q08c, *v.texture);
       else pipelines_.bindTextures(cmd, v.texture, Pipelines::kVideoBase, yuv ? &yuv->chroma() : nullptr);
       push();
       vkCmdDraw(cmd, 3, 1, 0, 0);
@@ -532,63 +652,38 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const
   if (!v.mipmaps) flags |= kBaseLevel;
   if (v.look) flags |= kLook;
   if (v.photo) flags |= kPhoto;
+  const VideoSource src = videoSource(v.texture, direct_);
   // A decoded frame: its planes, from their only level.
-  const DirectFrame* yuv = v.texture ? v.texture->yuv : nullptr;
+  const DirectFrame* yuv = src.yuv;
   if (yuv) flags |= kYuv | kBaseLevel;
   if (yuv ? yuv->color().tvGamma : v.tvGamma) flags |= kTvGamma;
   const Pipelines::SamplerId sampler =
       v.mipmaps && !yuv ? Pipelines::kVideoTrilinear : Pipelines::kVideoBase;
   const Texture* chroma = yuv ? &yuv->chroma() : nullptr;
-  // A Q10C frame: its TP10 descriptors, for the pipelines for them; a Q08C
-  // one: its image, for those of its chroma siting (no sharpening: with it
-  // on, VideoPlayer::setSharpened has mpv convert frames).
-  const bool tp10 = yuv && yuv->tp10() && direct_;
-  const int q08c = yuv && direct_ ? yuv->q08c() : -1;
   // keyMask: with the colour key's mask (KeyMask) as set 1.
   auto bind = [&](VkPipeline pipeline, bool keyMask = false) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-    if (tp10) {
+    if (src.tp10) {
       direct_->bindTp10(cmd, keyMask ? pipelines_.tp10KeyLayout() : pipelines_.tp10Layout(), *yuv,
                         keyMask);
       return;
     }
-    if (q08c >= 0) pipelines_.bindQ08c(cmd, q08c, *v.texture);
+    if (src.q08c >= 0) pipelines_.bindQ08c(cmd, src.q08c, *v.texture);
     else pipelines_.bindTextures(cmd, v.texture, sampler, chroma);
-    if (keyMask) pipelines_.bindKeyMask(cmd, q08c, keyMask_.set());
+    if (keyMask) pipelines_.bindKeyMask(cmd, src.q08c, keyMask_.set());
   };
   // The general pipelines.
   const MaskColours colours = v.seeThrough.maskColours;
   auto general = [&](bool screen, bool maskFirst, bool colourKey) {
-    if (tp10) return pipelines_.tp10(screen, maskFirst, colours, colourKey, plainEye_);
-    if (q08c >= 0) return pipelines_.q08c(q08c, screen, maskFirst, colours, colourKey, plainEye_);
+    if (src.tp10) return pipelines_.tp10(screen, maskFirst, colours, colourKey, plainEye_);
+    if (src.q08c >= 0)
+      return pipelines_.q08c(src.q08c, screen, maskFirst, colours, colourKey, plainEye_);
     return pipeline(
         Pipelines::videoPipeline(screen, maskFirst, colours, colourKey, sharpen > 0.0f));
   };
 
   if (v.format.projection == Projection::Flat) {
-    const ScreenSurface surface(v.screen, eyeDisplayAspect(v.format, v.frameAspect));
-    ScreenPush p{};
-    const Mat4& pose = surface.pose();
-    for (int r = 0; r < 3; ++r)
-      for (int c = 0; c < 4; ++c) p.pose[r][c] = pose.m[c * 4 + r];
-    p.size[0] = surface.width();
-    p.size[1] = surface.height();
-    p.size[2] = surface.distance();
-    p.size[3] = surface.radius();
-    for (int c = 0; c < 3; ++c) {
-      p.color[c] = v.texture ? v.balance[c] : kScreenColor[c];
-      p.adjust[c] = v.adjust[c];
-    }
-    p.color[3] = clear == ClearMode::Transparent ? v.opacity / 100.0f : 1.0f;
-    p.adjust[3] = sharpen;
-    if (v.texture) flags |= kTexture;
-    p.mode[1] = flags;
-    p.mode[2] = static_cast<uint32_t>(antiShimmerTaps(v.antiShimmer));
-    if (yuv)
-      for (int i = 0; i < 4; ++i) {
-        p.yuv[i] = yuv->color().range[i];
-        p.yuvMatrix[i] = yuv->color().matrix[i];
-      }
+    const ScreenPush p = screenPush(v, clear, sharpen, flags, yuv);
     bind(general(true, false, false));
     pushEye(cmd, eye);
     pushDraw(cmd, p);
@@ -597,66 +692,22 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const
   }
   if (!v.texture) return;
 
-  SurroundPush p{};
-  // Turned with the screen (head translation only through the correction's
-  // motion emulation, stereo_correction.h): local space into the picture's
-  // axes, the transpose of its rotation.
-  toPicture(v, p.toPicture);
-  for (int c = 0; c < 3; ++c) p.toPicture[c][3] = v.balance[c];
-  float fisheyeFov = 0.0f;
-  const int projection =
-      surroundProjection(v.format, v.frameAspect * eye.stereo[0] / eye.stereo[1], fisheyeFov);
-  p.params[0] = fisheyeFov;
-  p.params[1] = v.screen.zoom;
-  for (int c = 0; c < 3; ++c) p.adjust[c] = v.adjust[c];
-  p.adjust[3] = sharpen;
-  if (clear == ClearMode::KeyGreen) flags |= kKeyGreen;
-  if (clear == ClearMode::Transparent) flags |= kAlphaOut;
-  if (clear != ClearMode::Dark) {
-    // The packed mask is centred on each eye's part at 40% of its size.
-    if (v.seeThrough.packedAlpha) flags |= kPackedAlpha;
-    else if (v.seeThrough.greenKey > 0) flags |= kChromaKey;
-    else if (v.seeThrough.colourKey) flags |= kColourKey;
-    p.alpha[0] = 0.4f * eye.stereo[0];
-    p.alpha[1] = 0.4f * eye.stereo[1];
-    // The green screen settings (0..100) as the shader's thresholds.
-    p.chroma[0] = v.seeThrough.greenKey;
-    p.chroma[1] = 0.005f + 0.045f * v.key.softness / 100.0f;
-    p.chroma[2] = v.key.spill / 50.0f;
-    p.chroma[3] = 6.0f * v.key.shrink / 100.0f;
-    if (flags & kColourKey) {
-      // A flat background: its colour in alpha.x (keyColour() in
-      // video.glsl), its cut, and the part of its mask's image the frame's
-      // mask fills (drawKeyMask()).
-      p.chroma[0] = v.seeThrough.keyCut;
-      p.chroma[1] = v.seeThrough.keySoft;
-      KeyMask::scale(v.texture->width, v.texture->height, &p.chroma[2]);
-      p.alpha[0] = v.seeThrough.packedKeyColour();
-    }
-  }
-  if (correctEye(v, index, eye)) flags |= kCorrect;
-  p.mode[0] = static_cast<uint32_t>(projection);
-  p.mode[1] = flags;
-  const int taps = antiShimmerTaps(v.antiShimmer);
-  p.mode[2] = static_cast<uint32_t>(taps);
-  p.mode[3] = clear == ClearMode::Transparent ? static_cast<uint32_t>(v.opacity) : 100;
-  // A mask or key reads the frame as it came (VideoDraw::readsFrame); the
-  // picture settings are applied to what is shown (a general pipeline, as
-  // they aren't neutral then), a video's as mpv does (its Kr, Kb).
-  const bool readsFrame = (flags & (kPackedAlpha | kChromaKey | kColourKey)) ||
-                          (clear != ClearMode::Dark && v.seeThrough.picking);
-  if (yuv) {
-    const YuvColor& c = yuv->color();
-    for (int i = 0; i < 4; ++i) p.yuv[i] = readsFrame ? c.neutralRange[i] : c.range[i];
-    p.params[2] = c.matrix[0];
-    p.params[3] = c.matrix[1];
-    p.alpha[2] = c.matrix[2];
-    p.alpha[3] = c.matrix[3];
-  } else if (readsFrame) {
-    p.params[2] = 0.2126f;  // mpv's image: BT.709
-    p.params[3] = 0.0722f;
-  }
-  const bool maskFirst = (flags & kPackedAlpha) && (flags & (kKeyGreen | kAlphaOut));
+  const SurroundPush p = surroundPush(eye, index, v, clear, sharpen, flags, yuv);
+  // A colour key never has a packed mask (surroundPush()).
+  const bool colourKey = p.mode[1] & kColourKey;
+  const bool maskFirst = (p.mode[1] & kPackedAlpha) && (p.mode[1] & (kKeyGreen | kAlphaOut));
+  const VkPipeline own = surroundPipeline(v, src.surround, p, sharpen, maskFirst);
+  bind(own ? own : general(false, maskFirst, colourKey), colourKey);
+  pushEye(cmd, eye);
+  pushDraw(cmd, p);
+  vkCmdDraw(cmd, 3, 1, 0, 0);
+}
+
+VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::SurroundSource source,
+                                           const SurroundPush& p, float sharpen,
+                                           bool maskFirst) const {
+  const uint32_t flags = p.mode[1];
+  const int projection = static_cast<int>(p.mode[0]);
   // A common mode has a pipeline of its own: the full-size level with one
   // tap, no adjustments, no sharpening, a packed mask only with transparent
   // output, and a green screen (with shrink its own), with the colour
@@ -669,45 +720,30 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const
   const bool adjusted = v.adjust[0] != 0.0f || v.adjust[1] != 0.0f || v.adjust[2] != 0.0f;
   const bool balance = v.balance[0] != 0.0f || v.balance[1] != 0.0f || v.balance[2] != 0.0f;
   const bool commonMode =
-      (flags & kBaseLevel) && taps == 1 && !adjusted && sharpen <= 0.0f;
-  const auto source =
-      tp10        ? Pipelines::kTp10
-      : q08c >= 0 ? static_cast<Pipelines::SurroundSource>(Pipelines::kYcbcr + q08c)
-      : yuv       ? Pipelines::kPlanes
-                  : Pipelines::kImage;
+      (flags & kBaseLevel) && p.mode[2] == 1 && !adjusted && sharpen <= 0.0f;
   if (flags & kColourKey) {
-    VkPipeline keyed = VK_NULL_HANDLE;
     if (commonMode && projection < 3 && !(flags & kKeyGreen))
-      keyed = pipelines_.keyed(source, plainEye_, v.look, v.key.shrink > 0);
-    bind(keyed ? keyed : general(false, false, true), true);
-    pushEye(cmd, eye);
-    pushDraw(cmd, p);
-    vkCmdDraw(cmd, 3, 1, 0, 0);
-    return;
+      return pipelines_.keyed(source, plainEye_, v.look, v.key.shrink > 0);
+    return VK_NULL_HANDLE;
   }
-  VkPipeline common = VK_NULL_HANDLE;
-  if (commonMode && !(maskFirst && (flags & kKeyGreen)) &&
-      !((flags & kChromaKey) && (balance || v.look) && (flags & kKeyGreen))) {
-    const auto family = projection >= 3   ? Pipelines::kCubemap
-                        : projection == 2 ? Pipelines::kFisheye
-                                          : Pipelines::kEquirect;
-    const auto packed =
-        colours == MaskColours::RedBlue ? Pipelines::kPackedRedBlue : Pipelines::kPackedMask;
-    const auto cut = maskFirst            ? packed
-                     : flags & kChromaKey ? (p.chroma[3] > 0.0f ? Pipelines::kGreenScreenShrink
-                                                                : Pipelines::kGreenScreen)
-                                          : Pipelines::kUncut;
-    const auto finish = v.look  ? Pipelines::kLookBalanced
-                        : balance ? Pipelines::kBalanced
-                                  : Pipelines::kAsItIs;
-    // The other colours' cuts are made for fisheye alone, and shrink's not
-    // for cubemaps or with the look: else the general one.
-    common = pipelines_.surround(family, source, cut, plainEye_, finish);
-  }
-  bind(common ? common : general(false, maskFirst, false));
-  pushEye(cmd, eye);
-  pushDraw(cmd, p);
-  vkCmdDraw(cmd, 3, 1, 0, 0);
+  if (!commonMode || (maskFirst && (flags & kKeyGreen)) ||
+      ((flags & kChromaKey) && (balance || v.look) && (flags & kKeyGreen)))
+    return VK_NULL_HANDLE;
+  const auto family = projection >= 3   ? Pipelines::kCubemap
+                      : projection == 2 ? Pipelines::kFisheye
+                                        : Pipelines::kEquirect;
+  const auto packed = v.seeThrough.maskColours == MaskColours::RedBlue ? Pipelines::kPackedRedBlue
+                                                                       : Pipelines::kPackedMask;
+  const auto cut = maskFirst            ? packed
+                   : flags & kChromaKey ? (p.chroma[3] > 0.0f ? Pipelines::kGreenScreenShrink
+                                                              : Pipelines::kGreenScreen)
+                                        : Pipelines::kUncut;
+  const auto finish = v.look  ? Pipelines::kLookBalanced
+                      : balance ? Pipelines::kBalanced
+                                : Pipelines::kAsItIs;
+  // The other colours' cuts are made for fisheye alone, and shrink's not
+  // for cubemaps or with the look: else the general one.
+  return pipelines_.surround(family, source, cut, plainEye_, finish);
 }
 
 void SceneRenderer::drawOverlays(VkCommandBuffer cmd, const EyeData& eye,
