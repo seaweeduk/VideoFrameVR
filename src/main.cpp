@@ -663,18 +663,13 @@ int run(Options opts) {
   }
   FocusTargetSelector focusTargets;  // head direction or eye gaze
   GazeCorrection gazeCorrection;     // what the eye tracker is off by, from the menu's clicks
-  gazeCorrection.load(settings.gazeLearned, xr.runtimeVersion());
   bool gazeSitting = false;          // worn with input focus
-  // The headset came off or the input focus went: what the sitting's clicks
-  // said is remembered.
+  // The headset came off or the input focus went: what the clicks said is
+  // forgotten.
   auto endGazeSitting = [&] {
     if (!gazeSitting) return;
     gazeSitting = false;
     gazeCorrection.endSitting();
-    if (gazeCorrection.takeChanged()) {
-      settings.gazeLearned = gazeCorrection.saved();
-      saveSettings(settings);
-    }
   };
   FocusMarker focusMarker;
   if (!focusMarker.init(uploader)) return 1;
@@ -2456,11 +2451,6 @@ int run(Options opts) {
   sound.save();
   running.keepSharpen();
   session.keepResume();
-  gazeCorrection.endSitting();
-  if (gazeCorrection.takeChanged()) {
-    settings.gazeLearned = gazeCorrection.saved();
-    saveSettings(settings);
-  }
   gpu.savePipelineCache();
   return gpu.lost() || xr.failed() ? 1 : 0;
 }

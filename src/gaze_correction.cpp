@@ -3,61 +3,34 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 
 namespace {
-
-// Bump when a format or learner change makes previously saved fits unsuitable.
-// Independent of the app version: ordinary updates keep compatible learning.
-constexpr unsigned kLearningVersion = 1;
 
 constexpr double kBefore = 0.15;    // seconds before the press that the eyes and the dot rest
 constexpr float kGazeRest = 1.0f;   // degrees the gaze may be from its mean in that time
 constexpr float kDotRest = 1.5f;    // ... and the dot: pulling the trigger moves the hand
 constexpr double kQuick = 0.35;     // a click lasts at most this; longer is a drag or a hold
 // Clicks count within 35° of 5° below straight ahead (SteamVR's tracker takes
-// them within 27°; the ones furthest out say most about the tilt).
+// its own within 27°).
 constexpr float kView = 35.0f, kViewPitch = -5.0f;
-constexpr float kMaxStep = 6.0f;    // further than this from the correction in use: not looked at
-constexpr float kMaxOffset = 6.0f;  // the correction is never larger
-constexpr size_t kKept = 16;        // clicks of a sitting
-// A sitting's offset straight ahead is remembered from this many clicks, its
-// stretch if they were also this far apart along its axis; the last kVotes
-// sittings' are kept.
-constexpr size_t kEnough = 4;
-constexpr float kSpread = 25.0f;
-constexpr size_t kVotes = 5, kTrusted = 3;
-constexpr float kMaxStretch = 0.25f;  // degrees per degree
-// The fit: how strongly the plane is held to the remembered offset straight
-// ahead (as this many clicks saying so) and to the remembered stretch in its
-// tilt (per squared degree of spread the clicks have: two clicks 25° apart
-// count half for a tilt).
-constexpr float kHoldValue = 1.0f, kHoldTilt = 300.0f;
-constexpr float kClip = 1.5f;       // degrees a click counts beyond the fit so far
+constexpr float kMaxStep = 6.0f;    // further than this from the offset so far: not looked at
+constexpr float kMost = 3.0f;       // the correction is never larger; clicks saying more: none
+constexpr size_t kKept = 16;        // clicks
+constexpr double kFade = 30.0;      // seconds in which a click comes to count e times less
+constexpr float kHold = 1.0f;       // the offset is held to none, as this many new clicks saying so
+constexpr float kClip = 1.5f;       // degrees a click counts beyond the offset so far
 constexpr float kEase = 0.3f;       // seconds a change takes to show
+constexpr float kNone = 0.01f;      // degrees: less than this is none, exactly
 constexpr float kPi = 3.14159265f;
-
-float median(std::vector<float> v) {
-  std::sort(v.begin(), v.end());
-  const size_t n = v.size();
-  return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
-}
 
 float apart(GazeOffset a, GazeOffset b) { return std::hypot(a.yaw - b.yaw, a.pitch - b.pitch); }
 
-// Solves m x = v for a symmetric positive definite m.
-void solve(double m[3][3], double v[3], float x[3]) {
-  for (int a = 0; a < 3; ++a)
-    for (int r = a + 1; r < 3; ++r) {
-      const double f = m[r][a] / m[a][a];
-      for (int k = a; k < 3; ++k) m[r][k] -= f * m[a][k];
-      v[r] -= f * v[a];
-    }
-  for (int a = 2; a >= 0; --a) {
-    double sum = v[a];
-    for (int k = a + 1; k < 3; ++k) sum -= m[a][k] * x[k];
-    x[a] = static_cast<float>(sum / m[a][a]);
-  }
+bool within(GazeOffset o, float limit) {
+  return std::abs(o.yaw) <= limit && std::abs(o.pitch) <= limit;
+}
+
+float clipped(float value, float around) {
+  return std::clamp(value, around - kClip, around + kClip);
 }
 
 }  // namespace
@@ -67,33 +40,24 @@ GazeOffset gazeAngles(Vec3 d) {
 }
 
 Vec3 applyGazeFit(Vec3 d, const GazeFit& f) {
+  if (f.yaw == 0 && f.pitch == 0) return d;  // none: the gaze as it came, to the bit
   const GazeOffset a = gazeAngles(d);
-  auto added = [&](const float c[3]) {
-    return std::clamp(c[0] + c[1] * a.yaw + c[2] * a.pitch, -kMaxOffset, kMaxOffset);
-  };
-  const float y = (a.yaw + added(f.yaw)) * kPi / 180, p = (a.pitch + added(f.pitch)) * kPi / 180;
+  const float y = (a.yaw + f.yaw) * kPi / 180, p = (a.pitch + f.pitch) * kPi / 180;
   return {std::sin(y) * std::cos(p), std::sin(p), -std::cos(y) * std::cos(p)};
-}
-
-float GazeCorrection::Part::at(float yaw, float pitch) const {
-  return std::clamp(base[0] + plane[0] + (base[1] + plane[1]) * yaw + (base[2] + plane[2]) * pitch,
-                    -kMaxOffset, kMaxOffset);
-}
-
-GazeFit GazeCorrection::fit() const {
-  GazeFit f;
-  std::copy(parts_[0].shown, parts_[0].shown + 3, f.yaw);
-  std::copy(parts_[1].shown, parts_[1].shown + 3, f.pitch);
-  return f;
 }
 
 void GazeCorrection::update(const Input& in) {
   const float dt = last_ < 0 ? 0.0f : static_cast<float>(std::clamp(in.now - last_, 0.0, 0.1));
   last_ = in.now;
+  GazeOffset to;
+  switch (state_) {
+    case State::Following: to = offset(in.now); break;
+    case State::StoodDown: break;
+  }
   const float eased = 1 - std::exp(-dt / kEase);
-  for (Part& p : parts_)
-    for (int k = 0; k < 3; ++k)
-      p.shown[k] += (p.base[k] + p.plane[k] - p.shown[k]) * eased;
+  shown_.yaw += (to.yaw - shown_.yaw) * eased;
+  shown_.pitch += (to.pitch - shown_.pitch) * eased;
+  if (within(to, kNone) && within(shown_, kNone)) shown_ = {};
 
   Rest& r = history_[next_++ % history_.size()];
   r.at = in.now;
@@ -144,128 +108,56 @@ bool GazeCorrection::rested(double now) {
   return true;
 }
 
+// The click just made: where the eyes were, the dot, less the gaze.
 void GazeCorrection::learn() {
-  // Where the eyes were, the dot, less the gaze; not if the corrected gaze is far from it.
-  const float click[2] = {pressDot_.yaw - pressGaze_.yaw, pressDot_.pitch - pressGaze_.pitch};
-  for (int i = 0; i < 2; ++i)
-    if (std::abs(parts_[i].at(pressGaze_.yaw, pressGaze_.pitch) - click[i]) > kMaxStep) return;
-  for (int i = 0; i < 2; ++i) {
-    Part& p = parts_[i];
-    p.clicks.push_back({pressGaze_.yaw, pressGaze_.pitch, click[i]});
-    if (p.clicks.size() > kKept) p.clicks.erase(p.clicks.begin());
-    settle(p);
+  const GazeOffset off = {pressDot_.yaw - pressGaze_.yaw, pressDot_.pitch - pressGaze_.pitch};
+  switch (state_) {
+    case State::Following: break;
+    case State::StoodDown:
+      if (!within(off, kMost)) return;
+      follow();
+      break;
   }
-  std::printf("Gaze correction: %+.1f° right, %+.1f° up straight ahead (%zu and %zu clicks)\n",
-              parts_[0].at(0, 0), parts_[1].at(0, 0), parts_[0].clicks.size(),
-              parts_[1].clicks.size());
-}
-
-// The plane through the sitting's clicks by least squares, as what it adds
-// to what is remembered: held to nothing, each click counting for at most
-// kClip beyond what the plane so far says there.
-void GazeCorrection::settle(Part& p) {
-  if (p.clicks.empty()) {
-    std::fill(p.plane, p.plane + 3, 0.0f);
+  const GazeOffset so = offset(pressedAt_);
+  if (!within({off.yaw - so.yaw, off.pitch - so.pitch}, kMaxStep)) return;
+  clicks_.push_back({pressedAt_, {clipped(off.yaw, so.yaw), clipped(off.pitch, so.pitch)}});
+  if (clicks_.size() > kKept) clicks_.erase(clicks_.begin());
+  const GazeOffset said = offset(pressedAt_);
+  if (!within(said, kMost)) {
+    standDown();
     return;
   }
-  double m[3][3] = {{kHoldValue, 0, 0}, {0, kHoldTilt, 0}, {0, 0, kHoldTilt}}, v[3] = {};
-  for (const Click& c : p.clicks) {
-    const double x[3] = {1, c.yaw, c.pitch};
-    const float remembered = p.base[0] + p.base[1] * c.yaw + p.base[2] * c.pitch;
-    const float so = p.plane[0] + p.plane[1] * c.yaw + p.plane[2] * c.pitch;
-    const double off = std::clamp(c.off - remembered, so - kClip, so + kClip);
-    for (int a = 0; a < 3; ++a) {
-      for (int b = 0; b < 3; ++b) m[a][b] += x[a] * x[b];
-      v[a] += x[a] * off;
-    }
-  }
-  solve(m, v, p.plane);
+  std::printf("Gaze correction: %+.1f° right, %+.1f° up (%zu clicks)\n", said.yaw, said.pitch,
+              clicks_.size());
 }
 
-// What a sitting starts from: the medians of the sittings' stretch and
-// offset, each counted in part until there are kTrusted of them.
-void GazeCorrection::remember(Part& p, int own) {
-  auto trusted = [](const std::vector<float>& v) {
-    return v.empty() ? 0.0f
-                     : median(v) * std::min(1.0f, static_cast<float>(v.size()) /
-                                                      static_cast<float>(kTrusted));
-  };
-  p.base[own] = trusted(p.votes);
-  p.base[0] = trusted(p.ahead);
+// What the clicks say at `now`: their mean, each counting for less with its
+// age, held to none.
+GazeOffset GazeCorrection::offset(double now) const {
+  double weight = kHold, yaw = 0, pitch = 0;
+  for (const Click& c : clicks_) {
+    const double w = std::exp(-std::max(now - c.at, 0.0) / kFade);
+    weight += w;
+    yaw += w * c.counted.yaw;
+    pitch += w * c.counted.pitch;
+  }
+  return {static_cast<float>(yaw / weight), static_cast<float>(pitch / weight)};
+}
+
+void GazeCorrection::follow() {
+  clicks_.clear();
+  state_ = State::Following;
+}
+
+void GazeCorrection::standDown() {
+  clicks_.clear();
+  state_ = State::StoodDown;
+  std::printf("Gaze correction: none, the clicks say more than %.0f°\n", kMost);
 }
 
 void GazeCorrection::endSitting() {
   pending_ = false;
-  for (int i = 0; i < 2; ++i) {
-    Part& p = parts_[i];
-    const int own = i + 1;  // the tilt along its own axis
-    float low = 0, high = 0;
-    for (const Click& c : p.clicks) {
-      const float along = i ? c.pitch : c.yaw;
-      low = &c == &p.clicks.front() ? along : std::min(low, along);
-      high = &c == &p.clicks.front() ? along : std::max(high, along);
-    }
-    if (p.clicks.size() >= kEnough) {
-      p.ahead.push_back(std::clamp(p.base[0] + p.plane[0], -kMaxOffset, kMaxOffset));
-      if (p.ahead.size() > kVotes) p.ahead.erase(p.ahead.begin());
-      if (high - low >= kSpread) {
-        p.votes.push_back(std::clamp(p.base[own] + p.plane[own], -kMaxStretch, kMaxStretch));
-        if (p.votes.size() > kVotes) p.votes.erase(p.votes.begin());
-      }
-      remember(p, own);
-      changed_ = true;
-    }
-    p.clicks.clear();
-    settle(p);
-  }
-}
-
-// "<learning version>;<runtime>;<yaw>;<pitch>", each axis
-// "<stretches>/<offsets>": stretch in ten-thousandths of a degree per degree
-// and offset in hundredths of a degree, with spaces between sittings.
-// Unversioned data and other learning/runtime versions start fresh.
-void GazeCorrection::load(const std::string& saved, uint64_t runtime) {
-  runtime_ = runtime;
-  const std::string prefix = std::to_string(kLearningVersion) + ';' + std::to_string(runtime) + ';';
-  if (saved.compare(0, prefix.size(), prefix) != 0) return;
-  const size_t split = saved.find(';', prefix.size());
-  if (split == std::string::npos) return;
-  const std::string lists[2] = {saved.substr(prefix.size(), split - prefix.size()),
-                               saved.substr(split + 1)};
-  auto read = [](const char*& at, std::vector<float>& into, float unit, float limit) {
-    while (into.size() < kVotes) {
-      char* end = nullptr;
-      const long v = std::strtol(at, &end, 10);
-      if (end == at) break;
-      at = end;
-      into.push_back(std::clamp(static_cast<float>(v) / unit, -limit, limit));
-    }
-  };
-  for (int i = 0; i < 2; ++i) {
-    Part& p = parts_[i];
-    const char* at = lists[i].c_str();
-    read(at, p.votes, 10000, kMaxStretch);
-    if (*at == '/') read(++at, p.ahead, 100, kMaxOffset);
-    remember(p, i + 1);
-    std::copy(p.base, p.base + 3, p.shown);
-  }
-}
-
-std::string GazeCorrection::saved() const {
-  std::string out = std::to_string(kLearningVersion) + ';' + std::to_string(runtime_);
-  for (const Part& p : parts_) {
-    out += ';';
-    for (size_t i = 0; i < p.votes.size(); ++i)
-      out += (i ? " " : "") + std::to_string(std::lround(p.votes[i] * 10000));
-    out += '/';
-    for (size_t i = 0; i < p.ahead.size(); ++i)
-      out += (i ? " " : "") + std::to_string(std::lround(p.ahead[i] * 100));
-  }
-  return out;
-}
-
-bool GazeCorrection::takeChanged() {
-  const bool changed = changed_;
-  changed_ = false;
-  return changed;
+  history_ = {};
+  shown_ = {};
+  follow();
 }

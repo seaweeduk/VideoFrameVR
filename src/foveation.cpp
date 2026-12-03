@@ -224,9 +224,7 @@ void Foveation::update(const GazeFit& correction, Quat head) {
         ++failures_;
         centres[0][0] = centres[0][1] = centres[1][0] = centres[1][1] = 0;
       }
-      bool nonzero = false;
-      for (int k = 0; k < 3; ++k)
-        nonzero = nonzero || correction.yaw[k] != 0 || correction.pitch[k] != 0;
+      const bool nonzero = correction.yaw != 0 || correction.pitch != 0;
       // Preserve the runtime's blink/loss fallback and the exact off path.
       const bool correct = ok && valid && nonzero;
       for (int i = 0; i < 2; ++i) {

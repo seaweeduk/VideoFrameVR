@@ -36,7 +36,7 @@ struct FocusPreferences {
   bool eyeTracking = false;  // aim automatic focus with the eyes (else the head direction)
   // Apply the correction learned from menu clicks to the focus target.
   // Off uses the runtime's gaze unchanged; learning continues in the background.
-  bool gazeCorrect = true;
+  bool gazeCorrect = false;
   // The viewer's IPD for the correction: the
   // headset's eye separation, or this value (tenths of a mm, 40-90 mm).
   bool autoIpd = true;

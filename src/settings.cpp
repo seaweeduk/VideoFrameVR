@@ -99,7 +99,6 @@ std::string allLines(const Settings& s) {
   out << "refresh_rate=" << s.refreshRate << "\n";
   out << "performance_preset=" << performancePresetName(s.performancePreset) << "\n";
   out << focusSettingLines(s.focus, s.focusPrefs);
-  out << "gaze_correction_learned=" << s.gazeLearned << "\n";
   out << "motion_emulation=" << (s.motionEmulation ? 1 : 0) << "\n";
   out << "motion_distance_cm=" << s.motionDistance << "\n";
   out << "resume=" << (s.resume ? 1 : 0) << "\n";
@@ -257,12 +256,12 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "pointer_hue")
       s.pointer.hue = std::clamp(std::atoi(value.c_str()), kAccentHue.least, kAccentHue.most);
     else if (key == "language") s.language = value;
-    else if (key == "gaze_correction_learned") s.gazeLearned = value;
     else if (key == "keyboard_layout") s.keyboardLayout = value;
     else if (key == "keyboard_layout_other") s.keyboardOther = value;
     else if (key == "floating_subtitles_2d") s.floatingSubtitles = value == "1";
     else if (key == "background") s.background = value != "0";
     else if (key == "passthrough") continue;  // old global value is not carried into videos
+    else if (key == "gaze_correction_learned") continue;  // earlier sittings' eye tracker error: not used
     else if (key == "tv_gamma") s.tvGamma = value == "1";
     else if (key == "last_folder") s.lastFolder = value;
     else if (key == "downloads_to") s.downloadsTo = value;
