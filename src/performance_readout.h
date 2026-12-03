@@ -9,6 +9,8 @@
 #include <optional>
 #include <string>
 
+struct Settings;
+
 // A small readout of how smoothly the app runs, head-locked at the bottom
 // left of the view, also with the menu closed (Settings → Show performance,
 // or --show-performance for one run). Every half second it shows, over the
@@ -27,15 +29,28 @@ class PerformanceReadout {
  public:
   bool init(Uploader& uploader);
 
-  // Switched on: what was counted before is forgotten.
-  void restart(double now);
-  // Each headset frame drawn: its predicted display time (seconds).
+  // Shown or hidden; the player counts its frames while it is shown (and
+  // always with --timing).
+  // Switched on, what was counted before is forgotten.
+  void show(bool on, VideoPlayer& player, double now);
+  bool shown() const { return shown_; }
+  // Settings → Show performance: switched, and saved as the setting.
+  void toggle(Settings& settings, VideoPlayer& player, double now);
+
+  // Each headset frame drawn: its predicted display time (seconds). The
+  // frames per second are counted also while the readout is hidden.
   void frameDrawn(double displayTime) {
+    ++fpsFrames_;
+    if (!fpsSince_ || displayTime - *fpsSince_ >= 1.0) countFps(displayTime);
+    if (!shown_) return;
     ++frames_;
     lastDisplay_ = displayTime;
   }
+  // Frames drawn per second, for the strip (0 = not known yet).
+  int appFps() const { return appFps_; }
   // A frame's GPU time, both eyes and the rest of the submission (ms).
   void gpuTime(double ms) {
+    if (!shown_) return;
     gpuSum_ += ms;
     ++gpuFrames_;
   }
@@ -79,8 +94,16 @@ class PerformanceReadout {
     };
     std::optional<Video> video;  // played through the whole step
   };
+  void restart(double now);
+  void countFps(double displayTime);
   void draw();
 
+  bool shown_ = false;
+  // Frames drawn per second: counted over one-second spans of the runtime's
+  // display times, which fall on the headset's refresh, so a frame drawn at
+  // every refresh counts as exactly the refresh rate.
+  int appFps_ = 0, fpsFrames_ = 0;
+  std::optional<double> fpsSince_;  // the span's start
   CairoCanvas canvas_;
   bool dirty_ = true;
   double nextAt_ = 0, lastAt_ = 0;

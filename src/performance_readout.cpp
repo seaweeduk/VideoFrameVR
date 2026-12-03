@@ -1,5 +1,6 @@
 #include "performance_readout.h"
 
+#include "settings.h"
 #include "strings.h"
 #include "vr_space.h"
 
@@ -25,6 +26,27 @@ constexpr float kDistance = 2.0f, kLeft = 0.2967f, kDown = 0.2793f, kPanelW = 0.
 }  // namespace
 
 bool PerformanceReadout::init(Uploader& uploader) { return canvas_.init(uploader, kWidth, kHeight); }
+
+void PerformanceReadout::show(bool on, VideoPlayer& player, double now) {
+  std::printf("Performance readout: %s\n", on ? "on" : "off");
+  shown_ = on;
+  player.setCounting(on);
+  if (on) restart(now);
+}
+
+void PerformanceReadout::toggle(Settings& settings, VideoPlayer& player, double now) {
+  settings.showPerformance = !shown_;
+  saveSettings(settings);
+  show(settings.showPerformance, player, now);
+}
+
+void PerformanceReadout::countFps(double displayTime) {
+  // Not the first frame, nor the first after the session paused: a span ends.
+  if (fpsSince_ && displayTime - *fpsSince_ <= 2.0)
+    appFps_ = static_cast<int>(std::lround(fpsFrames_ / (displayTime - *fpsSince_)));
+  fpsFrames_ = 0;
+  fpsSince_ = displayTime;
+}
 
 void PerformanceReadout::restart(double now) {
   frames_ = 0;

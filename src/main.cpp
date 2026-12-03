@@ -589,14 +589,7 @@ int run(Options opts) {
   // line's for this run until the menu switches it.
   PerformanceReadout readout;
   if (!readout.init(uploader)) return 1;
-  bool showPerformance = opts.showPerformance || settings.showPerformance;
-  auto switchReadout = [&](bool on) {
-    std::printf("Performance readout: %s\n", on ? "on" : "off");
-    showPerformance = on;
-    player.setCounting(on);
-    if (on) readout.restart(glfwGetTime());
-  };
-  switchReadout(showPerformance);
+  readout.show(opts.showPerformance || settings.showPerformance, player, glfwGetTime());
   Autofocus autofocus;  // without it, only manual stereo focus
   autofocus.init(opts.timing);
   // A packed mask's second layer showing late (mask_probe.h), from GL or
@@ -883,9 +876,7 @@ int run(Options opts) {
         hideSetupBanner();
         break;
       case MenuCommand::ToggleShowPerformance:
-        settings.showPerformance = !showPerformance;
-        saveSettings(settings);
-        switchReadout(settings.showPerformance);
+        readout.toggle(settings, player, glfwGetTime());
         break;
       case MenuCommand::ToggleScripts:
       case MenuCommand::SetScriptAddress:
@@ -1121,11 +1112,6 @@ int run(Options opts) {
 
   bool xrQuit = false;
   FrameTimer timer(opts.timing);
-  // Frames drawn per second, for the strip: counted over one-second spans of
-  // the runtime's display times, which fall on the headset's refresh, so a
-  // frame drawn at every refresh counts as exactly the refresh rate.
-  int appFps = 0, framesCounted = 0;
-  double fpsSince = -1;
   double resolutionCycleAt = glfwGetTime() + opts.resolutionCycleSeconds;
   size_t resolutionCycleStep = 0;
   FrameScene scene;  // what each frame draws
@@ -1338,18 +1324,7 @@ int run(Options opts) {
 
   auto trackHead = [&] {
     now = glfwGetTime();
-    const double shownAt = xr.displayTime();
-    ++framesCounted;
-    if (fpsSince < 0 || shownAt - fpsSince > 2.0) {
-      // The first frame, or the first after the session paused: a new span.
-      framesCounted = 0;
-      fpsSince = shownAt;
-    } else if (shownAt - fpsSince >= 1.0) {
-      appFps = static_cast<int>(std::lround(framesCounted / (shownAt - fpsSince)));
-      framesCounted = 0;
-      fpsSince = shownAt;
-    }
-    if (showPerformance) readout.frameDrawn(shownAt);
+    readout.frameDrawn(xr.displayTime());
     headPos = {};
     headRot = {};
     headValid = xr.headPose(headPos, headRot);
@@ -1895,10 +1870,10 @@ int run(Options opts) {
     view.focus.supported = stereoCorrectionSupported(running.format) && xr.eyeCount() == 2;
     view.focus.unavailable = !autofocus.available();
     view.focus.targetNotice = targetNotice(focusTargets.status());
-    view.showPerformance = showPerformance;
+    view.showPerformance = readout.shown();
     view.controls.type = paired.shownType(settings);
     view.setupBanner = setupBanner;
-    view.appFps = appFps;
+    view.appFps = readout.appFps();
     view.focus.headsetIpdTenthMm =
         focusIn.headValid
             ? 5 * static_cast<int>(std::lround(2000.0f * length(focusIn.rightEye - focusIn.leftEye)))
@@ -2092,7 +2067,7 @@ int run(Options opts) {
       const Vec3 center = headPos + transformDir(frame, {0.0f, 0.0f, -kAt});
       overlays.push_back(loadingText.item(translation(center) * frame, kScale));
     }
-    if (showPerformance) {
+    if (readout.shown()) {
       if (readout.due(now)) {
         PerformanceReadout::State state;
         const double period = xr.displayPeriod();
@@ -2229,7 +2204,7 @@ int run(Options opts) {
         if (renderer.readTimes(*slot, gpuTimes)) {
           timer.gpu(gpuTimes.upload, gpuTimes.keyMask, gpuTimes.eye[0], gpuTimes.eye[1], gpuTimes.mirror,
                     gpuTimes.frame);
-          if (showPerformance) readout.gpuTime(gpuTimes.frame);
+          readout.gpuTime(gpuTimes.frame);
         }
         const EyeFrame* eyes = xr.acquireEyes();
         if (eyes) mirror.acquire(*slot);
