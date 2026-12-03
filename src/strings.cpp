@@ -99,6 +99,9 @@ constexpr Strings englishStrings() {
   s.tipPause = "Pause";
   s.tipStop = "Stop";
   s.tipMute = "Mute / unmute";
+  s.tipLoopFrom = "Loop from here";
+  s.tipLoopTo = "Loop to here";
+  s.tipLoopOff = "Stop looping";
   s.tipSlideshow = "Slideshow";
   s.deletePhotoTitle = "Delete photo?";
   s.tipDeletePhoto = "Delete photo";

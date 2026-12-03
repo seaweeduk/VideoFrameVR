@@ -74,6 +74,9 @@ Strings frenchStrings(const Strings& english) {
   s.tipPause = "Pause";
   s.tipStop = "Arrêter";
   s.tipMute = "Couper / rétablir le son";
+  s.tipLoopFrom = "Boucler à partir d'ici";
+  s.tipLoopTo = "Boucler jusqu'ici";
+  s.tipLoopOff = "Arrêter la boucle";
   s.tipSlideshow = "Diaporama";
   s.deletePhotoTitle = "Supprimer la photo ?";
   s.tipDeletePhoto = "Supprimer la photo";

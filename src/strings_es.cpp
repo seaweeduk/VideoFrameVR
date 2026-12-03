@@ -74,6 +74,9 @@ Strings spanishStrings(const Strings& english) {
   s.tipPause = "Pausar";
   s.tipStop = "Detener";
   s.tipMute = "Silenciar / activar sonido";
+  s.tipLoopFrom = "Bucle desde aquí";
+  s.tipLoopTo = "Bucle hasta aquí";
+  s.tipLoopOff = "Quitar el bucle";
   s.tipSlideshow = "Pase de diapositivas";
   s.deletePhotoTitle = "¿Eliminar foto?";
   s.tipDeletePhoto = "Eliminar foto";

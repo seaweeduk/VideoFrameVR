@@ -74,6 +74,9 @@ Strings germanStrings(const Strings& english) {
   s.tipPause = "Pause";
   s.tipStop = "Stopp";
   s.tipMute = "Ton aus / an";
+  s.tipLoopFrom = "Schleife ab hier";
+  s.tipLoopTo = "Schleife bis hier";
+  s.tipLoopOff = "Schleife beenden";
   s.tipSlideshow = "Diashow";
   s.deletePhotoTitle = "Foto löschen?";
   s.tipDeletePhoto = "Foto löschen";

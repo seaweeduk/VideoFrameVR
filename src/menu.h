@@ -472,7 +472,7 @@ class Menu {
                     Globe, FormatDome, ProjFlat, Proj180, Proj360,
                     Fisheye180, Fisheye190, Fisheye200, Cube, StereoMono, StereoSbs, StereoTb,
                     Slideshow, JumpTop, JumpBottom, Grid, MenuLines, Focus, Audio, Subtitles, Chapters,
-                    List, Star,
+                    LoopPart, List, Star,
                     StarFilled, Search, Library, Video, Pin, MoveUp, MoveDown,
                     Download, Check, Card, Storage, Close, Pencil, Plus,
                     Refresh, Arrow, ArrowRight, Chevron, Caret, Trigger, Controller, Warning,

@@ -74,6 +74,9 @@ Strings japaneseStrings(const Strings& english) {
   s.tipPause = "一時停止";
   s.tipStop = "停止";
   s.tipMute = "ミュート切り替え";
+  s.tipLoopFrom = "ここから区間リピート";
+  s.tipLoopTo = "ここまで区間リピート";
+  s.tipLoopOff = "区間リピートを解除";
   s.tipSlideshow = "スライドショー";
   s.deletePhotoTitle = "写真を削除しますか？";
   s.tipDeletePhoto = "写真を削除";

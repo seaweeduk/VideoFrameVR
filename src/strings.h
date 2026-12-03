@@ -1415,6 +1415,10 @@ struct Strings {
   const char* tipPause;
   const char* tipStop;
   const char* tipMute;
+  // Loop part's (MenuCommand::CycleLoop): what its next press does.
+  const char* tipLoopFrom;
+  const char* tipLoopTo;
+  const char* tipLoopOff;
   const char* tipSlideshow;
   const char* deletePhotoTitle;
   const char* tipDeletePhoto;

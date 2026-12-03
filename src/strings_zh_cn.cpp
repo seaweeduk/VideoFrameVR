@@ -74,6 +74,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.tipPause = "暂停";
   s.tipStop = "停止";
   s.tipMute = "静音/取消静音";
+  s.tipLoopFrom = "从这里开始循环";
+  s.tipLoopTo = "循环到这里";
+  s.tipLoopOff = "停止循环";
   s.tipSlideshow = "幻灯片播放";
   s.deletePhotoTitle = "删除照片？";
   s.tipDeletePhoto = "删除照片";

@@ -203,9 +203,11 @@ void Menu::update(const MenuView& view) {
   const bool ticked =
       static_cast<int>(a.position) != static_cast<int>(b.position) ||
       (view.streaming && static_cast<int>(a.bufferedUntil) != static_cast<int>(b.bufferedUntil));
-  // ... as do the chapters replaced by as many others (their marks, their list).
+  // ... as do the chapters replaced by as many others (their marks, their list)
+  // and the loop's points (its part on the band, Loop part's button).
   const bool playing = a.paused != b.paused || std::abs(a.volume - b.volume) > 0.5 || a.muted != b.muted ||
-                       a.chaptersRevision != b.chaptersRevision;
+                       a.chaptersRevision != b.chaptersRevision || a.loopStart != b.loopStart ||
+                       a.loopEnd != b.loopEnd;
   const bool changed =
       std::abs(a.duration - b.duration) > 0.5 || a.title != b.title ||
       !sameTracks(a.tracks, b.tracks) ||

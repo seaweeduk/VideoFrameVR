@@ -396,6 +396,27 @@ void Menu::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s, doub
       cairo_stroke(cr);
       cairo_restore(cr);
       break;
+    case Icon::LoopPart:
+      // A part's two ends, as the timeline frames them, and an arrow from
+      // its end back to its start.
+      beginIcon24(cr, x, y, s);
+      cairo_move_to(cr, 8.5, 15.5);
+      cairo_line_to(cr, 5, 15.5);
+      cairo_line_to(cr, 5, 21);
+      cairo_line_to(cr, 8.5, 21);
+      cairo_move_to(cr, 15.5, 15.5);
+      cairo_line_to(cr, 19, 15.5);
+      cairo_line_to(cr, 19, 21);
+      cairo_line_to(cr, 15.5, 21);
+      cairo_move_to(cr, 19, 11);
+      cairo_arc_negative(cr, 12, 11, 7, 0, -M_PI);
+      cairo_line_to(cr, 5, 12);
+      cairo_move_to(cr, 2.2, 9.2);
+      cairo_line_to(cr, 5, 12);
+      cairo_line_to(cr, 7.8, 9.2);
+      cairo_stroke(cr);
+      cairo_restore(cr);
+      break;
     case Icon::Star:
     case Icon::StarFilled: {
       // A five-pointed star, outlined or filled (a favourite).
@@ -915,6 +936,7 @@ bool Menu::onePaint(Icon icon) {
     case Icon::MenuLines:
     case Icon::Subtitles:
     case Icon::Chapters:
+    case Icon::LoopPart:
     case Icon::List:
     case Icon::Star:
     case Icon::StarFilled:

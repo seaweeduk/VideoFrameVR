@@ -74,6 +74,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.tipPause = "Pausar";
   s.tipStop = "Parar";
   s.tipMute = "Desativar / ativar som";
+  s.tipLoopFrom = "Loop a partir daqui";
+  s.tipLoopTo = "Loop até aqui";
+  s.tipLoopOff = "Parar o loop";
   s.tipSlideshow = "Apresentação de fotos";
   s.deletePhotoTitle = "Excluir foto?";
   s.tipDeletePhoto = "Excluir foto";

@@ -26,6 +26,53 @@ bool hardwareCodec(const std::string& codec, bool av1) {
   return codec == "h264" || codec == "hevc" || (av1 && codec == "av1");
 }
 
+// Whether an A-B loop is set: both points, apart (mpv ignores a loop whose
+// points are equal).
+bool loopSet(const PlaybackState& p) { return p.loopStart && p.loopEnd && *p.loopStart != *p.loopEnd; }
+
+// The loop's part on the band: a bracket at its start and one at its end,
+// lighter between them, a little shorter than the band. With only its start
+// set, or both at one place, the start's bracket alone.
+void drawLoopPart(cairo_t* cr, const PlaybackState& p) {
+  using namespace strip;
+  const double in = kit::kSpaceTight, r = kit::kPieceCorner;
+  const double y0 = kBandY + in, y1 = kBandY + kBandH - in;
+  const auto at = [&](double t) {
+    return onPixel(std::clamp(kLeft + (kRight - kLeft) * t / p.duration, kLeft + in, kRight - in));
+  };
+  // mpv loops between the two, whichever comes first.
+  const bool both = loopSet(p);
+  const double x0 = at(both ? std::min(*p.loopStart, *p.loopEnd) : *p.loopStart);
+  const double x1 = both ? at(std::max(*p.loopStart, *p.loopEnd)) : x0;
+  // Inside the band: a bracket's arms at its ends go no further.
+  cairo_save(cr);
+  cairo_rectangle(cr, kLeft + in - 1, kBandY, kRight - kLeft - 2 * in + 2, kBandH);
+  cairo_clip(cr);
+  const double arm = both ? std::min(r + 12, (x1 - x0) / 2) : r + 12, bend = std::min(r, arm);
+  if (both) {
+    roundedRect(cr, x0, y0, x1 - x0, y1 - y0, bend);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.12);
+    cairo_fill(cr);
+  }
+  // "[" at x, or mirrored, "]".
+  const auto bracket = [&](double x, double toward) {
+    cairo_save(cr);
+    cairo_translate(cr, x, 0);
+    cairo_scale(cr, toward, 1);
+    cairo_move_to(cr, arm, y0);
+    cairo_arc_negative(cr, bend, y0 + bend, bend, -M_PI / 2, -M_PI);
+    cairo_arc_negative(cr, bend, y1 - bend, bend, M_PI, M_PI / 2);
+    cairo_line_to(cr, arm, y1);
+    cairo_restore(cr);
+  };
+  bracket(x0, 1);
+  if (both) bracket(x1, -1);
+  cairo_set_line_width(cr, 2);
+  cairo_set_source_rgba(cr, 1, 1, 1, 0.65);
+  cairo_stroke(cr);
+  cairo_restore(cr);
+}
+
 }  // namespace
 
 void Menu::layoutMain() {
@@ -306,7 +353,8 @@ void Menu::layoutTransport(StripLayout& strip) {
 }
 
 // The tools left of the transport: recenter, the running video's rating,
-// and the audio track, subtitles and chapters, each opening its list above it.
+// the audio track, subtitles and chapters, each opening its list above it,
+// and Loop part.
 void Menu::layoutTools(StripLayout& strip) {
   const Strings& t = text();
   const PlaybackState& p = view_.playback;
@@ -368,6 +416,12 @@ void Menu::layoutTools(StripLayout& strip) {
              std::string(t.chapter) + " " + std::to_string(std::max(0, p.chapter) + 1) + "/" +
                  std::to_string(p.chapters.size()),
              Dropdown::Chapters);
+  }
+  // Loop part, where there is a timeline to loop on: its tooltip says what
+  // the next press does; lit while a loop is set.
+  if (!view_.photo && p.duration > 0) {
+    const char* tip = !p.loopStart ? t.tipLoopFrom : !p.loopEnd ? t.tipLoopTo : t.tipLoopOff;
+    tool(Icon::LoopPart, tip, command(MenuCommand::CycleLoop), loopSet(p));
   }
 
   // The open list, above its button.
@@ -534,8 +588,8 @@ Menu::BandMarks Menu::bandMarks() const {
 
 // The clock, what is playing and the frame rate along the top, then the
 // band: the timeline, a well filled in the accent up to the position (the
-// downloaded part of a stream lighter beyond it), chapter marks, the head;
-// the title on its left and the time on its right.
+// downloaded part of a stream lighter beyond it), the looped part, chapter
+// marks, the head; the title on its left and the time on its right.
 void Menu::drawMainPage(cairo_t* cr) {
   if (view_.keyPicking) {
     drawKeyPick(cr);
@@ -586,6 +640,7 @@ void Menu::drawMainPage(cairo_t* cr) {
       }
     }
     drawAccentFill(cr, x, kBandY, w * fraction, kBandH, 0.92, kit::kCorner, w);
+    if (p.loopStart) drawLoopPart(cr, p);
     if (p.chapters.size() > 1) {
       for (const Chapter& c : p.chapters)
         if (c.time > 0 && c.time < p.duration)
