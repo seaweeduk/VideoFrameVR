@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 // Showing the last drawn frame again instead of drawing one that would look
 // the same (docs/vulkan-renderer.md, 12). A headset frame is due at every
@@ -20,13 +21,20 @@
 // told from a drawn one:
 //  - what it shows is what the last drawn frame showed: the same picture,
 //    drawn the same way, with the same picture subtitles on a flat screen,
-//    and nothing else over it (menus, the pointer, text subtitles, messages
-//    and the rest are drawn every frame);
+//    and the same things over it (menus, the pointer, the controllers, text
+//    subtitles, messages), each as it was drawn: its canvas not drawn on
+//    since, as opaque, the same control pointed, and where it was to within
+//    a pixel. So whatever is redrawn, fades, eases or moves is drawn in
+//    every frame, and a menu at rest is not. Held hands are never that
+//    still: the controllers and the pointer's beam may be a few pixels
+//    from where they were drawn, but not where the beam meets a menu. A
+//    seek preview, a photo and the foveation view are always drawn;
 //  - the head has turned so little since that frame was drawn that
 //    reprojection covers it (the view's edge moves by a few pixels at most),
-//    and what reprojection does not follow (a flat screen as the eyes move,
-//    the stereo correction with its motion and focus distance, a zoomed
-//    view as the head turns) moved by less than a pixel;
+//    and what reprojection does not follow (a flat screen and what is over
+//    the picture as the eyes move, the stereo correction with its motion
+//    and focus distance, a zoomed view as the head turns) moved by less
+//    than a pixel;
 //  - the gaze is still well inside the sharp area of that frame's density map;
 //  - the frame was drawn no longer ago than kMaxAge, whatever else holds.
 //
@@ -37,9 +45,11 @@ class FrameReuse {
  public:
   // Longer ago than this, a frame is drawn again: 30 drawn frames a second
   // at least. It bounds how late a change this comparison does not see can
-  // show. Drawing less often costs more than it saves on the Steam Frame:
-  // at 18 frames a second (a paused video with 50 ms here) its GPU's clock
-  // falls and rises between draws and one drawn frame in ten came late.
+  // show (the picture's light on the controllers, which SceneRenderer eases
+  // in the frames it draws). Drawing less often costs more than it saves on
+  // the Steam Frame: at 18 frames a second (a paused video with 50 ms here)
+  // its GPU's clock falls and rises between draws and one drawn frame in ten
+  // came late.
   static constexpr double kMaxAge = 0.030;
 
   // What a frame's eye images depend on.
@@ -58,19 +68,25 @@ class FrameReuse {
     uint64_t maps = 0;
     VkOffset2D mapOffset[2] = {};
     VkExtent2D sharp[2] = {};
+    // A canvas was drawn on since the last drawn frame, which the next one
+    // uploads (Uploader::pending()).
+    bool uploads = false;
   };
 
   // Why a frame is drawn, or Same: the last drawn frame does as well.
   enum Reason {
     Same,
-    Off,       // not enabled, or no drawn frame to show again (none yet, or one with overlays)
-    Overlays,  // something is drawn over the picture (or it is a photo, or the foveation view)
+    Off,       // not enabled, or no drawn frame to show again (none yet, or one never shown again)
+    Overlays,  // never shown again: a seek preview, a photo, the foveation view
+    Menu,      // what is over the picture is not what was drawn: other things, a canvas drawn
+               // on, a fade, a pointed control, or one of them somewhere else
+    Hands,     // the pointer or a controller moved, or a part of one (a trigger, a stick)
     Picture,   // another video frame, or other picture subtitles on it
     Scene,     // the picture is drawn another way, or onto other eye images
     Focus,     // the stereo correction moved the picture (the focus distance, the eyes' places)
     View,      // the eyes' fields of view changed
     Turn,      // the head turned too far
-    Move,      // an eye moved too far for a flat screen
+    Move,      // an eye moved too far for a flat screen, or for what is over the picture
     Gaze,      // the gaze moved too far from where the sharp area was drawn
     Age,       // drawn longer ago than kMaxAge
     kReasons
@@ -103,7 +119,15 @@ class FrameReuse {
     uint64_t targets = 0;
     uint64_t maps = 0;
     VkOffset2D mapOffset[2] = {};
+    // What was over the picture. A canvas's image can be replaced behind
+    // its Texture: each panel's, in the overlays' order (none: no panel).
+    std::vector<OverlayDraw> overlays;
+    std::vector<VkImage> images;
+    ControllerItem controllers[ControllerPass::kControllers];
+    ControllerLight light;
+    float pointer[4] = {};
   };
+  Reason compareOverlays(const Frame& frame) const;
 
   bool enabled_ = false;
   std::optional<Drawn> last_;  // none: no drawn frame to show again

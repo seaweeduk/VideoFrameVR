@@ -58,6 +58,9 @@ struct ControllerModel {
   Vec3 low, high;
   Vec3 centre;
   float radius = 0;
+  // The farthest a vertex is from its own node's origin: a node placed
+  // elsewhere moves its parts by at most what this turns into.
+  float reach = 0;
 };
 
 // Reads a binary glTF file. False, with why in `error`, if it is not one

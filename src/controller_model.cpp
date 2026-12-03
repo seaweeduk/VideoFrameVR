@@ -221,6 +221,11 @@ void boundModel(ControllerModel& model) {
   const Vec3 room{kMovingRoom, kMovingRoom, kMovingRoom};
   model.low = low - room;
   model.high = high + room;
+  for (const ControllerModel::Part& part : model.parts)
+    for (uint32_t i = 0; i < part.indexCount; ++i) {
+      const float* p = model.vertices[model.indices[part.firstIndex + i]].position;
+      model.reach = std::max(model.reach, length(Vec3{p[0], p[1], p[2]}));
+    }
 }
 
 }  // namespace

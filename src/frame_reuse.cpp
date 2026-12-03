@@ -1,5 +1,7 @@
 #include "frame_reuse.h"
 
+#include "controller_bounds.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -102,20 +104,305 @@ float turn(const EyeMatrices& a, const EyeMatrices& b) {
   return 2 * std::sqrt(dx * dx + dy * dy + dz * dz + dw * dw);
 }
 
-// Nothing but the picture: no overlays and no foveation view. Photos are
-// left out: their image is uploaded in parts, without a version to tell one
-// state from the next.
-bool plain(const FrameScene& scene) {
-  return scene.overlays.empty() && !scene.showFoveation && !(scene.video && scene.video->photo) &&
-         std::none_of(std::begin(scene.controllers), std::end(scene.controllers),
-                      [](const ControllerItem& c) { return c.opacity > 0; });
+// A frame of this can be shown again: not the foveation view, a photo or a
+// seek preview. A photo's image is uploaded in parts and a preview's is
+// drawn by GL, without a version to tell one state from the next.
+bool comparable(const FrameScene& scene) {
+  return !scene.showFoveation && !(scene.video && scene.video->photo) &&
+         std::none_of(scene.overlays.begin(), scene.overlays.end(),
+                      [](const OverlayDraw& o) { return std::holds_alternative<PreviewItem>(o); });
+}
+
+// --- What is over the picture ---
+//
+// Reprojection turns the drawn images with the head as if all they show
+// were far away, so what is near is seen from where the eyes were when it
+// was drawn. Each thing over the picture may be off by kMaxShift in an eye,
+// its own movement and the eye's together.
+
+// The hands are never as still as the rest: a controller, and the pointer's
+// beam where it is not on a menu, may be this far from where a drawn frame
+// would show them. 0.1° is 0.7 mm of a controller at arm's length and under
+// four pixels, for one refresh while a video plays: less than a held hand
+// trembles, and nothing is aimed with them. Where the beam meets a menu, its
+// end and its dot, has kMaxShift like everything else, so pointing at a
+// control moves as it does in drawn frames.
+constexpr float kHandShift = 0.1f * 3.14159265f / 180.0f;
+// Beyond the view's edge by this much (a tangent, 2°), something is out of
+// it in the drawn frame and in the one to show: more than the head turns
+// between them and than the pointer's dot is wide.
+constexpr float kOutside = 0.035f;
+// Nothing nearer the eye than this is drawn (ControllerPass), meters.
+constexpr float kNearest = 0.02f;
+// The menu's light on the controllers eases toward its colour for good: a
+// channel within this, under a step of what the plastic then shows.
+constexpr float kLightSlack = 0.004f;
+
+// The eyes of the frame to show.
+struct Eyes {
+  const EyeMatrices* now = nullptr;
+  int count = 0;
+  Mat4 toEye[2];    // local space into each eye's, without its position
+  float moved = 0;  // the farthest one is from where the drawn frame had it, meters
+
+  // From the nearer eye, meters.
+  float distance(Vec3 point) const {
+    float nearest = length(point - now[0].position);
+    for (int i = 1; i < count; ++i) nearest = std::min(nearest, length(point - now[i].position));
+    return nearest;
+  }
+  // What these eyes do not see, the drawn frame's did not either: they have
+  // moved by less than kOutside is wide at the nearest anything is drawn.
+  bool steady() const { return moved <= kOutside * kNearest; }
+  // Neither eye sees any of the line from a to b: both ends are behind it,
+  // or beyond the same edge of its view.
+  bool unseen(Vec3 a, Vec3 b) const {
+    for (int i = 0; i < count; ++i) {
+      const EyeMatrices& e = now[i];
+      const Vec3 p = transformDir(toEye[i], a - e.position), q = transformDir(toEye[i], b - e.position);
+      const float pz = -p.z, qz = -q.z;  // ahead of the eye
+      const float left = e.tanLeft - kOutside, right = e.tanRight + kOutside;
+      const float down = e.tanDown - kOutside, up = e.tanUp + kOutside;
+      if (!((pz <= 0 && qz <= 0) || (p.x < left * pz && q.x < left * qz) ||
+            (p.x > right * pz && q.x > right * qz) || (p.y < down * pz && q.y < down * qz) ||
+            (p.y > up * pz && q.y > up * qz)))
+        return false;
+    }
+    return true;
+  }
+};
+
+// Something no part of which moved farther than `moved` (meters) or is
+// nearer an eye than `distance`: Same if all of it is seen within `shift`
+// of where the drawn frame shows it, Move if the eyes alone moved too far
+// for that, else `reason`.
+FrameReuse::Reason placed(const Eyes& eyes, float moved, float distance, FrameReuse::Reason reason,
+                          float shift = kMaxShift) {
+  const float allowed = shift * distance;
+  if (eyes.moved > allowed) return FrameReuse::Move;
+  return moved + eyes.moved <= allowed ? FrameReuse::Same : reason;
+}
+// A point drawn at `was` that is now at `is`.
+FrameReuse::Reason placed(const Eyes& eyes, Vec3 was, Vec3 is, FrameReuse::Reason reason) {
+  return placed(eyes, length(is - was), eyes.distance(is), reason);
+}
+
+bool same(const PanelHover& a, const PanelHover& b) {
+  return same(a.rect, b.rect, 4) && a.radius == b.radius && same(a.clip, b.clip, 4) &&
+         std::equal(a.fill, a.fill + 4, b.fill) && a.highlight == b.highlight && a.shadow == b.shadow &&
+         a.ink == b.ink && a.pressed == b.pressed && a.ring == b.ring && a.stars == b.stars &&
+         a.shown == b.shown && a.fade == b.fade && a.scaleRadius == b.scaleRadius;
+}
+
+bool same(const CurvedPanel& a, const CurvedPanel& b) {
+  return same(a.axis, b.axis) && same(a.orientation.m, b.orientation.m, 16) && a.radius == b.radius &&
+         a.left == b.left && a.right == b.right && a.top == b.top && a.bottom == b.bottom &&
+         a.u0 == b.u0 && a.u1 == b.u1 && a.v0 == b.v0 && a.v1 == b.v1 && a.pixelScale == b.pixelScale;
+}
+
+// The nearest a menu panel can be to an eye: its whole cylinder's surface.
+float panelDistance(const Eyes& eyes, const CurvedPanel& panel) {
+  float nearest = 1e9f;
+  for (int i = 0; i < eyes.count; ++i) {
+    const Vec3 o = transformDir(transposedRotation(panel.orientation), eyes.now[i].position - panel.axis);
+    nearest = std::min(nearest, std::abs(panel.radius - std::hypot(o.x, o.z)));
+  }
+  return nearest;
+}
+
+// The nearest point of a flat panel (the unit quad through `model`) to an eye.
+float quadDistance(const Eyes& eyes, const Mat4& model) {
+  const Vec3 centre = transformPoint(model, {}), across = transformDir(model, {1, 0, 0}),
+             along = transformDir(model, {0, 1, 0});
+  float nearest = 1e9f;
+  for (int i = 0; i < eyes.count; ++i) {
+    const Vec3 from = eyes.now[i].position - centre;
+    const float w = dot(across, across), h = dot(along, along);
+    const float u = w > 0 ? std::clamp(dot(from, across) / w, -0.5f, 0.5f) : 0;
+    const float v = h > 0 ? std::clamp(dot(from, along) / h, -0.5f, 0.5f) : 0;
+    nearest = std::min(nearest, length(from - across * u - along * v));
+  }
+  return nearest;
+}
+
+// The nearest point of the line from a to b to an eye.
+float lineDistance(const Eyes& eyes, Vec3 a, Vec3 b) {
+  const Vec3 line = b - a;
+  const float squared = dot(line, line);
+  float nearest = 1e9f;
+  for (int i = 0; i < eyes.count; ++i) {
+    const Vec3 from = eyes.now[i].position - a;
+    const float t = squared > 0 ? std::clamp(dot(from, line) / squared, 0.0f, 1.0f) : 0;
+    nearest = std::min(nearest, length(from - line * t));
+  }
+  return nearest;
+}
+
+// `image`: the drawn panel's canvas's, as it was then.
+FrameReuse::Reason comparePanel(const Eyes& eyes, const PanelItem& a, const PanelItem& d, VkImage image) {
+  if (a.texture != d.texture || (a.texture ? a.texture->image : VK_NULL_HANDLE) != image ||
+      a.opacity != d.opacity || !same(a.uv, d.uv, 4) || a.hover.has_value() != d.hover.has_value() ||
+      (a.hover && !same(*a.hover, *d.hover)) || a.curved.has_value() != d.curved.has_value())
+    return FrameReuse::Menu;
+  if (!a.texture) return FrameReuse::Same;  // not drawn
+  if (a.curved) {
+    if (!same(*a.curved, *d.curved)) return FrameReuse::Menu;
+    return placed(eyes, 0, panelDistance(eyes, *a.curved), FrameReuse::Menu);
+  }
+  // Text before the eyes follows the head: no point of it moved farther
+  // than its corners.
+  const Vec3 corners[4] = {{-0.5f, -0.5f, 0}, {0.5f, -0.5f, 0}, {-0.5f, 0.5f, 0}, {0.5f, 0.5f, 0}};
+  float moved = 0;
+  for (const Vec3 corner : corners)
+    moved = std::max(moved, length(transformPoint(a.model, corner) - transformPoint(d.model, corner)));
+  return placed(eyes, moved, quadDistance(eyes, a.model), FrameReuse::Menu);
+}
+
+FrameReuse::Reason compareQuads(const Eyes& eyes, const QuadsItem& a, const QuadsItem& d) {
+  if (a.quads.size() != d.quads.size()) return FrameReuse::Menu;
+  for (size_t i = 0; i < a.quads.size(); ++i)
+    for (size_t corner = 0; corner < a.quads[i].size(); ++corner) {
+      const FrameReuse::Reason reason =
+          placed(eyes, d.quads[i][corner], a.quads[i][corner], FrameReuse::Menu);
+      if (reason != FrameReuse::Same) return reason;
+    }
+  return FrameReuse::Same;
+}
+
+FrameReuse::Reason compareLaser(const Eyes& eyes, const LaserItem& a, const LaserItem& d) {
+  const auto unseen = [&](const LaserItem& l) {
+    return eyes.unseen(l.from, l.to) && (l.dotRadius <= 0 || eyes.unseen(l.dot, l.dot));
+  };
+  if (eyes.steady() && unseen(a) && unseen(d)) return FrameReuse::Same;  // in neither frame
+  if (a.opacity != d.opacity || a.dotRadius != d.dotRadius) return FrameReuse::Hands;
+  // The beam is the hand's: no point of it moved farther than its ends.
+  const FrameReuse::Reason beam =
+      placed(eyes, std::max(length(a.from - d.from), length(a.to - d.to)),
+             lineDistance(eyes, a.from, a.to), FrameReuse::Hands, kHandShift);
+  if (beam != FrameReuse::Same || !(a.dotRadius > 0)) return beam;
+  // On a menu, its end there and its dot are what is aimed.
+  const FrameReuse::Reason end = placed(eyes, d.to, a.to, FrameReuse::Hands);
+  return end != FrameReuse::Same ? end : placed(eyes, d.dot, a.dot, FrameReuse::Hands);
+}
+
+// An eye sees some of the controller: else it is not drawn (ControllerPass).
+bool seen(const Eyes& eyes, const ControllerItem& c) {
+  if (!(c.opacity > 0) || !c.model) return false;
+  for (int i = 0; i < eyes.count; ++i) {
+    EyeMatrices wide = eyes.now[i];
+    wide.tanLeft -= kOutside;
+    wide.tanRight += kOutside;
+    wide.tanDown -= kOutside;
+    wide.tanUp += kOutside;
+    const ControllerModel& m = *c.model;
+    SeenBox box;
+    if (seenBounds(c.pose, {m.low, m.high, m.centre, m.radius}, wide, kNearest, box)) return true;
+  }
+  return false;
+}
+
+// How much two places differ in what they do to a direction, at most (the
+// size of the difference of their first three columns).
+float turned(const Mat4& a, const Mat4& b) {
+  float squared = 0;
+  for (int k = 0; k < 12; ++k) squared += (a.m[k] - b.m[k]) * (a.m[k] - b.m[k]);
+  return std::sqrt(squared);
+}
+
+// How far any part of a controller is from where it was drawn, at most
+// (meters): its sphere's centre moved, its parts turned around that (two
+// unscaled places an angle apart differ by that angle times the square root
+// of 2), and a part that moves in the hand (a trigger, a stick) went with
+// its node.
+float controllerMoved(const ControllerItem& a, const ControllerItem& d) {
+  const ControllerModel& model = *a.model;
+  float part = 0;
+  for (size_t i = 0; i < a.nodes.size(); ++i) {
+    const Mat4& is = a.nodes[i];
+    const Mat4& was = d.nodes[i];
+    if (same(is.m, was.m, 16)) continue;
+    part = std::max(part, turned(is, was) * model.reach +
+                              length(Vec3{is.m[12] - was.m[12], is.m[13] - was.m[13], is.m[14] - was.m[14]}));
+  }
+  return length(transformPoint(a.pose, model.centre) - transformPoint(d.pose, model.centre)) +
+         model.radius * turned(a.pose, d.pose) * 0.70710678f + part;
+}
+
+FrameReuse::Reason compareController(const Eyes& eyes, const ControllerItem& a, const ControllerItem& d) {
+  const auto held = [](const ControllerItem& c) { return c.opacity > 0 && c.model; };
+  if (!held(a) && !held(d)) return FrameReuse::Same;  // not drawn
+  const bool shown = seen(eyes, a), drawn = seen(eyes, d);
+  if (eyes.steady() && !shown && !drawn) return FrameReuse::Same;  // in neither frame
+  if (shown != drawn || a.model != d.model || a.opacity != d.opacity || a.visible != d.visible ||
+      a.nodes.size() != d.nodes.size())
+    return FrameReuse::Hands;
+  const ControllerModel& model = *a.model;
+  const Vec3 is = transformPoint(a.pose, model.centre);
+  const float nearest = std::max(eyes.distance(is) - model.radius, kNearest);
+  return placed(eyes, controllerMoved(a, d), nearest, FrameReuse::Hands, kHandShift);
+}
+
+bool same(const ControllerLight& a, const ControllerLight& b) {
+  return same(a.centre, b.centre) && same(a.right, b.right) && same(a.up, b.up) &&
+         a.halfWidth == b.halfWidth && a.halfHeight == b.halfHeight &&
+         std::abs(a.colour.x - b.colour.x) <= kLightSlack &&
+         std::abs(a.colour.y - b.colour.y) <= kLightSlack &&
+         std::abs(a.colour.z - b.colour.z) <= kLightSlack;
 }
 
 }  // namespace
 
+// What is over the picture is what the last drawn frame shows there, or
+// the first reason found that it is not.
+FrameReuse::Reason FrameReuse::compareOverlays(const Frame& f) const {
+  const FrameScene& scene = *f.scene;
+  const Drawn& d = *last_;
+  if (scene.overlays.size() != d.overlays.size()) return Menu;
+  const auto held = [](const ControllerItem& c) { return c.opacity > 0; };
+  if (scene.overlays.empty() &&
+      std::none_of(std::begin(scene.controllers), std::end(scene.controllers), held) &&
+      std::none_of(std::begin(d.controllers), std::end(d.controllers), held))
+    return Same;
+  // A canvas drawn on since may be one of these.
+  if (f.uploads) return Menu;
+  Eyes eyes;
+  eyes.now = f.eyes;
+  eyes.count = d.eyeCount;
+  for (int i = 0; i < eyes.count; ++i) {
+    eyes.toEye[i] = transposedRotation(rotation(f.eyes[i].orientation));
+    eyes.moved = std::max(eyes.moved, length(f.eyes[i].position - d.eyes[i].position));
+  }
+  bool coloured = false;  // in the pointer's colour
+  for (size_t i = 0; i < scene.overlays.size(); ++i) {
+    const OverlayDraw& a = scene.overlays[i];
+    const OverlayDraw& b = d.overlays[i];
+    if (a.index() != b.index()) return Menu;
+    Reason reason = Overlays;
+    if (const PanelItem* panel = std::get_if<PanelItem>(&a)) {
+      reason = comparePanel(eyes, *panel, std::get<PanelItem>(b), d.images[i]);
+    } else if (const QuadsItem* quads = std::get_if<QuadsItem>(&a)) {
+      reason = compareQuads(eyes, *quads, std::get<QuadsItem>(b));
+      coloured = true;
+    } else if (const LaserItem* laser = std::get_if<LaserItem>(&a)) {
+      reason = compareLaser(eyes, *laser, std::get<LaserItem>(b));
+      coloured = true;
+    }
+    if (reason != Same) return reason;
+  }
+  if (coloured && !same(scene.pointer, d.pointer, 4)) return Menu;
+  bool lit = false;
+  for (int i = 0; i < ControllerPass::kControllers; ++i) {
+    const Reason reason = compareController(eyes, scene.controllers[i], d.controllers[i]);
+    if (reason != Same) return reason;
+    lit = lit || seen(eyes, scene.controllers[i]);
+  }
+  return !lit || same(scene.controllerLight, d.light) ? Same : Menu;
+}
+
 const char* FrameReuse::reasonName(Reason reason) {
-  static const char* const names[kReasons] = {"same", "off",  "overlays", "picture", "scene", "focus",
-                                              "view", "turn", "move",     "gaze",    "age"};
+  static const char* const names[kReasons] = {"same",  "off",  "overlays", "menu", "hands", "picture",
+                                              "scene", "focus", "view",    "turn", "move",  "gaze",
+                                              "age"};
   return names[reason];
 }
 
@@ -123,12 +410,13 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
   if (!enabled_ || !last_ || !f.scene || !f.mapsKnown) return Off;
   const FrameScene& scene = *f.scene;
   const Drawn& d = *last_;
-  if (!plain(scene)) return Overlays;
+  if (!comparable(scene)) return Overlays;
   if (f.picture != d.picture || f.onPicture != d.onPicture) return Picture;
   if (scene.clear != d.clear || scene.sky != d.sky || scene.video.has_value() != d.video.has_value() ||
       f.alphaBlend != d.alphaBlend || f.eyeCount != d.eyeCount || f.targets != d.targets || f.maps != d.maps)
     return Scene;
   if (scene.video && !same(*scene.video, *d.video)) return Scene;
+  if (const Reason over = compareOverlays(f); over != Same) return over;
   // What reprojection does not follow has kMaxShift between it, per eye: the
   // stereo correction's change, and a zoomed picture turning in the view by
   // more than the head does.
@@ -159,8 +447,7 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
 }
 
 void FrameReuse::drawn(const Frame& f) {
-  // A frame with something over the picture is not one to show again.
-  if (!enabled_ || !f.scene || f.eyeCount < 1 || f.eyeCount > 2 || !plain(*f.scene)) {
+  if (!enabled_ || !f.scene || f.eyeCount < 1 || f.eyeCount > 2 || !comparable(*f.scene)) {
     last_.reset();
     return;
   }
@@ -179,4 +466,15 @@ void FrameReuse::drawn(const Frame& f) {
   }
   d.targets = f.targets;
   d.maps = f.maps;
+  // Kept to compare with: a canvas's Texture may be gone by then, and is
+  // not read through these.
+  d.overlays = f.scene->overlays;
+  d.images.clear();
+  for (const OverlayDraw& item : d.overlays) {
+    const PanelItem* panel = std::get_if<PanelItem>(&item);
+    d.images.push_back(panel && panel->texture ? panel->texture->image : VK_NULL_HANDLE);
+  }
+  std::copy(std::begin(f.scene->controllers), std::end(f.scene->controllers), d.controllers);
+  d.light = f.scene->controllerLight;
+  std::copy(f.scene->pointer, f.scene->pointer + 4, d.pointer);
 }

@@ -2347,6 +2347,7 @@ int run(Options opts) {
         shown.mapOffset[i] = foveation.offset(i);
         shown.sharp[i] = foveation.sharpSize(i);
       }
+      shown.uploads = uploader.pending();
       const FrameReuse::Reason reason = roomBlank || opts.xrTest || !xr.canShowAgain()
                                             ? FrameReuse::Off : frameReuse.compare(shown);
       shownAgain = reason == FrameReuse::Same;
