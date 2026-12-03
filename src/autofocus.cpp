@@ -1,5 +1,6 @@
 #include "autofocus.h"
 #include "strings.h"
+#include "vr_space.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,16 +44,8 @@ constexpr double kSettledInterval = 1.0 / 15;
 // full rate back at once.
 constexpr float kSettledTurn = 0.5f * kDegree;
 constexpr double kReportInterval = 2.0;  // seconds between --timing lines
-// Behind the menu (ours): a point measured at most this often, only while
-// the focus leaves the estimator idle, and without the scene-cut thumbnail
-// (the patch alone costs the GPU about 0.1 ms); its distance kept this long.
-// Ten points take half a second at this rate.
-constexpr double kMenuInterval = 1.0 / 20;
-constexpr double kMenuKept = 1.5;
-// Tags of those measurements: this bit, the epoch above kMenuEpochShift
-// bits, the point below.
+// The remaining bits identify a single opening, including after cancellation.
 constexpr uint64_t kMenuTag = uint64_t(1) << 63;
-constexpr int kMenuEpochShift = 16;
 
 Quat axisAngle(Vec3 axis, float angle) {
   const float s = std::sin(0.5f * angle);
@@ -82,8 +75,6 @@ void Autofocus::startOver(bool newContent, const char* why) {
   reachAlpha_ = reachBeta_ = 0;
   for (Outcome& o : outcomes_) o.known = false;
   repeats_ = 0;
-  ++menuEpoch_;  // its points' measurements under way are dropped
-  for (MenuPoint& p : menuPoints_) p.at = -1;
   textAt_ = -1;
   if (!newContent) std::printf("Autofocus: new probes (%s)\n", why);
 }
@@ -160,7 +151,7 @@ FocusOutput Autofocus::update(const FocusInput& in) {
     const bool settled = repeats_ >= kSettledRepeats;
     // Measuring as often as the last measurement allows (one in flight), or
     // every kSettledInterval while settled.
-    if (!loading && in.headValid && in.target.usable &&
+    if (!in.opening && !loading && in.headValid && in.target.usable &&
         (!settled || in.now - requestAt_ >= kSettledInterval)) {
       const int phase = controller_.phase();
       const float spread = kSpreadScale * kSpread * 100.0f / s.sensitivity;
@@ -207,7 +198,14 @@ FocusOutput Autofocus::update(const FocusInput& in) {
     frames_ = settledFrames_ = measurements_ = 0;
   }
 
-  if (supported && ready_) out.nearestBehindMenu = behindMenu(in, forMenu ? &polled : nullptr, toVideo);
+  if (in.opening && supported && ready_) {
+    if (forMenu && polled.tag == (kMenuTag | in.opening)) {
+      out.menuReady = true;
+      out.nearestBehindMenu = polled.distance;
+    } else if (requestedOpening_ != in.opening) {
+      measureMenu(in, toVideo);
+    }
+  }
 
   float along = 1.0f;
   throughUnitSphere(origin, transformDir(toVideoAxes, out.marker), &along);
@@ -225,53 +223,26 @@ FocusOutput Autofocus::update(const FocusInput& in) {
   return out;
 }
 
-float Autofocus::behindMenu(const FocusInput& in, const DepthEstimate* e,
-                           const std::function<Vec3(Vec3)>& toVideo) {
-  const FocusSettings& s = in.settings;
-  char key[64];
-  std::snprintf(key, sizeof(key), "|%d|%d|%d", static_cast<int>(in.format.projection),
-                static_cast<int>(in.format.stereo), s.baselineMm);
-  const size_t points = in.behindMenu ? in.behindMenu->size() : 0;
-  if (menuKey_.compare(0, in.video.size(), in.video) != 0 ||
-      menuKey_.compare(in.video.size(), std::string::npos, key) != 0) {
-    menuKey_.assign(in.video).append(key);
-    ++menuEpoch_;
-    menuPoints_.clear();
-    menuNext_ = 0;
-    estimator_.forgetVideo();  // its eyes' offset is learned anew (also in startOver())
-  }
-  if (menuPoints_.size() != points) menuPoints_.assign(points, MenuPoint{});
-  if (points == 0) return 0;
-  if (e && (e->tag & ~kMenuTag) >> kMenuEpochShift == menuEpoch_ && e->status == DepthStatus::Ok) {
-    const size_t i = e->tag & ((uint64_t(1) << kMenuEpochShift) - 1);
-    if (i < points) menuPoints_[i] = {e->distance, in.now};
-  }
-  const bool loading = in.texture == 0 && !in.drawer;
-  if (in.shown && !loading && in.headValid &&
-      (menuAskedAt_ < 0 || in.now - menuAskedAt_ >= kMenuInterval)) {
-    const size_t i = menuNext_ % points;
-    DepthRequest q;
-    q.texture = in.texture;
-    q.drawer = in.drawer;
-    q.prepareRead = in.prepareRead;
-    q.format = in.format;
-    q.flip = in.flip;
-    q.direction = toVideo((*in.behindMenu)[i]);
-    q.baseline = s.baselineMm / 1000.0f;
-    q.accuracy = s.accuracy;
-    q.seeThrough = in.seeThrough;
-    q.thumbnail = false;
-    q.tag = kMenuTag | menuEpoch_ << kMenuEpochShift | i;
-    if (estimator_.request(q)) {  // false while the focus's is under way
-      menuNext_ = i + 1;
-      menuAskedAt_ = in.now;
-    }
-  }
-  float nearest = 0;
-  for (const MenuPoint& p : menuPoints_)
-    if (p.at >= 0 && in.now - p.at <= kMenuKept && std::isfinite(p.distance) && p.distance > 0)
-      nearest = nearest > 0 ? std::min(nearest, p.distance) : p.distance;
-  return nearest;
+void Autofocus::measureMenu(const FocusInput& in, const std::function<Vec3(Vec3)>& toVideo) {
+  const Mat4 menuToHead = transposedRotation(rotation(in.head)) * in.menuOrientation;
+  auto directions = menuProbeDirections();
+  for (Vec3& ray : directions) ray = toVideo(transformDir(menuToHead, ray));
+  DepthRequest q;
+  q.texture = in.texture;
+  q.drawer = in.drawer;
+  q.prepareRead = in.prepareRead;
+  q.format = in.format;
+  q.flip = in.flip;
+  q.menu = &directions;
+  q.baseline = in.settings.baselineMm / 1000.0f;
+  // The panel needs one distance on this press; the user's focus accuracy
+  // controls the continuous focus matcher independently.
+  q.accuracy = 4;
+  q.useFocusAlignment = in.settings.mode == FocusMode::Automatic;
+  q.seeThrough = in.seeThrough;
+  q.thumbnail = false;
+  q.tag = kMenuTag | in.opening;
+  if (estimator_.request(q)) requestedOpening_ = in.opening;
 }
 
 void Autofocus::report(double now, bool settled) {

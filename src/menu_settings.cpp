@@ -108,10 +108,12 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
   constexpr bool checking = false;
 #endif
 
-  // The menu: its language, from a list, and the file thumbnails.
+  // The menu: its language, from a list, the file thumbnails, whether it
+  // opens tilted with the head, and over 3D video, in front of what is
+  // behind it (menu_depth.h) and how near.
   {
     GroupLayout menu = page.group(0, t.groupMenu);
-    menu.labelsFor({t.language});
+    menu.labelsFor({t.language, t.menuDistance, t.menuNearest});
     const bool open = openList_.is(Dropdown::Language);
     Row language = menu.select(t.language, languageName(languageChoice()), [this] {
       openList_.toggle(Dropdown::Language);
@@ -131,6 +133,24 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
     }
     menu.toggle(t.thumbnails, view_.thumbnails, command(MenuCommand::ToggleThumbnails))
         .tip(t.thumbnailsHint);
+    static const Settings defaults;
+    const int distance = view_.menuDistance;
+    menu.value(t.menuDistance, MenuCommand::SetMenuDistance, distance, value_range::kMenuDistance.least,
+               value_range::kMenuDistance.most, metres(distance), value_range::kMenuDistance.step)
+        .format([](int v, bool tick) { return metres(v, !tick); })
+        .mark(defaults.menuDistance)
+        .tip(t.menuDistanceHint);
+    menu.toggle(t.menuTilt, view_.menuTilt, command(MenuCommand::ToggleMenuTilt)).tip(t.menuTiltHint);
+    menu.toggle(t.menuDepth, view_.menuDepth, command(MenuCommand::ToggleMenuDepth))
+        .tip(t.menuDepthHint);
+    if (view_.menuDepth) {
+      const int nearest = view_.menuNearest;
+      menu.value(t.menuNearest, MenuCommand::SetMenuNearest, nearest, value_range::kMenuNearest.least,
+                 value_range::kMenuNearest.most, metres(nearest), value_range::kMenuNearest.step)
+          .format([](int v, bool tick) { return metres(v, !tick); })
+          .mark(defaults.menuNearest)
+          .tip(t.menuNearestHint);
+    }
   }
 
   // Appearance: the menu's colour, a preset or (Custom) a hue, brightness
@@ -181,25 +201,6 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
     if (kStandaloneHeadset)
       look.toggle(at.battery, view_.headsetBattery, command(MenuCommand::ToggleHeadsetBattery))
           .tip(at.batteryHint);
-  }
-
-  // Remote control (deo_remote.h): the switch; while on, this device's
-  // address and port, for the other app, and how many are connected.
-  {
-    const RemoteControlStrings& rt = t.remoteControl;
-    GroupLayout remote = page.group(0, rt.group);
-    remote.toggle(rt.use, view_.remoteControl, command(MenuCommand::ToggleRemoteControl)).tip(rt.hint);
-    if (view_.remoteControl) {
-      using Link = RemoteControlStatus::Link;
-      const RemoteControlStatus& s = view_.remoteControlStatus;
-      const Lamp lamp = s.link == Link::Listening   ? (s.clients > 0 ? Lamp::Ok : Lamp::None)
-                        : s.link == Link::Starting  ? Lamp::Busy
-                        : s.link == Link::Off       ? Lamp::None
-                                                    : Lamp::Failed;
-      remote.status(lamp, remoteControlText(rt, s));
-    } else {
-      remote.note(rt.hint);
-    }
   }
 
   // The view: the night sky, and passthrough for videos made for it.
@@ -316,6 +317,25 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
         .format([](int v, bool tick) { return metres(v, !tick); })
         .mark(defaults.subtitleDistance);
   }
+
+  // Remote control (deo_remote.h): the switch; while on, this device's
+  // address and port, for the other app, and how many are connected.
+  {
+    const RemoteControlStrings& rt = t.remoteControl;
+    GroupLayout remote = page.group(2, rt.group);
+    remote.toggle(rt.use, view_.remoteControl, command(MenuCommand::ToggleRemoteControl)).tip(rt.hint);
+    if (view_.remoteControl) {
+      using Link = RemoteControlStatus::Link;
+      const RemoteControlStatus& s = view_.remoteControlStatus;
+      const Lamp lamp = s.link == Link::Listening   ? (s.clients > 0 ? Lamp::Ok : Lamp::None)
+                        : s.link == Link::Starting  ? Lamp::Busy
+                        : s.link == Link::Off       ? Lamp::None
+                                                    : Lamp::Failed;
+      remote.status(lamp, remoteControlText(rt, s));
+    } else {
+      remote.note(rt.hint);
+    }
+  }
   layoutHelpGroup(page, 2);
 }
 
@@ -356,10 +376,11 @@ void Menu::checkSettingsFit() {
   const size_t buttons = buttons_.size(), groups = groups_.size();
 
   MenuView& v = view_;
-  // General: a colour of one's own, the timeline preview, the downloads'
-  // drive (fitCase_), where diagnostics were saved.
+  // General: a colour of one's own, the menu over 3D video, the timeline
+  // preview, the downloads' drive (fitCase_), where diagnostics were saved.
   v.pointerColour = kAccentCustom;
   v.accent.preset = kAccentCustom;
+  v.menuDepth = true;
   v.diagnostics = DiagnosticsExport::State::Saved;
   v.diagnosticsFile = "videoframevr-diagnostics-20261116-214032.zip";
   v.remoteControl = true;

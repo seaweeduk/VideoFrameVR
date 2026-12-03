@@ -36,6 +36,7 @@
 #include "mask_probe.h"
 #include "menu.h"
 #include "list_scroll.h"
+#include "menu_depth.h"
 #include "menu_grab.h"
 #include "menu_opening.h"
 #include "mirror_window.h"
@@ -714,6 +715,7 @@ int run(Options opts) {
   SettledLine samplingLog;  // the pixel path per eye, for the console
 
   MenuPanels panel;
+  MenuDepth menuDepth{panel, settings};
   // --open-menu's page, or without a video the file browser, as soon as the
   // head is tracked.
   StartPage startPage{opts.startMenu, opts.file.empty() && !showSetup};
@@ -737,6 +739,7 @@ int run(Options opts) {
   };
   int activeHand = 1;  // the hand whose pointer drives the menu
   PanelFades panelFades{menu, panel, seekPreview, setupPlacement, setupIntro};
+  if (!panelFades.init(uploader)) return 1;
   ControllerView controllerView{xr.controllerModels(), menu};
   StickSeek stickSeek{player, panel};
   HeadsetBattery headsetBattery;
@@ -916,7 +919,9 @@ int run(Options opts) {
       case MenuCommand::ToggleResume: case MenuCommand::SetDownloadsTo:
       case MenuCommand::ToggleThumbnails: case MenuCommand::SetSkipSeconds:
       case MenuCommand::SetBigSkipSeconds: case MenuCommand::ToggleVibration:
-      case MenuCommand::ToggleControllerModels:
+      case MenuCommand::ToggleControllerModels: case MenuCommand::ToggleMenuDepth:
+      case MenuCommand::SetMenuNearest: case MenuCommand::ToggleMenuTilt:
+      case MenuCommand::SetMenuDistance:
       case MenuCommand::ToggleShowWhatsNew: case MenuCommand::ToggleHeadsetBattery:
       case MenuCommand::ToggleFloatingSubtitles:
       case MenuCommand::SetStashSections: case MenuCommand::SetStashFormat:
@@ -1348,7 +1353,7 @@ int run(Options opts) {
     headRot = {};
     headValid = xr.headPose(headPos, headRot);
     frame = headFrame(headRot);
-    menuAt = menuFrame(headRot);
+    menuAt = menuFrame(headRot, settings.menuTilt);
     if (recentering.update(now)) haptics.pulse(-1, 0.3f, 0.020);  // the menu's countdown is over
     if (!headValid) return;
     // Locked, a recenter only turns the view and brings the PIN's page: the
@@ -1368,7 +1373,8 @@ int run(Options opts) {
       running.screen.anchorRotation = frame;
       running.screen.turn = 0.0f;
       turnDrag.restart();  // a drag goes on from here, without catching up first
-      if (panel.open) panel.placeInFrontOf(headPos, menuAt);  // the menu comes along
+      // The menu comes along, in front of what is ahead now.
+      if (panel.open) menuDepth.place({headPos, menuAt, now});
     }
   };
 
@@ -1444,21 +1450,21 @@ int run(Options opts) {
           break;
         case MenuOpening::AtVideoEnd:
           session.menuAtEnd = false;
-          if (!panel.open) panel.placeInFrontOf(headPos, menuAt);
-          panel.open = true;
           menu.showPlayedFrom();
+          if (!panel.open && !menuDepth.waiting()) menuDepth.place({headPos, menuAt, now});
           break;
         case MenuOpening::CancelKeyPick:
           keyPick.end();
           break;
         case MenuOpening::Toggle:
-          panel.open = !panel.open;
-          openedNow = panel.open;
-          menuBroughtBack = panel.open && menuPressed;
           if (panel.open) {
+            panel.open = false;
+          } else if (menuDepth.waiting()) {
+            menuDepth.cancel();  // pressed again before it opened
+          } else {
             // Always open on the player page; sub pages (search, files) keep their state.
             menu.showMainPage();
-            if (headValid) panel.placeInFrontOf(headPos, menuAt);
+            menuDepth.place({headPos, menuAt, now, headValid, menuPressed});
           }
           break;
         case MenuOpening::Leave: break;
@@ -1529,10 +1535,9 @@ int run(Options opts) {
             else if (d == D::No) say(said.serverKeeps);
             break;
           }
-          if (!panel.open) {
-            panel.open = true;
+          if (!panel.open && !menuDepth.waiting()) {
             menu.showMainPage();
-            if (headValid) panel.placeInFrontOf(headPos, menuAt);
+            menuDepth.place({headPos, menuAt, now, headValid});
           }
           if (keyPick.picking()) keyPick.end();
           c = menu.requestDelete();
@@ -1576,6 +1581,8 @@ int run(Options opts) {
       grabFrame.screenHeld = screenControl.holding();
       grabFrame.headValid = headValid;
       grabFrame.headPos = headPos;
+      grabFrame.up = up;
+      grabFrame.tilt = settings.menuTilt;
       menuGrab.update(input, grabFrame, panel);
     }
     // Locked: the PIN's page can be moved; the hands do nothing else (the
@@ -1733,6 +1740,9 @@ int run(Options opts) {
   };
 
   auto pointAtMenu = [&](const HandState& hand) {
+    panelFades.updateDepthReturn({now, headPos, headValid,
+                                  session.status().open && settings.menuDepth,
+                                  menu.draggingSlider() != MenuCommand::None || valueStick.held()});
     // Pointer ray against the menu panels; the nearer hit wins.
     rayOrigin = rayDir = hitPoint = {};
     hitU = 0, hitV = 0;
@@ -1817,16 +1827,19 @@ int run(Options opts) {
     }
     keyPick.takeResult(running);
     focusIn.now = now;
-    focusIn.behindMenu = &menuArcDirections();
+    menuDepth.request(focusIn, autofocus.available());
     focusIn.target = focusTargets.update(
         settings.focusPrefs.eyeTracking, xr.input().gaze(), headRot, now,
         settings.focusPrefs.gazeCorrect ? gazeCorrection.fit() : GazeFit{});
     FocusOutput focusOut = autofocus.update(focusIn);
-    // The menu opens in front of the nearest thing behind it, else of what
-    // the focus looks at (MenuPanels::placeInFrontOf).
-    panel.lookedAt = !focusIn.shown                    ? 0.0f
-                     : focusOut.nearestBehindMenu > 0 ? focusOut.nearestBehindMenu
-                                                      : focusOut.markerDistance;
+    // Placed after the pointer met the panels: no click where it was.
+    if (const std::optional<MenuDepth::Placed> placed = menuDepth.update(focusIn, focusOut)) {
+      openedNow = true;
+      if (placed->opened) {
+        menuBroughtBack = placed->button;
+        panelFades.creditOpeningWait(placed->waited);
+      }
+    }
     focusMarker.update(settings.focusPrefs.showTarget,
                        (focusIn.leftEye + focusIn.rightEye) * 0.5f, headRot, focusOut.marker,
                        focusOut.markerDistance, focusOut.distanceText);
@@ -1949,7 +1962,8 @@ int run(Options opts) {
     keys.submit = false;
     keys.stopTyping = false;
     // Trigger on the panel clicks it (anywhere else it drags the picture).
-    const bool clicked = panel.open && hand.selectPressed && !openedNow && hitPanel;
+    const bool clicked = panel.open && hand.selectPressed && !openedNow && hitPanel &&
+                         !panelFades.returningDepth();
     {
       // The eye tracker's error, learned from where the eyes are at a
       // click; before the click, which may change the page.
@@ -1974,8 +1988,12 @@ int run(Options opts) {
     if (clicked) execute(menu.click());
     // Sliders and lists follow the pointer while the trigger stays down; a
     // list's row is clicked on letting go, if the list was not dragged.
-    if (!input.focused) menu.cancelDrag();
-    execute(menu.drag(panel.open && hand.select));
+    if (panelFades.returningDepth()) {
+      menu.cancelDrag();
+    } else {
+      if (!input.focused) menu.cancelDrag();
+      execute(menu.drag(panel.open && hand.select));
+    }
     // Felt as on Steam's dashboard (SteamVR 1791331621 on the Frame), each a
     // single impulse: with the menu open, every pull of a trigger, on a
     // button or not; then what the menu felt on the pointing hand.
@@ -2189,6 +2207,7 @@ int run(Options opts) {
     }
     if (menu.setupRunning() && headValid) setupPlacement.addCues(overlays, menu, headPos, headRot, now);
     if (menu.setupRunning() && headValid) setupIntro.addCover(overlays, menu, headPos, headRot, now);
+    if (headValid) panelFades.addCover(overlays, headPos, headRot);
   };
 
   auto submitFrame = [&] {
@@ -2301,6 +2320,7 @@ int run(Options opts) {
     if (shownAgain) xr.endFrameShownAgain();
     else xr.endFrame(drawn);
     directDepth.submit();  // after the frame's work, which it never delays
+    autofocus.depthSubmitted(directDepth);  // a menu measurement's readback goes to its worker
     if (maskProbeDirectReady) maskProbeDirect.submit();
     timer.lap(FrameTimer::XrEnd);
     mirror.present();  // after the XR frame, which never waits for the desktop

@@ -84,6 +84,8 @@ constexpr ValueRange kScriptStroke{0, 100, 1};  // the part of the device's stro
 constexpr ValueRange kSubtitleSize{50, 200, 1};        // percent
 constexpr ValueRange kSubtitleRaise{-100, 100, 1};     // percent of the picture
 constexpr ValueRange kSubtitleDistance{25, 600, 1};    // centimetres
+constexpr ValueRange kMenuNearest{20, 140, 1};  // the menu over 3D video (menu_depth.h), centimetres
+constexpr ValueRange kMenuDistance{50, 300, 1};  // where the menu opens (menu_depth.h), centimetres
 // render_scale of older versions (Settings::legacyRenderScale), percent.
 constexpr ValueRange kRenderScale{50, 200, 1};
 constexpr ValueRange kMotionDistance{5, 1000, 1};  // head motion emulation (motion.h), centimetres

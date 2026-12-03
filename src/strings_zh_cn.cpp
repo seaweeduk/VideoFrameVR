@@ -254,6 +254,14 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.perfMpv = "mpv";
   s.thumbnails = "文件缩略图";
   s.thumbnailsHint = "关闭后显示视频图标，不从视频文件读取预览帧。";
+  s.menuDepth = "在 3D 视频前方显示";
+  s.menuDepthHint = "打开菜单时，菜单会比 3D 视频中最近的物体略靠前。";
+  s.menuNearest = "最小距离";
+  s.menuNearestHint = "菜单与你的距离不会小于这个值。";
+  s.menuTilt = "随头部倾斜";
+  s.menuTiltHint = "菜单打开时，左右倾斜角度与头部一致。关闭后菜单保持水平。";
+  s.menuDistance = "距离";
+  s.menuDistanceHint = "设置菜单打开时与你的距离。无论远近，菜单看起来都一样大。";
   s.library = "媒体库";
   s.tipSearchLibrary = "搜索媒体库";
   s.libraryEmpty = "固定的文件夹中还没有视频";

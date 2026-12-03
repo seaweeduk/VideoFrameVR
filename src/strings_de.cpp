@@ -254,6 +254,14 @@ Strings germanStrings(const Strings& english) {
   s.perfMpv = "mpv";
   s.thumbnails = "Dateivorschaubilder";
   s.thumbnailsHint = "Aus: Filmsymbole. Keine Vorschaubilder aus Videodateien lesen.";
+  s.menuDepth = "Vor dem 3D-Video";
+  s.menuDepthHint = "Öffnet das Menü knapp vor der nächstgelegenen Stelle im 3D-Video.";
+  s.menuNearest = "Mindestabstand";
+  s.menuNearestHint = "Wie nah dir das Menü kommen kann.";
+  s.menuTilt = "Kopfneigung übernehmen";
+  s.menuTiltHint = "Beim Öffnen übernimmt das Menü die seitliche Neigung deines Kopfes. Aus: aufrecht.";
+  s.menuDistance = "Abstand";
+  s.menuDistanceHint = "Wie weit vor dir sich das Menü öffnet. Es wirkt bei jedem Abstand gleich groß.";
   s.library = "Bibliothek";
   s.tipSearchLibrary = "Bibliothek durchsuchen";
   s.libraryEmpty = "Noch keine Videos in den angehefteten Ordnern";

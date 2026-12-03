@@ -120,6 +120,7 @@ add_executable(videoframevr
   src/menu_app_lock.cpp
   src/menu_browser.cpp
   src/menu_command.cpp
+  src/menu_depth.cpp
   src/menu_grab.cpp
   src/menu_controls.cpp
   src/menu_delete.cpp

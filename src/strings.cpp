@@ -286,6 +286,14 @@ constexpr Strings englishStrings() {
   s.perfMpv = "mpv";
   s.thumbnails = "File thumbnails";
   s.thumbnailsHint = "Off: film icons; no frames read from video files.";
+  s.menuDepth = "In front of 3D video";
+  s.menuDepthHint = "Opens the menu just in front of the nearest part of a 3D video.";
+  s.menuNearest = "Minimum distance";
+  s.menuNearestHint = "How close the menu can come.";
+  s.menuTilt = "Tilt with your head";
+  s.menuTiltHint = "Opens the menu tilted sideways as your head is. Off: level.";
+  s.menuDistance = "Distance";
+  s.menuDistanceHint = "How far away the menu opens. It looks the same size at any distance.";
   s.library = "Library";
   s.tipSearchLibrary = "Search the library";
   s.libraryEmpty = "No videos in your pinned folders yet";

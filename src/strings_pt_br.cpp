@@ -254,6 +254,14 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.perfMpv = "mpv";
   s.thumbnails = "Miniaturas de arquivos";
   s.thumbnailsHint = "Desligado: ícones de filme, sem ler quadros dos vídeos.";
+  s.menuDepth = "À frente do vídeo 3D";
+  s.menuDepthHint = "Abre o menu logo à frente da parte mais próxima do vídeo 3D.";
+  s.menuNearest = "Distância mínima";
+  s.menuNearestHint = "O menu fica sempre a pelo menos essa distância de você.";
+  s.menuTilt = "Seguir a inclinação";
+  s.menuTiltHint = "Ao abrir, o menu acompanha a inclinação lateral da sua cabeça. Desligado: abre sem inclinação.";
+  s.menuDistance = "Distância";
+  s.menuDistanceHint = "A que distância o menu abre. Ele parece ter o mesmo tamanho a qualquer distância.";
   s.library = "Biblioteca";
   s.tipSearchLibrary = "Buscar na biblioteca";
   s.libraryEmpty = "Ainda não há vídeos nas pastas fixadas";

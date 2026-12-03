@@ -18,6 +18,8 @@ class MenuGrab {
     bool screenHeld = false;          // the flat screen is held (ScreenControl)
     bool headValid = false;
     Vec3 headPos;
+    Vec3 up;            // the room's up
+    bool tilt = false;  // Settings::menuTilt: the menu keeps its own tilt, else upright in the room
   };
 
   // A pulse on a controller; set once, before the frames.

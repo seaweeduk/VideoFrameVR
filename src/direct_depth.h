@@ -40,6 +40,7 @@ class DirectDepth : public DepthPatchDrawer {
   bool draw(const DepthPatch& patch) override;
   bool ready() override;
   const float* values() override;
+  std::function<const float*()> workerRead() override;
 
  private:
   GpuContext* gpu_ = nullptr;

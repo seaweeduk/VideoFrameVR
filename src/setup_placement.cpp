@@ -34,7 +34,7 @@ Vec3 forward(Quat q) { return transformDir(rotation(q), {0.0f, 0.0f, -1.0f}); }
 }  // namespace
 
 void SetupPlacement::place(const Frame& f, MenuPanels& panel, bool tilted) const {
-  panel.placeInFrontOf(f.headPos, tilted ? menuFrame(f.headRot) : headFrame(f.headRot));
+  panel.placeInFrontOf(f.headPos, tilted ? menuFrame(f.headRot, false) : headFrame(f.headRot));
 }
 
 void SetupPlacement::update(const Frame& f, MenuPanels& panel) {

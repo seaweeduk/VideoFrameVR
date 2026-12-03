@@ -8,6 +8,7 @@
 #include "shaders/depth_patch_tp10.frag.h"
 #include "shaders/depth_patch_ycbcr.frag.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <iterator>
 #include <vector>
@@ -183,9 +184,8 @@ DepthPatchDrawer* DirectDepth::source(DirectFrame* frame) {
 
 bool DirectDepth::draw(const DepthPatch& patch) {
   const int rows = patch.keyPick ? patch.height
-                                 : 2 * patch.height + (thumbnail(patch) ? DepthEstimator::kThumbH : 0);
-  if (!source_ || std::holds_alternative<Queued>(draw_) || patch.width > static_cast<int>(width_) ||
-      rows > static_cast<int>(rows_))
+                                 : patch.eyeRows() + (thumbnail(patch) ? DepthEstimator::kThumbH : 0);
+  if (!source_ || std::holds_alternative<Queued>(draw_) || patch.imageWidth() > static_cast<int>(width_) || rows > static_cast<int>(rows_))
     return false;
   draw_ = Queued{source_, patch};
   direct_->pin(*source_);
@@ -205,13 +205,15 @@ void DirectDepth::submit() {
   }
   direct_->recordBarriers(cmd, frame, true);
   const int w = patch.width, h = patch.height;
-  const int parts = patch.keyPick ? 1 : thumbnail(patch) ? 3 : 2;
-  const uint32_t rows =
-      static_cast<uint32_t>(parts == 1 ? h : 2 * h + (parts == 3 ? DepthEstimator::kThumbH : 0));
+  // The eye patches (KeyPicker's one row), then the thumbnail, if any.
+  const int tiles = patch.keyPick ? 1 : 2 * patch.points;
+  const bool withThumbnail = thumbnail(patch);
+  const uint32_t rows = static_cast<uint32_t>(
+      patch.keyPick ? h : patch.eyeRows() + (withThumbnail ? DepthEstimator::kThumbH : 0));
   VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
   begin.renderPass = pass_;
   begin.framebuffer = framebuffer_;
-  begin.renderArea = {{0, 0}, {static_cast<uint32_t>(w), rows}};
+  begin.renderArea = {{0, 0}, {static_cast<uint32_t>(patch.imageWidth()), rows}};
   vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
   const int q08c = frame.q08c();
   const VkPipelineLayout layout = frame.tp10() ? tp10Layout_ : q08c >= 0 ? q08cLayout_[q08c] : layout_;
@@ -243,15 +245,14 @@ void DirectDepth::submit() {
     gpu_->cmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 2, writes);
   }
   // As DepthEstimator::request's draws: both eyes over the same angles,
-  // rows 0.. left, then right, then the thumbnail of the left eye (or
-  // MaskProbe's two eyes, DepthPatch::maskProbe, or KeyPicker's one row).
+  // rows 0.. left, then right (each point's pair, DepthPatch), then the
+  // thumbnail of the left eye (or MaskProbe's two eyes, DepthPatch::maskProbe,
+  // or KeyPicker's one row).
   Push p{};
   for (int i = 0; i < 4; ++i) {
     p.yuvRange[i] = frame.color().neutralRange[i];
     p.yuvMatrix[i] = frame.color().matrix[i];
   }
-  p.start[0] = patch.start[0];
-  p.start[1] = patch.start[1];
   p.eyeScale[0] = patch.sbs ? 0.5f : 1.0f;
   p.eyeScale[1] = patch.sbs ? 1.0f : 0.5f;
   p.alphaScale[0] = patch.alphaScale[0];
@@ -265,25 +266,29 @@ void DirectDepth::submit() {
   p.tvGamma = frame.color().tvGamma;
   p.keyColour = patch.keyColour;
   p.keyCut = patch.keyCut;
-  for (int part = 0; part < parts; ++part) {
-    const bool thumb = part == 2;
-    const VkRect2D area{{0, part * h},
+  for (int part = 0; part < tiles + (withThumbnail ? 1 : 0); ++part) {
+    const bool thumb = part == tiles;
+    const int point = part / 2;
+    const int x = thumb ? 0 : point % patch.columns * w;
+    const int y = thumb ? patch.eyeRows() : (point / patch.columns * 2 + part % 2) * h;
+    std::copy_n(patch.starts[thumb ? 0 : point].data(), 2, p.start);
+    const VkRect2D area{{x, y},
                         {static_cast<uint32_t>(thumb ? DepthEstimator::kThumbW : w),
                          static_cast<uint32_t>(thumb ? DepthEstimator::kThumbH : h)}};
-    const VkViewport viewport{0.0f, static_cast<float>(area.offset.y), static_cast<float>(area.extent.width),
+    const VkViewport viewport{static_cast<float>(x), static_cast<float>(area.offset.y), static_cast<float>(area.extent.width),
                               static_cast<float>(area.extent.height), 0.0f, 1.0f};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &area);
-    p.rect[0] = 0.0f;
+    p.rect[0] = static_cast<float>(x);
     p.rect[1] = static_cast<float>(area.offset.y);
     p.rect[2] = static_cast<float>(area.extent.width);
     p.rect[3] = static_cast<float>(area.extent.height);
-    const int eye = thumb ? 0 : part;
+    const int eye = thumb ? 0 : part % 2;
     p.eyeOffset[0] = thumb || !patch.sbs ? 0.0f : 0.5f * eye;
     p.eyeOffset[1] = thumb || patch.sbs ? 0.0f : 0.5f * eye;
     p.alphaCenter[0] = eye == 0 ? 0.5f : 0.0f;  // as SceneRenderer
     p.alphaCenter[1] = 0.0f;
-    p.mode = patch.keyPick ? 3 : patch.maskProbe ? 2 : thumb ? 1 : 0;
+    p.mode = patch.keyPick ? 3 : patch.maskProbe ? 2 : thumb ? 1 : patch.lumaOnly ? 4 : 0;
     if (patch.keyPick) {
       p.start[0] = patch.pickUv[0];
       p.start[1] = patch.pickUv[1];
@@ -297,9 +302,9 @@ void DirectDepth::submit() {
   }
   vkCmdEndRenderPass(cmd);
   VkBufferImageCopy copy{};
-  copy.bufferRowLength = static_cast<uint32_t>(w);
+  copy.bufferRowLength = static_cast<uint32_t>(patch.imageWidth());
   copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-  copy.imageExtent = {static_cast<uint32_t>(w), rows, 1};
+  copy.imageExtent = {copy.bufferRowLength, rows, 1};
   vkCmdCopyImageToBuffer(cmd, image_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer_, 1, &copy);
   VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
   host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -322,6 +327,28 @@ bool DirectDepth::ready() {
   if (std::holds_alternative<Failed>(draw_)) return true;
   const InFlight* inFlight = std::get_if<InFlight>(&draw_);
   return inFlight && gpu_->completed() >= inFlight->value;
+}
+
+std::function<const float*()> DirectDepth::workerRead() {
+  const InFlight* sent = std::get_if<InFlight>(&draw_);
+  if (!sent) return {};
+  const uint64_t value = sent->value;
+  const VkSemaphore timeline = gpu_->frameTimeline();
+  draw_ = Idle{};
+  return [this, timeline, value]() -> const float* {
+    VkSemaphoreWaitInfo wait{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
+    wait.semaphoreCount = 1;
+    wait.pSemaphores = &timeline;
+    wait.pValues = &value;
+    if (vkWaitSemaphores(gpu_->device(), &wait, 50000000) != VK_SUCCESS) return nullptr;
+    if (!coherent_) {
+      VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+      range.memory = memory_;
+      range.size = VK_WHOLE_SIZE;
+      if (vkInvalidateMappedMemoryRanges(gpu_->device(), 1, &range) != VK_SUCCESS) return nullptr;
+    }
+    return mapped_;
+  };
 }
 
 const float* DirectDepth::values() {

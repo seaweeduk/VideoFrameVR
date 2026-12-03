@@ -83,6 +83,12 @@ struct Settings {
   bool vibration = true;          // controllers buzz on clicks, seeks, turns and grabs (main.cpp)
   bool showControllerModels = true;  // tracked controllers while a menu is open
   bool headsetBattery = false;    // Frame: the battery before the strip's Quit (headset_battery.h)
+  // Over a 3D video, the menu opens in front of what is behind it (menu_depth.h),
+  // no nearer than this, cm.
+  bool menuDepth = true;
+  int menuNearest = 30;
+  int menuDistance = 150;  // cm the menu opens at, looking as big at any (menu_geometry::kDistance)
+  bool menuTilt = false;  // the menu opens tilted as the head is (menuFrame), else upright
   bool remoteControl = false;     // other apps control playback over DeoVR's protocol (deo_remote.h)
   // The app lock's PIN (app_lock.h): a salt and the SHA-256 of it and the
   // digits (empty: none), and the wrong PINs in a row.

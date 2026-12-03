@@ -1008,11 +1008,14 @@ bool GlDepth::draw(const DepthPatch& patch) {
   glUniform1f(uGreenKey_, patch.greenKey);
   glUniform1f(uKeyCut_, patch.keyCut);
   glUniform3fv(uKey_, 1, request_->seeThrough.keyColour);
-  // Both eyes over the same angles; rows 0.. left, then right, then the thumbnail.
-  glUniform2f(uStart_, patch.start[0], patch.start[1]);
-  for (int eye = 0; eye < 2; ++eye) {
-    glViewport(0, eye * height, width, height);
-    glUniform4f(uRect_, 0.0f, static_cast<float>(eye * height), static_cast<float>(width),
+  // Both eyes over the same angles; rows 0.. left, then right (each point's
+  // pair, DepthPatch), then the thumbnail.
+  for (int part = 0; part < 2 * patch.points; ++part) {
+    const int point = part / 2, eye = part % 2;
+    const int x = point % patch.columns * width, y = (point / patch.columns * 2 + eye) * height;
+    glUniform2fv(uStart_, 1, patch.starts[point].data());
+    glViewport(x, y, width, height);
+    glUniform4f(uRect_, static_cast<float>(x), static_cast<float>(y), static_cast<float>(width),
                 static_cast<float>(height));
     glUniform2f(uEyeOffset_, sbs ? 0.5f * eye : 0.0f, sbs ? 0.0f : 0.5f * eye);
     glUniform2f(uAlphaCenter_, eye == 0 ? 0.5f : 0.0f, 0.0f);  // as SceneRenderer
@@ -1020,8 +1023,8 @@ bool GlDepth::draw(const DepthPatch& patch) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
   }
   if (patch.thumbnail) {
-    glViewport(0, 2 * height, DepthEstimator::kThumbW, DepthEstimator::kThumbH);
-    glUniform4f(uRect_, 0.0f, static_cast<float>(2 * height), DepthEstimator::kThumbW,
+    glViewport(0, patch.eyeRows(), DepthEstimator::kThumbW, DepthEstimator::kThumbH);
+    glUniform4f(uRect_, 0.0f, static_cast<float>(patch.eyeRows()), DepthEstimator::kThumbW,
                 DepthEstimator::kThumbH);
     glUniform2f(uEyeOffset_, 0.0f, 0.0f);
     glUniform1i(uMode_, 1);
@@ -1030,12 +1033,12 @@ bool GlDepth::draw(const DepthPatch& patch) {
   glBindVertexArray(0);
   glBindSampler(0, 0);
 
-  const int rows = 2 * height + (patch.thumbnail ? DepthEstimator::kThumbH : 0);
-  bytes_ = static_cast<size_t>(width) * rows * sizeof(float);
+  const int rows = patch.eyeRows() + (patch.thumbnail ? DepthEstimator::kThumbH : 0);
+  bytes_ = static_cast<size_t>(patch.imageWidth()) * rows * sizeof(float);
   glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo_);
   glPixelStorei(GL_PACK_ALIGNMENT, 4);
   glReadBuffer(GL_COLOR_ATTACHMENT0);
-  glReadPixels(0, 0, width, rows, GL_RED, GL_FLOAT, nullptr);
+  glReadPixels(0, 0, patch.imageWidth(), rows, GL_RED, GL_FLOAT, nullptr);
   glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   fence_ = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);  // flushed with the frame
@@ -1084,22 +1087,29 @@ void DepthEstimator::forgetVideo() {
 }
 
 bool DepthEstimator::request(const DepthRequest& q) {
+  const bool menu = q.menu != nullptr;
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (stage_ != Stage::Idle) return false;
+    // The menu needs this frame's; a focus measurement being matched is
+    // dropped for it, and the focus asks again.
+    const bool replace = menu && stage_ == Stage::Working && working_ == Kind::Focus;
+    if (stage_ != Stage::Idle && !replace) return false;
   }
   Job job;
+  job.kind = menu ? Kind::Menu : Kind::Focus;
+  job.points = menu ? static_cast<int>(q.menu->size()) : 1;
+  for (int i = 0; i < job.points; ++i)
+    epipolarAngles(normalize(menu ? (*q.menu)[i] : q.direction), job.angles[i][0], job.angles[i][1]);
   job.result.tag = q.tag;
-  job.forget = forgetScene_;
-  job.forgetVideo = forgetVideo_;
-  forgetScene_ = forgetVideo_ = false;
-  float alpha = 0, beta = 0;
-  epipolarAngles(normalize(q.direction), alpha, beta);
+  // Scene cuts and other videos are the focus's to tell.
+  job.forget = !menu && forgetScene_;
+  job.forgetVideo = !menu && forgetVideo_;
+  job.useFocusAlignment = q.useFocusAlignment && !forgetVideo_;
   DepthPatchDrawer* drawer = q.drawer ? q.drawer : gl_.source(q);
-  if (std::sin(alpha) < kMinSinAlpha || !drawer) {
-    forgetScene_ = job.forget;  // for the next real measurement
-    forgetVideo_ = job.forgetVideo;
+  // The menu's points too near the edge are left out by the worker.
+  if ((!menu && std::sin(job.angles[0][0]) < kMinSinAlpha) || !drawer) {
     std::lock_guard<std::mutex> lock(mutex_);
+    ++requestId_;
     job_ = job;  // status Edge
     stage_ = Stage::Ready;
     return true;
@@ -1108,7 +1118,9 @@ bool DepthEstimator::request(const DepthRequest& q) {
   const float angleStep = kAngleRange / accuracy;
   // A wider window keeps the pixel count, and so the cost: a coarser pitch.
   const float window = q.window > 0 ? q.window : kWindowAngle;
-  const float step = std::clamp(2 * angleStep, kMinStep, kMaxStep) * window / kWindowAngle;
+  // The menu's coarser pitch keeps its sixteen pairs small; the focus's stays.
+  const float maxStep = menu ? 2 * kMaxStep : kMaxStep;
+  const float step = std::clamp(2 * angleStep, kMinStep, maxStep) * window / kWindowAngle;
   const int n = std::min(kMaxWindow, 2 * static_cast<int>(std::lround(0.5f * window / step)));
   // All candidate depths: from beyond infinity to the nearest one (6 cm at
   // a 65 mm baseline), so that depths outside the accepted range are told
@@ -1116,8 +1128,6 @@ bool DepthEstimator::request(const DepthRequest& q) {
   const float nearest =
       0.5f * q.baseline / std::tan(kAngleStart + (64 * accuracy - 1) * angleStep);
   int low = static_cast<int>(std::floor(-kFarMargin / step));
-  int high = static_cast<int>(
-      std::ceil((disparityAt(alpha, nearest, q.baseline) + kSearchMargin) / step));
   // Room on every side for the window to move off a see-through target, in
   // whole coarse pixels so that they stay aligned with the window.
   const bool masked =
@@ -1129,25 +1139,31 @@ bool DepthEstimator::request(const DepthRequest& q) {
           : 0;
   const int widest = kMaxWidth - n - 8 - 2 * reach;
   low = std::max(low, -widest);
-  high = std::min(high, widest);
-  int width = std::max(std::abs(low), std::abs(high)) + n + 8 + 2 * reach;
-  width = std::max(width + (width & 1), kThumbW);
+  // Each point's search reaches its own nearest disparity; the patches all
+  // take the widest's width.
+  int width = 0;
+  for (int i = 0; i < job.points; ++i) {
+    const int high = static_cast<int>(
+        std::ceil((disparityAt(job.angles[i][0], nearest, q.baseline) + kSearchMargin) / step));
+    job.highs[i] = std::min(high, widest);
+    const int span = std::max(std::abs(low), std::abs(job.highs[i])) + n + 8 + 2 * reach;
+    job.widths[i] = std::max(span + (span & 1), kThumbW);
+    width = std::max(width, job.widths[i]);
+  }
   const int height = n + 2 * marginRows(step, n) + 2 * reach;
   // A cut is told from the thumbnail before it: after forgetVideo(), one at once.
   const auto now = std::chrono::steady_clock::now();
-  job.thumbnail = job.forget ||
-                  (q.thumbnail && now - thumbnailAt_ >= std::chrono::duration<double>(kThumbEvery));
-  job.stride = width;
+  job.thumbnail = !menu && (job.forget || (q.thumbnail && now - thumbnailAt_ >=
+                                                              std::chrono::duration<double>(kThumbEvery)));
+  job.columns = std::min(kMaxWidth / width, job.points);  // width <= kMaxWidth: at least one
+  job.stride = width * job.columns;
   job.width = width;
   job.height = height;
   job.window = n;
   job.masked = masked;
   job.reach = reach;
   job.low = low;
-  job.high = high;
   job.step = step;
-  job.alpha = alpha;
-  job.beta = beta;
   job.baseline = q.baseline;
   job.held = q.held;
   job.accuracy = accuracy;
@@ -1158,8 +1174,12 @@ bool DepthEstimator::request(const DepthRequest& q) {
   patch.width = width;
   patch.height = height;
   patch.thumbnail = job.thumbnail;
-  patch.start[0] = alpha - 0.5f * width * step;
-  patch.start[1] = beta - 0.5f * height * step;
+  patch.points = job.points;
+  patch.columns = job.columns;
+  if (patch.eyeRows() > kMaxHeight) return false;
+  for (int i = 0; i < job.points; ++i)
+    patch.starts[i] = {job.angles[i][0] - 0.5f * width * step, job.angles[i][1] - 0.5f * height * step};
+  patch.lumaOnly = menu && !masked;
   patch.step = step;
   patch.projection = isFisheye(q.format.projection) ? 2 : 0;
   patch.fisheyeFov = fisheyeDegrees(q.format.projection) * kDegree;
@@ -1173,15 +1193,13 @@ bool DepthEstimator::request(const DepthRequest& q) {
     if (q.drawer) patch.keyColour = q.seeThrough.packedKeyColour();  // GlDepth takes it as floats
     patch.keyCut = keyCut(q.seeThrough);
   }
-  if (!drawer->draw(patch)) {
-    forgetScene_ = job.forget;
-    forgetVideo_ = job.forgetVideo;
-    return false;
-  }
+  if (!drawer->draw(patch)) return false;
+  if (!menu) forgetScene_ = forgetVideo_ = false;
   if (job.thumbnail) thumbnailAt_ = now;
   drawer_ = drawer;
   pending_ = std::move(job);
   std::lock_guard<std::mutex> lock(mutex_);
+  ++requestId_;
   stage_ = Stage::Gpu;
   return true;
 }
@@ -1199,6 +1217,7 @@ bool DepthEstimator::poll(DepthEstimate& out) {
     drawer_->release();
     drawer_ = nullptr;
     job_ = std::move(pending_);
+    working_ = job_.kind;
     stage_ = Stage::Working;
     lock.unlock();
     wake_.notify_one();
@@ -1210,6 +1229,19 @@ bool DepthEstimator::poll(DepthEstimate& out) {
   return true;
 }
 
+void DepthEstimator::submitted(DepthPatchDrawer& drawer) {
+  std::unique_lock<std::mutex> lock(mutex_);
+  if (stage_ != Stage::Gpu || drawer_ != &drawer || pending_.kind != Kind::Menu) return;
+  pending_.read = drawer.workerRead();
+  if (!pending_.read) return;  // poll() takes it
+  drawer_ = nullptr;
+  job_ = std::move(pending_);
+  working_ = Kind::Menu;
+  stage_ = Stage::Working;
+  lock.unlock();
+  wake_.notify_one();
+}
+
 void DepthEstimator::work() {
   Scratch scratch;
   std::unique_lock<std::mutex> lock(mutex_);
@@ -1217,23 +1249,48 @@ void DepthEstimator::work() {
     wake_.wait(lock, [this] { return quit_ || stage_ == Stage::Working; });
     if (quit_) return;
     Job job = std::move(job_);
+    const uint64_t id = requestId_;
     lock.unlock();
 
-    const Image left{job.pixels.data(), job.stride, job.width, job.height};
-    const Image right{job.pixels.data() + job.stride * job.height, job.stride, job.width,
-                      job.height};
+    const bool menu = job.kind == Kind::Menu;
     const uint64_t tag = job.result.tag;
     if (job.forgetVideo) vertical_ = VerticalOffset{};
-    job.result = match(left, right, job.window, job.low, job.high, job.step, job.alpha,
-                       job.beta, job.baseline, job.masked, job.reach, vertical_, scratch,
-                       job.held);
-    job.result.tag = tag;
-    if (job.result.status == DepthStatus::Ok) {
-      job.result.angle = candidateAngle(job.result.distance, job.baseline, job.accuracy);
-      job.result.distance = 0.5f * job.baseline / std::tan(job.result.angle);
+    // The menu's points don't teach the focus's offset.
+    VerticalOffset menuVertical = job.useFocusAlignment ? vertical_ : VerticalOffset{};
+    const float* data = job.read ? job.read() : job.pixels.data();
+    for (int i = 0; data && i < job.points; ++i) {
+      const float alpha = job.angles[i][0], beta = job.angles[i][1];
+      if (std::sin(alpha) < kMinSinAlpha) continue;  // the menu's only: request() tells the focus's
+      // The point's pair, the middle widths[i] of its patches (DepthPatch).
+      const int width = job.widths[i];
+      const float* pixels = data + i % job.columns * job.width +
+                            i / job.columns * 2 * job.height * job.stride + (job.width - width) / 2;
+      const Image left{pixels, job.stride, width, job.height};
+      const Image right{pixels + job.stride * job.height, job.stride, width, job.height};
+      DepthEstimate e = match(left, right, job.window, job.low, job.highs[i], job.step, alpha, beta,
+                              job.baseline, job.masked, job.reach, menu ? menuVertical : vertical_,
+                              scratch, job.held);
+      if (e.status == DepthStatus::Ok) {
+        e.angle = candidateAngle(e.distance, job.baseline, job.accuracy);
+        e.distance = 0.5f * job.baseline / std::tan(e.angle);
+      }
+      if (!menu) {
+        job.result = e;
+      } else if (e.status == DepthStatus::Ok && std::isfinite(e.distance) &&
+                 (job.result.status != DepthStatus::Ok || e.distance < job.result.distance)) {
+        job.result.status = DepthStatus::Ok;  // the nearest
+        job.result.angle = e.angle;
+        job.result.distance = e.distance;
+      }
     }
-    // The whole eye against the thumbnail before: a scene cut changes most of it.
+    job.result.tag = tag;
     if (job.forget) lastThumbnail_.clear();
+
+    lock.lock();
+    // Dropped for the menu's: not handed back, and its thumbnail not kept,
+    // so that the next one still tells a cut since the one before.
+    if (id != requestId_) continue;
+    // The whole eye against the thumbnail before: a scene cut changes most of it.
     if (job.thumbnail) {
       std::vector<float> thumb(kThumbW * kThumbH);
       for (int y = 0; y < kThumbH; ++y)
@@ -1249,8 +1306,6 @@ void DepthEstimator::work() {
       }
       if (read) lastThumbnail_ = std::move(thumb);
     }
-
-    lock.lock();
     job_ = std::move(job);
     stage_ = Stage::Ready;
   }

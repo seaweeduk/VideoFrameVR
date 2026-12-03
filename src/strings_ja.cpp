@@ -254,6 +254,14 @@ Strings japaneseStrings(const Strings& english) {
   s.perfMpv = "mpv";
   s.thumbnails = "ファイルのサムネイル";
   s.thumbnailsHint = "オフでは動画アイコンを表示。動画から画像を読み出しません。";
+  s.menuDepth = "3D動画の手前に表示";
+  s.menuDepthHint = "3D動画で最も近くに見える部分の少し手前にメニューを開きます。";
+  s.menuNearest = "最短距離";
+  s.menuNearestHint = "メニューはこの距離より近くには表示されません。";
+  s.menuTilt = "頭の傾きに合わせる";
+  s.menuTiltHint = "メニューを開くとき、頭の左右の傾きに合わせます。オフでは傾けずに表示します。";
+  s.menuDistance = "距離";
+  s.menuDistanceHint = "目からメニューまでの距離を設定します。どの距離でも同じ大きさに見えます。";
   s.library = "ライブラリ";
   s.tipSearchLibrary = "ライブラリを検索";
   s.libraryEmpty = "固定したフォルダにはまだ動画がありません";

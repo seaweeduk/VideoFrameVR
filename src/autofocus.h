@@ -41,9 +41,11 @@ struct FocusInput {
   FocusTarget target;
   SeeThrough seeThrough;  // passthrough: what shows the room is not measured
   double now = 0;  // seconds
-  // Where the menu would be (head axes, menuArcDirections()): measured in
-  // turn whenever the focus leaves the estimator idle, in any focus mode.
-  const std::vector<Vec3>* behindMenu = nullptr;
+  // The menu waiting to be placed (MenuDepth): measured behind once, on
+  // this frame (0 = none; the focus measures nothing meanwhile), and its
+  // axes in local space (menuProbeDirections()).
+  uint64_t opening = 0;
+  Mat4 menuOrientation;
 };
 
 struct FocusOutput {
@@ -52,9 +54,10 @@ struct FocusOutput {
   bool automatic = false;
   Vec3 marker;         // the measured direction (local space), for the marker
   std::string distanceText;  // corrected distance, centred on the marker
-  // The nearest distance (meters, from the cameras) measured lately across
-  // FocusInput::behindMenu; 0 = none known.
+  // FocusInput::opening measured (menuReady): the nearest distance behind
+  // it (meters, from the cameras), or 0 if nothing matched.
   float nearestBehindMenu = 0;
+  bool menuReady = false;
 };
 
 // Stereo focus for the running video: no correction, a manual distance, or
@@ -74,13 +77,12 @@ class Autofocus {
   // Whether automatic focus can measure (the depth estimator started).
   bool available() const { return ready_; }
   FocusOutput update(const FocusInput& in);
+  // After the frame's depth draw went to the GPU (DepthEstimator::submitted).
+  void depthSubmitted(DepthPatchDrawer& drawer) { estimator_.submitted(drawer); }
 
  private:
   void startOver(bool newContent, const char* why);
-  // Measures the next point behind the menu if the estimator is free, takes
-  // in `e` if it is one of them, and returns the nearest lately measured.
-  float behindMenu(const FocusInput& in, const DepthEstimate* e,
-                   const std::function<Vec3(Vec3)>& toVideo);
+  void measureMenu(const FocusInput& in, const std::function<Vec3(Vec3)>& toVideo);
   void report(double now, bool settled);
 
   DepthEstimator estimator_;
@@ -110,16 +112,5 @@ class Autofocus {
   double lastPosition_ = -1, lastNow_ = 0;
   double textAt_ = -1;
   std::string distanceText_;
-  // behindMenu(): each point's last good distance and when it was measured
-  // (-1 none), the next point to measure, when the last one was asked for,
-  // and what they were measured on (a change forgets them).
-  struct MenuPoint {
-    float distance = 0;
-    double at = -1;
-  };
-  std::vector<MenuPoint> menuPoints_;
-  size_t menuNext_ = 0;
-  double menuAskedAt_ = -1;
-  uint64_t menuEpoch_ = 0;
-  std::string menuKey_;
+  uint64_t requestedOpening_ = 0;
 };

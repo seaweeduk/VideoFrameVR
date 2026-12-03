@@ -1599,6 +1599,16 @@ struct Strings {
   const char* perfMpv;            // ... mpv draws them
   const char* thumbnails;  // the setting
   const char* thumbnailsHint;
+  const char* menuDistance;  // how far away the menu opens (Settings::menuDistance)
+  const char* menuDistanceHint;
+  const char* menuTilt;  // the menu opens tilted sideways as the head is (Settings::menuTilt)
+  const char* menuTiltHint;
+  // The menu over 3D video in front of what is behind it (menu_depth.h), and
+  // the nearest it comes.
+  const char* menuDepth;
+  const char* menuDepthHint;
+  const char* menuNearest;
+  const char* menuNearestHint;
   const char* library;  // the library view
   const char* tipSearchLibrary;
   const char* libraryEmpty;

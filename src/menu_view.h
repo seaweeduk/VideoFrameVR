@@ -176,6 +176,8 @@ struct MenuViewLayout {
   bool vibration = true;        // controllers buzz on clicks, seeks and grabs
   bool showControllerModels = true;
   bool headsetBattery = false;   // Frame: the battery before the strip's Quit
+  bool menuDepth = true;        // the menu over 3D video in front of what's behind it (Settings::menuDepth)
+  bool menuTilt = false;        // Settings::menuTilt
   bool thumbnails = true;       // file browser and library: thumbnails, else a video icon
   bool setupBanner = false;     // the Library's "You're all set" after setup (DismissSetupBanner)
   bool showWhatsNew = true;     // What's new opens after updates (Settings::showWhatsNew)
@@ -208,7 +210,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  foveationAvailable, foveation,
                  showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, thumbnails, setupBanner,
+                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, menuDepth, menuTilt, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
                  downloadsTo, deletable] = v;
@@ -221,7 +223,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     foveationAvailable, foveation,
                     showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, thumbnails, setupBanner,
+                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, menuDepth, menuTilt, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
                     downloadsTo, deletable);
@@ -245,6 +247,8 @@ struct MenuViewRows {
   int audioOffsetMs = 0;     // global: the sound plays this much earlier (Settings::audioOffsetMs)
   ScreenView screen;
   int subtitleSize = 100, subtitleRaise = 0, subtitleDistance = 150;  // see Settings
+  int menuNearest = 30;         // Settings::menuNearest, cm
+  int menuDistance = 150;       // Settings::menuDistance, cm
   int pointerHue = PointerColour{}.hue;  // Settings::pointer's, for Custom
   int appFps = 0;               // frames the app drew in the last second (0 = not known yet)
 };

@@ -108,6 +108,10 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleAutoPassthrough: return "ToggleAutoPassthrough";
     case C::ToggleKeyGreen: return "ToggleKeyGreen";
     case C::ToggleVibration: return "ToggleVibration";
+    case C::ToggleMenuDepth: return "ToggleMenuDepth";
+    case C::SetMenuNearest: return "SetMenuNearest";
+    case C::ToggleMenuTilt: return "ToggleMenuTilt";
+    case C::SetMenuDistance: return "SetMenuDistance";
     case C::UseServer: return "UseServer";
     case C::SetStashServer: return "SetStashServer";
     case C::SetStashFolders: return "SetStashFolders";
@@ -237,6 +241,10 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kSubtitleRaise);
     case C::SetSubtitleDistance:
       return within(v, value_range::kSubtitleDistance);
+    case C::SetMenuNearest:
+      return within(v, value_range::kMenuNearest);
+    case C::SetMenuDistance:
+      return within(v, value_range::kMenuDistance);
     case C::SetKeyStrength: case C::SetKeySoftness: case C::SetKeySpill: case C::SetKeyShrink:
       return within(v, value_range::kPercent);
     case C::SetPacking:
@@ -286,7 +294,9 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetOriginForward: case C::SetWarmth: case C::SetTint: case C::SetExposure:
     case C::ToggleMatchRoom: case C::ReadRoomAgain: case C::SetMatchColour:
     case C::SetMatchBrightness: case C::ToggleAutoPassthrough: case C::ToggleKeyGreen:
-    case C::ToggleVibration: case C::SetStashFolders: case C::ToggleStashCovers:
+    case C::ToggleVibration: case C::ToggleMenuDepth: case C::ToggleMenuTilt:
+    case C::SetStashFolders:
+    case C::ToggleStashCovers:
     case C::ToggleStashTitles: case C::ToggleStashMalePerformers: case C::SyncStash:
     case C::ToggleStashWriteBack: case C::SetStashSections: case C::SetStashScenesSort:
     case C::SetStashPerformersSort: case C::SetStashStudiosSort: case C::SetLanguage:

@@ -18,9 +18,14 @@ Vec3 forwardFromYaw(float yaw) { return {-std::sin(yaw), 0.0f, -std::cos(yaw)}; 
 
 Mat4 headFrame(Quat headOrientation) { return rotationY(yawFromQuat(headOrientation)); }
 
-Mat4 menuFrame(Quat headOrientation) {
+Mat4 menuFrame(Quat headOrientation, bool tilt) {
   // The head's heading, pitch and roll: the menu opens level with the eyes.
-  return rotation(headOrientation);
+  if (tilt) return rotation(headOrientation);
+  // Keep the head's pitch, take out its roll.
+  const Vec3 back = transformDir(rotation(headOrientation), {0.0f, 0.0f, 1.0f});
+  Mat4 frame;
+  if (facingBasis(back, {0.0f, 1.0f, 0.0f}, frame)) return frame;
+  return rotationY(yawFromQuat(headOrientation));  // looking straight up or down
 }
 
 Mat4 poseMatrix(Vec3 position, Quat orientation) {
@@ -67,39 +72,44 @@ bool CurvedPanel::hit(Vec3 origin, Vec3 dir, float& u, float& v, float& distance
   return false;
 }
 
-float menuScale(float lookedAt) {
-  if (!(lookedAt > 0)) return 1.0f;
-  return std::clamp(lookedAt * mg::kInFrontOfLooked, mg::kNearest, mg::kDistance) / mg::kDistance;
+float menuScale(float lookedAt, float nearest, float distance) {
+  const float most = distance > 0 ? distance : mg::kDistance;
+  if (!(lookedAt > 0)) return most / mg::kDistance;
+  const float least = std::min(nearest, most);
+  return std::clamp(lookedAt * mg::kInFrontOfLooked, least, most) / mg::kDistance;
 }
 
-const std::vector<Vec3>& menuArcDirections() {
-  static const std::vector<Vec3> directions = [] {
+const std::array<Vec3, 16>& menuProbeDirections() {
+  static const auto directions = [] {
+    constexpr int columns = 4, pageRows = 3;
     constexpr float ppm = mg::kPixelsPerMeter;
-    constexpr int kPoints = 5;  // on each arc, at the middles of equal parts
-    const float bodyTop = mg::kStripBottom + Menu::kStripBodyHeight / ppm;
-    struct Arc {
-      float y, left, right;  // height, and arc length (m) at its ends
+    const float stripHeight = Menu::kStripBodyHeight / ppm;
+    const float pageBottom = mg::kStripBottom + stripHeight + mg::kPageGap;
+    auto ray = [](float arc, float y) {
+      const float angle = arc / mg::kRadius;
+      return normalize(Vec3{mg::kRadius * std::sin(angle), y, mg::kAxisBehind - mg::kRadius * std::cos(angle)});
     };
-    const Arc arcs[] = {
-        {mg::kStripBottom + Menu::kStripBodyHeight / ppm / 2, -Menu::kMainWidth / ppm / 2,
-         Menu::kMainWidth / ppm / 2},
-        {bodyTop + mg::kPageGap + Menu::kBrowserHeight / ppm / 2, -Menu::kPageCenterX / ppm,
-         (Menu::kBrowserWidth - Menu::kPageCenterX) / ppm},
-    };
-    std::vector<Vec3> out;
-    for (const Arc& a : arcs)
-      for (int i = 0; i < kPoints; ++i) {
-        const float angle = (a.left + (a.right - a.left) * (i + 0.5f) / kPoints) / mg::kRadius;
-        out.push_back(normalize(Vec3{mg::kRadius * std::sin(angle), a.y,
-                                     mg::kAxisBehind - mg::kRadius * std::cos(angle)}));
+    std::array<Vec3, columns * (1 + pageRows)> rays;
+    for (int col = 0; col < columns; ++col) {
+      const float u = (col + 0.5f) / columns;
+      rays[col] = ray((u - 0.5f) * Menu::kMainWidth / ppm, mg::kStripBottom + 0.5f * stripHeight);
+      const float arc = (u * Menu::kBrowserWidth - Menu::kPageCenterX) / ppm;
+      for (int row = 0; row < pageRows; ++row) {
+        const float v = (row + 0.5f) / pageRows;
+        rays[(row + 1) * columns + col] = ray(arc, pageBottom + v * Menu::kBrowserHeight / ppm);
       }
-    return out;
+    }
+    return rays;
   }();
   return directions;
 }
 
 void MenuPanels::placeInFrontOf(Vec3 headPosition, const Mat4& frame) {
-  scale = menuScale(lookedAt);
+  scale = menuScale(lookedAt, nearest, distance);
+  atVideoDepth = scale < menuScale(0, nearest, distance);
+  placedLookedAt = lookedAt;
+  placedNearest = nearest;
+  placedDistance = distance;
   anchor = headPosition + transformDir(frame, {0.0f, 0.0f, mg::kAxisBehind * scale});
   orientation = frame;
 }
@@ -108,12 +118,35 @@ Vec3 MenuPanels::front() const {
   return anchor + transformDir(orientation, {0.0f, 0.0f, -mg::kRadius * scale});
 }
 
+float MenuPanels::fitScale(Vec3 headPosition, bool keepDepth) const {
+  const bool changed = nearest != placedNearest || distance != placedDistance;
+  if (!changed && (keepDepth || !atVideoDepth)) return 1.0f;
+  const float target = menuScale(keepDepth ? placedLookedAt : 0, nearest, distance) * mg::kDistance;
+  const float current = length(front() - headPosition);
+  // Skip tiny adjustments and avoid rescaling from right at the panel.
+  if (!(current > 0.05f && std::abs(target - current) > 0.01f)) return 1.0f;
+  return target / current;
+}
+
+void MenuPanels::fit(Vec3 headPosition, bool keepDepth) {
+  const float factor = fitScale(headPosition, keepDepth);
+  if (!keepDepth) placedLookedAt = 0;
+  placedNearest = nearest;
+  placedDistance = distance;
+  atVideoDepth = menuScale(placedLookedAt, nearest, distance) < menuScale(0, nearest, distance);
+  if (factor == 1.0f) return;
+  anchor = headPosition + (anchor - headPosition) * factor;
+  scale *= factor;
+}
+
 void MenuPanels::moveFront(Vec3 point, Vec3 headPosition, Vec3 up) {
   const Vec3 toHead = headPosition - point;
   Mat4 basis;
   if (!facingBasis(normalize(toHead), up, basis)) return;
   orientation = basis;
   anchor = point + transformDir(basis, {0.0f, 0.0f, mg::kRadius * scale});
+  atVideoDepth = false;
+  placedLookedAt = 0;  // put where the user wanted
 }
 
 CurvedPanel MenuPanels::panel(const Menu& menu, int id) const {

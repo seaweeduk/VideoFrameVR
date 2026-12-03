@@ -5,6 +5,7 @@
 #include "video_format.h"
 #include "xmath.h"
 
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -26,11 +27,21 @@ enum class DepthStatus {
 // What DepthEstimator's GL program draws for a request, for a frame GL
 // cannot read: its uniforms. Rows 0.. of a `width`-wide image hold the left
 // eye's patch (height rows), then the right eye's, then (thumbnail) a
-// kThumbW x kThumbH thumbnail of the whole left eye.
+// kThumbW x kThumbH thumbnail of the whole left eye. The menu's several
+// points (DepthRequest::menu) each have such a pair, `columns` pairs side by
+// side in each band of 2 x height rows (imageWidth() x eyeRows()).
 struct DepthPatch {
+  static constexpr int kMaxPoints = 16;
+  using Angles = std::array<float, 2>;
   int width = 0, height = 0;
   bool thumbnail = true;
-  float start[2] = {};  // alpha, beta at the first pixel's corner
+  int points = 1, columns = 1;
+  std::array<Angles, kMaxPoints> starts{};  // each point's alpha, beta at its first pixel's corner
+  // DirectDepth: the patches from the decoder's brightness alone, which is
+  // all a match needs (the menu's, with nothing to mask).
+  bool lumaOnly = false;
+  int imageWidth() const { return width * columns; }
+  int eyeRows() const { return 2 * height * ((points + columns - 1) / columns); }
   float step = 0;
   int projection = 0;  // 0 = 180, 2 = fisheye
   float fisheyeFov = 0;
@@ -70,6 +81,10 @@ class DepthPatchDrawer {
   virtual bool ready() = 0;
   virtual const float* values() = 0;  // width x the patch's rows, once ready()
   virtual void release() {}           // done with values()
+  // Once the draw is submitted, instead of ready() and values(): what waits
+  // for its values and returns them, on another thread (empty: none). They
+  // stay there until the next draw().
+  virtual std::function<const float*()> workerRead() { return {}; }
 };
 
 struct DepthRequest {
@@ -81,6 +96,13 @@ struct DepthRequest {
   VideoFormat format;  // stereoCorrectionSupported()
   bool flip = false;   // the picture is shown flipped vertically
   Vec3 direction;      // the target ray from the rig centre, in video axes
+  // Instead, behind the menu (Autofocus): these rays, all from this frame,
+  // for the nearest distance among them. No scene-cut thumbnail; it may
+  // drop a focus measurement still being matched.
+  const std::array<Vec3, DepthPatch::kMaxPoints>* menu = nullptr;
+  // The menu's: with the eyes' vertical offset the focus has learned for
+  // this video (automatic focus on), else searching the whole slack.
+  bool useFocusAlignment = false;
   float baseline = 0.064f;                     // meters between the cameras
   int accuracy = 8;  // 64 × accuracy candidate depths, accuracy 1..128
   float window = 0;  // the match window across (radians); 0 = the usual 2.9°
@@ -199,19 +221,33 @@ class DepthEstimator {
   bool request(const DepthRequest& request);
   // A finished measurement (each once).
   bool poll(DepthEstimate& out);
+  // After `drawer` submitted its work: a menu measurement's values go to the
+  // worker, which waits for them itself (DepthPatchDrawer::workerRead),
+  // rather than waiting for poll() to find them ready.
+  void submitted(DepthPatchDrawer& drawer);
   // Another video: also its eyes' vertical offset is learned anew.
   void forgetVideo();
 
  private:
+  enum class Kind { Focus, Menu };  // DepthRequest::direction or ::menu
   struct Job {
-    std::vector<float> pixels;  // left patch, right patch, then the thumbnail (if any)
+    Kind kind = Kind::Focus;
+    std::vector<float> pixels;  // as DepthPatch: the patches, then the thumbnail (if any)
+    std::function<const float*()> read;  // instead of pixels (DepthPatchDrawer::workerRead)
     bool thumbnail = true;
     // The rows of pixels.
-    int rows() const { return 2 * height + (thumbnail ? kThumbH : 0); }
-    int stride = 0, width = 0, height = 0, window = 0, low = 0, high = 0, accuracy = 8;
+    int rows() const { return 2 * height * ((points + columns - 1) / columns) + (thumbnail ? kThumbH : 0); }
+    // Each point's direction (epipolar angles), and its search: the patch
+    // is `width` wide, of which a point's match uses the middle widths[i],
+    // up to highs[i] coarse pixels of disparity.
+    int points = 1, columns = 1;
+    std::array<DepthPatch::Angles, DepthPatch::kMaxPoints> angles{};
+    std::array<int, DepthPatch::kMaxPoints> highs{}, widths{};
+    int stride = 0, width = 0, height = 0, window = 0, low = 0, accuracy = 8;
+    bool useFocusAlignment = false;
     bool masked = false;  // passthrough: clear pixels are marked
     int reach = 0;        // pixels of extra patch on every side, for DepthRequest::reach
-    float step = 0, alpha = 0, beta = 0, baseline = 0, held = 0;
+    float step = 0, baseline = 0, held = 0;
     bool forget = false, forgetVideo = false;
     DepthEstimate result;
   };
@@ -227,6 +263,10 @@ class DepthEstimator {
   std::mutex mutex_;
   std::condition_variable wake_;
   enum class Stage { Idle, Gpu, Working, Ready } stage_ = Stage::Idle;
+  Kind working_ = Kind::Focus;  // the job from Working until Ready
+  // Counts requests: a job the worker finds superseded once it has matched
+  // (a focus measurement dropped for the menu's) is not handed back.
+  uint64_t requestId_ = 0;
   Job job_;  // with the worker from Working until Ready
   bool quit_ = false;
   std::vector<float> lastThumbnail_;  // worker only

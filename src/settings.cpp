@@ -121,6 +121,10 @@ std::string allLines(const Settings& s) {
   out << "vibration=" << (s.vibration ? 1 : 0) << "\n";
   out << "show_controller_models=" << (s.showControllerModels ? 1 : 0) << "\n";
   out << "show_headset_battery=" << (s.headsetBattery ? 1 : 0) << "\n";
+  out << "menu_depth=" << (s.menuDepth ? 1 : 0) << "\n";
+  out << "menu_nearest_cm=" << s.menuNearest << "\n";
+  out << "menu_distance_cm=" << s.menuDistance << "\n";
+  out << "menu_tilt=" << (s.menuTilt ? 1 : 0) << "\n";
   out << "remote_control=" << (s.remoteControl ? 1 : 0) << "\n";
   out << "app_lock_pin=" << s.appLockPin << "\n";
   out << "app_lock_wrong_tries=" << s.appLockWrongTries << "\n";
@@ -326,6 +330,12 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "vibration") s.vibration = value != "0";
     else if (key == "show_controller_models") s.showControllerModels = value != "0";
     else if (key == "show_headset_battery") s.headsetBattery = value == "1";
+    else if (key == "menu_depth") s.menuDepth = value != "0";
+    else if (key == "menu_tilt") s.menuTilt = value == "1";
+    else if (key == "menu_distance_cm")
+      s.menuDistance = std::clamp(std::atoi(value.c_str()), kMenuDistance.least, kMenuDistance.most);
+    else if (key == "menu_nearest_cm")
+      s.menuNearest = std::clamp(std::atoi(value.c_str()), kMenuNearest.least, kMenuNearest.most);
     else if (key == "remote_control") s.remoteControl = value == "1";
     else if (key == "app_lock_pin") s.appLockPin = value;
     else if (key == "app_lock_wrong_tries") s.appLockWrongTries = std::max(0, std::atoi(value.c_str()));

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cairo_canvas.h"
 #include "controller_state.h"
 #include "menu_feel.h"
 #include "scene_renderer.h"
@@ -10,6 +11,7 @@
 
 class Menu;
 struct MenuPanels;
+class Uploader;
 class SeekPreview;
 class SetupIntro;
 class SetupPlacement;
@@ -29,8 +31,32 @@ class PanelFades {
     Vec3 hitPoint;
   };
 
+  struct DepthReturnFrame {
+    double now;
+    Vec3 headPosition;
+    bool headValid;
+    // The depth the menu was placed at still counts: a video or photo is open
+    // (PlaybackStatus::open) and the menu opens in front of 3D video.
+    bool keepDepth;
+    bool adjusting;  // a slider, − or + or the stick is held on a value
+  };
+
   PanelFades(Menu& menu, MenuPanels& panel, SeekPreview& seekPreview, SetupPlacement& setupPlacement,
              SetupIntro& setupIntro);
+  // The black the view dips to (addCover()).
+  bool init(Uploader& uploader);
+
+  // The menu opened `seconds` after it was asked for (MenuDepth): its
+  // fade-in makes up a little of the wait.
+  void creditOpeningWait(double seconds);
+  // Each frame, before the pointer meets the panels: once what an open menu
+  // was placed in front of closes, or its distance or nearest changes, the
+  // whole view dips to black, the menu moves there (MenuPanels::fit) and
+  // the view comes back: as the slider, − or + or the stick is let go, or a
+  // moment after the last change from anything else. Not clicked meanwhile
+  // (returningDepth).
+  void updateDepthReturn(const DepthReturnFrame& frame);
+  bool returningDepth() const { return depthReturn != DepthReturn::Idle; }
 
   // The colour picker projects its reticle at the last hit distance for this hand.
   void pointerMoved();
@@ -52,6 +78,8 @@ class PanelFades {
   void cut();
   // Drawn over the video, after the readout and before the focus markers.
   void addTo(std::vector<OverlayDraw>& overlays, const Frame& frame);
+  // The view's black while the menu moves, over everything else.
+  void addCover(std::vector<OverlayDraw>& overlays, Vec3 headPosition, Quat headRotation) const;
 
  private:
   void addPointer(std::vector<OverlayDraw>& overlays, const Frame& frame, float opacity);
@@ -72,9 +100,19 @@ class PanelFades {
   SetupIntro& setupIntro;
 
   float laserLength_;
+  double openingCredit_ = 0;
   ShownFade menuFade;  // the laser's, as the menu opens and closes
   PanelFade panelFades[2];  // the strip's and the browser's (Menu::kMain, Menu::kBrowser)
   Ease dotTight;  // how far the pointer's dot has tightened
+  enum class DepthReturn { Idle, Hiding, Showing };
+  DepthReturn depthReturn = DepthReturn::Idle;
+  // The menu's distance settings as last seen, when they last changed, and
+  // whether a value was held last frame (updateDepthReturn).
+  float seenNearest = 0, seenDistance = 0;
+  double changedAt = 0;
+  bool wasAdjusting = false;
+  Ease dip;  // how black the whole view is while the menu moves
+  CairoCanvas black;
   // This frame: the strip and the browser shown; a held seek's strip with the
   // menu closed, in place of the menu's (which goes at once).
   bool panelOn[2] = {false, false};

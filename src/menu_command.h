@@ -34,6 +34,11 @@ struct MenuCommand {
               SetWarmth, SetTint, SetExposure, ToggleMatchRoom, ReadRoomAgain,
               SetMatchColour, SetMatchBrightness,
               ToggleAutoPassthrough, ToggleKeyGreen, ToggleVibration,
+              // The menu over 3D video in front of what is behind it
+              // (menu_depth.h), and no nearer than `value` centimetres.
+              ToggleMenuDepth, SetMenuNearest,
+              ToggleMenuTilt,  // the menu opens tilted as the head is, or upright (menuFrame)
+              SetMenuDistance,  // centimetres the menu opens at (value)
               // Stash (docs/stash.md): on or off, its server, its switches,
               // its folders here, Sync now, and the format the Scenes page
               // shows. UseServer: which kind of media server is used, or none.

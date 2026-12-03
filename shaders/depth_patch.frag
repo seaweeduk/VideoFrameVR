@@ -42,7 +42,8 @@ layout(push_constant) uniform Push {
   vec2 alphaScale;
   float step;
   float fisheyeFov;
-  int mode;        // 0: an eye's patch, 1: the whole eye scaled down, 2: MaskProbe's, 3: KeyPicker's
+  int mode;        // 0: an eye's patch, 1: the whole eye scaled down, 2: MaskProbe's, 3: KeyPicker's,
+                   // 4: 0 from the luma alone (DepthPatch::lumaOnly)
   int projection;  // 0 = 180, 2 = fisheye
   int flip;
   int alphaPacked;  // as DepthPatch's
@@ -154,6 +155,15 @@ void main() {
   }
   if (u.flip != 0) uv.y = 1.0 - uv.y;
   vec2 dx = dFdx(uv), dy = dFdy(uv);
+  if (u.mode == 4) {
+    // The unmasked menu match only needs local brightness contrast. Read
+    // the decoder's luma plane at four points within the sample footprint.
+    vec2 at = u.eyeOffset + clamp(uv, 0.0005, 0.9995) * u.eyeScale;
+    vec2 a = (dx + dy) * u.eyeScale * 0.25, b = (dx - dy) * u.eyeScale * 0.25;
+    float y = 0.25 * (lumaAt(at + a) + lumaAt(at - a) + lumaAt(at + b) + lumaAt(at - b));
+    fragColor = vec4(inside ? clamp(y * u.yuvRange.x + u.yuvRange.y, 0.0, 1.0) : -1.0);
+    return;
+  }
   vec3 c = picture(u.eyeOffset + clamp(uv, 0.0005, 0.9995) * u.eyeScale, dx * u.eyeScale,
                    dy * u.eyeScale, u.mode == 1);
   float l = pow(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0), 1.0 / 2.2);

@@ -7,6 +7,9 @@
 #include "vr_input.h"
 #include "vr_space.h"
 
+#include <cairo.h>
+
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -15,6 +18,14 @@ constexpr float kFreeBeamLength = 0.75f;  // meters
 constexpr float kTargetBeamFraction = 0.85f;  // leave the last 15% clear before the dot
 constexpr float kPickerStartDistance = 1.0f;  // until the first panel hit
 constexpr float kDotRadiusPerMeter = 0.00698f;  // 0.8° across, however far from the eye
+// The view's dip to black while the menu moves (updateDepthReturn): into
+// black, staying black, and back.
+constexpr double kDipIn = 0.15;
+constexpr double kDipHold = 0.12;
+constexpr double kDipOut = 0.30;
+constexpr double kChangeSettle = 0.5;  // a few changes in a row move it once
+// The most of a menu's wait for its depth that its fade-in makes up.
+constexpr double kMostOpeningCredit = 0.016;
 
 }  // namespace
 
@@ -23,7 +34,54 @@ PanelFades::PanelFades(Menu& menu, MenuPanels& panel, SeekPreview& seekPreview,
     : menu(menu), panel(panel), seekPreview(seekPreview), setupPlacement(setupPlacement),
       setupIntro(setupIntro), laserLength_(kPickerStartDistance) {}
 
+bool PanelFades::init(Uploader& uploader) {
+  if (!black.init(uploader, 4, 4)) return false;
+  cairo_set_source_rgb(black.cr(), 0, 0, 0);
+  cairo_paint(black.cr());
+  black.upload();
+  return true;
+}
+
 void PanelFades::pointerMoved() { laserLength_ = kPickerStartDistance; }
+
+void PanelFades::creditOpeningWait(double seconds) {
+  // A stalled frame must not skip the fade entirely.
+  openingCredit_ = std::clamp(seconds, 0.0, kMostOpeningCredit);
+}
+
+void PanelFades::updateDepthReturn(const DepthReturnFrame& frame) {
+  if (panel.nearest != seenNearest || panel.distance != seenDistance) {
+    seenNearest = panel.nearest;
+    seenDistance = panel.distance;
+    changedAt = frame.now;
+  }
+  const bool letGo = std::exchange(wasAdjusting, frame.adjusting) && !frame.adjusting;
+  const float black = dip.update(frame.now);
+  if (!panel.open) {
+    // Closed meanwhile: the view comes back at once.
+    if (depthReturn == DepthReturn::Hiding) dip.to(0, kDipOut, frame.now);
+    depthReturn = black > 0 ? DepthReturn::Showing : DepthReturn::Idle;
+    return;
+  }
+  const bool keepDepth = frame.keepDepth;
+  const bool canMove = frame.headValid && panel.fitScale(frame.headPosition, keepDepth) != 1.0f;
+  const bool settled = !frame.adjusting && (letGo || frame.now - changedAt >= kChangeSettle);
+  if (depthReturn == DepthReturn::Idle && frame.headValid && settled) {
+    if (canMove) {
+      dip.to(1, kDipIn, frame.now);
+      depthReturn = DepthReturn::Hiding;
+    } else {
+      panel.fit(frame.headPosition, keepDepth);  // settings that don't move it
+    }
+  }
+  if (depthReturn == DepthReturn::Hiding && (black >= 1 || !canMove)) {
+    if (canMove) panel.fit(frame.headPosition, keepDepth);
+    dip.to(0, kDipOut, canMove ? frame.now + kDipHold : frame.now);
+    depthReturn = DepthReturn::Showing;
+  } else if (depthReturn == DepthReturn::Showing && black <= 0) {
+    depthReturn = DepthReturn::Idle;
+  }
+}
 
 PanelFades::MenuChange PanelFades::followMenu() {
   if (panel.open == std::exchange(menuWasOpen, panel.open)) return MenuChange::None;
@@ -60,7 +118,8 @@ void PanelFades::addPointer(std::vector<OverlayDraw>& overlays, const Frame& fra
   laser.opacity = opacity;
   laser.from = frame.pointing ? frame.rayOrigin : hand.aimPosition;
   const Vec3 dir = frame.pointing ? frame.rayDir : hand.pointDir;
-  laser.to = laser.from + dir * kFreeBeamLength;
+  // Scaled with an open menu (MenuDepth), so it stops as far short of it.
+  laser.to = laser.from + dir * (kFreeBeamLength * (panel.open ? panel.scale : 1.0f));
   const MenuFeel& feel = menuFeel();
   dotTight.to(hand.select ? 1.0f : 0.0f, feel.dotEase, frame.now);
   const float tight = dotTight.update(frame.easedAt);
@@ -81,7 +140,9 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
   // takes none from the frame it stops being shown, and is drawn as it
   // was last until it has faded, with nothing pointed. Setup's panel
   // fades as it is placed.
-  const float menuOpacity = menuFade.update(panel.open, now, easedAt);
+  const double credit = std::exchange(openingCredit_, 0.0);
+  const double openedAt = panel.open ? now - credit : now;
+  const float menuOpacity = menuFade.update(panel.open, openedAt, easedAt);
   if (panel.open || menuOpacity > 0 || panelFades[Menu::kMain].fade.drawn() ||
       panelFades[Menu::kBrowser].fade.drawn()) {
     // The textures first: a click may have changed the page and with it
@@ -101,7 +162,8 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
       if (id == Menu::kBrowser && panelOn[id] && !f.shown) f.waiting = true;
       if (f.waiting) f.waiting = panelOn[id] && !menu.browserReady();
       f.shown = panelOn[id];
-      opacity[id] = f.fade.update(panelOn[id] && !f.waiting, now, easedAt);
+      const bool showing = panelOn[id] && !f.waiting;
+      opacity[id] = f.fade.update(showing, showing ? openedAt : now, easedAt);
       if (panelOn[id]) {  // as it is now, kept for fading out
         f.count = 0;
         PanelItem& item = f.drawn[0];
@@ -145,7 +207,7 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
       overlays.push_back(item);
     }
     if (opacity[Menu::kMain] > 0) seekPreview.addTo(overlays, opacity[Menu::kMain]);  // with the strip
-    addPointer(overlays, frame, menuOpacity);
+    if (menuOpacity > 0) addPointer(overlays, frame, menuOpacity);
   } else if (heldStrip) {
     // A held seek with the menu closed: the strip alone, no pointer.
     PanelItem item;
@@ -153,4 +215,15 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
     item.curved = panel.panel(menu, Menu::kMain);
     overlays.push_back(item);
   }
+}
+
+void PanelFades::addCover(std::vector<OverlayDraw>& overlays, Vec3 headPosition, Quat headRotation) const {
+  if (!(dip.value() > 0) || !black.texture()) return;
+  // Wide enough to fill any headset's view, half a metre away (as setup's).
+  const Mat4 gaze = rotation(headRotation);
+  PanelItem item;
+  item.texture = black.texture();
+  item.model = translation(headPosition + transformDir(gaze, {0.0f, 0.0f, -0.5f})) * gaze * scaling(20, 20, 1);
+  item.opacity = dip.value();
+  overlays.push_back(item);
 }

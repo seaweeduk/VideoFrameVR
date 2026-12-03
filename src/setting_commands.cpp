@@ -96,6 +96,24 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       settings.showControllerModels = !settings.showControllerModels;
       saveSettings(settings);
       break;
+    case MenuCommand::ToggleMenuDepth:
+      settings.menuDepth = !settings.menuDepth;
+      saveSettings(settings);
+      break;
+    case MenuCommand::ToggleMenuTilt:
+      settings.menuTilt = !settings.menuTilt;
+      saveSettings(settings);
+      break;
+    case MenuCommand::SetMenuDistance:
+      settings.menuDistance = std::clamp(static_cast<int>(c.value), value_range::kMenuDistance.least,
+                                         value_range::kMenuDistance.most);
+      saveSettings(settings);
+      break;
+    case MenuCommand::SetMenuNearest:
+      settings.menuNearest = std::clamp(static_cast<int>(c.value), value_range::kMenuNearest.least,
+                                        value_range::kMenuNearest.most);
+      saveSettings(settings);
+      break;
     case MenuCommand::ToggleShowWhatsNew:
       settings.showWhatsNew = !settings.showWhatsNew;
       saveSettings(settings);
@@ -244,6 +262,10 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.vibration = settings.vibration;
   view.showControllerModels = settings.showControllerModels;
   view.headsetBattery = settings.headsetBattery;
+  view.menuDepth = settings.menuDepth;
+  view.menuNearest = settings.menuNearest;
+  view.menuDistance = settings.menuDistance;
+  view.menuTilt = settings.menuTilt;
   view.remoteControl = settings.remoteControl;
   view.controls.map = &settings.controls;
   view.controls.gestures = &settings.gestures;

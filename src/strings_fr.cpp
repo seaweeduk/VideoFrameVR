@@ -254,6 +254,14 @@ Strings frenchStrings(const Strings& english) {
   s.perfMpv = "mpv";
   s.thumbnails = "Miniatures des fichiers";
   s.thumbnailsHint = "Non : icônes de film. Aucune image extraite des fichiers vidéo.";
+  s.menuDepth = "Devant la vidéo 3D";
+  s.menuDepthHint = "Dans une vidéo 3D, le menu s'ouvre juste devant l'élément le plus proche.";
+  s.menuNearest = "Distance minimale";
+  s.menuNearestHint = "Le menu reste au moins à cette distance de vous.";
+  s.menuTilt = "Suivre l'inclinaison";
+  s.menuTiltHint = "À l'ouverture, le menu reprend l'inclinaison latérale de votre tête. Non : il s'ouvre droit.";
+  s.menuDistance = "Distance";
+  s.menuDistanceHint = "Distance à laquelle le menu s'ouvre. Sa taille apparente reste la même.";
   s.library = "Bibliothèque";
   s.tipSearchLibrary = "Rechercher dans la bibliothèque";
   s.libraryEmpty = "Aucune vidéo dans vos dossiers épinglés pour l'instant";
