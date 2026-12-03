@@ -53,7 +53,6 @@ constexpr double kGlideWindow = 0.1, kGlideStart = 120, kGlideTau = 0.15, kGlide
 
 Menu::Menu() {
   viewCopies_.point(view_);
-  browserCopies_.point(browserView_);
 }
 
 Menu::~Menu() {
@@ -109,7 +108,7 @@ bool Menu::working() const {
 }
 
 bool Menu::hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const {
-  if ((panel == kBrowser && browserRow_ >= 0) || (panel == kSetup && setup_ && setup_->row >= 0))
+  if ((panel == kBrowser && bands_) || (panel == kSetup && setup_ && setup_->row >= 0))
     return false;
   if (hovered_ < 0 || hovered_ >= static_cast<int>(buttons_.size())) return false;
   const Button& b = buttons_[hovered_];
@@ -294,7 +293,7 @@ void Menu::update(const MenuView& view) {
   if (newThumbnails && pageIs(PageKind::kThumbnails)) thumbnailsPending_ = true;
   if (setup_) SetupPages::update(*this);
   if (stashCovers_) updateStash();
-  if (thumbnailsPending_ && browserRow_ < 0) {
+  if (thumbnailsPending_ && !bands_) {
     // Batched: all of the list at most every 0.7 s, where it can't tell
     // which pictures changed. A page being drawn in bands is compared once
     // published: until then its pictures stay as its bands drew them (pictureOf()).
@@ -312,7 +311,7 @@ void Menu::update(const MenuView& view) {
   if (!panelShown(kBrowser) &&
       (newThumbnails || (stashCovers_ && stashCovers_->stash().imagesArrived()) ||
        (offline_ && offline_->generation() != downloads_.generation)))
-    publishedKnown_ = false;
+    published_.forget();
   if (offline_ && offline_->generation() != downloads_.generation) {
     downloads_.generation = offline_->generation();
     offlineChanged();
@@ -460,7 +459,7 @@ void Menu::setPointer(int panel, float u, float v) {
 }
 
 void Menu::updateHover() {
-  if (browserRow_ >= 0 || (setup_ && setup_->row >= 0)) {  // a new page is being drawn
+  if (bands_ || (setup_ && setup_->row >= 0)) {  // a new page is being drawn
     hoverQuiet_ = true;
     return;
   }
@@ -641,7 +640,7 @@ void Menu::hideTooltipWhileScrolling() {
 }
 
 MenuCommand Menu::click() {
-  if (pointerPanel_ == kBrowser && browserRow_ >= 0) return {};
+  if (pointerPanel_ == kBrowser && bands_) return {};
   if (pointerPanel_ == kSetup && setup_ && setup_->row >= 0) return {};
   if (pointerPanel_ < 0) return {};
   stopPreview();
@@ -754,7 +753,7 @@ MenuCommand Menu::drag(bool held) {
   }
   // While a new page is drawn, held input waits, except a value already held:
   // its rows are laid out, and the last stop before letting go is the one kept.
-  if (held && pointerPanel_ == kBrowser && browserRow_ >= 0 && !holding<ValuePress>() &&
+  if (held && pointerPanel_ == kBrowser && bands_ && !holding<ValuePress>() &&
       !holding<SliderPress>())
     return {};
   if (holding<TreePress>()) {
@@ -1196,7 +1195,7 @@ bool Menu::onPopups(int panel, double px, double py) const {
 }
 
 int Menu::buttonAt(int panel, double px, double py) const {
-  if ((panel == kBrowser && browserRow_ >= 0) || (panel == kSetup && setup_ && setup_->row >= 0))
+  if ((panel == kBrowser && bands_) || (panel == kSetup && setup_ && setup_->row >= 0))
     return -1;
   for (size_t i = buttons_.size(); i-- > 0;) {
     const Button& b = buttons_[i];
@@ -1948,15 +1947,17 @@ size_t Menu::browserLook(double scroll, double page, double side, double notes) 
 
 bool Menu::browserReady() const {
   if (!canvases_[kBrowser].texture()) return false;
-  return browserRow_ < 0 || (publishedKnown_ && !lookStale_ && drawingLook() == publishedLook_);
+  if (!bands_) return true;
+  const std::optional<size_t> shown = published_.known();
+  return shown && drawingLook() == *shown;
 }
 
 // Scrolled as when its drawing began (redraw()).
 size_t Menu::drawingLook() const {
-  if (!drawingLookKnown_)
-    drawingLook_ = browserLook(browserOffset_ + browserFraction_, browserPage_, browserSide_, browserWhatsNew_);
-  drawingLookKnown_ = true;
-  return drawingLook_;
+  const BrowserBands& b = *bands_;
+  if (!b.look)
+    b.look = browserLook(begun_.offset + begun_.fraction, begun_.page, begun_.side, begun_.whatsNew);
+  return *b.look;
 }
 
 // The playback strip.
@@ -2039,7 +2040,7 @@ void Menu::browserChanged(double y0, double y1, double x0, double x1) {
   if (first >= end || left >= right) return;
   // A page/catalog replacement cancels an unfinished drawing. Small live
   // changes wait until it is published, so they cannot keep restarting it.
-  if (browserRow_ >= 0 && first == 0 && end == kBrowserHeight && left == 0 && right == kBrowserWidth)
+  if (bands_ && first == 0 && end == kBrowserHeight && left == 0 && right == kBrowserWidth)
     dirty_ = true;
   browserFirst_ = browserDirty_ ? std::min(browserFirst_, first) : first;
   browserEnd_ = browserDirty_ ? std::max(browserEnd_, end) : end;
@@ -2096,7 +2097,7 @@ void Menu::redraw() {
   const bool ticked = bandTicked || clockTicked;
   bool strip = stripAll || stripParts_ > 0 || ticked;
   const bool asked = browserDirty_ || list_.moved || side_.moved;
-  const bool browser = all || (browserRow_ < 0 && asked);
+  const bool browser = all || (!bands_ && asked);
   // A browser change alone redraws and uploads only its rows; scrolling alone
   // moves the list (or the side column) on the GPU (shiftList(), shiftSide()).
   int first = all ? 0 : browserFirst_, end = all ? kBrowserHeight : browserEnd_;
@@ -2144,7 +2145,7 @@ void Menu::redraw() {
   // Where the page's panel is flat moved (scrollBand()): all of it again.
   // ... and where a page alone's panel starts moved.
   const bool whole = all || (browser && (!(scrollBand() == drawnBand_) ||
-                                         static_cast<int>(panelTop_) != browserTop_));
+                                         static_cast<int>(panelTop_) != drawnTop_));
   if (presets && !whole && settingsPages_.presetBox[2] > 0 &&
       (settingsPages_.presetBox[1] != presetWas[1] || settingsPages_.presetBox[3] != presetWas[3])) {
     const double y0 = std::min(settingsPages_.presetBox[1], presetWas[1]) - 4;
@@ -2159,7 +2160,7 @@ void Menu::redraw() {
     end = std::max(end, std::min(kBrowserHeight, static_cast<int>(std::ceil(y1))));
   }
   // Hover index refers to the new layout.
-  if (browserRow_ < 0 || all) {
+  if (!bands_ || all) {
     hovered_ = pointerPanel_ >= 0 && !listDragging() ? buttonAt(pointerPanel_, pointerX_, pointerY_)
                                                      : -1;
     if (tooltip_ != hovered_) {
@@ -2257,9 +2258,9 @@ void Menu::redraw() {
   if (!panelShown(kBrowser)) {
     // Changes asked of it are dropped, and so are those while it is hidden
     // after the redraw that hid it: what its texture shows is not known.
-    if (browser && (asked || browserHidden_)) publishedKnown_ = false;
+    if (browser && (asked || browserHidden_)) published_.forget();
     browserHidden_ = true;
-    browserRow_ = -1;
+    bands_.reset();
     return;
   }
   browserHidden_ = false;
@@ -2309,7 +2310,7 @@ void Menu::redraw() {
     }
   }
   if (whole || (!listMoved && !sideMoved && area > kBrowserWidth * kBrowserHeight / 4)) {
-    if (asked) publishedKnown_ = false;  // not drawn into the texture shown meanwhile
+    if (asked) published_.forget();  // not drawn into the texture shown meanwhile
     if (!canvases_[kBrowser].beginUpdate()) {
       dirty_ = true;
       return;
@@ -2319,17 +2320,7 @@ void Menu::redraw() {
     // show is what the bands paint (pictureOf(), drawStudioMark()).
     shownPictures_.clear();
     logosComing_.clear();
-    browserView_ = view_;
-    browserCopies_.take(browserView_);
-    browserOffset_ = list_.offset;
-    browserFraction_ = list_.fraction;
-    browserSide_ = side_.position;
-    browserPage_ = pageScroll_;
-    browserWhatsNew_ = whatsNew_.scroll;
-    // From the panel's top (a little above, the edge's margin clear).
-    browserTop_ = static_cast<int>(panelTop_);
-    browserRow_ = std::max(0, browserTop_ - static_cast<int>(kit::kSpace));
-    drawingLookKnown_ = false;
+    startBands();
     return;
   }
   if (!fullWidth) {
@@ -2347,7 +2338,7 @@ void Menu::redraw() {
 void Menu::drawBrowserPart(int y0, int y1, int x0, int x1) {
   CairoCanvas& canvas = canvases_[kBrowser];
   cairo_t* cr = canvas.cr();
-  if (browserRow_ < 0) lookStale_ = true;  // in place
+  if (!bands_) published_.drawnInPlace();
   // A dialog alone is drawn on nothing; pages' frames replace what was there.
   if (page_ == Page::Main) canvas.clear(y0, y1);
   cairo_save(cr);
@@ -2356,6 +2347,53 @@ void Menu::drawBrowserPart(int y0, int y1, int x0, int x1) {
   drawBrowser(cr);
   cairo_restore(cr);
   canvas.upload(y0, y1, x0, x1);
+}
+
+// Once CairoCanvas::beginUpdate() has given it the spare image.
+void Menu::startBands() {
+  BrowserBands& b = bands_.emplace();
+  begun_.view = view_;
+  begun_.copies.take(begun_.view);
+  begun_.offset = list_.offset;
+  begun_.fraction = list_.fraction;
+  begun_.side = side_.position;
+  begun_.page = pageScroll_;
+  begun_.whatsNew = whatsNew_.scroll;
+  // From the panel's top (a little above, the edge's margin clear).
+  b.top = static_cast<int>(panelTop_);
+  b.row = std::max(0, b.top - static_cast<int>(kit::kSpace));
+}
+
+void Menu::drawNextBand() {
+  BrowserBands& b = *bands_;
+  const int end = std::min(b.row + 128, kBrowserHeight);
+  {
+    DrawnAsBegun drawn(*this, begun_);
+    drawBrowserPart(b.row, end, 0, kBrowserWidth);
+  }
+  b.row = end;
+  if (end == kBrowserHeight) publishBands();
+}
+
+void Menu::publishBands() {
+  const BrowserBands& b = *bands_;
+  canvases_[kBrowser].finishUpdate();
+  published_.publish(drawingLook());
+  browserColumn_ = pageAlone() ? kPageX : 0;
+  drawnTop_ = b.top;
+  list_.drawn = begun_.offset + begun_.fraction;
+  side_.drawn = begun_.side;
+  if (dialog_ == Dialog::WhatsNew) whatsNew_.drawn = begun_.whatsNew;
+  bands_.reset();
+}
+
+void Menu::DrawnAsBegun::swap() {
+  std::swap(menu_.view_, begun_.view);
+  std::swap(menu_.list_.offset, begun_.offset);
+  std::swap(menu_.list_.fraction, begun_.fraction);
+  std::swap(menu_.side_.position, begun_.side);
+  std::swap(menu_.pageScroll_, begun_.page);
+  std::swap(menu_.whatsNew_.scroll, begun_.whatsNew);
 }
 
 // Scrolling a folder's (or the library's) list or thumbnails: the texture's
@@ -2505,7 +2543,7 @@ const Texture* Menu::texture(PanelId panel) {
   for (CairoCanvas& canvas : canvases_)
     if (canvas.takeLost()) {
       dirty_ = true;
-      if (&canvas == &canvases_[kBrowser]) publishedKnown_ = false;
+      if (&canvas == &canvases_[kBrowser]) published_.forget();
       // A clear of the room above the strip's body may have been dropped.
       if (&canvas == &canvases_[kMain]) stripAboveDrawn_ = true;
     }
@@ -2517,38 +2555,12 @@ const Texture* Menu::texture(PanelId panel) {
   }
   const bool starting = dirty_;
   if (dirty_ || stripDirty_ || stripParts_ > 0 || strip_.bandTicked || strip_.clockTicked ||
-      (panel == kBrowser && browserRow_ < 0 && (browserDirty_ || list_.moved || side_.moved)))
+      (panel == kBrowser && !bands_ && (browserDirty_ || list_.moved || side_.moved)))
     redraw();
   if (panel == kBrowser) {
-    if (browserRow_ >= 0 && !starting) {
-      const int end = std::min(browserRow_ + 128, kBrowserHeight);
-      std::swap(view_, browserView_);
-      std::swap(list_.offset, browserOffset_);
-      std::swap(list_.fraction, browserFraction_);
-      std::swap(side_.position, browserSide_);
-      std::swap(pageScroll_, browserPage_);
-      std::swap(whatsNew_.scroll, browserWhatsNew_);
-      drawBrowserPart(browserRow_, end, 0, kBrowserWidth);
-      std::swap(whatsNew_.scroll, browserWhatsNew_);
-      std::swap(pageScroll_, browserPage_);
-      std::swap(side_.position, browserSide_);
-      std::swap(list_.fraction, browserFraction_);
-      std::swap(list_.offset, browserOffset_);
-      std::swap(view_, browserView_);
-      browserRow_ = end;
-      if (end == kBrowserHeight) {
-        canvases_[kBrowser].finishUpdate();
-        publishedLook_ = drawingLook();
-        publishedKnown_ = true;
-        lookStale_ = false;
-        browserRow_ = -1;
-        browserColumn_ = pageAlone() ? kPageX : 0;
-        drawnTop_ = browserTop_;
-        list_.drawn = browserOffset_ + browserFraction_;
-        side_.drawn = browserSide_;
-        if (dialog_ == Dialog::WhatsNew) whatsNew_.drawn = browserWhatsNew_;
-      }
-    } else if (browserRow_ < 0 && !dirty_) {
+    if (bands_ && !starting) {
+      drawNextBand();
+    } else if (!bands_ && !dirty_) {
       updatePreview();  // a new layout may have moved another tile under the pointer
       if (browserDirty_) redraw();
       if (stash_ && preview_ && stash_->preview().update()) drawPreview();
@@ -2556,10 +2568,8 @@ const Texture* Menu::texture(PanelId panel) {
   }
   // Drawn in place with nothing left to draw (and no preview frame, until
   // its stop is drawn): the texture is the page as it is.
-  if (lookStale_ && browserRow_ < 0 && !dirty_ && !browserDirty_ && !list_.moved && !side_.moved &&
-      !preview_ && panelShown(kBrowser)) {
-    publishedLook_ = browserLook(list_.offset + list_.fraction, pageScroll_, side_.position, whatsNew_.scroll);
-    lookStale_ = false;
-  }
+  if (published_.unsettled() && !bands_ && !dirty_ && !browserDirty_ && !list_.moved && !side_.moved &&
+      !preview_ && panelShown(kBrowser))
+    published_.settle(browserLook(list_.offset + list_.fraction, pageScroll_, side_.position, whatsNew_.scroll));
   return canvases_[panel].texture();
 }

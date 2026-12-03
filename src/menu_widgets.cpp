@@ -1537,7 +1537,7 @@ cairo_surface_t* Menu::pictureOf(cairo_t* cr, const std::string& path, double x,
   // A page drawn in bands draws a picture that came after its first band
   // reached the box once it is published (picturesChanged()): the rest of
   // its bands draw what that one did.
-  if (browserRow_ >= 0 && !s.surface) return nullptr;
+  if (bands_ && !s.surface) return nullptr;
   const Painted painted = paintedPart(cr, x, y, w, h);
   if (painted == Painted::None) return picture;
   s = now;
@@ -1620,7 +1620,7 @@ void Menu::drawThumbnail(cairo_t* cr, const std::string& path, double x, double 
     // No cover (Stash's placeholder for one is not taken) and no frame; in
     // bands, as the first that reached it drew it (pictureOf()).
     const auto shown = shownPictures_.find(path);
-    if ((browserRow_ >= 0 && shown != shownPictures_.end()) ? shown->second.icon
+    if ((bands_ && shown != shownPictures_.end()) ? shown->second.icon
                                                             : !pictureComing(path)) {
       const Rgba k = palette().text;
       drawIcon(cr, Icon::Video, x + w / 2, y + h / 2, std::min(96.0, h * 0.6), k.r, k.g, k.b);

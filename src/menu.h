@@ -832,10 +832,10 @@ class Menu {
   // it always is, its top lower. The page is laid out from pageTop_ down
   // (0 on the other pages); the panel starts at panelTop_, higher than that
   // while a dialog or an open list needs the room. The browser's rows above
-  // it are not shown (shownRows()), drawnTop_ as the texture shown has it,
-  // browserTop_ as the one being drawn has it.
+  // it are not shown (shownRows()), drawnTop_ as the texture shown has it
+  // (BrowserBands::top as the one being drawn has it).
   double pageTop_ = 0, panelTop_ = 0;
-  int drawnTop_ = 0, browserTop_ = 0;
+  int drawnTop_ = 0;
   // The page's top: its content's bottom (as tall as every row it can show
   // at once makes it, in each of its sections) kit::kSpace above the
   // panel's edge. Kept for the page, Advanced settings and the language;
@@ -1643,12 +1643,48 @@ class Menu {
   int browserLeft_ = 0, browserRight_ = 0;
   struct Damage { int x0, y0, x1, y1; };
   std::vector<Damage> browserDamage_;
-  int browserRow_ = -1;  // next strip of a complete replacement; -1 when idle
   int browserColumn_ = 0;  // visible page's left edge until its replacement is ready
-  MenuView browserView_;
-  MenuViewCopies browserCopies_;  // what browserView_ points at
-  int browserOffset_ = 0;
-  double browserFraction_ = 0, browserSide_ = 0, browserPage_ = 0, browserWhatsNew_ = 0;
+  // What a page drawn whole is drawn with in every band: the view and the
+  // scroll positions as it began. Kept between drawings, so that each reuses
+  // the last one's storage and copies only what changed.
+  struct BrowserSnapshot {
+    BrowserSnapshot() = default;
+    BrowserSnapshot(const BrowserSnapshot&) = delete;
+    BrowserSnapshot& operator=(const BrowserSnapshot&) = delete;
+    MenuView view;
+    MenuViewCopies copies;  // what view points at
+    int offset = 0;
+    double fraction = 0, side = 0, page = 0, whatsNew = 0;
+  };
+  // A page drawn whole, a band of rows a frame (texture()), into the
+  // canvas's spare image while the texture before it stays shown.
+  struct BrowserBands {
+    int row = 0;  // the next band's first row
+    int top = 0;  // panelTop_ as it is laid out with
+    // Its look (browserLook()), taken once it is asked for: when it is
+    // published or the browser waits for it (browserReady()), not for a
+    // drawing begun anew before either.
+    mutable std::optional<size_t> look;
+  };
+  std::optional<BrowserBands> bands_;
+  BrowserSnapshot begun_;  // bands_'s while it is drawn
+  // The live view and scroll positions swapped with a drawing's for as
+  // long as it lives: the page's painters read the live ones.
+  class DrawnAsBegun {
+   public:
+    DrawnAsBegun(Menu& menu, BrowserSnapshot& begun) : menu_(menu), begun_(begun) { swap(); }
+    ~DrawnAsBegun() { swap(); }
+    DrawnAsBegun(const DrawnAsBegun&) = delete;
+    DrawnAsBegun& operator=(const DrawnAsBegun&) = delete;
+
+   private:
+    void swap();
+    Menu& menu_;
+    BrowserSnapshot& begun_;
+  };
+  void startBands();
+  void drawNextBand();
+  void publishBands();
   // Redraws the browser's rows [y0, y1) (all of them by default) at the next texture().
   void browserChanged(double y0 = 0, double y1 = kBrowserHeight,
                       double x0 = 0, double x1 = kBrowserWidth);
@@ -1751,17 +1787,35 @@ class Menu {
   // ... and the browser's, as laid out, scrolled as given (the page being
   // drawn whole is laid out so until it is published or drawn anew).
   size_t browserLook(double scroll, double page, double side, double notes) const;
-  // The page being drawn's, taken once it is asked for: when it is
-  // published (texture()) or the browser waits for it (browserReady()), not
-  // for a drawing begun anew before either.
+  // The page being drawn's (BrowserBands::look).
   size_t drawingLook() const;
-  mutable size_t drawingLook_ = 0;
-  mutable bool drawingLookKnown_ = false;
   // The texture's: of the page published, or taken again once the browser
-  // is drawn in place (lookStale_ until then). Not known after a change that
-  // wasn't drawn into it, until a page is published.
-  size_t publishedLook_ = 0;
-  bool publishedKnown_ = false, lookStale_ = false;
+  // is drawn in place and nothing more waits to be drawn (settle()). Not
+  // known after a change that wasn't drawn into it, until a page is published.
+  class PublishedLook {
+   public:
+    void publish(size_t look) {
+      state_ = State::Known;
+      look_ = look;
+    }
+    void forget() { state_ = State::Unknown; }
+    void drawnInPlace() {
+      if (state_ == State::Known) state_ = State::DrawnInPlace;
+    }
+    bool unsettled() const { return state_ == State::DrawnInPlace; }
+    void settle(size_t look) {
+      if (state_ == State::DrawnInPlace) publish(look);
+    }
+    std::optional<size_t> known() const {
+      return state_ == State::Known ? std::optional<size_t>(look_) : std::nullopt;
+    }
+
+   private:
+    enum class State { Unknown, Known, DrawnInPlace };
+    State state_ = State::Unknown;
+    size_t look_ = 0;  // Known's
+  };
+  PublishedLook published_;
   bool browserHidden_ = false;  // at the last redraw()
   bool triggerHeld_ = false;
   bool hoverQuiet_ = false;  // something dragged or moved: the next spot is taken without a feel

@@ -46,7 +46,8 @@ class CairoCanvas {
   // drawing does not change what this upload shows.
   void upload(int firstRow = 0, int endRow = -1, int firstColumn = 0, int endColumn = -1);
   // A complete replacement, uploaded in pieces to the scrolling spare. The
-  // previous texture stays visible until finishUpdate(), before frame recording.
+  // previous texture stays visible until finishUpdate(), before frame recording;
+  // the next frame makes the replacement's mip levels, with or without uploads.
   // False while uploads to the visible image still await frame recording.
   bool beginUpdate();
   void finishUpdate();
@@ -54,10 +55,12 @@ class CairoCanvas {
   // (down if negative), on the GPU, after the uploads before it: what leaves
   // the rectangle is dropped, what it uncovers keeps its old pixels until
   // drawn and uploaded. The surface is not changed. dy should be whole
-  // pixels.
+  // pixels. Not during a replacement, whose spare is the image shown.
   void shiftUp(int x0, int y0, int x1, int y1, double dy);
   // What the scene samples; nullptr until something has been uploaded.
-  const Texture* texture() const { return uploaded_ ? &texture_ : nullptr; }
+  const Texture* texture() const {
+    return step_ == Step::Shown || step_ == Step::Replacing ? &texture_ : nullptr;
+  }
   // True once if the waiting operations grew too big (no frames were drawn
   // for long) and were dropped: the owner draws and uploads all of it again.
   bool takeLost();
@@ -75,14 +78,25 @@ class CairoCanvas {
     std::vector<uint8_t> pixels;
   };
   void push(Op op);
+  // Shown, but its last frame left it without mip levels, or never drew it.
+  bool unfinished() const { return step_ == Step::Shown && (!cleared_ || transfer_); }
+
+  // What texture() is. Uploads go to image_ all along.
+  enum class Step {
+    Empty,      // nothing yet
+    Filling,    // nothing until finishUpdate(): the first image, uploaded in pieces
+    Shown,      // image_
+    Replacing,  // the image before (spare_) until finishUpdate()
+  };
 
   Uploader* uploader_ = nullptr;
   GpuImage image_, spare_;
   Texture texture_;
-  bool uploaded_ = false;
-  bool cleared_ = false;  // the image's first frame cleared it
-  bool updating_ = false;
-  bool transfer_ = false;  // unfinished replacements stay in TRANSFER_DST
+  Step step_ = Step::Empty;
+  // What the frames recorded so far left image_ as: cleared by the first of
+  // them (since a replacement began), and in TRANSFER_DST without mip levels.
+  bool cleared_ = false;
+  bool transfer_ = false;
   bool lost_ = false;
   std::deque<Op> ops_;
   VkDeviceSize pendingPixelBytes_ = 0;

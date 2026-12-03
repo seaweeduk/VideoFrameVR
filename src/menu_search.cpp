@@ -279,7 +279,7 @@ void Menu::keyHeld(bool held) {
   const bool over = pointerPanel_ == (setup_ ? kSetup : kBrowser) && pointerX_ >= k.x && pointerX_ <= k.x + k.w &&
                     pointerY_ >= k.y && pointerY_ <= k.y + kKeyH;
   const bool on = held && over;
-  if (on && k.repeat && now >= k.next && browserRow_ < 0) {
+  if (on && k.repeat && now >= k.next && !bands_) {
     keyboard_.keyDown.next = now + 0.07;
     k.repeat();
   }

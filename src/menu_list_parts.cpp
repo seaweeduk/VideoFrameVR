@@ -529,7 +529,7 @@ bool Menu::listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Te
   // While a page is drawn in bands, the texture shown is the one before it:
   // its fades as they were.
   ListFadePart& shown = listFadeShown_[edge];
-  if (browserRow_ >= 0) {
+  if (bands_) {
     if (!shown.on || heldFade() > 0) return false;
     texture = listFade_.texture();
     if (!texture) return false;

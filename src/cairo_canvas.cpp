@@ -119,14 +119,22 @@ void CairoCanvas::upload(int firstRow, int endRow, int firstColumn, int endColum
     for (int y = op.y0; y < op.y1; ++y, src += stride)
       op.pixels.insert(op.pixels.end(), src, src + rowBytes);
   }
-  if (!updating_) uploaded_ = true;
+  if (step_ == Step::Empty) step_ = Step::Shown;
   push(std::move(op));
 }
 
 bool CairoCanvas::beginUpdate() {
-  if (!updating_ && !ops_.empty()) return false;
-  if (!updating_) std::swap(image_, spare_);
-  updating_ = true;
+  switch (step_) {
+    case Step::Empty:
+    case Step::Shown:
+      if (!ops_.empty() || unfinished()) return false;
+      std::swap(image_, spare_);
+      step_ = step_ == Step::Empty ? Step::Filling : Step::Replacing;
+      break;
+    case Step::Filling:
+    case Step::Replacing:
+      break;
+  }
   cleared_ = false;
   ops_.clear();
   pendingPixelBytes_ = 0;
@@ -136,14 +144,24 @@ bool CairoCanvas::beginUpdate() {
 void CairoCanvas::finishUpdate() {
   texture_.image = image_.image;
   texture_.view = image_.view;
-  updating_ = false;
-  if (uploader_) uploaded_ = true;
+  if (!uploader_) {
+    step_ = Step::Empty;
+    return;
+  }
+  step_ = Step::Shown;
+  // Its last uploads were dropped (takeLost()) or never made: the next frame
+  // still leaves it ready to sample.
+  if (ops_.empty() && unfinished()) uploader_->queue(this);
 }
 
 void CairoCanvas::shiftUp(int x0, int y0, int x1, int y1, double dy) {
   if (!uploader_) return;
   if (!spare_.image) {
     std::fprintf(stderr, "CairoCanvas: shiftUp() on a canvas made without scrolling\n");
+    return;
+  }
+  if (step_ == Step::Filling || step_ == Step::Replacing) {
+    std::fprintf(stderr, "CairoCanvas: shiftUp() during a replacement\n");
     return;
   }
   // In the image's pixels.
@@ -205,7 +223,7 @@ VkDeviceSize CairoCanvas::pendingBytes(VkDeviceSize alignment) const {
 // levels are made from it again (recordMipmaps), which leaves the image
 // ready for sampling.
 void CairoCanvas::record(VkCommandBuffer cmd, Uploader& uploader) {
-  if (ops_.empty()) return;
+  if (ops_.empty() && !unfinished()) return;
   const VkImage image = image_.image;
   barrier(cmd, image, 1,
           !cleared_ ? VK_IMAGE_LAYOUT_UNDEFINED
@@ -284,7 +302,7 @@ void CairoCanvas::record(VkCommandBuffer cmd, Uploader& uploader) {
   ops_.clear();
   pendingPixelBytes_ = 0;
 
-  if (updating_) {
+  if (step_ == Step::Filling || step_ == Step::Replacing) {
     transfer_ = true;
     return;  // Mipmaps are needed only when the complete page becomes visible.
   }

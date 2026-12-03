@@ -87,5 +87,5 @@ void Menu::drawPreview() {
   drawButtons(cr, kBrowser);
   cairo_restore(cr);
   canvas.upload(y0, y1, x0, x1);
-  lookStale_ = true;
+  published_.drawnInPlace();
 }
