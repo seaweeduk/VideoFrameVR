@@ -240,6 +240,7 @@ add_executable(videoframevr
   src/subtitle_overlay.cpp
   src/subtitle_picture.cpp
   src/picture_subtitles.cpp
+  src/subtitles.cpp
   src/thread_priority.cpp
   src/thumbnailer.cpp
   src/tile_grid.cpp

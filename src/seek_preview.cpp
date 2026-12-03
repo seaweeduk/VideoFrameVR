@@ -4,7 +4,9 @@
 #include "frame_grabber.h"
 #include "keyframe_grabber.h"
 #include "menu.h"
+#include "menu_command.h"
 #include "menu_style.h"
+#include "settings.h"
 #include "strings.h"
 
 #include <cairo.h>
@@ -44,6 +46,14 @@ void SeekPreview::setEnabled(bool enabled) {
   enabled_ = enabled;
   if (!enabled_) shown_ = false;
   if (source_) source_->setVideo(enabled_ ? video_ : std::string(), stream_);
+}
+
+bool SeekPreview::handle(const MenuCommand& c, Settings& settings) {
+  if (c.type != MenuCommand::ToggleSeekPreview) return false;
+  settings.seekPreview = !settings.seekPreview;
+  saveSettings(settings);
+  setEnabled(settings.seekPreview);
+  return true;
 }
 
 void SeekPreview::videoChanged(const std::string& location, bool stream) {

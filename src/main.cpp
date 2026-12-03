@@ -75,8 +75,7 @@
 #include "media_server.h"
 #include "stick_seek.h"
 #include "strings.h"
-#include "picture_subtitles.h"
-#include "subtitle_overlay.h"
+#include "subtitles.h"
 #include "thumbnailer.h"
 #include "uploader.h"
 #include "video_format.h"
@@ -120,9 +119,6 @@
 
 namespace {
 
-constexpr float kSurroundSubtitleDistance = 2.5f;
-constexpr float kSurroundSubtitleWidth = 2.0f;
-constexpr float kSurroundSubtitleDrop = 0.55f;
 constexpr float kTurnStep = kPi / 6;  // 30 degrees per A or D press
 
 struct App {
@@ -327,51 +323,6 @@ void catchQuitSignals() {
   sigaction(SIGINT, &action, nullptr);
   sigaction(SIGTERM, &action, nullptr);
 }
-
-// Where floating subtitles go: on the bottom edge of the flat screen, or for
-// surround video below the line of sight, moving with the head's heading.
-// The user's
-// subtitle size, raise (percent of the picture) and distance apply.
-class SubtitlePlacement {
- public:
-  Mat4 update(const RunningVideo& running, float frameAspect, Vec3 headPos, float headYaw,
-              const Settings& settings) {
-    const ScreenPlacement& s = running.screen;
-    const float scale = settings.subtitleSize / 100.0f;
-    // 0 is where the user found them best: 30% of the picture lower than the
-    // first placement (on the flat screen: below the picture).
-    const float raise = (settings.subtitleRaise - 30) / 100.0f;
-    if (running.format.projection == Projection::Flat) {
-      const ScreenSurface screen(s, eyeDisplayAspect(running.format, frameAspect));
-      const float screenH = screen.height();
-      const float w = screen.width() * 0.8f * scale, h = w / SubtitleOverlay::kAspect;
-      const Vec3 local = {0.0f, -screenH / 2 + h / 2 + screenH * (0.04f + raise),
-                          -(screen.distance() - 0.05f)};
-      return screen.pose() * translation(local) * scaling(w, h, 1);
-    }
-    const float distance = settings.subtitleDistance / 100.0f;
-    const float k = distance / kSurroundSubtitleDistance;  // keep the size as seen
-    const float w = kSurroundSubtitleWidth * scale * k, h = w / SubtitleOverlay::kAspect;
-    const float drop = (kSurroundSubtitleDrop - raise * kSurroundSubtitleDistance) * k;
-    // Right along with the head's heading, at once.
-    Vec3 center = headPos + forwardFromYaw(headYaw) * distance;
-    center.y -= drop;
-    return translation(center) * rotationY(headYaw) * scaling(w, h, 1);
-  }
-
-  // Picture subtitles of surround video: the picture they are laid out on
-  // (one eye's, eyeAspect its width / height), ahead at the subtitle
-  // distance, as wide as text subtitles can be there and moving with the
-  // heading. Its bottom, where they usually are, about where the text goes.
-  Mat4 canvasAhead(Vec3 headPos, float headYaw, float eyeAspect, const Settings& settings) const {
-    const float distance = settings.subtitleDistance / 100.0f;
-    const float k = distance / kSurroundSubtitleDistance;
-    const float w = kSurroundSubtitleWidth * k, h = w / std::max(eyeAspect, 0.1f);
-    Vec3 center = headPos + forwardFromYaw(headYaw) * distance;
-    center.y -= kSurroundSubtitleDrop * k - 0.4f * h;
-    return translation(center) * rotationY(headYaw) * scaling(w, h, 1);
-  }
-};
 
 // The menu panel (Menu::PanelId) a ray hits first, -1 if none; u/v in its
 // texture (v = 0 at the top) and the distance along the ray.
@@ -607,9 +558,8 @@ int run(Options opts) {
   ReleaseUpdate releaseUpdate;  // inert unless the GitHub install launcher opts in
   LaunchDialogs launchDialogs{std::move(whatsNew.releases)};  // its dialog, then What's new
   DiagnosticsExport diagnostics;
-  SubtitleOverlay subtitles;
+  Subtitles subtitles{player, settings, uploader};
   if (!subtitles.init(uploader)) return 1;
-  PictureSubtitles pictureSubtitles(uploader);
   // "Loading …" shown instead of the video while a file opens, or why it
   // doesn't play. Drawn once before playback starts.
   NoticeCanvas loadingText(1);
@@ -706,7 +656,7 @@ int run(Options opts) {
     stash = std::make_unique<Stash>(settings.stash, library);
   menu.setStash(stash.get());
   StashCommands stashCommands{settings, library, menu, stash};
-  player.setSubtitleStyle(settings.subtitleSize / 100.0, settings.subtitleRaise);
+  subtitles.start();
   player.setMipmaps(settings.videoMipmaps);
   player.setSharpened(settings.sharpen > 0);
   quality.reportAntiShimmer(opts.antiShimmerSet ? "command line" : "settings");
@@ -764,7 +714,6 @@ int run(Options opts) {
   SettledLine samplingLog;  // the pixel path per eye, for the console
 
   MenuPanels panel;
-  SubtitlePlacement subtitlePlacement;
   // --open-menu's page, or without a video the file browser, as soon as the
   // head is tracked.
   StartPage startPage{opts.startMenu, opts.file.empty() && !showSetup};
@@ -926,7 +875,8 @@ int run(Options opts) {
     if (c.type == MenuCommand::None) return;
     if (applySettingCommand(c, settings) || quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
         running.handle(c, passthrough) || passthrough.handle(c) || stashCommands.handle(c) ||
-        keyPick.handle(c, running) || decoderRescue.handle(c))
+        keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
+        seekPreview.handle(c, settings))
       return;
     switch (c.type) {
       case MenuCommand::Paste: menu.typeText(clipboardText(input)); break;
@@ -970,11 +920,6 @@ int run(Options opts) {
       case MenuCommand::DismissSetupBanner:
         hideSetupBanner();
         break;
-      case MenuCommand::ToggleSeekPreview:
-        settings.seekPreview = !settings.seekPreview;
-        saveSettings(settings);
-        seekPreview.setEnabled(settings.seekPreview);
-        break;
       case MenuCommand::ToggleShowPerformance:
         settings.showPerformance = !showPerformance;
         saveSettings(settings);
@@ -997,16 +942,6 @@ int run(Options opts) {
         changeScripts(c, settings);
         scripts.configure(settings.scripts);
         offline.setScripts(settings.scripts.enabled);
-        break;
-      case MenuCommand::SetSubtitleSize:
-      case MenuCommand::SetSubtitleRaise:
-      case MenuCommand::SetSubtitleDistance:
-        (c.type == MenuCommand::SetSubtitleSize    ? settings.subtitleSize
-         : c.type == MenuCommand::SetSubtitleRaise ? settings.subtitleRaise
-                                                   : settings.subtitleDistance) =
-            static_cast<int>(c.value);
-        saveSettings(settings);
-        player.setSubtitleStyle(settings.subtitleSize / 100.0, settings.subtitleRaise);
         break;
       case MenuCommand::Quit: app.quit = true; break;
       case MenuCommand::OpenFile:
@@ -1086,6 +1021,11 @@ int run(Options opts) {
       case MenuCommand::PickKeyColour: case MenuCommand::CancelKeyPick:
       // DecoderRescue
       case MenuCommand::FreeDecoder:
+      // Subtitles
+      case MenuCommand::SetSubtitleSize: case MenuCommand::SetSubtitleRaise:
+      case MenuCommand::SetSubtitleDistance:
+      // SeekPreview
+      case MenuCommand::ToggleSeekPreview:
         break;
     }
   };
@@ -1371,14 +1311,7 @@ int run(Options opts) {
     for (const Offline::Download& d : downloaded) library.addCopy(d.path, d.oshash, d.size, d.mtime);
     passthrough.poll(autoPassthroughOn);
 
-    // 3D and surround video always get floating subtitles (mpv's would be cut
-    // in half or end up behind you); for 2D video the setting decides.
-    const bool floatingSubtitles =
-        settings.floatingSubtitles ||
-        running.format.stereo != StereoLayout::Mono || running.format.projection != Projection::Flat;
-    player.setSubtitlesInFrame(!floatingSubtitles);
-    player.setSubtitleCanvas(eyeDisplayAspect(running.format, player.aspect()));
-    subtitles.setText(floatingSubtitles ? player.playback().subtitleText : "");
+    subtitles.update(running.format);
     running.applyPassthroughToggle(passthroughAvailable, passthrough);
     // Passthrough, where the runtime blends (the Frame itself, or a PC whose
     // runtime shows the headset's camera): the eye images are blended over
@@ -2199,28 +2132,15 @@ int run(Options opts) {
     std::vector<OverlayDraw>& overlays = scene.overlays;
     const std::vector<Quad>& handles = screenControl.handle();
     if (!handles.empty()) overlays.push_back(QuadsItem{handles});
-    auto addText = [&](SubtitleOverlay& text, const Mat4& model) {
-      PanelItem item;
-      item.texture = text.texture();
-      item.model = model;
-      overlays.push_back(item);
-    };
-    if (!subtitles.empty() && headValid && !loading)
-      addText(subtitles, subtitlePlacement.update(running, player.aspect(), headPos,
-                                                      yawFromQuat(headRot), settings));
-    // Picture subtitles where the disc puts them: on a flat screen part of
-    // the picture (FrameScene::onPicture).
-    pictureSubtitles.update(player.subtitlePicture());
-    if (!pictureSubtitles.empty() && !loading && videoImage && !photo) {
-      const float eyeAspect = eyeDisplayAspect(running.format, frameAspect);
-      // As opaque as the video: its opacity (percent) applies only where the room shows.
-      const float opacity = scene.clear == ClearMode::Transparent ? video.opacity / 100.0f : 1.0f;
-      if (running.format.projection == Projection::Flat)
-        pictureSubtitles.addTo(scene.onPicture, running.screen, eyeAspect, opacity);
-      else if (headValid)
-        pictureSubtitles.addTo(overlays, subtitlePlacement.canvasAhead(headPos, yawFromQuat(headRot),
-                                                                       eyeAspect, settings));
-    }
+    Subtitles::Frame subtitlesFrame;
+    subtitlesFrame.running = &running;
+    subtitlesFrame.headValid = headValid;
+    subtitlesFrame.headPos = headPos;
+    subtitlesFrame.headRot = headRot;
+    subtitlesFrame.loading = loading;
+    subtitlesFrame.picture = videoImage && !photo;
+    subtitlesFrame.frameAspect = frameAspect;
+    subtitles.addTo(scene, subtitlesFrame);
     if ((stillLoading || (!photo && (player.failed() || player.waiting()))) && headValid) {
       // Where the picture will be, the size of the messages in front of the eyes.
       const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());
@@ -2344,7 +2264,7 @@ int run(Options opts) {
       FrameReuse::Frame shown;
       shown.scene = &scene;
       shown.picture = player.pictureVersion();
-      shown.onPicture = scene.onPicture.empty() ? 0 : pictureSubtitles.version();
+      shown.onPicture = scene.onPicture.empty() ? 0 : subtitles.pictureVersion();
       shown.alphaBlend = blended || peek;
       shown.displayTime = xr.displayTime();
       shown.eyeCount = xr.eyeCount();

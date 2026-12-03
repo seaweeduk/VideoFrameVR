@@ -17,6 +17,8 @@
 class GlInterop;
 class MpvGlContext;
 class Uploader;
+struct MenuCommand;
+struct Settings;
 
 // The seek bar preview: while the pointer is on the strip's seek bar, the
 // frame of the video where it points floats above the strip, with its time
@@ -51,6 +53,8 @@ class SeekPreview {
             const MpvGlContext& glContext);
   // Off, it shows nothing and keeps no video open.
   void setEnabled(bool enabled);
+  // ToggleSeekPreview, kept in `settings`; false for any other command.
+  bool handle(const MenuCommand& c, Settings& settings);
   // Another video plays: a link or a server's stream (`stream`), or a file.
   // A photo has no preview, nor a partial download: it would be another
   // reader of a growing file, which may have no data where it points.
