@@ -1397,9 +1397,11 @@ class Menu {
     bool listed = true;  // shown by the Show choice (as of the last sort: a rating doesn't move it)
     std::string title;   // Stash's, while shown instead of the file's name
     const std::string& name() const { return title.empty() ? entry.name : title; }
-    std::string nameKey;  // what name() sorts by (fileNameSortKey())
+    std::shared_ptr<const std::string> nameKey;  // what name() sorts by: its LibraryPage::nameKeys
   };
-  void nameLibraryItem(LibraryItem& item) const;  // its title and nameKey
+  void nameLibraryItem(LibraryItem& item);  // its title and nameKey
+  const std::shared_ptr<const std::string>& libraryNameKey(const std::string& name);
+  void trimLibraryNameKeys();
   std::vector<std::string> libraryPaths();  // the rows' paths, as listed
   bool noPins() const;
   // Nothing to list, not even Stash's scenes: the page says how to pin a
@@ -1446,6 +1448,10 @@ class Menu {
   // left, and what it last showed.
   struct LibraryPage {
     std::vector<LibraryItem> items;  // sorted
+    // The names' sort keys, kept from visit to visit: making them is most of
+    // the time a visit takes. Those of names gone are dropped once they are
+    // as many as the items.
+    std::unordered_map<std::string, std::shared_ptr<const std::string>> nameKeys;
     std::string filter;
     SortMode sort = SortMode::AddedNewest;  // newest additions first
     bool descending = true;

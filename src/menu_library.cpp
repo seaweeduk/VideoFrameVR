@@ -179,6 +179,7 @@ void Menu::libraryFilesChanged(const std::vector<std::string>& changed,
     nameLibraryItem(*it);
     it->listed = libraryShows(*it);
   }
+  trimLibraryNameKeys();
   auto before_ = [this](const LibraryItem& a, const LibraryItem& b) { return libraryBefore(a, b); };
   std::stable_sort(added, libraryPage_.items.end(), before_);
   std::inplace_merge(libraryPage_.items.begin(), libraryPage_.items.begin() + static_cast<long>(kept),
@@ -235,7 +236,7 @@ bool Menu::placeLibraryItems() {
     if (shown == item.entry.path) continue;
     item.entry.path = shown;
     item.entry.name = shown.empty() ? "" : fs::path(shown).filename().string();
-    item.nameKey = fileNameSortKey(foldFileName(item.name()));
+    item.nameKey = libraryNameKey(item.name());
     changed = true;
   }
   return changed;
@@ -255,16 +256,33 @@ bool Menu::libraryBefore(const LibraryItem& a, const LibraryItem& b) const {
     const double ka = key(a), kb = key(b);
     if ((ka > 0) != (kb > 0)) return ka > 0;
     if (ka != kb) return down ? ka > kb : ka < kb;
-    return a.nameKey < b.nameKey;
+    return *a.nameKey < *b.nameKey;
   }
-  return down ? b.nameKey < a.nameKey : a.nameKey < b.nameKey;
+  return down ? *b.nameKey < *a.nameKey : *a.nameKey < *b.nameKey;
 }
 
-void Menu::nameLibraryItem(LibraryItem& item) const {
+void Menu::nameLibraryItem(LibraryItem& item) {
   std::string title = stashCovers_ ? stashCovers_->title(item.entry.path) : std::string();
-  if (title == item.title && !item.nameKey.empty()) return;
+  if (title == item.title && item.nameKey) return;
   item.title = std::move(title);
-  item.nameKey = fileNameSortKey(foldFileName(item.name()));
+  item.nameKey = libraryNameKey(item.name());
+}
+
+const std::shared_ptr<const std::string>& Menu::libraryNameKey(const std::string& name) {
+  auto [it, added] = libraryPage_.nameKeys.try_emplace(name);
+  if (added) it->second = std::make_shared<const std::string>(fileNameSortKey(foldFileName(name)));
+  return it->second;
+}
+
+void Menu::trimLibraryNameKeys() {
+  auto& keys = libraryPage_.nameKeys;
+  if (keys.size() <= 2 * libraryPage_.items.size()) return;
+  std::remove_reference_t<decltype(keys)> kept;
+  for (const LibraryItem& item : libraryPage_.items) {
+    auto node = keys.extract(item.name());
+    if (!node.empty()) kept.insert(std::move(node));
+  }
+  keys = std::move(kept);
 }
 
 bool Menu::libraryShows(const LibraryItem& item) const {
@@ -282,6 +300,7 @@ void Menu::sortLibrary() {
     nameLibraryItem(item);
     item.listed = libraryShows(item);
   }
+  trimLibraryNameKeys();
   std::stable_sort(libraryPage_.items.begin(), libraryPage_.items.end(),
                    [this](const LibraryItem& a, const LibraryItem& b) { return libraryBefore(a, b); });
 }
