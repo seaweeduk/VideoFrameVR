@@ -1,8 +1,8 @@
 #pragma once
 
+#include "after_video.h"
 #include "decoder_holders.h"
 #include "gesture_input.h"
-#include "settings.h"
 #include "video_check.h"
 #include "video_format.h"
 
@@ -21,6 +21,7 @@ class Offline;
 class Passthrough;
 class PhotoPreloader;
 class RunningVideo;
+class ScriptPlayer;
 class SeekPreview;
 class Stash;
 class StickSeek;
@@ -29,6 +30,7 @@ class VideoPlayer;
 struct MenuCommand;
 struct MenuPanels;
 struct MenuView;
+struct Settings;
 
 // What is open and how it is going (PlaybackSession::status()).
 struct PlaybackStatus {

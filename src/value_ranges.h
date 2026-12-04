@@ -5,13 +5,11 @@
 // (controls.h) go by them too. settings.conf's values are kept within the
 // same ranges (settings.cpp), and a range is written only here.
 
+#include "value_range.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-
-struct ValueRange {
-  int least, most, step;
-};
 
 // Eye image sizes in percent of what 1× is (eye_resolution.h). What may be
 // kept in settings.conf (a converted render_scale may fall outside the

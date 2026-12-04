@@ -1,6 +1,9 @@
 #include "menu_parts.h"
 
 #include "menu_list_parts.h"
+#include "platform.h"
+#include "presets.h"
+#include "settings.h"
 
 // Presets on Video settings' Display: a group with the performance
 // presets as tiles, Custom while the settings were changed by hand, saving

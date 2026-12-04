@@ -1,12 +1,11 @@
 #pragma once
 
 #include "platform.h"
-#include "settings.h"
-#include "value_ranges.h"
 
 #include <vector>
 
 struct GpuCapabilities;
+struct Settings;
 
 // Eye image sizes in percent of what 1× is: on the desktop the size SteamVR
 // recommends (which follows its resolution setting for the app), on the

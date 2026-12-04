@@ -2,6 +2,7 @@
 
 #include "settings.h"
 #include "strings.h"
+#include "value_ranges.h"
 #include "viewpoint.h"
 
 #include <array>

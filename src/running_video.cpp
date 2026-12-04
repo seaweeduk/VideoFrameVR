@@ -9,6 +9,7 @@
 #include "playback_state.h"
 #include "see_through.h"
 #include "settings.h"
+#include "value_ranges.h"
 #include "video_player.h"
 
 #include <GLFW/glfw3.h>

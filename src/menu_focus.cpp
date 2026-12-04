@@ -6,6 +6,7 @@
 // where it would).
 #include "menu_parts.h"
 #include "motion.h"
+#include "value_ranges.h"
 
 #include <algorithm>
 #include <cmath>

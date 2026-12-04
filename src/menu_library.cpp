@@ -5,6 +5,7 @@
 #include "file_util.h"
 #include "menu_stash.h"  // stashAgo, stashNumber, stashPrinted
 #include "menu_stash_covers.h"
+#include "platform.h"
 #include "stash.h"
 #include "stash_stream.h"
 

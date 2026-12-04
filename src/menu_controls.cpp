@@ -13,6 +13,8 @@
 
 #include "menu_parts.h"
 #include "menu_setup.h"
+#include "settings.h"
+#include "value_ranges.h"
 
 #include <pango/pangocairo.h>
 

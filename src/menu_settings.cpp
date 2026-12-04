@@ -2,6 +2,9 @@
 
 #include "menu_controls.h"
 #include "menu_stash.h"
+#include "platform.h"
+#include "settings.h"
+#include "value_ranges.h"
 
 #include <cmath>
 #include <cstdio>

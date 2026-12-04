@@ -7,6 +7,7 @@
 #include "see_through.h"
 #include "settings.h"
 #include "strings.h"
+#include "value_ranges.h"
 #include "xr_context.h"
 
 #include <GLFW/glfw3.h>

@@ -2,7 +2,6 @@
 
 #include "media_server.h"
 #include "stash_data.h"
-#include "strings.h"
 
 #include <atomic>
 #include <cstddef>
@@ -12,6 +11,8 @@
 #include <unordered_map>
 #include <variant>
 #include <vector>
+
+struct StashSetupStrings;
 
 // A media server's API as the sync and write-back use it, whatever its kind
 // (media_server.h): each kind's client (StashClient, XbvrClient) fills the

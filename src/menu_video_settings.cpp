@@ -2,7 +2,9 @@
 
 #include "eye_resolution.h"
 #include "foveation_level.h"
+#include "presets.h"
 #include "refresh_rate.h"
+#include "value_ranges.h"
 
 #include <cmath>
 #include <iterator>
