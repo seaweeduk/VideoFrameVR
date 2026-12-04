@@ -85,6 +85,9 @@ FocusOutput Autofocus::update(const FocusInput& in) {
   const bool supported = stereoCorrectionSupported(in.format);
   const FocusMode mode = supported ? s.mode : FocusMode::Off;
   const bool automatic = mode == FocusMode::Automatic && ready_;
+  // Nothing open (a closed video's format goes back to flat): the next
+  // video, even the same one again, starts with new probes.
+  if (!automatic && in.video.empty()) contentKey_.clear();
 
   // The analysed direction: the target with its offset, as seen (marker) and
   // through the zoom into the video's axes.

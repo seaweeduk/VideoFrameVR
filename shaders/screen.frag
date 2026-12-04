@@ -37,34 +37,31 @@ vec3 picture(vec2 uv, vec2 m, vec2 dx, vec2 dy, EyeData e, uint flags) {
 void main() {
   EyeData e = currentEye();
   uint flags = pc.draw.mode.y;
-  vec3 c = pc.draw.color.rgb;
-  if ((flags & kTexture) != 0u) {
-    // Half a texel inside this eye's part, so the other eye never bleeds in.
-    vec2 m = 0.5 / (videoSize(tex, chromaTex) * e.stereo.xy);
-    vec2 dx = dFdx(vUV), dy = dFdy(vUV);
-    c = applyLook(adjustPicture(picture(vUV, m, dx, dy, e, flags), pc.draw.adjust.xyz), e, flags,
-                  gl_FragCoord.xy);
+  // Half a texel inside this eye's part, so the other eye never bleeds in.
+  vec2 m = 0.5 / (videoSize(tex, chromaTex) * e.stereo.xy);
+  vec2 dx = dFdx(vUV), dy = dFdy(vUV);
+  vec3 c = applyLook(adjustPicture(picture(vUV, m, dx, dy, e, flags), pc.draw.adjust.xyz), e,
+                     flags, gl_FragCoord.xy);
 #ifdef SHARPEN
-    // Only in the pipeline for it, as in surround.frag.
-    float strength = pc.draw.adjust.w;
+  // Only in the pipeline for it, as in surround.frag.
+  float strength = pc.draw.adjust.w;
 #else
-    const float strength = 0.0;
+  const float strength = 0.0;
 #endif
-    if (strength > 0.0) {
-      // The picture one eye pixel to each side, as those pixels sample it
-      // (it stops at the picture's edges).
-      vec2 steps[4] = vec2[](-dFdxFine(vUV), dFdxFine(vUV), -dFdyFine(vUV), dFdyFine(vUV));
-      vec2 pixels[4] = vec2[](vec2(-1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, -1.0), vec2(0.0, 1.0));
-      vec3 n[4];
-      for (int i = 0; i < 4; ++i) {
-        n[i] = applyLook(adjustPicture(picture(vUV + steps[i], m, dx, dy, e, flags),
-                                       pc.draw.adjust.xyz),
-                         e, flags, gl_FragCoord.xy + pixels[i]);
-        n[i] = clamp(n[i], 0.0, 1.0);
-      }
-      c = sharpen(clamp(c, 0.0, 1.0), n[0], n[1], n[2], n[3], strength);
+  if (strength > 0.0) {
+    // The picture one eye pixel to each side, as those pixels sample it
+    // (it stops at the picture's edges).
+    vec2 steps[4] = vec2[](-dFdxFine(vUV), dFdxFine(vUV), -dFdyFine(vUV), dFdyFine(vUV));
+    vec2 pixels[4] = vec2[](vec2(-1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, -1.0), vec2(0.0, 1.0));
+    vec3 n[4];
+    for (int i = 0; i < 4; ++i) {
+      n[i] = applyLook(adjustPicture(picture(vUV + steps[i], m, dx, dy, e, flags),
+                                     pc.draw.adjust.xyz),
+                       e, flags, gl_FragCoord.xy + pixels[i]);
+      n[i] = clamp(n[i], 0.0, 1.0);
     }
-    c += c * pc.draw.color.rgb;  // the colour balance
+    c = sharpen(clamp(c, 0.0, 1.0), n[0], n[1], n[2], n[3], strength);
   }
+  c += c * pc.draw.color.rgb;  // the colour balance
   fragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * pc.draw.color.a;  // premultiplied by the opacity
 }

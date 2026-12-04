@@ -206,6 +206,8 @@ void PlaybackSession::close() {
   seekPreview.close();
   running.currentFile.clear();
   running.streamOshash.clear();
+  // The scene as at start: the night sky (if on), not the last video's.
+  running.format = VideoFormat{};
   guessed = {};
   eyesLook = EyesLook::None;
   scripts.open({});

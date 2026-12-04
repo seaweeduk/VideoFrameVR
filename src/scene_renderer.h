@@ -44,7 +44,7 @@ enum class ClearMode {
 
 // The video, a photo or the empty flat screen.
 struct VideoDraw {
-  const Texture* texture = nullptr;  // none yet: the flat screen shows its placeholder colour
+  const Texture* texture = nullptr;  // none yet: nothing is drawn in its place
   VideoFormat format;
   float frameAspect = 16.0f / 9.0f;  // the whole frame's width / height (both eyes, if stereo)
   bool flip = false;
@@ -160,7 +160,6 @@ enum VideoFlag : uint32_t {
   kPackedAlpha = 32,
   kChromaKey = 64,
   kCorrect = 128,
-  kTexture = 256,
   kYuv = 512,
   kTvGamma = 1024,
   kPhoto = 2048,
