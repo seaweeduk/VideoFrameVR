@@ -4,7 +4,6 @@
 #include "controls.h"
 #include "eye_resolution.h"
 #include "file_util.h"
-#include "motion.h"
 #include "platform.h"
 #include "presets.h"
 #include "refresh_rate.h"
@@ -57,31 +56,69 @@ Entries entries(std::istream& in) {
   return out;
 }
 
-// Every key, as written.
-std::string allLines(const Settings& s) {
-  std::ostringstream out;
+// settings_list.h's codecs: how a plain setting's value follows its key, and
+// how it is read back.
+
+// A switch written 1 or 0: only "1" reads as on, or all but "0" does. Which
+// one decides what a damaged value reads as.
+struct TrueIfOne {
+  void write(std::ostream& out, bool on) const { out << (on ? 1 : 0); }
+  void read(const std::string& value, bool& on) const { on = value == "1"; }
+};
+struct FalseIfZero {
+  void write(std::ostream& out, bool on) const { out << (on ? 1 : 0); }
+  void read(const std::string& value, bool& on) const { on = value != "0"; }
+};
+
+struct Text {
+  void write(std::ostream& out, const std::string& text) const { out << text; }
+  void read(const std::string& value, std::string& text) const { text = value; }
+};
+
+// A whole number kept within its range (not a number: 0, then the range).
+struct Clamped {
+  ValueRange range;
+  void write(std::ostream& out, int n) const { out << n; }
+  void read(const std::string& value, int& n) const {
+    n = std::clamp(std::atoi(value.c_str()), range.least, range.most);
+  }
+};
+
+// Seconds on one of its range's steps.
+struct Snapped {
+  SkipRange range;
+  void write(std::ostream& out, int seconds) const { out << seconds; }
+  void read(const std::string& value, int& seconds) const { seconds = range.snap(std::atof(value.c_str())); }
+};
+
+// An enum by its name; an unknown name keeps the value read before it.
+struct ByName {
+  void write(std::ostream& out, AntiShimmer a) const { out << antiShimmerName(a); }
+  void read(const std::string& value, AntiShimmer& a) const { parseAntiShimmer(value, a); }
+};
+
+template <class Codec, class T>
+void writeLine(std::ostream& out, const char* key, const Codec& codec, const T& value) {
+  out << key << "=";
+  codec.write(out, value);
+  out << "\n";
+}
+
+// The lines settings_list.h leaves to settings.cpp, at their places in it.
+void accentLines(std::ostream& out, const Settings& s) {
   out << "accent=" << accentCode(s.accent.preset) << "\n";
   out << "accent_hue=" << s.accent.hue << "\n";
   out << "accent_brightness=" << s.accent.brightness << "\n";
   out << "accent_saturation=" << s.accent.saturation << "\n";
   out << "pointer_colour=" << accentCode(s.pointer.preset) << "\n";
   out << "pointer_hue=" << s.pointer.hue << "\n";
-  out << "language=" << s.language << "\n";
-  out << "keyboard_layout=" << s.keyboardLayout << "\n";
-  out << "keyboard_layout_other=" << s.keyboardOther << "\n";
-  out << "floating_subtitles_2d=" << (s.floatingSubtitles ? 1 : 0) << "\n";
-  out << "background=" << (s.background ? 1 : 0) << "\n";
-  out << "tv_gamma=" << (s.tvGamma ? 1 : 0) << "\n";
-  out << "last_folder=" << s.lastFolder << "\n";
-  out << "gallery=" << (s.gallery ? 1 : 0) << "\n";
+}
+
+void videoSettingsSectionLine(std::ostream& out, const Settings& s) {
   out << "video_settings_section=" << (s.videoSettingsThisVideo ? "this_video" : "display") << "\n";
-  out << "subtitle_size=" << s.subtitleSize << "\n";
-  out << "subtitle_height=" << s.subtitleRaise << "\n";
-  out << "subtitle_distance_cm=" << s.subtitleDistance << "\n";
-  out << "video_mipmaps=" << (s.videoMipmaps ? 1 : 0) << "\n";
-  out << "anti_shimmer=" << antiShimmerName(s.antiShimmer) << "\n";
-  out << "sharpen=" << s.sharpen << "\n";
-  out << "tone_look=" << (s.toneLook ? 1 : 0) << "\n";
+}
+
+void resolutionAndFoveationLines(std::ostream& out, const Settings& s) {
   if (s.videoResolution > 0)
     out << "video_resolution=" << s.videoResolution << "\n";
   else if (s.legacyRenderScale > 0)
@@ -91,47 +128,33 @@ std::string allLines(const Settings& s) {
   if (s.resolutionNotice) out << "resolution_notice=1\n";
   out << "foveation=" << foveationLevelName(s.foveation) << "\n";
   out << "show_foveation=" << s.showFoveation << "\n";
-  out << "foveation_learned=" << s.foveationLearned << "\n";
+}
+
+void foveationShapeLines(std::ostream& out, const Settings& s) {
   out << "sharp_bins=" << s.sharpBins << "\n";
   out << "foveation_ring=" << s.foveationRing << "\n";
   out << "foveation_outside=" << s.foveationOutside << "\n";
-  out << "frame_reuse=" << (s.frameReuse ? 1 : 0) << "\n";
-  out << "advanced_settings=" << s.advancedSettings << "\n";
-  out << "match_colour=" << s.matchColour << "\n";
-  out << "match_brightness=" << s.matchBrightness << "\n";
+}
+
+void refreshRatePresetAndFocusLines(std::ostream& out, const Settings& s) {
   out << "refresh_rate=" << s.refreshRate << "\n";
   out << "performance_preset=" << performancePresetName(s.performancePreset) << "\n";
   out << focusSettingLines(s.focus, s.focusPrefs);
-  out << "motion_emulation=" << (s.motionEmulation ? 1 : 0) << "\n";
-  out << "motion_distance_cm=" << s.motionDistance << "\n";
-  out << "resume=" << (s.resume ? 1 : 0) << "\n";
-  out << "free_decoder_from_steam=" << (s.freeDecoder ? 1 : 0) << "\n";
+}
+
+void afterVideoLine(std::ostream& out, const Settings& s) {
   out << "after_video=" << (s.afterVideo == AfterVideo::Stop ? "stop" : "next") << "\n";
-  out << "seek_preview=" << (s.seekPreview ? 1 : 0) << "\n";
-  out << "seek_preview_3d=" << (s.seekPreview3d ? 1 : 0) << "\n";
-  out << "auto_passthrough=" << (s.autoPassthrough ? 1 : 0) << "\n";
-  out << "key_green=" << (s.keyGreen ? 1 : 0) << "\n";
-  out << "passthrough_notice_seen=" << (s.passthroughNoticeSeen ? 1 : 0) << "\n";
-  out << "setup_banner=" << (s.setupBanner ? 1 : 0) << "\n";
-  out << "show_whats_new=" << (s.showWhatsNew ? 1 : 0) << "\n";
-  out << "version_seen=" << s.versionSeen << "\n";
-  out << "hints=" << s.hints << "\n";
-  out << "thumbnails=" << (s.thumbnails ? 1 : 0) << "\n";
-  out << "show_performance=" << (s.showPerformance ? 1 : 0) << "\n";
-  out << "vibration=" << (s.vibration ? 1 : 0) << "\n";
-  out << "show_controller_models=" << (s.showControllerModels ? 1 : 0) << "\n";
-  out << "show_headset_battery=" << (s.headsetBattery ? 1 : 0) << "\n";
-  out << "menu_depth=" << (s.menuDepth ? 1 : 0) << "\n";
-  out << "menu_nearest_cm=" << s.menuNearest << "\n";
-  out << "menu_distance_cm=" << s.menuDistance << "\n";
-  out << "menu_tilt=" << (s.menuTilt ? 1 : 0) << "\n";
-  out << "remote_control=" << (s.remoteControl ? 1 : 0) << "\n";
-  out << "app_lock_pin=" << s.appLockPin << "\n";
+}
+
+void appLockWrongTriesLine(std::ostream& out, const Settings& s) {
   out << "app_lock_wrong_tries=" << s.appLockWrongTries << "\n";
-  out << "volume=" << s.volume << "\n";
+}
+
+void maxVolumeLine(std::ostream& out, const Settings& s) {
   out << "max_volume=" << s.maxVolume << "\n";
-  out << "audio_offset_ms=" << s.audioOffsetMs << "\n";
-  out << "downloads_to=" << s.downloadsTo << "\n";
+}
+
+void screenServerAndScriptLines(std::ostream& out, const Settings& s) {
   out << "screen_distance_cm=" << s.screen.distance * 100 << "\n";
   out << "screen_height_cm=" << s.screen.height * 100 << "\n";
   out << "screen_curve=" << s.screen.curve << "\n";
@@ -141,8 +164,9 @@ std::string allLines(const Settings& s) {
   out << "script_offset_ms=" << s.scripts.offsetMs << "\n";
   out << "script_range_low=" << s.scripts.rangeLow << "\n";
   out << "script_range_high=" << s.scripts.rangeHigh << "\n";
-  out << "skip_seconds=" << s.skipSeconds << "\n";
-  out << "big_skip_seconds=" << s.bigSkipSeconds << "\n";
+}
+
+void controllerLines(std::ostream& out, const Settings& s) {
   if (s.controllersSeen != ControllerType::Count)
     out << "controllers=" << controllerLayout(s.controllersSeen).id << "\n";
   for (int t = 0; t < kControllerTypes; ++t) {
@@ -150,7 +174,38 @@ std::string allLines(const Settings& s) {
     out << "buttons_" << controllerLayout(type).id << "=" << s.controls.line(type) << "\n";
     out << "gestures_" << controllerLayout(type).id << "=" << s.gestures.line(type) << "\n";
   }
+}
+
+// Every key, as written.
+std::string allLines(const Settings& s) {
+  using namespace value_range;
+  std::ostringstream out;
+#define SETTING(type, field, key, init, codec) writeLine(out, key, codec, s.field);
+#define FRAME_SETTING(type, field, key, init, frameInit, codec) writeLine(out, key, codec, s.field);
+#define SETTING_LINES(writer) writer(out, s);
+#include "settings_list.h"
+#undef SETTING
+#undef FRAME_SETTING
+#undef SETTING_LINES
   return out.str();
+}
+
+// A key of settings_list.h's plain settings read into `s`; false for any
+// other key.
+bool readListed(const std::string& name, const std::string& value, Settings& s) {
+  using namespace value_range;
+#define SETTING(type, field, key, init, codec) \
+  if (name == key) {                           \
+    codec.read(value, s.field);                \
+    return true;                               \
+  }
+#define FRAME_SETTING(type, field, key, init, frameInit, codec) SETTING(type, field, key, init, codec)
+#define SETTING_LINES(writer)
+#include "settings_list.h"
+#undef SETTING
+#undef FRAME_SETTING
+#undef SETTING_LINES
+  return false;
 }
 
 std::map<std::string, std::string> lineMap(const Settings& s) {
@@ -205,8 +260,13 @@ Settings defaultSettings() {
   s.performancePreset = kDefaultPerformancePreset;
   // The Frame's own (docs/frame-plan.md, W4); its resolutions are in eye_resolution.h.
   if (kStandaloneHeadset) {
-    s.videoMipmaps = false;  // at 2160 they cost 8K playback's headroom; 2592 drops frames
-    s.background = false;    // the night sky: a non-essential cost behind flat videos
+#define SETTING(type, field, key, init, codec)
+#define FRAME_SETTING(type, field, key, init, frameInit, codec) s.field = frameInit;
+#define SETTING_LINES(writer)
+#include "settings_list.h"
+#undef SETTING
+#undef FRAME_SETTING
+#undef SETTING_LINES
   }
   return s;
 }
@@ -256,6 +316,7 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
   StashSettingsReader servers(s.stash, s.otherServers);
   bool focusRead = false;  // else the focus stays as in `s`
   for (const auto& [key, value] : file) {
+    if (readListed(key, value, s)) continue;
     if (key == "accent") s.accent.preset = accentPreset(value);
     else if (key == "accent_hue") s.accent.hue = std::clamp(std::atoi(value.c_str()), kAccentHue.least, kAccentHue.most);
     else if (key == "accent_brightness")
@@ -265,31 +326,9 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "pointer_colour") s.pointer.preset = pointerPreset(value);
     else if (key == "pointer_hue")
       s.pointer.hue = std::clamp(std::atoi(value.c_str()), kAccentHue.least, kAccentHue.most);
-    else if (key == "language") s.language = value;
-    else if (key == "keyboard_layout") s.keyboardLayout = value;
-    else if (key == "keyboard_layout_other") s.keyboardOther = value;
-    else if (key == "floating_subtitles_2d") s.floatingSubtitles = value == "1";
-    else if (key == "background") s.background = value != "0";
     else if (key == "passthrough") continue;  // old global value is not carried into videos
     else if (key == "gaze_correction_learned") continue;  // earlier sittings' eye tracker error: not used
-    else if (key == "tv_gamma") s.tvGamma = value == "1";
-    else if (key == "last_folder") s.lastFolder = value;
-    else if (key == "downloads_to") s.downloadsTo = value;
-    else if (key == "gallery") s.gallery = value == "1";
     else if (key == "video_settings_section") s.videoSettingsThisVideo = value == "this_video";
-    else if (key == "subtitle_size")
-      s.subtitleSize = std::clamp(std::atoi(value.c_str()), kSubtitleSize.least, kSubtitleSize.most);
-    else if (key == "subtitle_height")
-      s.subtitleRaise = std::clamp(std::atoi(value.c_str()), kSubtitleRaise.least, kSubtitleRaise.most);
-    else if (key == "subtitle_distance_cm")
-      s.subtitleDistance = std::clamp(std::atoi(value.c_str()), kSubtitleDistance.least, kSubtitleDistance.most);
-    else if (key == "video_mipmaps") s.videoMipmaps = value != "0";
-    else if (key == "anti_shimmer") parseAntiShimmer(value, s.antiShimmer);
-    else if (key == "sharpen") s.sharpen = std::clamp(std::atoi(value.c_str()), kSharpen.least, kSharpen.most);
-    else if (key == "match_colour") s.matchColour = std::clamp(std::atoi(value.c_str()), kPercent.least, kPercent.most);
-    else if (key == "match_brightness")
-      s.matchBrightness = std::clamp(std::atoi(value.c_str()), kPercent.least, kPercent.most);
-    else if (key == "tone_look") s.toneLook = value == "1";
     else if (key == "render_scale")
       s.legacyRenderScale = std::clamp(std::atoi(value.c_str()), kRenderScale.least, kRenderScale.most);
     else if (key == "video_resolution")
@@ -299,50 +338,17 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "resolution_notice") s.resolutionNotice = value == "1";
     else if (key == "foveation") parseFoveationLevel(value, s.foveation);
     else if (key == "show_foveation") s.showFoveation = std::atoi(value.c_str()) > 0;
-    else if (key == "foveation_learned") s.foveationLearned = value == "1";
     else if (key == "sharp_bins") s.sharpBins = value == "1" ? 1 : 3;
     else if (key == "foveation_ring" || key == "ring") s.foveationRing = value != "0" && value != "off";
     else if (key == "foveation_outside") s.foveationOutside = value == "2" ? 2 : 4;
-    else if (key == "frame_reuse") s.frameReuse = value != "0";
-    else if (key == "advanced_settings") s.advancedSettings = value == "1";
     else if (key == "refresh_rate") {
       const int hz = std::atoi(value.c_str());
       if (std::count(std::begin(kRefreshRates), std::end(kRefreshRates), hz)) s.refreshRate = hz;
     }
     else if (key == "performance_preset") s.performancePreset = parsePerformancePreset(value);
-    else if (key == "motion_emulation") s.motionEmulation = value != "0";
-    else if (key == "motion_distance_cm")
-      s.motionDistance = clampMotionDistance(std::atoi(value.c_str()));
-    else if (key == "resume") s.resume = value != "0";
-    else if (key == "free_decoder_from_steam") s.freeDecoder = value != "0";
     else if (key == "after_video") s.afterVideo = value == "stop" ? AfterVideo::Stop : AfterVideo::Next;
-    else if (key == "seek_preview") s.seekPreview = value != "0";
-    else if (key == "seek_preview_3d") s.seekPreview3d = value != "0";
-    else if (key == "auto_passthrough") s.autoPassthrough = value != "0";
-    else if (key == "key_green") s.keyGreen = value == "1";
-    else if (key == "passthrough_notice_seen") s.passthroughNoticeSeen = value == "1";
-    else if (key == "setup_banner") s.setupBanner = value == "1";
-    else if (key == "show_whats_new") s.showWhatsNew = value != "0";
-    else if (key == "version_seen") s.versionSeen = value;
-    else if (key == "hints") s.hints = value;
-    else if (key == "thumbnails") s.thumbnails = value != "0";
-    else if (key == "show_performance") s.showPerformance = value == "1";
-    else if (key == "vibration") s.vibration = value != "0";
-    else if (key == "show_controller_models") s.showControllerModels = value != "0";
-    else if (key == "show_headset_battery") s.headsetBattery = value == "1";
-    else if (key == "menu_depth") s.menuDepth = value != "0";
-    else if (key == "menu_tilt") s.menuTilt = value == "1";
-    else if (key == "menu_distance_cm")
-      s.menuDistance = std::clamp(std::atoi(value.c_str()), kMenuDistance.least, kMenuDistance.most);
-    else if (key == "menu_nearest_cm")
-      s.menuNearest = std::clamp(std::atoi(value.c_str()), kMenuNearest.least, kMenuNearest.most);
-    else if (key == "remote_control") s.remoteControl = value == "1";
-    else if (key == "app_lock_pin") s.appLockPin = value;
     else if (key == "app_lock_wrong_tries") s.appLockWrongTries = std::max(0, std::atoi(value.c_str()));
-    else if (key == "volume") s.volume = std::clamp(std::atoi(value.c_str()), kVolume.least, kVolume.most);
     else if (key == "max_volume") s.maxVolume = maxVolumeChoice(std::atoi(value.c_str()));
-    else if (key == "audio_offset_ms")
-      s.audioOffsetMs = std::clamp(std::atoi(value.c_str()), kAudioOffset.least, kAudioOffset.most);
     else if (key == "screen_distance_cm") s.screen.distance = std::atof(value.c_str()) / 100;
     else if (key == "screen_height_cm") s.screen.height = std::atof(value.c_str()) / 100;
     else if (key == "screen_curve") s.screen.curve = static_cast<float>(std::atof(value.c_str()));
@@ -352,10 +358,6 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
       s.scripts.offsetMs = std::clamp(std::atoi(value.c_str()), kScriptOffset.least, kScriptOffset.most);
     else if (key == "script_range_low") s.scripts.rangeLow = std::atoi(value.c_str());
     else if (key == "script_range_high") s.scripts.rangeHigh = std::atoi(value.c_str());
-    else if (key == "skip_seconds")
-      s.skipSeconds = kSkipRange.snap(std::atof(value.c_str()));
-    else if (key == "big_skip_seconds")
-      s.bigSkipSeconds = kBigSkipRange.snap(std::atof(value.c_str()));
     else if (key == "controllers") s.controllersSeen = controllerTypeById(value);
     else if (key.rfind("buttons_", 0) == 0) {
       for (int t = 0; t < kControllerTypes; ++t)
