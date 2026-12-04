@@ -185,18 +185,21 @@ vec3 adjustPicture(vec3 c, vec3 adjust) {
 
 // Tone look (docs/video-sharpness.md):
 // linear light brightened by a third of a stop with a little more contrast,
-// falling off softly towards the edges of the eye image.
-// fragCoord: gl_FragCoord.xy.
-vec3 toneLook(vec3 c, EyeData e, vec2 fragCoord) {
-  vec2 p = (fragCoord - e.area.xy) / e.area.zw * 2.0 - 1.0;
+// falling off softly towards the edges of the eye image. p: the pixel's
+// position in the eye image, -1..1.
+vec3 toneLook(vec3 c, vec2 p) {
   float v = 1.0 / (1.0 + 0.16 * dot(p, p));
   return 1.26 * pow(max(c, 0.0), vec3(1.08)) * (v * v);
 }
 
-// The tone look where the draw's flags have it.
+// The tone look where the draw's flags have it, at fragCoord: the position
+// in the framebuffer being worked out (gl_FragCoord.xy, or a sharpening
+// neighbour's). The common surround pipelines pass toneLook() vNdc from the
+// vertex stage instead: on the Frame reading gl_FragCoord and working the
+// position out took a third of the look's time.
 vec3 applyLook(vec3 c, EyeData e, uint flags, vec2 fragCoord) {
   if ((flags & kLook) == 0u) return c;
-  return toneLook(c, e, fragCoord);
+  return toneLook(c, (fragCoord - e.area.xy) / e.area.zw * 2.0 - 1.0);
 }
 
 // Sharpening (docs/video-sharpness.md), as the old pass over the finished eye

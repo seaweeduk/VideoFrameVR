@@ -165,7 +165,7 @@ vec3 adjustVideo(vec3 c, vec3 adjust, vec2 k, bool tv) {
 // the frame, as mpv does) and the tone look. A common mode has no picture
 // settings, and the look only in its pipeline for it (kToneLook).
 vec3 shown(vec3 c, EyeData e, uint flags, vec2 fragCoord) {
-  if (kCommon) return kToneLook ? clamp(toneLook(c, e, fragCoord), 0.0, 1.0) : c;
+  if (kCommon) return kToneLook ? clamp(toneLook(c, vNdc), 0.0, 1.0) : c;
   vec3 a = pc.draw.adjust.xyz;
   if ((flags & kPhoto) != 0u) c = adjustPicture(c, a);
   else if (a != vec3(0.0)) c = adjustVideo(c, a, pc.draw.params.zw, (flags & kTvGamma) != 0u);
