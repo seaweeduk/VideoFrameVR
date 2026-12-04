@@ -167,7 +167,7 @@ enum VideoFlag : uint32_t {
   kColourKey = 4096,
 };
 
-// shaders/surround.frag, SurroundDraw.
+// shaders/surround.glsl, SurroundDraw.
 struct SurroundPush {
   // xyz: columns of the rotation from local space into the picture's axes;
   // w: VideoDraw::balance
@@ -180,7 +180,7 @@ struct SurroundPush {
   float yuv[4];      // kYuv: YuvColor::range, neutralRange while a mask or key is read
 };
 static_assert(sizeof(SurroundPush) == 144 && offsetof(SurroundPush, mode) == 112,
-              "SurroundPush must match shaders/surround.frag");
+              "SurroundPush must match shaders/surround.glsl");
 static_assert(kDrawPushOffset + sizeof(SurroundPush) <= kPushConstantBytes, "push constants");
 
 // shaders/screen.glsl, ScreenDraw.

@@ -283,6 +283,7 @@ set(SHADER_INCLUDES
   ${SHADER_DIR}/key_mask.glsl
   ${SHADER_DIR}/projection.glsl
   ${SHADER_DIR}/screen.glsl
+  ${SHADER_DIR}/surround.glsl
   ${SHADER_DIR}/panel.glsl
   ${SHADER_DIR}/pointer.glsl
   ${SHADER_DIR}/preview.glsl
@@ -296,6 +297,7 @@ foreach(shader IN ITEMS
     key_reach.frag
     depth_patch.frag
     sky.frag
+    surround.vert
     surround.frag
     screen.vert
     screen.frag
