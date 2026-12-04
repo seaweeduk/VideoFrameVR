@@ -383,7 +383,8 @@ target_compile_definitions(videoframevr PRIVATE GL_GLEXT_PROTOTYPES
                                                 VIDEOFRAMEVR_VERSION="${VIDEOFRAMEVR_VERSION_TEXT}"
                                                 VIDEOFRAMEVR_COMMIT="$ENV{VIDEOFRAMEVR_RELEASE_COMMIT}")
 # OpenXR structs are initialized as {XR_TYPE_...}, leaving the rest zeroed on purpose.
-target_compile_options(videoframevr PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+# An enum value left out of a switch without default: (a command's name) stops the build.
+target_compile_options(videoframevr PRIVATE -Wall -Wextra -Wno-missing-field-initializers -Werror=switch)
 target_link_libraries(videoframevr PRIVATE
   PkgConfig::OPENXR
   PkgConfig::MPV
