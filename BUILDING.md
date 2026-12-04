@@ -77,6 +77,14 @@ Anywhere else, pass its folder to the first build: `cmake -S . -B build -DCGLTF_
 ./build/videoframevr [video]     # needs SteamVR (or another OpenXR runtime) running
 ```
 
+If [ccache](https://ccache.dev) is installed, `./build.sh` compiles through it, so
+code that ccache has compiled before (back on an earlier branch, or in a fresh
+`build/`) builds again in seconds. It is set up when `build/` is created;
+`CCACHE_DISABLE=1 ./build.sh` builds without it. To share Release builds between
+checkouts in different folders, set ccache's `base_dir` to a folder that holds them
+all: `ccache -o "base_dir=$HOME"` (ccache keeps debug builds apart by folder).
+Compiler messages then name files under that folder relative to `build/`.
+
 You need OpenGL 4.5, Vulkan 1.2 and an active OpenXR runtime. Desktop hardware
 decoding uses NVDEC on NVIDIA. AMD support is experimental and unverified on
 hardware: use Mesa 26.1 or newer with radeonsi, RADV and the Mesa VA-API driver,
