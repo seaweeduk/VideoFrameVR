@@ -42,17 +42,13 @@ class Thumbnailer {
   // The thumbnail if it is ready, else null. Failed files also give null.
   cairo_surface_t* find(const std::string& path) const;
   // Whether the file's thumbnail was made or failed (until the cache drops
-  // it). A partial download's is never made (request()): as one failed.
+  // it). A partial download's is never made (want()): as one failed.
   bool tried(const std::string& path) const;
   // The files that should get thumbnails, most urgent first (e.g. the rows on
   // screen, then those around them), drawn `width` pixels wide: at the
   // list's size up to its width, else the gallery's. Replaces earlier
   // wishes. These are also kept when the memory runs full.
   void want(const std::vector<std::string>& paths, int width);
-  // As want(), for first-run setup's cards: the first `shown` are made
-  // `width` wide themselves (up to the gallery's), to paste pixel for
-  // pixel; the rest only ahead of the Library, kept at the list's size.
-  void wantAhead(const std::vector<std::string>& paths, size_t shown, int width);
   // While a video plays (open and not paused), none are made and one being
   // made stops; those on disk are still read.
   void setPlaying(bool playing);
@@ -66,7 +62,6 @@ class Thumbnailer {
   };
   struct Worker;
   static void work(const std::shared_ptr<Worker>& worker);
-  void request(const std::vector<std::string>& paths, size_t shown, int width, bool exact);
 
   Size gallery_, list_;
   std::vector<std::thread> workers_;

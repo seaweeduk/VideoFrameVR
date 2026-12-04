@@ -24,7 +24,7 @@ namespace fs = std::filesystem;
 namespace {
 
 // The settings a performance preset covers, by their settings.conf keys. A
-// new one: its key here, and its live path in main.cpp's applyPreset.
+// new one: its key here, and its live path in Quality::applyPreset.
 const std::vector<std::string> kPerformanceKeys = {
     "video_resolution", "video_resolution_pixels", "foveation", "sharp_bins", "foveation_ring",
     "foveation_outside", "video_mipmaps", "anti_shimmer", "sharpen", "tone_look", "tv_gamma",

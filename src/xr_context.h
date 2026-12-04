@@ -149,8 +149,6 @@ class XrContext {
   }
   // Whether someone wears the headset (XR_EXT_user_presence).
   Presence userPresence() const { return userPresence_; }
-  // The OpenXR runtime's version, as it packs it.
-  uint64_t runtimeVersion() const { return runtimeVersion_; }
   // The session or instance was lost, or the runtime hung: the app stops.
   bool failed() const { return failed_; }
 
@@ -276,7 +274,6 @@ class XrContext {
   XrSpace viewSpace_ = XR_NULL_HANDLE;
   bool presenceExtension_ = false;  // XR_EXT_user_presence enabled
   Presence userPresence_ = Presence::Unknown;
-  uint64_t runtimeVersion_ = 0;
   XrFrameState frameState_{XR_TYPE_FRAME_STATE};
   XrSessionState sessionState_ = XR_SESSION_STATE_UNKNOWN;
   XrInput input_{sessionState_};

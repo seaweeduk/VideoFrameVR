@@ -637,9 +637,6 @@ class Menu {
     bool keyCap = false;  // a key of the on-screen keyboard: pushed in while keyboard_.keyDown is on it
     std::optional<Dropdown> opens;  // the list this button opens (OpenList)
   };
-  // Lays the panels out as a redraw does (setup's while it runs): their
-  // buttons, in layout pixels.
-  const std::vector<Button>& layOut();
 
  private:
   struct ListItem {

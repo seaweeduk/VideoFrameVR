@@ -47,7 +47,7 @@ struct ScreenPlacement {
 };
 
 // The screen's surface as drawn for a picture `aspect` times as wide as
-// high: the shape kScreenVertex in renderer.cpp gives it, for drawing it,
+// high: the shape shaders/screen.vert gives it, for drawing it,
 // pointing at it and placing things on it. Places on it are x meters right
 // of its centre along the surface (around the bend when curved) and y
 // meters up.

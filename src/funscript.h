@@ -16,9 +16,6 @@ struct Funscript {
 
   // The action playing at `ms`: the last one at or before it; -1 before the first.
   int actionAt(double ms) const;
-  // Where the stroke is at `ms`, 0..100: on the line between its actions,
-  // at the first one's place before it and the last one's after it.
-  double positionAt(double ms) const;
 };
 
 // A script's text as a Funscript, "inverted" applied. Its "range" is left

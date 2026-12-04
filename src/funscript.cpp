@@ -25,16 +25,6 @@ int Funscript::actionAt(double ms) const {
   return static_cast<int>(next - actions.begin()) - 1;
 }
 
-double Funscript::positionAt(double ms) const {
-  if (actions.empty()) return 0;
-  const int i = actionAt(ms);
-  if (i < 0) return actions.front().pos;
-  if (i + 1 >= static_cast<int>(actions.size())) return actions.back().pos;
-  const Action& a = actions[i];
-  const Action& b = actions[i + 1];
-  return a.pos + (b.pos - a.pos) * (ms - a.at) / (b.at - a.at);
-}
-
 bool parseFunscript(const std::string& text, Funscript& script) {
   script.actions.clear();
   const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
