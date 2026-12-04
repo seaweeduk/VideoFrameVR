@@ -1815,8 +1815,11 @@ class Menu {
     std::optional<long> clockMinute;  // the minute the strip's clock shows
     std::optional<double> batteryX;  // the headset's battery's box before Quit, from, while it shows
     // The second ticking over while playing, and the clock's minute: only
-    // what shows them is redrawn (tickBoxes()).
-    bool bandTicked = false, clockTicked = false;
+    // what shows them is redrawn (tickBoxes()), and shown with the next frame
+    // drawn anyway. A seek head let go goes back to its size at once.
+    enum class BandTick { None, Second, Release };
+    BandTick bandTick = BandTick::None;
+    bool clockTicked = false;
     std::optional<BandMarks> bandDrawn;
     std::optional<double> seekX;  // where on the seek bar the pointer counts as being (steadySeek()), while on it
   } strip_;

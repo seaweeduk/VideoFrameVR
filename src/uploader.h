@@ -39,8 +39,10 @@ class Uploader {
   // itself when destroyed.
   void queue(CairoCanvas* canvas);
   void forget(CairoCanvas* canvas);
-  // A canvas has operations the next frame records.
-  bool pending() const { return !queued_.empty(); }
+  // A canvas's operations change what is shown, so the next refresh must be
+  // a drawn frame (CairoCanvas::needsFrame()). The others wait in the queue
+  // for the next frame drawn anyway: a refresh shown again records nothing.
+  bool needsFrame() const;
 
   // Records every queued canvas's operations into the command buffer of
   // frame slot `slot` (before its eye passes), in the order they came.
