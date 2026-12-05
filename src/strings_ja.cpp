@@ -1445,7 +1445,7 @@ Strings japaneseStrings(const Strings& english) {
   s.controlsPage.seekHow = "左右";
   s.controlsPage.seekTip = "軽く倒すとスキップ。倒し続けると動画が滑らかに進み、大きく倒すほど速くなります。メニュー内の数値に合わせると、− と + のように段階変更します。";
   s.controlsPage.gripSeek = "シーク／移動";
-  s.controlsPage.gripSeekTip = "平面動画では、グリップなしの場合と同様にシークします。180°/360°では、スティックを左右に倒したままにすると、映像の中で視点が左右に動きます。";
+  s.controlsPage.gripSeekTip = "平面動画では、グリップなしの場合と同様にシークします。180°/360°では、スティックを左右に倒すと、映像の中で視点が左右に動きます。";
   s.controlsPage.closer = "近づく";
   s.controlsPage.closerHow = "上下";
   s.controlsPage.closerTip = "180°/360°：少し長押しすると映像に近づいたり離れたりします（視点）。平面スクリーン：距離。メニューのリスト上：スクロール。";
@@ -1453,7 +1453,7 @@ Strings japaneseStrings(const Strings& english) {
   s.controlsPage.volume = "音量";
   s.controlsPage.twist = "ひねる";
   s.controlsPage.heightHow = "フラット画面";
-  s.controlsPage.heightTip = "グリップを押さえてスティックを上下に倒すと、平面スクリーンの高さが変わります（幅も連動します）。180°/360°では、倒したままにすると視点が上下に動きます。";
+  s.controlsPage.heightTip = "グリップを押さえてスティックを上下に倒すと、平面スクリーンの高さが変わります（幅も連動します）。180°/360°では、視点が上下に動きます。";
   s.controlsPage.sizeHow = "スクリーンの角";
   s.controlsPage.sizeTip = "平面スクリーンの角でトリガーを長押しするとサイズを変更できます。";
   s.controlsPage.horizon = "水平";

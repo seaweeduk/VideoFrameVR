@@ -1445,7 +1445,7 @@ Strings germanStrings(const Strings& english) {
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "Kurz antippen spult schrittweise; gehalten gleitet das Video weiter, umso schneller, je weiter du drückst. Auf einem Wert im Menü schaltet er ihn wie − und +.";
   s.controlsPage.gripSeek = "Spulen / Versatz";
-  s.controlsPage.gripSeekTip = "Flaches Video: spult wie ohne Grifftaste. 180°/360°: kurz gehalten bewegst du dich im Bild nach links oder rechts (Blickpunkt seitlich).";
+  s.controlsPage.gripSeekTip = "Flaches Video: spult wie ohne Grifftaste. 180°/360°: bewegt dich im Bild nach links oder rechts (Blickpunkt seitlich).";
   s.controlsPage.closer = "Näher";
   s.controlsPage.closerHow = "hoch/runter";
   s.controlsPage.closerTip = "180°/360°: kurz gehalten bewegst du dich zum Bild hin oder davon weg (Blickpunkt). Flache Leinwand: ihr Abstand. Auf einer Liste im Menü: scrollt sie.";
@@ -1453,7 +1453,7 @@ Strings germanStrings(const Strings& english) {
   s.controlsPage.volume = "Lautstärke";
   s.controlsPage.twist = "drehen";
   s.controlsPage.heightHow = "flache Leinwand";
-  s.controlsPage.heightTip = "Grifftaste und Stick nach oben oder unten: Höhe der flachen Leinwand; die Breite folgt. 180°/360°: kurz gehalten bewegst du dich im Bild nach oben oder unten (Blickpunkt-Höhe).";
+  s.controlsPage.heightTip = "Grifftaste und Stick nach oben oder unten: Höhe der flachen Leinwand; die Breite folgt. 180°/360°: bewegt dich im Bild nach oben oder unten (Blickpunkt-Höhe).";
   s.controlsPage.sizeHow = "Leinwandecke";
   s.controlsPage.sizeTip = "Trigger an einer Ecke der flachen Leinwand halten, um ihre Größe zu ändern.";
   s.controlsPage.horizon = "Horizont";

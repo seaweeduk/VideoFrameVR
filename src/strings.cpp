@@ -1472,7 +1472,7 @@ constexpr Strings englishStrings() {
   s.controlsPage.seekHow = "left or right";
   s.controlsPage.seekTip = "A tap skips; held, the video glides on, faster the further you push. On a value pointed at in the menu, steps it as − and + do.";
   s.controlsPage.gripSeek = "Seek / move";
-  s.controlsPage.gripSeekTip = "Flat video: seeks, as without grip. 180°/360°: held a moment, moves you left or right in the picture (Viewpoint sideways).";
+  s.controlsPage.gripSeekTip = "Flat video: seeks, as without grip. 180°/360°: moves you left or right in the picture (Viewpoint sideways).";
   s.controlsPage.closer = "Closer";
   s.controlsPage.closerHow = "up or down";
   s.controlsPage.closerTip = "180°/360°: held a moment, moves you toward or away from the picture (Viewpoint). Flat screen: its distance. On a list in the menu: scrolls it.";
@@ -1480,7 +1480,7 @@ constexpr Strings englishStrings() {
   s.controlsPage.volume = "Volume";
   s.controlsPage.twist = "twist";
   s.controlsPage.heightHow = "flat screen";
-  s.controlsPage.heightTip = "Grip and the stick up or down: the flat screen's height (the width follows). 180°/360°: held a moment, moves you up or down in the picture (Viewpoint height).";
+  s.controlsPage.heightTip = "Grip and the stick up or down: the flat screen's height (the width follows). 180°/360°: moves you up or down in the picture (Viewpoint height).";
   s.controlsPage.sizeHow = "screen corner";
   s.controlsPage.sizeTip = "Hold the trigger on a corner of the flat screen to resize it.";
   s.controlsPage.horizon = "Horizon";

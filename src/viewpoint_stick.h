@@ -7,15 +7,17 @@
 
 // The sticks moving the viewpoint of 180°/360° video. Up or down, toward or
 // away from the picture; with one grip held (either hand's, as the flat
-// screen's height), up or down its height and left or right sideways. A
-// stick moves it once held a moment in one direction. A push sideways is a
-// seek's or the viewpoint's from when it starts until the stick is back in
-// the middle, whatever the grip does meanwhile; after a seek's, the stick
-// doesn't move the viewpoint, so that a thumb sweeping round to seek or
-// brushing past doesn't move the picture.
+// screen's height), up or down its height and left or right sideways. With a
+// grip held the push is deliberate, so it moves the viewpoint at once, and a
+// tap moves it a little; toward or away, without a grip, the stick moves it
+// only once held a moment in one direction, so that a thumb brushing past
+// doesn't move the picture. A push sideways is a seek's or the viewpoint's
+// from when it starts until the stick is back in the middle, whatever the
+// grip does meanwhile; after a seek's, the stick doesn't move the viewpoint,
+// so that a thumb sweeping round to seek doesn't move the picture.
 class ViewpointStick {
  public:
-  static constexpr double kHoldSeconds = 0.35;
+  static constexpr double kHoldSeconds = 0.35;  // toward or away, before it moves
   static constexpr float kRadiiPerSecond = 0.05f;  // how fast it then moves
 
   // What else is going on this frame.

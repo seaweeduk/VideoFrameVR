@@ -1443,7 +1443,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "轻推一下可跳转；推住不放时视频连续滑动，推得越远越快。指向菜单中的数值时，可像 − 和 + 一样步进调整。";
   s.controlsPage.gripSeek = "快进/后退或平移";
-  s.controlsPage.gripSeekTip = "平面视频：与不按握持键时一样快进或后退。180°/360°：推住片刻可在画面中左右移动（视点左右）。";
+  s.controlsPage.gripSeekTip = "平面视频：与不按握持键时一样快进或后退。180°/360°：可在画面中左右移动（视点左右）。";
   s.controlsPage.closer = "靠近";
   s.controlsPage.closerHow = "上下";
   s.controlsPage.closerTip = "180°/360°：推住片刻可靠近或远离画面（视点）。平面屏幕：调整距离。在菜单列表上：滚动列表。";
@@ -1451,7 +1451,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.controlsPage.volume = "音量";
   s.controlsPage.twist = "转动手腕";
   s.controlsPage.heightHow = "平面屏幕";
-  s.controlsPage.heightTip = "按住握持键并上下推摇杆：调整平面屏幕高度，宽度随之等比变化。180°/360°：推住片刻可在画面中上下移动（视点高度）。";
+  s.controlsPage.heightTip = "按住握持键并上下推摇杆：调整平面屏幕高度，宽度随之等比变化。180°/360°：可在画面中上下移动（视点高度）。";
   s.controlsPage.sizeHow = "屏幕边角";
   s.controlsPage.sizeTip = "在平面屏幕边角按住扳机键以调整大小。";
   s.controlsPage.horizon = "地平线";

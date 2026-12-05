@@ -1445,7 +1445,7 @@ Strings frenchStrings(const Strings& english) {
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "Un appui bref fait un saut ; maintenu, la vidéo défile, plus vite selon l'inclinaison. Sur une valeur pointée dans le menu, la fait varier comme − et +.";
   s.controlsPage.gripSeek = "Avance/recul, dépl.";
-  s.controlsPage.gripSeekTip = "Vidéo sur écran plat : avance ou recule comme sans la poignée. En 180°/360°, gardez le stick incliné pour déplacer le point de vue vers la gauche ou la droite.";
+  s.controlsPage.gripSeekTip = "Vidéo sur écran plat : avance ou recule comme sans la poignée. En 180°/360°, déplace le point de vue vers la gauche ou la droite.";
   s.controlsPage.closer = "Plus près";
   s.controlsPage.closerHow = "haut/bas";
   s.controlsPage.closerTip = "180°/360° : maintenu un instant, vous rapproche ou vous éloigne de l'image (Point de vue). Écran plat : sa distance. Sur une liste du menu : la fait défiler.";
@@ -1453,7 +1453,7 @@ Strings frenchStrings(const Strings& english) {
   s.controlsPage.volume = "Volume";
   s.controlsPage.twist = "tourner";
   s.controlsPage.heightHow = "écran plat";
-  s.controlsPage.heightTip = "Poignée et stick vers le haut ou le bas : hauteur de l'écran plat ; la largeur suit. 180°/360° : maintenu un instant, vous déplace vers le haut ou le bas dans l'image (Hauteur du point de vue).";
+  s.controlsPage.heightTip = "Poignée et stick vers le haut ou le bas : hauteur de l'écran plat ; la largeur suit. 180°/360° : vous déplace vers le haut ou le bas dans l'image (Hauteur du point de vue).";
   s.controlsPage.sizeHow = "coin de l'écran";
   s.controlsPage.sizeTip = "Maintenez la gâchette sur un coin de l'écran plat pour le redimensionner.";
   s.controlsPage.horizon = "Horizon";
