@@ -309,7 +309,7 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
   if (running.format.projection == Projection::Flat && videoImage && headValid) {
     ScreenControl::Frame screenFrame;
     screenFrame.up = up;
-    screenFrame.aspect = eyeDisplayAspect(running.format, frameAspect);
+    screenFrame.shown = shownPart;
     screenFrame.dt = dt;
     screenFrame.now = now;
     screenFrame.onMenu[0] = onMenu[0];

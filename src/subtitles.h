@@ -1,5 +1,6 @@
 #pragma once
 
+#include "flat_screen.h"
 #include "picture_subtitles.h"
 #include "subtitle_overlay.h"
 #include "xmath.h"
@@ -41,7 +42,7 @@ class Subtitles {
     Quat headRot;
     bool loading = false;
     bool picture = false;  // a video's picture is drawn (scene.video), not a photo's
-    float frameAspect = 1;
+    ShownPart shown;
   };
   // Floating text into the scene's overlays; picture subtitles into its
   // onPicture on a flat screen, else into its overlays.
@@ -50,7 +51,8 @@ class Subtitles {
   uint64_t pictureVersion() const { return pictures_.version(); }
 
  private:
-  Mat4 textPlace(const RunningVideo& running, float frameAspect, Vec3 headPos, float headYaw) const;
+  Mat4 textPlace(const RunningVideo& running, const ShownPart& shown, Vec3 headPos,
+                 float headYaw) const;
   Mat4 canvasAhead(Vec3 headPos, float headYaw, float eyeAspect) const;
 
   VideoPlayer& player_;

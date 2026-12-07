@@ -98,9 +98,9 @@ bool PictureSubtitles::shown(const SubtitlePicture::Part& p, Shown& out) const {
 }
 
 void PictureSubtitles::addTo(std::vector<OverlayDraw>& items, const ScreenPlacement& placement,
-                             float eyeAspect, float opacity) const {
+                             const ShownPart& shownPart, float opacity) const {
   if (empty() || opacity <= 0) return;
-  const ScreenSurface screen(placement, eyeAspect);
+  const ScreenSurface screen = shownSurface(placement, shownPart);
   const float w = screen.width(), h = screen.height(), r = screen.radius();
   for (const SubtitlePicture::Part& p : parts_) {
     Shown s;

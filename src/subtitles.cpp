@@ -53,7 +53,7 @@ void Subtitles::addTo(FrameScene& scene, const Frame& frame) {
   // Not the line of a video just closed (update() forgets it next frame).
   if (!text_.empty() && frame.headValid && !frame.loading && !running.currentFile.empty()) {
     PanelItem item;
-    item.model = textPlace(running, player_.aspect(), frame.headPos, yawFromQuat(frame.headRot));
+    item.model = textPlace(running, frame.shown, frame.headPos, yawFromQuat(frame.headRot));
     item.texture = text_.texture();
     overlays.push_back(item);
   }
@@ -61,20 +61,20 @@ void Subtitles::addTo(FrameScene& scene, const Frame& frame) {
   // the picture (FrameScene::onPicture).
   pictures_.update(player_.subtitlePicture());
   if (!pictures_.empty() && !frame.loading && frame.picture) {
-    const float eyeAspect = eyeDisplayAspect(running.format, frame.frameAspect);
     // As opaque as the video: its opacity (percent) applies only where the room shows.
     const float opacity = scene.clear == ClearMode::Transparent ? scene.video->opacity / 100.0f : 1.0f;
     if (running.format.projection == Projection::Flat)
-      pictures_.addTo(scene.onPicture, running.screen, eyeAspect, opacity);
+      pictures_.addTo(scene.onPicture, running.screen, frame.shown, opacity);
     else if (frame.headValid)
-      pictures_.addTo(overlays, canvasAhead(frame.headPos, yawFromQuat(frame.headRot), eyeAspect));
+      pictures_.addTo(overlays,
+                      canvasAhead(frame.headPos, yawFromQuat(frame.headRot), frame.shown.aspect));
   }
 }
 
 // Where floating subtitles go: on the bottom edge of the flat screen, or for
 // surround video below the line of sight, moving with the head's heading.
 // The user's subtitle size, raise (percent of the picture) and distance apply.
-Mat4 Subtitles::textPlace(const RunningVideo& running, float frameAspect, Vec3 headPos,
+Mat4 Subtitles::textPlace(const RunningVideo& running, const ShownPart& shown, Vec3 headPos,
                           float headYaw) const {
   const ScreenPlacement& s = running.screen;
   const float scale = settings_.subtitleSize / 100.0f;
@@ -82,7 +82,7 @@ Mat4 Subtitles::textPlace(const RunningVideo& running, float frameAspect, Vec3 h
   // first placement (on the flat screen: below the picture).
   const float raise = (settings_.subtitleRaise - 30) / 100.0f;
   if (running.format.projection == Projection::Flat) {
-    const ScreenSurface screen(s, eyeDisplayAspect(running.format, frameAspect));
+    const ScreenSurface screen = shownSurface(s, shown);
     const float screenH = screen.height();
     const float w = screen.width() * 0.8f * scale, h = w / SubtitleOverlay::kAspect;
     const Vec3 local = {0.0f, -screenH / 2 + h / 2 + screenH * (0.04f + raise),

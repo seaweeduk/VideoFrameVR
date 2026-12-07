@@ -35,7 +35,7 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
   const ScreenSize before = screen.size;
   if (hold_ && !input.hands[hold_->hand].select) hold_.reset();
   {
-    const ScreenSurface surface(screen, frame.aspect);
+    const ScreenSurface surface = shownSurface(screen, frame.shown);
     for (int i = 0; i < 2; ++i) {
       const HandState& h = input.hands[i];
       Pointing& p = pointing_[i];
@@ -54,7 +54,7 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
   const Resizing* resizing = hold_ ? std::get_if<Resizing>(&hold_->how) : nullptr;
   if (hold_ && input.hands[hold_->hand].poseValid) {
     if (resizing)
-      resize(*resizing, input.hands[hold_->hand], frame.aspect, screen);
+      resize(*resizing, input.hands[hold_->hand], frame.shown, screen);
     else
       carry(std::get<Carrying>(hold_->how), input.hands[hold_->hand], frame.up, screen);
   }
@@ -82,7 +82,7 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
   ScreenCorner corner = resizing ? resizing->corner : ScreenCorner{};
   for (const Pointing& p : pointing_)
     if (!corner.valid()) corner = p.corner;
-  handle_ = cornerHandle(ScreenSurface(screen, frame.aspect), corner);
+  handle_ = cornerHandle(shownSurface(screen, frame.shown), corner);
   return screen.size != before;
 }
 
@@ -124,12 +124,12 @@ void ScreenControl::carry(const Carrying& carrying, const HandState& h, Vec3 up,
   }
 }
 
-void ScreenControl::resize(const Resizing& resizing, const HandState& h, float aspect,
+void ScreenControl::resize(const Resizing& resizing, const HandState& h, const ShownPart& shown,
                            ScreenPlacement& screen) {
   // The place pointed at along the line from the centre through the corner,
   // as a part of where it was taken: the screen grows by as much.
   float x, y;
-  if (!ScreenSurface(screen, aspect).hit(h.aimPosition, h.pointDir, x, y)) return;
+  if (!shownSurface(screen, shown).hit(h.aimPosition, h.pointDir, x, y)) return;
   const float taken =
       resizing.start.x * resizing.startCornerX + resizing.start.y * resizing.startCornerY;
   if (taken <= 1e-6f) return;
