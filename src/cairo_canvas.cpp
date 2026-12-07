@@ -94,7 +94,7 @@ void CairoCanvas::clear(int firstRow, int endRow) {
   cairo_restore(cr_);
 }
 
-void CairoCanvas::upload(int firstRow, int endRow, int firstColumn, int endColumn) {
+void CairoCanvas::upload(int firstRow, int endRow, int firstColumn, int endColumn, Show show) {
   if (!uploader_) return;
   if (endRow < 0) endRow = height_;
   if (endColumn < 0) endColumn = width_;
@@ -105,6 +105,7 @@ void CairoCanvas::upload(int firstRow, int endRow, int firstColumn, int endColum
   op.x0 = std::max(0, static_cast<int>(std::floor(firstColumn * scale_)));
   op.x1 = std::min(pixelWidth_, static_cast<int>(std::ceil(endColumn * scale_)));
   if (op.y1 <= op.y0 || op.x1 <= op.x0) return;
+  op.show = show;
   cairo_surface_flush(surface_);
   const int stride = cairo_image_surface_get_stride(surface_);
   const size_t rowBytes = static_cast<size_t>(op.x1 - op.x0) * 4;
@@ -121,6 +122,13 @@ void CairoCanvas::upload(int firstRow, int endRow, int firstColumn, int endColum
   }
   if (step_ == Step::Empty) step_ = Step::Shown;
   push(std::move(op));
+}
+
+bool CairoCanvas::needsFrame() const {
+  if (unfinished()) return true;
+  if (step_ != Step::Shown) return false;
+  return std::any_of(ops_.begin(), ops_.end(),
+                     [](const Op& op) { return op.shift || op.show == Show::Now; });
 }
 
 bool CairoCanvas::beginUpdate() {
@@ -181,6 +189,8 @@ void CairoCanvas::push(Op op) {
     // What a new upload covers needs no earlier upload since the last shift;
     // a whole-canvas upload needs nothing before it.
     if (op.x0 == 0 && op.y0 == 0 && op.x1 == pixelWidth_ && op.y1 == pixelHeight_) {
+      for (const Op& old : ops_)
+        if (old.shift || old.show == Show::Now) op.show = Show::Now;
       ops_.clear();
       pendingPixelBytes_ = 0;
     }
@@ -188,6 +198,7 @@ void CairoCanvas::push(Op op) {
       --i;
       const Op& old = ops_[i];
       if (old.x0 >= op.x0 && old.y0 >= op.y0 && old.x1 <= op.x1 && old.y1 <= op.y1) {
+        if (old.show == Show::Now) op.show = Show::Now;  // what it showed, this one shows
         pendingPixelBytes_ -= old.pixels.size();
         ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(i));
       }

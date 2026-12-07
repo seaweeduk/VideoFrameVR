@@ -23,7 +23,8 @@
 //    drawn the same way, with the same picture subtitles on a flat screen,
 //    and the same things over it (menus, the pointer, the controllers, text
 //    subtitles, messages), each as it was drawn: its canvas not drawn on
-//    since, as opaque, the same control pointed, and where it was to within
+//    since (but for the menu strip's clock and position, a second or a
+//    minute on), as opaque, the same control pointed, and where it was to within
 //    a pixel. So whatever is redrawn, fades, eases or moves is drawn in
 //    every frame, and a menu at rest is not. Held hands are never that
 //    still: the controllers and the pointer's beam may be a few pixels
@@ -83,8 +84,9 @@ class FrameReuse {
     uint64_t maps = 0;
     VkOffset2D mapOffset[2] = {};
     VkExtent2D sharp[2] = {};
-    // A canvas was drawn on since the last drawn frame, which the next one
-    // uploads (Uploader::pending()).
+    // A canvas shown was drawn on since the last drawn frame and this
+    // refresh must show it (Uploader::needsFrame()): not the strip's clock
+    // or the playing position's second, which wait for a frame drawn anyway.
     bool uploads = false;
   };
 

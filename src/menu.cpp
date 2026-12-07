@@ -291,7 +291,7 @@ void Menu::update(const MenuView& view) {
     settingsPages_.videoSection = VideoSection::Display;
   if (changed) dirty_ = true;
   if (playing) stripDirty_ = true;
-  if (ticked) strip_.bandTicked = true;
+  if (ticked && strip_.bandTick == Strip::BandTick::None) strip_.bandTick = Strip::BandTick::Second;
   // The strip's clock.
   const long minute = static_cast<long>(std::time(nullptr) / 60);
   if (minute != strip_.clockMinute) {
@@ -560,7 +560,7 @@ void Menu::beginPress(Press next) {
   if (holding<ValuePress>()) {
     releaseValue();
   } else if (const SeekPress* s = std::get_if<SeekPress>(&press_)) {
-    strip_.bandTicked = true;  // the held head goes back to its size (tickBoxes())
+    strip_.bandTick = Strip::BandTick::Release;  // the held head goes back to its size (tickBoxes())
     if (s->lastScrub >= 0) {
       MenuCommand c;
       c.type = MenuCommand::SeekTo;
@@ -817,7 +817,7 @@ MenuCommand Menu::dragSeek(bool held) {
   SeekPress& s = std::get<SeekPress>(press_);
   if (!held) {
     // The held head goes back to its size: the band's box (tickBoxes()).
-    strip_.bandTicked = true;
+    strip_.bandTick = Strip::BandTick::Release;
     const bool scrubbed = s.lastScrub >= 0;
     MenuCommand c;
     if (scrubbed) {
@@ -1155,6 +1155,11 @@ const Menu::PageKind Menu::kPages[] = {
 
 void Menu::showPage(Page page) {
   static_assert(std::size(kPages) == static_cast<size_t>(Page::Pin) + 1);
+  // The player page again with nothing over it (the menu opened again):
+  // only the strip shows, as drawn, unless Menu::update() saw the view change.
+  const bool same = page == Page::Main && page_ == Page::Main && dialog_ == Dialog::None &&
+                    !openList_.any() && !editing_;
+  const bool wasDirty = dirty_;
   stopPreview();
   // Stash's pages are left only while its menu is there.
   if (const auto leave = pageKind().leave; leave && (stashMenu_ || !stashPage())) leave(*this);
@@ -1189,7 +1194,7 @@ void Menu::showPage(Page page) {
   if (page != Page::Files && page != Page::Network) stopChoosingStashFolder();
   openList_.close();
   closeDialog();  // e.g. reopening the menu never resumes a pending deletion
-  dirty_ = true;
+  dirty_ = wasDirty || !same;
 }
 
 void Menu::openDialog(Dialog dialog, const std::string& path, const std::string& error) {
@@ -2120,7 +2125,8 @@ void Menu::redraw() {
   // A pressed control (pressChanged()), the second ticking over and the
   // clock's minute (tickBoxes()) redraw only their boxes.
   bool stripAll = all || stripDirty_;
-  const bool bandTicked = strip_.bandTicked, clockTicked = strip_.clockTicked;
+  const bool bandTicked = strip_.bandTick != Strip::BandTick::None, clockTicked = strip_.clockTicked;
+  const bool released = strip_.bandTick == Strip::BandTick::Release;
   const bool ticked = bandTicked || clockTicked;
   bool strip = stripAll || stripParts_ > 0 || ticked;
   const bool asked = browserDirty_ || list_.moved || side_.moved;
@@ -2147,7 +2153,8 @@ void Menu::redraw() {
     first = std::min(first, static_cast<int>(side_.y) - 4);
     end = std::max(end, static_cast<int>(side_.y + side_.h) + 4);
   }
-  dirty_ = stripDirty_ = strip_.bandTicked = strip_.clockTicked = false;
+  dirty_ = stripDirty_ = strip_.clockTicked = false;
+  strip_.bandTick = Strip::BandTick::None;
   std::vector<Damage> damage;
   if (browser) {
     browserDirty_ = list_.moved = side_.moved = false;
@@ -2233,6 +2240,8 @@ void Menu::redraw() {
     for (int i = 0; i < count; ++i) add(now[i], pointedWas, pointedWasCount);
   }
 
+  // Nothing but time passing: its boxes can wait for the next frame drawn anyway.
+  const bool onlyTime = !stripAll && ticked && stripParts_ == 0 && !released;
   if (!stripAll && ticked) tickBoxes(bandTicked, clockTicked);
   if (panelShown(kMain) && strip) {  // only its rows shown now
     int first = 0, end = 0;
@@ -2274,7 +2283,10 @@ void Menu::redraw() {
       cairo_clip(cr);
       drawMain(cr);  // its frame replaces what was there
       cairo_restore(cr);
-      for (int i = 0; i < count; ++i) canvases_[kMain].upload(boxes[i].y0, boxes[i].y1, boxes[i].x0, boxes[i].x1);
+      const CairoCanvas::Show show =
+          onlyTime && !clearAbove ? CairoCanvas::Show::WithNextFrame : CairoCanvas::Show::Now;
+      for (int i = 0; i < count; ++i)
+        canvases_[kMain].upload(boxes[i].y0, boxes[i].y1, boxes[i].x0, boxes[i].x1, show);
     }
     if (stripAll && !view_.keyPicking) {
       strip_.bandDrawn = bandMarks();
@@ -2579,8 +2591,8 @@ const Texture* Menu::texture(PanelId panel) {
     return setup_->canvas.texture();
   }
   const bool starting = dirty_;
-  if (dirty_ || stripDirty_ || stripParts_ > 0 || strip_.bandTicked || strip_.clockTicked ||
-      (panel == kBrowser && !bands_ && (browserDirty_ || list_.moved || side_.moved)))
+  if (dirty_ || stripDirty_ || stripParts_ > 0 || strip_.bandTick != Strip::BandTick::None ||
+      strip_.clockTicked || (panel == kBrowser && !bands_ && (browserDirty_ || list_.moved || side_.moved)))
     redraw();
   if (panel == kBrowser) {
     if (bands_ && !starting) {

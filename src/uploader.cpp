@@ -38,6 +38,11 @@ void Uploader::forget(CairoCanvas* canvas) {
   queued_.erase(std::remove(queued_.begin(), queued_.end(), canvas), queued_.end());
 }
 
+bool Uploader::needsFrame() const {
+  return std::any_of(queued_.begin(), queued_.end(),
+                     [](const CairoCanvas* canvas) { return canvas->needsFrame(); });
+}
+
 void Uploader::record(VkCommandBuffer cmd, int slot) {
   // The slot's last frame is finished (GpuContext::beginFrame): its region is free.
   regionStart_ = kRegionBytes * static_cast<VkDeviceSize>(slot);
