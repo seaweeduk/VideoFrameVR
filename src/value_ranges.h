@@ -45,6 +45,9 @@ constexpr int kMinZoomPercent = 50, kMaxZoomPercent = 250, kZoomStepPercent = 1;
 constexpr float kMinScreenDistance = 0.1f, kMaxScreenDistance = 50.0f;  // meters
 constexpr float kMinScreenHeight = 0.1f, kMaxScreenHeight = 30.0f;      // meters
 constexpr float kMaxScreenCurve = 1.0f;
+// The screen's centre above (or below) the eyes: the highest screen's
+// bottom edge at eye level at most.
+constexpr float kMaxScreenElevation = 15.0f;  // meters
 
 constexpr int hundredths(float v) { return static_cast<int>(v * 100 + 0.5f); }
 
@@ -80,6 +83,7 @@ constexpr ValueRange kViewpointAcross{-500, 500, 1};
 constexpr ValueRange kScreenHeight{hundredths(kMinScreenHeight), hundredths(kMaxScreenHeight), 1};
 constexpr ValueRange kScreenDistance{hundredths(kMinScreenDistance), hundredths(kMaxScreenDistance), 1};
 constexpr ValueRange kScreenCurve{0, hundredths(kMaxScreenCurve), 1};
+constexpr ValueRange kScreenElevation{-hundredths(kMaxScreenElevation), hundredths(kMaxScreenElevation), 1};
 constexpr ValueRange kScriptOffset{-kScriptOffsetLimit, kScriptOffsetLimit, 10};  // milliseconds
 constexpr ValueRange kScriptStroke{0, 100, 1};  // the part of the device's stroke played on, percent
 constexpr ValueRange kSubtitleSize{50, 200, 1};        // percent

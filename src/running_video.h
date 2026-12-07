@@ -22,8 +22,8 @@ void printFormat(const VideoFormat& f, const char* reason);
 // rather than at every step. Main thread only.
 class RunningVideo {
  public:
-  RunningVideo(VideoPlayer& player, Settings& settings, Library& library)
-      : player(player), settings(settings), library(library) {}
+  // The screen as the settings keep it, also before a file opens.
+  RunningVideo(VideoPlayer& player, Settings& settings, Library& library);
 
   std::string currentFile;
   std::string streamOshash;  // a Stash stream playing: its file's oshash as opened
@@ -62,6 +62,9 @@ class RunningVideo {
   void saveUnsaved();
   // The flat screen's size was changed: for all videos.
   void keepScreenSize();
+  // The flat screen raised by `meters` (lowered if negative), within its
+  // range; kept for all videos.
+  void raiseScreen(float meters);
   // Puts the running video's remembered settings into effect.
   void applyVideoSettings();
   // At once, also while a slider is held (mpv takes them asynchronously,

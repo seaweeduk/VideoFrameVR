@@ -294,11 +294,12 @@ Strings spanishStrings(const Strings& english) {
   s.libraryNoPinsText = "La Biblioteca reúne todos los vídeos de tus carpetas fijadas, vistos o no. Abre una carpeta en el Explorador y pulsa la chincheta arriba a la derecha.";
   s.openFileExplorer = "Abrir el Explorador";
   s.screenDistance = "Distancia";
-  s.screenHeight = "Altura";
+  s.screenSize = "Tamaño";
+  s.screenElevation = "Elevación";
   s.screenCurve = "Curvatura";
   s.hideBars = "Ocultar barras negras";
-  s.screenHint = "Stick: distancia; agarre+stick: altura. Gatillo en una esquina: escalar.";
-  s.screenResetHint = "Predeterminado: 300 cm de alto, 300 cm de distancia, curvatura 1";
+  s.screenHint = "Stick: distancia; agarre+stick: tamaño. Gatillo en una esquina: escalar.";
+  s.screenResetHint = "Predeterminado: 300 cm de alto, 300 cm de distancia, sin elevar, curvatura 1";
 
   s.stash.group = "Stash";
   s.stash.offHint = "Explorar Stash por intérprete, etiqueta o estudio. No: no envía ni guarda nada.";
@@ -752,7 +753,8 @@ Strings spanishStrings(const Strings& english) {
   s.tipKey[1] = "Contraer el primer plano visible en los bordes.";
   s.tipKey[2] = "Suavizar los bordes recortados.";
   s.tipKey[3] = "Quitar el tono del fondo de los bordes del primer plano.";
-  s.tipScreenHeight = "Cambiar el tamaño de la pantalla, medido de abajo arriba.";
+  s.tipScreenSize = "Cambiar el tamaño de la pantalla, medido de abajo arriba.";
+  s.tipScreenElevation = "Subir o bajar la pantalla. Cero queda a la altura de tus ojos después de Centrar.";
   s.tipScreenCurve = "Curvar la pantalla a tu alrededor. Cero es plana.";
   s.tipHideBars = "Omitir las barras negras alrededor de la imagen de una película. Solo vídeo plano 2D.";
   s.tipRating = "Valorar en medias estrellas. Elige de nuevo el valor guardado para borrarlo.";
@@ -1350,6 +1352,8 @@ Strings spanishStrings(const Strings& english) {
   s.jobs.viewpointDown = "Punto de vista ↓";
   s.jobs.viewpointLeft = "Punto de vista ←";
   s.jobs.viewpointRight = "Punto de vista →";
+  s.jobs.screenUp = "Subir pantalla";
+  s.jobs.screenDown = "Bajar pantalla";
   s.jobs.resetScreen = "Restablecer pantalla";
   s.jobs.videos = "Vídeos";
   s.jobs.sound = "Sonido";
@@ -1366,7 +1370,8 @@ Strings spanishStrings(const Strings& english) {
   s.jobs.opacityTip = "Alterna el vídeo entre translúcido (en su último valor) y opaco.";
   s.jobs.zoomTip = "Un paso de Zoom (180°/360°), el ajuste de vídeo; si se mantiene pulsado, continúa. No es Más cerca del stick, que mueve tu punto de vista.";
   s.jobs.viewpointTip = "Desplaza el punto de vista un paso en vídeos de 180°/360°. Mantén pulsado el botón para seguir moviéndolo.";
-  s.jobs.resetScreenTip = "Devuelve la pantalla plana a su tamaño, distancia y curvatura iniciales.";
+  s.jobs.screenUpTip = "Sube o baja la pantalla plana un paso. Mantén pulsado el botón para seguir moviéndola.";
+  s.jobs.resetScreenTip = "Devuelve la pantalla plana a su tamaño, distancia, elevación y curvatura iniciales.";
   s.jobs.menu = "Menú";
   s.jobs.recenter = "Centrar";
   s.jobs.choose = "Elegir";
@@ -1500,7 +1505,8 @@ Strings spanishStrings(const Strings& english) {
   s.gestures.room = "Sala";
   s.gestures.place = "Posición";
   s.gestures.screenDistance = "Distancia pantalla";
-  s.gestures.screenHeight = "Altura pantalla";
+  s.gestures.screenSize = "Tamaño pantalla";
+  s.gestures.screenElevation = "Elevación pantalla";
   s.gestures.screenCurve = "Curvatura pantalla";
   s.gestures.scrub = "Avanzar/volver";
   s.gestures.rating = "Nota";

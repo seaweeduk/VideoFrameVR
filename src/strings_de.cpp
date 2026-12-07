@@ -294,11 +294,12 @@ Strings germanStrings(const Strings& english) {
   s.libraryNoPinsText = "Die Bibliothek zeigt alle Videos deiner angehefteten Ordner an einem Ort, gespielt oder nicht. Öffne einen Ordner im Dateibrowser und drücke oben rechts auf die Stecknadel.";
   s.openFileExplorer = "Dateibrowser öffnen";
   s.screenDistance = "Abstand";
-  s.screenHeight = "Höhe";
+  s.screenSize = "Größe";
+  s.screenElevation = "Höhenlage";
   s.screenCurve = "Krümmung";
   s.hideBars = "Schwarze Balken ausblenden";
-  s.screenHint = "Stick: Abstand; Griff+Stick: Höhe. Trigger an einer Ecke: skalieren.";
-  s.screenResetHint = "Standard: 300 cm hoch, 300 cm entfernt, Krümmung 1";
+  s.screenHint = "Stick: Abstand; Griff+Stick: Größe. Trigger an einer Ecke: skalieren.";
+  s.screenResetHint = "Standard: 300 cm hoch, 300 cm entfernt, nicht angehoben, Krümmung 1";
 
   s.stash.group = "Stash";
   s.stash.offHint = "Stash nach Darstellern, Tags oder Studio durchsuchen. Aus: nichts senden oder speichern.";
@@ -752,7 +753,8 @@ Strings germanStrings(const Strings& english) {
   s.tipKey[1] = "Sichtbaren Vordergrund an den Rändern verkleinern.";
   s.tipKey[2] = "Freigestellte Kanten weicher machen.";
   s.tipKey[3] = "Farbstich des Hintergrunds an Vordergrundkanten entfernen.";
-  s.tipScreenHeight = "Leinwandgröße ändern, von unten nach oben gemessen.";
+  s.tipScreenSize = "Leinwandgröße ändern, von unten nach oben gemessen.";
+  s.tipScreenElevation = "Leinwand anheben oder absenken. Null ist nach dem Zentrieren auf Augenhöhe.";
   s.tipScreenCurve = "Leinwand um dich biegen. Null ist flach.";
   s.tipHideBars = "Schwarze Balken um das Filmbild weglassen. Nur flache 2D-Videos.";
   s.tipRating = "In halben Sternen bewerten. Gespeicherten Wert erneut wählen zum Löschen.";
@@ -1350,6 +1352,8 @@ Strings germanStrings(const Strings& english) {
   s.jobs.viewpointDown = "Blickpunkt runter";
   s.jobs.viewpointLeft = "Blickpunkt links";
   s.jobs.viewpointRight = "Blickpunkt rechts";
+  s.jobs.screenUp = "Leinwand hoch";
+  s.jobs.screenDown = "Leinwand runter";
   s.jobs.resetScreen = "Leinwand-Reset";
   s.jobs.videos = "Videos";
   s.jobs.sound = "Ton";
@@ -1366,7 +1370,8 @@ Strings germanStrings(const Strings& english) {
   s.jobs.opacityTip = "Schaltet das Video zwischen durchsichtig (letzter Wert) und deckend um.";
   s.jobs.zoomTip = "Ein Schritt Zoom (180°/360°) aus den Videoeinstellungen; gedrückt gehalten läuft er weiter. Nicht das Näher des Sticks, das den Blickpunkt verschiebt.";
   s.jobs.viewpointTip = "Verschiebt den Blickpunkt in 180°/360°-Videos um einen Schritt. Halte die Taste gedrückt, um ihn weiter zu verschieben.";
-  s.jobs.resetScreenTip = "Setzt Größe, Abstand und Krümmung der flachen Leinwand auf den Anfangszustand zurück.";
+  s.jobs.screenUpTip = "Verschiebt die flache Leinwand um einen Schritt nach oben oder unten. Halte die Taste gedrückt, um sie weiter zu verschieben.";
+  s.jobs.resetScreenTip = "Setzt Größe, Abstand, Höhenlage und Krümmung der flachen Leinwand auf den Anfangszustand zurück.";
   s.jobs.menu = "Menü";
   s.jobs.recenter = "Zentrieren";
   s.jobs.choose = "Auswählen";
@@ -1500,7 +1505,8 @@ Strings germanStrings(const Strings& english) {
   s.gestures.room = "Raum";
   s.gestures.place = "Position";
   s.gestures.screenDistance = "Leinwandabstand";
-  s.gestures.screenHeight = "Leinwandhöhe";
+  s.gestures.screenSize = "Leinwandgröße";
+  s.gestures.screenElevation = "Leinwand-Höhenlage";
   s.gestures.screenCurve = "Leinwandkrümmung";
   s.gestures.scrub = "Spulen";
   s.gestures.rating = "Bewertung";

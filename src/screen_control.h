@@ -13,10 +13,10 @@
 //    about its centre, the corner following the pointer. A corner's handle
 //    shows only while a pointer is on it or it is held.
 //  - The trigger elsewhere off the menu: the screen goes along with the
-//    hand, upright and facing the viewer; pulling or pushing changes its
-//    distance. Not if that hand's grip is held as the trigger goes down
+//    hand, upright and facing the viewer, its elevation kept; pulling or
+//    pushing changes its distance. Not if that hand's grip is held as the trigger goes down
 //    (grip + trigger is a gesture), nor if a gesture takes the trigger.
-//  - Stick up/down: its distance; with one grip held, its height, faster
+//  - Stick up/down: its distance; with one grip held, its size, faster
 //    the larger it is and the longer the stick is kept pushed. The value's
 //    ring shows meanwhile (shown()), as a gesture's does, also at either
 //    end of its range.

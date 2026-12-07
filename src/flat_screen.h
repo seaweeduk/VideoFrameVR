@@ -8,24 +8,29 @@
 
 // The flat projection's virtual screen: where it is, how big and how bent.
 
-// Screen distance, height and curve, with their defaults and limits.
-// The width follows from the picture's shape.
+// Screen distance, height (its size), elevation and curve, with their
+// defaults and limits. The width follows from the picture's shape.
 struct ScreenSize {
   static constexpr float kMinDistance = value_range::kMinScreenDistance,
                          kMaxDistance = value_range::kMaxScreenDistance;  // meters
   static constexpr float kMinHeight = value_range::kMinScreenHeight,
                          kMaxHeight = value_range::kMaxScreenHeight;  // meters
   static constexpr float kMaxCurve = value_range::kMaxScreenCurve;
+  static constexpr float kMaxElevation = value_range::kMaxScreenElevation;  // meters, either way
 
-  float distance = 3.0f;  // meters from the viewer to the screen's centre
+  float distance = 3.0f;  // meters from the viewer to the screen's centre, ahead
   float height = 3.0f;    // meters
+  // Meters the screen is moved up (down if negative) in its own plane, so
+  // its centre is that far above the viewer's eyes when it is upright.
+  float elevation = 0.0f;
   // 0 = flat; 1 = bent around the viewer, so every column is equally far.
   // In between, the bend's radius is distance / curve.
   float curve = 1.0f;
 
   ScreenSize clamped() const;
   bool operator==(const ScreenSize& o) const {
-    return distance == o.distance && height == o.height && curve == o.curve;
+    return distance == o.distance && height == o.height && elevation == o.elevation &&
+           curve == o.curve;
   }
   bool operator!=(const ScreenSize& o) const { return !(*this == o); }
 };
@@ -42,8 +47,11 @@ struct ScreenPlacement {
 
   // Where "front" and "up" of the video are.
   Mat4 rotation() const { return anchorRotation * rotationY(turn); }
-  // The anchor's frame: the screen's centre is at (0, 0, -distance) in it.
-  Mat4 pose() const { return translation(anchorPosition) * rotation(); }
+  // The flat screen's frame: the anchor's, raised by the elevation. The
+  // screen's centre is at (0, 0, -distance) in it.
+  Mat4 pose() const {
+    return translation(anchorPosition) * rotation() * translation({0.0f, size.elevation, 0.0f});
+  }
 };
 
 // The screen's surface as drawn for a picture `aspect` times as wide as

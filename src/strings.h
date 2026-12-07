@@ -928,6 +928,8 @@ struct JobStrings {
   const char* viewpointDown;
   const char* viewpointLeft;
   const char* viewpointRight;
+  const char* screenUp;  // the flat screen's elevation, a step each way
+  const char* screenDown;
   const char* resetScreen;  // the flat screen's size and place
   // The sections (General, Playback and Picture are the app's own).
   const char* videos;
@@ -946,6 +948,7 @@ struct JobStrings {
   const char* opacityTip;
   const char* zoomTip;  // Zoom in's and Zoom out's
   const char* viewpointTip;  // Viewpoint up's, down's, left's and right's
+  const char* screenUpTip;   // Screen up's and down's
   const char* resetScreenTip;
   // The other jobs' labels: the Controls page's own, so they can be shorter
   // than the menu's words for the same.
@@ -1126,7 +1129,8 @@ struct GestureStrings {
   const char* room;   // a section: Opacity, Match the room's strengths, Remove background's
   const char* place;  // ... the viewpoint and the flat screen
   const char* screenDistance;
-  const char* screenHeight;
+  const char* screenSize;
+  const char* screenElevation;
   const char* screenCurve;
   const char* scrub;   // where the video is, moved by the twist
   const char* rating;
@@ -1547,7 +1551,7 @@ struct Strings {
   const char* groupView;
   const char* general;    // Settings' first section: everything but Stash
   const char* stereoFocus;
-  const char* groupScreen;  // the flat screen's distance, height and curve
+  const char* groupScreen;  // the flat screen's size, distance, elevation and curve
   const char* image;        // video settings: the image group, for all videos
   const char* thisVideo;    // ... its sections: the running video's settings (and display)
   const char* thisVideoClosed;  // ... greyed out while no video is open: why
@@ -1635,7 +1639,8 @@ struct Strings {
   const char* libraryNoPinsStash;  // ... with Stash on, before its first catalog
   const char* openFileExplorer;
   const char* screenDistance;
-  const char* screenHeight;
+  const char* screenSize;       // its height, from bottom to top
+  const char* screenElevation;  // its centre above the eyes
   const char* screenCurve;
   const char* hideBars;
   const char* screenHint;  // how the controllers change them too
@@ -1659,7 +1664,8 @@ struct Strings {
   const char* tipFoveationRing;
   const char* tipFoveationOutside;
   const char* tipKey[4];  // strength, shrink, edges, spill
-  const char* tipScreenHeight;
+  const char* tipScreenSize;
+  const char* tipScreenElevation;
   const char* tipScreenCurve;
   const char* tipHideBars;
   const char* tipRating;

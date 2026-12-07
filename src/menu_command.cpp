@@ -179,6 +179,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetOriginUp: return "SetOriginUp";
     case C::SetOriginRight: return "SetOriginRight";
     case C::ToggleHideBars: return "ToggleHideBars";
+    case C::SetScreenElevation: return "SetScreenElevation";
   }
   return nullptr;
 }
@@ -263,6 +264,8 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kScreenHeight);
     case C::SetScreenCurve:
       return within(v, value_range::kScreenCurve);
+    case C::SetScreenElevation:
+      return within(v, value_range::kScreenElevation);
     case C::SetOpacity:
       return within(v, value_range::kPercent);
     case C::UseServer:

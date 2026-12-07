@@ -105,7 +105,8 @@ struct MenuCommand {
               // right (left), value: tenths of a percent of the sphere's
               // radius (viewpoint.h).
               SetOriginUp, SetOriginRight,
-              ToggleHideBars };  // no payload: Hide black bars (picture_bars.h), on or off
+              ToggleHideBars,  // no payload: Hide black bars (picture_bars.h), on or off
+              SetScreenElevation };  // the flat screen's elevation, value: centimetres
   Type type = None;
   // seconds (Seek, SeekTo), enum index, track id (0 = off), volume in percent,
   // 1 = only the downloaded copy (DeleteFile), picture value

@@ -443,6 +443,7 @@ FlatPicture flatPicture(const VideoDraw& video) {
   f.draw.screen = ScreenPlacement{};
   f.draw.screen.size = video.screen.size;
   f.draw.screen.size.curve = 0.0f;
+  f.draw.screen.size.elevation = 0.0f;  // straight ahead of captureEye
   f.draw.antiShimmer = AntiShimmer::Off;
   f.draw.correction = StereoCorrection{};
   const ScreenSurface plane = shownSurface(f.draw.screen, video.shown);

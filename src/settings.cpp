@@ -160,6 +160,7 @@ void maxVolumeLine(std::ostream& out, const Settings& s) {
 void screenServerAndScriptLines(std::ostream& out, const Settings& s) {
   out << "screen_distance_cm=" << s.screen.distance * 100 << "\n";
   out << "screen_height_cm=" << s.screen.height * 100 << "\n";
+  out << "screen_elevation_cm=" << s.screen.elevation * 100 << "\n";
   out << "screen_curve=" << s.screen.curve << "\n";
   out << stashSettingLines(s.stash, s.otherServers);
   out << "script_enabled=" << (s.scripts.enabled ? 1 : 0) << "\n";
@@ -367,6 +368,7 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "max_volume") s.maxVolume = maxVolumeChoice(std::atoi(value.c_str()));
     else if (key == "screen_distance_cm") s.screen.distance = std::atof(value.c_str()) / 100;
     else if (key == "screen_height_cm") s.screen.height = std::atof(value.c_str()) / 100;
+    else if (key == "screen_elevation_cm") s.screen.elevation = std::atof(value.c_str()) / 100;
     else if (key == "screen_curve") s.screen.curve = static_cast<float>(std::atof(value.c_str()));
     else if (key == "script_enabled") s.scripts.enabled = value == "1";
     else if (key == "script_address") s.scripts.address = value;

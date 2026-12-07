@@ -294,11 +294,12 @@ Strings japaneseStrings(const Strings& english) {
   s.libraryNoPinsText = "ライブラリには、固定したフォルダ内のすべての動画が再生済みかどうかを問わず一覧表示されます。ファイル一覧でフォルダを開き、右上のピンを押してください。";
   s.openFileExplorer = "ファイル一覧を開く";
   s.screenDistance = "距離";
-  s.screenHeight = "高さ";
+  s.screenSize = "サイズ";
+  s.screenElevation = "上下位置";
   s.screenCurve = "湾曲度";
   s.hideBars = "黒帯を隠す";
-  s.screenHint = "スティックで距離、グリップ＋スティックで高さ。角をトリガーでサイズ変更。";
-  s.screenResetHint = "初期値：高さ300 cm、距離300 cm、湾曲度1";
+  s.screenHint = "スティックで距離、グリップ＋スティックでサイズ。角をトリガーでサイズ変更。";
+  s.screenResetHint = "初期値：高さ300 cm、距離300 cm、上下位置0、湾曲度1";
 
   s.stash.group = "Stash";
   s.stash.offHint = "出演者・タグ・スタジオでStashを検索。オフでは送信も保存もしません。";
@@ -752,7 +753,8 @@ Strings japaneseStrings(const Strings& english) {
   s.tipKey[1] = "前景の輪郭を内側に縮小。";
   s.tipKey[2] = "切り抜いた輪郭をぼかす強さ。";
   s.tipKey[3] = "前景の輪郭に残る背景の色かぶりを除去。";
-  s.tipScreenHeight = "スクリーンの上下方向のサイズを変更。";
+  s.tipScreenSize = "スクリーンの上下方向のサイズを変更。";
+  s.tipScreenElevation = "スクリーンを上下に移動。0は「正面を合わせる」の後、目の高さ。";
   s.tipScreenCurve = "周囲を囲むようにスクリーンを湾曲。0で平面。";
   s.tipHideBars = "映画の映像の周りの黒帯を表示しない。平面2D動画のみ。";
   s.tipRating = "星半分単位で評価。同じ評価を選び直すと解除。";
@@ -1350,6 +1352,8 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.viewpointDown = "視点を下へ";
   s.jobs.viewpointLeft = "視点を左へ";
   s.jobs.viewpointRight = "視点を右へ";
+  s.jobs.screenUp = "画面を上へ";
+  s.jobs.screenDown = "画面を下へ";
   s.jobs.resetScreen = "画面をリセット";
   s.jobs.videos = "動画";
   s.jobs.sound = "音声";
@@ -1366,7 +1370,8 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.opacityTip = "動画を透過（前回の値）と不透明の間で切り替えます。";
   s.jobs.zoomTip = "動画設定の「ズーム (180°/360°)」を1段階動かします（長押しで連続）。視点を動かすスティックの「近づく」とは別です。";
   s.jobs.viewpointTip = "180°/360°動画の視点を上下または左右に1段階動かします。ボタンを押し続けると連続で動きます。";
-  s.jobs.resetScreenTip = "平面スクリーンのサイズ・距離・湾曲度を初期状態に戻します。";
+  s.jobs.screenUpTip = "平面スクリーンを上下に1段階動かします。ボタンを押し続けると連続で動きます。";
+  s.jobs.resetScreenTip = "平面スクリーンのサイズ・距離・上下位置・湾曲度を初期状態に戻します。";
   s.jobs.menu = "メニュー";
   s.jobs.recenter = "正面を合わせる";
   s.jobs.choose = "選択";
@@ -1500,7 +1505,8 @@ Strings japaneseStrings(const Strings& english) {
   s.gestures.room = "部屋";
   s.gestures.place = "位置";
   s.gestures.screenDistance = "画面の距離";
-  s.gestures.screenHeight = "画面の高さ";
+  s.gestures.screenSize = "画面のサイズ";
+  s.gestures.screenElevation = "画面の上下位置";
   s.gestures.screenCurve = "画面の湾曲度";
   s.gestures.scrub = "シーク";
   s.gestures.rating = "評価";

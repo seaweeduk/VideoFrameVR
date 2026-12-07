@@ -294,11 +294,12 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.libraryNoPinsText = "媒体库会集中列出固定文件夹中的所有视频，无论是否播放过。在文件浏览器中打开一个文件夹，然后点按右上角的图钉。";
   s.openFileExplorer = "打开文件浏览器";
   s.screenDistance = "距离";
-  s.screenHeight = "高度";
+  s.screenSize = "大小";
+  s.screenElevation = "垂直位置";
   s.screenCurve = "曲率";
   s.hideBars = "隐藏黑边";
-  s.screenHint = "摇杆调距离，握持键+摇杆调高度。对准边角按扳机键可调整大小。";
-  s.screenResetHint = "默认：高 300 厘米，距离 300 厘米，曲率 1";
+  s.screenHint = "摇杆调距离，握持键+摇杆调大小。对准边角按扳机键可调整大小。";
+  s.screenResetHint = "默认：高 300 厘米，距离 300 厘米，不升高，曲率 1";
 
   s.stash.group = "Stash";
   s.stash.offHint = "按演员、标签或片商浏览 Stash。关闭后不发送或保存数据。";
@@ -752,7 +753,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.tipKey[1] = "向内收缩可见前景的边缘。";
   s.tipKey[2] = "柔化抠像边缘。";
   s.tipKey[3] = "去除前景边缘的背景色溢色。";
-  s.tipScreenHeight = "调整屏幕从底部到顶部的高度。";
+  s.tipScreenSize = "调整屏幕从底部到顶部的高度。";
+  s.tipScreenElevation = "升高或降低屏幕。重置视角后，0 即与眼睛齐平。";
   s.tipScreenCurve = "让屏幕环绕弯曲，零为平面。";
   s.tipHideBars = "不显示影片画面周围的黑边。仅限平面 2D 视频。";
   s.tipRating = "以半星为单位评分，再选一次已有评分可清除。";
@@ -1348,6 +1350,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.viewpointDown = "视点下移";
   s.jobs.viewpointLeft = "视点左移";
   s.jobs.viewpointRight = "视点右移";
+  s.jobs.screenUp = "屏幕上移";
+  s.jobs.screenDown = "屏幕下移";
   s.jobs.resetScreen = "重置屏幕";
   s.jobs.videos = "视频";
   s.jobs.sound = "声音";
@@ -1364,7 +1368,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.opacityTip = "将视频在上次半透明值与完全不透明之间切换。";
   s.jobs.zoomTip = "调整一步“视频设置”中的“缩放 (180°/360°)”；按住可连续调整。与摇杆的“靠近”（移动视点）不同。";
   s.jobs.viewpointTip = "在 180°/360° 视频中将视点移动一格；按住按钮可连续移动。";
-  s.jobs.resetScreenTip = "将平面屏幕恢复到初始大小、距离和曲率。";
+  s.jobs.screenUpTip = "将平面屏幕上移或下移一格；按住按钮可连续移动。";
+  s.jobs.resetScreenTip = "将平面屏幕恢复到初始大小、距离、垂直位置和曲率。";
   s.jobs.menu = "菜单";
   s.jobs.recenter = "重置视角";
   s.jobs.choose = "选择";
@@ -1498,7 +1503,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.gestures.room = "房间";
   s.gestures.place = "位置";
   s.gestures.screenDistance = "屏幕距离";
-  s.gestures.screenHeight = "屏幕高度";
+  s.gestures.screenSize = "屏幕大小";
+  s.gestures.screenElevation = "屏幕垂直位置";
   s.gestures.screenCurve = "屏幕曲率";
   s.gestures.scrub = "进度";
   s.gestures.rating = "评分";

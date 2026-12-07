@@ -326,11 +326,12 @@ constexpr Strings englishStrings() {
   s.libraryNoPinsStash = "Stash's scenes show here once it has synced. You can also pin folders: open one in the File explorer and press the pin at the top right.";
   s.openFileExplorer = "Open File explorer";
   s.screenDistance = "Distance";
-  s.screenHeight = "Height";
+  s.screenSize = "Size";
+  s.screenElevation = "Elevation";
   s.screenCurve = "Curve";
   s.hideBars = "Hide black bars";
-  s.screenHint = "Stick: distance; grip+stick: height. Trigger on a corner: resize.";
-  s.screenResetHint = "Defaults: 300 cm high, 300 cm away, curve 1";
+  s.screenHint = "Stick: distance; grip+stick: size. Trigger on a corner: resize.";
+  s.screenResetHint = "Defaults: 300 cm high, 300 cm away, not raised, curve 1";
   s.stash.group = "Stash";
   s.stash.offHint = "Browse Stash by performer, tag or studio. Off: nothing sent or stored.";
   s.stash.setupHint = "Set a server to start syncing.";
@@ -779,7 +780,8 @@ constexpr Strings englishStrings() {
   s.tipKey[1] = "Shrink the visible foreground's edges.";
   s.tipKey[2] = "Soften the cutout's edges.";
   s.tipKey[3] = "Remove the background's tint from foreground edges.";
-  s.tipScreenHeight = "Change the screen's size, measured from bottom to top.";
+  s.tipScreenSize = "Change the screen's size, measured from bottom to top.";
+  s.tipScreenElevation = "Raise or lower the screen. Zero is level with your eyes after Recenter.";
   s.tipScreenCurve = "Bend the screen around you. Zero is flat.";
   s.tipHideBars = "Leave out the black bars around a film's picture. Flat 2D video only.";
   s.tipRating = "Rate in half-stars; select the saved rating again to clear.";
@@ -1377,6 +1379,8 @@ constexpr Strings englishStrings() {
   s.jobs.viewpointDown = "Viewpoint down";
   s.jobs.viewpointLeft = "Viewpoint left";
   s.jobs.viewpointRight = "Viewpoint right";
+  s.jobs.screenUp = "Screen up";
+  s.jobs.screenDown = "Screen down";
   s.jobs.resetScreen = "Reset screen";
   s.jobs.videos = "Videos";
   s.jobs.sound = "Sound";
@@ -1393,7 +1397,8 @@ constexpr Strings englishStrings() {
   s.jobs.opacityTip = "Switches the video between see-through, at its last value, and solid.";
   s.jobs.zoomTip = "A step of Zoom (180°/360°), the Video setting; held, it goes on. Not the stick's Closer, which moves your viewpoint.";
   s.jobs.viewpointTip = "Moves the viewpoint one step in 180°/360° video. Hold the button to keep moving.";
-  s.jobs.resetScreenTip = "The flat screen back to its first size, distance and curve.";
+  s.jobs.screenUpTip = "Moves the flat screen up or down one step. Hold the button to keep moving.";
+  s.jobs.resetScreenTip = "The flat screen back to its first size, distance, elevation and curve.";
   s.jobs.menu = "Menu";
   s.jobs.recenter = "Recenter";
   s.jobs.choose = "Choose";
@@ -1527,7 +1532,8 @@ constexpr Strings englishStrings() {
   s.gestures.room = "Room";
   s.gestures.place = "Place";
   s.gestures.screenDistance = "Screen distance";
-  s.gestures.screenHeight = "Screen height";
+  s.gestures.screenSize = "Screen size";
+  s.gestures.screenElevation = "Screen elevation";
   s.gestures.screenCurve = "Screen curve";
   s.gestures.scrub = "Scrub";
   s.gestures.rating = "Rating";

@@ -7,13 +7,15 @@ ScreenSize ScreenSize::clamped() const {
   ScreenSize s;
   s.distance = std::clamp(distance, kMinDistance, kMaxDistance);
   s.height = std::clamp(height, kMinHeight, kMaxHeight);
+  s.elevation = std::clamp(elevation, -kMaxElevation, kMaxElevation);
   s.curve = std::clamp(curve, 0.0f, kMaxCurve);
   return s;
 }
 
 ScreenSurface::ScreenSurface(const ScreenPlacement& placement, float aspect)
     : pose_(placement.pose()),
-      inverse_(transposedRotation(placement.rotation()) * translation(placement.anchorPosition * -1.0f)),
+      inverse_(translation({0.0f, -placement.size.elevation, 0.0f}) *
+               transposedRotation(placement.rotation()) * translation(placement.anchorPosition * -1.0f)),
       height_(placement.size.height),
       distance_(placement.size.distance) {
   width_ = height_ * aspect;
