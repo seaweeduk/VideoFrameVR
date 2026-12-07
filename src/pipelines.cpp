@@ -20,6 +20,7 @@
 #include "shaders/screen_sharpen.frag.h"
 #include "shaders/screen_tp10.frag.h"
 #include "shaders/surround.frag.h"
+#include "shaders/surround.vert.h"
 #include "shaders/surround_colour_key.frag.h"
 #include "shaders/surround_colour_key_tp10.frag.h"
 #include "shaders/surround_tp10.frag.h"
@@ -139,7 +140,7 @@ bool Pipelines::init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEy
   if (!createSamplers() || !createDummy()) return false;
 
   const Desc descs[kCount] = {
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
        sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false},
       {kSpirv_screen_vert, sizeof(kSpirv_screen_vert), kSpirv_screen_frag,
        sizeof(kSpirv_screen_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, false},
@@ -149,24 +150,24 @@ bool Pipelines::init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEy
        sizeof(kSpirv_pointer_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true},
       {kSpirv_preview_vert, sizeof(kSpirv_preview_vert), kSpirv_preview_frag,
        sizeof(kSpirv_preview_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
        sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kMaskFirst, 4},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
        sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kSharpened, 4},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
        sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kMaskFirstSharpened,
        4},
       {kSpirv_screen_vert, sizeof(kSpirv_screen_vert), kSpirv_screen_sharpen_frag,
        sizeof(kSpirv_screen_sharpen_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, false},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
        sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kRedBlueFirst, 4},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
        sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
        kRedBlueFirstSharpened, 4},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_colour_key_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_colour_key_frag,
        sizeof(kSpirv_surround_colour_key_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
        kColourKeyed, 4},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_colour_key_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_colour_key_frag,
        sizeof(kSpirv_surround_colour_key_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
        kColourKeyedSharpened, 4},
       {kSpirv_panel_vert, sizeof(kSpirv_panel_vert), kSpirv_panel_frag, sizeof(kSpirv_panel_frag),
@@ -221,16 +222,16 @@ bool Pipelines::init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEy
 
 bool Pipelines::initTp10(VkDescriptorSetLayout setLayout, VkDescriptorSetLayout maskSetLayout) {
   const Desc descs[kDirectCount] = {
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_tp10_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_tp10_frag,
        sizeof(kSpirv_surround_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_tp10_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_tp10_frag,
        sizeof(kSpirv_surround_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kMaskFirst, 4},
       {kSpirv_screen_vert, sizeof(kSpirv_screen_vert), kSpirv_screen_tp10_frag,
        sizeof(kSpirv_screen_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, false},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_tp10_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_tp10_frag,
        sizeof(kSpirv_surround_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kRedBlueFirst,
        4},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_colour_key_tp10_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_colour_key_tp10_frag,
        sizeof(kSpirv_surround_colour_key_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
        kColourKeyed, 4},
   };
@@ -251,16 +252,16 @@ bool Pipelines::initTp10(VkDescriptorSetLayout setLayout, VkDescriptorSetLayout 
 
 bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
   const Desc descs[kDirectCount] = {
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
        sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kYcbcrGeneral, 4},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
        sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kYcbcrMaskFirst, 4},
       {kSpirv_screen_vert, sizeof(kSpirv_screen_vert), kSpirv_screen_frag,
        sizeof(kSpirv_screen_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, false, kYcbcrGeneral, 4},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
        sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kYcbcrRedBlueFirst,
        4},
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_surround_colour_key_frag,
+      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_colour_key_frag,
        sizeof(kSpirv_surround_colour_key_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
        kYcbcrColourKeyed, 4},
   };
@@ -324,7 +325,7 @@ void Pipelines::addKeyed(std::vector<Job>& jobs, SurroundSource source, const ui
     for (int look = 0; look < 2; ++look) {
       const int32_t constants[] = {3, sourceConstant(source), 4, 0, 1, look, first};
       add(jobs,
-          {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), fragment, fragmentBytes,
+          {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), fragment, fragmentBytes,
            VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, constants, first ? 7u : 6u},
           eyePass_, "surround (colour key, common mode)", &keyed_[first][look][source], keyLayout);
     }
@@ -358,7 +359,7 @@ void Pipelines::addSurround(std::vector<Job>& jobs, std::initializer_list<Surrou
             const int32_t constants[] = {p, sourceConstant(source), c, 0, finish != kAsItIs,
                                          finish == kLookBalanced};
             add(jobs,
-                {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), fragment, fragmentBytes,
+                {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), fragment, fragmentBytes,
                  VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, constants, 6},
                 plain ? plainEyePass_ : eyePass_, "surround (common mode)",
                 &surround_[finish][plain][p][source][c], layout);
