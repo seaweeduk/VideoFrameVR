@@ -29,7 +29,8 @@
 //    every frame, and a menu at rest is not. Held hands are never that
 //    still: the controllers and the pointer's beam may be a few pixels
 //    from where they were drawn, but not where the beam meets a menu. A
-//    seek preview, a photo and the foveation view are always drawn;
+//    seek preview, a photo still loading and the foveation view are always
+//    drawn;
 //  - the head has turned so little since that frame was drawn that
 //    reprojection covers it (the view's edge moves by a few pixels at most),
 //    and what reprojection does not follow (a flat screen and what is over
@@ -84,7 +85,7 @@ class FrameReuse {
   // What a frame's eye images depend on.
   struct Frame {
     const FrameScene* scene = nullptr;
-    uint64_t picture = 0;      // VideoPlayer::pictureVersion()
+    uint64_t picture = 0;      // VideoPlayer::pictureVersion(), or a photo's SharedImage::content()
     uint64_t onPicture = 0;    // what FrameScene::onPicture shows (PictureSubtitles::version())
     bool alphaBlend = false;   // XrContext::setAlphaBlend
     double displayTime = 0;    // XrContext::displayTime()
@@ -107,7 +108,7 @@ class FrameReuse {
   enum Reason {
     Same,
     Off,       // not enabled, or no drawn frame to show again (none yet, or one never shown again)
-    Overlays,  // never shown again: a seek preview, a photo, the foveation view
+    Overlays,  // never shown again: a seek preview, a photo still loading, the foveation view
     Menu,      // what is over the picture is not what was drawn: other things, a canvas drawn
                // on, a fade, a pointed control, or one of them somewhere else
     Hands,     // the pointer or a controller moved, or a part of one (a trigger, a stick)
