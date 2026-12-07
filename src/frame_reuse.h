@@ -36,7 +36,8 @@
 //    and focus distance, a zoomed view as the head turns) moved by less
 //    than a pixel;
 //  - the gaze is still well inside the sharp area of that frame's density map;
-//  - the frame was drawn no longer ago than kMaxAge, whatever else holds.
+//  - the frame was drawn no longer ago than kMaxAge, whatever else holds,
+//    or a film's next picture is not due yet (kFilmMargin).
 //
 // On by default on the Steam Frame, where the setting Skip repeated frames
 // (Settings::frameReuse) turns it off; elsewhere off unless --frame-reuse=on
@@ -51,6 +52,20 @@ class FrameReuse {
   // its GPU's clock falls and rises between draws and one drawn frame in ten
   // came late.
   static constexpr double kMaxAge = 0.030;
+  // A film at 24 or 25 frames a second changes its picture every 40 to 42
+  // ms, so kMaxAge alone would draw each of its pictures twice. While a
+  // video's last kSteadyPictures pictures came at a steady interval of at
+  // most kFilmInterval, the frames until its next picture is due (the
+  // interval times kFilmMargin after the last) are shown again instead.
+  // Drawn once per picture at a steady rate, no frame came late on the
+  // Steam Frame, unlike the paused video drawn by age alone above. A video
+  // that stops changing (paused, stalled) gets kMaxAge from the first frame
+  // drawn after that. Slower videos (20 and 15 pictures a second) halve
+  // their draws the same way but keep kMaxAge: their frames would be shown
+  // for 56 to 75 ms, which nobody has judged in the headset.
+  static constexpr double kFilmInterval = 1.0 / 23.5;
+  static constexpr double kFilmMargin = 1.125;
+  static constexpr int kSteadyPictures = 8;
 
   // What a frame's eye images depend on.
   struct Frame {
@@ -114,6 +129,7 @@ class FrameReuse {
     uint64_t onPicture = 0;
     bool alphaBlend = false;
     double displayTime = 0;
+    double until = 0;  // shown again up to this display time
     int eyeCount = 0;
     EyeMatrices eyes[2];
     uint64_t targets = 0;
@@ -131,4 +147,11 @@ class FrameReuse {
 
   bool enabled_ = false;
   std::optional<Drawn> last_;  // none: no drawn frame to show again
+  // The picture last drawn, and the display times the last pictures were
+  // first drawn at, oldest first.
+  uint64_t picture_ = 0;
+  double pictureTimes_[kSteadyPictures + 1] = {};
+  // When a steadily changing picture's next one is due, with the margin;
+  // 0 if the picture does not change steadily.
+  double filmDue() const;
 };

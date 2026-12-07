@@ -442,8 +442,20 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
         std::abs(f.mapOffset[i].y - d.mapOffset[i].y) * kGazeFraction > static_cast<int>(f.sharp[i].height))
       return Gaze;
   }
-  const double age = f.displayTime - d.displayTime;
-  return age > 0 && age <= kMaxAge ? Same : Age;
+  return f.displayTime > d.displayTime && f.displayTime <= d.until ? Same : Age;
+}
+
+double FrameReuse::filmDue() const {
+  const double* t = pictureTimes_;
+  const double interval = (t[kSteadyPictures] - t[0]) / kSteadyPictures;
+  if (!(interval > 0) || interval > kFilmInterval) return 0;
+  // Pictures come on the headset's refreshes, so a film's intervals differ
+  // by one refresh (a 24 fps film's are 42 or 50 ms at 120 Hz): steady is
+  // within a quarter of the interval. A stall, a seek or a speed change is
+  // not, until kSteadyPictures pictures have come steadily again.
+  for (int i = 1; i <= kSteadyPictures; ++i)
+    if (std::abs(t[i] - t[i - 1] - interval) > interval / 4) return 0;
+  return t[kSteadyPictures] + interval * kFilmMargin;
 }
 
 void FrameReuse::drawn(const Frame& f) {
@@ -459,6 +471,12 @@ void FrameReuse::drawn(const Frame& f) {
   d.onPicture = f.onPicture;
   d.alphaBlend = f.alphaBlend;
   d.displayTime = f.displayTime;
+  if (f.picture != picture_) {
+    picture_ = f.picture;
+    std::copy(pictureTimes_ + 1, pictureTimes_ + kSteadyPictures + 1, pictureTimes_);
+    pictureTimes_[kSteadyPictures] = f.displayTime;
+  }
+  d.until = std::max(f.displayTime + kMaxAge, filmDue());
   d.eyeCount = f.eyeCount;
   for (int i = 0; i < d.eyeCount; ++i) {
     d.eyes[i] = f.eyes[i];
