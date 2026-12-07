@@ -142,6 +142,15 @@ struct MenuCommand {
   int option = 0;
 };
 
+// A value row (Menu::pointedRow()): which, by the command its field sends
+// (type and option), and its steps from one end of its range to the other.
+struct ValueRow {
+  MenuCommand::Type type = MenuCommand::None;
+  int option = 0;
+  int steps = 0;
+  bool sameRow(const ValueRow& o) const { return type == o.type && option == o.option; }
+};
+
 // The type's name as written above ("TogglePause"), for what sends commands
 // by name; nullptr past the last type.
 const char* commandName(MenuCommand::Type type);

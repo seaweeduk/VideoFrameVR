@@ -1,5 +1,6 @@
 #include "screen_control.h"
 
+#include "hold_boost.h"
 #include "vr_input.h"
 #include "vr_space.h"
 
@@ -8,10 +9,14 @@
 
 namespace {
 
-// Screen distance and height increments:
-// meters a second for each stick pushed up (down: back), however far.
+// Screen distance and height increments: meters a second for each stick
+// pushed up (down: back), however far, up to kProportionalFrom meters;
+// past it the same share of the value a second, which looks as even. Kept
+// pushed, up to kBoost.most times as fast.
 constexpr float kDistanceRate = 0.5f;
 constexpr float kHeightRate = 0.5f;
+constexpr float kProportionalFrom = 3.0f;
+constexpr HoldBoost kBoost{0.5, 0.5, 4};
 
 // Sticks pushed up less those pushed down, adding both hands' bindings.
 int verticalPushes(const ControllerState& input) {
@@ -55,18 +60,23 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
   }
 
   // A corner held takes the stick's job of sizing the screen.
-  if (frame.sticksFree && !frame.menuHeld && !resizing) {
-    const float push = verticalPushes(input) * frame.dt;
-    const int grips = input.hands[0].grip + input.hands[1].grip;
-    if (push != 0 && grips < 2) {
-      if (grips == 0)
-        screen.size.distance += push * kDistanceRate;
-      else
-        screen.size.height += push * kHeightRate;
-      screen.size = screen.size.clamped();
-      shown_ = grips == 0 ? GestureValue::ScreenDistance : GestureValue::ScreenHeight;
-      shownAt_ = frame.now;
-    }
+  const int pushes = frame.sticksFree && !frame.menuHeld && !resizing ? verticalPushes(input) : 0;
+  const int grips = input.hands[0].grip + input.hands[1].grip;
+  if (pushes != 0 && grips < 2) {
+    const StickPush push{pushes > 0 ? 1 : -1,
+                         grips == 0 ? GestureValue::ScreenDistance : GestureValue::ScreenHeight,
+                         frame.now};
+    if (!push_ || push_->direction != push.direction || push_->value != push.value) push_ = push;
+    const float boost = static_cast<float>(kBoost.factor(frame.now - push_->since));
+    float& value = grips == 0 ? screen.size.distance : screen.size.height;
+    const float rate = (grips == 0 ? kDistanceRate : kHeightRate) *
+                       std::max(1.0f, value / kProportionalFrom) * boost;
+    value += pushes * frame.dt * rate;
+    screen.size = screen.size.clamped();
+    shown_ = push.value;
+    shownAt_ = frame.now;
+  } else {
+    push_.reset();
   }
 
   ScreenCorner corner = resizing ? resizing->corner : ScreenCorner{};
@@ -78,6 +88,7 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
 
 void ScreenControl::reset() {
   hold_.reset();
+  push_.reset();
   pointing_[0] = pointing_[1] = {};
   handle_.clear();
   shownAt_ = -1e9;

@@ -39,8 +39,11 @@ namespace value_range {
 // The limits VideoSettings (video_memory.h) and ScreenSize (flat_screen.h)
 // keep their values in, under the same names there.
 constexpr int kMinZoomPercent = 50, kMaxZoomPercent = 250, kZoomStepPercent = 1;
-constexpr float kMinScreenDistance = 0.1f, kMaxScreenDistance = 11.0f;  // meters
-constexpr float kMinScreenHeight = 0.1f, kMaxScreenHeight = 11.0f;      // meters
+// A large cinema's screen: about 22 m high, seen from 20 to 40 m. The
+// eyes' far plane (xr_context.cpp, common.glsl) takes in the corners of a
+// picture up to 16:1 at both limits.
+constexpr float kMinScreenDistance = 0.1f, kMaxScreenDistance = 50.0f;  // meters
+constexpr float kMinScreenHeight = 0.1f, kMaxScreenHeight = 30.0f;      // meters
 constexpr float kMaxScreenCurve = 1.0f;
 
 constexpr int hundredths(float v) { return static_cast<int>(v * 100 + 0.5f); }

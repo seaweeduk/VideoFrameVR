@@ -379,8 +379,8 @@ void FrameLoop::stickInput(const ControllerState& input) {
     valueFrame.menuOpen = panel.open;
     valueFrame.typing = typing;
     valueFrame.seeking = stickSeek.active();
-    valueFrame.pointedValue = menu.pointedValue();
-    if (const int step = valueStick.update(input, valueFrame)) execute(menu.stepValue(step));
+    valueFrame.pointed = menu.pointedRow();
+    if (const int steps = valueStick.update(input, valueFrame)) execute(menu.stepValue(steps));
   }
 
   {

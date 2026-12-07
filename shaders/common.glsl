@@ -27,7 +27,7 @@ struct EyeData {
 const float PI = 3.14159265359;
 // The clip planes of EyeMatrices::projection (xr_context.cpp).
 const float kNearZ = 0.05;
-const float kFarZ = 100.0;
+const float kFarZ = 300.0;
 
 vec3 linearToSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
