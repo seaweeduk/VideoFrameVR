@@ -1,15 +1,12 @@
 #include "video_check.h"
 
+#include "keyframes.h"
 #include "media_decode.h"
 #include "thread_priority.h"
-#include "remote_avio.h"
-#include "frame_scaler.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
-#include <libavformat/avformat.h>
 #include <libavutil/pixdesc.h>
-#include <libswscale/swscale.h>
 }
 
 
@@ -47,13 +44,6 @@ constexpr int kEyeWidth = 32, kEyeHeight = 16;  // each eye, in samples
 constexpr double kEyeDetail = 0.04;  // an eye's least deviation (values 0..1): else no picture
 constexpr double kEyesAlike = 0.40;  // the least correlation, of the eyes and of their changes
 constexpr int kEyeMoves = 3;         // the second eye is tried this many columns either way
-
-// One sample, 8 bits: YUV 4:4:4 planes (the decoder's range), or luma alone
-// (full range) in plane 0.
-struct Sample {
-  int width = 0, height = 0;
-  std::vector<uint8_t> plane[3];
-};
 
 // A decoded frame read straight from its planes: its format if that is
 // planar YUV of 8 to 16 bits, else nullptr.
@@ -421,107 +411,6 @@ bool eyesAlike(const Sample& s, StereoLayout stereo) {
   return best >= kEyesAlike;
 }
 
-// A video opened for its keyframes alone, decoded quickly and roughly on two
-// threads beside playback.
-class Keyframes {
- public:
-  Keyframes(const std::string& path, Interrupt& interrupt) : interrupt_(interrupt) {
-    format_ = openMedia(path, remote_, interrupt_);
-    if (!format_ || format_->duration <= 0) return;
-    codec_ = openVideoDecoder(format_, stream_, [](AVCodecContext* c) {
-      c->thread_count = 2;
-      c->skip_frame = AVDISCARD_NONKEY;
-      c->skip_loop_filter = AVDISCARD_ALL;
-      c->flags2 |= AV_CODEC_FLAG2_FAST;
-    });
-    if (!codec_) return;
-    // Nothing of the sound, the subtitles or other renditions is read.
-    for (unsigned i = 0; i < format_->nb_streams; ++i)
-      if (static_cast<int>(i) != stream_) format_->streams[i]->discard = AVDISCARD_ALL;
-    duration_ = double(format_->duration) / AV_TIME_BASE;
-  }
-  ~Keyframes() {
-    av_frame_free(&frame_);
-    sws_freeContext(sws_);
-    avcodec_free_context(&codec_);
-    avformat_close_input(&format_);
-  }
-  Keyframes(const Keyframes&) = delete;
-  Keyframes& operator=(const Keyframes&) = delete;
-
-  bool open() const { return codec_ != nullptr; }
-  // The keyframe at or before this part of the video (or at or after it),
-  // as decoded, until the next one; nullptr if there is none.
-  const AVFrame* at(double fraction, bool after = false) {
-    auto time = static_cast<int64_t>(duration_ * fraction * AV_TIME_BASE);
-    // From the video's first timestamp (hours in, in some MPEG-TS files).
-    if (after && format_->start_time != AV_NOPTS_VALUE) time += format_->start_time;
-    if ((after ? avformat_seek_file(format_, -1, time, time, INT64_MAX, 0)
-               : av_seek_frame(format_, -1, time, AVSEEK_FLAG_BACKWARD)) < 0)
-      return nullptr;
-    avcodec_flush_buffers(codec_);
-    if (!frame_ && !(frame_ = av_frame_alloc())) return nullptr;
-    av_frame_unref(frame_);
-    // Its packet alone, then the end of input: the decoder holds a frame back
-    // until the next it decodes, here the next keyframe, seconds of video on.
-    AVPacket* packet = av_packet_alloc();
-    bool got = false;
-    for (int reads = 0; packet && reads < 2000 && !Interrupt::check(&interrupt_); ++reads) {
-      if (av_read_frame(format_, packet) < 0) break;
-      const bool key = packet->stream_index == stream_ && (packet->flags & AV_PKT_FLAG_KEY);
-      if (key) avcodec_send_packet(codec_, packet);
-      av_packet_unref(packet);
-      if (!key) continue;
-      avcodec_send_packet(codec_, nullptr);
-      got = avcodec_receive_frame(codec_, frame_) == 0;
-      break;
-    }
-    av_packet_free(&packet);
-    return got && frame_->width > 0 && frame_->height > 0 ? frame_ : nullptr;
-  }
-  // A frame shrunk to `width` pixels across (and `height` down, else as
-  // the frame's shape) into `out`, as YUV 4:4:4 planes or its full range
-  // luma alone.
-  bool shrink(const AVFrame* frame, int width, bool luma, Sample& out, int height = 0) {
-    out.width = width;
-    out.height = height > 0 ? height : std::max(
-        2, static_cast<int>(std::lround(double(width) * frame->height / frame->width / 2)) * 2);
-    sws_ = frameScaler(sws_, frame, frame->width, out.width, out.height,
-                       luma ? AV_PIX_FMT_GRAY8 : AV_PIX_FMT_YUV444P, SWS_AREA);
-    if (!sws_) return false;
-    // Padded: swscale writes in SIMD blocks.
-    const int planes = luma ? 1 : 3, bytes = out.width;
-    const int stride = (bytes + 63) & ~63;
-    std::vector<uint8_t> scaled[3];
-    uint8_t* data[4] = {};
-    int strides[4] = {};
-    for (int p = 0; p < planes; ++p) {
-      scaled[p].resize(static_cast<size_t>(stride) * (out.height + 2) + 256);
-      data[p] = scaled[p].data();
-      strides[p] = stride;
-    }
-    if (sws_scale(sws_, frame->data, frame->linesize, 0, frame->height, data, strides) <= 0)
-      return false;
-    for (int p = 0; p < planes; ++p) {
-      out.plane[p].resize(static_cast<size_t>(bytes) * out.height);
-      for (int y = 0; y < out.height; ++y)
-        std::copy_n(scaled[p].data() + static_cast<size_t>(y) * stride, bytes,
-                    out.plane[p].data() + static_cast<size_t>(y) * bytes);
-    }
-    return true;
-  }
-
- private:
-  Interrupt& interrupt_;
-  RemoteAvio remote_;  // outlives format_ (destroyed after it)
-  AVFormatContext* format_ = nullptr;
-  AVCodecContext* codec_ = nullptr;
-  SwsContext* sws_ = nullptr;
-  AVFrame* frame_ = nullptr;  // the last keyframe decoded
-  int stream_ = -1;
-  double duration_ = 0;
-};
-
 // The green screen check: three samples of the same green hue (at most one
 // failing), so it stops at the third pass or the second failure. `looked`: the keyframes decoded; with fewer
 // than two (a file that can't be read now), there is no answer. With it the
@@ -645,22 +534,56 @@ void VideoCheck::work() {
     // 60 s, else no result: again next time.
     Interrupt interrupt{std::chrono::seconds(60), generation_, job.generation};
     const auto began = Clock::now();
-    const bool green = job.kind == Kind::GreenScreen, eyes = job.kind == Kind::EyesAlike;
-    const char* what = green ? "Green screen check" : eyes ? "Format check" : "Mask layer check";
-    int looked = 0;
-    bool found = false, filled = false, decided = true;
-    KeyColour fill;
+    const char* what = "";
+    const char* said = "";  // the answer, in the log
+    char fillText[64] = "";
+    int looked = 0, least = 0;
+    bool decided = true;
+    Answer answer;
     {
       Keyframes video(job.path, interrupt);
-      if (video.open())
-        found = green  ? hasGreenScreen(video, job.format, interrupt, looked, filled, fill)
-                : eyes ? hasTwoViews(video, job.format.stereo, interrupt, looked, decided)
-                       : hasMaskLayers(video, interrupt, looked);
+      const bool open = video.open();
+      switch (job.kind) {
+        case Kind::GreenScreen: {
+          what = "Green screen check";
+          Green green;
+          if (open)
+            green.found = hasGreenScreen(video, job.format, interrupt, looked, green.fillFound,
+                                         green.fillColour);
+          least = 2;
+          said = green.found ? "found" : "none";
+          const KeyColour& fill = green.fillColour;
+          if (green.fillFound)
+            std::snprintf(fillText, sizeof fillText, ", flat background: found, RGB %d %d %d",
+                          fill.r, fill.g, fill.b);
+          else
+            std::snprintf(fillText, sizeof fillText, ", flat background: none");
+          answer = green;
+          break;
+        }
+        case Kind::MaskLayers: {
+          what = "Mask layer check";
+          Layers layers;
+          if (open) layers.found = hasMaskLayers(video, interrupt, looked);
+          least = layers.found ? 1 : 3;
+          said = layers.found ? "found" : "none";
+          answer = layers;
+          break;
+        }
+        case Kind::EyesAlike: {
+          what = "Format check";
+          Eyes eyes;
+          if (open) eyes.alike = hasTwoViews(video, job.format.stereo, interrupt, looked, decided);
+          least = 3;
+          said = eyes.alike ? "two views" : "flat";
+          answer = eyes;
+          break;
+        }
+      }
     }
     // Replaced, cancelled, too slow or unreadable: no answer, so it runs
     // again next time. (A layer found in one keyframe is an answer; the
     // format check's answer needs three keyframes alike or three not.)
-    const int least = green ? 2 : found && !eyes ? 1 : 3;
     const bool unread = looked < least || !decided;
     if (Interrupt::check(&interrupt) || unread) {
       if (unread && !Interrupt::check(&interrupt))
@@ -668,20 +591,12 @@ void VideoCheck::work() {
       std::lock_guard<std::mutex> lock(mutex_);
       if (generation_.load() != job.generation) continue;  // replaced: the new one answers
       result_ = Result{job.path, job.kind};
-      result_->answered = false;
       continue;
     }
-    char fillText[64] = "";
-    if (filled)
-      std::snprintf(fillText, sizeof fillText, ", flat background: found, RGB %d %d %d", fill.r,
-                    fill.g, fill.b);
-    else if (green)
-      std::snprintf(fillText, sizeof fillText, ", flat background: none");
-    const char* answer = eyes ? (found ? "two views" : "flat") : found ? "found" : "none";
-    std::printf("%s: %s%s (%d keyframes, %.1f s)\n", what, answer, fillText, looked,
+    std::printf("%s: %s%s (%d keyframes, %.1f s)\n", what, said, fillText, looked,
                 std::chrono::duration<double>(Clock::now() - began).count());
     std::lock_guard<std::mutex> lock(mutex_);
     if (generation_.load() != job.generation) continue;
-    result_ = Result{job.path, job.kind, found, filled, fill};
+    result_ = Result{job.path, job.kind, answer};
   }
 }
