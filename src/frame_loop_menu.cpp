@@ -1,0 +1,274 @@
+#include "frame_loop.h"
+
+#include "app_dirs.h"
+#include "app_lock.h"
+#include "autofocus.h"
+#include "bluray.h"
+#include "control_map.h"
+#include "controller_guide.h"
+#include "controller_state.h"
+#include "decoder_rescue.h"
+#include "deo_remote.h"
+#include "diagnostics.h"
+#include "focus_settings.h"
+#include "focus_target.h"
+#include "gaze_correction.h"
+#include "haptics.h"
+#include "headset_battery.h"
+#include "hints.h"
+#include "key_pick.h"
+#include "keyboard_input.h"
+#include "launch_dialogs.h"
+#include "location.h"
+#include "media_server.h"
+#include "menu.h"
+#include "menu_command.h"
+#include "menu_feel.h"
+#include "menu_view.h"
+#include "options.h"
+#include "paired_controllers.h"
+#include "panel_fades.h"
+#include "passthrough.h"
+#include "performance_readout.h"
+#include "playback_session.h"
+#include "quality.h"
+#include "release_update.h"
+#include "run_log.h"
+#include "running_video.h"
+#include "script_player.h"
+#include "setting_commands.h"
+#include "settings.h"
+#include "sound.h"
+#include "stash_commands.h"
+#include "stereo_correction.h"
+#include "stick_seek.h"
+#include "strings.h"
+#include "user_presence.h"
+#include "video_player.h"
+#include "vr_space.h"
+#include "whats_new.h"
+#include "xmath.h"
+#include "xr_context.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <utility>
+
+std::string serverNameNow(const Settings& settings, bool inSetup) {
+  return inSetup || !settings.stash.enabled
+             ? mediaServerNames(stashOwnStrings().stashSetup.orKind)
+             : std::string(mediaServer(settings.stash.kind).name());
+}
+
+// The headset came off or the input focus went: what the clicks said is
+// forgotten.
+void FrameLoop::endGazeSitting() {
+  if (!gazeSitting) return;
+  gazeSitting = false;
+  gazeCorrection.endSitting();
+}
+
+void FrameLoop::menuDialogs() {
+  if (!appLock.locked()) decoderRescue.update({headValid, headPos, menuAt});
+  if (panel.open && !loading) releaseUpdate.menuOpened();
+  releaseUpdate.poll();
+  const PanelFades::MenuChange menuChange = panelFades.followMenu();
+  LaunchDialogs::Frame launchFrame;
+  launchFrame.menuOpened = menuChange == PanelFades::MenuChange::Opened;
+  launchFrame.menuOpen = panel.open;
+  launchFrame.menuTaken = menu.setupRunning() || appLock.locked() || menu.pinPageShown();
+  launchFrame.dialogOpen = menu.dialogOpen();
+  launchFrame.updateAvailable = releaseUpdate.state() == ReleaseUpdate::State::Available;
+  launchFrame.whatsNewOpen = menu.whatsNewOpen();
+  LaunchDialogs::Steps launch = launchDialogs.update(launchFrame);
+  if (launch.showUpdate) menu.showUpdate();
+  // A development build's feel.conf is read again as the menu opens; as
+  // it closes, nothing stays pointed.
+  if (menuChange == PanelFades::MenuChange::Opened) reloadMenuFeel(configDir());
+  if (menuChange == PanelFades::MenuChange::Closed) menu.resetHover();
+  if (launch.showWhatsNew)
+    menu.showWhatsNew(std::move(*launch.showWhatsNew), settings.versionSeen, VIDEOFRAMEVR_VERSION);
+  if (launch.versionSeen && markVersionSeen(settings.versionSeen)) saveSettings(settings);
+  // An installed release restarts the app while the menu is open.
+  if (panel.open && releaseUpdate.state() == ReleaseUpdate::State::Restarting && !app.quit) {
+    std::printf("Update: restarting into %s\n", releaseUpdate.version().c_str());
+    menu.showUpdate();
+    releaseUpdate.restartAtExit();
+    app.quit = true;
+  }
+  if (std::string name = serverNameNow(settings, menu.setupRunning()); name != serverNamed) {
+    serverNamed = std::move(name);
+    setServerName(serverNamed);
+    menu.languageChanged();
+  }
+  diagnostics.poll();
+  // Software decoding the strip warns of, once it has lasted a second
+  // (not a decoder restarting after a seek).
+  if (photo || loading || !videoImage || player.counts().decoder != "no")
+    softwareSince.reset();
+  else if (!softwareSince)
+    softwareSince = now;
+  quality.pollUserPresets();
+}
+
+void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
+                           const FocusSettings& focusSettings, const FocusInput& focusIn) {
+  // Filled in place (Menu::nextView()): every field is set below, every
+  // frame, as in a new view.
+  MenuView& view = menu.nextView();
+  view.releaseUpdate = releaseUpdate.state();
+  view.releaseVersion = releaseUpdate.version();
+  view.diagnostics = diagnostics.state();
+  view.diagnosticsFile = diagnostics.fileName();
+  view.crashedLastRun =
+      previousRunCrashed() && diagnostics.state() != DiagnosticsExport::State::Saved;
+  view.playback = player.playback();
+  view.hardwareAv1 = player.hardwareAv1();
+  stickSeek.fill(view.playback);
+  view.softwareDecoding = softwareSince && now - *softwareSince >= 1.0;
+  view.scriptStatus = scripts.status();
+  deoRemote.fill(view);
+  appLock.fill(view);
+  view.playbackFailed = player.failed();
+  view.discEncrypted = player.failed() && bdmv::isEncrypted(running.currentFile);
+  decoderRescue.fill(view);
+  view.videoWidth = photo ? photoWidth : player.width();
+  view.videoHeight = photo ? photoHeight : player.height();
+  if (photo)
+    view.playback.title = isLink(running.currentFile)
+                              ? linkTitle(running.currentFile)
+                              : std::filesystem::path(running.currentFile).filename().string();
+  view.passthroughAvailable = passthroughAvailable;
+  view.passthrough = alphaPassthrough || keyPassthrough;
+  keyPick.fill(view);
+  view.opacityApplies = canBlend;
+  fillSettings(view, settings);
+  running.fill(view);
+  sound.fill(view);
+  session.fill(view);
+  passthrough.fill(view, blended, roomMatching, now);
+  quality.fill(view);
+  stashCommands.fill(view);
+  headsetBattery.update(panel.open && settings.headsetBattery, now);
+  headsetBattery.fill(view);
+  view.focus.settings = focusSettings;
+  view.focus.preferences = settings.focusPrefs;
+  view.focus.own = running.video.hasFocus;
+  view.focus.supported = stereoCorrectionSupported(running.format) && xr.eyeCount() == 2;
+  view.focus.unavailable = !autofocus.available();
+  view.focus.targetNotice = targetNotice(focusTargets.status());
+  view.showPerformance = readout.shown();
+  view.controls.type = paired.shownType(settings);
+  view.setupBanner = setupBanner;
+  view.appFps = readout.appFps();
+  view.focus.headsetIpdTenthMm =
+      focusIn.headValid
+          ? 5 * static_cast<int>(std::lround(2000.0f * length(focusIn.rightEye - focusIn.leftEye)))
+          : 0;
+  menu.update(view);
+  for (MenuCommand c = menu.takeCommand(); c.type != MenuCommand::None; c = menu.takeCommand()) execute(c);
+  if (opts.startMenu == StartMenu::Seek && panel.open && !hitPanel) {
+    // Back and forth along the seek bar every 20 seconds, as a hand looking for a scene would.
+    const double fraction = 0.5 - 0.4 * std::cos(now * 2 * kPi / 20);
+    menu.seekBarPoint(fraction, hitU, hitV);
+    hitPanelId = Menu::kMain;
+  }
+  menu.setPointer(hitPanelId, hitU, hitV);
+  keys.textInput = panel.open && menu.textInputActive();
+  menu.typeText(keys.typed);
+  for (; keys.backspaces > 0; --keys.backspaces) menu.backspace();
+  if (keys.cursorSteps) menu.moveCursor(std::exchange(keys.cursorSteps, 0));
+  if (keys.submit) execute(menu.submitText());
+  if (keys.stopTyping) menu.stopEditing();
+  keys.typed.clear();
+  keys.submit = false;
+  keys.stopTyping = false;
+  // Trigger on the panel clicks it (anywhere else it drags the picture).
+  const bool clicked = panel.open && hand.selectPressed && !openedNow && hitPanel &&
+                       !panelFades.returningDepth();
+  {
+    // The eye tracker's error, learned from where the eyes are at a
+    // click; before the click, which may change the page.
+    GazeCorrection::Input gaze;
+    gaze.now = now;
+    gaze.gazeGood = focusTargets.trackerGazeGood();
+    gaze.gaze = focusTargets.trackerGaze();
+    gaze.pointing = hitPanel && headValid;
+    gaze.held = hand.select;
+    gaze.dragged = menu.dragging();
+    if (gaze.pointing) {
+      const Mat4 toHead = rotation(conjugate(headRot));
+      gaze.dot = normalize(transformDir(toHead, hitPoint - headPos));
+      gaze.pressed = clicked && menu.pointedButton();
+    }
+    if (input.focused && xr.userPresence() != Presence::TakenOff)
+      gazeSitting = true;
+    else
+      endGazeSitting();
+    gazeCorrection.update(gaze);  // learn also while the correction is not applied
+  }
+  if (clicked) execute(menu.click());
+  // Sliders and lists follow the pointer while the trigger stays down; a
+  // list's row is clicked on letting go, if the list was not dragged.
+  if (panelFades.returningDepth()) {
+    menu.cancelDrag();
+  } else {
+    if (!input.focused) menu.cancelDrag();
+    execute(menu.drag(panel.open && hand.select));
+  }
+  // Felt as on Steam's dashboard (SteamVR 1791331621 on the Frame), each a
+  // single impulse: with the menu open, every pull of a trigger, on a
+  // button or not; then what the menu felt on the pointing hand.
+  if (panel.open)
+    for (int h = 0; h < 2; ++h)
+      if (input.hands[h].selectPressed) haptics.pulse(h, 0.2f, 0, 20);
+  haptics.feel(menu.takeFeel(), activeHand);
+  quality.afterMenu(menu.draggingSlider());
+  session.updateFailureDialog(panel,
+                              {headValid && !keyPicking && !hand.select && !appLock.locked(), headPos, menuAt});
+}
+
+void FrameLoop::showHints(const ControllerState& input) {
+  // The hints after setup: their situations, and the controls they name
+  // used; a hint's line drawn once as it starts.
+  if (hints.any()) {
+    if (!menu.setupRunning() && paired.version() != hintBindingsSeen) {
+      hintBindingsSeen = paired.version();
+      menu.setHintBindings(paired.bindings());
+    }
+    Hints::Frame f;
+    f.now = now;
+    f.allowed = !menu.setupRunning() && !appLock.locked() && input.focused;
+    f.menuOpen = panel.open;
+    f.menuBroughtBack = menuBroughtBack;
+    f.longListPointed = panel.open && menu.pointingAtLongList(f.listPage);
+    // Only where a gesture sets the volume (the hint names its buttons).
+    f.volumePointed = panel.open &&
+                      std::any_of(paired.bindings().twists.begin(), paired.bindings().twists.end(),
+                                  [](const ControllerBindings::Twist& twist) {
+                                    return twist.value == static_cast<int>(GestureValue::Volume);
+                                  }) &&
+                      menu.pointingAtVolume();
+    if (videoImage && !photo && !player.playback().paused && !panel.open && headValid) {
+      const Vec3 ahead = transformDir(rotation(headRot), {0.0f, 0.0f, -1.0f});
+      const Vec3 centre = transformDir(running.screen.rotation(), {0.0f, 0.0f, -1.0f});
+      // Only where something recenters (a hint names it).
+      const int recenter = static_cast<int>(ControlAction::Recenter);
+      f.videoAway = dot(ahead, centre) < std::cos(70.0f * kPi / 180) &&
+                    (!paired.bindings().sources[recenter].empty() ||
+                     !paired.bindings().gripSources[recenter].empty());
+    }
+    f.scrolled = stickScrolled;
+    f.recentered = recentered;
+    f.volumeTwisted = volumeTwisted;
+    const Hint shown = hints.update(f);
+    if (shown != Hint::Count) hintTexture = menu.drawHint(shown, hintW, hintH);
+    if (hints.takeChanged()) {
+      settings.hints = hints.line();
+      saveSettings(settings);
+    }
+  }
+}

@@ -1,0 +1,434 @@
+#include "frame_loop.h"
+
+#include "app_lock.h"
+#include "autofocus.h"
+#include "button_jobs.h"
+#include "command_inbox.h"
+#include "control_socket.h"
+#include "controller_pass.h"
+#include "controller_state.h"
+#include "controls.h"
+#include "decoder_rescue.h"
+#include "deletion.h"
+#include "deo_remote.h"
+#include "direct_depth.h"
+#include "eye_targets.h"
+#include "file_util.h"
+#include "focus_settings.h"
+#include "foveation.h"
+#include "frame_reuse.h"
+#include "frame_timer.h"
+#include "gaze_correction.h"
+#include "gl_interop.h"
+#include "gpu_context.h"
+#include "haptics.h"
+#include "library.h"
+#include "library_index.h"
+#include "menu.h"
+#include "menu_command.h"
+#include "menu_depth.h"
+#include "mirror_window.h"
+#include "notices.h"
+#include "offline.h"
+#include "options.h"
+#include "panel_fades.h"
+#include "passthrough.h"
+#include "performance_readout.h"
+#include "photo_preloader.h"
+#include "picture_drag.h"
+#include "platform.h"
+#include "playback_session.h"
+#include "quality.h"
+#include "recentering.h"
+#include "removable_drives.h"
+#include "running_video.h"
+#include "scene_renderer.h"
+#include "script_player.h"
+#include "seek_preview.h"
+#include "settings.h"
+#include "sound.h"
+#include "stash.h"
+#include "stick_seek.h"
+#include "subtitles.h"
+#include "thumbnailer.h"
+#include "uploader.h"
+#include "user_presence.h"
+#include "video_memory.h"
+#include "video_player.h"
+#include "vr_space.h"
+#include "xr_context.h"
+
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <iterator>
+#include <string>
+#include <thread>
+#include <vector>
+
+FrameLoop::FrameLoop(const Parts& parts)
+    : Parts(parts), timer(opts.timing), resolutionCycleAt(glfwGetTime() + opts.resolutionCycleSeconds) {}
+
+bool FrameLoop::runFrame() {
+  timer.start();
+  if (!poll()) return false;
+
+  if (!xr.isRunning()) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    return true;
+  }
+
+  if (!startFrame()) return false;
+  choosePicture();
+  if (shouldRender) {
+    trackHead();
+    const JobInput& jobs = readControllers();
+    const ControllerState& input = jobs.state;
+    runJobs(jobs);
+    handInput(jobs, input);
+    stickInput(input);
+    const HandState& hand = input.hands[activeHand];
+    pointAtMenu(hand);
+    // Stereo focus: the video's own settings, else the defaults; none while
+    // it is off for all videos.
+    const FocusSettings& focusSettings = running.video.hasFocus ? running.video.focus : settings.focus;
+    FocusInput focusIn;
+    const FocusOutput focusOut = findFocus(focusIn, focusSettings);
+    menuDialogs();
+    updateMenu(input, hand, focusSettings, focusIn);
+    // A command may have closed or replaced the picture chosen above (Stop
+    // frees the video's images, a new file is loading): choose it again.
+    choosePicture();
+    haptics.send(xr.input(), settings.vibration);
+    showHints(input);
+    buildScene(hand, focusIn, focusOut);
+  }
+  if (!submitFrame()) return false;
+  return true;
+}
+
+std::string FrameLoop::reuseReport(const unsigned long long* since) {
+  std::string text;
+  for (int i = 0; i < FrameReuse::kReasons; ++i)
+    text += std::string(i ? " " : "") + FrameReuse::reasonName(static_cast<FrameReuse::Reason>(i)) +
+            "=" + std::to_string(framesBy[i] - (since ? since[i] : 0));
+  return text;
+}
+
+// A PC whose runtime doesn't blend, with the setting on: passthrough draws
+// the room in key green, for a streamer that keys it out on the headset.
+bool FrameLoop::roomKeyed() {
+  return !kStandaloneHeadset && settings.keyGreen && !xr.alphaBlendSupported();
+}
+
+bool FrameLoop::poll() {
+  glfwPollEvents();
+  xr.pollEvents(xrQuit);
+  player.pollEvents();
+  if (settings.scripts.enabled) {
+    // Held too while the headset is taken off, though the video plays on.
+    const PlaybackStatus status = session.status();
+    scripts.sync(status.position, status.moving && xr.userPresence() != Presence::TakenOff);
+  }
+  if (platform.followVisibility) {
+    if (!xr.isVisible() && stickSeek.active()) stickSeek.cancel(StickSeek::Resume::Yes);
+    player.setPresentationActive(xr.isVisible());
+  }
+  timer.lap(FrameTimer::Events);
+  if (player.shutdownRequested()) return false;
+  // Also while nothing is drawn. The input focus here is the last drawn
+  // frame's: a frame checks its own before the gaze correction sees its input.
+  if (!xr.isRunning() || !xr.input().controllers().focused || xr.userPresence() == Presence::TakenOff)
+    endGazeSitting();
+
+  // Locked as the headset has been off for a minute: paused, and the
+  // panels gone at once, not faded out showing what they showed.
+  if (appLock.update(xr.userPresence())) {
+    player.setPaused(true);
+    panelFades.cut();
+  }
+  session.pollFailure(appLock.locked());
+  const bool opened = player.takeOpened();
+  decoderRescue.opened(opened);
+  if (opened && setupBanner && !isPhotoFile(running.currentFile)) hideSetupBanner();
+  session.countPlay(opened);
+
+  deoRemote.update({settings.remoteControl, session.status(), menu.setupRunning() || appLock.locked(),
+                    stash ? stash->catalog().get() : nullptr},
+                   inbox);
+  control.update(inbox, {session, player, panel.open, appLock.locked()});
+  for (MenuCommand c; inbox.take(c);) execute(c);
+
+  running.saveDue(buttonJobs.zoomHeld());
+  sound.update(glfwGetTime());
+  // The library's background results; the playing file's record may be
+  // among them.
+  session.pollRecord(library.poll());
+  if (stash) stash->poll();
+  session.poll(appLock.locked());
+
+  deletion.poll();
+
+  session.detectFormat();
+
+  // Passthrough for videos made for it, once their size (so their format)
+  // and their settings are known. Never where it couldn't show the room:
+  // the runtime must blend, or key green stand in for it.
+  passthroughAvailable = xr.alphaBlendSupported() || roomKeyed();
+  const bool autoPassthroughOn = settings.autoPassthrough && passthroughAvailable;
+  passthrough.settle(autoPassthroughOn, session.settled() && !session.formatPending());
+  if (RemovableDrives::Change change; drives.poll(change)) {
+    menu.drivesChanged(change.removed);
+    offline.drivesChanged();
+    notices.drivesChanged(change, menu.setupRunning(), glfwGetTime());
+  }
+  const PlaybackStatus status = session.status();
+  // Looks for new videos in the pinned folders wait while a video is open.
+  libraryIndex.setVideoOpen(status.video);
+  // ... and so does looking for Stash's folders.
+  if (stash) stash->setVideoOpen(status.video);
+  // Downloads and new thumbnails wait while a video plays.
+  const bool videoPlaying = status.video && !status.paused;
+  offline.setPlaying(videoPlaying);
+  thumbnailer.setPlaying(videoPlaying);
+  std::vector<Offline::Download> downloaded;
+  offline.poll(downloaded);
+  // Stash is asked whether it answers while a scene may play from its stream.
+  offline.watchStash(stash && stash->catalog() &&
+                     (stash->catalog()->stats().streamed > 0 || !offline.downServers().empty()));
+  for (const Offline::Download& d : downloaded) library.addCopy(d.path, d.oshash, d.size, d.mtime);
+  passthrough.poll(autoPassthroughOn);
+
+  subtitles.update(running.format);
+  running.applyPassthroughToggle(passthroughAvailable, passthrough);
+  // Passthrough, where the runtime blends (the Frame itself, or a PC whose
+  // runtime shows the headset's camera): the eye images are blended over
+  // the camera by their alpha. Where it doesn't there is none, unless a PC
+  // is set to draw the room in key green.
+  canBlend = xr.alphaBlendSupported();
+  alphaPassthrough = running.video.passthrough && canBlend;
+  keyPassthrough = running.video.passthrough && roomKeyed();
+  blended = passthrough.roomShown();
+  // Peek at the room, held: the video at no opacity over the room, none of
+  // its settings changed.
+  peek = peeking && canBlend;
+  // The room's balance, while the switch is on and the room is shown.
+  roomMatching = passthrough.matched() && blended;
+  passthrough.pollRoom();
+  // Saved on every change of folder, so even a killed player reopens there.
+  if (!menu.directory().empty() && menu.directory() != settings.lastFolder) {
+    settings.lastFolder = menu.directory();
+    saveSettings(settings);
+  }
+  if (menu.gallery() != settings.gallery) {
+    settings.gallery = menu.gallery();
+    saveSettings(settings);
+  }
+  if (menu.videoSettingsThisVideo() != settings.videoSettingsThisVideo) {
+    settings.videoSettingsThisVideo = menu.videoSettingsThisVideo();
+    saveSettings(settings);
+  }
+  return true;
+}
+
+bool FrameLoop::startFrame() {
+  // Pipelined (--video-pipeline), the video frame rendered in the last
+  // iteration is shown from this headset frame on.
+  player.showRendered();
+  // Frame's Q10C conversion is asynchronous GPU work, independent of the
+  // head pose. Submit it before the runtime wait so it can finish while
+  // SteamVR paces the frame, rather than consuming the eye-render deadline.
+  const bool earlyVideo = platform.earlyRender;
+  if (earlyVideo) {
+    player.render();
+    glFlush();
+    timer.lap(FrameTimer::Mpv);
+  }
+  // Let xrWaitFrame absorb the user-triggered map replacement.
+  if (!quality.beforeWaitFrame(eyeTargets)) return false;
+  shouldRender = xr.beginFrame();
+  if (pipelineVideo && xr.displayPeriod() > 0 &&
+      std::abs(xr.displayPeriod() - pipelinePeriod) > 0.0005) {
+    pipelinePeriod = xr.displayPeriod();
+    player.setPipelined(true, pipelinePeriod);
+  }
+  // Emptied, keeping its overlay list's storage: no allocation per frame.
+  scene.clear = ClearMode::Dark;
+  scene.sky = false;
+  scene.video.reset();
+  scene.onPicture.clear();
+  scene.overlays.clear();
+  timer.lap(FrameTimer::XrWait);
+  if (!earlyVideo) player.render();
+  seekPreview.poll(player.playback());
+  photoPreloader.update();
+  timer.lap(FrameTimer::Mpv);
+  return true;
+}
+
+void FrameLoop::trackHead() {
+  now = glfwGetTime();
+  readout.frameDrawn(xr.displayTime());
+  headPos = {};
+  headRot = {};
+  headValid = xr.headPose(headPos, headRot);
+  frame = headFrame(headRot);
+  menuAt = menuFrame(headRot, settings.menuTilt);
+  if (recentering.update(now)) haptics.pulse(-1, 0.3f, 0.020);  // the menu's countdown is over
+  if (!headValid) return;
+  // Locked, a recenter only turns the view and brings the PIN's page: the
+  // paused video's viewpoint stays as it is saved.
+  std::optional<Recentering::Due> due = recentering.take(menu.setupRunning());
+  if (due && appLock.locked()) due = Recentering::Due::Anchor;
+  if (due) {
+    if (*due == Recentering::Due::Recenter) {
+      if (!running.video.viewpoint.centered())
+        notices.viewpointChanged(now);  // "Centered": it did go back
+      running.video.viewpoint = {};
+      // Also mark a provisional zero: a late identity restore must not
+      // bring back a remembered origin after an explicit recenter.
+      running.storeVideoSoon(VideoSettings::kViewpoint);
+    }
+    running.screen.anchorPosition = headPos;
+    running.screen.anchorRotation = frame;
+    running.screen.turn = 0.0f;
+    turnDrag.restart();  // a drag goes on from here, without catching up first
+    // The menu comes along, in front of what is ahead now.
+    if (panel.open) menuDepth.place({headPos, menuAt, now});
+  }
+}
+
+bool FrameLoop::submitFrame() {
+  // Match the room reads the view: nothing drawn meanwhile, so it shows the
+  // room alone.
+  const bool roomBlank = passthrough.roomBlank();
+  if (roomBlank) {
+    scene.video.reset();
+    scene.onPicture.clear();
+    scene.overlays.clear();
+    for (ControllerItem& controller : scene.controllers) controller.opacity = 0;
+    scene.sky = false;
+    scene.clear = ClearMode::Transparent;
+  }
+  // The GL work of this iteration is all issued: what it drew goes to Vulkan.
+  interop.publish();
+  timer.lap(FrameTimer::Draw);
+
+  // One submission per drawn frame: a frame slot once the GPU is done with
+  // its last frame, then the eye images, recorded, submitted and given back.
+  bool drawn = false;
+  bool shownAgain = false;  // the last drawn frame instead (frame_reuse.h)
+  // --resolution-cycle: the next of its sizes, as the command line's size.
+  if (!opts.resolutionCycle.empty() && glfwGetTime() >= resolutionCycleAt) {
+    const size_t step = resolutionCycleStep++ % opts.resolutionCycle.size();
+    quality.overrideResolution(opts.resolutionCycle[step]);
+    resolutionCycleAt += opts.resolutionCycleSeconds;
+  }
+  if (shouldRender) {
+    // A new eye size or foveation level, between frames: nothing acquired
+    // or being recorded (docs/vulkan-renderer.md, 5.5).
+    const auto switchStart = std::chrono::steady_clock::now();
+    const bool resized = xr.updateEyeSize();
+    if (resized) foveation.resized();
+    foveation.prepare();
+    if (!eyeTargets.update()) return false;
+    if (resized)
+      std::printf("Eye resolution: %dx%d in %dx%d images, switched in %.2f ms\n", xr.eyeWidth(0),
+                  xr.eyeHeight(0), xr.eyeImageWidth(0), xr.eyeImageHeight(0),
+                  std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - switchStart)
+                      .count());
+    foveation.update(headValid && settings.foveationLearned ? gazeCorrection.fit() : GazeFit{},
+                     headRot);
+    // Not over the room while Match the room reads it.
+    scene.showFoveation = !roomBlank && quality.foveationShown() && foveation.active();
+    if (scene.showFoveation)
+      for (int i = 0; i < xr.eyeCount(); ++i) scene.foveation[i] = foveation.debug(i);
+    // What this frame's eye images depend on: if the last drawn frame's
+    // would do as well, the runtime shows those again and nothing is drawn.
+    FrameReuse::Frame shown;
+    shown.scene = &scene;
+    shown.picture = player.pictureVersion();
+    shown.onPicture = scene.onPicture.empty() ? 0 : subtitles.pictureVersion();
+    shown.alphaBlend = blended || peek;
+    shown.displayTime = xr.displayTime();
+    shown.eyeCount = xr.eyeCount();
+    shown.eyes = shown.eyeCount > 0 ? &xr.eye(0) : nullptr;
+    shown.targets = xr.eyeTargetsVersion();
+    shown.mapsKnown = !foveation.active() || xr.appDensityMaps();
+    shown.maps = foveation.mapsVersion();
+    for (int i = 0; i < 2; ++i) {
+      shown.mapOffset[i] = foveation.offset(i);
+      shown.sharp[i] = foveation.sharpSize(i);
+    }
+    shown.uploads = uploader.needsFrame();
+    const FrameReuse::Reason reason = roomBlank || opts.xrTest || !xr.canShowAgain()
+                                          ? FrameReuse::Off : frameReuse.compare(shown);
+    shownAgain = reason == FrameReuse::Same;
+    ++framesBy[reason];
+    GpuContext::FrameSlot* slot = shownAgain ? nullptr : gpu.beginFrame();
+    timer.lap(FrameTimer::Fence);
+    if (slot) {
+      SceneRenderer::GpuTimes gpuTimes;
+      if (renderer.readTimes(*slot, gpuTimes)) {
+        timer.gpu(gpuTimes.upload, gpuTimes.keyMask, gpuTimes.eye[0], gpuTimes.eye[1], gpuTimes.mirror,
+                  gpuTimes.frame);
+        readout.gpuTime(gpuTimes.frame);
+      }
+      const EyeFrame* eyes = xr.acquireEyes();
+      if (eyes) mirror.acquire(*slot);
+      timer.lap(FrameTimer::Acquire);
+      if (eyes) {
+        std::vector<SemaphoreWait>& waits = slot->waits;
+        const bool whole = renderer.record(*slot, *eyes, &xr.eye(0), scene, glfwGetTime(), waits);
+        timer.lap(FrameTimer::Record);
+        std::vector<VkSemaphore>& signals = slot->signals;
+        mirror.addSignals(signals);
+        const uint64_t value = gpu.submit(*slot, waits, signals);
+        drawn = value != 0;
+        mirror.submitted(drawn);
+        if (drawn) {
+          renderer.frameSubmitted(value);
+          // A frame recorded without its picture is not one to show again.
+          if (whole) frameReuse.drawn(shown);
+          else frameReuse.forget();
+          timer.drew();
+        } else {
+          renderer.frameAbandoned();
+        }
+        timer.lap(FrameTimer::Submit);
+      } else {
+        gpu.abandonFrame(*slot);
+      }
+    }
+  }
+  gpu.collect();
+  if (drawn && roomBlank) passthrough.blankSubmitted();
+  xr.setAlphaBlend(blended || peek || roomBlank);
+  xr.releaseEyes();
+  if (shownAgain) xr.endFrameShownAgain();
+  else xr.endFrame(drawn);
+  directDepth.submit();  // after the frame's work, which it never delays
+  autofocus.depthSubmitted(directDepth);  // a menu measurement's readback goes to its worker
+  if (maskProbeDirectReady) maskProbeDirect.submit();
+  timer.lap(FrameTimer::XrEnd);
+  mirror.present();  // after the XR frame, which never waits for the desktop
+  timer.lap(FrameTimer::Swap);
+  if (gpu.lost() || xr.failed()) {
+    std::fprintf(stderr, "Stopping: the %s failed\n", gpu.lost() ? "GPU" : "OpenXR session");
+    return false;
+  }
+  timer.memory(gpu.liveBytes(), gpu.retiredBytes());
+  if (timer.finishFrame() && opts.timing) {
+    std::printf("[render] eye=%dx%d images=%dx%d %s\n", xr.eyeWidth(0), xr.eyeHeight(0),
+                xr.eyeImageWidth(0), xr.eyeImageHeight(0), foveation.report().c_str());
+    // Frames shown again (same), and those drawn by why they were.
+    std::printf("[reuse] %s\n", reuseReport(framesReported).c_str());
+    std::copy(std::begin(framesBy), std::end(framesBy), std::begin(framesReported));
+  }
+  player.logTiming(panel.open, seekPreview.busy(), shouldRender, xr.isFocused());
+  return true;
+}
