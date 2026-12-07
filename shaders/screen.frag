@@ -63,5 +63,11 @@ void main() {
     c = sharpen(clamp(c, 0.0, 1.0), n[0], n[1], n[2], n[3], strength);
   }
   c += c * pc.draw.color.rgb;  // the colour balance
-  fragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * pc.draw.color.a;  // premultiplied by the opacity
+  // The outline's last fragment fades out (its steps antialiased; the edge
+  // moves half a fragment in): how far inside each edge, in fragments.
+  // Worked out here, after the picture's reads: before them it measured
+  // about 2% more GPU time per drawn frame on the Frame.
+  vec2 inside = clamp(min(vUV, 1.0 - vUV) / (abs(dx) + abs(dy)), 0.0, 1.0);
+  // Premultiplied by the opacity and that cover.
+  fragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * (pc.draw.color.a * inside.x * inside.y);
 }
