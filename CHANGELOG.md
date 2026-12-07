@@ -15,6 +15,25 @@ Sections, each only if it has lines, in this order: New, Improved, Fixed,
 Removed. Every line starts "- ", then optionally "[Frame] " or "[Desktop] ".
 -->
 
+## 0.11.0 · 2026-12-07
+### New
+- SteamVR around the screen: light shafts, stars and a tiled floor in your SteamVR colours
+- With SteamVR around the screen, the room becomes SteamVR's theatre while a picture is open
+- Afterglow around the screen: a sunset sky that gives way to the light of the picture
+- Hide black bars in Video settings, on by default, leaves out films' black bars
+- Raise or lower the flat screen: Elevation in Video settings, or Screen up and Screen down
+### Improved
+- Films, photos, VR video and the menu take less GPU work to draw
+- The night sky has new mountains over a still lake, and takes far less work to draw
+- The flat screen can be cinema sized, and a held stick speeds up as you keep pushing
+- [Frame] HDR10 and HLG videos use less power
+### Fixed
+- [Frame] Videos could judder slightly: some new pictures or head turns showed a refresh late
+- The flat screen's edges looked jagged when it was tilted or curved
+- After Stop, the menu stood in front of an empty screen or in black, not the night sky
+- With the menu closed, the trigger at a corner of the flat screen resized it, not moved it
+- A short push of the stick with grip held didn't move the viewpoint in 180° and 360° videos
+
 ## 0.10.0 · 2026-12-03
 ### New
 - In 3D videos the menu opens in front of what you're looking at (Settings → General → Menu)
