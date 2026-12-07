@@ -35,6 +35,7 @@ void Uploader::queue(CairoCanvas* canvas) {
 }
 
 void Uploader::forget(CairoCanvas* canvas) {
+  ++canvasesGone_;
   queued_.erase(std::remove(queued_.begin(), queued_.end(), canvas), queued_.end());
 }
 

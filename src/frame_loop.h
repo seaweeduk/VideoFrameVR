@@ -307,6 +307,8 @@ class FrameLoop : private FrameLoopParts {
   float hitU = 0, hitV = 0;
   int hitPanelId = -1;
   bool pointing = false, hitPanel = false;
-  // submitFrame: what the last frame's eye images depended on, drawn or not.
+  // submitFrame: what the last frame's eye images depended on, drawn or not,
+  // and Uploader::canvasesGone() as its scene was drawn.
   FrameReuse::Frame shown;
+  uint64_t shownCanvases = 0;
 };

@@ -39,6 +39,9 @@ class Uploader {
   // itself when destroyed.
   void queue(CairoCanvas* canvas);
   void forget(CairoCanvas* canvas);
+  // Counts the canvases destroyed: a texture() taken from a canvas before
+  // the count last changed may be gone.
+  uint64_t canvasesGone() const { return canvasesGone_; }
   // A canvas's operations change what is shown, so the next refresh must be
   // a drawn frame (CairoCanvas::needsFrame()). The others wait in the queue
   // for the next frame drawn anyway: a refresh shown again records nothing.
@@ -59,5 +62,6 @@ class Uploader {
   GpuBuffer overflow_;  // this frame's, if the region is not enough
   VkDeviceSize overflowUsed_ = 0;
   std::vector<CairoCanvas*> queued_;
+  uint64_t canvasesGone_ = 0;
   VkDeviceSize largestOverflow_ = 0;  // a frame's uploads, logged when it grows
 };

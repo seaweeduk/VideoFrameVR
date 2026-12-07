@@ -366,6 +366,7 @@ bool FrameLoop::submitFrame() {
       shown.sharp[i] = foveation.sharpSize(i);
     }
     shown.uploads = uploader.needsFrame();
+    shownCanvases = uploader.canvasesGone();
     const FrameReuse::Reason reason = roomBlank || opts.xrTest || !xr.canShowAgain()
                                           ? FrameReuse::Off : frameReuse.compare(shown);
     shownAgain = reason == FrameReuse::Same;
@@ -447,16 +448,16 @@ bool FrameLoop::drawEyes(const FrameReuse::Frame& frame) {
 
 // Before the runtime's wait, the next frame's eye images, while only the
 // video's picture or the frame's age asks for them (draw_ahead.h). The scene
-// is still the frame before's.
+// is still the frame before's, but for the picture.
 void FrameLoop::drawPictureAhead() {
   // Not pipelined, the picture due is only known after the wait (render()).
   if (!pipelineVideo) return;
-  const auto held = [](const ControllerItem& c) { return c.opacity > 0; };
   const Texture* picture = player.texture();
-  const bool plain = scene.video && scene.video->texture && picture && scene.overlays.empty() &&
-                     scene.onPicture.empty() && !scene.showFoveation && !player.loading() &&
-                     !appLock.locked() && !uploader.needsFrame() &&
-                     std::none_of(std::begin(scene.controllers), std::end(scene.controllers), held);
+  // What is over the picture is drawn as it was: its canvases are all still
+  // there, none has an upload the next refresh must show.
+  const bool plain = scene.video && scene.video->texture && picture &&
+                     uploader.canvasesGone() == shownCanvases && !uploader.needsFrame() &&
+                     !player.loading() && !appLock.locked();
   const bool due = player.pictureVersion() != shown.picture ||
                    frameReuse.tooOldAt(xr.displayTime() + xr.displayPeriod());
   if (!ahead.wanted({frameReuse.enabled(), due, plain})) return;
