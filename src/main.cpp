@@ -70,6 +70,7 @@
 #include "sound.h"
 #include "stash.h"
 #include "stash_commands.h"
+#include "steamvr_settings.h"
 #include "media_server.h"
 #include "stick_seek.h"
 #include "strings.h"
@@ -509,6 +510,8 @@ int run(Options opts) {
   StickSeek stickSeek{player, panel};
   HeadsetBattery headsetBattery;
   Surroundings surroundings;
+  SteamvrSettings steamvrSettings;  // for SteamVR's look (Environment::SteamVr)
+  if (settings.environment == Environment::SteamVr) steamvrSettings.start();  // else once it's chosen
   DecoderRescue decoderRescue{player, menu, panel, settings, running};
   ButtonJobs buttonJobs{player, sound, running, settings, library};
   HoldRepeat turnLeft(0.5, 0.35), turnRight(0.5, 0.35);  // A and D
@@ -540,7 +543,7 @@ int run(Options opts) {
                   menuGrab, screenControl, gestureInput, gestureHost, turnDrag, viewpointStick,
                   recentering, floorCentre, lastFrameTime, samplingLog, panel, menuDepth, startPage,
                   setupPlacement, setupIntro, hints, setupBanner, panelFades, controllerView,
-                  stickSeek, headsetBattery, surroundings, decoderRescue, buttonJobs, turnLeft, turnRight,
+                  stickSeek, headsetBattery, surroundings, steamvrSettings, decoderRescue, buttonJobs, turnLeft, turnRight,
                   controlInput, setupInput, paired, cursorLeft, cursorRight, valueStick, haptics,
                   listScroll, session}};
   loop.installGestureHost();

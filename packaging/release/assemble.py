@@ -151,6 +151,13 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
                    "31e5e96b54f98f33098f8503003119ba2231a1c6; BSD-style; unmodified, compiled in. "
                    "\"Real-Time Polygonal-Light Shading with Linearly Transformed Cosines\", "
                    "SIGGRAPH 2016. License and paper credit: share/licenses/ltc/.")
+    destination = licenses / "okhsl"
+    destination.mkdir()
+    for name in ["LICENSE", "README.md"]:
+        shutil.copy2(app / "packaging/okhsl" / name, destination / name)
+    notices.append("OkHSL colour conversions, Copyright (c) 2021 Björn Ottosson: "
+                   "https://bottosson.github.io/misc/ok_color.h; MIT; adapted for SteamVR's Rainbow Speed "
+                   "in the SteamVR look. License and provenance: share/licenses/okhsl/.")
     destination = licenses / "frame-control"
     destination.mkdir()
     for name in ["LICENSE", "README.md"]:
@@ -243,7 +250,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
     notices.append("This software is based in part on the work of the Independent JPEG Group.")
     common = sdk / "usr/share/common-licenses"
     shutil.copytree(common, licenses / "common-licenses")
-    (bundle / "THIRD-PARTY-NOTICES").write_text("\n\n".join(notices) + "\n")
+    (bundle / "THIRD-PARTY-NOTICES").write_text("\n\n".join(notices) + "\n", encoding="utf-8")
     release = {key: metadata[key] for key in ["app_id", "version", "architecture", "channel", "source_commit"]}
     release.update(schema=1, runtime="steamrt4")
     write_json(bundle / "RELEASE.json", release)

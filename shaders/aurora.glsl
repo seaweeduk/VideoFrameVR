@@ -10,12 +10,13 @@ struct AuroraDraw {
   float tiles[12];  // ... as the near floor's tiles take them
   vec4 turn;        // xy: cos and sin of the colours' turn about up; z: the shafts' phase;
                     // w: the room's brightness (1 ordinary, 0 theatre)
-  vec4 lightMap;    // xy: diffuse map corner in room space; w: 1 with the screen's light
+  vec4 lightMap;    // xy: diffuse map corner; w: horizon fade scale, negative without screen light
 };
 
-// How fast the colours fade above and below the horizon (gone at 42° up).
-const float kUpperScale = 1.49253726;
-const float kLowerScale = 0.373134315;
+// How fast the colours fade above the horizon (SteamVR's Height h: 1 / (0.67 h),
+// gone at 42° up at height 1), and below it, four times slower.
+float auroraUpperScale(AuroraDraw a) { return abs(a.lightMap.w); }
+float auroraLowerScale(AuroraDraw a) { return 0.25 * abs(a.lightMap.w); }
 
 vec3 auroraEntry(float packed[12], int i) {
   return vec3(packed[3 * i], packed[3 * i + 1], packed[3 * i + 2]);
@@ -30,14 +31,14 @@ vec4 auroraWeights(vec3 d, vec4 turn) {
 }
 
 // What is left of the colours toward direction d (unit), fading above and
-// below the horizon: nothing from 42° up.
-float auroraFade(vec3 d) {
-  float v = clamp(1.0 - abs(d.y) * (d.y >= 0.0 ? kUpperScale : kLowerScale), 0.0, 1.0);
+// below the horizon.
+float auroraFade(AuroraDraw a, vec3 d) {
+  float v = clamp(1.0 - abs(d.y) * (d.y >= 0.0 ? auroraUpperScale(a) : auroraLowerScale(a)), 0.0, 1.0);
   return v * v;
 }
 
 // The light toward direction d (unit): what the sky is lit by there. fade:
-// auroraFade(d). (Of the colours either side on each axis, only one lights d.)
+// auroraFade(a, d). (Of the colours either side on each axis, only one lights d.)
 vec3 auroraColour(AuroraDraw a, vec3 d, float fade) {
   vec4 w = auroraWeights(d, a.turn);
   vec3 across = w.y > 0.0 ? auroraEntry(a.sky, 1) : auroraEntry(a.sky, 2);
@@ -51,7 +52,7 @@ vec3 auroraReflected(AuroraDraw a, vec3 r) {
   vec4 v = auroraWeights(r, a.turn);
   vec4 w = clamp(v, 0.0, 1.0);
   w = mix(w * w, 0.25 * v + 0.25, 0.5);
-  float h = clamp(1.0 - abs(r.y) * kLowerScale, 0.0, 1.0);
+  float h = clamp(1.0 - abs(r.y) * auroraLowerScale(a), 0.0, 1.0);
   float vertical = mix(h * h, 0.22676, 0.5);
   vec3 c = vertical * (w.x * auroraEntry(a.tiles, 0) + w.y * auroraEntry(a.tiles, 1) +
                        w.z * auroraEntry(a.tiles, 2) + w.w * auroraEntry(a.tiles, 3));

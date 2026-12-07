@@ -5,6 +5,7 @@
 #include "eye_state.h"
 #include "room_colour.h"
 #include "screen_light.h"
+#include "steamvr_settings.h"
 #include "theatre_look.h"
 
 struct FrameScene;
@@ -27,6 +28,9 @@ class Surroundings {
     float screenRight[2] = {1, 0};
     // The latest copy of the screen's blurred picture (ScreenLight).
     ScreenLight::Readback readback;
+    // What the person chose for SteamVR's own (SteamvrSettings); none:
+    // SteamVR's defaults.
+    const SteamvrEnvironment* steamvr = nullptr;
   };
 
   void update(const Input& in);
@@ -34,7 +38,7 @@ class Surroundings {
   void addTo(FrameScene& scene) const;
 
  private:
-  void colourRoom(const Input& in, bool light);
+  void colourRoom(const Input& in, const SteamvrEnvironment& look, bool light);
 
   Environment shown_ = Environment::None;
   FloorPose floor_;

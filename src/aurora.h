@@ -29,6 +29,7 @@ AuroraPalette auroraNominalPalette();
 struct AuroraScene {
   double seconds = 0;  // the shafts' clock
   float brightness = 1;  // the room's, B: 1 ordinary, 0 theatre (TheatreLook)
+  float height = 1;  // how high the colours reach (SteamVR's Height, 0.5 to 8)
   AuroraPalette palette = auroraNominalPalette();
   bool screenLight = false;  // the screen lights the tiles (ScreenLight)
 };
@@ -38,7 +39,7 @@ struct AuroraPush {
   float sky[4][3];     // the colours toward -Z, +X, -X, +Z (after the turn), as the sky squares them
   float tiles[4][3];   // ... as the tiles take them
   float turn[4];       // cos, sin of the colours' turn about up; the shafts' phase; the room's brightness
-  float lightMap[4];  // xy: diffuse map corner in room space; w: 1 with the screen's light
+  float lightMap[4];  // xy: diffuse map corner; w: horizon fade scale, negative without screen light
 };
 static_assert(sizeof(AuroraPush) == 128, "AuroraPush must match shaders/aurora.glsl");
 

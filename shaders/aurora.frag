@@ -216,7 +216,7 @@ void main() {
 
   // The colours, where something shows them: the sky, the band or a lit far
   // floor.
-  float fade = auroraFade(d);
+  float fade = auroraFade(a, d);
   bool coloured = fade > 0.0 && (skySide > 0.0 || b > 0.0 || farGain > 0.0001);
   vec3 c = coloured ? auroraColour(a, d, fade) : vec3(0.0);
 

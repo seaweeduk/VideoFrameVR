@@ -42,6 +42,7 @@ struct HandState;
 class Haptics;
 class HeadsetBattery;
 class Surroundings;
+class SteamvrSettings;
 class Hints;
 class HoldRepeat;
 struct JobInput;
@@ -191,6 +192,7 @@ struct FrameLoopParts {
   StickSeek& stickSeek;
   HeadsetBattery& headsetBattery;
   Surroundings& surroundings;
+  SteamvrSettings& steamvrSettings;  // for SteamVR's look (Environment::SteamVr)
   DecoderRescue& decoderRescue;
   ButtonJobs& buttonJobs;
   HoldRepeat& turnLeft;

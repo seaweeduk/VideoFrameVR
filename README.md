@@ -168,6 +168,10 @@ Stephen Hill and David Neubelt, from "Real-Time Polygonal-Light Shading with
 Linearly Transformed Cosines" (SIGGRAPH 2016).
 See [LTC tables provenance and license](packaging/ltc/README.md).
 
+Its Rainbow Speed turns colours with OkHSL conversions adapted from
+[ok_color.h](https://bottosson.github.io/misc/ok_color.h) by Björn Ottosson,
+under MIT. See [OkHSL provenance and license](packaging/okhsl/README.md).
+
 The Steam Frame build's hardware video decoder is FFmpeg's V4L2 decoder as
 rewritten by John Cox in [rpi-ffmpeg](https://github.com/jc-kynesim/rpi-ffmpeg),
 under LGPL-2.1-or-later with five files under MIT, with VideoFrameVR's changes

@@ -1,5 +1,6 @@
 #include "surroundings.h"
 
+#include "aurora_palettes.h"
 #include "scene_renderer.h"
 
 #include <cmath>
@@ -14,22 +15,29 @@ void Surroundings::update(const Input& in) {
     lightBefore_ = false;
     return;
   }
+  // As the person set SteamVR's own, unless it shows an image or Home.
+  const SteamvrEnvironment look = in.steamvr ? in.steamvr->look() : SteamvrEnvironment{};
+  aurora_.seconds = in.now * look.speed;
+  aurora_.height = look.height;
   theatre_.update(in.picture, in.now);
   aurora_.brightness = theatre_.brightness();
   aurora_.screenLight = in.picture;
-  colourRoom(in, in.picture);
+  colourRoom(in, look, in.picture);
 }
 
-// The room's colours: the picture's, as much as the theatre look has come
-// in, turned toward the screen (SteamVR's, 0x135eb8).
-void Surroundings::colourRoom(const Input& in, bool light) {
-  const AuroraPalette nominal = auroraNominalPalette();
+// The room's colours: SteamVR's palette, its hue turning with Rainbow Speed
+// (from the app's start), then the picture's, as much as the theatre look has
+// come in, turned toward the screen (SteamVR's, 0x135eb8). The picture's only
+// with Content-Aware Aurora Color.
+void Surroundings::colourRoom(const Input& in, const SteamvrEnvironment& look, bool light) {
+  AuroraPalette nominal = builtInAuroraPalette(look.palette, look.colourBrightness);
+  if (look.hueSpeed > 0.0f) nominal = auroraRainbow(nominal, look.hueSpeed, in.now);
   aurora_.palette = nominal;
   if (light) {
     lastRight_[0] = in.screenRight[0];
     lastRight_[1] = in.screenRight[1];
   }
-  const float w = theatre_.content();
+  const float w = look.contentAware ? theatre_.content() : 0.0f;
   if (w > 0.0f) {
     if (in.readback.serial != analysed_ && in.readback.pixels) {
       analysed_ = in.readback.serial;
@@ -43,7 +51,8 @@ void Surroundings::colourRoom(const Input& in, bool light) {
   const bool lightBefore = lightBefore_;
   lightBefore_ = light;
 
-  // Toward the screen: the colours' turn is 45° plus the screen's.
+  // Toward the screen: the colours' turn is 45° plus the screen's, whatever
+  // the palette's own turn (which the fold and the blend start from).
   const Vec3 right = in.floor.directionInRoom({lastRight_[0], 0, lastRight_[1]});
   const float a = right.x, b = right.z;
   const float length = std::sqrt((a + b) * (a + b) + (a - b) * (a - b));
