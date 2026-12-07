@@ -11,6 +11,7 @@
 #include "direct_video.h"
 #include "file_util.h"
 #include "flat_screen.h"
+#include "floor_centre.h"
 #include "focus_marker.h"
 #include "focus_settings.h"
 #include "focus_target.h"
@@ -39,6 +40,7 @@
 #include "screen_control.h"
 #include "see_through.h"
 #include "seek_preview.h"
+#include "surroundings.h"
 #include "settings.h"
 #include "setup_intro.h"
 #include "setup_placement.h"
@@ -194,9 +196,14 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   scene.clear = blended || peek ? ClearMode::Transparent
                 : keyPassthrough ? ClearMode::KeyGreen
                                  : ClearMode::Dark;
-  // The night sky around the flat screen (with passthrough: the room).
-  scene.sky = running.format.projection == Projection::Flat && settings.background &&
-              scene.clear == ClearMode::Dark;
+  // What surrounds the flat screen (with passthrough: the room).
+  Surroundings::Input around;
+  around.chosen = settings.environment;
+  around.shown = running.format.projection == Projection::Flat && scene.clear == ClearMode::Dark;
+  around.now = now;
+  around.floor = floorCentre.pose(xr.floor());
+  surroundings.update(around);
+  surroundings.addTo(scene);
   pointerLinear(settings.pointer, scene.pointer);
   VideoDraw& video = scene.video.emplace();
   video.texture = videoImage;

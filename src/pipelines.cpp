@@ -4,6 +4,8 @@
 
 #include <cstdint>
 // The SPIR-V headers declare bare arrays: <cstdint> first.
+#include "shaders/aurora.frag.h"
+#include "shaders/aurora_fdm.frag.h"
 #include "shaders/background.frag.h"
 #include "shaders/background.vert.h"
 #include "shaders/fullscreen.vert.h"
@@ -150,6 +152,8 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
       Constants{}.set(kPanelLook, kOcclusion)}},
     {kBackground, "background",
      {kSpirv_background_vert, kSpirv_background_frag, kTriangles, kOpaque}},
+    {kAurora, "aurora",
+     {kSpirv_background_vert, kSpirv_aurora_frag, kTriangles, kOpaque}},
 };
 
 // Decoder frames' general pipelines (tp10(), q08c()).
@@ -251,6 +255,12 @@ bool Pipelines::init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEy
   static_assert(inIdOrder(kRecipes), "kRecipes: one recipe per Id, in Id order");
   std::vector<Job> jobs;
   addRecipes(jobs, kRecipes, pipelines_, plain_, layout_, keyLayout_);
+  // SteamVR's environment reads a fragment's size where the device has
+  // density maps (its build for them needs their feature), in either pass.
+  if (gpu.caps().foveation)
+    for (Job& job : jobs)
+      if (job.pipeline == &pipelines_[kAurora] || job.pipeline == &plain_[kAurora])
+        job.desc.fragment = kSpirv_aurora_fdm_frag;
   addSurround(jobs, {kImage, kPlanes}, kSpirv_surround_frag, layout_);
   for (SurroundSource source : {kImage, kPlanes})
     addKeyed(jobs, source, kSpirv_surround_colour_key_frag, kSpirv_key_distance_frag, keyLayout_,
@@ -570,7 +580,8 @@ bool Pipelines::createSamplers() {
          make(kVideoBase, 1.0f, 0.0f, clamp, "video base level sampler") &&
          make(kCanvas, 8.0f, VK_LOD_CLAMP_NONE, clamp, "canvas sampler") &&
          make(kSky, 1.0f, VK_LOD_CLAMP_NONE, clamp, "sky sampler") &&
-         make(kChroma, 1.0f, 0.0f, clamp, "chroma sampler");
+         make(kChroma, 1.0f, 0.0f, clamp, "chroma sampler") &&
+         make(kRepeat, 1.0f, VK_LOD_CLAMP_NONE, VK_SAMPLER_ADDRESS_MODE_REPEAT, "repeating sampler");
 }
 
 bool Pipelines::createDummy() {

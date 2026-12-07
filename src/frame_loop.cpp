@@ -14,6 +14,7 @@
 #include "direct_depth.h"
 #include "eye_targets.h"
 #include "file_util.h"
+#include "floor_centre.h"
 #include "focus_settings.h"
 #include "foveation.h"
 #include "frame_reuse.h"
@@ -259,7 +260,7 @@ bool FrameLoop::startFrame() {
   }
   // Emptied, keeping its overlay list's storage: no allocation per frame.
   scene.clear = ClearMode::Dark;
-  scene.sky = false;
+  scene.environment = Environment::None;
   scene.video.reset();
   scene.onPicture.clear();
   scene.overlays.clear();
@@ -280,11 +281,16 @@ void FrameLoop::trackHead() {
   frame = headFrame(headRot);
   menuAt = menuFrame(headRot, settings.menuTilt);
   if (recentering.update(now)) haptics.pulse(-1, 0.3f, 0.020);  // the menu's countdown is over
+  floorCentre.update(xr.floorMoves());
   if (!headValid) return;
   // Locked, a recenter only turns the view and brings the PIN's page: the
   // paused video's viewpoint stays as it is saved.
   std::optional<Recentering::Due> due = recentering.take(menu.setupRunning());
+  // Asked for, not the anchor set at start or as setup ends: the floor
+  // stays the runtime's until then.
+  const bool asked = due == Recentering::Due::Recenter;
   if (due && appLock.locked()) due = Recentering::Due::Anchor;
+  if (asked) floorCentre.recentred(headPos, yawFromQuat(headRot));
   if (due) {
     if (*due == Recentering::Due::Recenter) {
       if (!running.video.viewpoint.centered())
@@ -312,7 +318,7 @@ bool FrameLoop::submitFrame() {
     scene.onPicture.clear();
     scene.overlays.clear();
     for (ControllerItem& controller : scene.controllers) controller.opacity = 0;
-    scene.sky = false;
+    scene.environment = Environment::None;
     scene.clear = ClearMode::Transparent;
   }
   // The GL work of this iteration is all issued: what it drew goes to Vulkan.

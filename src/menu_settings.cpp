@@ -206,10 +206,11 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
           .tip(at.batteryHint);
   }
 
-  // The view: the night sky, and passthrough for videos made for it.
+  // The view: what surrounds the flat screen, and passthrough for videos made for it.
   {
     GroupLayout view = page.group(1, t.groupView);
-    view.toggle(t.background, view_.background, command(MenuCommand::ToggleBackground));
+    view.choice(t.environment, {t.environments[0], t.environments[1], t.environments[2]},
+                view_.environment, [](int i) { return command(MenuCommand::SetEnvironment, i)(); });
     const AutoPassthroughStrings& pt = t.autoPassthrough;
     // Only where the room can show: the runtime blends the eye images over
     // it, or on a PC whose runtime doesn't, the room is drawn in key green

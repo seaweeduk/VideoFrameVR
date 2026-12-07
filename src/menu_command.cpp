@@ -1,6 +1,7 @@
 #include "menu_command.h"
 
 #include "control_map.h"
+#include "environment.h"
 #include "focus_settings.h"
 #include "refresh_rate.h"
 #include "server_kind.h"
@@ -53,7 +54,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetPointerHue: return "SetPointerHue";
     case C::SetSlideshow: return "SetSlideshow";
     case C::SetAfterVideo: return "SetAfterVideo";
-    case C::ToggleBackground: return "ToggleBackground";
+    case C::SetEnvironment: return "SetEnvironment";
     case C::SetSubtitleSize: return "SetSubtitleSize";
     case C::SetSubtitleRaise: return "SetSubtitleRaise";
     case C::SetSubtitleDistance: return "SetSubtitleDistance";
@@ -249,6 +250,8 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kPercent);
     case C::SetPacking:
       return indexBelow(v, static_cast<int>(Packing::kCount));
+    case C::SetEnvironment:
+      return indexBelow(v, kEnvironmentCount);
     case C::SetRefreshRate:
       return std::find(std::begin(kRefreshRates), std::end(kRefreshRates), v) != std::end(kRefreshRates);
     case C::SetFocus:
@@ -282,7 +285,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::ResetPicture: case C::Paste: case C::SetAccent: case C::SetAccentHue:
     case C::SetAccentBrightness: case C::SetAccentSaturation: case C::SetPointerColour:
     case C::SetPointerHue: case C::SetAfterVideo:
-    case C::ToggleBackground: case C::TogglePassthrough: case C::ToggleGreenScreen:
+    case C::TogglePassthrough: case C::ToggleGreenScreen:
     case C::SetKeyBackground: case C::PickKeyColour: case C::CancelKeyPick:
     case C::ResetPassthrough: case C::ToggleVideoMipmaps: case C::SetAntiShimmer:
     case C::SetSharpen: case C::SetVideoResolution: case C::SetFoveation:

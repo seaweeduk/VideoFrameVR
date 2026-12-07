@@ -202,6 +202,12 @@ class XrContext {
   double displayTime() const { return frameState_.predictedDisplayTime * 1e-9; }
   // The runtime's frame period in seconds, 0 before the first frame.
   double displayPeriod() const { return frameState_.predictedDisplayPeriod * 1e-9; }
+  // Where the room's floor is, located again by beginFrame() after the
+  // runtime moves its spaces (a recenter).
+  const FloorPose& floor() const { return floor_; }
+  // How often floor() has been located again since it was first: each
+  // time follows a move of the runtime's spaces.
+  unsigned floorMoves() const { return floorMoves_; }
 
   // Controller and eye input, updated by beginFrame().
   XrInput& input() { return input_; }
@@ -280,12 +286,24 @@ class XrContext {
   void logFieldOfView();
   void diagnoseRefreshRate();
   bool check(XrResult result, const char* what) const;
+  void createFloorSpace();
+  void locateFloor();
 
   XrInstance instance_ = XR_NULL_HANDLE;
   XrSystemId systemId_ = XR_NULL_SYSTEM_ID;
   XrSession session_ = XR_NULL_HANDLE;
   XrSpace localSpace_ = XR_NULL_HANDLE;
   XrSpace viewSpace_ = XR_NULL_HANDLE;
+  // The runtime's standing space (STAGE, else LOCAL_FLOOR), if it has one;
+  // floorPending_ until it has been located since it last moved
+  // (floorSettles_: when that move is done); floorLocated_ once it has
+  // been located at all.
+  XrSpace floorSpace_ = XR_NULL_HANDLE;
+  FloorPose floor_;
+  bool floorPending_ = true;
+  XrTime floorSettles_ = 0;
+  bool floorLocated_ = false;
+  unsigned floorMoves_ = 0;
   bool presenceExtension_ = false;  // XR_EXT_user_presence enabled
   Presence userPresence_ = Presence::Unknown;
   XrFrameState frameState_{XR_TYPE_FRAME_STATE};

@@ -108,7 +108,10 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.folderUnavailable = "Pasta indisponível";
   s.previousPlaces = "Locais anteriores";
   s.morePlaces = "Mais locais";
-  s.background = "Céu noturno ao redor da tela";
+  s.environment = "Ao redor da tela";
+  s.environments[0] = "Desligado";
+  s.environments[1] = "Céu noturno";
+  s.environments[2] = "SteamVR";
   s.recenterIn = "Centralizando em %d …";
   s.subtitleSize = "Tamanho";
   s.subtitleRaise = "Altura";

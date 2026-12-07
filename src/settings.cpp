@@ -96,6 +96,8 @@ struct Snapped {
 struct ByName {
   void write(std::ostream& out, AntiShimmer a) const { out << antiShimmerName(a); }
   void read(const std::string& value, AntiShimmer& a) const { parseAntiShimmer(value, a); }
+  void write(std::ostream& out, Environment e) const { out << environmentName(e); }
+  void read(const std::string& value, Environment& e) const { parseEnvironment(value, e); }
 };
 
 template <class Codec, class T>
@@ -302,6 +304,8 @@ Settings loadSettings() {
     const auto shared = lineMap(Settings{});
     file.erase(std::remove_if(file.begin(), file.end(),
                               [&](const auto& e) {
+                                // background=1: the desktop's default before environment=.
+                                if (e.first == "background") return e.second == "1";
                                 const auto d = shared.find(e.first);
                                 return !focusKey(e.first) && e.first != "foveation" &&
                                        e.first != "sharp_bins" && e.first != "foveation_ring" &&
@@ -320,8 +324,15 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
   FocusSettingsReader focus;
   StashSettingsReader servers(s.stash, s.otherServers);
   bool focusRead = false;  // else the focus stays as in `s`
+  // An older file's night-sky switch counts where it has no environment= line.
+  const bool environmentSet =
+      std::any_of(file.begin(), file.end(), [](const auto& e) { return e.first == "environment"; });
   for (const auto& [key, value] : file) {
     if (readListed(key, value, s)) continue;
+    if (key == "background") {
+      if (!environmentSet) s.environment = value != "0" ? Environment::NightSky : Environment::None;
+      continue;
+    }
     if (key == "accent") s.accent.preset = accentPreset(value);
     else if (key == "accent_hue") s.accent.hue = std::clamp(std::atoi(value.c_str()), kAccentHue.least, kAccentHue.most);
     else if (key == "accent_brightness")

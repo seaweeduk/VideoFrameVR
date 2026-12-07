@@ -108,7 +108,10 @@ Strings japaneseStrings(const Strings& english) {
   s.folderUnavailable = "フォルダにアクセスできません";
   s.previousPlaces = "前の場所";
   s.morePlaces = "他の場所";
-  s.background = "スクリーンの周囲に星空を表示";
+  s.environment = "スクリーンの周囲";
+  s.environments[0] = "オフ";
+  s.environments[1] = "星空";
+  s.environments[2] = "SteamVR";
   s.recenterIn = "%d秒後に正面を設定…";
   s.subtitleSize = "サイズ";
   s.subtitleRaise = "高さ";

@@ -131,7 +131,8 @@ class FrameReuse {
   // What the last drawn frame showed, of what compare() looks at.
   struct Drawn {
     ClearMode clear = ClearMode::Dark;
-    bool sky = false;
+    Environment environment = Environment::None;
+    FloorPose floor;  // SteamVR's look's floor, which head movement shifts
     std::optional<VideoDraw> video;
     uint64_t picture = 0;
     uint64_t onPicture = 0;

@@ -17,10 +17,11 @@ SETTING(std::string, keyboardLayout, "keyboard_layout", "", Text{})
 SETTING(std::string, keyboardOther, "keyboard_layout_other", "", Text{})
 // 2D video: subtitles float in front (3D/surround always do)
 SETTING(bool, floatingSubtitles, "floating_subtitles_2d", false, TrueIfOne{})
-// night sky around the flat screen
-FRAME_SETTING(bool, background, "background", true,
-              false,  // the night sky: a non-essential cost behind flat videos
-              FalseIfZero{})
+// what surrounds the flat screen (environment.h); an older file's
+// "background" switch is read when it has none (settings.cpp)
+FRAME_SETTING(Environment, environment, "environment", Environment::NightSky,
+              Environment::None,  // a non-essential cost behind flat videos
+              ByName{})
 // SDR video converted for a TV's gamma (BT.1886)
 SETTING(bool, tvGamma, "tv_gamma", false, TrueIfOne{})
 // the file browser's folder when the player last ran

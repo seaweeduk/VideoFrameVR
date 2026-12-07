@@ -45,6 +45,7 @@ class Pipelines {
     kPanelStars,    // as kPanelPointed, with the empty stars of an unrated list row pointed at
     kPanelOcclusion,  // masks the video light behind a panel
     kBackground,      // the room-fixed sky's cubemap, behind a flat screen
+    kAurora,          // ... or SteamVR's environment (aurora.frag)
     kCount
   };
   // The video's pipeline: the surround or the flat screen, with the mask
@@ -65,6 +66,7 @@ class Pipelines {
     kCanvas,          // 8x anisotropy
     kSky,             // the background's cubemap
     kChroma,          // the second texture (a video's chroma): linear, clamped
+    kRepeat,          // trilinear, repeating across (the aurora's noise strip)
     kSamplerCount
   };
   // surround.frag's common modes (its pipeline constants): a pipeline each,
