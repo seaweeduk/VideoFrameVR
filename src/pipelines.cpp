@@ -34,30 +34,33 @@
 
 namespace {
 
-// surround.frag's pipeline constants (projection, source, cut, sharpening)
-// for its general pipelines: -1, from the draw.
-constexpr int32_t kMaskFirst[] = {-1, -1, 1, 0};
-constexpr int32_t kPanelPointedLook[] = {1};  // panel.frag's kLook
-constexpr int32_t kPanelFadedLook[] = {2};
-constexpr int32_t kPanelStarsLook[] = {3};
-constexpr int32_t kPanelOcclusionLook[] = {4};
-constexpr int32_t kSharpened[] = {-1, -1, -1, 1};
-constexpr int32_t kMaskFirstSharpened[] = {-1, -1, 1, 1};
-// ... with the mask's other colours (Pipelines::SurroundCut's values).
-constexpr int32_t kRedBlueFirst[] = {-1, -1, Pipelines::kPackedRedBlue, 0};
-constexpr int32_t kRedBlueFirstSharpened[] = {-1, -1, Pipelines::kPackedRedBlue, 1};
-// ... with the colour key (its own cut, 4), of surround.frag's COLOUR_KEY build.
-constexpr int32_t kColourKeyed[] = {-1, -1, 4, 0};
-constexpr int32_t kColourKeyedSharpened[] = {-1, -1, 4, 1};
-// The general pipelines for a Q08C frame (source 2; screen.frag reads the
-// source alone).
-constexpr int32_t kYcbcrGeneral[] = {-1, 2, -1, 0};
-constexpr int32_t kYcbcrMaskFirst[] = {-1, 2, 1, 0};
-constexpr int32_t kYcbcrRedBlueFirst[] = {-1, 2, Pipelines::kPackedRedBlue, 0};
-constexpr int32_t kYcbcrColourKeyed[] = {-1, 2, 4, 0};
+using Constants = Pipelines::Constants;
+
+// The specialization constants' ids. surround.frag's (shaders/surround.frag
+// says what each value means; kKeyFirst is in its COLOUR_KEY build alone), of
+// which screen.frag reads kSource alone (shaders/screen.frag).
+enum SurroundConstant : uint32_t {
+  kProjection = 0,
+  kSource = 1,
+  kSeeThrough = 2,
+  kSharpen = 3,
+  kBalance = 4,
+  kToneLook = 5,
+  kKeyFirst = 6,
+};
+// panel.frag's (shaders/panel.frag): which panel pipeline it is, 0 for kPanel.
+enum PanelConstant : uint32_t { kPanelLook = 0 };
+enum PanelLook : int32_t { kPointed = 1, kFaded = 2, kStars = 3, kOcclusion = 4 };
+
+// A general pipeline's projection, source or cut: the draw's.
+constexpr int32_t kFromDraw = -1;
+// The COLOUR_KEY build's own cut and its common modes' projection (180, 360
+// or fisheye).
+constexpr int32_t kColourKeyCut = 4;
+constexpr int32_t kKeyedProjection = 3;
 
 // A common mode's source as the shader's constant (video.glsl's kSource...).
-int32_t sourceConstant(Pipelines::SurroundSource source) {
+constexpr int32_t sourceConstant(Pipelines::SurroundSource source) {
   switch (source) {
     case Pipelines::kImage: return 0;
     case Pipelines::kPlanes: return 1;
@@ -66,33 +69,135 @@ int32_t sourceConstant(Pipelines::SurroundSource source) {
   }
 }
 
+// surround.frag's general pipelines, everything from the draw, unsharpened;
+// for a Q08C frame with its source (screen.frag reads the source alone).
+constexpr Constants kGeneral = Constants{}
+                                   .set(kProjection, kFromDraw)
+                                   .set(kSource, kFromDraw)
+                                   .set(kSeeThrough, kFromDraw)
+                                   .set(kSharpen, false);
+constexpr Constants kYcbcrGeneral = kGeneral.set(kSource, sourceConstant(Pipelines::kYcbcr));
+
+// The surround's vertex stage, for its general pipelines, the decoder frames'
+// and the common and keyed ones.
+constexpr Pipelines::Shader kSurroundVertex = kSpirv_surround_vert;
+
+constexpr VkPrimitiveTopology kTriangles = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+constexpr VkPrimitiveTopology kStrip = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+constexpr bool kOpaque = false, kBlended = true;
+
+// The colour key's mask from its distances (keyReach()), and the foveation
+// debug view (foveation()).
+constexpr Pipelines::Desc kKeyReach{kSpirv_fullscreen_vert, kSpirv_key_reach_frag, kTriangles,
+                                    kOpaque};
+constexpr Pipelines::Desc kFoveationView{kSpirv_fullscreen_vert, kSpirv_foveation_frag, kTriangles,
+                                         kBlended};
+
+// Whether a table has a recipe for each id, in their order.
+template <typename Recipe, size_t N>
+constexpr bool inIdOrder(const Recipe (&recipes)[N]) {
+  for (size_t i = 0; i < N; ++i)
+    if (recipes[i].id != static_cast<int>(i)) return false;
+  return true;
+}
+
 }  // namespace
+
+// The scene's pipelines (get(), videoPipeline()).
+constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
+    {kSurround, "surround", {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque}},
+    {kScreen, "screen", {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kOpaque}},
+    {kPanel, "panel", {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended}},
+    {kPointer, "pointer", {kSpirv_pointer_vert, kSpirv_pointer_frag, kStrip, kBlended}},
+    {kPreview, "preview", {kSpirv_preview_vert, kSpirv_preview_frag, kStrip, kBlended}},
+    {kSurroundMask, "surround (mask first)",
+     {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
+      kGeneral.set(kSeeThrough, kPackedMask)}},
+    {kSurroundSharpen, "surround (sharpened)",
+     {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque, kGeneral.set(kSharpen, true)}},
+    {kSurroundMaskSharpen, "surround (mask first, sharpened)",
+     {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
+      kGeneral.set(kSeeThrough, kPackedMask).set(kSharpen, true)}},
+    {kScreenSharpen, "screen (sharpened)",
+     {kSpirv_screen_vert, kSpirv_screen_sharpen_frag, kStrip, kOpaque}},
+    {kSurroundMaskRedBlue, "surround (mask first, red and blue)",
+     {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
+      kGeneral.set(kSeeThrough, kPackedRedBlue)}},
+    {kSurroundMaskRedBlueSharpen, "surround (mask first, red and blue, sharpened)",
+     {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
+      kGeneral.set(kSeeThrough, kPackedRedBlue).set(kSharpen, true)}},
+    {kSurroundColourKey, "surround (colour key)",
+     {kSurroundVertex, kSpirv_surround_colour_key_frag, kTriangles, kOpaque,
+      kGeneral.set(kSeeThrough, kColourKeyCut)},
+     kKeyMaskLayout},
+    {kSurroundColourKeySharpen, "surround (colour key, sharpened)",
+     {kSurroundVertex, kSpirv_surround_colour_key_frag, kTriangles, kOpaque,
+      kGeneral.set(kSeeThrough, kColourKeyCut).set(kSharpen, true)},
+     kKeyMaskLayout},
+    {kPanelPointed, "panel (pointed)",
+     {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended,
+      Constants{}.set(kPanelLook, kPointed)}},
+    {kPanelFaded, "panel (value held)",
+     {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended,
+      Constants{}.set(kPanelLook, kFaded)}},
+    {kPanelStars, "panel (pointed, stars)",
+     {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended,
+      Constants{}.set(kPanelLook, kStars)}},
+    {kPanelOcclusion, "panel (video light occlusion)",
+     {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended,
+      Constants{}.set(kPanelLook, kOcclusion)}},
+};
+
+// Decoder frames' general pipelines (tp10(), q08c()).
+constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
+    {kDirectSurround, "surround (TP10)",
+     {kSurroundVertex, kSpirv_surround_tp10_frag, kTriangles, kOpaque}},
+    {kDirectMask, "surround (mask first, TP10)",
+     {kSurroundVertex, kSpirv_surround_tp10_frag, kTriangles, kOpaque,
+      kGeneral.set(kSeeThrough, kPackedMask)}},
+    {kDirectScreen, "screen (TP10)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_frag, kStrip, kOpaque}},
+    {kDirectMaskRedBlue, "surround (mask first, red and blue, TP10)",
+     {kSurroundVertex, kSpirv_surround_tp10_frag, kTriangles, kOpaque,
+      kGeneral.set(kSeeThrough, kPackedRedBlue)}},
+    {kDirectColourKey, "surround (colour key, TP10)",
+     {kSurroundVertex, kSpirv_surround_colour_key_tp10_frag, kTriangles, kOpaque,
+      kGeneral.set(kSeeThrough, kColourKeyCut)},
+     kKeyMaskLayout},
+};
+
+// ... for Q08C frames: the ordinary shaders, with their source.
+constexpr Pipelines::Recipe Pipelines::kQ08cRecipes[kDirectCount] = {
+    {kDirectSurround, "surround (Q08C)",
+     {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque, kYcbcrGeneral}},
+    {kDirectMask, "surround (mask first, Q08C)",
+     {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
+      kYcbcrGeneral.set(kSeeThrough, kPackedMask)}},
+    {kDirectScreen, "screen (Q08C)",
+     {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kOpaque, kYcbcrGeneral}},
+    {kDirectMaskRedBlue, "surround (mask first, red and blue, Q08C)",
+     {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
+      kYcbcrGeneral.set(kSeeThrough, kPackedRedBlue)}},
+    {kDirectColourKey, "surround (colour key, Q08C)",
+     {kSurroundVertex, kSpirv_surround_colour_key_frag, kTriangles, kOpaque,
+      kYcbcrGeneral.set(kSeeThrough, kColourKeyCut)},
+     kKeyMaskLayout},
+};
 
 Pipelines::~Pipelines() {
   if (!gpu_) return;
   VkDevice d = gpu_->device();
-  std::vector<VkPipeline> pipelines(std::begin(pipelines_), std::end(pipelines_));
-  pipelines.insert(pipelines.end(), std::begin(plain_), std::end(plain_));
-  pipelines.insert(pipelines.end(), std::begin(foveation_), std::end(foveation_));
-  pipelines.insert(pipelines.end(), std::begin(tp10_), std::end(tp10_));
-  pipelines.insert(pipelines.end(), std::begin(tp10Plain_), std::end(tp10Plain_));
-  for (const auto& order : keyed_)
-    for (const auto& look : order)
-      pipelines.insert(pipelines.end(), std::begin(look), std::end(look));
-  pipelines.insert(pipelines.end(), std::begin(keyDistance_), std::end(keyDistance_));
-  pipelines.push_back(keyReach_);
-  std::vector<VkPipelineLayout> layouts = {layout_, keyLayout_, tp10Layout_, tp10KeyLayout_};
-  for (int s = 0; s < kQ08cSitings; ++s) {
-    pipelines.insert(pipelines.end(), std::begin(q08c_[s]), std::end(q08c_[s]));
-    pipelines.insert(pipelines.end(), std::begin(q08cPlain_[s]), std::end(q08cPlain_[s]));
-    layouts.push_back(q08cLayout_[s]);
-    layouts.push_back(q08cKeyLayout_[s]);
-  }
-  for (const auto& finish : surround_)
-    for (const auto& pass : finish)
-      for (const auto& projection : pass)
-        for (const auto& cuts : projection)
-          pipelines.insert(pipelines.end(), std::begin(cuts), std::end(cuts));
+  std::vector<VkPipeline> pipelines;
+  for (const VkPipeline* slot : pipelineSlots_) pipelines.push_back(*slot);
+  std::vector<VkPipelineLayout> layouts;
+  for (const VkPipelineLayout* slot : layoutSlots_) layouts.push_back(*slot);
+  // Each handle once, even from a slot registered twice.
+  auto once = [](auto& handles) {
+    std::sort(handles.begin(), handles.end());
+    handles.erase(std::unique(handles.begin(), handles.end()), handles.end());
+  };
+  once(pipelines);
+  once(layouts);
   std::vector<VkSampler> samplers(std::begin(samplers_), std::end(samplers_));
   const VkDescriptorSetLayout setLayouts[2] = {setLayout_, keyMaskSetLayout_};
   gpu_->retire([d, pipelines, samplers, layouts, setLayouts] {
@@ -139,163 +244,71 @@ bool Pipelines::init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEy
     return false;
   if (!createSamplers() || !createDummy()) return false;
 
-  const Desc descs[kCount] = {
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
-       sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false},
-      {kSpirv_screen_vert, sizeof(kSpirv_screen_vert), kSpirv_screen_frag,
-       sizeof(kSpirv_screen_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, false},
-      {kSpirv_panel_vert, sizeof(kSpirv_panel_vert), kSpirv_panel_frag, sizeof(kSpirv_panel_frag),
-       VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true},
-      {kSpirv_pointer_vert, sizeof(kSpirv_pointer_vert), kSpirv_pointer_frag,
-       sizeof(kSpirv_pointer_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true},
-      {kSpirv_preview_vert, sizeof(kSpirv_preview_vert), kSpirv_preview_frag,
-       sizeof(kSpirv_preview_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
-       sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kMaskFirst, 4},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
-       sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kSharpened, 4},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
-       sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kMaskFirstSharpened,
-       4},
-      {kSpirv_screen_vert, sizeof(kSpirv_screen_vert), kSpirv_screen_sharpen_frag,
-       sizeof(kSpirv_screen_sharpen_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, false},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
-       sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kRedBlueFirst, 4},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
-       sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
-       kRedBlueFirstSharpened, 4},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_colour_key_frag,
-       sizeof(kSpirv_surround_colour_key_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
-       kColourKeyed, 4},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_colour_key_frag,
-       sizeof(kSpirv_surround_colour_key_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
-       kColourKeyedSharpened, 4},
-      {kSpirv_panel_vert, sizeof(kSpirv_panel_vert), kSpirv_panel_frag, sizeof(kSpirv_panel_frag),
-       VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true, kPanelPointedLook, 1},
-      {kSpirv_panel_vert, sizeof(kSpirv_panel_vert), kSpirv_panel_frag, sizeof(kSpirv_panel_frag),
-       VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true, kPanelFadedLook, 1},
-      {kSpirv_panel_vert, sizeof(kSpirv_panel_vert), kSpirv_panel_frag, sizeof(kSpirv_panel_frag),
-       VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true, kPanelStarsLook, 1},
-      {kSpirv_panel_vert, sizeof(kSpirv_panel_vert), kSpirv_panel_frag, sizeof(kSpirv_panel_frag),
-       VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, true, kPanelOcclusionLook, 1},
-  };
-  static const char* names[kCount] = {"surround",
-                                      "screen",
-                                      "panel",
-                                      "pointer",
-                                      "preview",
-                                      "surround (mask first)",
-                                      "surround (sharpened)",
-                                      "surround (mask first, sharpened)",
-                                      "screen (sharpened)",
-                                      "surround (mask first, red and blue)",
-                                      "surround (mask first, red and blue, sharpened)",
-                                      "surround (colour key)",
-                                      "surround (colour key, sharpened)",
-                                      "panel (pointed)",
-                                      "panel (value held)",
-                                      "panel (pointed, stars)",
-                                      "panel (video light occlusion)"};
+  static_assert(inIdOrder(kRecipes), "kRecipes: one recipe per Id, in Id order");
   std::vector<Job> jobs;
-  for (int i = 0; i < kCount; ++i) {
-    const VkPipelineLayout layout = layoutOf(static_cast<Id>(i));
-    add(jobs, descs[i], eyePass, names[i], &pipelines_[i], layout);
-    // A pass with a density map is not compatible with one without.
-    if (plainEyePass != eyePass) add(jobs, descs[i], plainEyePass, names[i], &plain_[i], layout);
-  }
-  addSurround(jobs, {kImage, kPlanes}, kSpirv_surround_frag, sizeof(kSpirv_surround_frag), layout_);
+  addRecipes(jobs, kRecipes, pipelines_, plain_, layout_, keyLayout_);
+  addSurround(jobs, {kImage, kPlanes}, kSpirv_surround_frag, layout_);
   for (SurroundSource source : {kImage, kPlanes})
-    addKeyed(jobs, source, kSpirv_surround_colour_key_frag, sizeof(kSpirv_surround_colour_key_frag),
-             kSpirv_key_distance_frag, sizeof(kSpirv_key_distance_frag), keyLayout_, layout_);
-  add(jobs,
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_key_reach_frag,
-       sizeof(kSpirv_key_reach_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false},
-      reachPass, "colour key reach", &keyReach_);
+    addKeyed(jobs, source, kSpirv_surround_colour_key_frag, kSpirv_key_distance_frag, keyLayout_,
+             layout_);
+  add(jobs, kKeyReach, reachPass, "colour key reach", &keyReach_);
   if (gpu.caps().foveation) {
-    const Desc debug{kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), kSpirv_foveation_frag,
-                     sizeof(kSpirv_foveation_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, true};
-    add(jobs, debug, eyePass, "foveation view", &foveation_[0]);
-    add(jobs, debug, plainEyePass, "foveation view (off)", &foveation_[1]);
+    add(jobs, kFoveationView, eyePass, "foveation view", &foveation_[0]);
+    add(jobs, kFoveationView, plainEyePass, "foveation view (off)", &foveation_[1]);
   }
   return createAll(jobs);
 }
 
 bool Pipelines::initTp10(VkDescriptorSetLayout setLayout, VkDescriptorSetLayout maskSetLayout) {
-  const Desc descs[kDirectCount] = {
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_tp10_frag,
-       sizeof(kSpirv_surround_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_tp10_frag,
-       sizeof(kSpirv_surround_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kMaskFirst, 4},
-      {kSpirv_screen_vert, sizeof(kSpirv_screen_vert), kSpirv_screen_tp10_frag,
-       sizeof(kSpirv_screen_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, false},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_tp10_frag,
-       sizeof(kSpirv_surround_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kRedBlueFirst,
-       4},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_colour_key_tp10_frag,
-       sizeof(kSpirv_surround_colour_key_tp10_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
-       kColourKeyed, 4},
-  };
-  static const char* names[kDirectCount] = {
-      "surround (TP10)", "surround (mask first, TP10)", "screen (TP10)",
-      "surround (mask first, red and blue, TP10)", "surround (colour key, TP10)"};
+  static_assert(inIdOrder(kTp10Recipes), "kTp10Recipes: one recipe per kDirect..., in order");
   std::vector<Job> jobs;
-  if (!addDirect(jobs, setLayout, maskSetLayout, descs, names, tp10Layout_, tp10KeyLayout_, tp10_,
+  if (!addDirect(jobs, setLayout, maskSetLayout, kTp10Recipes, tp10Layout_, tp10KeyLayout_, tp10_,
                  tp10Plain_))
     return false;
-  addSurround(jobs, {kTp10}, kSpirv_surround_tp10_frag, sizeof(kSpirv_surround_tp10_frag),
-              tp10Layout_);
-  addKeyed(jobs, kTp10, kSpirv_surround_colour_key_tp10_frag,
-           sizeof(kSpirv_surround_colour_key_tp10_frag), kSpirv_key_distance_tp10_frag,
-           sizeof(kSpirv_key_distance_tp10_frag), tp10KeyLayout_, tp10Layout_);
+  addSurround(jobs, {kTp10}, kSpirv_surround_tp10_frag, tp10Layout_);
+  addKeyed(jobs, kTp10, kSpirv_surround_colour_key_tp10_frag, kSpirv_key_distance_tp10_frag,
+           tp10KeyLayout_, tp10Layout_);
   return createAll(jobs);
 }
 
 bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
-  const Desc descs[kDirectCount] = {
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
-       sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kYcbcrGeneral, 4},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
-       sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kYcbcrMaskFirst, 4},
-      {kSpirv_screen_vert, sizeof(kSpirv_screen_vert), kSpirv_screen_frag,
-       sizeof(kSpirv_screen_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, false, kYcbcrGeneral, 4},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_frag,
-       sizeof(kSpirv_surround_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, kYcbcrRedBlueFirst,
-       4},
-      {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), kSpirv_surround_colour_key_frag,
-       sizeof(kSpirv_surround_colour_key_frag), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false,
-       kYcbcrColourKeyed, 4},
-  };
-  static const char* names[kDirectCount] = {
-      "surround (Q08C)", "surround (mask first, Q08C)", "screen (Q08C)",
-      "surround (mask first, red and blue, Q08C)", "surround (colour key, Q08C)"};
+  static_assert(inIdOrder(kQ08cRecipes), "kQ08cRecipes: one recipe per kDirect..., in order");
   // All sitings in one batch.
   std::vector<Job> jobs;
   for (int s = 0; s < kQ08cSitings; ++s) {
-    if (!addDirect(jobs, setLayouts[s], keyMaskSetLayout_, descs, names, q08cLayout_[s],
+    if (!addDirect(jobs, setLayouts[s], keyMaskSetLayout_, kQ08cRecipes, q08cLayout_[s],
                    q08cKeyLayout_[s], q08c_[s], q08cPlain_[s]))
       return false;
     const auto source = static_cast<SurroundSource>(kYcbcr + s);
-    addSurround(jobs, {source}, kSpirv_surround_frag, sizeof(kSpirv_surround_frag), q08cLayout_[s]);
-    addKeyed(jobs, source, kSpirv_surround_colour_key_frag, sizeof(kSpirv_surround_colour_key_frag),
-             kSpirv_key_distance_frag, sizeof(kSpirv_key_distance_frag), q08cKeyLayout_[s],
-             q08cLayout_[s]);
+    addSurround(jobs, {source}, kSpirv_surround_frag, q08cLayout_[s]);
+    addKeyed(jobs, source, kSpirv_surround_colour_key_frag, kSpirv_key_distance_frag,
+             q08cKeyLayout_[s], q08cLayout_[s]);
   }
   return createAll(jobs);
 }
 
+template <size_t N>
+void Pipelines::addRecipes(std::vector<Job>& jobs, const Recipe (&recipes)[N],
+                           VkPipeline* pipelines, VkPipeline* plain, VkPipelineLayout layout,
+                           VkPipelineLayout keyLayout) {
+  for (const Recipe& recipe : recipes) {
+    const VkPipelineLayout l = recipe.layout == kKeyMaskLayout ? keyLayout : layout;
+    add(jobs, recipe.desc, eyePass_, recipe.name, &pipelines[recipe.id], l);
+    // A pass with a density map is not compatible with one without.
+    if (plainEyePass_ != eyePass_)
+      add(jobs, recipe.desc, plainEyePass_, recipe.name, &plain[recipe.id], l);
+  }
+}
+
 bool Pipelines::addDirect(std::vector<Job>& jobs, VkDescriptorSetLayout setLayout,
-                          VkDescriptorSetLayout maskSetLayout, const Desc (&descs)[kDirectCount],
-                          const char* const (&names)[kDirectCount], VkPipelineLayout& layout,
+                          VkDescriptorSetLayout maskSetLayout,
+                          const Recipe (&recipes)[kDirectCount], VkPipelineLayout& layout,
                           VkPipelineLayout& keyLayout, VkPipeline (&pipelines)[kDirectCount],
                           VkPipeline (&plain)[kDirectCount]) {
   if (!createLayout({setLayout}, layout, "decoder frames' pipeline layout") ||
       !createLayout({setLayout, maskSetLayout}, keyLayout, "decoder frames' colour key layout"))
     return false;
-  for (int i = 0; i < kDirectCount; ++i) {
-    const VkPipelineLayout l = i == kDirectColourKey ? keyLayout : layout;
-    add(jobs, descs[i], eyePass_, names[i], &pipelines[i], l);
-    if (plainEyePass_ != eyePass_) add(jobs, descs[i], plainEyePass_, names[i], &plain[i], l);
-  }
+  addRecipes(jobs, recipes, pipelines, plain, layout, keyLayout);
   return true;
 }
 
@@ -309,6 +322,7 @@ bool Pipelines::createLayout(std::initializer_list<VkDescriptorSetLayout> sets,
   layoutInfo.pSetLayouts = sets.begin();
   layoutInfo.pushConstantRangeCount = 1;
   layoutInfo.pPushConstantRanges = &push;
+  layoutSlots_.push_back(&layout);
   return gpu_->check(vkCreatePipelineLayout(gpu_->device(), &layoutInfo, nullptr, &layout), what);
 }
 
@@ -318,34 +332,34 @@ bool Pipelines::createLayout(std::initializer_list<VkDescriptorSetLayout> sets,
 // the general ones). Each again with its mask read first (constant 6), for a
 // mask that holds a shrink's reach. Its distance pass reads the source from
 // the push constants.
-void Pipelines::addKeyed(std::vector<Job>& jobs, SurroundSource source, const uint32_t* fragment,
-                         size_t fragmentBytes, const uint32_t* distance, size_t distanceBytes,
-                         VkPipelineLayout keyLayout, VkPipelineLayout layout) {
+void Pipelines::addKeyed(std::vector<Job>& jobs, SurroundSource source, Shader fragment,
+                         Shader distance, VkPipelineLayout keyLayout, VkPipelineLayout layout) {
   for (int first = 0; first < 2; ++first)
     for (int look = 0; look < 2; ++look) {
-      const int32_t constants[] = {3, sourceConstant(source), 4, 0, 1, look, first};
-      add(jobs,
-          {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), fragment, fragmentBytes,
-           VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, constants, first ? 7u : 6u},
-          eyePass_, "surround (colour key, common mode)", &keyed_[first][look][source], keyLayout);
+      Constants constants = Constants{}
+                                .set(kProjection, kKeyedProjection)
+                                .set(kSource, sourceConstant(source))
+                                .set(kSeeThrough, kColourKeyCut)
+                                .set(kSharpen, false)
+                                .set(kBalance, true)
+                                .set(kToneLook, look);
+      // The mask-first twin alone has the constant in its map.
+      if (first) constants = constants.set(kKeyFirst, true);
+      add(jobs, {kSurroundVertex, fragment, kTriangles, kOpaque, constants}, eyePass_,
+          "surround (colour key, common mode)", &keyed_[first][look][source], keyLayout);
     }
-  add(jobs,
-      {kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert), distance, distanceBytes,
-       VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false},
-      distancePass_, "colour key distances", &keyDistance_[source], layout);
+  add(jobs, {kSpirv_fullscreen_vert, distance, kTriangles, kOpaque}, distancePass_,
+      "colour key distances", &keyDistance_[source], layout);
 }
 
 void Pipelines::add(std::vector<Job>& jobs, const Desc& desc, VkRenderPass pass, const char* what,
                     VkPipeline* pipeline, VkPipelineLayout layout) {
-  Job job{desc, {}, pass, layout, what, pipeline};
-  for (uint32_t i = 0; i < desc.constantCount; ++i) job.constants[i] = desc.constants[i];
-  job.desc.constants = nullptr;  // createAll() points it at job.constants
-  jobs.push_back(job);
+  jobs.push_back({desc, pass, layout, what, pipeline});
+  pipelineSlots_.push_back(pipeline);
 }
 
 void Pipelines::addSurround(std::vector<Job>& jobs, std::initializer_list<SurroundSource> sources,
-                            const uint32_t* fragment, size_t fragmentBytes,
-                            VkPipelineLayout layout) {
+                            Shader fragment, VkPipelineLayout layout) {
   for (SurroundSource source : sources)
     for (int finish = 0; finish < kFinishCount; ++finish)
       for (int p = 0; p < kProjectionCount; ++p)
@@ -356,11 +370,14 @@ void Pipelines::addSurround(std::vector<Job>& jobs, std::initializer_list<Surrou
             // Shrink's cut: not for cubemaps or with the look (the general ones).
             if (c == kGreenScreenShrink && (p == kCubemap || finish == kLookBalanced)) continue;
             // The look's pipelines apply the colour balance too.
-            const int32_t constants[] = {p, sourceConstant(source), c, 0, finish != kAsItIs,
-                                         finish == kLookBalanced};
-            add(jobs,
-                {kSpirv_surround_vert, sizeof(kSpirv_surround_vert), fragment, fragmentBytes,
-                 VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, constants, 6},
+            const Constants constants = Constants{}
+                                            .set(kProjection, p)
+                                            .set(kSource, sourceConstant(source))
+                                            .set(kSeeThrough, c)
+                                            .set(kSharpen, false)
+                                            .set(kBalance, finish != kAsItIs)
+                                            .set(kToneLook, finish == kLookBalanced);
+            add(jobs, {kSurroundVertex, fragment, kTriangles, kOpaque, constants},
                 plain ? plainEyePass_ : eyePass_, "surround (common mode)",
                 &surround_[finish][plain][p][source][c], layout);
           }
@@ -384,10 +401,11 @@ bool Pipelines::createAll(const std::vector<Job>& jobs) {
   std::vector<std::pair<VkShaderModule, VkShaderModule>> stages;  // vertex, fragment per job
   bool ok = true;
   for (const Job& job : jobs) {
-    stages.emplace_back(moduleFor(job.desc.vertex, job.desc.vertexBytes, job.what),
+    stages.emplace_back(moduleFor(job.desc.vertex.code, job.desc.vertex.bytes, job.what),
                         VK_NULL_HANDLE);
     if (stages.back().first)
-      stages.back().second = moduleFor(job.desc.fragment, job.desc.fragmentBytes, job.what);
+      stages.back().second =
+          moduleFor(job.desc.fragment.code, job.desc.fragment.bytes, job.what);
     if (!stages.back().second) {
       ok = false;
       break;
@@ -399,9 +417,7 @@ bool Pipelines::createAll(const std::vector<Job>& jobs) {
     std::atomic<size_t> next{0};
     auto work = [&] {
       for (size_t i; (i = next++) < jobs.size();) {
-        Desc desc = jobs[i].desc;
-        desc.constants = jobs[i].constants;
-        *jobs[i].pipeline = create(desc, stages[i].first, stages[i].second, jobs[i].pass,
+        *jobs[i].pipeline = create(jobs[i].desc, stages[i].first, stages[i].second, jobs[i].pass,
                                    jobs[i].what, jobs[i].layout);
       }
     };
@@ -437,9 +453,9 @@ VkShaderModule Pipelines::module(const uint32_t* code, size_t bytes, const char*
 
 VkPipeline Pipelines::create(const Desc& desc, VkRenderPass pass, const char* what,
                              VkPipelineLayout layout) {
-  const VkShaderModule vertex = module(desc.vertex, desc.vertexBytes, what);
+  const VkShaderModule vertex = module(desc.vertex.code, desc.vertex.bytes, what);
   const VkShaderModule fragment =
-      vertex ? module(desc.fragment, desc.fragmentBytes, what) : VK_NULL_HANDLE;
+      vertex ? module(desc.fragment.code, desc.fragment.bytes, what) : VK_NULL_HANDLE;
   const VkPipeline pipeline =
       fragment ? create(desc, vertex, fragment, pass, what, layout) : VK_NULL_HANDLE;
   vkDestroyShaderModule(gpu_->device(), vertex, nullptr);
@@ -457,12 +473,13 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
   stages[1].module = fragment;
   stages[1].pName = "main";
+  const Constants& constants = desc.constants;
   VkSpecializationMapEntry entries[kMaxConstants] = {};
-  for (uint32_t i = 0; i < desc.constantCount; ++i)
+  for (uint32_t i = 0; i < constants.count; ++i)
     entries[i] = {i, i * static_cast<uint32_t>(sizeof(int32_t)), sizeof(int32_t)};
-  const VkSpecializationInfo specialization{desc.constantCount, entries,
-                                            desc.constantCount * sizeof(int32_t), desc.constants};
-  if (desc.constantCount) stages[1].pSpecializationInfo = &specialization;
+  const VkSpecializationInfo specialization{constants.count, entries,
+                                            constants.count * sizeof(int32_t), constants.values};
+  if (constants.count) stages[1].pSpecializationInfo = &specialization;
 
   // Vertices come from gl_VertexIndex alone.
   VkPipelineVertexInputStateCreateInfo vertexInput{
