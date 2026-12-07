@@ -421,8 +421,67 @@ VkRect2D insideScreen(const VideoDraw& v, const EyeMatrices& eye, const VkRect2D
   return {{l, t}, {static_cast<uint32_t>(r - l), static_cast<uint32_t>(d - t)}};
 }
 
-// A full-view triangle drawn in `area` except `hole`: in up to four bands
-// around it, each with its own scissor, which is then the area's again.
+// The picture as the flat screen shows it, for a capture filling the view:
+// the screen at the anchor, unturned and unbent, seen from there.
+struct FlatPicture {
+  VideoDraw draw;
+  EyeMatrices eye;
+  // What makes what it shows: its picture and how it is drawn.
+  struct Look {
+    const void* image;
+    uint64_t generation;
+    float size[3], adjust[3], balance[3];
+    float range[4];  // a held decoded frame's, which the picture's adjustments change in place
+    uint32_t bits;
+  } look;
+};
+
+// One tap per pixel (Off): captures are blurred far more right after, and
+// on the Steam Frame the four of On made the capture cost twice as much.
+FlatPicture flatPicture(const VideoDraw& video) {
+  FlatPicture f;
+  f.draw = video;
+  f.draw.screen = ScreenPlacement{};
+  f.draw.screen.size = video.screen.size;
+  f.draw.screen.size.curve = 0.0f;
+  f.draw.antiShimmer = AntiShimmer::Off;
+  f.draw.correction = StereoCorrection{};
+  const ScreenSurface plane(f.draw.screen, eyeDisplayAspect(video.format, video.frameAspect));
+  f.eye = ScreenLight::captureEye(plane.width(), plane.height(), plane.distance());
+  FlatPicture::Look& look = f.look;
+  std::memset(&look, 0, sizeof look);
+  const Texture& t = *video.texture;
+  look.image = t.yuv ? static_cast<const void*>(t.yuv) : t.shared ? static_cast<const void*>(t.shared)
+                                                                  : static_cast<const void*>(t.image);
+  look.generation = t.yuv ? t.yuv->serial() : t.shared ? t.shared->content() : 0;
+  if (t.yuv) std::copy(t.yuv->color().range, t.yuv->color().range + 4, look.range);
+  look.size[0] = plane.width();
+  look.size[1] = plane.height();
+  look.size[2] = plane.distance();
+  for (int i = 0; i < 3; ++i) {
+    look.adjust[i] = video.adjust[i];
+    look.balance[i] = video.balance[i];
+  }
+  look.bits = uint32_t(video.flip) | uint32_t(video.tvGamma) << 1 | uint32_t(video.photo) << 2 |
+              uint32_t(video.mipmaps) << 3 | uint32_t(video.look) << 4 |
+              uint32_t(video.format.stereo) << 8;
+  return f;
+}
+
+// The part of `a` inside `b`: no width if none.
+VkRect2D intersection(const VkRect2D& a, const VkRect2D& b) {
+  const int32_t left = std::max(a.offset.x, b.offset.x), top = std::max(a.offset.y, b.offset.y);
+  const int32_t right = std::min(a.offset.x + static_cast<int32_t>(a.extent.width),
+                                 b.offset.x + static_cast<int32_t>(b.extent.width));
+  const int32_t bottom = std::min(a.offset.y + static_cast<int32_t>(a.extent.height),
+                                  b.offset.y + static_cast<int32_t>(b.extent.height));
+  if (right <= left || bottom <= top) return {};
+  return {{left, top}, {static_cast<uint32_t>(right - left), static_cast<uint32_t>(bottom - top)}};
+}
+
+// A full-view triangle drawn in
+// `area` except `hole`: in up to four bands around it, each with its own
+// scissor, which is then the area's again.
 void drawAround(VkCommandBuffer cmd, const VkRect2D& area, const VkRect2D& hole) {
   if (hole.extent.width == 0) {
     vkCmdDraw(cmd, 3, 1, 0, 0);
@@ -463,6 +522,7 @@ bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader
   targets_ = &targets;
   viewLight_.init(gpu, targets.plainRenderPass(), targets.format());
   screenLight_.init(gpu, pipelines_, targets.plainRenderPass(), targets.format());
+  glow_.init(gpu, pipelines_, targets.plainRenderPass(), targets.format());
   return keyMask_.initPasses(gpu) &&
          pipelines_.init(gpu, targets.renderPass(), targets.plainRenderPass(),
                          keyMask_.distancePass(), keyMask_.reachPass()) &&
@@ -679,6 +739,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
                            std::vector<SemaphoreWait>& waits) {
   VkCommandBuffer cmd = slot.cmd;
   screenLight_.collect();
+  glow_.collect();
   slot.timestampsWritten = 0;
   if (slot.queries) vkCmdResetQueryPool(cmd, slot.queries, 0, kCount);
   timestamp(slot, kStart, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
@@ -711,12 +772,18 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
   if (video && !testPattern_) drawKeyMask(cmd, *video, scene.clear, eyes, matrices);
   timestamp(slot, kKeyMaskDone, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
   recordScreenLight(slot, eyes, matrices, scene, video ? &*video : nullptr);
+  recordPictureGlow(slot, scene, video ? &*video : nullptr);
   timestamp(slot, kLightDone, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
   recordControllers(slot, eyes, matrices, scene, video ? &*video : nullptr, time);
 
   for (int i = 0; i < eyes.count; ++i) {
     const EyeImage& image = eyes.eyes[i];
     VkClearColorValue clear = clearColor(scene.clear);
+    // With a picture open Afterglow draws only its horizon's part of the
+    // view (drawAfterglow), and the rest is this clear: black, not the dark
+    // grey other looks clear to, which would show beside it.
+    if (scene.environment == Environment::Afterglow && scene.clear == ClearMode::Dark)
+      clear = VkClearColorValue{{0.0f, 0.0f, 0.0f, 1.0f}};
     if (testPattern_) {
       const float pulse = 0.5f + 0.5f * static_cast<float>(std::sin(time * 2.0));
       clear = i == 0 ? VkClearColorValue{{0.25f + 0.5f * pulse, 0.05f, 0.05f, 1.0f}}
@@ -738,6 +805,10 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
         if (scene.environment == Environment::NightSky) drawSky(cmd, room, image.area, hole);
         else if (scene.environment == Environment::SteamVr)
           drawAurora(cmd, room, scene.aurora, image.area, hole);
+        else if (scene.environment == Environment::Afterglow) {
+          drawAfterglow(cmd, room, scene, eyes, matrices, i, image.area, hole);
+          if (video) drawAfterglowLight(cmd, eye, scene, *video);
+        }
       }
       if (video) drawVideo(cmd, eye, i, *video, scene.clear, video->sharpen);
       if (video && video->texture && !scene.onPicture.empty())
@@ -801,6 +872,7 @@ void SceneRenderer::drawViewLight(VkCommandBuffer cmd, const EyeMatrices& matric
 void SceneRenderer::frameSubmitted(uint64_t value) {
   viewLight_.submitted();
   screenLight_.submitted(value);
+  glow_.submitted(value);
   for (FrameParticipant* p : participants_)
     if (p) p->frameSubmitted(value);
 }
@@ -808,6 +880,7 @@ void SceneRenderer::frameSubmitted(uint64_t value) {
 void SceneRenderer::frameAbandoned() {
   viewLight_.abandoned();
   screenLight_.abandoned();
+  glow_.abandoned();
   for (FrameParticipant* p : participants_)
     if (p) p->frameAbandoned();
   keyMask_.frameAbandoned();
@@ -840,49 +913,14 @@ void SceneRenderer::recordScreenLight(const GpuContext::FrameSlot& slot, const E
     screenLight_.off();
     return;
   }
-  // The picture as the screen shows it, flat, filling the capture: the
-  // screen at the anchor, unturned and unbent, seen from there. One tap per
-  // pixel (Off): it is blurred far more right after, and on the Steam Frame
-  // the four of On made the capture cost twice as much.
-  VideoDraw flat = *video;
-  flat.screen = ScreenPlacement{};
-  flat.screen.size = video->screen.size;
-  flat.screen.size.curve = 0.0f;
-  flat.antiShimmer = AntiShimmer::Off;
-  flat.correction = StereoCorrection{};
-  const float aspect = eyeDisplayAspect(video->format, video->frameAspect);
-  const ScreenSurface plane(flat.screen, aspect);
-  // What makes what it shows: its picture and how it is drawn.
-  struct Look {
-    const void* image;
-    uint64_t generation;
-    float size[3], adjust[3], balance[3];
-    float range[4];  // a held decoded frame's, which the picture's adjustments change in place
-    uint32_t bits;
-  } look;
-  std::memset(&look, 0, sizeof look);
-  const Texture& t = *video->texture;
-  look.image = t.yuv ? static_cast<const void*>(t.yuv) : t.shared ? static_cast<const void*>(t.shared)
-                                                                  : static_cast<const void*>(t.image);
-  look.generation = t.yuv ? t.yuv->serial() : t.shared ? t.shared->content() : 0;
-  if (t.yuv) std::copy(t.yuv->color().range, t.yuv->color().range + 4, look.range);
-  look.size[0] = plane.width();
-  look.size[1] = plane.height();
-  look.size[2] = plane.distance();
-  for (int i = 0; i < 3; ++i) {
-    look.adjust[i] = video->adjust[i];
-    look.balance[i] = video->balance[i];
-  }
-  look.bits = uint32_t(video->flip) | uint32_t(video->tvGamma) << 1 | uint32_t(video->photo) << 2 |
-              uint32_t(video->mipmaps) << 3 | uint32_t(video->look) << 4 |
-              uint32_t(video->format.stereo) << 8;
-  if (screenLight_.beginCapture(slot, &look, sizeof look)) {
+  const FlatPicture flat = flatPicture(*video);
+  if (screenLight_.beginCapture(slot, &flat.look, sizeof flat.look)) {
     const VkRect2D area{{0, 0}, {ScreenLight::kSize, ScreenLight::kSize}};
-    const EyeMatrices eye = ScreenLight::captureEye(plane.width(), plane.height(), plane.distance());
     plainEye_ = true;
-    drawVideo(slot.cmd, eyeData(eye, area, 0), 0, flat, ClearMode::Dark, 0.0f);
+    drawVideo(slot.cmd, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f);
     screenLight_.endCapture(slot);
   }
+  const float aspect = eyeDisplayAspect(video->format, video->frameAspect);
   // The screen as it is: its corners, a section or (curved) three.
   const ScreenSurface surface(video->screen, aspect);
   ScreenLight::Screen screen;
@@ -895,6 +933,97 @@ void SceneRenderer::recordScreenLight(const GpuContext::FrameSlot& slot, const E
   Vec3 positions[2];
   for (int i = 0; i < eyes.count && i < 2; ++i) positions[i] = scene.floor.pointInRoom(matrices[i].position);
   screenLight_.drawMaps(slot.cmd, screen, positions, std::min(eyes.count, 2));
+}
+
+void SceneRenderer::recordPictureGlow(const GpuContext::FrameSlot& slot, const FrameScene& scene,
+                                      const VideoDraw* video) {
+  if (testPattern_) return;
+  const std::optional<VideoDraw>& open = scene.video;
+  if (scene.environment != Environment::Afterglow || !open || !open->texture ||
+      open->format.projection != Projection::Flat) {
+    glow_.forget();
+    return;
+  }
+  // Its image not usable in this frame (recordFrame): the same picture,
+  // kept for the next.
+  if (!video || !video->texture) return;
+  // Each glow texel averages sixteen capture texels, then eases over time,
+  // and the light blurs it again, so nothing of the decoded frame's detail
+  // survives anyway.
+  const FlatPicture flat = flatPicture(*video);
+  if (glow_.beginCapture(slot, &flat.look, sizeof flat.look)) {
+    const VkRect2D area{{0, 0}, {PictureGlow::kCaptureSize, PictureGlow::kCaptureSize}};
+    plainEye_ = true;
+    drawVideo(slot.cmd, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f);
+    glow_.endCapture(slot, scene.afterglow.seconds);
+  }
+  glow_.ease(slot.cmd, scene.afterglow.seconds);
+  // The screen's light on the floor, at full strength: the eyes' draws
+  // scale it (drawAfterglowLight).
+  const ScreenSurface screen(video->screen, eyeDisplayAspect(video->format, video->frameAspect));
+  const AfterglowLightPush floor = afterglowLightPush(scene.floor.origin.y, screen, 1.0f);
+  glow_.lightFloor(slot.cmd, kDrawPushOffset, &floor, sizeof floor);
+}
+
+void SceneRenderer::drawAfterglow(VkCommandBuffer cmd, const EyeData& eye, const FrameScene& scene,
+                                  const EyeFrame& eyes, const EyeMatrices* matrices, int index,
+                                  const VkRect2D& area, const VkRect2D& hole) {
+  Vec3 head;
+  for (int i = 0; i < eyes.count; ++i) head = head + matrices[i].position * (1.0f / eyes.count);
+  const Vec3 offset = scene.floor.directionInRoom(matrices[index].position - head);
+  const AfterglowPush sky = afterglowPush(scene.afterglow, offset, eye.position[1]);
+  if (afterglowHorizonOnly(scene.afterglow)) {
+    // Only where the horizon's light reaches, and not where the opaque
+    // screen will cover it: the rest stays as cleared.
+    const AfterglowBand band = afterglowHorizonBand(matrices[index].orientation, eye.position[1], eye.tangents);
+    const float width = static_cast<float>(area.extent.width), height = static_cast<float>(area.extent.height);
+    const int32_t left = static_cast<int32_t>(band.left * width), top = static_cast<int32_t>(band.top * height);
+    const int32_t right = static_cast<int32_t>(band.right * width), bottom = static_cast<int32_t>(band.bottom * height);
+    if (right > left && bottom > top) {
+      const VkRect2D part{{area.offset.x + left, area.offset.y + top},
+                          {static_cast<uint32_t>(right - left), static_cast<uint32_t>(bottom - top)}};
+      vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kAfterglowHorizon));
+      pushEye(cmd, eye);
+      pushDraw(cmd, sky);
+      vkCmdSetScissor(cmd, 0, 1, &part);
+      drawAround(cmd, part, hole.extent.width ? intersection(hole, part) : VkRect2D{});
+      vkCmdSetScissor(cmd, 0, 1, &area);
+    }
+  } else {
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kAfterglow));
+    pushEye(cmd, eye);
+    pushDraw(cmd, sky);
+    // All of it, also under the screen: a pixel there costs less than its
+    // triangles drawn again for each side of a hole.
+    vkCmdDraw(cmd, kAfterglowVertices, 1, 0, 0);
+  }
+  bool stars = false;
+  const AfterglowStarsPush starsPush = afterglowStarsPush(scene.afterglow, stars);
+  if (!stars) return;
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kAfterglowStars));
+  pushEye(cmd, eye);
+  pushDraw(cmd, starsPush);
+  vkCmdDraw(cmd, kAfterglowStars * 6, 1, 0, 0);
+}
+
+void SceneRenderer::drawAfterglowLight(VkCommandBuffer cmd, const EyeData& eye, const FrameScene& scene,
+                                       const VideoDraw& video) {
+  const Texture* glow = glow_.glow();
+  const float light = glow_.light(scene.afterglow.seconds);
+  if (!glow || light <= 0.0f || !video.texture || video.format.projection != Projection::Flat) return;
+  const ScreenSurface screen(video.screen, eyeDisplayAspect(video.format, video.frameAspect));
+  const float opacity = scene.clear == ClearMode::Transparent ? video.opacity / 100.0f : 1.0f;
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kAfterglowLight));
+  pipelines_.bindTextures(cmd, glow, Pipelines::kSky);
+  pushEye(cmd, eye);
+  pushDraw(cmd, afterglowLightPush(scene.floor.origin.y, screen, light * opacity));
+  // The halo and the reflection read the glow, the pool its own light.
+  const uint32_t halo = 108 * 6, reflection = 108 * 6, pool = kAfterglowLightVertices - halo - reflection;
+  vkCmdDraw(cmd, halo + reflection, 1, 0, 0);
+  const Texture* floor = glow_.floorLight();
+  if (!floor) return;
+  pipelines_.bindTextures(cmd, floor, Pipelines::kSky);
+  vkCmdDraw(cmd, pool, 1, halo + reflection, 0);
 }
 
 void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMode clear,

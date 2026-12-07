@@ -206,11 +206,27 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
           .tip(at.batteryHint);
   }
 
-  // The view: what surrounds the flat screen, and passthrough for videos made for it.
+  // The view: what surrounds the flat screen, from a list, and passthrough
+  // for videos made for it.
   {
     GroupLayout view = page.group(1, t.groupView);
-    view.choice(t.environment, {t.environments[0], t.environments[1], t.environments[2]},
-                view_.environment, [](int i) { return command(MenuCommand::SetEnvironment, i)(); });
+    view.labelsFor({t.environment});
+    const bool open = openList_.is(Dropdown::Environment);
+    Row environment = view.select(t.environment, t.environments[view_.environment], [this] {
+      openList_.toggle(Dropdown::Environment);
+      return MenuCommand{};
+    }, open);
+    environment.control().opens = Dropdown::Environment;
+    if (open) {
+      const Button opener = environment.control();
+      std::vector<Button> entries;
+      for (int i = 0; i < kEnvironmentCount; ++i)
+        entries.push_back(textButton(t.environments[i], Icon::None, [this, i] {
+          openList_.close();
+          return command(MenuCommand::SetEnvironment, i)();
+        }, i == view_.environment));
+      addDropdownBelow(opener, std::move(entries));
+    }
     const AutoPassthroughStrings& pt = t.autoPassthrough;
     // Only where the room can show: the runtime blends the eye images over
     // it, or on a PC whose runtime doesn't, the room is drawn in key green

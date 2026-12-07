@@ -1,8 +1,12 @@
 #pragma once
 
+#include "afterglow.h"
+#include "afterglow_look.h"
 #include "aurora.h"
 #include "environment.h"
 #include "eye_state.h"
+#include "horizon_colour.h"
+#include "image_readback.h"
 #include "room_colour.h"
 #include "screen_light.h"
 #include "steamvr_settings.h"
@@ -13,7 +17,9 @@ struct FrameScene;
 // What surrounds a flat screen in the dark scene (Environment): which one is
 // drawn behind it, and what SteamVR's look shows this frame (aurora.h),
 // turning to its theatre look while a picture is open on the flat screen
-// (TheatreLook), in the picture's colours (RoomColour).
+// (TheatreLook), in the picture's colours (RoomColour); or what Afterglow
+// shows (afterglow.h), its own light gone while a picture is open
+// (AfterglowLook) and the picture's on the horizon instead (HorizonColour).
 class Surroundings {
  public:
   struct Input {
@@ -28,6 +34,10 @@ class Surroundings {
     float screenRight[2] = {1, 0};
     // The latest copy of the screen's blurred picture (ScreenLight).
     ScreenLight::Readback readback;
+    // Afterglow: where the screen is from the person (its anchor's forward
+    // axis, x and z), and the latest copy of its picture (PictureGlow).
+    float screenAhead[2] = {0, -1};
+    ImageReadback::Pixels capture;
     // What the person chose for SteamVR's own (SteamvrSettings); none:
     // SteamVR's defaults.
     const SteamvrEnvironment* steamvr = nullptr;
@@ -39,10 +49,15 @@ class Surroundings {
 
  private:
   void colourRoom(const Input& in, const SteamvrEnvironment& look, bool light);
+  void updateAfterglow(const Input& in);
 
   Environment shown_ = Environment::None;
   FloorPose floor_;
   AuroraScene aurora_;
+  AfterglowScene afterglow_;
+  AfterglowLook afterglowLook_;
+  HorizonColour horizon_;
+  uint64_t horizonSaw_ = 0;  // the capture HorizonColour saw last
   TheatreLook theatre_;
   RoomColour room_;
   uint64_t analysed_ = 0;  // the readback RoomColour saw last

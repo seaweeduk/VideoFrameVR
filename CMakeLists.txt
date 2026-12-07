@@ -75,8 +75,13 @@ add_executable(videoframevr
   src/controller_pass.cpp
   src/controller_view.cpp
   src/view_light.cpp
+  src/afterglow.cpp
+  src/afterglow_look.cpp
+  src/horizon_colour.cpp
+  src/image_readback.cpp
   src/aurora.cpp
   src/room_colour.cpp
+  src/picture_glow.cpp
   src/screen_light.cpp
   src/surroundings.cpp
   src/theatre_look.cpp
@@ -330,6 +335,8 @@ set(SHADER_INCLUDES
   ${SHADER_DIR}/aurora.glsl
   ${SHADER_DIR}/floor_tiles.glsl
   ${SHADER_DIR}/screen_light.glsl
+  ${SHADER_DIR}/afterglow.glsl
+  ${SHADER_DIR}/afterglow_light.glsl
 )
 set(SHADER_HEADERS)
 foreach(shader IN ITEMS
@@ -343,6 +350,16 @@ foreach(shader IN ITEMS
     background.vert
     background.frag
     aurora.frag
+    afterglow.vert
+    afterglow.frag
+    afterglow_horizon.frag
+    afterglow_stars.vert
+    afterglow_stars.frag
+    afterglow_light.vert
+    afterglow_light.frag
+    afterglow_pool.frag
+    glow_down.frag
+    glow_ease.frag
     light_blur.frag
     ltc_light.frag
     surround.frag

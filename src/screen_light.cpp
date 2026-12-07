@@ -47,41 +47,6 @@ void push(VkCommandBuffer cmd, const Pipelines& pipelines, const void* data, uin
                      0, bytes, data);
 }
 
-void beginPass(VkCommandBuffer cmd, VkRenderPass pass, VkFramebuffer framebuffer, VkRect2D area,
-               bool clear) {
-  VkClearValue black{};
-  black.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
-  VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-  begin.renderPass = pass;
-  begin.framebuffer = framebuffer;
-  begin.renderArea = area;
-  begin.clearValueCount = clear ? 1 : 0;
-  begin.pClearValues = clear ? &black : nullptr;
-  vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
-}
-
-void viewport(VkCommandBuffer cmd, VkRect2D area) {
-  const VkViewport v{static_cast<float>(area.offset.x), static_cast<float>(area.offset.y),
-                     static_cast<float>(area.extent.width), static_cast<float>(area.extent.height),
-                     0.0f, 1.0f};
-  vkCmdSetViewport(cmd, 0, 1, &v);
-  vkCmdSetScissor(cmd, 0, 1, &area);
-}
-
-void imageBarrier(VkCommandBuffer cmd, VkImage image, uint32_t level, VkImageLayout from,
-                  VkImageLayout to, VkPipelineStageFlags srcStage, VkAccessFlags srcAccess,
-                  VkPipelineStageFlags dstStage, VkAccessFlags dstAccess) {
-  VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-  b.srcAccessMask = srcAccess;
-  b.dstAccessMask = dstAccess;
-  b.oldLayout = from;
-  b.newLayout = to;
-  b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-  b.image = image;
-  b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, level, 1, 0, 1};
-  vkCmdPipelineBarrier(cmd, srcStage, dstStage, 0, 0, nullptr, 0, nullptr, 1, &b);
-}
-
 void setFloat3(float* out, Vec3 v) {
   out[0] = v.x;
   out[1] = v.y;
@@ -293,8 +258,8 @@ bool ScreenLight::beginCapture(const GpuContext::FrameSlot& slot, const void* lo
   vkCmdPipelineBarrier(slot.cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
                        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0, nullptr, 0, nullptr);
   const VkRect2D area{{0, 0}, {kSize, kSize}};
-  beginPass(slot.cmd, plainPass_, chainTargets_[0], area, true);
-  viewport(slot.cmd, area);
+  beginOffscreenPass(slot.cmd, plainPass_, chainTargets_[0], area, true);
+  setViewport(slot.cmd, area);
   return true;
 }
 
@@ -325,15 +290,15 @@ void ScreenLight::blur(VkCommandBuffer cmd) {
     const uint32_t size = kSize >> i;
     const float texel = 1.0f / static_cast<float>(size);
     const VkRect2D same{{0, 0}, {size, size}}, half{{0, 0}, {size / 2, size / 2}};
-    beginPass(cmd, blurPass_, acrossTargets_[i], same, false);
-    viewport(cmd, same);
+    beginOffscreenPass(cmd, blurPass_, acrossTargets_[i], same, false);
+    setViewport(cmd, same);
     pipelines_->bindTextures(cmd, &chainLevels_[i], Pipelines::kChroma);
     const BlurPush across{{texel, 0.0f, texel, texel}};
     push(cmd, *pipelines_, &across, sizeof across);
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdEndRenderPass(cmd);
-    beginPass(cmd, blurPass_, chainTargets_[i + 1], half, false);
-    viewport(cmd, half);
+    beginOffscreenPass(cmd, blurPass_, chainTargets_[i + 1], half, false);
+    setViewport(cmd, half);
     pipelines_->bindTextures(cmd, &acrossLevels_[i], Pipelines::kChroma);
     const BlurPush down{{0.0f, texel, 2.0f * texel, 2.0f * texel}};
     push(cmd, *pipelines_, &down, sizeof down);
@@ -405,13 +370,13 @@ void ScreenLight::drawMaps(VkCommandBuffer cmd, const Screen& screen,
   const VkRect2D area = diffuse ? VkRect2D{{0, 0}, {kAtlasWidth, kAtlasHeight}}
                                 : VkRect2D{{static_cast<int32_t>(kDiffuseSize), 0},
                                            {kSpecularSize, 2 * kSpecularSize}};
-  beginPass(cmd, mapPass_, atlasTarget_, area, false);
+  beginOffscreenPass(cmd, mapPass_, atlasTarget_, area, false);
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, lightPipeline_);
   pipelines_->bindTextures(cmd, &picture_, Pipelines::kSky, &tables_);
   if (diffuse) {
     diffuseMadeFrom_ = std::move(from);
     setFloat3(p.eye, eyes[0]);
-    viewport(cmd, {{0, 0}, {kDiffuseSize, kDiffuseSize}});
+    setViewport(cmd, {{0, 0}, {kDiffuseSize, kDiffuseSize}});
     push(cmd, *pipelines_, &p, sizeof p);
     vkCmdDraw(cmd, 3, 1, 0, 0);
   }
@@ -420,7 +385,7 @@ void ScreenLight::drawMaps(VkCommandBuffer cmd, const Screen& screen,
     setFloat3(p.eye, eyes[i]);
     p.mode[2] = static_cast<int32_t>(kDiffuseSize);
     p.mode[3] = static_cast<int32_t>(kSpecularSize * i);
-    viewport(cmd, {{p.mode[2], p.mode[3]}, {kSpecularSize, kSpecularSize}});
+    setViewport(cmd, {{p.mode[2], p.mode[3]}, {kSpecularSize, kSpecularSize}});
     push(cmd, *pipelines_, &p, sizeof p);
     vkCmdDraw(cmd, 3, 1, 0, 0);
   }

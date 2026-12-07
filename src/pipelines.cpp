@@ -4,6 +4,13 @@
 
 #include <cstdint>
 // The SPIR-V headers declare bare arrays: <cstdint> first.
+#include "shaders/afterglow.frag.h"
+#include "shaders/afterglow_horizon.frag.h"
+#include "shaders/afterglow.vert.h"
+#include "shaders/afterglow_stars.frag.h"
+#include "shaders/afterglow_stars.vert.h"
+#include "shaders/afterglow_light.frag.h"
+#include "shaders/afterglow_light.vert.h"
 #include "shaders/aurora.frag.h"
 #include "shaders/aurora_fdm.frag.h"
 #include "shaders/background.frag.h"
@@ -154,6 +161,14 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
      {kSpirv_background_vert, kSpirv_background_frag, kTriangles, kOpaque}},
     {kAurora, "aurora",
      {kSpirv_background_vert, kSpirv_aurora_frag, kTriangles, kOpaque}},
+    {kAfterglow, "afterglow",
+     {kSpirv_afterglow_vert, kSpirv_afterglow_frag, kTriangles, kOpaque}},
+    {kAfterglowStars, "afterglow stars",
+     {kSpirv_afterglow_stars_vert, kSpirv_afterglow_stars_frag, kTriangles, kBlended}},
+    {kAfterglowLight, "afterglow light",
+     {kSpirv_afterglow_light_vert, kSpirv_afterglow_light_frag, kTriangles, kBlended}},
+    {kAfterglowHorizon, "afterglow horizon",
+     {kSpirv_background_vert, kSpirv_afterglow_horizon_frag, kTriangles, kOpaque}},
 };
 
 // Decoder frames' general pipelines (tp10(), q08c()).
