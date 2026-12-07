@@ -239,7 +239,7 @@ bool FrameLoop::startFrame() {
   // Pipelined (--video-pipeline), the video frame rendered in the last
   // iteration is shown from this headset frame on.
   player.showRendered();
-  drawPictureAhead();
+  drawFrameAhead();
   // Frame's Q10C conversion is asynchronous GPU work, independent of the
   // head pose. Submit it before the runtime wait so it can finish while
   // SteamVR paces the frame, rather than consuming the eye-render deadline.
@@ -342,8 +342,7 @@ bool FrameLoop::submitFrame() {
                   xr.eyeHeight(0), xr.eyeImageWidth(0), xr.eyeImageHeight(0),
                   std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - switchStart)
                       .count());
-    foveation.update(headValid && settings.foveationLearned ? gazeCorrection.fit() : GazeFit{},
-                     headRot);
+    updateFoveation();
     // Not over the room while Match the room reads it.
     scene.showFoveation = !roomBlank && quality.foveationShown() && foveation.active();
     if (scene.showFoveation)
@@ -367,15 +366,15 @@ bool FrameLoop::submitFrame() {
     }
     shown.uploads = uploader.needsFrame();
     shownCanvases = uploader.canvasesGone();
-    const FrameReuse::Reason reason = roomBlank || opts.xrTest || !xr.canShowAgain()
-                                          ? FrameReuse::Off : frameReuse.compare(shown);
+    const FrameReuse::Reason reason =
+        ahead.judged(roomBlank || opts.xrTest || !xr.canShowAgain() ? FrameReuse::Off : frameReuse.compare(shown),
+                     pipelineVideo && headFree());
     shownAgain = reason == FrameReuse::Same;
     ++framesBy[reason];
-    ahead.judged(reason);
     if (shownAgain) timer.lap(FrameTimer::Fence);
     else drawn = drawEyes(shown);
   } else {
-    ahead.judged(FrameReuse::Off);
+    ahead.judged(FrameReuse::Off, false);
   }
   gpu.collect();
   if (drawn && roomBlank) passthrough.blankSubmitted();
@@ -446,10 +445,18 @@ bool FrameLoop::drawEyes(const FrameReuse::Frame& frame) {
   return drawn;
 }
 
+bool FrameLoop::headFree() const {
+  return scene.video && !scene.video->correction.eyes[0].on && !scene.video->correction.eyes[1].on;
+}
+
+void FrameLoop::updateFoveation() {
+  foveation.update(headValid && settings.foveationLearned ? gazeCorrection.fit() : GazeFit{}, headRot);
+}
+
 // Before the runtime's wait, the next frame's eye images, while only the
-// video's picture or the frame's age asks for them (draw_ahead.h). The scene
-// is still the frame before's, but for the picture.
-void FrameLoop::drawPictureAhead() {
+// video's picture, the frame's age, the head or the gaze asks for them
+// (draw_ahead.h). The scene is still the frame before's, but for the picture.
+void FrameLoop::drawFrameAhead() {
   // Not pipelined, the picture due is only known after the wait (render()).
   if (!pipelineVideo) return;
   const Texture* picture = player.texture();
@@ -458,19 +465,34 @@ void FrameLoop::drawPictureAhead() {
   const bool plain = scene.video && scene.video->texture && picture &&
                      uploader.canvasesGone() == shownCanvases && !uploader.needsFrame() &&
                      !player.loading() && !appLock.locked();
-  const bool due = player.pictureVersion() != shown.picture ||
-                   frameReuse.tooOldAt(xr.displayTime() + xr.displayPeriod());
-  if (!ahead.wanted({frameReuse.enabled(), due, plain})) return;
+  DrawAhead::Input in;
+  in.reuse = frameReuse.enabled();
+  in.due = player.pictureVersion() != shown.picture ||
+           frameReuse.tooOldAt(xr.displayTime() + xr.displayPeriod());
+  in.plain = plain;
+  in.headFree = headFree();
+  if (!ahead.wanted(in)) return;
+  updateFoveation();  // the gaze as it is now, with the eyes it was corrected for
   const std::optional<double> displayTime = xr.locateAhead();
   if (!displayTime) return;
-  scene.video->texture = picture;
   FrameReuse::Frame frame = shown;
   frame.picture = player.pictureVersion();
   frame.displayTime = *displayTime;
   frame.eyes = &xr.eye(0);
+  for (int i = 0; i < 2; ++i) {
+    frame.mapOffset[i] = foveation.offset(i);
+    frame.sharp[i] = foveation.sharpSize(i);
+  }
+  const std::optional<DrawAhead::Cause> cause =
+      DrawAhead::cause(in, in.due ? FrameReuse::Picture : frameReuse.compare(frame));
+  if (!cause) {
+    xr.cancelAhead();
+    return;
+  }
+  scene.video->texture = picture;
   const bool drawn = drawEyes(frame);
   xr.finishAhead(drawn);
-  if (drawn) ahead.drawn();
+  if (drawn) ahead.drawn(*cause);
   mirror.present();
   timer.lap(FrameTimer::Swap);
 }

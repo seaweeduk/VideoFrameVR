@@ -254,7 +254,9 @@ class FrameLoop : private FrameLoopParts {
   void buildScene(const HandState& hand, const FocusInput& focusIn, const FocusOutput& focusOut);
   bool submitFrame();
   bool drawEyes(const FrameReuse::Frame& frame);
-  void drawPictureAhead();
+  void drawFrameAhead();
+  void updateFoveation();
+  bool headFree() const;  // no stereo correction follows the head
 
   bool peeking = false;  // Peek at the room is held: the room shows instead of the video
   std::optional<double> softwareSince;  // the video has played in software decoding since
@@ -273,7 +275,7 @@ class FrameLoop : private FrameLoopParts {
   // Frames shown again and drawn, by FrameReuse::Reason: for --timing's
   // lines and its totals at the end.
   unsigned long long framesBy[FrameReuse::kReasons] = {}, framesReported[FrameReuse::kReasons] = {};
-  DrawAhead ahead;  // a new picture's eye images drawn before the runtime's wait
+  DrawAhead ahead;  // eye images drawn before the runtime's wait
   EyeCorrection shownCorrection;  // the left eye's stereo correction, as last drawn
   // What each frame works out, set by the phase named and read by the ones
   // after it.

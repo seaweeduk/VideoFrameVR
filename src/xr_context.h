@@ -164,6 +164,8 @@ class XrContext {
   // After locateAhead(): gives the images back to the runtime, as the ones
   // the next frame can show (canShowAgain()) if `drawn` (submitted).
   void finishAhead(bool drawn);
+  // After locateAhead(), with nothing drawn: back between frames.
+  void cancelAhead();
   // Acquires and waits for both eye images, as late as possible before
   // drawing them; nullptr if they cannot be had (the frame then ends
   // without them).
@@ -308,7 +310,8 @@ class XrContext {
   std::variant<NotNeeded, WaitingForFirstScene, FirstSceneShown, Hiding> launchDashboard_;
   bool layerHeld_ = false;  // the last frame ended with the eyes, still the swapchains' newest
   // From beginFrame() to the frame's end: begun, then its eyes located and
-  // to be drawn. Ahead: from locateAhead() to finishAhead(), between frames.
+  // to be drawn. Ahead: from locateAhead() to finishAhead() or cancelAhead(),
+  // between frames.
   enum class Frame { None, Begun, Located, Ahead };
   Frame frame_ = Frame::None;
   XrViewStateFlags viewStateFlags_ = 0;  // current locate only, even if partly valid

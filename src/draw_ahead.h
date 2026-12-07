@@ -2,10 +2,11 @@
 
 #include "frame_reuse.h"
 
+#include <optional>
 #include <string>
 
-// Drawing a new video picture's eye images before the runtime's frame wait,
-// for the frame it is due in, instead of after it.
+// Drawing a frame's eye images before the runtime's frame wait, for the
+// frame they are due in, instead of after it.
 //
 // SteamVR's xrBeginFrame puts a wait for the compositor's work in progress
 // on the app's GPU queue: eye images submitted after it start only once that
@@ -23,9 +24,12 @@
 // frame, the rest of the scene as the frame before drew it. That frame then
 // shows them as it would show any frame again (FrameReuse::compare), or
 // draws its own if the head or the gaze moved too far meanwhile, or anything
-// else changed.
+// else changed. Also for a frame the head's predicted turn or move, or the
+// gaze as it is now, would draw anyway, unless the picture's stereo
+// correction follows the head.
 class DrawAhead {
  public:
+  enum class Cause { Picture, Moved };
   struct Input {
     bool reuse = false;       // frame reuse is on
     // The next frame is drawn: the video's picture is not the one last drawn,
@@ -33,13 +37,19 @@ class DrawAhead {
     bool due = false;
     // The scene before can be drawn again: its picture ready, nothing in it gone.
     bool plain = false;
+    bool headFree = false;  // no stereo correction follows the head
   };
   bool wanted(const Input& in) const;
+  // `predicted`: FrameReuse::compare() for the next frame at its predicted eyes.
+  static std::optional<Cause> cause(const Input& in, FrameReuse::Reason predicted);
   // Drawn ahead and submitted.
-  void drawn();
+  void drawn(Cause cause);
   // Each frame's choice: Same if it showed the last drawn frame again, else
-  // why it drew its own (FrameReuse::Off if it drew none).
-  void judged(FrameReuse::Reason reason);
+  // why it drew its own (FrameReuse::Off if it drew none). Returns it, but
+  // Same for Gaze if `deferGaze` and the frame before didn't wait already: it
+  // shows the last drawn frame once more, and the next frame is drawn ahead
+  // with the gaze as it is then.
+  FrameReuse::Reason judged(FrameReuse::Reason reason, bool deferGaze);
   // --timing: frames drawn ahead and shown, and drawn ahead but drawn again,
   // since the last report, or in all.
   std::string report();
@@ -50,10 +60,12 @@ class DrawAhead {
   // nothing was drawn to show, or it showed what is never shown again: a seek
   // preview, a photo, Show foveation), or drew its own as the hands or the
   // menu changed (Moving too); or else (Quiet); or a frame was drawn ahead
-  // for the next one to show (Drawn).
-  enum class State { Moving, Quiet, Drawn };
+  // for the next one to show, for its picture or as the head or the gaze moved
+  // (Drawn...), or it waited for the gaze (Deferred).
+  enum class State { Moving, Quiet, DrawnForPicture, DrawnMoved, Deferred };
   struct Counts {
     unsigned long long shown = 0, redrawn = 0;
+    unsigned long long movedShown = 0, movedRedrawn = 0;
   };
   static std::string text(const Counts& counts);
 
