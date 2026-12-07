@@ -176,7 +176,13 @@ void Menu::languageChanged() {
   StashPages::staleStudios(*this);
 }
 
-void Menu::update(const MenuView& view) {
+// What update() found changed in the new view, for the steps after it.
+struct Menu::ViewChanges {
+  Accent accent;
+  bool ticked, playing, changed;
+};
+
+Menu::ViewChanges Menu::compareView(const MenuView& view) {
   // A new colour redraws the whole menu; dragging a colour slider does that
   // at most ten times a second (the last value always arrives).
   Accent accent = view.accent;
@@ -215,6 +221,10 @@ void Menu::update(const MenuView& view) {
       stashShown(*view.stash) != stashShown(*view_.stash) ||
       view.scripts.enabled != view_.scripts.enabled || view.scripts.address != view_.scripts.address ||
       a.chapters.size() != b.chapters.size() || a.chapter != b.chapter;
+  return {accent, ticked, playing, changed};
+}
+
+void Menu::updateBeforeSwap(const MenuView& view, const Accent& accent, bool changed) {
   // These values change only their slider rows, not the strip or the page's layout.
   const auto& [brightness, contrast, saturation, balance, matchColour, matchBrightness, zoom,
                viewpoint, opacity, sharpen, audioOffsetMs, screen, subtitleSize, subtitleRaise,
@@ -272,6 +282,9 @@ void Menu::update(const MenuView& view) {
     accent_ = accentColours(accent);
     finishes_.setAccent(accent_);
   }
+}
+
+void Menu::commitView(const MenuView& view, const Accent& accent, bool changed, bool playing, bool ticked) {
   const AppLockView lockWas = view_.appLock;
   if (&view == &nextView_) std::swap(view_, nextView_);
   else view_ = view;
@@ -290,6 +303,9 @@ void Menu::update(const MenuView& view) {
     strip_.clockMinute = minute;
     strip_.clockTicked = true;
   }
+}
+
+void Menu::advanceBackgroundWork() {
   // New thumbnails only matter while the file browser shows them. They are
   // drawn in batches: each redraw of the browser costs a little.
   const bool newThumbnails = thumbnailer_ && thumbnailer_->update();
@@ -326,6 +342,9 @@ void Menu::update(const MenuView& view) {
   }
   updateNetwork();
   updateStashFolders();
+}
+
+void Menu::pollFoldersAndLibrary() {
   // A folder read in the background: its entries, later their dates and sizes.
   const bool reading = files_.listing.reading();
   if (files_.listing.poll()) {
@@ -374,6 +393,14 @@ void Menu::update(const MenuView& view) {
     refreshLibraryRecords();
     browserChanged();
   }
+}
+
+void Menu::update(const MenuView& view) {
+  const auto [accent, ticked, playing, changed] = compareView(view);
+  updateBeforeSwap(view, accent, changed);
+  commitView(view, accent, changed, playing, ticked);
+  advanceBackgroundWork();
+  pollFoldersAndLibrary();
 }
 
 void Menu::updateVideoSettings(const MenuView& view) {
@@ -2108,6 +2135,82 @@ void Menu::sliderChanged(MenuCommand::Type type, double below, int option) {
     }
 }
 
+void Menu::damagePointedParts(PointedPart (&pointedWas)[3], int pointedWasCount, bool listMoved,
+                              bool sideMoved, std::vector<Damage>& pointed) {
+  PointedPart now[3];
+  const int count = pointedParts(now);
+  const double listUp = listMoved && list_.drawn
+                            ? (list_.offset + list_.fraction - *list_.drawn) * list_.rowHeight
+                            : 0;
+  const double sideUp = sideMoved && side_.drawn ? side_.position - *side_.drawn : 0;
+  for (int i = 0; i < pointedWasCount; ++i) {
+    const double up = pointedWas[i].scrolls ? listUp : pointedWas[i].side ? sideUp : 0;
+    pointedWas[i].y0 -= up;
+    pointedWas[i].y1 -= up;
+  }
+  const auto add = [&](const PointedPart& p, const PointedPart* others, int n) {
+    for (int i = 0; i < n; ++i)
+      if (p.x0 == others[i].x0 && p.y0 == others[i].y0 && p.x1 == others[i].x1 && p.y1 == others[i].y1)
+        return;
+    const Damage d{std::max(0, static_cast<int>(std::floor(p.x0))), std::max(0, static_cast<int>(std::floor(p.y0))),
+                   std::min(kBrowserWidth, static_cast<int>(std::ceil(p.x1))),
+                   std::min(kBrowserHeight, static_cast<int>(std::ceil(p.y1)))};
+    if (d.x0 < d.x1 && d.y0 < d.y1) pointed.push_back(d);
+  };
+  for (int i = 0; i < pointedWasCount; ++i) add(pointedWas[i], now, count);
+  for (int i = 0; i < count; ++i) add(now[i], pointedWas, pointedWasCount);
+}
+
+void Menu::redrawStrip(bool stripAll, bool onlyTime) {
+  int first = 0, end = 0;
+  shownRows(kMain, first, end);
+  // What a list or tooltip left above the body shows at the panel's top
+  // edge (its filtering and smaller mip levels): cleared once it goes.
+  const bool clearAbove = first >= kStripBodyY && stripAboveDrawn_;
+  stripAboveDrawn_ = first < kStripBodyY;
+  Damage boxes[kStripParts + 1];
+  int count = 0;
+  if (stripAll) {
+    boxes[count++] = {0, first, kMainWidth, end};
+  } else {
+    for (int i = 0; i < stripParts_; ++i) {
+      const double* p = stripPart_[i];
+      Damage d{std::max(0, static_cast<int>(std::floor(p[0]))), std::max(first, static_cast<int>(std::floor(p[1]))),
+               std::min(kMainWidth, static_cast<int>(std::ceil(p[2]))), std::min(end, static_cast<int>(std::ceil(p[3])))};
+      if (d.x0 >= d.x1 || d.y0 >= d.y1) continue;
+      // Whole pixels apart may meet: one box, so no pixel is drawn twice.
+      for (int j = 0; j < count;) {
+        const Damage& o = boxes[j];
+        if (d.x0 < o.x1 && o.x0 < d.x1 && d.y0 < o.y1 && o.y0 < d.y1) {
+          d = {std::min(d.x0, o.x0), std::min(d.y0, o.y0), std::max(d.x1, o.x1), std::max(d.y1, o.y1)};
+          boxes[j] = boxes[--count];
+          j = 0;
+        } else {
+          ++j;
+        }
+      }
+      boxes[count++] = d;
+    }
+  }
+  if (clearAbove) boxes[count++] = {0, 0, kMainWidth, kStripBodyY};
+  if (count > 0) {
+    cairo_t* cr = canvases_[kMain].cr();
+    cairo_save(cr);
+    for (int i = 0; i < count; ++i)
+      cairo_rectangle(cr, boxes[i].x0, boxes[i].y0, boxes[i].x1 - boxes[i].x0, boxes[i].y1 - boxes[i].y0);
+    cairo_clip(cr);
+    drawMain(cr);  // its frame replaces what was there
+    cairo_restore(cr);
+    const CairoCanvas::Show show =
+        onlyTime && !clearAbove ? CairoCanvas::Show::WithNextFrame : CairoCanvas::Show::Now;
+    for (int i = 0; i < count; ++i)
+      canvases_[kMain].upload(boxes[i].y0, boxes[i].y1, boxes[i].x0, boxes[i].x1, show);
+  }
+  if (stripAll && !view_.keyPicking) {
+    strip_.bandDrawn = bandMarks();
+  }
+}
+
 void Menu::redraw() {
   if (setupShown()) {
     SetupPages::redraw(*this);
@@ -2208,81 +2311,14 @@ void Menu::redraw() {
   // the move.
   std::vector<Damage> pointed;
   if (browser && !whole) {
-    PointedPart now[3];
-    const int count = pointedParts(now);
-    const double listUp = listMoved && list_.drawn
-                              ? (list_.offset + list_.fraction - *list_.drawn) * list_.rowHeight
-                              : 0;
-    const double sideUp = sideMoved && side_.drawn ? side_.position - *side_.drawn : 0;
-    for (int i = 0; i < pointedWasCount; ++i) {
-      const double up = pointedWas[i].scrolls ? listUp : pointedWas[i].side ? sideUp : 0;
-      pointedWas[i].y0 -= up;
-      pointedWas[i].y1 -= up;
-    }
-    const auto add = [&](const PointedPart& p, const PointedPart* others, int n) {
-      for (int i = 0; i < n; ++i)
-        if (p.x0 == others[i].x0 && p.y0 == others[i].y0 && p.x1 == others[i].x1 && p.y1 == others[i].y1)
-          return;
-      const Damage d{std::max(0, static_cast<int>(std::floor(p.x0))), std::max(0, static_cast<int>(std::floor(p.y0))),
-                     std::min(kBrowserWidth, static_cast<int>(std::ceil(p.x1))),
-                     std::min(kBrowserHeight, static_cast<int>(std::ceil(p.y1)))};
-      if (d.x0 < d.x1 && d.y0 < d.y1) pointed.push_back(d);
-    };
-    for (int i = 0; i < pointedWasCount; ++i) add(pointedWas[i], now, count);
-    for (int i = 0; i < count; ++i) add(now[i], pointedWas, pointedWasCount);
+    damagePointedParts(pointedWas, pointedWasCount, listMoved, sideMoved, pointed);
   }
 
   // Nothing but time passing: its boxes can wait for the next frame drawn anyway.
   const bool onlyTime = !stripAll && ticked && stripParts_ == 0 && !released;
   if (!stripAll && ticked) tickBoxes(bandTicked, clockTicked);
   if (panelShown(kMain) && strip) {  // only its rows shown now
-    int first = 0, end = 0;
-    shownRows(kMain, first, end);
-    // What a list or tooltip left above the body shows at the panel's top
-    // edge (its filtering and smaller mip levels): cleared once it goes.
-    const bool clearAbove = first >= kStripBodyY && stripAboveDrawn_;
-    stripAboveDrawn_ = first < kStripBodyY;
-    Damage boxes[kStripParts + 1];
-    int count = 0;
-    if (stripAll) {
-      boxes[count++] = {0, first, kMainWidth, end};
-    } else {
-      for (int i = 0; i < stripParts_; ++i) {
-        const double* p = stripPart_[i];
-        Damage d{std::max(0, static_cast<int>(std::floor(p[0]))), std::max(first, static_cast<int>(std::floor(p[1]))),
-                 std::min(kMainWidth, static_cast<int>(std::ceil(p[2]))), std::min(end, static_cast<int>(std::ceil(p[3])))};
-        if (d.x0 >= d.x1 || d.y0 >= d.y1) continue;
-        // Whole pixels apart may meet: one box, so no pixel is drawn twice.
-        for (int j = 0; j < count;) {
-          const Damage& o = boxes[j];
-          if (d.x0 < o.x1 && o.x0 < d.x1 && d.y0 < o.y1 && o.y0 < d.y1) {
-            d = {std::min(d.x0, o.x0), std::min(d.y0, o.y0), std::max(d.x1, o.x1), std::max(d.y1, o.y1)};
-            boxes[j] = boxes[--count];
-            j = 0;
-          } else {
-            ++j;
-          }
-        }
-        boxes[count++] = d;
-      }
-    }
-    if (clearAbove) boxes[count++] = {0, 0, kMainWidth, kStripBodyY};
-    if (count > 0) {
-      cairo_t* cr = canvases_[kMain].cr();
-      cairo_save(cr);
-      for (int i = 0; i < count; ++i)
-        cairo_rectangle(cr, boxes[i].x0, boxes[i].y0, boxes[i].x1 - boxes[i].x0, boxes[i].y1 - boxes[i].y0);
-      cairo_clip(cr);
-      drawMain(cr);  // its frame replaces what was there
-      cairo_restore(cr);
-      const CairoCanvas::Show show =
-          onlyTime && !clearAbove ? CairoCanvas::Show::WithNextFrame : CairoCanvas::Show::Now;
-      for (int i = 0; i < count; ++i)
-        canvases_[kMain].upload(boxes[i].y0, boxes[i].y1, boxes[i].x0, boxes[i].x1, show);
-    }
-    if (stripAll && !view_.keyPicking) {
-      strip_.bandDrawn = bandMarks();
-    }
+    redrawStrip(stripAll, onlyTime);
   }
   stripParts_ = 0;
   if (!panelShown(kBrowser)) {
