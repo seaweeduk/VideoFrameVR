@@ -31,8 +31,9 @@ class Subtitles {
   // SetSubtitleSize, SetSubtitleRaise and SetSubtitleDistance; false for
   // any other command.
   bool handle(const MenuCommand& c);
-  // Each frame: floating or in the frame, for the running video's format.
-  void update(const VideoFormat& format);
+  // Each frame: floating or in the frame, for the running video's format,
+  // and in the frame above the part of it hidden below the shown part.
+  void update(const VideoFormat& format, const ShownPart& shown);
 
   // What drawing them needs this frame (buildScene).
   struct Frame {

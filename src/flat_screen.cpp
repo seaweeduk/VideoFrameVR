@@ -27,7 +27,19 @@ ScreenSurface::ScreenSurface(const ScreenPlacement& placement, float aspect)
   }
 }
 
+ScreenSurface ScreenSurface::cut(float hiddenX, float hiddenY) const {
+  ScreenSurface part = *this;
+  part.width_ *= 1.0f - 2.0f * hiddenX;
+  part.height_ *= 1.0f - 2.0f * hiddenY;
+  return part;
+}
+
+// Cut after the bend's limit: hiding bars never changes the picture's scale.
 ScreenSurface shownSurface(const ScreenPlacement& placement, const ShownPart& shown) {
+  return wholeSurface(placement, shown).cut(shown.hiddenX, shown.hiddenY);
+}
+
+ScreenSurface wholeSurface(const ScreenPlacement& placement, const ShownPart& shown) {
   return ScreenSurface(placement, shown.aspect);
 }
 

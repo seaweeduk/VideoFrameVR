@@ -137,7 +137,22 @@ class DirectVideo : public FrameParticipant {
     return {gpu_->frameTimeline(), frame.lastUse_, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT};
   }
   void unpin(DirectFrame& frame, uint64_t lastUse);
-  void recordBarriers(VkCommandBuffer cmd, DirectFrame& frame, bool acquire);
+  // Records the frame's barriers into cmd. An acquire takes its images out
+  // of the undefined layout once: what they were before comes back, for
+  // restoreLayouts() if cmd is never submitted.
+  struct Layouts {
+    bool laidOut[2] = {};
+  };
+  Layouts recordBarriers(VkCommandBuffer cmd, DirectFrame& frame, bool acquire);
+  void restoreLayouts(DirectFrame& frame, const Layouts& before);
+  // A frame no eye pass may have sampled yet (BarsProbe looks at it as soon
+  // as it is rendered): whether its conversion is done, never waiting. Work
+  // outside the eye passes samples it only then, so that no GPU wait on a
+  // conversion sits on the queue ahead of the eyes. A still has no fence:
+  // it is done once the eye submission that copies into it was submitted.
+  bool conversionDone(DirectFrame& frame) {
+    return (&frame != still_.get() || !stillSource()) && fenceDone(frame);
+  }
   // Whether this frame's colour is one the shaders reproduce as mpv would
   // draw it: an SDR transfer with BT.709 primaries and a known matrix, or PQ
   // or HLG (the player's transfer) with BT.2020's primaries and matrix in 10

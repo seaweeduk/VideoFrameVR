@@ -1196,13 +1196,20 @@ void DirectVideo::barriers(VkCommandBuffer cmd, bool acquire) {
                        barriers_.data());
 }
 
-void DirectVideo::recordBarriers(VkCommandBuffer cmd, DirectFrame& frame, bool acquire) {
+DirectVideo::Layouts DirectVideo::recordBarriers(VkCommandBuffer cmd, DirectFrame& frame, bool acquire) {
+  Layouts before;
+  if (frame.buffer_) std::copy_n(frame.buffer_->laidOut, 2, before.laidOut);
   barriers_.clear();
   addBarriers(barriers_, frame, acquire);
-  if (barriers_.empty()) return;
+  if (barriers_.empty()) return before;
   vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                        0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers_.size()),
                        barriers_.data());
+  return before;
+}
+
+void DirectVideo::restoreLayouts(DirectFrame& frame, const Layouts& before) {
+  if (frame.buffer_) std::copy_n(before.laidOut, 2, frame.buffer_->laidOut);
 }
 
 void DirectVideo::unpin(DirectFrame& frame, uint64_t lastUse) {

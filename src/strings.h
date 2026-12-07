@@ -1637,6 +1637,7 @@ struct Strings {
   const char* screenDistance;
   const char* screenHeight;
   const char* screenCurve;
+  const char* hideBars;
   const char* screenHint;  // how the controllers change them too
   const char* screenResetHint;
   StashStrings stash;
@@ -1660,6 +1661,7 @@ struct Strings {
   const char* tipKey[4];  // strength, shrink, edges, spill
   const char* tipScreenHeight;
   const char* tipScreenCurve;
+  const char* tipHideBars;
   const char* tipRating;
   const char* tipVolume;
   const char* tipSortColumn;

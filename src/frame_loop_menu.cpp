@@ -29,6 +29,7 @@
 #include "paired_controllers.h"
 #include "panel_fades.h"
 #include "passthrough.h"
+#include "picture_bars.h"
 #include "performance_readout.h"
 #include "playback_session.h"
 #include "quality.h"
@@ -150,6 +151,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   sound.fill(view);
   session.fill(view);
   passthrough.fill(view, blended, roomMatching, now);
+  pictureBars.fill(view);
   quality.fill(view);
   stashCommands.fill(view);
   headsetBattery.update(panel.open && settings.headsetBattery, now);

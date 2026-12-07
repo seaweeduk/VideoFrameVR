@@ -212,6 +212,9 @@ void Menu::layoutVideoSection(VideoSection section) {
         .format([](int v, bool) { return fixed2(v / 100.0); })
         .tip(t.tipScreenCurve)
         .disable(!flat);
+    screen.toggle(t.hideBars, view_.hideBars, command(MenuCommand::ToggleHideBars))
+        .tip(t.tipHideBars)
+        .disable(!flat);
     screen.note(t.screenHint).disable(!flat);
   }
 

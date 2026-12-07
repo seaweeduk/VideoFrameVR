@@ -1146,6 +1146,12 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const
 
   if (!v.texture) return;  // no picture yet, or none at all: nothing in its place
   if (v.format.projection == Projection::Flat) {
+    // The shown part of this eye's part of the frame: as flat 3D shows one half.
+    const float hidden[2] = {v.shown.hiddenX, v.shown.hiddenY};
+    for (int k = 0; k < 2; ++k) {
+      eye.stereo[2 + k] += hidden[k] * eye.stereo[k];
+      eye.stereo[k] *= 1.0f - 2.0f * hidden[k];
+    }
     const ScreenPush p = screenPush(v, clear, sharpen, flags, yuv);
     bind(yuv && yuv->hdr() ? pipelines_.screenHdr(src.tp10, sharpen > 0.0f, plainEye_)
                            : general(true, false, false));

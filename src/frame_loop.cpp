@@ -35,6 +35,7 @@
 #include "options.h"
 #include "panel_fades.h"
 #include "passthrough.h"
+#include "picture_bars.h"
 #include "performance_readout.h"
 #include "photo_preloader.h"
 #include "picture_drag.h"
@@ -176,6 +177,7 @@ bool FrameLoop::poll() {
   deletion.poll();
 
   session.detectFormat();
+  pictureBars.update({glfwGetTime(), player.loadCount(), session.settled(), session.formatPending()});
 
   // Passthrough for videos made for it, once their size (so their format)
   // and their settings are known. Never where it couldn't show the room:
@@ -205,7 +207,7 @@ bool FrameLoop::poll() {
   for (const Offline::Download& d : downloaded) library.addCopy(d.path, d.oshash, d.size, d.mtime);
   passthrough.poll(autoPassthroughOn);
 
-  subtitles.update(running.format);
+  subtitles.update(running.format, shownPart);  // the last iteration's: choosePicture is to come
   running.applyPassthroughToggle(passthroughAvailable, passthrough);
   // Passthrough, where the runtime blends (the Frame itself, or a PC whose
   // runtime shows the headset's camera): the eye images are blended over
@@ -248,6 +250,7 @@ bool FrameLoop::startFrame() {
   const bool earlyVideo = platform.earlyRender;
   if (earlyVideo) {
     player.render();
+    pictureBars.look();  // the new frame, before the wait (its answer is due next iteration)
     glFlush();
     timer.lap(FrameTimer::Mpv);
   }
@@ -266,7 +269,10 @@ bool FrameLoop::startFrame() {
   scene.onPicture.clear();
   scene.overlays.clear();
   timer.lap(FrameTimer::XrWait);
-  if (!earlyVideo) player.render();
+  if (!earlyVideo) {
+    player.render();
+    pictureBars.look();
+  }
   seekPreview.poll(player.playback());
   photoPreloader.update();
   timer.lap(FrameTimer::Mpv);
@@ -498,6 +504,7 @@ void FrameLoop::drawFrameAhead() {
     return;
   }
   scene.video->texture = picture;
+  scene.video->shown = pictureBars.shown(scene.video->shown.aspect);  // the probe's answer may have come
   const bool drawn = drawEyes(frame);
   xr.finishAhead(drawn);
   if (drawn) ahead.drawn(*cause);

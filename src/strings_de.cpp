@@ -296,6 +296,7 @@ Strings germanStrings(const Strings& english) {
   s.screenDistance = "Abstand";
   s.screenHeight = "Höhe";
   s.screenCurve = "Krümmung";
+  s.hideBars = "Schwarze Balken ausblenden";
   s.screenHint = "Stick: Abstand; Griff+Stick: Höhe. Trigger an einer Ecke: skalieren.";
   s.screenResetHint = "Standard: 300 cm hoch, 300 cm entfernt, Krümmung 1";
 
@@ -753,6 +754,7 @@ Strings germanStrings(const Strings& english) {
   s.tipKey[3] = "Farbstich des Hintergrunds an Vordergrundkanten entfernen.";
   s.tipScreenHeight = "Leinwandgröße ändern, von unten nach oben gemessen.";
   s.tipScreenCurve = "Leinwand um dich biegen. Null ist flach.";
+  s.tipHideBars = "Schwarze Balken um das Filmbild weglassen. Nur flache 2D-Videos.";
   s.tipRating = "In halben Sternen bewerten. Gespeicherten Wert erneut wählen zum Löschen.";
   s.tipVolume = "Wiedergabelautstärke.";
   s.tipSortColumn = "Nach dieser Spalte sortieren. Erneut wählen zum Umkehren.";

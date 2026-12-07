@@ -156,6 +156,7 @@ struct MenuViewLayout {
   bool tvGamma = false;  // SDR video converted for a TV's gamma (darker shadows)
   bool videoMipmaps = true;  // global: video sampled through mipmaps
   bool toneLook = false;     // global: tone curve and vignette
+  bool hideBars = true;      // global: Hide black bars (picture_bars.h)
   int maxVolume = 100;       // the highest the volume goes, percent (the strip's slider's end)
   int pointerColour = kPointerDefault;  // Settings::pointer's preset
   // The Frame's foveation (FoveationLevel), where the eye images have it.
@@ -209,7 +210,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                  decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
                  autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                 roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, maxVolume, pointerColour,
+                 roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, pointerColour,
                  foveationAvailable, foveation,
                  showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
@@ -222,7 +223,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                     decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
                     autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                    roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, maxVolume, pointerColour,
+                    roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, pointerColour,
                     foveationAvailable, foveation,
                     showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,

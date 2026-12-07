@@ -70,6 +70,7 @@ class Passthrough;
 class PerformanceReadout;
 class PhotoPreloader;
 class FloorCentre;
+class PictureBars;
 class PictureDrag;
 struct PlatformPolicy;
 class PlaybackSession;
@@ -208,6 +209,7 @@ struct FrameLoopParts {
   Haptics& haptics;
   ListScroll& listScroll;
   PlaybackSession& session;
+  PictureBars& pictureBars;
 };
 
 // The frame loop's phases, over the owners run() makes:

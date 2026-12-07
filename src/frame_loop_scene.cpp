@@ -29,6 +29,7 @@
 #include "notices.h"
 #include "panel_fades.h"
 #include "passthrough.h"
+#include "picture_bars.h"
 #include "performance_readout.h"
 #include "photo_preloader.h"
 #include "pixel_path.h"
@@ -73,7 +74,7 @@ void FrameLoop::choosePicture() {
   photoWidth = photoHeight = 0;
   stillLoading = false;
   if (!appLock.locked()) findPicture();  // no picture of it while locked
-  shownPart = {eyeDisplayAspect(running.format, frameAspect)};
+  shownPart = pictureBars.shown(eyeDisplayAspect(running.format, frameAspect));
 }
 
 void FrameLoop::findPicture() {
@@ -255,7 +256,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   video.correction = focusOut.correction;
   shownCorrection = focusOut.correction.eyes[0];
   if (videoImage && xr.eyeCount() > 0) {
-    const ScreenSurface screen = shownSurface(running.screen, shownPart);
+    const ScreenSurface screen = wholeSurface(running.screen, shownPart);  // as the frame's size
     describeEyeSampling(samplingLog.line(), running.format, photo ? photoWidth : player.width(),
                         photo ? photoHeight : player.height(), running.screen.zoom,
                         screen.width() / screen.distance(), xr.eyePixelsPerDegree(0, false),

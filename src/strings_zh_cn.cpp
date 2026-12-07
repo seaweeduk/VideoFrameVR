@@ -296,6 +296,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.screenDistance = "距离";
   s.screenHeight = "高度";
   s.screenCurve = "曲率";
+  s.hideBars = "隐藏黑边";
   s.screenHint = "摇杆调距离，握持键+摇杆调高度。对准边角按扳机键可调整大小。";
   s.screenResetHint = "默认：高 300 厘米，距离 300 厘米，曲率 1";
 
@@ -753,6 +754,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.tipKey[3] = "去除前景边缘的背景色溢色。";
   s.tipScreenHeight = "调整屏幕从底部到顶部的高度。";
   s.tipScreenCurve = "让屏幕环绕弯曲，零为平面。";
+  s.tipHideBars = "不显示影片画面周围的黑边。仅限平面 2D 视频。";
   s.tipRating = "以半星为单位评分，再选一次已有评分可清除。";
   s.tipVolume = "播放音量。";
   s.tipSortColumn = "按此列排序，再选一次可反转。";

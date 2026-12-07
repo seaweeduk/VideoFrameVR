@@ -1,6 +1,7 @@
 #pragma once
 
 #include "depth_estimator.h"
+#include "direct_pipelines.h"
 #include "direct_video.h"
 #include "gpu_context.h"
 
@@ -44,24 +45,10 @@ class DirectDepth : public DepthPatchDrawer {
   std::function<const float*()> workerRead() override;
 
  private:
-  // frame's, or VK_NULL_HANDLE if it was not made.
-  VkPipeline pipeline(const DirectFrame& frame) const;
-
   GpuContext* gpu_ = nullptr;
   DirectVideo* direct_ = nullptr;
   VkRenderPass pass_ = VK_NULL_HANDLE;
-  VkSampler sampler_ = VK_NULL_HANDLE;              // the planes'
-  VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;  // the planes, pushed per draw
-  VkPipelineLayout layout_ = VK_NULL_HANDLE;
-  VkPipeline pipeline_ = VK_NULL_HANDLE;
-  VkPipelineLayout tp10Layout_ = VK_NULL_HANDLE;  // Q10C frames (VK_NULL_HANDLE without)
-  VkPipeline tp10Pipeline_ = VK_NULL_HANDLE;
-  // HDR frames, planes and Q10C (VK_NULL_HANDLE without).
-  VkPipeline hdrPipeline_ = VK_NULL_HANDLE;
-  VkPipeline tp10HdrPipeline_ = VK_NULL_HANDLE;
-  // Q08C frames, for each chroma siting (VK_NULL_HANDLE without).
-  VkPipelineLayout q08cLayout_[kQ08cSitings] = {};
-  VkPipeline q08cPipeline_[kQ08cSitings] = {};
+  DirectPipelines pipelines_;  // depth_patch.frag's builds
   VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
   GpuImage image_;
   VkBuffer buffer_ = VK_NULL_HANDLE;

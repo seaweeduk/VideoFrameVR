@@ -100,6 +100,10 @@ class VideoPlayer {
   // Size (1 = normal) and height (percent of the picture above the usual
   // place) of the subtitles mpv draws into the frame.
   void setSubtitleStyle(double scale, int raise);
+  // ... raised further by this share of the frame's height, hidden below
+  // the shown part (picture_bars.h): as far above its bottom edge as they
+  // would be above the frame's. Not picture subtitles the app draws.
+  void setSubtitleFloor(float hidden);
   // Picture adjustments, -100..100 each (0 = unchanged).
   void setPicture(int brightness, int contrast, int saturation);
   // mpv draws its image without those while a mask or key is read from it,
@@ -112,6 +116,15 @@ class VideoPlayer {
   void setTvGamma(bool tvGamma);
   // Whether mpv's image is BT.1886 video converted to sRGB for TV gamma.
   bool tvGammaImage() const;
+  // What mpv applies to the image it draws (not to frames it hands out):
+  // brightness and contrast (none while plain), and the transfer: kept,
+  // BT.1886 drawn as sRGB (TV gamma), or another conversion.
+  struct DrawnAdjust {
+    enum class Transfer { Same, TvGamma, Other };
+    int brightness = 0, contrast = 0;
+    Transfer transfer = Transfer::Other;
+  };
+  DrawnAdjust drawnAdjust() const;
   // The scene samples the video through mipmaps (trilinear, the default) or
   // from its full-size level only (bilinear); they are
   // made for each new frame only while on.
@@ -198,6 +211,27 @@ class VideoPlayer {
     return width_ > 0 && !path_.empty() && !failed() && !std::holds_alternative<Idle>(opening_) &&
            (!loading() || videoSized());
   }
+  // The latest picture render() made (with setPipelined(), shown from the
+  // next showRendered() on): the frame mpv handed out, else the shared
+  // image mpv drew it into, acquired for GL (GL's until GlInterop::publish()).
+  // Neither when the frame handed out is no longer held. `frame` numbers the video frames rendered, a redraw or repeat of one
+  // keeping its number; 0 before the first.
+  struct NewestPicture {
+    uint64_t frame = 0;
+    DirectFrame* direct = nullptr;
+    GLuint texture = 0;
+  };
+  NewestPicture newestPicture();
+  // Whether frames are numbered (asked of mpv each render): only while
+  // wanted (PictureBars, following). Turned on, the newest picture gets a
+  // number of its own; off, nothing is counted.
+  void setNumberingFrames(bool on);
+  // Its number alone, without acquiring the shared image for GL.
+  uint64_t newestFrame() const { return newestFrame_; }
+  // The number of the video frame in texture() (as NewestPicture's).
+  uint64_t shownFrame() const { return shownFrame_; }
+  // Seeks sent so far.
+  uint64_t seekCount() const { return seeks_.count(); }
   // The current frame for the scene, nullptr before the first one.
   const Texture* texture();
   // Another number whenever texture() shows another picture: the next frame,
@@ -209,6 +243,12 @@ class VideoPlayer {
   GLuint glTexture();
   int width() const { return width_; }
   int height() const { return height_; }
+  // The video frame as decoded, before mpv turns it (`rotate` degrees) and
+  // stretches it to its display aspect; zeros without a picture.
+  struct DecodedSize {
+    int width = 0, height = 0, rotate = 0;
+  };
+  DecodedSize decodedSize() const { return decoded_; }
   float aspect() const {
     return height_ > 0 ? static_cast<float>(width_) / height_ : 16.0f / 9.0f;
   }
@@ -247,6 +287,7 @@ class VideoPlayer {
   // A picture subtitle track is selected and mpv hands its pictures out.
   bool takesSubtitles() const { return pictureSubtitle_ && subtitles_.handled(); }
   void updateSubtitleVisibility();
+  void updateSubtitlePos();
   // The parameter for a render call that draws, or nullptr: mpv is asked
   // only while a picture subtitle track is selected, and once after it so
   // that mpv draws subtitles itself again.
@@ -260,6 +301,9 @@ class VideoPlayer {
   // so a setting never reopens the one playing.
   void updateCapture();
   void showDirect(DirectFrame* frame);
+  // The picture just rendered gets the next number unless it shows the
+  // frame before it again (newestPicture()).
+  void numberPicture(bool newFrame);
   void dropDirect();
   void returnFrames();
   void giveBackFrames();
@@ -292,6 +336,11 @@ class VideoPlayer {
   DirectFrame* directCurrent_ = nullptr;
   DirectFrame* directPending_ = nullptr;
   uint64_t pictureVersion_ = 0;
+  // Video frames rendered (NewestPicture::frame): the newest's, and the
+  // number of the one shown.
+  uint64_t framesRendered_ = 0, newestFrame_ = 0, shownFrame_ = 0;
+  DecodedSize decoded_;
+  bool numberingFrames_ = false;  // setNumberingFrames()
   bool exportRefused_ = false;  // this video's colour is not one the shaders reproduce
   bool compressedRefused_ = false;  // its frames cannot be sampled as the decoder wrote them (Q10C, Q08C)
   bool q08cCapture_ = false;        // mpv's hwdec-v4l2-q08c, as updateCapture() last set it
@@ -346,9 +395,12 @@ class VideoPlayer {
   bool pictureSubtitle_ = false;  // the selected subtitle track draws pictures
   bool subtitlesOut_ = false;     // mpv was last asked to take them out of the video
   bool subtitlesPassed_ = false;  // this render call passes subtitles_' parameter
-  bool subtitlesTaken_ = false;   // takesSubtitles(), as last logged
+  bool subtitlesTaken_ = false;   // takesSubtitles(), as last logged and given to sub-pos
   bool subtitlesUnhandledLogged_ = false;
   float subtitleCanvas_ = 16.0f / 9.0f;
+  int subtitleRaise_ = 0;       // setSubtitleStyle()'s
+  float subtitleFloor_ = 0.0f;  // setSubtitleFloor()'s
+  double subtitlePos_ = -1;     // mpv's sub-pos, as last set
   SubtitleExport subtitles_;
   std::optional<double> cacheWaitSince_;  // seconds, steady clock: mpv paused for its cache
   // How far the file of the last load() got: nothing asked (stop()); the

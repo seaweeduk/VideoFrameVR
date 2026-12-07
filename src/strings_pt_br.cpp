@@ -296,6 +296,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.screenDistance = "Distância";
   s.screenHeight = "Altura";
   s.screenCurve = "Curvatura";
+  s.hideBars = "Ocultar barras pretas";
   s.screenHint = "Analógico: distância; grip+analógico: altura. Gatilho em um canto: redimensionar.";
   s.screenResetHint = "Padrão: 300 cm de altura, 300 cm de distância, curvatura 1";
 
@@ -753,6 +754,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.tipKey[3] = "Remover o tom do fundo das bordas do primeiro plano.";
   s.tipScreenHeight = "Mudar o tamanho da tela, medido de baixo para cima.";
   s.tipScreenCurve = "Curvar a tela ao seu redor. Zero é plano.";
+  s.tipHideBars = "Não mostrar as barras pretas ao redor da imagem de um filme. Só vídeo plano 2D.";
   s.tipRating = "Avaliar em meias estrelas. Selecione a nota salva para apagá-la.";
   s.tipVolume = "Volume da reprodução.";
   s.tipSortColumn = "Ordenar por esta coluna. Selecione de novo para inverter.";

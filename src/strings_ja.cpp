@@ -296,6 +296,7 @@ Strings japaneseStrings(const Strings& english) {
   s.screenDistance = "距離";
   s.screenHeight = "高さ";
   s.screenCurve = "湾曲度";
+  s.hideBars = "黒帯を隠す";
   s.screenHint = "スティックで距離、グリップ＋スティックで高さ。角をトリガーでサイズ変更。";
   s.screenResetHint = "初期値：高さ300 cm、距離300 cm、湾曲度1";
 
@@ -753,6 +754,7 @@ Strings japaneseStrings(const Strings& english) {
   s.tipKey[3] = "前景の輪郭に残る背景の色かぶりを除去。";
   s.tipScreenHeight = "スクリーンの上下方向のサイズを変更。";
   s.tipScreenCurve = "周囲を囲むようにスクリーンを湾曲。0で平面。";
+  s.tipHideBars = "映画の映像の周りの黒帯を表示しない。平面2D動画のみ。";
   s.tipRating = "星半分単位で評価。同じ評価を選び直すと解除。";
   s.tipVolume = "再生音量。";
   s.tipSortColumn = "この列で並べ替え。再選択で順序を反転。";

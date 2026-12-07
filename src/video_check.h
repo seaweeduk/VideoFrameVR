@@ -1,7 +1,7 @@
 #pragma once
 
 #include "video_format.h"
-#include "video_memory.h"  // KeyColour
+#include "video_memory.h"  // KeyColour, BarsCheck
 
 #include <atomic>
 #include <condition_variable>
@@ -13,7 +13,7 @@
 #include <variant>
 
 // Looks at a few keyframes of a video, once, on a worker thread with its own
-// demuxer, for one of three things. Never on the render loop. Main thread only.
+// demuxer, for one of four things. Never on the render loop. Main thread only.
 //
 // A green screen, so that passthrough can switch itself on (autoPassthrough(),
 // see_through.h): keyframes spread through the video (20, 40, 60 and 80 %:
@@ -52,14 +52,21 @@
 // or a vignette, fails the second test. Three samples alike make two views,
 // three that aren't make it flat, so most videos cost three keyframes.
 // Neither (keyframes that couldn't be read) is no answer.
+//
+// Bars (bars_check.h), for a flat mono video (PictureBars): up to eight
+// keyframes spread evenly from 20 to 80 %, their luma read as decoded, at
+// full size: the edge has to be exact. Two that agree on bars are the
+// answer, so a video with bars usually costs two or three keyframes, and
+// one without costs eight, once. Fewer than three read is no answer.
 class VideoCheck {
  public:
-  enum class Kind { GreenScreen, MaskLayers, EyesAlike };
+  enum class Kind { GreenScreen, MaskLayers, EyesAlike, Bars };
   // Stored with each result: a newer check runs again on videos the older
   // one looked at.
   static constexpr int kGreenVersion = 1;
   static constexpr int kFillVersion = 1;
   static constexpr int kLayersVersion = 1;
+  static constexpr int kBarsVersion = 2;
 
   VideoCheck() = default;
   VideoCheck(const VideoCheck&) = delete;
@@ -82,9 +89,10 @@ class VideoCheck {
   struct Eyes {
     bool alike = false;  // two views, in the eyes of the format given to start()
   };
+  // The bars check's: BarsCheck, with its version.
   // Unanswered (std::monostate): the video couldn't be read, or not in time
   // (it runs again next time).
-  using Answer = std::variant<std::monostate, Green, Layers, Eyes>;
+  using Answer = std::variant<std::monostate, Green, Layers, Eyes, BarsCheck>;
   // A finished check, once: its video, what it looked for and its answer.
   struct Result {
     std::string path;

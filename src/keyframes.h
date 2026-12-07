@@ -32,6 +32,9 @@ class Keyframes {
   // The keyframe at or before this part of the video (or at or after it),
   // as decoded, until the next one; nullptr if there is none.
   const AVFrame* at(double fraction, bool after = false);
+  // The last keyframe at() gave: its timestamp, else its packet's dts (an
+  // AVI's packed B-frames leave the frame none); AV_NOPTS_VALUE if neither.
+  int64_t keyTime() const;
   // A frame shrunk to `width` pixels across (and `height` down, else as
   // the frame's shape) into `out`, as YUV 4:4:4 planes or its full range
   // luma alone.
@@ -46,4 +49,5 @@ class Keyframes {
   AVFrame* frame_ = nullptr;  // the last keyframe decoded
   int stream_ = -1;
   double duration_ = 0;
+  int64_t keyDts_ = INT64_MIN;  // the last key packet's dts (AV_NOPTS_VALUE: none)
 };
