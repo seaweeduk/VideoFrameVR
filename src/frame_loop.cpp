@@ -357,7 +357,7 @@ bool FrameLoop::submitFrame() {
     // would do as well, the runtime shows those again and nothing is drawn.
     shown = {};
     shown.scene = &scene;
-    shown.picture = player.pictureVersion();
+    shown.picture = photoImage ? photoImage->content() : player.pictureVersion();
     shown.onPicture = scene.onPicture.empty() ? 0 : subtitles.pictureVersion();
     shown.alphaBlend = blended || peek;
     shown.displayTime = xr.displayTime();

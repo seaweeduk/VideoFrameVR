@@ -105,11 +105,13 @@ float turn(const EyeMatrices& a, const EyeMatrices& b) {
   return 2 * std::sqrt(dx * dx + dy * dy + dz * dz + dw * dw);
 }
 
-// A frame of this can be shown again: not the foveation view, a photo or a
-// seek preview. A photo's image is uploaded in parts and a preview's is
-// drawn by GL, without a version to tell one state from the next.
+// A frame of this can be shown again: not the foveation view, a seek
+// preview, or a photo before its image is all uploaded. A preview's image
+// is drawn by GL without a version to tell one state from the next; a
+// photo's has one once uploaded (SharedImage::content(), Frame::picture).
 bool comparable(const FrameScene& scene) {
-  return !scene.showFoveation && !(scene.video && scene.video->photo) &&
+  return !scene.showFoveation &&
+         !(scene.video && scene.video->photo && !(scene.video->texture && scene.video->texture->shared)) &&
          std::none_of(scene.overlays.begin(), scene.overlays.end(),
                       [](const OverlayDraw& o) { return std::holds_alternative<PreviewItem>(o); });
 }
