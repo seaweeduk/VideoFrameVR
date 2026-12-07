@@ -981,6 +981,10 @@ void XrContext::finishAhead(bool drawn) {
   if (layerHeld_) setLayerViews();
 }
 
+void XrContext::cancelAhead() {
+  if (frame_ == Frame::Ahead) frame_ = Frame::None;
+}
+
 bool XrContext::locateViews(XrTime time) {
   XrViewLocateInfo locateInfo{XR_TYPE_VIEW_LOCATE_INFO};
   locateInfo.viewConfigurationType = kViewConfig;
