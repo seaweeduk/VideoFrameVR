@@ -143,8 +143,9 @@ class Pipelines {
             VkRenderPass distancePass, VkRenderPass reachPass);
   // The video's pipelines for Q10C decoder frames (Frame, DirectVideo): the
   // unsharpened surround (its common modes too), its mask-first versions
-  // (one for each MaskColours), its colour key and the screen, built for
-  // TP10 row bands, with their own layout (setLayout, a descriptor buffer's,
+  // (one for each MaskColours), its colour key and the screen, and HDR
+  // frames' screen and surround, built for TP10 row bands, with their own
+  // layout (setLayout, a descriptor buffer's,
   // and the same push constants; maskSetLayout the colour key's mask's set
   // in the same buffer, DirectVideo::bindTp10).
   bool initTp10(VkDescriptorSetLayout setLayout, VkDescriptorSetLayout maskSetLayout);
@@ -163,6 +164,24 @@ class Pipelines {
                   bool plain) const {
     const int i = directPipeline(screen, maskFirst, colours, colourKey);
     return plain && q08cPlain_[siting][i] ? q08cPlain_[siting][i] : q08c_[siting][i];
+  }
+  // HDR decoder frames' pipelines (video.glsl, HDR), for their planes; a
+  // Q10C frame's are made with the others for it (initTp10()). HDR frames are
+  // 10-bit, never Q08C, and a colour key on them is left to mpv.
+  bool initHdr();
+  // The screen for an HDR decoder frame: a Q10C one's or the planes' (only
+  // they are sharpened, as in SDR).
+  VkPipeline screenHdr(bool tp10, bool sharpen, bool plain) const {
+    if (tp10) return plain && tp10Plain_[kDirectScreenHdr] ? tp10Plain_[kDirectScreenHdr]
+                                                          : tp10_[kDirectScreenHdr];
+    return hdr(sharpen ? kHdrScreenSharpen : kHdrScreen, plain);
+  }
+  // The same for the surround: its general pipeline (any projection, the
+  // see-through modes from the draw).
+  VkPipeline surroundHdr(bool tp10, bool sharpen, bool plain) const {
+    if (tp10) return plain && tp10Plain_[kDirectSurroundHdr] ? tp10Plain_[kDirectSurroundHdr]
+                                                            : tp10_[kDirectSurroundHdr];
+    return hdr(sharpen ? kHdrSurroundSharpen : kHdrSurround, plain);
   }
   // Pushes a Q08C frame's image for the pipelines of its siting.
   void bindQ08c(VkCommandBuffer cmd, int siting, const Texture& frame) const;
@@ -239,8 +258,16 @@ class Pipelines {
     kDirectScreen,
     kDirectMaskRedBlue,
     kDirectColourKey,
-    kDirectCount
+    kDirectScreenHdr,  // Q10C frames alone (initTp10())
+    kDirectSurroundHdr,
+    kDirectCount,
+    kQ08cCount = kDirectScreenHdr
   };
+  // HDR frames' planes' pipelines (initHdr()).
+  enum HdrId { kHdrScreen, kHdrScreenSharpen, kHdrSurround, kHdrSurroundSharpen, kHdrCount };
+  VkPipeline hdr(HdrId id, bool plain) const {
+    return plain && hdrPlain_[id] ? hdrPlain_[id] : hdr_[id];
+  }
   static int directPipeline(bool screen, bool maskFirst, MaskColours colours, bool colourKey) {
     if (screen) return kDirectScreen;
     if (colourKey) return kDirectColourKey;
@@ -258,10 +285,12 @@ class Pipelines {
     Desc desc;
     RecipeLayout layout = kBatchLayout;
   };
-  // The tables, each in its ids' order (init(), initTp10(), initQ08c()).
+  // The tables, each in its ids' order (init(), initTp10(), initQ08c(),
+  // initHdr()).
   static const Recipe kRecipes[kCount];
   static const Recipe kTp10Recipes[kDirectCount];
-  static const Recipe kQ08cRecipes[kDirectCount];
+  static const Recipe kQ08cRecipes[kQ08cCount];
+  static const Recipe kHdrRecipes[kHdrCount];
   // Adds a table's pipelines for the eye pass (into pipelines[id]) and, where
   // that is another, the plain one (plain[id]).
   template <size_t N>
@@ -270,8 +299,9 @@ class Pipelines {
   // Makes decoder frames' own layout (setLayout and the same push constants)
   // and adds their general pipelines (kDirect...).
   // The colour key's has keyLayout (with maskSetLayout as set 1).
+  template <size_t N>
   bool addDirect(std::vector<Job>& jobs, VkDescriptorSetLayout setLayout,
-                 VkDescriptorSetLayout maskSetLayout, const Recipe (&recipes)[kDirectCount],
+                 VkDescriptorSetLayout maskSetLayout, const Recipe (&recipes)[N],
                  VkPipelineLayout& layout, VkPipelineLayout& keyLayout,
                  VkPipeline (&pipelines)[kDirectCount], VkPipeline (&plain)[kDirectCount]);
   // A layout of these set layouts and the scene's push constants, registered
@@ -302,6 +332,7 @@ class Pipelines {
   VkPipeline tp10_[kDirectCount] = {}, tp10Plain_[kDirectCount] = {};
   VkPipelineLayout q08cLayout_[kQ08cSitings] = {}, q08cKeyLayout_[kQ08cSitings] = {};
   VkPipeline q08c_[kQ08cSitings][kDirectCount] = {}, q08cPlain_[kQ08cSitings][kDirectCount] = {};
+  VkPipeline hdr_[kHdrCount] = {}, hdrPlain_[kHdrCount] = {};
   // Per finish; for the eye pass and the plain one.
   VkPipeline surround_[kFinishCount][2][kProjectionCount][kSourceCount][kCutCount] = {};
   // Mask read after or before the picture; without and with the tone look.

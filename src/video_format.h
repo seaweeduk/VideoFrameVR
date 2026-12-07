@@ -109,4 +109,6 @@ struct SeeThrough {
   bool picking = false;
   // keyColour as the shaders take it (keyColour() in video.glsl).
   float packedKeyColour() const;
+  // A mask or key reads the frame as it came, or the picker does.
+  bool readsFrame() const { return packedAlpha || greenKey > 0 || colourKey || picking; }
 };

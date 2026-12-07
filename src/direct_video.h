@@ -2,6 +2,7 @@
 
 #include "frame_participant.h"
 #include "gpu_context.h"
+#include "hdr_peak.h"
 #include "texture.h"
 #include "video_export.h"
 
@@ -14,6 +15,12 @@
 
 struct DirectBuffer;
 class DirectVideo;
+
+// How the eye shaders turn a decoded frame's values into light, as mpv
+// would draw it: SDR as the display shows it (sRGB's curve), BT.1886 with TV
+// gamma's 2.4 power, or PQ or HLG with BT.2020 primaries tone-mapped
+// (HdrPeak).
+enum class VideoTransfer { Sdr, TvGamma, Pq, Hlg };
 
 // A decoded frame mpv handed out instead of drawing it (Frame,
 // docs/vulkan-renderer.md 11): the converter's linear buffer or the
@@ -30,6 +37,9 @@ class DirectFrame {
   // A Q10C decoder buffer: sampled through its TP10 descriptors
   // (DirectVideo::bindTp10) by the pipelines for it, not as texture().
   bool tp10() const { return tp10_; }
+  // HDR (PQ or HLG) video: drawn by the HDR builds of the eye shaders, with
+  // color()'s tone values (HdrTone) where SDR frames have Kr, Kb.
+  bool hdr() const { return hdr_; }
   // A Q08C decoder buffer: texture() is the whole NV12 image, sampled through
   // the Y'CbCr conversion of chroma siting q08c() (DirectVideo::q08cSetLayouts)
   // by the pipelines for it; -1 for other frames.
@@ -41,6 +51,8 @@ class DirectFrame {
   uint64_t id_ = 0, serial_ = 0;
   int fenceFd_ = -1;  // the conversion's completion, until seen signalled
   int matrix_ = 0, fullRange_ = 0, siting_ = 0;
+  bool hdr_ = false;
+  HdrTone tone_;  // an HDR frame's, from when it was accepted
   Texture luma_, chroma_;
   YuvColor color_;
   bool tp10_ = false;
@@ -74,9 +86,18 @@ class DirectVideo : public FrameParticipant {
   // mpv's picture adjustments (-100..100, VideoPlayer::setPicture), which
   // mpv leaves to the app for the frames it hands out.
   void setPicture(int brightness, int contrast, int saturation);
-  // TV gamma for BT.1886 video: the eye shaders decode with its 2.4 power,
-  // as mpv converts it when it draws.
-  void setTvGamma(bool tvGamma);
+  // The video's, as the player knows it (for frames handed out from now on;
+  // with TV gamma, those held too).
+  void setTransfer(VideoTransfer transfer);
+  // A seek or (newVideo) another video: HDR frames' brightness is measured
+  // afresh (HdrPeak::reset).
+  void resetTone(bool newVideo);
+  // Each player frame: finished HDR measurements in (HdrPeak::update). True if
+  // a frame the player holds took a different tone (its picture changed).
+  bool updateTone(bool paused);
+  // After the headset frame's xrEndFrame: the HDR measurement queued by its
+  // submission (HdrPeak::submitMeasurement), behind that frame's work.
+  void submitMeasurement() { peak_.submitMeasurement(); }
   // Q10C decoder buffers sampled as TP10 (GpuCapabilities::tp10): the set
   // layout of their descriptors (in a descriptor buffer; VK_NULL_HANDLE
   // without), for the pipelines for them; then enableTp10() once those
@@ -97,6 +118,12 @@ class DirectVideo : public FrameParticipant {
   void enableQ08c();
   // Whether mpv can hand out Q08C frames as the decoder wrote them.
   bool acceptsQ08c() const { return q08c_; }
+  // Once HDR frames' pipelines exist (Pipelines::initHdr), after
+  // enableTp10(): makes the measurement's; HDR frames are taken only if both
+  // were made.
+  void enableHdr();
+  // Whether mpv can hand out HDR frames (10-bit PQ or HLG).
+  bool acceptsHdr() const { return hdrPipelines_; }
   // Binds a tp10() frame's descriptors as set 0 of layout (Pipelines::tp10Layout),
   // and with keyMask the colour key's mask as set 1 (Pipelines::tp10KeyLayout).
   void bindTp10(VkCommandBuffer cmd, VkPipelineLayout layout, const DirectFrame& frame,
@@ -112,8 +139,16 @@ class DirectVideo : public FrameParticipant {
   void unpin(DirectFrame& frame, uint64_t lastUse);
   void recordBarriers(VkCommandBuffer cmd, DirectFrame& frame, bool acquire);
   // Whether this frame's colour is one the shaders reproduce as mpv would
-  // draw it (BT.709 primaries, SDR, a known matrix).
-  static bool supported(const video_export& e);
+  // draw it: an SDR transfer with BT.709 primaries and a known matrix, or PQ
+  // or HLG (the player's transfer) with BT.2020's primaries and matrix in 10
+  // bits (an 8-bit one is a broken encode, left to mpv).
+  bool supported(const video_export& e) const;
+  // A decoded frame's planes (as linear images, sampled with `sampler`: its
+  // set layout from createPlanesLayout()), TP10 descriptors or Q08C image,
+  // as set 0 of layout, for work outside the eye passes (DirectDepth, HdrPeak).
+  bool createPlanesLayout(VkSampler& sampler, VkDescriptorSetLayout& setLayout) const;
+  void bindFrame(VkCommandBuffer cmd, VkPipelineLayout layout, const DirectFrame& frame,
+                 VkSampler sampler) const;
   // A frame mpv handed out (exported == 1), imported; nullptr if it cannot
   // be (it goes back to mpv with the next release()).
   DirectFrame* accept(video_export& e);
@@ -211,10 +246,13 @@ class DirectVideo : public FrameParticipant {
   VkExtent3D q08cMaxExtent_{};  // the largest image importQ08c() can make
   bool q08cLayouts_ = false;    // initQ08c() made them all
   bool q08c_ = false;           // enableQ08c()
+  bool hdrPipelines_ = false;   // enableHdr() made the measurement's too
 
   uint64_t serials_ = 0;  // the last DirectFrame::serial()
   int brightness_ = 0, contrast_ = 0, saturation_ = 0;
-  bool tvGamma_ = false;
+  VideoTransfer transfer_ = VideoTransfer::Sdr;
+  bool hdr() const { return transfer_ == VideoTransfer::Pq || transfer_ == VideoTransfer::Hlg; }
+  HdrPeak peak_;
   std::vector<std::unique_ptr<DirectBuffer>> buffers_;
   std::vector<std::unique_ptr<DirectFrame>> frames_;
   std::vector<uint64_t> rejected_;  // ids handed out but not imported

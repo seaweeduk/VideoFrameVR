@@ -172,6 +172,7 @@ enum VideoFlag : uint32_t {
   kTvGamma = 1024,
   kPhoto = 2048,
   kColourKey = 4096,
+  kHlg = 8192,  // HDR: HLG signals, not PQ (video.glsl)
 };
 
 // shaders/surround.glsl, SurroundDraw.

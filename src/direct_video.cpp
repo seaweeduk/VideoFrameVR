@@ -494,6 +494,60 @@ void DirectVideo::bindTp10(VkCommandBuffer cmd, VkPipelineLayout layout, const D
                               indices, offsets);
 }
 
+bool DirectVideo::createPlanesLayout(VkSampler& sampler, VkDescriptorSetLayout& setLayout) const {
+  // The full-size level, bilinear, as the eye passes sample them.
+  VkSamplerCreateInfo samplerInfo{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+  samplerInfo.magFilter = samplerInfo.minFilter = VK_FILTER_LINEAR;
+  samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+  samplerInfo.addressModeU = samplerInfo.addressModeV = samplerInfo.addressModeW =
+      VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+  if (!gpu_->check(vkCreateSampler(gpu_->device(), &samplerInfo, nullptr, &sampler),
+                   "decoded planes' sampler"))
+    return false;
+  VkDescriptorSetLayoutBinding bindings[2] = {};
+  for (uint32_t i = 0; i < 2; ++i) {
+    bindings[i].binding = i;
+    bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[i].descriptorCount = 1;
+    bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+  }
+  VkDescriptorSetLayoutCreateInfo setInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+  setInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+  setInfo.bindingCount = 2;
+  setInfo.pBindings = bindings;
+  return gpu_->check(vkCreateDescriptorSetLayout(gpu_->device(), &setInfo, nullptr, &setLayout),
+                     "decoded planes' set layout");
+}
+
+void DirectVideo::bindFrame(VkCommandBuffer cmd, VkPipelineLayout layout, const DirectFrame& frame,
+                            VkSampler sampler) const {
+  if (frame.tp10()) return bindTp10(cmd, layout, frame);
+  if (frame.q08c() >= 0) {
+    // The one image, through the immutable sampler of its siting's set layout.
+    const VkDescriptorImageInfo image{VK_NULL_HANDLE, frame.texture().view,
+                                      VK_IMAGE_LAYOUT_GENERAL};
+    VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &image;
+    gpu_->cmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &write);
+    return;
+  }
+  VkDescriptorImageInfo images[2] = {};
+  VkWriteDescriptorSet writes[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET},
+                                    {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
+  for (uint32_t i = 0; i < 2; ++i) {
+    images[i].sampler = sampler;
+    images[i].imageView = (i == 0 ? frame.texture() : frame.chroma()).view;
+    images[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    writes[i].dstBinding = i;
+    writes[i].descriptorCount = 1;
+    writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    writes[i].pImageInfo = &images[i];
+  }
+  gpu_->cmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 2, writes);
+}
+
 void DirectVideo::setPicture(int brightness, int contrast, int saturation) {
   brightness_ = brightness;
   contrast_ = contrast;
@@ -501,15 +555,40 @@ void DirectVideo::setPicture(int brightness, int contrast, int saturation) {
   for (auto& f : frames_) computeColor(*f);
 }
 
-void DirectVideo::setTvGamma(bool tvGamma) {
-  tvGamma_ = tvGamma;
+void DirectVideo::setTransfer(VideoTransfer transfer) {
+  if (transfer == transfer_) return;
+  transfer_ = transfer;
+  peak_.setActive(hdr());
   for (auto& f : frames_) computeColor(*f);
 }
 
-bool DirectVideo::supported(const video_export& e) {
-  return e.bt709_primaries && e.sdr && e.matrix != VIDEO_EXPORT_MATRIX_OTHER &&
-         (e.drm_format == kFourccP010 || e.drm_format == kFourccNv12) && e.width > 0 &&
-         e.height > 0 && (e.modifier == 0 || e.modifier == kModifierQcomCompressed);
+void DirectVideo::enableHdr() {
+  hdrPipelines_ = gpu_ && peak_.init(*gpu_, *this);
+  if (!hdrPipelines_) std::printf("Video: no HDR peak measurement; HDR video stays with mpv\n");
+}
+
+void DirectVideo::resetTone(bool newVideo) { peak_.reset(newVideo); }
+
+bool DirectVideo::updateTone(bool paused) {
+  const uint64_t serial = peak_.update({paused});
+  if (!serial) return false;
+  for (auto& f : frames_)
+    if (f->serial_ == serial && f->held_) {
+      const HdrTone tone = peak_.tone();
+      if (tone == f->tone_) return false;
+      f->tone_ = tone;
+      computeColor(*f);
+      return true;
+    }
+  return false;
+}
+
+bool DirectVideo::supported(const video_export& e) const {
+  const bool sdr = e.bt709_primaries && e.sdr && e.matrix != VIDEO_EXPORT_MATRIX_OTHER && !hdr();
+  const bool hdrFrame = !e.bt709_primaries && !e.sdr && e.matrix == VIDEO_EXPORT_MATRIX_BT2020 &&
+                        e.drm_format == kFourccP010 && hdr() && hdrPipelines_;
+  return (sdr || hdrFrame) && (e.drm_format == kFourccP010 || e.drm_format == kFourccNv12) &&
+         e.width > 0 && e.height > 0 && (e.modifier == 0 || e.modifier == kModifierQcomCompressed);
 }
 
 // mpv's conversion (csputils.c) for these frames: limited or full range in
@@ -547,7 +626,12 @@ void DirectVideo::computeColor(DirectFrame& f) const {
   if (f.matrix_ == VIDEO_EXPORT_MATRIX_BT2020) kr = 0.2627f, kb = 0.0593f;
   c.matrix[0] = kr;
   c.matrix[1] = kb;
-  c.tvGamma = tvGamma_;
+  if (f.hdr_) {
+    c.matrix[0] = f.tone_.knee;
+    c.matrix[1] = f.tone_.slope;
+  }
+  c.tvGamma = transfer_ == VideoTransfer::TvGamma;
+  c.hlg = f.hdr_ && transfer_ == VideoTransfer::Hlg;
   placeChroma(f);
 }
 
@@ -831,6 +915,8 @@ DirectFrame* DirectVideo::accept(video_export& e) {
   f->matrix_ = e.matrix;
   f->fullRange_ = e.full_range;
   f->siting_ = e.chroma;
+  f->hdr_ = !e.sdr;
+  if (f->hdr_) f->tone_ = peak_.tone();
   f->tp10_ = b->tp10;
   f->q08c_ = b->q08c;
   for (int i = 0; i < 2; ++i) {
@@ -964,6 +1050,8 @@ DirectFrame* DirectVideo::still(DirectFrame& frame) {
   s.matrix_ = frame.matrix_;
   s.fullRange_ = frame.fullRange_;
   s.siting_ = frame.siting_;
+  s.hdr_ = frame.hdr_;
+  s.tone_ = frame.tone_;
   s.color_ = frame.color_;
   s.serial_ = ++serials_;
   s.held_ = false;
@@ -1205,6 +1293,7 @@ void DirectVideo::frameSubmitted(uint64_t value) {
   for (DirectFrame* f : inFrame_) {
     f->inFrame_ = false;
     f->lastUse_ = value;
+    if (f->hdr_) peak_.measure(*f);
     if (f == stillSource()) {  // copied: it can go back once the GPU is done
       unpin(*f, value);
       stillCopy_ = Ready{};

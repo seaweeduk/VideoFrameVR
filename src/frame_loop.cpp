@@ -12,6 +12,7 @@
 #include "deletion.h"
 #include "deo_remote.h"
 #include "direct_depth.h"
+#include "direct_video.h"
 #include "eye_targets.h"
 #include "file_util.h"
 #include "floor_centre.h"
@@ -389,6 +390,7 @@ bool FrameLoop::submitFrame() {
   if (shownAgain) xr.endFrameShownAgain();
   else xr.endFrame(drawn);
   directDepth.submit();  // after the frame's work, which it never delays
+  directVideo.submitMeasurement();  // the same for an HDR frame's brightness
   autofocus.depthSubmitted(directDepth);  // a menu measurement's readback goes to its worker
   if (maskProbeDirectReady) maskProbeDirect.submit();
   timer.lap(FrameTimer::XrEnd);
