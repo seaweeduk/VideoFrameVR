@@ -1450,7 +1450,7 @@ Strings japaneseStrings(const Strings& english) {
   s.controlsPage.leftTag = "L";
   s.controlsPage.rightTag = "R";
   s.controlsPage.chooseHow = "映像を移動";
-  s.controlsPage.chooseTip = "メニュー内：選択。リスト上で長押しするとドラッグできます。メニュー外：押したまま動かして映像を周囲にドラッグ、または平面スクリーンを移動（角ではサイズ変更）。180°/360°動画ではドラッグ中に手首をひねると水平を調整します。";
+  s.controlsPage.chooseTip = "メニュー内：選択。リスト上で長押しするとドラッグできます。メニュー外：押したまま動かして映像を周囲にドラッグ、または平面スクリーンを移動（メニューを開いた状態で角ではサイズ変更）。180°/360°動画ではドラッグ中に手首をひねると水平を調整します。";
   s.controlsPage.moveHow = "長押し";
   s.controlsPage.moveTip = "メニュー上でグリップを長押しするとメニューを移動します。他のボタンと一緒に押さえると、そのボタンのグリップ時機能やジェスチャーになります。";
   s.controlsPage.seekHow = "左右";
@@ -1466,7 +1466,7 @@ Strings japaneseStrings(const Strings& english) {
   s.controlsPage.heightHow = "フラット画面";
   s.controlsPage.heightTip = "グリップを押さえてスティックを上下に倒すと、平面スクリーンの高さが変わります（幅も連動します）。180°/360°では、視点が上下に動きます。";
   s.controlsPage.sizeHow = "スクリーンの角";
-  s.controlsPage.sizeTip = "平面スクリーンの角でトリガーを長押しするとサイズを変更できます。";
+  s.controlsPage.sizeTip = "メニューを開いた状態で、平面スクリーンの角でトリガーを長押しするとサイズを変更できます。";
   s.controlsPage.horizon = "水平";
   s.controlsPage.horizonTip = "水平を調整：トリガーで映像をドラッグしながら手首をひねります。";
   s.controlsPage.clearRating = "評価を消去";

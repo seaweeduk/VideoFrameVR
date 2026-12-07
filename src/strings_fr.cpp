@@ -1450,7 +1450,7 @@ Strings frenchStrings(const Strings& english) {
   s.controlsPage.leftTag = "G";
   s.controlsPage.rightTag = "D";
   s.controlsPage.chooseHow = "bouger la vidéo";
-  s.controlsPage.chooseTip = "Dans le menu : choisit ; maintenez sur une liste pour la faire glisser. Hors du menu : maintenez et déplacez pour faire glisser l'image autour de vous, ou déplacer l'écran plat (sur un coin pour le redimensionner). En vidéo 180°/360°, tournez le poignet en glissant pour redresser l'horizon.";
+  s.controlsPage.chooseTip = "Dans le menu : choisit ; maintenez sur une liste pour la faire glisser. Hors du menu : maintenez et déplacez pour faire glisser l'image autour de vous, ou déplacer l'écran plat (sur un coin, menu ouvert, pour le redimensionner). En vidéo 180°/360°, tournez le poignet en glissant pour redresser l'horizon.";
   s.controlsPage.moveHow = "tenir";
   s.controlsPage.moveTip = "Maintenez la poignée sur le menu pour le déplacer. Maintenue avec un autre bouton, elle active son action avec poignée ou un geste.";
   s.controlsPage.seekHow = "↔";
@@ -1466,7 +1466,7 @@ Strings frenchStrings(const Strings& english) {
   s.controlsPage.heightHow = "écran plat";
   s.controlsPage.heightTip = "Poignée et stick vers le haut ou le bas : hauteur de l'écran plat ; la largeur suit. 180°/360° : vous déplace vers le haut ou le bas dans l'image (Hauteur du point de vue).";
   s.controlsPage.sizeHow = "coin de l'écran";
-  s.controlsPage.sizeTip = "Maintenez la gâchette sur un coin de l'écran plat pour le redimensionner.";
+  s.controlsPage.sizeTip = "Menu ouvert, maintenez la gâchette sur un coin de l'écran plat pour le redimensionner.";
   s.controlsPage.horizon = "Horizon";
   s.controlsPage.horizonTip = "Redresser l'horizon : en faisant glisser l'image avec la gâchette, tournez le poignet.";
   s.controlsPage.clearRating = "Effacer note";

@@ -1450,7 +1450,7 @@ Strings spanishStrings(const Strings& english) {
   s.controlsPage.leftTag = "I";
   s.controlsPage.rightTag = "D";
   s.controlsPage.chooseHow = "mover el vídeo";
-  s.controlsPage.chooseTip = "En el menú: elige; mantén pulsado en una lista para arrastrarla. Fuera del menú: mantén pulsado y mueve para arrastrar la imagen a tu alrededor, o para mover la pantalla plana (en una esquina, para cambiar su tamaño). En vídeo 180°/360°, gira la muñeca al arrastrar para nivelar el horizonte.";
+  s.controlsPage.chooseTip = "En el menú: elige; mantén pulsado en una lista para arrastrarla. Fuera del menú: mantén pulsado y mueve para arrastrar la imagen a tu alrededor, o para mover la pantalla plana (en una esquina, con el menú abierto, para cambiar su tamaño). En vídeo 180°/360°, gira la muñeca al arrastrar para nivelar el horizonte.";
   s.controlsPage.moveHow = "mantener";
   s.controlsPage.moveTip = "Mantén el agarre sobre el menú para moverlo. Pulsado con otro botón, activa la acción con agarre de ese botón o un gesto.";
   s.controlsPage.seekHow = "↔";
@@ -1466,7 +1466,7 @@ Strings spanishStrings(const Strings& english) {
   s.controlsPage.heightHow = "pantalla plana";
   s.controlsPage.heightTip = "Mantén pulsado el agarre e inclina el stick arriba o abajo. En pantalla plana cambia la altura y el ancho se ajusta en la misma proporción. En 180°/360°, mueve el punto de vista arriba o abajo.";
   s.controlsPage.sizeHow = "esquina de pantalla";
-  s.controlsPage.sizeTip = "Mantén el gatillo en una esquina de la pantalla plana para cambiar su tamaño.";
+  s.controlsPage.sizeTip = "Con el menú abierto, mantén el gatillo en una esquina de la pantalla plana para cambiar su tamaño.";
   s.controlsPage.horizon = "Horizonte";
   s.controlsPage.horizonTip = "Nivelar el horizonte: mientras arrastras la imagen con el gatillo, gira la muñeca.";
   s.controlsPage.clearRating = "Borrar nota";

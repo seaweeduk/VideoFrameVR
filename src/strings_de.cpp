@@ -1450,7 +1450,7 @@ Strings germanStrings(const Strings& english) {
   s.controlsPage.leftTag = "L";
   s.controlsPage.rightTag = "R";
   s.controlsPage.chooseHow = "ziehen";
-  s.controlsPage.chooseTip = "Im Menü: wählt aus; auf einer Liste gedrückt halten, um sie zu ziehen. Außerhalb des Menüs: halten und bewegen, um das Bild um dich zu ziehen oder die flache Leinwand zu versetzen (an einer Ecke, um ihre Größe zu ändern). Bei 180°/360°-Video beim Ziehen das Handgelenk drehen, um den Horizont auszurichten.";
+  s.controlsPage.chooseTip = "Im Menü: wählt aus; auf einer Liste gedrückt halten, um sie zu ziehen. Außerhalb des Menüs: halten und bewegen, um das Bild um dich zu ziehen oder die flache Leinwand zu versetzen (bei geöffnetem Menü an einer Ecke, um ihre Größe zu ändern). Bei 180°/360°-Video beim Ziehen das Handgelenk drehen, um den Horizont auszurichten.";
   s.controlsPage.moveHow = "halten";
   s.controlsPage.moveTip = "Grifftaste auf dem Menü halten, um es zu verschieben. Zusammen mit einer anderen Taste löst sie deren Griff-Funktion oder eine Geste aus.";
   s.controlsPage.seekHow = "↔";
@@ -1466,7 +1466,7 @@ Strings germanStrings(const Strings& english) {
   s.controlsPage.heightHow = "flache Leinwand";
   s.controlsPage.heightTip = "Grifftaste und Stick nach oben oder unten: Höhe der flachen Leinwand; die Breite folgt. 180°/360°: bewegt dich im Bild nach oben oder unten (Blickpunkt-Höhe).";
   s.controlsPage.sizeHow = "Leinwandecke";
-  s.controlsPage.sizeTip = "Trigger an einer Ecke der flachen Leinwand halten, um ihre Größe zu ändern.";
+  s.controlsPage.sizeTip = "Bei geöffnetem Menü den Trigger an einer Ecke der flachen Leinwand halten, um ihre Größe zu ändern.";
   s.controlsPage.horizon = "Horizont";
   s.controlsPage.horizonTip = "Horizont ausrichten: Beim Ziehen des Bildes mit dem Trigger das Handgelenk drehen.";
   s.controlsPage.clearRating = "Sterne leeren";
