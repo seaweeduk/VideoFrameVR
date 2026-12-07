@@ -427,7 +427,9 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
     shifted[i] = shift(scene.video->correction.eyes[i], d.video->correction.eyes[i], magnified);
     if (shifted[i] > kMaxShift) return Focus;
   }
-  const bool flat = scene.video && scene.video->format.projection == Projection::Flat;
+  // (Drawn only with a picture.)
+  const bool flat = scene.video && scene.video->texture &&
+                    scene.video->format.projection == Projection::Flat;
   for (int i = 0; i < d.eyeCount; ++i) {
     if (!sameView(f.eyes[i], d.eyes[i])) return View;
     const float turned = turn(f.eyes[i], d.eyes[i]);

@@ -50,7 +50,8 @@ void Subtitles::update(const VideoFormat& format) {
 void Subtitles::addTo(FrameScene& scene, const Frame& frame) {
   const RunningVideo& running = *frame.running;
   std::vector<OverlayDraw>& overlays = scene.overlays;
-  if (!text_.empty() && frame.headValid && !frame.loading) {
+  // Not the line of a video just closed (update() forgets it next frame).
+  if (!text_.empty() && frame.headValid && !frame.loading && !running.currentFile.empty()) {
     PanelItem item;
     item.model = textPlace(running, player_.aspect(), frame.headPos, yawFromQuat(frame.headRot));
     item.texture = text_.texture();

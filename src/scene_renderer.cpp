@@ -22,8 +22,6 @@ namespace {
 
 // The sky: an equirectangular image made once at startup.
 constexpr uint32_t kSkyWidth = 4096, kSkyHeight = 2048;
-// The flat screen without a picture (linear).
-constexpr float kScreenColor[3] = {0.02f, 0.02f, 0.025f};
 
 VkClearColorValue clearColor(ClearMode mode) {
   switch (mode) {
@@ -187,12 +185,11 @@ ScreenPush screenPush(const VideoDraw& v, ClearMode clear, float sharpen, uint32
   p.size[2] = surface.distance();
   p.size[3] = surface.radius();
   for (int c = 0; c < 3; ++c) {
-    p.color[c] = v.texture ? v.balance[c] : kScreenColor[c];
+    p.color[c] = v.balance[c];
     p.adjust[c] = v.adjust[c];
   }
   p.color[3] = clear == ClearMode::Transparent ? v.opacity / 100.0f : 1.0f;
   p.adjust[3] = sharpen;
-  if (v.texture) flags |= kTexture;
   p.mode[1] = flags;
   p.mode[2] = static_cast<uint32_t>(antiShimmerTaps(v.antiShimmer));
   if (yuv)
@@ -679,6 +676,7 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const
         Pipelines::videoPipeline(screen, maskFirst, colours, colourKey, sharpen > 0.0f));
   };
 
+  if (!v.texture) return;  // no picture yet, or none at all: nothing in its place
   if (v.format.projection == Projection::Flat) {
     const ScreenPush p = screenPush(v, clear, sharpen, flags, yuv);
     bind(general(true, false, false));
@@ -687,7 +685,6 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const
     vkCmdDraw(cmd, 2 * 65, 1, 0, 0);
     return;
   }
-  if (!v.texture) return;
 
   const SurroundPush p = surroundPush(eye, index, v, clear, sharpen, flags, yuv);
   // A colour key never has a packed mask (surroundPush()).
