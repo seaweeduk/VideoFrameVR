@@ -443,6 +443,14 @@ class Menu {
   bool listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Texture*& texture);
 
  private:
+  // update()'s steps, in the order it calls them (menu.cpp).
+  struct ViewChanges;
+  ViewChanges compareView(const MenuView& view);
+  void updateBeforeSwap(const MenuView& view, const Accent& accent, bool changed);
+  void commitView(const MenuView& view, const Accent& accent, bool changed, bool playing, bool ticked);
+  void advanceBackgroundWork();
+  void pollFoldersAndLibrary();
+
   enum class Page { Main, Settings, VideoSettings, Files, Library, Focus, StashScenes, StashHome, StashPerformers, StashPerformer,
                     StashStudios, StashStudio, Network, Offline, Places,
                     StashSceneDetails,  // the strip's Scene tab (menu_stash_scene.cpp)
@@ -1719,6 +1727,10 @@ class Menu {
     Menu& menu_;
     BrowserSnapshot& begun_;
   };
+  // redraw()'s steps, in the order it calls them (menu.cpp).
+  void damagePointedParts(PointedPart (&pointedWas)[3], int pointedWasCount, bool listMoved, bool sideMoved,
+                          std::vector<Damage>& pointed);
+  void redrawStrip(bool stripAll, bool onlyTime);
   void startBands();
   void drawNextBand();
   void publishBands();
