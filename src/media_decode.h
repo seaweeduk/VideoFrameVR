@@ -58,7 +58,7 @@ bool decodeFirstFrame(AVFormatContext* format, AVCodecContext* codec, int stream
                       AVPacket* packet, AVFrame* frame, int limit, Interrupt& interrupt);
 
 // The picture of `stream`'s next packet, the keyframe a seek went to: its
-// packet alone, then the end of input, as video_check.cpp reads keyframes.
+// packet alone, then the end of input, as keyframes.cpp reads them.
 // Fed on instead, the decoder keeps the picture until the frames after it
 // are decoded too, which for 8K takes as long again as the keyframe did.
 // If the packet gives no whole picture that way (the file calls it a

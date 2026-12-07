@@ -551,10 +551,10 @@ void PlaybackSession::pollFormatCheck() {
   // Collected first: a check started below would drop it.
   if (VideoCheck::Result checked; eyesCheck.result(checked)) {
     const bool current = checked.path == running.currentFile;
-    if (checked.answered) {
+    if (const auto* eyes = std::get_if<VideoCheck::Eyes>(&checked.answer)) {
       VideoSettings result;
       result.formatCheckVersion = VideoSettings::kFormatCheckVersion;
-      result.eyesAlike = checked.found;
+      result.eyesAlike = eyes->alike;
       library.setSettings(checked.path, result, VideoSettings::kFormatCheck);
       if (current) {
         running.video.take(result, VideoSettings::kFormatCheck);

@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <variant>
 
 // Looks at a few keyframes of a video, once, on a worker thread with its own
 // demuxer, for one of three things. Never on the render loop. Main thread only.
@@ -67,19 +68,28 @@ class VideoCheck {
 
   // Checks this video (a local file or a remote one), replacing a check in progress.
   void start(const std::string& path, const VideoFormat& format, Kind kind);
-  // A finished check, once: its video, what it looked for and whether it
-  // found it (two views, for EyesAlike, in the eyes of the format given to
-  // start()); for a green screen check, also the fill check's answer, and
-  // the fill's colour as the key compares it (display RGB of the frame).
-  // Unanswered: the video couldn't be read, or not in time (it runs again
-  // next time).
-  struct Result {
-    std::string path;
-    Kind kind = Kind::GreenScreen;
+  // Each kind's answer. A green screen check's holds the fill check's
+  // answer too, and the fill's colour as the key compares it (display RGB
+  // of the frame).
+  struct Green {
     bool found = false;
     bool fillFound = false;
     KeyColour fillColour;
-    bool answered = true;
+  };
+  struct Layers {
+    bool found = false;
+  };
+  struct Eyes {
+    bool alike = false;  // two views, in the eyes of the format given to start()
+  };
+  // Unanswered (std::monostate): the video couldn't be read, or not in time
+  // (it runs again next time).
+  using Answer = std::variant<std::monostate, Green, Layers, Eyes>;
+  // A finished check, once: its video, what it looked for and its answer.
+  struct Result {
+    std::string path;
+    Kind kind = Kind::GreenScreen;
+    Answer answer;
   };
   bool result(Result& out);
 

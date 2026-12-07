@@ -94,14 +94,14 @@ void Passthrough::poll(bool autoPassthroughOn) {
     const bool current = checked.path == currentFile;
     if (current && checked.kind == VideoCheck::Kind::GreenScreen && greenCheck == GreenCheck::Waiting)
       greenCheck = GreenCheck::Over;
-    if (!checked.answered) {
+    if (std::holds_alternative<std::monostate>(checked.answer)) {
       // None: it runs again next time.
-    } else if (checked.kind == VideoCheck::Kind::GreenScreen) {
+    } else if (const auto* green = std::get_if<VideoCheck::Green>(&checked.answer)) {
       result.greenCheckVersion = VideoCheck::kGreenVersion;
-      result.greenScreenFound = checked.found;
+      result.greenScreenFound = green->found;
       result.fillCheckVersion = VideoCheck::kFillVersion;
-      result.fillFound = checked.fillFound;
-      if (checked.fillFound) result.fillColour = checked.fillColour;
+      result.fillFound = green->fillFound;
+      if (green->fillFound) result.fillColour = green->fillColour;
       const unsigned parts = VideoSettings::kGreenCheck | VideoSettings::kFillCheck;
       library.setSettings(checked.path, result, parts);
       if (current) {
@@ -109,9 +109,10 @@ void Passthrough::poll(bool autoPassthroughOn) {
         if (autoPassthroughOn)
           passthroughByItself(autoPassthrough(checked.path, format, video));
       }
-    } else if (!layersSeen.count(checked.path)) {  // else found while it played
+    } else if (const auto* layers = std::get_if<VideoCheck::Layers>(&checked.answer);
+               layers && !layersSeen.count(checked.path)) {  // else found while it played
       result.maskLayersVersion = VideoCheck::kLayersVersion;
-      result.maskLayersFound = checked.found;
+      result.maskLayersFound = layers->found;
       library.setSettings(checked.path, result, VideoSettings::kMaskLayers);
       if (current) video.take(result, VideoSettings::kMaskLayers);
     }

@@ -126,6 +126,7 @@ add_executable(videoframevr
   src/key_share.cpp
   src/keyframe_grabber.cpp
   src/keyframe_reader.cpp
+  src/keyframes.cpp
   src/focus_settings.cpp
   src/video_check.cpp
   src/library.cpp
