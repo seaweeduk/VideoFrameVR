@@ -16,9 +16,10 @@
 //    hand, upright and facing the viewer; pulling or pushing changes its
 //    distance. Not if that hand's grip is held as the trigger goes down
 //    (grip + trigger is a gesture), nor if a gesture takes the trigger.
-//  - Stick up/down: its distance; with one grip held, its height. The
-//    value's ring shows meanwhile (shown()), as a gesture's does, also at
-//    either end of its range.
+//  - Stick up/down: its distance; with one grip held, its height, faster
+//    the larger it is and the longer the stick is kept pushed. The value's
+//    ring shows meanwhile (shown()), as a gesture's does, also at either
+//    end of its range.
 class ScreenControl {
  public:
   // What else is going on this frame.
@@ -80,7 +81,16 @@ class ScreenControl {
   static void resize(const Resizing& resizing, const HandState& h, float aspect,
                      ScreenPlacement& screen);
 
+  // The sticks pushed up (1) or down (-1), changing the distance or the
+  // height, since then: what speeds them up (HoldBoost).
+  struct StickPush {
+    int direction = 0;
+    GestureValue value = GestureValue::Count;
+    double since = 0;
+  };
+
   std::optional<Hold> hold_;
+  std::optional<StickPush> push_;
   Pointing pointing_[2];
   std::vector<Quad> handle_;
   GestureValue shown_ = GestureValue::Count;

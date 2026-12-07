@@ -283,7 +283,7 @@ std::vector<GestureValueInfo> makeGestureValues() {
        vr::kViewpoint, acrossTurn(vr::kViewpoint), tenth(vr::kViewpoint), true, kNoMark, F::Viewpoint,
        M::SetOriginForward},
       // A centimetre a degree, a buzz each 10 cm: the whole range would be
-      // 4 cm a degree.
+      // 11 to 18 cm a degree.
       {"screen_distance", G::Place, [](const Strings& t) { return t.gestures.screenDistance; }, nullptr,
        W::Flat, vr::kScreenDistance, 1.0, 10, false,
        value_range::hundredths(screen.distance), F::Centimetres, M::SetScreenDistance},

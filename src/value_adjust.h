@@ -50,8 +50,12 @@ constexpr double kRowCorner = 14;
 // The thumbstick on a pointed value: pushed sideways past kStickPress, a
 // step down or up; held, more after kStickDelay, one every kStickRepeat.
 // It stays the value's (nothing else takes it) until both sticks are back
-// within kStickRelease.
+// within kStickRelease. Held one way longer than kStickBoostAfter, each
+// repeat takes more steps, twice as many every kStickDouble, up to as many
+// as would cross the whole range in kStickRangeTime: a short range never
+// speeds up.
 constexpr float kStickPress = 0.6f, kStickRelease = 0.3f;
 constexpr double kStickDelay = 0.4, kStickRepeat = 0.06;
+constexpr double kStickBoostAfter = 1, kStickDouble = 0.5, kStickRangeTime = 2.5;
 
 }  // namespace adjust

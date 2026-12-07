@@ -198,12 +198,14 @@ class Menu {
   bool dragging() const;
   // Scrolls a list page by (fractions of) rows, positive = down (the stick).
   void scroll(double rows);
-  // Whether a value row is pointed at (its field, − or +) and can change:
-  // the thumbstick steps it (stepValue()).
-  bool pointedValue() const { return pointedField() >= 0; }
-  // The pointed value a step down (direction -1) or up (1), as its − or +
-  // does, with a tick in the controller (a knock at either end).
-  MenuCommand stepValue(int direction);
+  // The value row pointed at (its field, − or +), if it can change: the
+  // thumbstick steps it (stepValue()).
+  std::optional<ValueRow> pointedRow() const;
+  // The pointed value `steps` steps down (negative) or up, with a tick in
+  // the controller (a knock at either end). One step as its − or + does;
+  // more onto the steps its field sets, unless the value is outside its
+  // range or they would take it no further: then one.
+  MenuCommand stepValue(int steps);
   // While the pointer is over the strip's seek bar: where it points,
   // 0..1 of the video, steadied as a click there is. For the preview frame.
   bool seekHover(double& fraction) const;
@@ -1622,7 +1624,7 @@ class Menu {
   MenuCommand valueCommand(int value) const;
   std::string valueText(int value, bool tick) const;
   void drawLoupe(cairo_t* cr) const;
-  int pointedField() const;  // the pointed value row's field (pointedValue()), else -1
+  int pointedField() const;  // the pointed value row's field (pointedRow()), else -1
   // The fade: from fadeFrom_ toward fadeTo_ since fadeAt_ (steady seconds).
   double fadeFrom_ = 0, fadeTo_ = 0, fadeAt_ = -1e9;
   void fadeTowards(double to);

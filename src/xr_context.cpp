@@ -24,8 +24,11 @@
 namespace {
 
 constexpr XrViewConfigurationType kViewConfig = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+// The far plane takes in a flat screen at its limits (value_ranges.h) with a
+// picture 16 times as wide as high: its edges are about 250 m away. Only
+// clipping uses it: the eye passes have no depth buffer.
 constexpr float kNearZ = 0.05f;
-constexpr float kFarZ = 100.0f;
+constexpr float kFarZ = 300.0f;
 // xrWaitSwapchainImage: this long at a time, this many times.
 constexpr XrDuration kImageWaitTimeout = 1'000'000'000;
 constexpr int kImageWaitTries = 5;

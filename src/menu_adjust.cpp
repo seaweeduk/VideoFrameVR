@@ -17,6 +17,11 @@ namespace {
 
 double clamp01(double v) { return std::clamp(v, 0.0, 1.0); }
 
+// The step of a field's range from `min` nearest `v`: what a field sets.
+int onSteps(double v, int min, int max, int step) {
+  return std::clamp(min + static_cast<int>(std::lround((v - min) / step)) * step, min, max);
+}
+
 }  // namespace
 
 MenuCommand Menu::valueCommand(int value) const {
@@ -126,8 +131,7 @@ MenuCommand Menu::dragValue(bool held) {
     }
     v = a.lo + clamp01((x - r0) / rw) * a.span;
   }
-  const int value = std::clamp(a.min + static_cast<int>(std::lround((v - a.min) / a.step)) * a.step,
-                               a.min, a.max);
+  const int value = onSteps(v, a.min, a.max, a.step);
   if (!a.open) {
     const int lo = a.min, hi = a.max;
     const bool log = a.log;
@@ -284,14 +288,34 @@ int Menu::pointedField() const {
   return field;
 }
 
-MenuCommand Menu::stepValue(int direction) {
+std::optional<ValueRow> Menu::pointedRow() const {
   const int field = pointedField();
-  if (field < 0) return {};
+  if (field < 0) return std::nullopt;
   const Button& f = buttons_[field];
-  const Button& step = buttons_[direction < 0 ? field - 2 : field - 1];
+  return ValueRow{f.slider, f.sliderOption, (f.sliderMax - f.sliderMin) / std::max(1, f.sliderStep)};
+}
+
+MenuCommand Menu::stepValue(int steps) {
+  const int field = pointedField();
+  if (field < 0 || steps == 0) return {};
+  const Button& f = buttons_[field];
+  const Button& step = buttons_[steps < 0 ? field - 2 : field - 1];
   if (!step.action || step.disabled) return {};
-  const bool end = direction < 0 ? f.sliderValue - f.sliderStep <= f.sliderMin
-                                 : f.sliderValue + f.sliderStep >= f.sliderMax;
+  // Several at once from within the range: onto its steps, as the field sets it.
+  if ((steps < -1 || steps > 1) && f.sliderValue >= f.sliderMin && f.sliderValue <= f.sliderMax) {
+    const int size = std::max(1, f.sliderStep);
+    const int to = onSteps(f.sliderValue + static_cast<double>(steps) * size, f.sliderMin, f.sliderMax, size);
+    if (to != f.sliderValue) {
+      feel(to == f.sliderMin || to == f.sliderMax ? Feel::Edge : Feel::Tick);
+      MenuCommand c;
+      c.type = f.slider;
+      c.option = f.sliderOption;
+      c.value = to;
+      return c;
+    }
+  }
+  const bool end = steps < 0 ? f.sliderValue - f.sliderStep <= f.sliderMin
+                             : f.sliderValue + f.sliderStep >= f.sliderMax;
   feel(end ? Feel::Edge : Feel::Tick);
   const std::function<MenuCommand()> action = step.action;  // a copy: it may lay the page out again
   return action();
