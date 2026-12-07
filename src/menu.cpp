@@ -87,14 +87,6 @@ void Menu::draw(PanelId panel, cairo_t* cr) {
     drawBrowser(cr);
 }
 
-const std::vector<Menu::Button>& Menu::layOut() {
-  if (setupShown())
-    SetupPages::layout(*this);
-  else
-    layout(true);
-  return buttons_;
-}
-
 bool Menu::working() const {
   if (!navigation_.places.ready() || navigation_.places.looking() || files_.listing.reading() || network_.discovery.scanning()) return true;
   if ((controls_ && controls_->loading.running()) || (hints_ && hints_->loading.running())) return true;

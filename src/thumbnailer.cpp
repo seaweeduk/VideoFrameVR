@@ -304,8 +304,6 @@ struct Thumbnailer::Worker {
   std::set<std::string> busy;  // files a worker is on
   std::vector<std::string> wanted;
   int width = 0;  // how wide the wanted ones are drawn
-  bool exact = false;           // ... and made at that width (wantAhead())
-  std::set<std::string> ahead;  // ... but for these, made at the list's
   std::map<std::string, Cached> cache;
   std::vector<Frame> finished;
   std::atomic<bool> quit{false};
@@ -363,10 +361,6 @@ bool Thumbnailer::tried(const std::string& path) const {
   return done_.count(path) > 0 || isPartialDownload(path);
 }
 
-void Thumbnailer::want(const std::vector<std::string>& paths, int width) {
-  request(paths, paths.size(), width, false);
-}
-
 void dropThumbnail(const std::string& path, uint64_t size, int64_t seconds, long nanos) {
   struct stat file {};
   file.st_size = static_cast<off_t>(size);
@@ -376,28 +370,20 @@ void dropThumbnail(const std::string& path, uint64_t size, int64_t seconds, long
   fs::remove(cacheDir() / "thumbnails" / diskName(path, file), ec);
 }
 
-void Thumbnailer::wantAhead(const std::vector<std::string>& paths, size_t shown, int width) {
-  request(paths, shown, width, true);
-}
-
-void Thumbnailer::request(const std::vector<std::string>& listed, size_t shown, int width, bool exact) {
+void Thumbnailer::want(const std::vector<std::string>& listed, int width) {
   // Never a partial download: its frames would be of a file still growing,
   // and its reading another handle on a file its browser must rename. It
   // keeps the placeholder of a video without one.
   std::vector<std::string> paths;
   paths.reserve(listed.size());
-  for (size_t i = 0; i < listed.size(); ++i) {
-    if (!isPartialDownload(listed[i])) paths.push_back(listed[i]);
-    else if (i < shown) --shown;
-  }
+  for (const std::string& path : listed)
+    if (!isPartialDownload(path)) paths.push_back(path);
   wanted_ = std::set<std::string>(paths.begin(), paths.end());
   if (!state_) return;
   {
     std::lock_guard<std::mutex> lock(state_->mutex);
     state_->wanted = paths;
     state_->width = width;
-    state_->exact = exact;
-    state_->ahead = std::set<std::string>(paths.begin() + std::min(shown, paths.size()), paths.end());
     state_->queue.assign(paths.begin(), paths.end());
   }
   state_->wake.notify_all();
@@ -441,14 +427,7 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
       path = worker->queue.front();
       worker->queue.pop_front();
       if (!worker->busy.insert(path).second) continue;  // another worker has it
-      if (worker->ahead.count(path)) {
-        size = worker->list;
-      } else if (worker->exact) {
-        const int w = std::min(worker->width, gallery.width);
-        size = {w, (w * 9 + 15) / 16};
-      } else {
-        size = worker->width <= worker->list.width ? worker->list : gallery;
-      }
+      size = worker->width <= worker->list.width ? worker->list : gallery;
       const auto it = worker->cache.find(path);
       if (it != worker->cache.end()) {
         cached = it->second;
