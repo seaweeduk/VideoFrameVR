@@ -136,6 +136,7 @@ add_executable(videoframevr
   src/focus_settings.cpp
   src/video_check.cpp
   src/library.cpp
+  src/video_settings_json.cpp
   src/library_index.cpp
   src/list_scroll.cpp
   src/location.cpp
