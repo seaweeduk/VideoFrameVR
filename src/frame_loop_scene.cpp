@@ -40,6 +40,7 @@
 #include "screen_control.h"
 #include "see_through.h"
 #include "seek_preview.h"
+#include "steamvr_settings.h"
 #include "surroundings.h"
 #include "settings.h"
 #include "setup_intro.h"
@@ -208,6 +209,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     around.screenRight[0] = screenTurn.m[0];
     around.screenRight[1] = screenTurn.m[2];
     around.readback = renderer.screenLightReadback();
+    around.steamvr = &steamvrSettings.environment();
   }
   surroundings.update(around);
   surroundings.addTo(scene);

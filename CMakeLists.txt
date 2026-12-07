@@ -70,6 +70,7 @@ add_executable(videoframevr
   src/colour_balance.cpp
   src/controller_bounds.cpp
   src/controller_guide.cpp
+  src/openvr_paths.cpp
   src/controller_model.cpp
   src/controller_pass.cpp
   src/controller_view.cpp
@@ -79,6 +80,8 @@ add_executable(videoframevr
   src/screen_light.cpp
   src/surroundings.cpp
   src/theatre_look.cpp
+  src/aurora_palettes.cpp
+  src/steamvr_settings.cpp
   src/control_rules.cpp
   src/controls.cpp
   src/control_socket.cpp

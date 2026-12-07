@@ -1,5 +1,7 @@
 #include "aurora.h"
 
+#include "aurora_palettes.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -12,12 +14,8 @@ constexpr uint8_t kNoise[kAuroraNoiseWidth] = {
     122, 123, 148, 154, 155, 155, 115, 77,  88,  97,  76,  88,  152, 194, 184, 139,
     100, 112, 149, 150, 133, 156, 180, 193, 185, 126, 101, 142, 137, 123, 150, 117};
 
-// SteamVR's first palette, toward north, east, south and west (sRGB), and
-// how bright it is drawn.
-constexpr uint32_t kPalette[4] = {0x0056D6, 0x0056D6, 0xBE20B8, 0xBE20B8};
+// How bright SteamVR draws its palettes unless set otherwise.
 constexpr float kPaletteBrightness = 0.85f;
-// Its turn about up: 45°.
-constexpr float kTurn = 0.70710678f;
 // The shafts' drift per second.
 constexpr double kPhasePerSecond = 0.001;
 
@@ -58,15 +56,7 @@ std::vector<uint8_t> auroraNoiseLevels() {
   return bytes;
 }
 
-AuroraPalette auroraNominalPalette() {
-  AuroraPalette p{};
-  for (int i = 0; i < 4; ++i)
-    for (int c = 0; c < 3; ++c)
-      p.colours[i][c] = ((kPalette[i] >> (16 - 8 * c)) & 0xff) / 255.0f * kPaletteBrightness;
-  p.turn[0] = kTurn;
-  p.turn[1] = kTurn;
-  return p;
-}
+AuroraPalette auroraNominalPalette() { return builtInAuroraPalette(0, kPaletteBrightness); }
 
 AuroraPush auroraPush(const AuroraScene& scene, const float* lightCorner) {
   AuroraPush p{};
@@ -80,10 +70,12 @@ AuroraPush auroraPush(const AuroraScene& scene, const float* lightCorner) {
   p.turn[1] = scene.palette.turn[1];
   p.turn[2] = static_cast<float>(kPhasePerSecond * scene.seconds);
   p.turn[3] = b;
+  // SteamVR's fade above the horizon, 1 / (0.67 h) (below: a quarter of it).
+  const float upper = 1.0f / (0.67f * scene.height);
+  p.lightMap[3] = lightCorner ? upper : -upper;
   if (lightCorner) {
     p.lightMap[0] = lightCorner[0];
     p.lightMap[1] = lightCorner[1];
-    p.lightMap[3] = 1.0f;
   }
   return p;
 }

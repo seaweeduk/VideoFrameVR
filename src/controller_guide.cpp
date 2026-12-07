@@ -1,5 +1,6 @@
 #include "controller_guide.h"
 
+#include "openvr_paths.h"
 #include "platform.h"
 #include "server_json.h"
 #include "strings.h"
@@ -11,7 +12,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -22,6 +22,7 @@ namespace {
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 using Source = ControllerBindings::Source;
+using openvr_paths::readJson;
 using server_json::text;
 
 const char* const kFrameProfile = "/interaction_profiles/valve/frame_controller_valve";
@@ -49,24 +50,12 @@ std::string readFile(const fs::path& path) {
   return text.str();
 }
 
-// Discarded (not an object) if missing or not JSON; SteamVR's may have comments.
-json readJson(const fs::path& path) { return json::parse(readFile(path), nullptr, false, true); }
-
 // SteamVR's folder, as it registers itself in OpenVR's paths file, else the
 // Steam Frame's.
 fs::path steamvrPath() {
-  std::vector<fs::path> files;
-  for (const auto& [variable, under] : {std::pair{"XDG_CONFIG_HOME", ""}, {"HOME", ".config"}})
-    if (const char* dir = std::getenv(variable); dir && *dir)
-      files.push_back(fs::path(dir) / under / "openvr/openvrpaths.vrpath");
-  for (const fs::path& file : files) {
-    const json paths = readJson(file);
-    if (!paths.is_object() || !paths.contains("runtime") || !paths["runtime"].is_array()) continue;
-    for (const json& runtime : paths["runtime"]) {
-      std::error_code error;
-      if (runtime.is_string() && fs::is_directory(fs::path(runtime.get<std::string>()) / "drivers", error))
-        return runtime.get<std::string>();
-    }
+  for (const std::string& runtime : openvr_paths::registered("runtime")) {
+    std::error_code error;
+    if (fs::is_directory(fs::path(runtime) / "drivers", error)) return runtime;
   }
   return "/opt/steamvr";
 }
