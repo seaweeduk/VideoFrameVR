@@ -1,33 +1,22 @@
 #pragma once
 
-#include "afterglow.h"
-#include "anti_shimmer.h"
 #include "aurora.h"
 #include "controller_pass.h"
-#include "curved_panel.h"
-#include "environment.h"
 #include "flat_screen.h"
-#include "foveation.h"
+#include "frame_scene.h"
 #include "gpu_context.h"
 #include "key_mask.h"
-#include "panel_hover.h"
 #include "picture_glow.h"
 #include "pipelines.h"
 #include "screen_light.h"
-#include "stereo_correction.h"
 #include "texture.h"
 #include "video_format.h"
-#include "video_memory.h"
 #include "view_light.h"
-#include "xmath.h"
 
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
 #include <cstdint>
-#include <memory>
-#include <optional>
-#include <variant>
 #include <vector>
 
 class DirectVideo;
@@ -39,110 +28,6 @@ class Uploader;
 struct EyeFrame;
 struct EyeMatrices;
 class XrContext;
-
-// What the eye images are cleared to, and how passthrough is drawn.
-enum class ClearMode {
-  Dark,         // the empty scene
-  KeyGreen,     // the room shows where a streamer keys green out (a PC set to it: Settings::keyGreen)
-  Transparent,  // native passthrough: alpha blended over the camera (premultiplied)
-};
-
-// The video, a photo or the empty flat screen.
-struct VideoDraw {
-  const Texture* texture = nullptr;  // none yet: nothing is drawn in its place
-  VideoFormat format;
-  float frameAspect = 16.0f / 9.0f;  // the whole frame's width / height (both eyes, if stereo)
-  ShownPart shown;                   // what of it the flat screen shows
-  bool flip = false;
-  ScreenPlacement screen;
-  // Brightness, contrast, saturation -1..1: photos, and videos while
-  // readsFrame(); else mpv or the decoded frame's YuvColor adjusts video.
-  float adjust[3] = {0, 0, 0};
-  bool tvGamma = false;  // mpv's image: VideoPlayer::tvGammaImage()
-  bool photo = false;
-  // The colour balance (ColourBalance::gains): red, green and blue gains on
-  // the picture's light, minus 1 (0 = unchanged).
-  float balance[3] = {0, 0, 0};
-  int opacity = 100;  // percent, blended over the room (ClearMode::Transparent)
-  bool mipmaps = true;          // trilinear through the mipmaps, else the full-size level
-  AntiShimmer antiShimmer = AntiShimmer::Off;  // ... sampled over each pixel's footprint
-  bool look = false;            // tone curve and vignette
-  float sharpen = 0;            // sharpening strength (Settings::sharpen / 100), 0 = off
-  SeeThrough seeThrough;        // with passthrough on: the packed mask or a keyed green screen
-  KeySliders key;               // ... its key's softness, spill and shrink
-  StereoCorrection correction;
-
-  // A packed mask or a key is read from the frame (the surround, with
-  // passthrough shown), or the key's colour is picked from it: it reads the frame as it came, and the picture
-  // settings are applied to what is shown.
-  bool readsFrame(ClearMode clear) const {
-    return clear != ClearMode::Dark && format.projection != Projection::Flat &&
-           (seeThrough.packedAlpha || seeThrough.greenKey > 0 || seeThrough.colourKey ||
-            seeThrough.picking);
-  }
-};
-
-// A canvas on a flat quad (text, markers) or on part of a cylinder (menus).
-struct PanelItem {
-  const Texture* texture = nullptr;  // premultiplied alpha
-  Mat4 model;                        // flat: the unit quad (-0.5..0.5) into local space
-  std::optional<CurvedPanel> curved;  // instead of model
-  std::optional<PanelHover> hover;
-  float opacity = 1;  // faded out toward 0
-  float uv[4] = {0, 1, 0, 1};  // flat: the part of the texture shown, u0, u1, v0, v1
-};
-// The pointer's colour unless another is chosen (Settings::pointer), and the
-// flat screen's corner handles', unlit (premultiplied, linear).
-constexpr float kPointerOrange[4] = {1.0f, 0.25f, 0.0f, 1.0f};
-// Laser-coloured quads: the flat screen's corner handles.
-struct QuadsItem {
-  std::vector<Quad> quads;
-};
-// The pointer's beam, facing each eye, and optional dot at the target.
-struct LaserItem {
-  Vec3 from, to, dot;
-  float dotRadius = 0;  // per meter from the eye, so it looks the same size at any distance
-  float opacity = 1;  // faded out toward 0
-};
-// The seek preview's frame (seek_preview.h): one eye's picture of a flat
-// video; of a surround one the middle 16:9 of its front 180° as a 180°
-// video stores it (fisheye unwarped, 360° cut to the front). Bent around a
-// cylinder, it is the unit quad's x that runs round it.
-struct PreviewItem {
-  const Texture* texture = nullptr;  // the whole frame, both eyes if stereo
-  Mat4 model;                        // the unit quad (-0.5..0.5) into local space
-  // Curved: around the model's Y axis, -Z the middle, between -halfAngle and
-  // +halfAngle (radians) at this radius (the model then scales only y).
-  float radius = 0, halfAngle = 0;
-  VideoFormat format;
-  bool stereo = true;  // each eye its own picture of a 3D video, else both the left
-  bool flip = false;
-  float opacity = 1;  // faded out toward 0
-};
-using OverlayDraw = std::variant<PanelItem, QuadsItem, LaserItem, PreviewItem>;
-
-// Everything one frame draws, built by main.cpp, recorded by SceneRenderer.
-struct FrameScene {
-  ClearMode clear = ClearMode::Dark;
-  Environment environment = Environment::None;  // room-fixed, behind a flat screen
-  FloorPose floor;  // origin and heading shared by the background draws
-  AuroraScene aurora;  // Environment::SteamVr's
-  AfterglowScene afterglow;  // Environment::Afterglow's
-  std::optional<VideoDraw> video;
-  // Over the video and part of its picture, fixed to the flat screen
-  // (picture subtitles): FrameReuse compares their version with the picture's.
-  // Drawn only with a video picture.
-  std::vector<OverlayDraw> onPicture;
-  std::vector<OverlayDraw> overlays;  // over the video, in drawing order
-  // The controllers in the user's hands, over everything else (they are
-  // nearer than any of it), in controllerLight.
-  ControllerItem controllers[ControllerPass::kControllers];
-  ControllerLight controllerLight;
-  // The pointer's beam and dot and the screen's handles: linear, opaque (kPointerOrange).
-  float pointer[4] = {kPointerOrange[0], kPointerOrange[1], kPointerOrange[2], 1.0f};
-  bool showFoveation = false;
-  FoveationDebug foveation[2];
-};
 
 // The eye's part of every draw's push constants (shaders/common.glsl, EyeData).
 struct EyeData {

@@ -1,7 +1,7 @@
 #pragma once
 
+#include "frame_scene.h"
 #include "menu.h"
-#include "scene_renderer.h"
 #include "xmath.h"
 
 #include <variant>

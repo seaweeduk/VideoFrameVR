@@ -1,7 +1,7 @@
 #pragma once
 
 #include "controller_guide.h"
-#include "scene_renderer.h"
+#include "frame_scene.h"
 #include "xmath.h"
 
 #include <optional>

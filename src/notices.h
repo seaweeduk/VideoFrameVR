@@ -1,10 +1,10 @@
 #pragma once
 
 #include "cairo_canvas.h"
+#include "frame_scene.h"
 #include "gesture_input.h"
 #include "menu_view.h"
 #include "removable_drives.h"
-#include "scene_renderer.h"
 #include "viewpoint.h"
 #include "xmath.h"
 

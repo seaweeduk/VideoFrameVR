@@ -2,8 +2,8 @@
 
 #include "cairo_canvas.h"
 #include "controller_state.h"
+#include "frame_scene.h"
 #include "menu_feel.h"
-#include "scene_renderer.h"
 #include "xmath.h"
 
 #include <array>

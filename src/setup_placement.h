@@ -1,6 +1,6 @@
 #pragma once
 
-#include "scene_renderer.h"
+#include "frame_scene.h"
 #include "user_presence.h"
 #include "vr_space.h"
 #include "xmath.h"

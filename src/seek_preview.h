@@ -2,9 +2,9 @@
 
 #include "cairo_canvas.h"
 #include "curved_panel.h"
+#include "frame_scene.h"
 #include "playback_state.h"
 #include "preview_source.h"
-#include "scene_renderer.h"
 #include "subtitle_overlay.h"
 #include "video_format.h"
 #include "xmath.h"
