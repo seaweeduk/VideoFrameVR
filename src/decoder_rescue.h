@@ -17,8 +17,9 @@ struct MenuView;
 struct Settings;
 
 // The Frame's decoder refused a video while Steam holds part of it
-// (decoder_holders.h): the menu asks whether to end Steam's holders; if
-// so, the video opens again where it was, once.
+// (decoder_holders.h): Steam's players that aren't playing are unloaded
+// first, without asking. If Steam still holds it, the menu asks whether to
+// end Steam's holders. Once freed, the video opens again where it was, once.
 class DecoderRescue {
  public:
   DecoderRescue(VideoPlayer& player, Menu& menu, MenuPanels& panel, Settings& settings,
@@ -49,17 +50,21 @@ class DecoderRescue {
   const RunningVideo& running;
 
   // Not refused (or not known to be); its holders looked for; Steam holds
-  // it, to be asked about once no other dialog is open, then asked; ending
-  // Steam's holders; freed, or held by something else, and still refused.
-  enum class Stage { Idle, Checking, Ask, Asked, Freeing, StillBusy };
+  // it, its players that aren't playing being unloaded; still held, to be
+  // asked about once no other dialog is open, then asked; ending Steam's
+  // holders; freed, or held by something else, and still refused.
+  enum class Stage { Idle, Checking, Unloading, Ask, Asked, Freeing, StillBusy };
   Stage stage = Stage::Idle;
   void startFreeing();
+  void ask();
+  void openAgain(uint64_t& marker);
 
   std::string path;      // the video refused
   double at = 0;         // ... where
   uint64_t handled = 0;  // the opening (VideoPlayer::loadCount()) whose refusal was handled
-  uint64_t retry = 0;    // ... the one after freeing the decoder
+  uint64_t retry = 0;    // ... the one after ending Steam's holders
+  uint64_t unloaded = 0;  // ... the one after unloading Steam's players
   bool openedMenu = false;  // Asked: the menu was opened to ask
   std::future<std::vector<decoder_holders::Holder>> holders;  // Checking
-  std::future<bool> freed;                                    // Freeing
+  std::future<bool> freed;                                    // Unloading, Freeing
 };
