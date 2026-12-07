@@ -263,7 +263,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::ResetPicture: case MenuCommand::SetOriginForward:
     case MenuCommand::SetOriginUp: case MenuCommand::SetOriginRight:
     case MenuCommand::SetScreenDistance: case MenuCommand::SetScreenHeight:
-    case MenuCommand::SetScreenCurve: case MenuCommand::ResetScreen: case MenuCommand::SetSharpen:
+    case MenuCommand::SetScreenCurve: case MenuCommand::SetScreenElevation:
+    case MenuCommand::ResetScreen: case MenuCommand::SetSharpen:
     case MenuCommand::TogglePackedMask: case MenuCommand::ToggleSecondLayer:
     case MenuCommand::ToggleGreenScreen: case MenuCommand::SetKeyStrength:
     case MenuCommand::SetKeySoftness: case MenuCommand::SetKeySpill:
@@ -387,6 +388,7 @@ void FrameLoop::installGestureHost() {
       case V::ScreenDistance: return running.screen.size.distance * 100.0;
       case V::ScreenHeight: return running.screen.size.height * 100.0;
       case V::ScreenCurve: return running.screen.size.curve * 100.0;
+      case V::ScreenElevation: return running.screen.size.elevation * 100.0;
       case V::Scrub: return stickSeek.scrubValue();
       case V::Rating: return library.record(running.currentFile).rating * 2.0;
       case V::ScriptTiming: return settings.scripts.offsetMs;

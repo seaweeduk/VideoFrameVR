@@ -25,6 +25,11 @@ void printFormat(const VideoFormat& f, const char* reason) {
               f.packing != Packing::Auto ? packingName(f.packing) : "");
 }
 
+RunningVideo::RunningVideo(VideoPlayer& player, Settings& settings, Library& library)
+    : player(player), settings(settings), library(library) {
+  screen.size = settings.screen;
+}
+
 void RunningVideo::zoomBy(double percent) {
   video.zoom = std::clamp(video.zoom + static_cast<float>(percent / 100),
                           VideoSettings::kMinZoomPercent / 100.0f,
@@ -63,6 +68,11 @@ void RunningVideo::keepScreenSize() {
   screen.size = screen.size.clamped();
   settings.screen = screen.size;
   storeVideoSoon(VideoSettings::kScreen);
+}
+
+void RunningVideo::raiseScreen(float meters) {
+  screen.size.elevation += meters;
+  keepScreenSize();
 }
 
 void RunningVideo::applyVideoSettings() {
@@ -178,11 +188,13 @@ bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough) {
       break;
     case MenuCommand::SetScreenDistance:
     case MenuCommand::SetScreenHeight:
+    case MenuCommand::SetScreenElevation:
     case MenuCommand::SetScreenCurve: {
       ScreenSize& size = screen.size;
-      (c.type == MenuCommand::SetScreenDistance ? size.distance
-       : c.type == MenuCommand::SetScreenHeight ? size.height
-                                                : size.curve) = static_cast<float>(c.value / 100);
+      (c.type == MenuCommand::SetScreenDistance    ? size.distance
+       : c.type == MenuCommand::SetScreenHeight    ? size.height
+       : c.type == MenuCommand::SetScreenElevation ? size.elevation
+                                                   : size.curve) = static_cast<float>(c.value / 100);
       keepScreenSize();
       break;
     }

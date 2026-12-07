@@ -192,19 +192,28 @@ void Menu::layoutVideoSection(VideoSection section) {
         0, t.groupScreen,
         {t.reset, t.screenResetHint, command(MenuCommand::ResetScreen),
          !flat || s == ScreenView::of(ScreenSize{})});
-    // Height and distance in centimetres, and the curve from 0 (flat) to 1
-    // (bent around you).
+    // Size (the height), distance and elevation in centimetres, and the
+    // curve from 0 (flat) to 1 (bent around you).
     screen
-        .value(t.screenHeight, MenuCommand::SetScreenHeight, s.heightCm, kScreenHeight.least,
+        .value(t.screenSize, MenuCommand::SetScreenHeight, s.heightCm, kScreenHeight.least,
                kScreenHeight.most, std::to_string(s.heightCm) + " cm", kScreenHeight.step)
         .format(withUnit(" cm"))
-        .tip(t.tipScreenHeight)
+        .tip(t.tipScreenSize)
         .disable(!flat);
     screen
         .value(t.screenDistance, MenuCommand::SetScreenDistance, s.distanceCm,
                kScreenDistance.least, kScreenDistance.most, std::to_string(s.distanceCm) + " cm",
                kScreenDistance.step)
         .format(withUnit(" cm"))
+        .disable(!flat);
+    const auto cm = signedWithUnit(" cm");
+    screen
+        .value(t.screenElevation, MenuCommand::SetScreenElevation, s.elevationCm,
+               kScreenElevation.least, kScreenElevation.most, cm(s.elevationCm, false),
+               kScreenElevation.step)
+        .format(cm)
+        .mark(0)
+        .tip(t.tipScreenElevation)
         .disable(!flat);
     screen
         .value(t.screenCurve, MenuCommand::SetScreenCurve, s.curvePercent, kScreenCurve.least,

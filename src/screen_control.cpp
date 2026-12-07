@@ -108,19 +108,30 @@ void ScreenControl::takeHold(int hand, const HandState& h, const ScreenSurface& 
 
 void ScreenControl::carry(const Carrying& carrying, const HandState& h, Vec3 up,
                           ScreenPlacement& screen) {
-  // The centre moves with the hand; the screen turns about the viewer to face it.
+  // The centre moves with the hand; the screen turns about the viewer to face
+  // it, or with an elevation, as far as keeps it raised as much.
   const Vec3 centre =
       transformPoint(poseMatrix(h.aimPosition, h.aimOrientation) * carrying.startInverse,
                      carrying.startCentre);
   const Vec3 offset = centre - screen.anchorPosition;
-  const float distance = length(offset);
-  Mat4 basis;
-  if (distance > ScreenSize::kMinDistance &&
-      facingBasis(offset * (-1.0f / distance), up, basis)) {
-    screen.anchorRotation = basis;
+  const float reach = length(offset), elevation = screen.size.elevation;
+  // Within its limits, the centre stays on the line from the viewer to the
+  // hand's point, nearer or farther.
+  const float distance =
+      std::clamp(std::sqrt(std::max(0.0f, reach * reach - elevation * elevation)),
+                 ScreenSize::kMinDistance, ScreenSize::kMaxDistance);
+  const float along = std::hypot(distance, elevation);
+  Mat4 facing;
+  if (reach > 1e-3f && facingBasis(offset * (-1.0f / reach), up, facing)) {
+    // Tipped back about its x axis by the elevation's angle, so that
+    // (0, elevation, -distance) in it is along the offset.
+    Mat4 tip;
+    tip.m[5] = tip.m[10] = distance / along;
+    tip.m[9] = elevation / along;
+    tip.m[6] = -tip.m[9];
+    screen.anchorRotation = facing * tip;
     screen.turn = 0.0f;
     screen.size.distance = distance;
-    screen.size = screen.size.clamped();
   }
 }
 

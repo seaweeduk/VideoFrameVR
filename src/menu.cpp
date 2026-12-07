@@ -245,6 +245,7 @@ void Menu::updateBeforeSwap(const MenuView& view, const Accent& accent, bool cha
   if (audioOffsetMs != view_.audioOffsetMs) sliderChanged(MenuCommand::SetAudioOffset);
   if (screen.distanceCm != view_.screen.distanceCm) sliderChanged(MenuCommand::SetScreenDistance);
   if (screen.heightCm != view_.screen.heightCm) sliderChanged(MenuCommand::SetScreenHeight);
+  if (screen.elevationCm != view_.screen.elevationCm) sliderChanged(MenuCommand::SetScreenElevation);
   if (screen.curvePercent != view_.screen.curvePercent) sliderChanged(MenuCommand::SetScreenCurve);
   const KeySliders &key = view.greenScreen.sliders(view.colourKey),
                    &keyWas = view_.greenScreen.sliders(view_.colourKey);

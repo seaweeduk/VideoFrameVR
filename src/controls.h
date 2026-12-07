@@ -88,7 +88,8 @@ enum class GestureSection : uint8_t { Sound, Room, Picture, Place, Playback, Fun
 enum class GestureWhere : uint8_t { Anywhere, File, Video, Surround, Flat };
 // How its number is said (gestureValueText()).
 enum class GestureFormat : uint8_t {
-  Number, Signed, Percent, Centimetres, Metres, Hundredths, Viewpoint, Milliseconds, Clock, Stars
+  Number, Signed, Percent, Centimetres, SignedCentimetres, Metres, Hundredths, Viewpoint, Milliseconds,
+  Clock, Stars
 };
 
 struct GestureValueInfo {

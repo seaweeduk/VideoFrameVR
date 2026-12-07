@@ -72,15 +72,16 @@ struct RingNotice {
 
 // The flat screen's size (ScreenSize) as the menu shows it.
 struct ScreenView {
-  int distanceCm = 0, heightCm = 0, curvePercent = 0;
+  int distanceCm = 0, heightCm = 0, elevationCm = 0, curvePercent = 0;
 
   static ScreenView of(const ScreenSize& size) {
     return {static_cast<int>(std::lround(size.distance * 100)),
             static_cast<int>(std::lround(size.height * 100)),
+            static_cast<int>(std::lround(size.elevation * 100)),
             static_cast<int>(std::lround(size.curve * 100))};
   }
   bool operator==(const ScreenView& o) const {
-    return distanceCm == o.distanceCm && heightCm == o.heightCm &&
+    return distanceCm == o.distanceCm && heightCm == o.heightCm && elevationCm == o.elevationCm &&
            curvePercent == o.curvePercent;
   }
   bool operator!=(const ScreenView& o) const { return !(*this == o); }

@@ -120,6 +120,10 @@ const JobInfo kJobTable[] = {
      L::None, {}},
     {"show_focus_target", S::Picture, [](const Strings& t) { return t.jobs.showFocusTarget; },
      N::Nothing, L::None, {}},
+    {"screen_up", S::Picture, [](const Strings& t) { return t.jobs.screenUp; }, N::File, L::None,
+     {}, true},
+    {"screen_down", S::Picture, [](const Strings& t) { return t.jobs.screenDown; }, N::File,
+     L::None, {}, true},
     {"reset_screen", S::Picture, [](const Strings& t) { return t.jobs.resetScreen; }, N::File,
      L::None, command(M::ResetScreen)},
     {"reset_picture", S::Picture, [](const Strings& t) { return t.jobs.resetPicture; }, N::File,
@@ -287,7 +291,7 @@ std::vector<GestureValueInfo> makeGestureValues() {
       {"screen_distance", G::Place, [](const Strings& t) { return t.gestures.screenDistance; }, nullptr,
        W::Flat, vr::kScreenDistance, 1.0, 10, false,
        value_range::hundredths(screen.distance), F::Centimetres, M::SetScreenDistance},
-      {"screen_height", G::Place, [](const Strings& t) { return t.gestures.screenHeight; }, nullptr,
+      {"screen_height", G::Place, [](const Strings& t) { return t.gestures.screenSize; }, nullptr,
        W::Flat, vr::kScreenHeight, 1.0, 10, false,
        value_range::hundredths(screen.height), F::Centimetres, M::SetScreenHeight},
       {"screen_curve", G::Place, [](const Strings& t) { return t.gestures.screenCurve; }, nullptr,
@@ -324,6 +328,9 @@ std::vector<GestureValueInfo> makeGestureValues() {
       {"viewpoint_sideways", G::Place, [](const Strings& t) { return t.viewpoint.sideways; }, nullptr,
        W::Surround, vr::kViewpointAcross, acrossTurn(vr::kViewpointAcross), tenth(vr::kViewpointAcross), true,
        kNoMark, F::Viewpoint, M::SetOriginRight},
+      // A centimetre a degree, as distance and height.
+      {"screen_elevation", G::Place, [](const Strings& t) { return t.gestures.screenElevation; }, nullptr,
+       W::Flat, vr::kScreenElevation, 1.0, 10, true, kNoMark, F::SignedCentimetres, M::SetScreenElevation},
   };
   return v;
 }
@@ -399,6 +406,8 @@ const char* jobTip(Job job, const Strings& t) {
     case Job::ViewpointRight: return j.viewpointTip;
     case Job::StereoFocus: return t.focus.enabledHint;
     case Job::ShowFocusTarget: return t.focus.showTargetHint;
+    case Job::ScreenUp:
+    case Job::ScreenDown: return j.screenUpTip;
     case Job::ResetScreen: return j.resetScreenTip;
     case Job::FrameBack: return j.frameBackTip;
     case Job::FrameForward: return j.frameForwardTip;
@@ -797,6 +806,9 @@ std::string gestureValueText(GestureValue value, double number) {
       break;
     case GestureFormat::Percent: std::snprintf(text, sizeof(text), "%d %%", n); break;
     case GestureFormat::Centimetres: std::snprintf(text, sizeof(text), "%d cm", n); break;
+    case GestureFormat::SignedCentimetres:
+      std::snprintf(text, sizeof(text), n > 0 ? "+%d cm" : n < 0 ? "\u2212%d cm" : "%d cm", std::abs(n));
+      break;
     case GestureFormat::Metres: std::snprintf(text, sizeof(text), "%g m", n / 100.0); break;
     case GestureFormat::Hundredths: std::snprintf(text, sizeof(text), "%.2f", n / 100.0); break;
     case GestureFormat::Viewpoint: return viewpointText(viewAxis(value), n);

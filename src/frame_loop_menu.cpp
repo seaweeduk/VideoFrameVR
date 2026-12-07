@@ -256,7 +256,10 @@ void FrameLoop::showHints(const ControllerState& input) {
                       menu.pointingAtVolume();
     if (videoImage && !photo && !player.playback().paused && !panel.open && headValid) {
       const Vec3 ahead = transformDir(rotation(headRot), {0.0f, 0.0f, -1.0f});
-      const Vec3 centre = transformDir(running.screen.rotation(), {0.0f, 0.0f, -1.0f});
+      // Toward the flat screen's centre, raised or not; surround video's front.
+      const ScreenPlacement& s = running.screen;
+      const float raised = running.format.projection == Projection::Flat ? s.size.elevation : 0.0f;
+      const Vec3 centre = transformDir(s.rotation(), normalize(Vec3{0.0f, raised, -s.size.distance}));
       // Only where something recenters (a hint names it).
       const int recenter = static_cast<int>(ControlAction::Recenter);
       f.videoAway = dot(ahead, centre) < std::cos(70.0f * kPi / 180) &&
