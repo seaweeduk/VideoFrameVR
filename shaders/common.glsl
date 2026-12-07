@@ -36,6 +36,19 @@ vec3 srgbToLinear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 }
 
+// Afterglow uses about half an 8-bit sRGB step either way. Theatre adds up
+// to another half step, limited by each channel's light near black.
+vec3 dithered(vec3 rgb, vec2 pixel, float extraGrain) {
+  float n = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+  vec3 grain = max(vec3(0.000303), 0.00714 * sqrt(rgb));
+  grain += extraGrain * min(grain, rgb);  // no extra grain in a black channel
+  return max(rgb + (n - 0.5) * grain, 0.0);
+}
+
+vec3 dithered(vec3 rgb, vec2 pixel) {
+  return dithered(rgb, pixel, 0.0);
+}
+
 // v turned by the unit quaternion q.
 vec3 rotateByQuat(vec4 q, vec3 v) {
   vec3 t = 2.0 * cross(q.xyz, v);

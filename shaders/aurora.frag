@@ -244,6 +244,10 @@ void main() {
     rgb += b * band * band;
   }
 
+  // In theatre the shafts fade out, leaving a smooth gradient in the 8-bit eye image.
+  if (bright < 1.0 && coloured && (skySide > 0.0 || b > 0.0))
+    rgb = dithered(rgb, gl_FragCoord.xy, 1.0);
+
   // Stars, fading in over the first 5.7° above the horizon.
   float starsUp = clamp(10.0 * d.y, 0.0, 1.0);
   if (starsUp > 0.0) rgb += (starsUp * starsUp) * stars(d, length(abs(ddx) + abs(ddy)));
