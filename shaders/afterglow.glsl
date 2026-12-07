@@ -110,11 +110,3 @@ vec3 horizonLight(AfterglowDraw a, vec3 d, float floor_) {
   return rgb * mix(1.0, mirrored(a, t), floor_);
 }
 
-// Half a step of the 8-bit image either way at the pixel (interleaved
-// gradient noise): no smooth gradient bands, however dark.
-vec3 dithered(vec3 rgb, vec2 pixel) {
-  float n = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
-  vec3 grain = max(vec3(0.000303), 0.00714 * sqrt(rgb));
-  return max(rgb + (n - 0.5) * grain, 0.0);
-}
-
