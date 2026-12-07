@@ -1,5 +1,6 @@
 #pragma once
 
+#include "draw_ahead.h"
 #include "frame_reuse.h"
 #include "frame_timer.h"
 #include "gesture_input.h"
@@ -220,6 +221,7 @@ class FrameLoop : private FrameLoopParts {
   // Quit asked for by the runtime or the app: the loop ends.
   bool quitAsked() const { return xrQuit || app.quit; }
   std::string reuseReport(const unsigned long long* since);
+  std::string aheadTotals() const { return ahead.totals(); }
 
  private:
   struct App {
@@ -251,6 +253,8 @@ class FrameLoop : private FrameLoopParts {
   void showHints(const ControllerState& input);
   void buildScene(const HandState& hand, const FocusInput& focusIn, const FocusOutput& focusOut);
   bool submitFrame();
+  bool drawEyes(const FrameReuse::Frame& frame);
+  void drawPictureAhead();
 
   bool peeking = false;  // Peek at the room is held: the room shows instead of the video
   std::optional<double> softwareSince;  // the video has played in software decoding since
@@ -269,6 +273,7 @@ class FrameLoop : private FrameLoopParts {
   // Frames shown again and drawn, by FrameReuse::Reason: for --timing's
   // lines and its totals at the end.
   unsigned long long framesBy[FrameReuse::kReasons] = {}, framesReported[FrameReuse::kReasons] = {};
+  DrawAhead ahead;  // a new picture's eye images drawn before the runtime's wait
   EyeCorrection shownCorrection;  // the left eye's stereo correction, as last drawn
   // What each frame works out, set by the phase named and read by the ones
   // after it.
@@ -302,4 +307,6 @@ class FrameLoop : private FrameLoopParts {
   float hitU = 0, hitV = 0;
   int hitPanelId = -1;
   bool pointing = false, hitPanel = false;
+  // submitFrame: what the last frame's eye images depended on, drawn or not.
+  FrameReuse::Frame shown;
 };

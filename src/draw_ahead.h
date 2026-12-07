@@ -1,0 +1,57 @@
+#pragma once
+
+#include "frame_reuse.h"
+
+#include <string>
+
+// Drawing a new video picture's eye images before the runtime's frame wait,
+// for the frame it is due in, instead of after it.
+//
+// SteamVR's xrBeginFrame puts a wait for the compositor's work in progress
+// on the app's GPU queue: eye images submitted after it start only once that
+// work is done. While frame reuse leaves the GPU idle between pictures
+// (frame_reuse.h), the Steam Frame's GPU clock falls, the compositor's work
+// takes longer, and the eyes, slower too, could miss the refresh their
+// picture was due at: the picture before stayed a refresh longer, this one a
+// refresh less. Drawn ahead, right after the frame before ended, they are
+// submitted before that wait and are ready in time.
+//
+// Only for a video's next picture, or a frame drawn again for its age alone,
+// while the scene is the video and its background, nothing over it, and
+// frame reuse could show the frame before. The eyes are drawn where the
+// runtime predicts them for the next frame. That frame then shows them as
+// it would show any frame again (FrameReuse::compare), or draws its own if
+// the head or the gaze moved too far meanwhile, or anything else changed.
+class DrawAhead {
+ public:
+  struct Input {
+    bool reuse = false;       // frame reuse is on
+    // The next frame is drawn: the video's picture is not the one last drawn,
+    // or that frame is too old to show again.
+    bool due = false;
+    bool plain = false;       // the scene is the video and its background, its picture ready
+  };
+  bool wanted(const Input& in) const;
+  // Drawn ahead and submitted.
+  void drawn();
+  // Each frame's choice: Same if it showed the last drawn frame again, else
+  // why it drew its own (FrameReuse::Off if it drew none).
+  void judged(FrameReuse::Reason reason);
+  // --timing: frames drawn ahead and shown, and drawn ahead but drawn again,
+  // since the last report, or in all.
+  std::string report();
+  std::string totals() const;
+
+ private:
+  // The frame before could not show a frame again (Moving: reuse is off, or
+  // nothing was drawn to show), or could (Quiet); or a frame was drawn ahead
+  // for the next one to show (Drawn).
+  enum class State { Moving, Quiet, Drawn };
+  struct Counts {
+    unsigned long long shown = 0, redrawn = 0;
+  };
+  static std::string text(const Counts& counts);
+
+  State state_ = State::Moving;
+  Counts total_, reported_;
+};

@@ -156,6 +156,14 @@ class XrContext {
 
   // Waits for and begins the next frame. Returns true if the eyes should be drawn.
   bool beginFrame();
+  // Between frames, while the last frame's eye images are held
+  // (draw_ahead.h): locates the eyes for the next frame, a display period
+  // after the last one, to draw its eye images before it begins. Returns
+  // that display time in seconds, or none if they cannot be drawn ahead.
+  std::optional<double> locateAhead();
+  // After locateAhead(): gives the images back to the runtime, as the ones
+  // the next frame can show (canShowAgain()) if `drawn` (submitted).
+  void finishAhead(bool drawn);
   // Acquires and waits for both eye images, as late as possible before
   // drawing them; nullptr if they cannot be had (the frame then ends
   // without them).
@@ -243,6 +251,10 @@ class XrContext {
   void queryBlendModes();
   // Records a lost session or instance (failed()).
   bool checkFrame(XrResult result, const char* what);
+  // Locates views_ and eyes_ at `time`; false if not every eye is.
+  bool locateViews(XrTime time);
+  // projViews_ from views_ and the images' areas.
+  void setLayerViews();
   // xrEndFrame for the frame begun: with projViews_ as its layer, or none.
   void submitFrame(bool layerReady);
   // The largest scale up to `scale` whose images fit the runtime and the GPU.
@@ -296,8 +308,8 @@ class XrContext {
   std::variant<NotNeeded, WaitingForFirstScene, FirstSceneShown, Hiding> launchDashboard_;
   bool layerHeld_ = false;  // the last frame ended with the eyes, still the swapchains' newest
   // From beginFrame() to the frame's end: begun, then its eyes located and
-  // to be drawn.
-  enum class Frame { None, Begun, Located };
+  // to be drawn. Ahead: from locateAhead() to finishAhead(), between frames.
+  enum class Frame { None, Begun, Located, Ahead };
   Frame frame_ = Frame::None;
   XrViewStateFlags viewStateFlags_ = 0;  // current locate only, even if partly valid
   bool alphaBlend_ = false, useAlphaBlend_ = false;

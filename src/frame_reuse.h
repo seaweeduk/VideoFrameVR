@@ -53,6 +53,9 @@ class FrameReuse {
   // its GPU's clock falls and rises between draws and one drawn frame in ten
   // came late.
   static constexpr double kMaxAge = 0.030;
+  // A frame drawn ahead has the display time predicted for it: up to this
+  // much later than the frame's own.
+  static constexpr double kAheadSlack = 0.001;
   // A film at 24 or 25 frames a second changes its picture every 40 to 42
   // ms, so kMaxAge alone would draw each of its pictures twice. While a
   // video's last kSteadyPictures pictures came at a steady interval of at
@@ -120,6 +123,9 @@ class FrameReuse {
   void drawn(const Frame& frame);
   // The frame drawn last was not what its scene describes: none to show again.
   void forget() { last_.reset(); }
+  // Whether the frame drawn last is too old to show again at display time
+  // `t` (kMaxAge, or a film's next picture due), however little changed.
+  bool tooOldAt(double t) const { return last_ && t > last_->until; }
 
  private:
   // What the last drawn frame showed, of what compare() looks at.
