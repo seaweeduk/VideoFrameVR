@@ -20,8 +20,11 @@
 
 namespace {
 
-// The sky: an equirectangular image made once at startup.
-constexpr uint32_t kSkyWidth = 4096, kSkyHeight = 2048;
+// The sky: a cubemap made once at startup. 1280 texels a face: 11 a degree
+// at a face's centre (as the 4096-wide equirect it replaced had at the
+// horizon), more towards its edges.
+constexpr uint32_t kSkySize = 1280;
+constexpr uint32_t kCubeFaces = 6;
 
 VkClearColorValue clearColor(ClearMode mode) {
   switch (mode) {
@@ -285,15 +288,16 @@ bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader
          keyMask_.init(pipelines_) && controllers_.init(gpu, pipelines_) && createSky();
 }
 
-// Renders the night sky once into a mipmapped image, on the GPU at startup.
+// Renders the night sky once into a mipmapped cubemap, a face per pass, on
+// the GPU at startup.
 bool SceneRenderer::createSky() {
   GpuContext& gpu = *gpu_;
   VkDevice d = gpu.device();
-  const uint32_t levels = 1 + static_cast<uint32_t>(std::floor(std::log2(kSkyWidth)));
-  if (!gpu.createImage(kSkyWidth, kSkyHeight, levels, VK_FORMAT_R8G8B8A8_SRGB,
+  const uint32_t levels = 1 + static_cast<uint32_t>(std::floor(std::log2(kSkySize)));
+  if (!gpu.createImage(kSkySize, kSkySize, levels, VK_FORMAT_R8G8B8A8_SRGB,
                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                       skyImage_, "sky"))
+                       skyImage_, "sky", VK_SAMPLE_COUNT_1_BIT, true))
     return false;
 
   VkAttachmentDescription2 color{VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2};
@@ -328,27 +332,33 @@ bool SceneRenderer::createSky() {
   passInfo.dependencyCount = 1;
   passInfo.pDependencies = &dep;
   VkRenderPass pass = VK_NULL_HANDLE;
-  VkImageView level0 = VK_NULL_HANDLE;
-  VkFramebuffer framebuffer = VK_NULL_HANDLE;
+  VkImageView faces[kCubeFaces] = {};  // each face's full-size level
+  VkFramebuffer framebuffers[kCubeFaces] = {};
   VkPipeline pipeline = VK_NULL_HANDLE;
+  // A failed create leaves its output undefined: such a handle is reset, so
+  // the cleanup below only destroys what exists.
   bool ok = gpu.check(vkCreateRenderPass2(d, &passInfo, nullptr, &pass), "sky render pass");
-  if (ok) {
+  if (!ok) pass = VK_NULL_HANDLE;
+  for (uint32_t f = 0; ok && f < kCubeFaces; ++f) {
     VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     view.image = skyImage_.image;
     view.viewType = VK_IMAGE_VIEW_TYPE_2D;
     view.format = VK_FORMAT_R8G8B8A8_SRGB;
-    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    ok = gpu.check(vkCreateImageView(d, &view, nullptr, &level0), "sky view");
-  }
-  if (ok) {
+    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, f, 1};
+    ok = gpu.check(vkCreateImageView(d, &view, nullptr, &faces[f]), "sky view");
+    if (!ok) {
+      faces[f] = VK_NULL_HANDLE;
+      break;
+    }
     VkFramebufferCreateInfo fb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
     fb.renderPass = pass;
     fb.attachmentCount = 1;
-    fb.pAttachments = &level0;
-    fb.width = kSkyWidth;
-    fb.height = kSkyHeight;
+    fb.pAttachments = &faces[f];
+    fb.width = kSkySize;
+    fb.height = kSkySize;
     fb.layers = 1;
-    ok = gpu.check(vkCreateFramebuffer(d, &fb, nullptr, &framebuffer), "sky framebuffer");
+    ok = gpu.check(vkCreateFramebuffer(d, &fb, nullptr, &framebuffers[f]), "sky framebuffer");
+    if (!ok) framebuffers[f] = VK_NULL_HANDLE;
   }
   if (ok) {
     pipeline = pipelines_.create(
@@ -358,37 +368,45 @@ bool SceneRenderer::createSky() {
   }
   VkCommandBuffer cmd = ok ? gpu.beginOneShot() : VK_NULL_HANDLE;
   if (cmd) {
-    VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-    begin.renderPass = pass;
-    begin.framebuffer = framebuffer;
-    begin.renderArea = {{0, 0}, {kSkyWidth, kSkyHeight}};
-    VkSubpassBeginInfo subpassBegin{VK_STRUCTURE_TYPE_SUBPASS_BEGIN_INFO};
-    subpassBegin.contents = VK_SUBPASS_CONTENTS_INLINE;
-    vkCmdBeginRenderPass2(cmd, &begin, &subpassBegin);
-    const VkViewport viewport{0, 0, static_cast<float>(kSkyWidth), static_cast<float>(kSkyHeight),
-                              0, 1};
-    vkCmdSetViewport(cmd, 0, 1, &viewport);
-    vkCmdSetScissor(cmd, 0, 1, &begin.renderArea);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-    vkCmdDraw(cmd, 3, 1, 0, 0);
-    VkSubpassEndInfo end{VK_STRUCTURE_TYPE_SUBPASS_END_INFO};
-    vkCmdEndRenderPass2(cmd, &end);
-    recordMipmaps(cmd, skyImage_.image, kSkyWidth, kSkyHeight, levels, 0);
+    for (uint32_t f = 0; f < kCubeFaces; ++f) {
+      VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+      begin.renderPass = pass;
+      begin.framebuffer = framebuffers[f];
+      begin.renderArea = {{0, 0}, {kSkySize, kSkySize}};
+      VkSubpassBeginInfo subpassBegin{VK_STRUCTURE_TYPE_SUBPASS_BEGIN_INFO};
+      subpassBegin.contents = VK_SUBPASS_CONTENTS_INLINE;
+      vkCmdBeginRenderPass2(cmd, &begin, &subpassBegin);
+      const VkViewport viewport{0, 0, static_cast<float>(kSkySize), static_cast<float>(kSkySize),
+                                0, 1};
+      vkCmdSetViewport(cmd, 0, 1, &viewport);
+      vkCmdSetScissor(cmd, 0, 1, &begin.renderArea);
+      vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+      const int32_t face = static_cast<int32_t>(f);  // sky.frag's push constant
+      vkCmdPushConstants(cmd, pipelines_.layout(),
+                         VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(face),
+                         &face);
+      vkCmdDraw(cmd, 3, 1, 0, 0);
+      VkSubpassEndInfo end{VK_STRUCTURE_TYPE_SUBPASS_END_INFO};
+      vkCmdEndRenderPass2(cmd, &end);
+    }
+    recordMipmaps(cmd, skyImage_.image, kSkySize, kSkySize, levels, 0, kCubeFaces);
     ok = gpu.submitOneShot(cmd) != 0;
   } else {
     ok = false;
   }
-  gpu.retire([d, pass, level0, framebuffer, pipeline] {
+  gpu.retire([d, pass, faces, framebuffers, pipeline] {
     if (pipeline) vkDestroyPipeline(d, pipeline, nullptr);
-    if (framebuffer) vkDestroyFramebuffer(d, framebuffer, nullptr);
-    if (level0) vkDestroyImageView(d, level0, nullptr);
+    for (VkFramebuffer fb : framebuffers)
+      if (fb) vkDestroyFramebuffer(d, fb, nullptr);
+    for (VkImageView v : faces)
+      if (v) vkDestroyImageView(d, v, nullptr);
     if (pass) vkDestroyRenderPass(d, pass, nullptr);
   });
   if (!ok) return false;
   sky_.image = skyImage_.image;
   sky_.view = skyImage_.view;
-  sky_.width = kSkyWidth;
-  sky_.height = kSkyHeight;
+  sky_.width = kSkySize;
+  sky_.height = kSkySize;
   sky_.levels = levels;
   return true;
 }
@@ -547,15 +565,9 @@ void SceneRenderer::frameAbandoned() {
 
 // Room-fixed: the eye's own orientation alone turns it.
 void SceneRenderer::drawSky(VkCommandBuffer cmd, EyeData eye) {
-  SurroundPush p{};
-  for (int c = 0; c < 3; ++c) p.toPicture[c][c] = 1.0f;
-  p.params[1] = 1.0f;
-  p.mode[0] = 1;  // 360
-  p.mode[3] = 100;  // opaque
-  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kSurround));
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kBackground));
   pipelines_.bindTextures(cmd, &sky_, Pipelines::kSky);
   pushEye(cmd, eye);
-  pushDraw(cmd, p);
   vkCmdDraw(cmd, 3, 1, 0, 0);
 }
 

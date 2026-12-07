@@ -5,8 +5,8 @@
 #extension GL_EXT_nonuniform_qualifier : require
 #endif
 
-// The video around the viewer (180°/360°, fisheye, equi-angular cubemap) or
-// the room-fixed sky, computed per pixel from the view direction.
+// The video around the viewer (180°/360°, fisheye, equi-angular cubemap),
+// computed per pixel from the view direction.
 //
 // Performance note (Steam Frame, Adreno 750): this shader runs as 128-wide
 // waves and is limited by texture fetch. A general pipeline (9 registers,
