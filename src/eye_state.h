@@ -12,6 +12,24 @@ struct EyeMatrices {
   float tanLeft = 0, tanRight = 0, tanUp = 0, tanDown = 0;
 };
 
+// The room's floor in local space (XrContext::floor()): the runtime's
+// standing origin and its heading about up, or a guess 1.6 m below the
+// local origin where the runtime has none.
+struct FloorPose {
+  Vec3 origin{0.0f, -1.6f, 0.0f};
+  Quat localToRoom;  // inverse of the floor's heading, set only when the floor moves
+
+  void setHeading(float yaw) {
+    localToRoom = {0, std::sin(-0.5f * yaw), 0, std::cos(-0.5f * yaw)};
+  }
+  Vec3 directionInRoom(Vec3 v) const {
+    const float s = 2 * localToRoom.y * localToRoom.w;
+    const float c = 1 - 2 * localToRoom.y * localToRoom.y;
+    return {c * v.x + s * v.z, v.y, c * v.z - s * v.x};
+  }
+  Vec3 pointInRoom(Vec3 p) const { return directionInRoom(p - origin); }
+};
+
 // Eye gaze from XR_EXT_eye_gaze_interaction (Steam Frame), updated by beginFrame().
 struct GazeState {
   bool available = false;  // the runtime offers it and the system supports it

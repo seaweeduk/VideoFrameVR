@@ -108,7 +108,10 @@ Strings frenchStrings(const Strings& english) {
   s.folderUnavailable = "Dossier indisponible";
   s.previousPlaces = "Emplacements précédents";
   s.morePlaces = "Autres emplacements";
-  s.background = "Ciel étoilé autour de l'écran";
+  s.environment = "Autour de l'écran";
+  s.environments[0] = "Non";
+  s.environments[1] = "Ciel étoilé";
+  s.environments[2] = "SteamVR";
   s.recenterIn = "Recentrage dans %d …";
   s.subtitleSize = "Taille";
   s.subtitleRaise = "Hauteur";

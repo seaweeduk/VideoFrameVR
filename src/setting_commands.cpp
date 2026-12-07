@@ -35,8 +35,9 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       settings.pointer.hue = (static_cast<int>(c.value) % 360 + 360) % 360;
       saveSettings(settings);
       break;
-    case MenuCommand::ToggleBackground:
-      settings.background = !settings.background;
+    case MenuCommand::SetEnvironment:
+      settings.environment = static_cast<Environment>(
+          std::clamp(static_cast<int>(c.value), 0, kEnvironmentCount - 1));
       saveSettings(settings);
       break;
     case MenuCommand::ToggleAdvancedSettings:
@@ -246,7 +247,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.pointerColour = settings.pointer.preset;
   view.pointerHue = settings.pointer.hue;
   view.floatingSubtitles = settings.floatingSubtitles;
-  view.background = settings.background;
+  view.environment = static_cast<int>(settings.environment);
   view.subtitleSize = settings.subtitleSize;
   view.subtitleRaise = settings.subtitleRaise;
   view.subtitleDistance = settings.subtitleDistance;

@@ -144,7 +144,7 @@ struct MenuViewLayout {
   bool streaming = false;
   bool recordless = false;  // ... one without a record of its own: no rating (PlaybackSession::recognised())
   int videoWidth = 0, videoHeight = 0;
-  bool background = true;  // night sky around the flat screen
+  int environment = 0;  // what surrounds the flat screen (Environment)
   bool autoPassthrough = false;  // passthrough switches itself on for videos made for it
   bool keyGreen = false;         // a PC whose runtime doesn't blend: passthrough draws the room green
   bool passthroughAvailable = false;  // the runtime blends, or keyGreen is on in its place
@@ -207,7 +207,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
     const auto& [gpuMemoryFailed, halfPacked, passthrough, colourKey, keyColour, fillChecked, fillChecking,
                  greenScreenFound, keyPicking, keyPickNote, packedAlpha, maskFormat, maskLayers,
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
-                 decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, background,
+                 decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
                  autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                  roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, maxVolume, pointerColour,
                  foveationAvailable, foveation,
@@ -220,7 +220,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
     return std::tie(halfPacked, passthrough, colourKey, keyColour, fillChecked, fillChecking,
                     greenScreenFound, keyPicking, keyPickNote, gpuMemoryFailed, packedAlpha, maskFormat, maskLayers,
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
-                    decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, background,
+                    decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
                     autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                     roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, maxVolume, pointerColour,
                     foveationAvailable, foveation,

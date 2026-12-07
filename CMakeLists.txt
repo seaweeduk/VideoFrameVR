@@ -59,6 +59,7 @@ add_executable(videoframevr
   src/launch_dialogs.cpp
   src/menu_opening.cpp
   src/recentering.cpp
+  src/floor_centre.cpp
   src/app_lock.cpp
   src/gl_util.cpp
   src/autofocus.cpp
@@ -73,6 +74,8 @@ add_executable(videoframevr
   src/controller_pass.cpp
   src/controller_view.cpp
   src/view_light.cpp
+  src/aurora.cpp
+  src/surroundings.cpp
   src/control_rules.cpp
   src/controls.cpp
   src/control_socket.cpp
@@ -295,6 +298,8 @@ set(SHADER_INCLUDES
   ${SHADER_DIR}/pointer.glsl
   ${SHADER_DIR}/preview.glsl
   ${SHADER_DIR}/controller.glsl
+  ${SHADER_DIR}/aurora.glsl
+  ${SHADER_DIR}/floor_tiles.glsl
 )
 set(SHADER_HEADERS)
 foreach(shader IN ITEMS
@@ -307,6 +312,7 @@ foreach(shader IN ITEMS
     surround.vert
     background.vert
     background.frag
+    aurora.frag
     surround.frag
     screen.vert
     screen.frag
@@ -333,7 +339,8 @@ endforeach()
 # by +): the screen with sharpening, for Q10C decoder frames (Pipelines,
 # DirectDepth, DirectVideo's stills; the colour key's distances too),
 # Q08C ones' depth patch (DirectDepth) and the surround with the colour key
-# (Pipelines). The other variants of
+# (Pipelines); and SteamVR's environment reading the fragment size where
+# there are density maps (Pipelines). The other variants of
 # surround.frag and screen.frag are specialization constants (Pipelines).
 foreach(variant
     screen_sharpen:screen.frag:SHARPEN
@@ -344,7 +351,8 @@ foreach(variant
     screen_tp10:screen.frag:TP10
     depth_patch_tp10:depth_patch.frag:TP10
     depth_patch_ycbcr:depth_patch.frag:YCBCR
-    still_tp10:still.frag:TP10)
+    still_tp10:still.frag:TP10
+    aurora_fdm:aurora.frag:FRAGMENT_DENSITY)
   string(REPLACE ":" ";" parts ${variant})
   list(GET parts 0 name)
   list(GET parts 1 shader)

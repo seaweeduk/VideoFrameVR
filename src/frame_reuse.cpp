@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 
 namespace {
 
@@ -413,10 +414,17 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
   const Drawn& d = *last_;
   if (!comparable(scene)) return Overlays;
   if (f.picture != d.picture || f.onPicture != d.onPicture) return Picture;
-  if (scene.clear != d.clear || scene.sky != d.sky || scene.video.has_value() != d.video.has_value() ||
+  if (scene.clear != d.clear || scene.environment != d.environment || scene.video.has_value() != d.video.has_value() ||
       f.alphaBlend != d.alphaBlend || f.eyeCount != d.eyeCount || f.targets != d.targets || f.maps != d.maps)
     return Scene;
   if (scene.video && !same(*scene.video, *d.video)) return Scene;
+  const bool floor = scene.environment == Environment::SteamVr;
+  // Moved by a recenter, the app's or the runtime's.
+  if (scene.environment != Environment::None &&
+      (scene.floor.localToRoom.y != d.floor.localToRoom.y || scene.floor.localToRoom.w != d.floor.localToRoom.w))
+    return Scene;
+  if (floor && !same(scene.floor.origin, d.floor.origin))
+    return Scene;
   if (const Reason over = compareOverlays(f); over != Same) return over;
   // What reprojection does not follow has kMaxShift between it, per eye: the
   // stereo correction's change, and a zoomed picture turning in the view by
@@ -434,13 +442,17 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
     if (!sameView(f.eyes[i], d.eyes[i])) return View;
     const float turned = turn(f.eyes[i], d.eyes[i]);
     if (turned > kMaxTurn || shifted[i] + (magnified - 1) * turned > kMaxShift) return Turn;
-    // Only a flat screen is somewhere in the room (a surround picture's
-    // stereo correction is compared above): the eye may have moved by what
-    // moves the nearest of the screen within kMaxShift.
-    if (flat && length(f.eyes[i].position - d.eyes[i].position) >
-                    kMaxShift * std::min(screenDistance(scene.video->screen, f.eyes[i].position),
-                                         screenDistance(scene.video->screen, d.eyes[i].position)))
-      return Move;
+    // Only a flat screen and the floor are somewhere in the room (a surround
+    // picture's stereo correction is compared above): the eye may have moved
+    // by what moves the nearest of them within kMaxShift.
+    float nearest = std::numeric_limits<float>::infinity();
+    if (flat)
+      nearest = std::min(screenDistance(scene.video->screen, f.eyes[i].position),
+                         screenDistance(scene.video->screen, d.eyes[i].position));
+    if (floor)
+      nearest = std::min({nearest, std::abs(f.eyes[i].position.y - d.floor.origin.y),
+                          std::abs(d.eyes[i].position.y - d.floor.origin.y)});
+    if (length(f.eyes[i].position - d.eyes[i].position) > kMaxShift * nearest) return Move;
     if (std::abs(f.mapOffset[i].x - d.mapOffset[i].x) * kGazeFraction > static_cast<int>(f.sharp[i].width) ||
         std::abs(f.mapOffset[i].y - d.mapOffset[i].y) * kGazeFraction > static_cast<int>(f.sharp[i].height))
       return Gaze;
@@ -470,7 +482,8 @@ void FrameReuse::drawn(const Frame& f) {
   }
   Drawn& d = last_ ? *last_ : last_.emplace();
   d.clear = f.scene->clear;
-  d.sky = f.scene->sky;
+  d.environment = f.scene->environment;
+  d.floor = f.scene->floor;
   d.video = f.scene->video;
   d.picture = f.picture;
   d.onPicture = f.onPicture;

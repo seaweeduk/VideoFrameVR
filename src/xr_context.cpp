@@ -80,6 +80,7 @@ XrContext::~XrContext() {
   for (auto& sc : swapchains_) destroySwapchain(sc);
   controllerModels_.destroy();
   input_.destroy();
+  if (floorSpace_ != XR_NULL_HANDLE) xrDestroySpace(floorSpace_);
   if (viewSpace_ != XR_NULL_HANDLE) xrDestroySpace(viewSpace_);
   if (localSpace_ != XR_NULL_HANDLE) xrDestroySpace(localSpace_);
   if (session_ != XR_NULL_HANDLE) xrDestroySession(session_);
@@ -248,10 +249,44 @@ bool XrContext::init(const GpuRequirements& gpu) {
   XR_TRY(xrCreateReferenceSpace(session_, &spaceInfo, &localSpace_));
   spaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
   XR_TRY(xrCreateReferenceSpace(session_, &spaceInfo, &viewSpace_));
+  createFloorSpace();
 
   if (!input_.create(instance_, session_, localSpace_)) return false;
   controllerModels_.create(instance_, session_, localSpace_);
   return queryViewConfiguration();
+}
+
+void XrContext::createFloorSpace() {
+  uint32_t count = 0;
+  if (XR_FAILED(xrEnumerateReferenceSpaces(session_, 0, &count, nullptr))) return;
+  std::vector<XrReferenceSpaceType> types(count);
+  if (XR_FAILED(xrEnumerateReferenceSpaces(session_, count, &count, types.data()))) return;
+  for (XrReferenceSpaceType type : {XR_REFERENCE_SPACE_TYPE_STAGE, XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR}) {
+    if (std::find(types.begin(), types.end(), type) == types.end()) continue;
+    XrReferenceSpaceCreateInfo info{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
+    info.poseInReferenceSpace.orientation.w = 1.0f;
+    info.referenceSpaceType = type;
+    if (XR_SUCCEEDED(xrCreateReferenceSpace(session_, &info, &floorSpace_))) return;
+    floorSpace_ = XR_NULL_HANDLE;
+  }
+  std::printf("OpenXR: no standing space; the floor is taken to be 1.6 m below the start\n");
+}
+
+// The floor space's origin and heading in local space, once it is tracked.
+void XrContext::locateFloor() {
+  if (!floorPending_ || floorSpace_ == XR_NULL_HANDLE || headLocked_) return;
+  XrSpaceLocation location{XR_TYPE_SPACE_LOCATION};
+  if (XR_FAILED(xrLocateSpace(floorSpace_, localSpace_, frameState_.predictedDisplayTime, &location)))
+    return;
+  const XrSpaceLocationFlags valid =
+      XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+  if ((location.locationFlags & valid) != valid) return;
+  floor_.origin = toVec3(location.pose.position);
+  floor_.setHeading(yawFromQuat(toQuat(location.pose.orientation)));
+  // Until the move is done this is still the old floor.
+  floorPending_ = frameState_.predictedDisplayTime < floorSettles_;
+  if (floorLocated_ && !floorPending_) ++floorMoves_;
+  floorLocated_ = true;
 }
 
 bool XrContext::queryViewConfiguration() {
@@ -910,6 +945,10 @@ void XrContext::pollEvents(bool& quit) {
       case XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED:
         input_.readInteractionProfiles();
         break;
+      case XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING:
+        floorPending_ = true;
+        floorSettles_ = reinterpret_cast<XrEventDataReferenceSpaceChangePending*>(&event)->changeTime;
+        break;
       case XR_TYPE_EVENT_DATA_USER_PRESENCE_CHANGED_EXT:
         userPresence_ = reinterpret_cast<XrEventDataUserPresenceChangedEXT*>(&event)->isUserPresent
                             ? Presence::Worn
@@ -954,6 +993,7 @@ bool XrContext::beginFrame() {
 
   input_.sync(frameState_.predictedDisplayTime);
   controllerModels_.update(frameState_.predictedDisplayTime, isFocused());
+  locateFloor();
 
   if (!frameState_.shouldRender || !locateViews(frameState_.predictedDisplayTime)) return false;
   logFieldOfView();

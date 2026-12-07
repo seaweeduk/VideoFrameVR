@@ -19,7 +19,9 @@ struct MenuCommand {
               SetContrast, SetSaturation, SetZoom, ResetPicture, Paste,
               SetAccent, SetAccentHue, SetAccentBrightness, SetAccentSaturation,
               SetPointerColour, SetPointerHue,
-              SetSlideshow, SetAfterVideo, ToggleBackground, SetSubtitleSize,
+              SetSlideshow, SetAfterVideo,
+              SetEnvironment,  // what surrounds a flat screen: value, an Environment
+              SetSubtitleSize,
               SetSubtitleRaise, SetSubtitleDistance, TogglePassthrough, ToggleGreenScreen,
               SetKeyStrength, SetKeySoftness, SetKeySpill, SetKeyShrink,
               SetKeyBackground,  // the key removes this KeySource (Automatic or GreenScreen)

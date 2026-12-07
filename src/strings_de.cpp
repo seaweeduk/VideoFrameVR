@@ -108,7 +108,10 @@ Strings germanStrings(const Strings& english) {
   s.folderUnavailable = "Ordner nicht verfügbar";
   s.previousPlaces = "Vorige Orte";
   s.morePlaces = "Weitere Orte";
-  s.background = "Sternenhimmel um die Leinwand";
+  s.environment = "Um die Leinwand";
+  s.environments[0] = "Aus";
+  s.environments[1] = "Sternenhimmel";
+  s.environments[2] = "SteamVR";
   s.recenterIn = "Zentrieren in %d …";
   s.subtitleSize = "Größe";
   s.subtitleRaise = "Höhe";

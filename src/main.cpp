@@ -16,6 +16,7 @@
 #include "gaze_correction.h"
 #include "gesture_input.h"
 #include "foveation.h"
+#include "floor_centre.h"
 #include "frame_reuse.h"
 #include "haptics.h"
 #include "hints.h"
@@ -73,6 +74,7 @@
 #include "stick_seek.h"
 #include "strings.h"
 #include "subtitles.h"
+#include "surroundings.h"
 #include "thumbnailer.h"
 #include "uploader.h"
 #include "video_memory.h"
@@ -483,6 +485,7 @@ int run(Options opts) {
   PictureDrag turnDrag;
   ViewpointStick viewpointStick;
   Recentering recentering;
+  FloorCentre floorCentre;  // SteamVR's look's floor, which Recenter centres too
   double lastFrameTime = glfwGetTime();
   SettledLine samplingLog;  // the pixel path per eye, for the console
 
@@ -505,6 +508,7 @@ int run(Options opts) {
   ControllerView controllerView{xr.controllerModels(), menu};
   StickSeek stickSeek{player, panel};
   HeadsetBattery headsetBattery;
+  Surroundings surroundings;
   DecoderRescue decoderRescue{player, menu, panel, settings, running};
   ButtonJobs buttonJobs{player, sound, running, settings, library};
   HoldRepeat turnLeft(0.5, 0.35), turnRight(0.5, 0.35);  // A and D
@@ -534,9 +538,9 @@ int run(Options opts) {
                   library, libraryIndex, offline, stash, scripts, stashCommands, pipelineVideo,
                   running, inbox, control, deoRemote, appLock, keys, deletion, passthrough,
                   menuGrab, screenControl, gestureInput, gestureHost, turnDrag, viewpointStick,
-                  recentering, lastFrameTime, samplingLog, panel, menuDepth, startPage,
+                  recentering, floorCentre, lastFrameTime, samplingLog, panel, menuDepth, startPage,
                   setupPlacement, setupIntro, hints, setupBanner, panelFades, controllerView,
-                  stickSeek, headsetBattery, decoderRescue, buttonJobs, turnLeft, turnRight,
+                  stickSeek, headsetBattery, surroundings, decoderRescue, buttonJobs, turnLeft, turnRight,
                   controlInput, setupInput, paired, cursorLeft, cursorRight, valueStick, haptics,
                   listScroll, session}};
   loop.installGestureHost();

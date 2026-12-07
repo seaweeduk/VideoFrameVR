@@ -84,6 +84,20 @@ EyeData eyeData(const EyeMatrices& eye, const VkRect2D& area, int index) {
 
 namespace {
 
+// Backgrounds see the eye in the floor's coordinates: -Z is forward for all of them.
+EyeData roomEye(EyeData eye, const EyeMatrices& pose, const FloorPose& floor) {
+  const Quat turn = floor.localToRoom * pose.orientation;
+  const Vec3 position = floor.pointInRoom(pose.position);
+  eye.orientation[0] = turn.x;
+  eye.orientation[1] = turn.y;
+  eye.orientation[2] = turn.z;
+  eye.orientation[3] = turn.w;
+  eye.position[0] = position.x;
+  eye.position[1] = position.y;
+  eye.position[2] = position.z;
+  return eye;
+}
+
 // Video v's turn as the surround shader takes it: local space into the
 // picture's axes, the transpose of its rotation (columns).
 void toPicture(const VideoDraw& v, float (*columns)[4]) {
@@ -268,10 +282,176 @@ SurroundPush surroundPush(EyeData& eye, int index, const VideoDraw& v, ClearMode
   return p;
 }
 
+// A rectangle of the eye's pixels (in `area`) that the opaque flat screen
+// covers wholly, as screen.vert draws it: its 65 columns projected (a flat
+// one's two outer ones, the rest in line with them), kept kMargin pixels
+// inside them (rounding, and a density map's coarse
+// fragments, whose one sample decides all their pixels), rounded inward.
+// Empty where that can't be shown: the screen near or behind the eye, folded
+// over itself, or too little of it in view to be worth more draws.
+VkRect2D insideScreen(const VideoDraw& v, const EyeMatrices& eye, const VkRect2D& area) {
+  constexpr int kMostColumns = 65;
+  constexpr float kMargin = 8.0f;
+  struct Point {
+    float x, y;
+  };
+  struct Box {
+    float left, top, right, bottom;
+  };
+  const ScreenSurface surface(v.screen, eyeDisplayAspect(v.format, v.frameAspect));
+  const float x0 = static_cast<float>(area.offset.x), y0 = static_cast<float>(area.offset.y);
+  const float x1 = x0 + area.extent.width, y1 = y0 + area.extent.height;
+  bool seen = true;
+  auto project = [&](float x, float y) {
+    const Vec3 p = transformPoint(eye.view, surface.point(x, y));
+    const float depth = -p.z;
+    // Well inside the eyes' clip planes, 0.05 and 100 m.
+    if (!(depth > 0.1f && depth < 90.0f)) seen = false;
+    return Point{x0 + (p.x / depth - eye.tanLeft) / (eye.tanRight - eye.tanLeft) * (x1 - x0),
+                 y0 + (eye.tanUp - p.y / depth) / (eye.tanUp - eye.tanDown) * (y1 - y0)};
+  };
+  // Along the bottom, then back along the top, and the first point again.
+  const int columns = surface.radius() > 0.0f ? kMostColumns : 2, count = 2 * columns;
+  Point outline[2 * kMostColumns + 1];
+  for (int i = 0; i < columns; ++i) {
+    const float x = (-0.5f + static_cast<float>(i) / (columns - 1)) * surface.width();
+    outline[i] = project(x, -0.5f * surface.height());
+    outline[count - 1 - i] = project(x, 0.5f * surface.height());
+  }
+  outline[count] = outline[0];
+  const Point centre = project(0.0f, 0.0f);
+  if (!seen) return {};
+  auto turn = [](Point a, Point b, Point c) {
+    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  };
+  // All its triangles the same way round, so the outline winds around a
+  // point only where the screen covers it.
+  int forward = 0, backward = 0;
+  for (int i = 0; i + 1 < columns; ++i) {
+    const Point b0 = outline[i], b1 = outline[i + 1];
+    const Point t0 = outline[count - 1 - i], t1 = outline[count - 2 - i];
+    for (const float t : {turn(b0, t0, b1), turn(t0, t1, b1)}) {
+      forward += t > 0.0f;
+      backward += t < 0.0f;
+    }
+  }
+  if (forward && backward) return {};
+  // A curve's outline, cheaper to search: every 4th column, and how far the
+  // others stray from it, which the margin grows by.
+  const int step = columns > 2 ? 4 : 1;
+  Point ring[2 * kMostColumns + 1];
+  int corners = 0, last = 0;
+  float stray = 0.0f;
+  for (int i = 0; i <= count; ++i) {
+    const int column = i < columns ? i : count - 1 - i;
+    if (i < count && column % step != 0) continue;
+    if (i > 0) {
+      const Point a = outline[last], b = outline[i];
+      const float length = std::hypot(b.x - a.x, b.y - a.y);
+      for (int j = last + 1; j < i && length > 0.0f; ++j)
+        stray = std::max(stray, std::abs(turn(a, b, outline[j])) / length);
+    }
+    ring[corners++] = outline[i];
+    last = i;
+  }
+  const float margin = kMargin + stray;
+  // Whether a box, cut to the area and grown by the margin, is all screen:
+  // no edge of the outline reaches into it, and the outline winds around it.
+  auto covered = [&](const Box& box) {
+    const float left = std::max(box.left, x0) - margin, top = std::max(box.top, y0) - margin;
+    const float right = std::min(box.right, x1) + margin;
+    const float bottom = std::min(box.bottom, y1) + margin;
+    if (right - left <= 2 * margin || bottom - top <= 2 * margin) return false;
+    const Point mid{0.5f * (left + right), 0.5f * (top + bottom)};
+    int winding = 0;
+    for (int i = 0; i + 1 < corners; ++i) {
+      const Point a = ring[i], b = ring[i + 1];
+      const float dx = b.x - a.x, dy = b.y - a.y;
+      // It reaches in where their bounds meet and the box's corners are not
+      // all on one side of its line.
+      if (std::max(a.x, b.x) >= left && std::min(a.x, b.x) <= right &&
+          std::max(a.y, b.y) >= top && std::min(a.y, b.y) <= bottom) {
+        const float side[4] = {turn(a, b, {left, top}), turn(a, b, {right, top}),
+                               turn(a, b, {left, bottom}), turn(a, b, {right, bottom})};
+        if (!std::all_of(side, side + 4, [](float t) { return t > 0.0f; }) &&
+            !std::all_of(side, side + 4, [](float t) { return t < 0.0f; }))
+          return false;
+      }
+      if ((a.y <= mid.y) != (b.y <= mid.y) && a.x + (mid.y - a.y) * dx / dy > mid.x)
+        winding += dy > 0.0f ? 1 : -1;
+    }
+    return winding != 0;
+  };
+  // From the middle toward the outline's bounds, halving: the same share
+  // every way, then wider, then taller.
+  float left = centre.x, top = centre.y, right = centre.x, bottom = centre.y;
+  for (int i = 0; i < count; ++i) {
+    const Point p = outline[i];
+    left = std::min(left, p.x);
+    top = std::min(top, p.y);
+    right = std::max(right, p.x);
+    bottom = std::max(bottom, p.y);
+  }
+  auto box = [&](float sx, float sy) {
+    return Box{centre.x - sx * (centre.x - left), centre.y - sy * (centre.y - top),
+               centre.x + sx * (right - centre.x), centre.y + sy * (bottom - centre.y)};
+  };
+  auto largest = [](auto fitsAt, float low) {  // fitsAt(low) holds
+    if (fitsAt(1.0f)) return 1.0f;
+    float high = 1.0f;
+    for (int k = 0; k < 10; ++k) {
+      const float mid = 0.5f * (low + high);
+      (fitsAt(mid) ? low : high) = mid;
+    }
+    return low;
+  };
+  const float s = largest([&](float t) { return covered(box(t, t)); }, 0.0f);
+  if (s <= 0.0f) return {};
+  const float sx = largest([&](float t) { return covered(box(t, s)); }, s);
+  const float sy = largest([&](float t) { return covered(box(sx, t)); }, s);
+  const Box b = box(sx, sy);
+  const int32_t l = static_cast<int32_t>(std::ceil(std::max(b.left, x0)));
+  const int32_t t = static_cast<int32_t>(std::ceil(std::max(b.top, y0)));
+  const int32_t r = static_cast<int32_t>(std::floor(std::min(b.right, x1)));
+  const int32_t d = static_cast<int32_t>(std::floor(std::min(b.bottom, y1)));
+  // Under a 64th of the area is not worth three more draws.
+  if (r <= l || d <= t ||
+      64ll * (r - l) * (d - t) < static_cast<int64_t>(area.extent.width) * area.extent.height)
+    return {};
+  return {{l, t}, {static_cast<uint32_t>(r - l), static_cast<uint32_t>(d - t)}};
+}
+
+// A full-view triangle drawn in `area` except `hole`: in up to four bands
+// around it, each with its own scissor, which is then the area's again.
+void drawAround(VkCommandBuffer cmd, const VkRect2D& area, const VkRect2D& hole) {
+  if (hole.extent.width == 0) {
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    return;
+  }
+  const int32_t left = area.offset.x, top = area.offset.y;
+  const int32_t right = left + static_cast<int32_t>(area.extent.width);
+  const int32_t bottom = top + static_cast<int32_t>(area.extent.height);
+  const int32_t holeRight = hole.offset.x + static_cast<int32_t>(hole.extent.width);
+  const int32_t holeBottom = hole.offset.y + static_cast<int32_t>(hole.extent.height);
+  const VkRect2D bands[4] = {
+      {{left, top}, {area.extent.width, static_cast<uint32_t>(hole.offset.y - top)}},
+      {{left, holeBottom}, {area.extent.width, static_cast<uint32_t>(bottom - holeBottom)}},
+      {{left, hole.offset.y}, {static_cast<uint32_t>(hole.offset.x - left), hole.extent.height}},
+      {{holeRight, hole.offset.y}, {static_cast<uint32_t>(right - holeRight), hole.extent.height}}};
+  for (const VkRect2D& band : bands) {
+    if (band.extent.width == 0 || band.extent.height == 0) continue;
+    vkCmdSetScissor(cmd, 0, 1, &band);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+  }
+  vkCmdSetScissor(cmd, 0, 1, &area);
+}
+
 }  // namespace
 
 SceneRenderer::~SceneRenderer() {
-  if (gpu_) gpu_->retire(skyImage_);
+  if (!gpu_) return;
+  gpu_->retire(skyImage_);
+  gpu_->retire(auroraNoiseImage_);
 }
 
 bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader,
@@ -285,7 +465,8 @@ bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader
   return keyMask_.initPasses(gpu) &&
          pipelines_.init(gpu, targets.renderPass(), targets.plainRenderPass(),
                          keyMask_.distancePass(), keyMask_.reachPass()) &&
-         keyMask_.init(pipelines_) && controllers_.init(gpu, pipelines_) && createSky();
+         keyMask_.init(pipelines_) && controllers_.init(gpu, pipelines_) && createSky() &&
+         createAuroraNoise();
 }
 
 // Renders the night sky once into a mipmapped cubemap, a face per pass, on
@@ -411,6 +592,57 @@ bool SceneRenderer::createSky() {
   return true;
 }
 
+// The shafts' noise strip and its mip levels, uploaded once.
+bool SceneRenderer::createAuroraNoise() {
+  GpuContext& gpu = *gpu_;
+  const std::vector<uint8_t> bytes = auroraNoiseLevels();
+  GpuBuffer staging;
+  if (!gpu.createImage(kAuroraNoiseWidth, 1, kAuroraNoiseLevels, VK_FORMAT_R8_UNORM,
+                       VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                       auroraNoiseImage_, "aurora noise") ||
+      !gpu.createBuffer(bytes.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging,
+                        "aurora noise upload"))
+    return false;
+  std::memcpy(staging.mapped, bytes.data(), bytes.size());
+  gpu.flush(staging, 0, VK_WHOLE_SIZE);
+  VkCommandBuffer cmd = gpu.beginOneShot();
+  bool ok = cmd != VK_NULL_HANDLE;
+  if (ok) {
+    VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = auroraNoiseImage_.image;
+    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, kAuroraNoiseLevels, 0, 1};
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+                         nullptr, 0, nullptr, 1, &b);
+    VkBufferImageCopy copies[kAuroraNoiseLevels] = {};
+    for (uint32_t l = 0; l < kAuroraNoiseLevels; ++l) {
+      copies[l].bufferOffset = l * kAuroraNoiseWidth;
+      copies[l].imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, l, 0, 1};
+      copies[l].imageExtent = {std::max(1u, kAuroraNoiseWidth >> l), 1, 1};
+    }
+    vkCmdCopyBufferToImage(cmd, staging.buffer, auroraNoiseImage_.image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kAuroraNoiseLevels, copies);
+    b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                         0, 0, nullptr, 0, nullptr, 1, &b);
+    ok = gpu.submitOneShot(cmd) != 0;
+  }
+  gpu.retire(staging);
+  if (!ok) return false;
+  auroraNoise_.image = auroraNoiseImage_.image;
+  auroraNoise_.view = auroraNoiseImage_.view;
+  auroraNoise_.width = kAuroraNoiseWidth;
+  auroraNoise_.height = 1;
+  auroraNoise_.levels = kAuroraNoiseLevels;
+  return true;
+}
+
 void SceneRenderer::setDirectVideo(DirectVideo* direct) {
   direct_ = direct;
   participants_[1] = direct;
@@ -490,7 +722,19 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
     plainEye_ = !image.densityMap;
     if (!testPattern_) {
       const EyeData eye = eyeData(matrices[i], image.area, i);
-      if (scene.sky) drawSky(cmd, eye);
+      // Not drawn where the opaque screen will cover it.
+      const bool opaqueScreen = video && video->texture &&
+                                video->format.projection == Projection::Flat &&
+                                scene.clear == ClearMode::Dark;
+      const VkRect2D hole = opaqueScreen && scene.environment != Environment::None
+                                ? insideScreen(*video, matrices[i], image.area)
+                                : VkRect2D{};
+      if (scene.environment != Environment::None) {
+        const EyeData room = roomEye(eye, matrices[i], scene.floor);
+        if (scene.environment == Environment::NightSky) drawSky(cmd, room, image.area, hole);
+        else if (scene.environment == Environment::SteamVr)
+          drawAurora(cmd, room, scene.aurora, image.area, hole);
+      }
       if (video) drawVideo(cmd, eye, i, *video, scene.clear, video->sharpen);
       if (video && video->texture && !scene.onPicture.empty())
         drawOverlays(cmd, eye, matrices[i], scene.onPicture, scene.pointer);
@@ -563,12 +807,21 @@ void SceneRenderer::frameAbandoned() {
   keyMask_.frameAbandoned();
 }
 
-// Room-fixed: the eye's own orientation alone turns it.
-void SceneRenderer::drawSky(VkCommandBuffer cmd, EyeData eye) {
+void SceneRenderer::drawSky(VkCommandBuffer cmd, EyeData eye, const VkRect2D& area,
+                            const VkRect2D& hole) {
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kBackground));
   pipelines_.bindTextures(cmd, &sky_, Pipelines::kSky);
   pushEye(cmd, eye);
-  vkCmdDraw(cmd, 3, 1, 0, 0);
+  drawAround(cmd, area, hole);
+}
+
+void SceneRenderer::drawAurora(VkCommandBuffer cmd, const EyeData& eye, const AuroraScene& aurora,
+                               const VkRect2D& area, const VkRect2D& hole) {
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kAurora));
+  pipelines_.bindTextures(cmd, &auroraNoise_, Pipelines::kRepeat);
+  pushEye(cmd, eye);
+  pushDraw(cmd, auroraPush(aurora));
+  drawAround(cmd, area, hole);
 }
 
 void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMode clear,

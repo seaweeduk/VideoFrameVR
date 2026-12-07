@@ -108,7 +108,10 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.folderUnavailable = "文件夹不可用";
   s.previousPlaces = "上一页位置";
   s.morePlaces = "更多位置";
-  s.background = "屏幕周围显示星空";
+  s.environment = "屏幕周围";
+  s.environments[0] = "关闭";
+  s.environments[1] = "星空";
+  s.environments[2] = "SteamVR";
   s.recenterIn = "%d 秒后重置视角…";
   s.subtitleSize = "大小";
   s.subtitleRaise = "高度";

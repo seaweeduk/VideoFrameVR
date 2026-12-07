@@ -1,8 +1,10 @@
 #pragma once
 
 #include "anti_shimmer.h"
+#include "aurora.h"
 #include "controller_pass.h"
 #include "curved_panel.h"
+#include "environment.h"
 #include "flat_screen.h"
 #include "foveation.h"
 #include "gpu_context.h"
@@ -118,7 +120,9 @@ using OverlayDraw = std::variant<PanelItem, QuadsItem, LaserItem, PreviewItem>;
 // Everything one frame draws, built by main.cpp, recorded by SceneRenderer.
 struct FrameScene {
   ClearMode clear = ClearMode::Dark;
-  bool sky = false;  // the room-fixed night sky behind a flat screen
+  Environment environment = Environment::None;  // room-fixed, behind a flat screen
+  FloorPose floor;  // origin and heading shared by the background draws
+  AuroraScene aurora;  // Environment::SteamVr's
   std::optional<VideoDraw> video;
   // Over the video and part of its picture, fixed to the flat screen
   // (picture subtitles): FrameReuse compares their version with the picture's.
@@ -302,7 +306,11 @@ class SceneRenderer {
  private:
   void timestamp(GpuContext::FrameSlot& slot, Timestamp t, VkPipelineStageFlagBits stage);
   bool createSky();
-  void drawSky(VkCommandBuffer cmd, EyeData eye);
+  bool createAuroraNoise();
+  // Both in `area` except `hole` (drawn over by an opaque screen).
+  void drawSky(VkCommandBuffer cmd, EyeData eye, const VkRect2D& area, const VkRect2D& hole);
+  void drawAurora(VkCommandBuffer cmd, const EyeData& eye, const AuroraScene& aurora,
+                  const VkRect2D& area, const VkRect2D& hole);
   // The colour key's mask (KeyMask) for the video's frame, if it has a
   // colour key and the mask does not hold this frame's yet where these
   // eyes (all of the frame's eye passes) can read it.
@@ -352,6 +360,8 @@ class SceneRenderer {
   uint64_t unsharedMasks_ = 0;  // masks made of images without a publication to tell apart
   GpuImage skyImage_;
   Texture sky_;
+  GpuImage auroraNoiseImage_;
+  Texture auroraNoise_;
   bool testPattern_ = false;
   float menuLodBias_ = 0.0f;
   MirrorWindow* mirror_ = nullptr;

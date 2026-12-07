@@ -108,7 +108,10 @@ Strings spanishStrings(const Strings& english) {
   s.folderUnavailable = "Carpeta no disponible";
   s.previousPlaces = "Lugares anteriores";
   s.morePlaces = "Más lugares";
-  s.background = "Cielo nocturno alrededor de la pantalla";
+  s.environment = "Alrededor de la pantalla";
+  s.environments[0] = "No";
+  s.environments[1] = "Cielo nocturno";
+  s.environments[2] = "SteamVR";
   s.recenterIn = "Centrando en %d …";
   s.subtitleSize = "Tamaño";
   s.subtitleRaise = "Altura";

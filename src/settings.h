@@ -4,6 +4,7 @@
 #include "after_video.h"
 #include "anti_shimmer.h"
 #include "control_map.h"
+#include "environment.h"
 #include "flat_screen.h"
 #include "focus_settings.h"
 #include "foveation_level.h"

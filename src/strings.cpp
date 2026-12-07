@@ -133,7 +133,10 @@ constexpr Strings englishStrings() {
   s.folderUnavailable = "Folder unavailable";
   s.previousPlaces = "Previous places";
   s.morePlaces = "More places";
-  s.background = "Night sky around the screen";
+  s.environment = "Around the screen";
+  s.environments[0] = "Off";
+  s.environments[1] = "Night sky";
+  s.environments[2] = "SteamVR";
   s.recenterIn = "Recentering in %d …";
   s.subtitleSize = "Size";
   s.subtitleRaise = "Height";
