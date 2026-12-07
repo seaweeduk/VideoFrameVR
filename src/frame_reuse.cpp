@@ -80,7 +80,7 @@ bool same(const VideoDraw& a, const VideoDraw& b) {
          same(a.adjust, b.adjust, 3) && a.tvGamma == b.tvGamma && a.photo == b.photo &&
          same(a.balance, b.balance, 3) && a.opacity == b.opacity && a.mipmaps == b.mipmaps &&
          a.antiShimmer == b.antiShimmer && a.look == b.look && a.sharpen == b.sharpen &&
-         same(a.seeThrough, b.seeThrough) && a.key == b.key;
+         same(a.seeThrough, b.seeThrough) && a.key == b.key && a.shown == b.shown;
 }
 
 // The images are shown again with the fields of view they were drawn for,

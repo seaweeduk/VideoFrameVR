@@ -25,7 +25,7 @@ class ScreenControl {
   // What else is going on this frame.
   struct Frame {
     Vec3 up;           // the room's up
-    float aspect = 1;  // the picture's width over its height
+    ShownPart shown;   // what of the picture the screen shows
     float dt = 0;      // seconds since the last frame
     double now = 0;    // seconds
     bool onMenu[2] = {false, false};  // each hand's pointer is on the menu
@@ -78,7 +78,7 @@ class ScreenControl {
   void takeHold(int hand, const HandState& h, const ScreenSurface& surface,
                 const ScreenPlacement& screen);
   static void carry(const Carrying& carrying, const HandState& h, Vec3 up, ScreenPlacement& screen);
-  static void resize(const Resizing& resizing, const HandState& h, float aspect,
+  static void resize(const Resizing& resizing, const HandState& h, const ShownPart& shown,
                      ScreenPlacement& screen);
 
   // The sticks pushed up (1) or down (-1), changing the distance or the

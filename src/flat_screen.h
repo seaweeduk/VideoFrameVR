@@ -77,6 +77,17 @@ class ScreenSurface {
   float width_ = 0, height_ = 0, distance_ = 0, radius_ = 0;
 };
 
+// What of the picture the flat screen shows. FrameLoop::choosePicture works
+// it out, and all that is drawn on the screen or points at it takes it from
+// there, so that they agree.
+struct ShownPart {
+  float aspect = 16.0f / 9.0f;  // one eye's picture, width / height
+  bool operator==(const ShownPart& o) const { return aspect == o.aspect; }
+};
+
+// The open picture's screen surface: its shown part's, on `placement`.
+ScreenSurface shownSurface(const ScreenPlacement& placement, const ShownPart& shown);
+
 // A corner of the screen, by the sides it is on: +1 = right or top, -1 =
 // left or bottom; 0, 0 = none.
 struct ScreenCorner {

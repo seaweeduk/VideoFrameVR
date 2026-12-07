@@ -52,6 +52,7 @@ struct VideoDraw {
   const Texture* texture = nullptr;  // none yet: nothing is drawn in its place
   VideoFormat format;
   float frameAspect = 16.0f / 9.0f;  // the whole frame's width / height (both eyes, if stereo)
+  ShownPart shown;                   // what of it the flat screen shows
   bool flip = false;
   ScreenPlacement screen;
   // Brightness, contrast, saturation -1..1: photos, and videos while

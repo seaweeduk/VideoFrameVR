@@ -72,7 +72,11 @@ void FrameLoop::choosePicture() {
   frameAspect = player.aspect();
   photoWidth = photoHeight = 0;
   stillLoading = false;
-  if (appLock.locked()) return;  // no picture of it while locked
+  if (!appLock.locked()) findPicture();  // no picture of it while locked
+  shownPart = {eyeDisplayAspect(running.format, frameAspect)};
+}
+
+void FrameLoop::findPicture() {
   if (photo) {
     photoImage = photoPreloader.image(running.currentFile, photoWidth, photoHeight);
     if (photoImage) {
@@ -225,6 +229,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   video.texture = videoImage;
   video.format = running.format;
   video.frameAspect = frameAspect;
+  video.shown = shownPart;
   video.flip = running.flipVideo;
   video.screen = running.screen;
   video.photo = photo;
@@ -250,7 +255,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   video.correction = focusOut.correction;
   shownCorrection = focusOut.correction.eyes[0];
   if (videoImage && xr.eyeCount() > 0) {
-    const ScreenSurface screen(running.screen, eyeDisplayAspect(running.format, frameAspect));
+    const ScreenSurface screen = shownSurface(running.screen, shownPart);
     describeEyeSampling(samplingLog.line(), running.format, photo ? photoWidth : player.width(),
                         photo ? photoHeight : player.height(), running.screen.zoom,
                         screen.width() / screen.distance(), xr.eyePixelsPerDegree(0, false),
@@ -275,7 +280,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   subtitlesFrame.headRot = headRot;
   subtitlesFrame.loading = loading;
   subtitlesFrame.picture = videoImage && !photo;
-  subtitlesFrame.frameAspect = frameAspect;
+  subtitlesFrame.shown = shownPart;
   subtitles.addTo(scene, subtitlesFrame);
   if ((stillLoading || (!photo && (player.failed() || player.waiting()))) && headValid) {
     // Where the picture will be, the size of the messages in front of the eyes.

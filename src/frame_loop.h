@@ -246,6 +246,7 @@ class FrameLoop : private FrameLoopParts {
   bool roomKeyed();
   void execute(const MenuCommand& c);
   void choosePicture();
+  void findPicture();
   bool poll();
   bool startFrame();
   void trackHead();
@@ -298,6 +299,7 @@ class FrameLoop : private FrameLoopParts {
   GLuint videoTexture = 0;
   SharedImage* photoImage = nullptr;
   float frameAspect = 1.0f;
+  ShownPart shownPart;
   int photoWidth = 0, photoHeight = 0;
   bool stillLoading = false;
   // trackHead

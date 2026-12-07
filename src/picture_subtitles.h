@@ -28,9 +28,9 @@ class PictureSubtitles {
   uint64_t version() const { return version_; }
 
   // On the flat screen (FrameScene::onPicture): each part where it goes on
-  // one eye's picture, eyeAspect its width / height, faded with the video.
-  void addTo(std::vector<OverlayDraw>& items, const ScreenPlacement& screen, float eyeAspect,
-             float opacity) const;
+  // one eye's picture, faded with the video.
+  void addTo(std::vector<OverlayDraw>& items, const ScreenPlacement& screen,
+             const ShownPart& shownPart, float opacity) const;
   // Surround video (FrameScene::overlays): the picture `canvas` places, the
   // unit quad (-0.5..0.5) into local space.
   void addTo(std::vector<OverlayDraw>& items, const Mat4& canvas) const;

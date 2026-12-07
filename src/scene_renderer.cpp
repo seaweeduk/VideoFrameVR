@@ -192,7 +192,7 @@ int keyMaskNeeds(const VideoDraw& v, const EyeFrame& eyes, const EyeMatrices* ma
 // The flat screen's push constants. flags: drawVideo()'s.
 ScreenPush screenPush(const VideoDraw& v, ClearMode clear, float sharpen, uint32_t flags,
                       const DirectFrame* yuv) {
-  const ScreenSurface surface(v.screen, eyeDisplayAspect(v.format, v.frameAspect));
+  const ScreenSurface surface = shownSurface(v.screen, v.shown);
   ScreenPush p{};
   const Mat4& pose = surface.pose();
   for (int r = 0; r < 3; ++r)
@@ -297,7 +297,7 @@ VkRect2D insideScreen(const VideoDraw& v, const EyeMatrices& eye, const VkRect2D
   struct Box {
     float left, top, right, bottom;
   };
-  const ScreenSurface surface(v.screen, eyeDisplayAspect(v.format, v.frameAspect));
+  const ScreenSurface surface = shownSurface(v.screen, v.shown);
   const float x0 = static_cast<float>(area.offset.x), y0 = static_cast<float>(area.offset.y);
   const float x1 = x0 + area.extent.width, y1 = y0 + area.extent.height;
   bool seen = true;
@@ -445,7 +445,7 @@ FlatPicture flatPicture(const VideoDraw& video) {
   f.draw.screen.size.curve = 0.0f;
   f.draw.antiShimmer = AntiShimmer::Off;
   f.draw.correction = StereoCorrection{};
-  const ScreenSurface plane(f.draw.screen, eyeDisplayAspect(video.format, video.frameAspect));
+  const ScreenSurface plane = shownSurface(f.draw.screen, video.shown);
   f.eye = ScreenLight::captureEye(plane.width(), plane.height(), plane.distance());
   FlatPicture::Look& look = f.look;
   std::memset(&look, 0, sizeof look);
@@ -920,9 +920,8 @@ void SceneRenderer::recordScreenLight(const GpuContext::FrameSlot& slot, const E
     drawVideo(slot.cmd, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f);
     screenLight_.endCapture(slot);
   }
-  const float aspect = eyeDisplayAspect(video->format, video->frameAspect);
   // The screen as it is: its corners, a section or (curved) three.
-  const ScreenSurface surface(video->screen, aspect);
+  const ScreenSurface surface = shownSurface(video->screen, video->shown);
   ScreenLight::Screen screen;
   screen.sections = surface.radius() > 0.0f ? 3 : 1;
   for (int i = 0; i <= screen.sections; ++i) {
@@ -960,7 +959,7 @@ void SceneRenderer::recordPictureGlow(const GpuContext::FrameSlot& slot, const F
   glow_.ease(slot.cmd, scene.afterglow.seconds);
   // The screen's light on the floor, at full strength: the eyes' draws
   // scale it (drawAfterglowLight).
-  const ScreenSurface screen(video->screen, eyeDisplayAspect(video->format, video->frameAspect));
+  const ScreenSurface screen = shownSurface(video->screen, video->shown);
   const AfterglowLightPush floor = afterglowLightPush(scene.floor.origin.y, screen, 1.0f);
   glow_.lightFloor(slot.cmd, kDrawPushOffset, &floor, sizeof floor);
 }
@@ -1011,7 +1010,7 @@ void SceneRenderer::drawAfterglowLight(VkCommandBuffer cmd, const EyeData& eye, 
   const Texture* glow = glow_.glow();
   const float light = glow_.light(scene.afterglow.seconds);
   if (!glow || light <= 0.0f || !video.texture || video.format.projection != Projection::Flat) return;
-  const ScreenSurface screen(video.screen, eyeDisplayAspect(video.format, video.frameAspect));
+  const ScreenSurface screen = shownSurface(video.screen, video.shown);
   const float opacity = scene.clear == ClearMode::Transparent ? video.opacity / 100.0f : 1.0f;
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kAfterglowLight));
   pipelines_.bindTextures(cmd, glow, Pipelines::kSky);

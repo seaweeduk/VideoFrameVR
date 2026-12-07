@@ -27,6 +27,10 @@ ScreenSurface::ScreenSurface(const ScreenPlacement& placement, float aspect)
   }
 }
 
+ScreenSurface shownSurface(const ScreenPlacement& placement, const ShownPart& shown) {
+  return ScreenSurface(placement, shown.aspect);
+}
+
 Vec3 ScreenSurface::point(float x, float y) const {
   if (radius_ <= 0) return transformPoint(pose_, {x, y, -distance_});
   // The bend's axis is upright, radius_ behind the screen's centre.
