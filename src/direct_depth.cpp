@@ -12,8 +12,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <iterator>
-#include <vector>
 
 namespace {
 
@@ -48,22 +46,10 @@ DirectDepth::~DirectDepth() {
   if (const Queued* queued = std::get_if<Queued>(&draw_)) direct_->unpin(*queued->frame, 0);
   VkDevice d = gpu_->device();
   VkRenderPass pass = pass_;
-  VkSampler sampler = sampler_;
-  VkDescriptorSetLayout setLayout = setLayout_;
-  std::vector<VkPipelineLayout> layouts{layout_, tp10Layout_};
-  std::vector<VkPipeline> pipelines{pipeline_, tp10Pipeline_, hdrPipeline_, tp10HdrPipeline_};
-  layouts.insert(layouts.end(), std::begin(q08cLayout_), std::end(q08cLayout_));
-  pipelines.insert(pipelines.end(), std::begin(q08cPipeline_), std::end(q08cPipeline_));
   VkFramebuffer framebuffer = framebuffer_;
   VkBuffer buffer = buffer_;
   VkDeviceMemory memory = memory_;
-  gpu_->retire([d, pass, sampler, setLayout, layouts, pipelines, framebuffer, buffer, memory] {
-    for (VkPipeline p : pipelines)
-      if (p) vkDestroyPipeline(d, p, nullptr);
-    for (VkPipelineLayout l : layouts)
-      if (l) vkDestroyPipelineLayout(d, l, nullptr);
-    if (setLayout) vkDestroyDescriptorSetLayout(d, setLayout, nullptr);
-    if (sampler) vkDestroySampler(d, sampler, nullptr);
+  gpu_->retire([d, pass, framebuffer, buffer, memory] {
     if (framebuffer) vkDestroyFramebuffer(d, framebuffer, nullptr);
     if (pass) vkDestroyRenderPass(d, pass, nullptr);
     if (buffer) vkDestroyBuffer(d, buffer, nullptr);
@@ -93,55 +79,20 @@ bool DirectDepth::init(GpuContext& gpu, DirectVideo& direct, int width, int rows
                                   "focus patch framebuffer"))
     return false;
 
-  // The planes as the eye passes sample them, pushed per draw (the shader
-  // takes several taps).
-  if (!direct.createPlanesLayout(sampler_, setLayout_)) return false;
-  VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push)};
-  auto makeLayout = [&](VkDescriptorSetLayout set, VkPipelineLayout& layout) {
-    VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    layoutInfo.setLayoutCount = 1;
-    layoutInfo.pSetLayouts = &set;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &push;
-    return gpu.check(vkCreatePipelineLayout(d, &layoutInfo, nullptr, &layout), "focus patch layout");
-  };
-  if (!makeLayout(setLayout_, layout_)) return false;
-  pipeline_ = fullscreenPipeline(gpu, layout_, pass_, kSpirv_depth_patch_frag,
-                                 sizeof(kSpirv_depth_patch_frag), 0, VK_COLOR_COMPONENT_R_BIT,
-                                 "focus patch pipeline");
-  if (!pipeline_) return false;
-  if (direct.acceptsQ10c()) {
-    if (makeLayout(direct.tp10SetLayout(), tp10Layout_))
-      tp10Pipeline_ = fullscreenPipeline(gpu, tp10Layout_, pass_, kSpirv_depth_patch_tp10_frag,
-                                         sizeof(kSpirv_depth_patch_tp10_frag),
-                                         VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT,
-                                         VK_COLOR_COMPONENT_R_BIT, "focus patch pipeline");
-    if (!tp10Pipeline_) std::printf("Focus: no automatic focus on Main 10 video\n");
-  }
-  if (direct.acceptsQ08c()) {
-    bool all = true;
-    for (int s = 0; s < kQ08cSitings; ++s) {
-      if (makeLayout(direct.q08cSetLayouts()[s], q08cLayout_[s]))
-        q08cPipeline_[s] = fullscreenPipeline(gpu, q08cLayout_[s], pass_, kSpirv_depth_patch_ycbcr_frag,
-                                              sizeof(kSpirv_depth_patch_ycbcr_frag), 0,
-                                              VK_COLOR_COMPONENT_R_BIT, "focus patch pipeline");
-      all = all && q08cPipeline_[s];
-    }
-    if (!all) std::printf("Focus: no automatic focus on some 8-bit video\n");
-  }
-  if (direct.acceptsHdr()) {
-    // HDR frames are always 10-bit: no Q08C one.
-    hdrPipeline_ = fullscreenPipeline(gpu, layout_, pass_, kSpirv_depth_patch_hdr_frag,
-                                      sizeof(kSpirv_depth_patch_hdr_frag), 0, VK_COLOR_COMPONENT_R_BIT,
-                                      "focus patch pipeline");
-    if (tp10Layout_)
-      tp10HdrPipeline_ = fullscreenPipeline(gpu, tp10Layout_, pass_, kSpirv_depth_patch_tp10_hdr_frag,
-                                            sizeof(kSpirv_depth_patch_tp10_hdr_frag),
-                                            VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT,
-                                            VK_COLOR_COMPONENT_R_BIT, "focus patch pipeline");
-    if (!hdrPipeline_ || (tp10Layout_ && !tp10HdrPipeline_))
-      std::printf("Focus: no automatic focus on some HDR video\n");
-  }
+  // depth_patch.frag's builds for each kind of frame.
+  DirectPipelines::Builds builds;
+  builds.planes = {kSpirv_depth_patch_frag, sizeof(kSpirv_depth_patch_frag)};
+  builds.tp10 = {kSpirv_depth_patch_tp10_frag, sizeof(kSpirv_depth_patch_tp10_frag)};
+  builds.ycbcr = {kSpirv_depth_patch_ycbcr_frag, sizeof(kSpirv_depth_patch_ycbcr_frag)};
+  builds.hdr = {kSpirv_depth_patch_hdr_frag, sizeof(kSpirv_depth_patch_hdr_frag)};
+  builds.tp10Hdr = {kSpirv_depth_patch_tp10_hdr_frag, sizeof(kSpirv_depth_patch_tp10_hdr_frag)};
+  DirectPipelines::Missing missing;
+  if (!pipelines_.init(gpu, direct, pass_, sizeof(Push), VK_COLOR_COMPONENT_R_BIT, builds,
+                       "focus patch layout", "focus patch pipeline", missing))
+    return false;
+  if (missing.tp10) std::printf("Focus: no automatic focus on Main 10 video\n");
+  if (missing.q08c) std::printf("Focus: no automatic focus on some 8-bit video\n");
+  if (missing.hdr) std::printf("Focus: no automatic focus on some HDR video\n");
 
   // Read back by the CPU: cached memory if there is such.
   VkBufferCreateInfo bufferInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
@@ -171,16 +122,8 @@ bool DirectDepth::init(GpuContext& gpu, DirectVideo& direct, int width, int rows
 }
 
 DepthPatchDrawer* DirectDepth::source(DirectFrame* frame) {
-  source_ = gpu_ && frame && (frame->q08c() < 0 || q08cPipeline_[frame->q08c()]) && pipeline(*frame)
-                ? frame
-                : nullptr;
+  source_ = gpu_ && frame && pipelines_.usable(*frame) ? frame : nullptr;
   return source_ ? this : nullptr;
-}
-
-VkPipeline DirectDepth::pipeline(const DirectFrame& frame) const {
-  const int q08c = frame.q08c();
-  if (frame.hdr()) return frame.tp10() ? tp10HdrPipeline_ : hdrPipeline_;
-  return frame.tp10() ? tp10Pipeline_ : q08c >= 0 ? q08cPipeline_[q08c] : pipeline_;
 }
 
 bool DirectDepth::draw(const DepthPatch& patch) {
@@ -216,10 +159,9 @@ void DirectDepth::submit() {
   begin.framebuffer = framebuffer_;
   begin.renderArea = {{0, 0}, {static_cast<uint32_t>(patch.imageWidth()), rows}};
   vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
-  const int q08c = frame.q08c();
-  const VkPipelineLayout layout = frame.tp10() ? tp10Layout_ : q08c >= 0 ? q08cLayout_[q08c] : layout_;
-  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(frame));
-  direct_->bindFrame(cmd, layout, frame, sampler_);
+  const VkPipelineLayout layout = pipelines_.layout(frame);
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.pipeline(frame));
+  pipelines_.bind(cmd, frame);
   // As DepthEstimator::request's draws: both eyes over the same angles,
   // rows 0.. left, then right (each point's pair, DepthPatch), then the
   // thumbnail of the left eye (or MaskProbe's two eyes, DepthPatch::maskProbe,

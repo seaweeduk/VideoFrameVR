@@ -56,6 +56,7 @@ add_executable(videoframevr
   src/decoder_rescue.cpp
   src/deletion.cpp
   src/passthrough.cpp
+  src/picture_bars.cpp
   src/launch_dialogs.cpp
   src/menu_opening.cpp
   src/recentering.cpp
@@ -97,6 +98,9 @@ add_executable(videoframevr
   src/depth_estimator.cpp
   src/diagnostics.cpp
   src/direct_depth.cpp
+  src/direct_pipelines.cpp
+  src/bars_follow.cpp
+  src/bars_probe.cpp
   src/direct_video.cpp
   src/eye_resolution.cpp
   src/eye_targets.cpp
@@ -127,6 +131,7 @@ add_executable(videoframevr
   src/keyframe_grabber.cpp
   src/keyframe_reader.cpp
   src/keyframes.cpp
+  src/bars_check.cpp
   src/focus_settings.cpp
   src/video_check.cpp
   src/library.cpp
@@ -348,6 +353,7 @@ foreach(shader IN ITEMS
     key_distance.frag
     key_reach.frag
     depth_patch.frag
+    bars_probe.frag
     hdr_peak_reduce.frag
     sky.frag
     surround.vert
@@ -390,11 +396,12 @@ foreach(shader IN ITEMS
 endforeach()
 # The video shaders again as variants (name:shader:defines, defines joined
 # by +): the screen with sharpening, for Q10C decoder frames (Pipelines,
-# DirectDepth, DirectVideo's stills; the colour key's distances too),
-# Q08C ones' depth patch (DirectDepth) and the surround with the colour key
-# (Pipelines); and SteamVR's environment reading the fragment size where
-# there are density maps (Pipelines). The other variants of
-# surround.frag and screen.frag are specialization constants (Pipelines).
+# DirectDepth, BarsProbe, DirectVideo's stills; the colour key's distances
+# too), Q08C ones' depth patch (DirectDepth), bars probe (BarsProbe) and
+# the surround with the colour key (Pipelines); and SteamVR's environment
+# reading the fragment size where there are density maps (Pipelines). The
+# other variants of surround.frag and screen.frag are specialization
+# constants (Pipelines).
 foreach(variant
     screen_sharpen:screen.frag:SHARPEN
     surround_tp10:surround.frag:TP10
@@ -411,6 +418,8 @@ foreach(variant
     depth_patch_ycbcr:depth_patch.frag:YCBCR
     depth_patch_hdr:depth_patch.frag:HDR
     depth_patch_tp10_hdr:depth_patch.frag:TP10+HDR
+    bars_probe_tp10:bars_probe.frag:TP10
+    bars_probe_ycbcr:bars_probe.frag:YCBCR
     hdr_peak:hdr_peak.frag:HDR
     hdr_peak_tp10:hdr_peak.frag:HDR+TP10
     still_tp10:still.frag:TP10

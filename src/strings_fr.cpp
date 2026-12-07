@@ -296,6 +296,7 @@ Strings frenchStrings(const Strings& english) {
   s.screenDistance = "Distance";
   s.screenHeight = "Hauteur";
   s.screenCurve = "Courbure";
+  s.hideBars = "Masquer les bandes noires";
   s.screenHint = "Stick : distance ; poignée+stick : hauteur. Gâchette sur un coin : redimensionner.";
   s.screenResetHint = "Défaut : hauteur 300 cm, distance 300 cm, courbure 1";
 
@@ -753,6 +754,7 @@ Strings frenchStrings(const Strings& english) {
   s.tipKey[3] = "Retirer la teinte du fond des bords du premier plan.";
   s.tipScreenHeight = "Changer la taille de l'écran, mesurée de bas en haut.";
   s.tipScreenCurve = "Incurver l'écran autour de vous. Zéro : plat.";
+  s.tipHideBars = "Ne pas afficher les bandes noires autour de l'image d'un film. Vidéo plate 2D uniquement.";
   s.tipRating = "Noter par demi-étoiles. Resélectionner la note enregistrée pour l'effacer.";
   s.tipVolume = "Volume de lecture.";
   s.tipSortColumn = "Trier par cette colonne. Resélectionner pour inverser l'ordre.";

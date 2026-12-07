@@ -38,6 +38,8 @@ class VideoTexture {
   void deferSwap();
   // A deferred frame becomes the one shown. True if there was one.
   bool advance();
+  // A deferred frame waits for advance().
+  bool deferred() const { return pending_ >= 0; }
   // The frame shown; nullptr before the first one.
   SharedImage* current() { return hasFrame_ ? slots_[current_].get() : nullptr; }
   // The latest frame rendered: the deferred one, else current().

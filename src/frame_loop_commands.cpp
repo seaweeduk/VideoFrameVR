@@ -23,6 +23,7 @@
 #include "offline.h"
 #include "paired_controllers.h"
 #include "passthrough.h"
+#include "picture_bars.h"
 #include "performance_readout.h"
 #include "playback_session.h"
 #include "quality.h"
@@ -140,7 +141,7 @@ void FrameLoop::execute(const MenuCommand& c) {
       quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
       running.handle(c, passthrough) || passthrough.handle(c) || stashCommands.handle(c) ||
       keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
-      seekPreview.handle(c, settings))
+      seekPreview.handle(c, settings) || pictureBars.handle(c))
     return;
   switch (c.type) {
     case MenuCommand::Paste: menu.typeText(clipboardText(input)); break;
@@ -290,6 +291,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetSubtitleDistance:
     // SeekPreview
     case MenuCommand::ToggleSeekPreview:
+    // PictureBars
+    case MenuCommand::ToggleHideBars:
       break;
   }
 }

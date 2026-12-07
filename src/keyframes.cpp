@@ -45,6 +45,7 @@ const AVFrame* Keyframes::at(double fraction, bool after) {
   avcodec_flush_buffers(codec_);
   if (!frame_ && !(frame_ = av_frame_alloc())) return nullptr;
   av_frame_unref(frame_);
+  keyDts_ = AV_NOPTS_VALUE;
   // Its packet alone, then the end of input: the decoder holds a frame back
   // until the next it decodes, here the next keyframe, seconds of video on.
   AVPacket* packet = av_packet_alloc();
@@ -52,7 +53,10 @@ const AVFrame* Keyframes::at(double fraction, bool after) {
   for (int reads = 0; packet && reads < 2000 && !Interrupt::check(&interrupt_); ++reads) {
     if (av_read_frame(format_, packet) < 0) break;
     const bool key = packet->stream_index == stream_ && (packet->flags & AV_PKT_FLAG_KEY);
-    if (key) avcodec_send_packet(codec_, packet);
+    if (key) {
+      keyDts_ = packet->dts;
+      avcodec_send_packet(codec_, packet);
+    }
     av_packet_unref(packet);
     if (!key) continue;
     avcodec_send_packet(codec_, nullptr);
@@ -61,6 +65,10 @@ const AVFrame* Keyframes::at(double fraction, bool after) {
   }
   av_packet_free(&packet);
   return got && frame_->width > 0 && frame_->height > 0 ? frame_ : nullptr;
+}
+
+int64_t Keyframes::keyTime() const {
+  return frame_ && frame_->best_effort_timestamp != AV_NOPTS_VALUE ? frame_->best_effort_timestamp : keyDts_;
 }
 
 bool Keyframes::shrink(const AVFrame* frame, int width, bool luma, Sample& out, int height) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bars_check.h"
 #include "colour_balance.h"
 #include "flat_screen.h"
 #include "focus_settings.h"
@@ -19,6 +20,19 @@ struct KeyColour {
   uint8_t r = 0, g = 0, b = 0;
   bool operator==(const KeyColour& o) const { return r == o.r && g == o.g && b == o.b; }
   bool operator!=(const KeyColour& o) const { return !(*this == o); }
+};
+
+// What the bars check found (picture_bars.h), and the version of it that
+// looked; 0 = not checked. The video frame's size it looked at, and its
+// bars in that frame's pixels (none: 0).
+struct BarsCheck {
+  int version = 0;
+  int width = 0, height = 0;
+  BarDepths depths;
+  bool operator==(const BarsCheck& o) const {
+    return version == o.version && width == o.width && height == o.height && depths == o.depths;
+  }
+  bool operator!=(const BarsCheck& o) const { return !(*this == o); }
 };
 
 // What the background key removes (stored by number: new values go at the
@@ -116,6 +130,7 @@ struct VideoSettings {
   static constexpr int kFormatCheckVersion = 2;
   int formatCheckVersion = 0;
   bool eyesAlike = true;
+  BarsCheck barsCheck;
   std::optional<bool> legacyTvGamma;  // kept in the library, no longer applied
   // A volume stored by older versions for this video (-1 none): kept as it
   // is, no longer applied (the volume is a setting for all videos).
@@ -162,7 +177,8 @@ struct VideoSettings {
            !hasFocus && !hasScreen && !passthrough && !passthroughChosen && viewpoint.centered() &&
            greenCheckVersion == 0 && fillCheckVersion == 0 && !packedMask && opacity == 100 &&
            maskLayersVersion == 0 &&
-           !maskLayersFound && !secondLayerHidden && formatCheckVersion == 0;
+           !maskLayersFound && !secondLayerHidden && formatCheckVersion == 0 &&
+           barsCheck.version == 0;
   }
 
   // The parts the user changes one at a time.
@@ -172,7 +188,7 @@ struct VideoSettings {
                          kOpacity = 8192, kWarmth = 16384, kTint = 32768, kExposure = 65536,
                          kMaskLayers = 131072, kSecondLayer = 262144, kFillCheck = 524288,
                          kFormatCheck = 1048576, kOriginUp = 2097152, kOriginRight = 4194304,
-                         kAll = 8388607,
+                         kBarsCheck = 8388608, kAll = 16777215,
                          kBalance = kWarmth | kTint | kExposure,
                          kPicture = kBrightness | kContrast | kSaturation | kBalance | kZoom,
                          kViewpoint = kOriginForward | kOriginUp | kOriginRight };
@@ -225,6 +241,7 @@ struct VideoSettings {
       formatCheckVersion = other.formatCheckVersion;
       eyesAlike = other.eyesAlike;
     }
+    if (parts & kBarsCheck) barsCheck = other.barsCheck;
     if (parts & kOpacity) opacity = other.opacity;
     if (parts & kVolume) volume = other.volume;
     if (parts & kGreenScreen) greenScreen = other.greenScreen;
@@ -251,7 +268,8 @@ struct VideoSettings {
            fillFound == o.fillFound && fillColour == o.fillColour && packedMask == o.packedMask &&
            opacity == o.opacity && maskLayersVersion == o.maskLayersVersion &&
            maskLayersFound == o.maskLayersFound && secondLayerHidden == o.secondLayerHidden &&
-           formatCheckVersion == o.formatCheckVersion && eyesAlike == o.eyesAlike;
+           formatCheckVersion == o.formatCheckVersion && eyesAlike == o.eyesAlike &&
+           barsCheck == o.barsCheck;
   }
   bool operator!=(const VideoSettings& o) const { return !(*this == o); }
 };

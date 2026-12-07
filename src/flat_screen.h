@@ -58,6 +58,9 @@ class ScreenSurface {
   static constexpr float kMaxHalfArc = 2.6f;
 
   ScreenSurface(const ScreenPlacement& placement, float aspect);
+  // Its centred part, without this share of its width at each side and of
+  // its height at the top and bottom: the same places, a smaller rectangle.
+  ScreenSurface cut(float hiddenX, float hiddenY) const;
 
   float width() const { return width_; }
   float height() const { return height_; }
@@ -81,12 +84,20 @@ class ScreenSurface {
 // it out, and all that is drawn on the screen or points at it takes it from
 // there, so that they agree.
 struct ShownPart {
-  float aspect = 16.0f / 9.0f;  // one eye's picture, width / height
-  bool operator==(const ShownPart& o) const { return aspect == o.aspect; }
+  float aspect = 16.0f / 9.0f;  // one eye's whole picture, width / height
+  // Hidden of the picture (picture_bars.h): this share of its width at each
+  // side, of its height at the top and at the bottom.
+  float hiddenX = 0.0f, hiddenY = 0.0f;
+  bool operator==(const ShownPart& o) const {
+    return aspect == o.aspect && hiddenX == o.hiddenX && hiddenY == o.hiddenY;
+  }
 };
 
 // The open picture's screen surface: its shown part's, on `placement`.
 ScreenSurface shownSurface(const ScreenPlacement& placement, const ShownPart& shown);
+// ... and its whole video frame's, hidden parts and all: for what sits in
+// the video frame as it is (a disc's picture subtitles).
+ScreenSurface wholeSurface(const ScreenPlacement& placement, const ShownPart& shown);
 
 // A corner of the screen, by the sides it is on: +1 = right or top, -1 =
 // left or bottom; 0, 0 = none.

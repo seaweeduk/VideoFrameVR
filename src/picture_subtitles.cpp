@@ -100,7 +100,8 @@ bool PictureSubtitles::shown(const SubtitlePicture::Part& p, Shown& out) const {
 void PictureSubtitles::addTo(std::vector<OverlayDraw>& items, const ScreenPlacement& placement,
                              const ShownPart& shownPart, float opacity) const {
   if (empty() || opacity <= 0) return;
-  const ScreenSurface screen = shownSurface(placement, shownPart);
+  // Where the disc puts them in the video frame, also in a hidden bar.
+  const ScreenSurface screen = wholeSurface(placement, shownPart);
   const float w = screen.width(), h = screen.height(), r = screen.radius();
   for (const SubtitlePicture::Part& p : parts_) {
     Shown s;

@@ -820,6 +820,7 @@ void VideoPlayer::updateSubtitleVisibility() {
   if (takesSubtitles() != subtitlesTaken_) {
     subtitlesTaken_ = takesSubtitles();
     if (subtitlesTaken_) std::printf("Subtitles: picture subtitles, drawn by the app\n");
+    updateSubtitlePos();
   }
   const bool visible = subtitlesInFrame_ || takesSubtitles();
   if (visible == subtitlesVisible_) return;
@@ -858,8 +859,24 @@ void VideoPlayer::subtitlesTaken() {
 
 void VideoPlayer::setSubtitleStyle(double scale, int raise) {
   setProperty(mpv_, "sub-scale", std::to_string(scale));
-  // sub-pos: 100 = the bottom edge, smaller = higher up.
-  setProperty(mpv_, "sub-pos", std::to_string(std::clamp(100 - raise, 0, 150)));
+  subtitleRaise_ = raise;
+  updateSubtitlePos();
+}
+
+void VideoPlayer::setSubtitleFloor(float hidden) {
+  subtitleFloor_ = hidden;
+  updateSubtitlePos();
+}
+
+void VideoPlayer::updateSubtitlePos() {
+  // sub-pos: 100 = the bottom edge, smaller = higher up (percent of the frame's height).
+  // mpv moves picture subtitles by it too before it hands them out; those
+  // the app draws stay where the disc puts them, also in a hidden bar.
+  const float hidden = takesSubtitles() ? 0.0f : subtitleFloor_;
+  const double pos = std::clamp(100.0 - subtitleRaise_ - 100.0 * hidden, 0.0, 150.0);
+  if (pos == subtitlePos_) return;
+  subtitlePos_ = pos;
+  setProperty(mpv_, "sub-pos", std::to_string(pos));
 }
 
 void VideoPlayer::setPicture(int brightness, int contrast, int saturation) {
@@ -893,6 +910,16 @@ void VideoPlayer::setTvGamma(bool tvGamma) {
 // HDR (and linear) video goes to sRGB: through mpv's tone mapping where mpv
 // draws it, the eye shaders' for PQ and HLG frames handed out.
 bool VideoPlayer::tvGammaImage() const { return tvGamma_ && sourceTrc_ == kBt1886; }
+
+VideoPlayer::DrawnAdjust VideoPlayer::drawnAdjust() const {
+  DrawnAdjust a;
+  a.brightness = plainPicture_ ? 0 : picture_[0];
+  a.contrast = plainPicture_ ? 0 : picture_[1];
+  a.transfer = !sourceTrc_.empty() && targetTrc_ == sourceTrc_ ? DrawnAdjust::Transfer::Same
+               : tvGammaImage() && targetTrc_ == "srgb"        ? DrawnAdjust::Transfer::TvGamma
+                                                               : DrawnAdjust::Transfer::Other;
+  return a;
+}
 
 VideoTransfer VideoPlayer::directTransfer() const {
   if (sourcePrimaries_ == "bt.2020" && sourceTrc_ == "pq") return VideoTransfer::Pq;
@@ -1406,6 +1433,7 @@ void VideoPlayer::addSidecarSubtitles() {
 
 bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
   int64_t w = 0, h = 0, rotate = 0;
+  DecodedSize decoded;
   if (params.format == MPV_FORMAT_NODE_MAP)
     for (int i = 0; i < params.u.list->num; ++i) {
       const auto& value = params.u.list->values[i];
@@ -1413,8 +1441,11 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
       const std::string key = params.u.list->keys[i];
       if (key == "dw") w = value.u.int64;
       else if (key == "dh") h = value.u.int64;
+      else if (key == "w") decoded.width = static_cast<int>(value.u.int64);
+      else if (key == "h") decoded.height = static_cast<int>(value.u.int64);
       else if (key == "rotate") rotate = value.u.int64;
     }
+  decoded.rotate = static_cast<int>(rotate);
   if (w <= 0 || h <= 0) {
     if (!preparing) releaseTarget();
     return false;
@@ -1431,6 +1462,7 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
     h = static_cast<int64_t>(h * s);
   }
   if (video_.valid() && w == width_ && h == height_) {
+    decoded_ = decoded;
     if (!preparing) {
       gpuRetry_ = GpuRetry::None;
       if (loading()) logPixelPath(displayW, displayH, maxSize, video_.levels());
@@ -1441,6 +1473,7 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
   releaseTarget();
   width_ = static_cast<int>(w);
   height_ = static_cast<int>(h);
+  decoded_ = decoded;
 
   // Mipmaps keep an 8K frame from shimmering when shown smaller than native.
   ++pictureVersion_;
@@ -1521,6 +1554,7 @@ void VideoPlayer::releaseTarget() {
   if (firstFrame_ == FirstFrame::Rendered) firstFrame_ = FirstFrame::Waiting;
   ++pictureVersion_;
   width_ = height_ = 0;
+  decoded_ = {};
   dropDirect();
   if (direct_) {
     direct_->dropUnused();
@@ -1647,6 +1681,31 @@ void VideoPlayer::showDirect(DirectFrame* frame) {
   }
 }
 
+void VideoPlayer::setNumberingFrames(bool on) {
+  if (on && !numberingFrames_) {
+    newestFrame_ = ++framesRendered_;
+    shownFrame_ = directPending_ || video_.deferred() ? newestFrame_ - 1 : newestFrame_;
+  }
+  numberingFrames_ = on;
+}
+
+void VideoPlayer::numberPicture(bool newFrame) {
+  if (newFrame || newestFrame_ == 0) newestFrame_ = ++framesRendered_;
+  if (!pipelined_) shownFrame_ = newestFrame_;
+}
+
+VideoPlayer::NewestPicture VideoPlayer::newestPicture() {
+  NewestPicture p;
+  p.frame = newestFrame_;
+  // The last render's: a frame handed out or mpv's image, waiting to be
+  // shown, else the one shown.
+  p.direct = directPending_ ? directPending_ : video_.deferred() ? nullptr : directCurrent_;
+  SharedImage* image = p.direct ? nullptr : video_.newest();
+  if (image && interop_) interop_->acquireForGl(*image);  // as it is until GlInterop::publish()
+  p.texture = image ? image->glTexture() : 0;
+  return p;
+}
+
 const Texture* VideoPlayer::texture() {
   if (directCurrent_) return &directCurrent_->texture();
   SharedImage* image = video_.current();
@@ -1672,6 +1731,7 @@ void VideoPlayer::showRendered() {
     advanced = true;
   }
   if (advanced) ++pictureVersion_;
+  if (advanced && numberingFrames_) shownFrame_ = newestFrame_;
   if (advanced && firstFrame_ == FirstFrame::Rendered) firstFrame_ = FirstFrame::Shown;
 }
 
@@ -1696,12 +1756,14 @@ void VideoPlayer::render() {
   framePending_ = false;
   mpv_render_frame_info info{};
   int infoResult = -1;
-  if (counting_ || sleep_.resumeSeeking())
+  if (counting_ || sleep_.resumeSeeking() || numberingFrames_)
     infoResult = mpv_render_context_get_info(render_, {MPV_RENDER_PARAM_NEXT_FRAME_INFO, &info});
+  // A redraw or repeat of the frame keeps its number.
+  const bool newFrame = infoResult < 0 || ((info.flags & MPV_RENDER_FRAME_INFO_PRESENT) &&
+                                            !(info.flags & (MPV_RENDER_FRAME_INFO_REDRAW |
+                                                            MPV_RENDER_FRAME_INFO_REPEAT)));
   if (sleep_.resumeSeeking())
-    sleep_.frameRendered(seeks_.count(), seeks_.started(),
-                         infoResult >= 0 && (info.flags & MPV_RENDER_FRAME_INFO_PRESENT) &&
-                             !(info.flags & (MPV_RENDER_FRAME_INFO_REDRAW | MPV_RENDER_FRAME_INFO_REPEAT)));
+    sleep_.frameRendered(seeks_.count(), seeks_.started(), infoResult >= 0 && newFrame);
   if (!video_.valid() || (loading() && !firstFrameReady())) {
     // While opening, mpv can redraw the old file through an unused converter.
     // Consume these updates without drawing; playback-restart requests the
@@ -1772,6 +1834,7 @@ void VideoPlayer::render() {
       }
       if (DirectFrame* frame = direct_->accept(export_)) {
         if (countFrame(rendered)) ++timingState_.direct;
+        if (numberingFrames_) numberPicture(newFrame);
         showDirect(frame);
         sleep_.pictureShown();
         return;
@@ -1813,6 +1876,7 @@ void VideoPlayer::render() {
   // Shown only once mpv has drawn it: a failed render keeps the last frame.
   if (rendered < 0) return;
   sleep_.pictureShown();
+  if (numberingFrames_) numberPicture(newFrame);
   if (pipelined_) {
     video_.deferSwap();
     if (direct_) direct_->hold(directPending_, false);

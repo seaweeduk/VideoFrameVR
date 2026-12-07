@@ -45,6 +45,8 @@ SETTING(AntiShimmer, antiShimmer, "anti_shimmer", AntiShimmer::Off, ByName{})
 SETTING(int, sharpen, "sharpen", 0, Clamped{kSharpen})
 // video tone curve: brighter, a little more contrast, vignette
 SETTING(bool, toneLook, "tone_look", false, TrueIfOne{})
+// flat mono video: black bars around the picture aren't drawn (picture_bars.h)
+SETTING(bool, hideBars, "hide_black_bars", true, FalseIfZero{})
 SETTING_LINES(resolutionAndFoveationLines)
 // apply the learned gaze correction, independent of stereo focus
 SETTING(bool, foveationLearned, "foveation_learned", false, TrueIfOne{})

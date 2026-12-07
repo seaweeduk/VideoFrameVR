@@ -37,12 +37,13 @@ bool Subtitles::handle(const MenuCommand& c) {
   }
 }
 
-void Subtitles::update(const VideoFormat& format) {
+void Subtitles::update(const VideoFormat& format, const ShownPart& shown) {
   // 3D and surround video always get floating subtitles (mpv's would be cut
   // in half or end up behind you); for 2D video the setting decides.
   const bool floating = settings_.floatingSubtitles || format.stereo != StereoLayout::Mono ||
                         format.projection != Projection::Flat;
   player_.setSubtitlesInFrame(!floating);
+  player_.setSubtitleFloor(shown.hiddenY);
   player_.setSubtitleCanvas(eyeDisplayAspect(format, player_.aspect()));
   text_.setText(floating ? player_.playback().subtitleText : "");
 }

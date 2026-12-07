@@ -104,7 +104,8 @@ struct MenuCommand {
               // The surround viewpoint up (down if negative) and to the
               // right (left), value: tenths of a percent of the sphere's
               // radius (viewpoint.h).
-              SetOriginUp, SetOriginRight };
+              SetOriginUp, SetOriginRight,
+              ToggleHideBars };  // no payload: Hide black bars (picture_bars.h), on or off
   Type type = None;
   // seconds (Seek, SeekTo), enum index, track id (0 = off), volume in percent,
   // 1 = only the downloaded copy (DeleteFile), picture value

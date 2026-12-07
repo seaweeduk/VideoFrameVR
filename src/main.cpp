@@ -1,5 +1,6 @@
 #include "app_lock.h"
 #include "autofocus.h"
+#include "bars_probe.h"
 #include "button_jobs.h"
 #include "command_inbox.h"
 #include "control_socket.h"
@@ -43,6 +44,7 @@
 #include "paired_controllers.h"
 #include "panel_fades.h"
 #include "passthrough.h"
+#include "picture_bars.h"
 #include "performance_readout.h"
 #include "photo_preloader.h"
 #include "picture_drag.h"
@@ -529,6 +531,8 @@ int run(Options opts) {
   deletion.closeVideo = [&session] { session.close(); };
   session.start(opts.file);
   quality.startUserPresetListing();
+  BarsProbe barsProbe{gpu, direct.available() ? &direct : nullptr};  // PictureBars' looks at new frames
+  PictureBars pictureBars{settings, library, running, player, barsProbe};
 
   running.matchPreset = [&quality] { quality.matchPreset(); };
 
@@ -545,7 +549,7 @@ int run(Options opts) {
                   setupPlacement, setupIntro, hints, setupBanner, panelFades, controllerView,
                   stickSeek, headsetBattery, surroundings, steamvrSettings, decoderRescue, buttonJobs, turnLeft, turnRight,
                   controlInput, setupInput, paired, cursorLeft, cursorRight, valueStick, haptics,
-                  listScroll, session}};
+                  listScroll, session, pictureBars}};
   loop.installGestureHost();
   stickSeek.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
   menuGrab.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };

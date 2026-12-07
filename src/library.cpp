@@ -143,6 +143,9 @@ std::string settingsJson(const VideoSettings& s) {
   if (s.secondLayerHidden) j["second_layer_hidden"] = true;
   if (s.formatCheckVersion > 0)
     j["format_check"] = {{"version", s.formatCheckVersion}, {"alike", s.eyesAlike}};
+  if (const BarsCheck& b = s.barsCheck; b.version > 0)
+    j["bars_check"] = {{"version", b.version}, {"width", b.width},  {"height", b.height},
+                       {"rows", b.depths.rows},  {"columns", b.depths.columns}};
   if (s.opacity != 100) j["opacity"] = s.opacity;
   if (s.legacyTvGamma.has_value()) j["tv_gamma"] = *s.legacyTvGamma;
   if (s.volume >= 0) j["volume"] = s.volume;
@@ -226,6 +229,13 @@ bool parseSettings(const std::string& text, VideoSettings& s) {
   if (const auto check = j.find("format_check"); check != j.end() && check->is_object()) {
     s.formatCheckVersion = number(*check, "version", 0);
     s.eyesAlike = flag(*check, "alike");
+  }
+  if (const auto bars = j.find("bars_check"); bars != j.end() && bars->is_object()) {
+    BarsCheck& b = s.barsCheck;
+    b.version = number(*bars, "version", 0);
+    b.width = number(*bars, "width", 0);
+    b.height = number(*bars, "height", 0);
+    b.depths = {number(*bars, "rows", 0), number(*bars, "columns", 0)};
   }
   if (const auto hidden = j.find("second_layer_hidden"); hidden != j.end() && hidden->is_boolean())
     s.secondLayerHidden = hidden->get<bool>();

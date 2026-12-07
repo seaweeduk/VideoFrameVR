@@ -328,6 +328,7 @@ constexpr Strings englishStrings() {
   s.screenDistance = "Distance";
   s.screenHeight = "Height";
   s.screenCurve = "Curve";
+  s.hideBars = "Hide black bars";
   s.screenHint = "Stick: distance; grip+stick: height. Trigger on a corner: resize.";
   s.screenResetHint = "Defaults: 300 cm high, 300 cm away, curve 1";
   s.stash.group = "Stash";
@@ -780,6 +781,7 @@ constexpr Strings englishStrings() {
   s.tipKey[3] = "Remove the background's tint from foreground edges.";
   s.tipScreenHeight = "Change the screen's size, measured from bottom to top.";
   s.tipScreenCurve = "Bend the screen around you. Zero is flat.";
+  s.tipHideBars = "Leave out the black bars around a film's picture. Flat 2D video only.";
   s.tipRating = "Rate in half-stars; select the saved rating again to clear.";
   s.tipVolume = "Playback volume.";
   s.tipSortColumn = "Sort by this column; select again to reverse.";

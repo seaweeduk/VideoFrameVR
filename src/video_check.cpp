@@ -1,5 +1,6 @@
 #include "video_check.h"
 
+#include "bars_check.h"
 #include "keyframes.h"
 #include "media_decode.h"
 #include "thread_priority.h"
@@ -44,6 +45,7 @@ constexpr int kEyeWidth = 32, kEyeHeight = 16;  // each eye, in samples
 constexpr double kEyeDetail = 0.04;  // an eye's least deviation (values 0..1): else no picture
 constexpr double kEyesAlike = 0.40;  // the least correlation, of the eyes and of their changes
 constexpr int kEyeMoves = 3;         // the second eye is tried this many columns either way
+constexpr int kBarSamples = 8;       // the bars check's keyframes, from 20 to 80 %
 
 // A decoded frame read straight from its planes: its format if that is
 // planar YUV of 8 to 16 bits, else nullptr.
@@ -486,6 +488,34 @@ bool hasTwoViews(Keyframes& video, StereoLayout stereo, Interrupt& interrupt, in
   return alike >= 3;
 }
 
+// The bars check: keyframes from 20 to 80 % until two agree on bars (each
+// one once: a long gap between keyframes gives the same one twice; one
+// without a time is never taken for the last).
+// `looked`: the keyframes read; `decided`: bars found, or three read without.
+BarDepths findBars(Keyframes& video, Interrupt& interrupt, int& looked, bool& decided, int& width,
+                   int& height) {
+  std::vector<KeyframeBars> seen;
+  int64_t last = AV_NOPTS_VALUE;
+  for (int i = 0; i < kBarSamples; ++i) {
+    const AVFrame* frame = video.at(0.2 + 0.6 * i / (kBarSamples - 1), true);
+    if (Interrupt::check(&interrupt)) break;
+    const AVPixFmtDescriptor* d = frame ? planarYuv(frame) : nullptr;
+    const int64_t time = video.keyTime();
+    if (!d || (looked > 0 && time != AV_NOPTS_VALUE && time == last)) continue;
+    last = time;
+    ++looked;
+    width = frame->width, height = frame->height;
+    seen.push_back(keyframeBars({frame->data[0], frame->linesize[0], frame->width, frame->height,
+                                 d->comp[0].depth, frame->color_range == AVCOL_RANGE_JPEG}));
+    if (const std::optional<BarDepths> bars = agreedBars(seen)) {
+      decided = true;
+      return *bars;
+    }
+  }
+  decided = looked >= 3;
+  return {};
+}
+
 }  // namespace
 
 VideoCheck::~VideoCheck() {
@@ -577,6 +607,18 @@ void VideoCheck::work() {
           least = 3;
           said = eyes.alike ? "two views" : "flat";
           answer = eyes;
+          break;
+        }
+        case Kind::Bars: {
+          what = "Bars check";
+          BarsCheck bars{kBarsVersion};
+          if (open) bars.depths = findBars(video, interrupt, looked, decided, bars.width, bars.height);
+          least = bars.depths.any() ? 2 : 3;
+          said = bars.depths.any() ? "found" : "none";
+          if (bars.depths.any())
+            std::snprintf(fillText, sizeof fillText, ", %d of %d rows, %d of %d columns",
+                          bars.depths.rows, bars.height, bars.depths.columns, bars.width);
+          answer = bars;
           break;
         }
       }
