@@ -1,5 +1,6 @@
 #pragma once
 
+#include "afterglow.h"
 #include "anti_shimmer.h"
 #include "aurora.h"
 #include "controller_pass.h"
@@ -10,6 +11,7 @@
 #include "gpu_context.h"
 #include "key_mask.h"
 #include "panel_hover.h"
+#include "picture_glow.h"
 #include "pipelines.h"
 #include "screen_light.h"
 #include "stereo_correction.h"
@@ -124,6 +126,7 @@ struct FrameScene {
   Environment environment = Environment::None;  // room-fixed, behind a flat screen
   FloorPose floor;  // origin and heading shared by the background draws
   AuroraScene aurora;  // Environment::SteamVr's
+  AfterglowScene afterglow;  // Environment::Afterglow's
   std::optional<VideoDraw> video;
   // Over the video and part of its picture, fixed to the flat screen
   // (picture subtitles): FrameReuse compares their version with the picture's.
@@ -309,6 +312,11 @@ class SceneRenderer {
     screenLight_.collect();
     return screenLight_.readback();
   }
+  // The same of Afterglow's capture, for HorizonColour.
+  const ImageReadback::Pixels& pictureGlowReadback() {
+    glow_.collect();
+    return glow_.readback();
+  }
   // The times of the slot's last frame, once its slot is reused (never
   // waits); false if they are not there.
   bool readTimes(const GpuContext::FrameSlot& slot, GpuTimes& times);
@@ -325,6 +333,14 @@ class SceneRenderer {
   // (ScreenLight), while it lights it.
   void recordScreenLight(const GpuContext::FrameSlot& slot, const EyeFrame& eyes,
                          const EyeMatrices* matrices, const FrameScene& scene, const VideoDraw* video);
+  // Before the eye passes: the picture's light in Afterglow (PictureGlow).
+  void recordPictureGlow(const GpuContext::FrameSlot& slot, const FrameScene& scene, const VideoDraw* video);
+  // Afterglow's sky, floor and stars in eye `index` of this frame's, and
+  // then the picture's light, while there is any.
+  void drawAfterglow(VkCommandBuffer cmd, const EyeData& eye, const FrameScene& scene, const EyeFrame& eyes,
+                     const EyeMatrices* matrices, int index, const VkRect2D& area, const VkRect2D& hole);
+  void drawAfterglowLight(VkCommandBuffer cmd, const EyeData& eye, const FrameScene& scene,
+                          const VideoDraw& video);
   // The colour key's mask (KeyMask) for the video's frame, if it has a
   // colour key and the mask does not hold this frame's yet where these
   // eyes (all of the frame's eye passes) can read it.
@@ -372,6 +388,7 @@ class SceneRenderer {
   ControllerPass controllers_;
   ViewLight viewLight_;
   ScreenLight screenLight_;
+  PictureGlow glow_;
   uint64_t unsharedMasks_ = 0;  // masks made of images without a publication to tell apart
   GpuImage skyImage_;
   Texture sky_;

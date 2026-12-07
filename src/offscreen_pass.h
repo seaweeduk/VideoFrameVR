@@ -24,3 +24,14 @@ VkPipeline fullscreenPipeline(GpuContext& gpu, VkPipelineLayout layout, VkRender
                               const uint32_t* fragment, size_t fragmentBytes,
                               VkPipelineCreateFlags flags, VkColorComponentFlags writeMask,
                               const char* what);
+
+// Begins `pass` on `framebuffer` over `area`, cleared to black or not.
+void beginOffscreenPass(VkCommandBuffer cmd, VkRenderPass pass, VkFramebuffer framebuffer, VkRect2D area,
+                        bool clear);
+// The viewport and scissor: `area`.
+void setViewport(VkCommandBuffer cmd, VkRect2D area);
+// A layout change of one level of image, after srcStage's srcAccess and
+// before dstStage's dstAccess.
+void imageBarrier(VkCommandBuffer cmd, VkImage image, uint32_t level, VkImageLayout from,
+                  VkImageLayout to, VkPipelineStageFlags srcStage, VkAccessFlags srcAccess,
+                  VkPipelineStageFlags dstStage, VkAccessFlags dstAccess);

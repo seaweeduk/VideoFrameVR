@@ -3,12 +3,14 @@
 #include "aurora_palettes.h"
 #include "scene_renderer.h"
 
+#include <algorithm>
 #include <cmath>
 
 void Surroundings::update(const Input& in) {
   shown_ = in.shown ? in.chosen : Environment::None;
   aurora_.seconds = in.now;
   floor_ = in.floor;
+  updateAfterglow(in);
   // SteamVR's theatre: while a picture is open in its look.
   if (shown_ != Environment::SteamVr) {
     theatre_.reset();
@@ -97,8 +99,39 @@ void Surroundings::colourRoom(const Input& in, const SteamvrEnvironment& look, b
   }
 }
 
+// Afterglow: its own light goes while a picture is open in it, and the
+// horizon takes the picture's colours, behind the screen.
+void Surroundings::updateAfterglow(const Input& in) {
+  if (shown_ == Environment::Afterglow) afterglowLook_.update(in.picture, in.now);
+  else afterglowLook_.reset();
+  afterglow_.seconds = in.now;
+  afterglow_.room = afterglowLook_.room();
+  // The colours are kept until the room's own light is back.
+  if (shown_ != Environment::Afterglow || (!in.picture && afterglow_.room >= 1.0f)) {
+    horizon_.reset();
+  } else if (in.picture) {
+    if (in.capture.serial != horizonSaw_ && in.capture.pixels) {
+      horizonSaw_ = in.capture.serial;
+      horizon_.analyse(in.capture);
+    }
+    horizon_.step(in.now);
+    // A screen lying flat has no bearing: the last one stands.
+    const Vec3 ahead = in.floor.directionInRoom({in.screenAhead[0], 0, in.screenAhead[1]});
+    const float x = ahead.x, z = ahead.z;
+    const float length = std::sqrt(x * x + z * z);
+    if (length > 0.05f) {
+      afterglow_.ahead[0] = x / length;
+      afterglow_.ahead[1] = z / length;
+    }
+  }
+  for (int s = 0; s < 2; ++s) std::copy(horizon_.core(s), horizon_.core(s) + 3, afterglow_.core[s]);
+  afterglow_.level = horizon_.level();
+  afterglow_.picture = horizon_.shown();
+}
+
 void Surroundings::addTo(FrameScene& scene) const {
   scene.environment = shown_;
   scene.floor = floor_;
   scene.aurora = aurora_;
+  scene.afterglow = afterglow_;
 }

@@ -128,3 +128,38 @@ VkPipeline fullscreenPipeline(GpuContext& gpu, VkPipelineLayout layout, VkRender
     if (m) vkDestroyShaderModule(d, m, nullptr);
   return ok ? pipeline : VK_NULL_HANDLE;
 }
+
+void beginOffscreenPass(VkCommandBuffer cmd, VkRenderPass pass, VkFramebuffer framebuffer, VkRect2D area,
+                        bool clear) {
+  VkClearValue black{};
+  black.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
+  VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+  begin.renderPass = pass;
+  begin.framebuffer = framebuffer;
+  begin.renderArea = area;
+  begin.clearValueCount = clear ? 1 : 0;
+  begin.pClearValues = clear ? &black : nullptr;
+  vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
+}
+
+void setViewport(VkCommandBuffer cmd, VkRect2D area) {
+  const VkViewport v{static_cast<float>(area.offset.x), static_cast<float>(area.offset.y),
+                     static_cast<float>(area.extent.width), static_cast<float>(area.extent.height),
+                     0.0f, 1.0f};
+  vkCmdSetViewport(cmd, 0, 1, &v);
+  vkCmdSetScissor(cmd, 0, 1, &area);
+}
+
+void imageBarrier(VkCommandBuffer cmd, VkImage image, uint32_t level, VkImageLayout from,
+                  VkImageLayout to, VkPipelineStageFlags srcStage, VkAccessFlags srcAccess,
+                  VkPipelineStageFlags dstStage, VkAccessFlags dstAccess) {
+  VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+  b.srcAccessMask = srcAccess;
+  b.dstAccessMask = dstAccess;
+  b.oldLayout = from;
+  b.newLayout = to;
+  b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+  b.image = image;
+  b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, level, 1, 0, 1};
+  vkCmdPipelineBarrier(cmd, srcStage, dstStage, 0, 0, nullptr, 0, nullptr, 1, &b);
+}

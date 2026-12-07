@@ -203,13 +203,19 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   around.shown = running.format.projection == Projection::Flat && scene.clear == ClearMode::Dark;
   around.now = now;
   around.floor = floorCentre.pose(xr.floor());
+  around.picture = session.status().open;
   if (around.shown && around.chosen == Environment::SteamVr) {  // its theatre look's
-    around.picture = session.status().open;
     const Mat4 screenTurn = running.screen.rotation();
     around.screenRight[0] = screenTurn.m[0];
     around.screenRight[1] = screenTurn.m[2];
     around.readback = renderer.screenLightReadback();
     around.steamvr = &steamvrSettings.environment();
+  }
+  if (around.shown && around.chosen == Environment::Afterglow) {  // its horizon's
+    const Mat4 screenTurn = running.screen.rotation();
+    around.screenAhead[0] = -screenTurn.m[8];
+    around.screenAhead[1] = -screenTurn.m[10];
+    around.capture = renderer.pictureGlowReadback();
   }
   surroundings.update(around);
   surroundings.addTo(scene);

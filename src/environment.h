@@ -3,14 +3,15 @@
 #include <string>
 
 // What surrounds a flat screen: nothing (the dark scene), the night sky
-// rendered at startup, or SteamVR's own look recreated (shaders/aurora.frag):
-// light shafts over a horizon and a tiled floor. Persisted by name
-// (settings.cpp); new ones go at the end.
-enum class Environment { None, NightSky, SteamVr };
-constexpr int kEnvironmentCount = 3;
+// rendered at startup, SteamVR's own look recreated (shaders/aurora.frag):
+// light shafts over a horizon and a tiled floor, or Afterglow, our own
+// (shaders/afterglow.frag): a calm sky over a dark floor, lit by the
+// picture. Persisted by name (settings.cpp); new ones go at the end.
+enum class Environment { None, NightSky, SteamVr, Afterglow };
+constexpr int kEnvironmentCount = 4;
 
 inline const char* environmentName(Environment e) {
-  static const char* const names[kEnvironmentCount] = {"none", "night_sky", "steamvr"};
+  static const char* const names[kEnvironmentCount] = {"none", "night_sky", "steamvr", "afterglow"};
   return names[static_cast<int>(e)];
 }
 

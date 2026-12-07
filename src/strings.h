@@ -1451,8 +1451,8 @@ struct Strings {
   const char* folderUnavailable;
   const char* previousPlaces;
   const char* morePlaces;
-  const char* environment;      // choice: what surrounds the flat screen (Environment)
-  const char* environments[3];  // nothing, the night sky, SteamVR's look
+  const char* environment;      // list: what surrounds the flat screen (Environment)
+  const char* environments[4];  // nothing, the night sky, SteamVR's look, Afterglow
   const char* recenterIn;  // printf format with one %d (seconds)
   const char* subtitleSize;
   const char* subtitleRaise;

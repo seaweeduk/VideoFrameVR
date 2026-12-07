@@ -112,6 +112,7 @@ Strings frenchStrings(const Strings& english) {
   s.environments[0] = "Non";
   s.environments[1] = "Ciel étoilé";
   s.environments[2] = "SteamVR";
+  s.environments[3] = "Crépuscule";
   s.recenterIn = "Recentrage dans %d …";
   s.subtitleSize = "Taille";
   s.subtitleRaise = "Hauteur";

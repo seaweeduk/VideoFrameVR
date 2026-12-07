@@ -49,7 +49,14 @@
 // than twice as often as it has pictures. Each drawn frame shows the look
 // as it is then, so it changes with the picture's frames, or at kMaxAge
 // apart when the picture does not change, and its last step is drawn by
-// kMaxAge after it.
+// kMaxAge after it. Afterglow is not compared either, for the same reasons:
+// its colours drift, its room's own light goes and its horizon and light
+// follow the picture (AfterglowLook, HorizonColour, PictureGlow). It needs
+// no floor test: its sky, horizon and stars are at infinity and its own
+// floor's pool is centred on the head, its halo and reflection lie at the
+// screen's distance or beyond, which the screen's own test covers, and the
+// screen's light on the floor before it is nearer but has nothing sharp in
+// it, so that a shift that test allows does not show.
 //
 // On by default on the Steam Frame, where the setting Skip repeated frames
 // (Settings::frameReuse) turns it off; elsewhere off unless --frame-reuse=on

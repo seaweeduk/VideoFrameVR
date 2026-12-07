@@ -46,6 +46,10 @@ class Pipelines {
     kPanelOcclusion,  // masks the video light behind a panel
     kBackground,      // the room-fixed sky's cubemap, behind a flat screen
     kAurora,          // ... or SteamVR's environment (aurora.frag)
+    kAfterglow,       // ... or Afterglow (afterglow.vert)
+    kAfterglowStars,  // its stars, with a picture open (afterglow_stars.vert)
+    kAfterglowLight,  // the picture's light over Afterglow (afterglow_light.vert)
+    kAfterglowHorizon,  // Afterglow's horizon alone, with a picture open (afterglow_horizon.frag)
     kCount
   };
   // The video's pipeline: the surround or the flat screen, with the mask
@@ -64,7 +68,7 @@ class Pipelines {
     kVideoTrilinear,  // 16x anisotropy
     kVideoBase,       // the full-size level alone, bilinear (the shaders take several taps)
     kCanvas,          // 8x anisotropy
-    kSky,             // the background's cubemap
+    kSky,             // the background's cubemap, and Afterglow's glow: trilinear, clamped
     kChroma,          // the second texture (a video's chroma): linear, clamped
     kRepeat,          // trilinear, repeating across (the aurora's noise strip)
     kSamplerCount

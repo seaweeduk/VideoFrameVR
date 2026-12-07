@@ -112,6 +112,7 @@ Strings japaneseStrings(const Strings& english) {
   s.environments[0] = "オフ";
   s.environments[1] = "星空";
   s.environments[2] = "SteamVR";
+  s.environments[3] = "残照";
   s.recenterIn = "%d秒後に正面を設定…";
   s.subtitleSize = "サイズ";
   s.subtitleRaise = "高さ";
