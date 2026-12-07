@@ -263,11 +263,10 @@ SurroundPush surroundPush(EyeData& eye, int index, const VideoDraw& v, ClearMode
   p.mode[1] = flags;
   p.mode[2] = static_cast<uint32_t>(antiShimmerTaps(v.antiShimmer));
   p.mode[3] = clear == ClearMode::Transparent ? static_cast<uint32_t>(v.opacity) : 100;
-  // A mask or key reads the frame as it came (VideoDraw::readsFrame); the
+  // A mask or key reads the frame as it came (SeeThrough::readsFrame); the
   // picture settings are applied to what is shown (a general pipeline, as
   // they aren't neutral then), a video's as mpv does (its Kr, Kb).
-  const bool readsFrame = (flags & (kPackedAlpha | kChromaKey | kColourKey)) ||
-                          (clear != ClearMode::Dark && v.seeThrough.picking);
+  const bool readsFrame = clear != ClearMode::Dark && v.seeThrough.readsFrame();
   if (yuv) {
     const YuvColor& c = yuv->color();
     for (int i = 0; i < 4; ++i) p.yuv[i] = readsFrame ? c.neutralRange[i] : c.range[i];
@@ -714,6 +713,7 @@ void SceneRenderer::setDirectVideo(DirectVideo* direct) {
   }
   if (direct && direct->q08cSetLayouts() && pipelines_.initQ08c(direct->q08cSetLayouts()))
     direct->enableQ08c();
+  if (direct && pipelines_.initHdr()) direct->enableHdr();
 }
 
 void SceneRenderer::timestamp(GpuContext::FrameSlot& slot, Timestamp t,
@@ -1035,6 +1035,7 @@ void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMo
     return;
   const VideoSource src = videoSource(v.texture, direct_);
   const DirectFrame* yuv = src.yuv;
+  if (yuv && yuv->hdr()) return;
   const uint32_t width = v.texture->width, height = v.texture->height;
   KeyMaskPush p{};
   p.frame[0] = static_cast<float>(width);
@@ -1118,6 +1119,7 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const
   const DirectFrame* yuv = src.yuv;
   if (yuv) flags |= kYuv | kBaseLevel;
   if (yuv ? yuv->color().tvGamma : v.tvGamma) flags |= kTvGamma;
+  if (yuv && yuv->color().hlg) flags |= kHlg;
   const Pipelines::SamplerId sampler =
       v.mipmaps && !yuv ? Pipelines::kVideoTrilinear : Pipelines::kVideoBase;
   const Texture* chroma = yuv ? &yuv->chroma() : nullptr;
@@ -1146,7 +1148,8 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const
   if (!v.texture) return;  // no picture yet, or none at all: nothing in its place
   if (v.format.projection == Projection::Flat) {
     const ScreenPush p = screenPush(v, clear, sharpen, flags, yuv);
-    bind(general(true, false, false));
+    bind(yuv && yuv->hdr() ? pipelines_.screenHdr(src.tp10, sharpen > 0.0f, plainEye_)
+                           : general(true, false, false));
     pushEye(cmd, eye);
     pushDraw(cmd, p);
     vkCmdDraw(cmd, 2 * 65, 1, 0, 0);
@@ -1154,11 +1157,18 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const
   }
 
   const SurroundPush p = surroundPush(eye, index, v, clear, sharpen, flags, yuv);
+  // An HDR frame's surround is its general pipeline, unkeyed: mpv draws HDR
+  // video a mask or key reads (VideoPlayer::setFrameRead), from its next frame.
+  const bool hdr = yuv && yuv->hdr();
   // A colour key never has a packed mask (surroundPush()).
-  const bool colourKey = p.mode[1] & kColourKey;
+  const bool colourKey = (p.mode[1] & kColourKey) && !hdr;
   const bool maskFirst = (p.mode[1] & kPackedAlpha) && (p.mode[1] & (kKeyGreen | kAlphaOut));
-  const VkPipeline own = surroundPipeline(v, src.surround, p, sharpen, maskFirst);
-  bind(own ? own : general(false, maskFirst, colourKey), colourKey);
+  const VkPipeline own =
+      hdr ? VK_NULL_HANDLE : surroundPipeline(v, src.surround, p, sharpen, maskFirst);
+  bind(hdr   ? pipelines_.surroundHdr(src.tp10, sharpen > 0.0f, plainEye_)
+       : own ? own
+             : general(false, maskFirst, colourKey),
+       colourKey);
   pushEye(cmd, eye);
   pushDraw(cmd, p);
   vkCmdDraw(cmd, 3, 1, 0, 0);

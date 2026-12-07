@@ -116,6 +116,7 @@ add_executable(videoframevr
   src/funscript.cpp
   src/gl_interop.cpp
   src/gpu_context.cpp
+  src/hdr_peak.cpp
   src/headset_battery.cpp
   src/hints.cpp
   src/intiface.cpp
@@ -324,6 +325,7 @@ file(MAKE_DIRECTORY ${SHADER_OUT})
 set(SHADER_INCLUDES
   ${SHADER_DIR}/common.glsl
   ${SHADER_DIR}/video.glsl
+  ${SHADER_DIR}/hdr.glsl
   ${SHADER_DIR}/key_mask.glsl
   ${SHADER_DIR}/projection.glsl
   ${SHADER_DIR}/screen.glsl
@@ -345,6 +347,7 @@ foreach(shader IN ITEMS
     key_distance.frag
     key_reach.frag
     depth_patch.frag
+    hdr_peak_reduce.frag
     sky.frag
     surround.vert
     background.vert
@@ -398,8 +401,17 @@ foreach(variant
     surround_colour_key_tp10:surround.frag:COLOUR_KEY+TP10
     key_distance_tp10:key_distance.frag:TP10
     screen_tp10:screen.frag:TP10
+    screen_hdr:screen.frag:HDR
+    screen_sharpen_hdr:screen.frag:SHARPEN+HDR
+    screen_tp10_hdr:screen.frag:TP10+HDR
+    surround_hdr:surround.frag:HDR
+    surround_tp10_hdr:surround.frag:TP10+HDR
     depth_patch_tp10:depth_patch.frag:TP10
     depth_patch_ycbcr:depth_patch.frag:YCBCR
+    depth_patch_hdr:depth_patch.frag:HDR
+    depth_patch_tp10_hdr:depth_patch.frag:TP10+HDR
+    hdr_peak:hdr_peak.frag:HDR
+    hdr_peak_tp10:hdr_peak.frag:HDR+TP10
     still_tp10:still.frag:TP10
     aurora_fdm:aurora.frag:FRAGMENT_DENSITY)
   string(REPLACE ":" ";" parts ${variant})

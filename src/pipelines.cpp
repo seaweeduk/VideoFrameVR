@@ -29,7 +29,12 @@
 #include "shaders/screen.frag.h"
 #include "shaders/screen.vert.h"
 #include "shaders/screen_sharpen.frag.h"
+#include "shaders/screen_hdr.frag.h"
+#include "shaders/screen_sharpen_hdr.frag.h"
 #include "shaders/screen_tp10.frag.h"
+#include "shaders/screen_tp10_hdr.frag.h"
+#include "shaders/surround_hdr.frag.h"
+#include "shaders/surround_tp10_hdr.frag.h"
 #include "shaders/surround.frag.h"
 #include "shaders/surround.vert.h"
 #include "shaders/surround_colour_key.frag.h"
@@ -187,10 +192,14 @@ constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
      {kSurroundVertex, kSpirv_surround_colour_key_tp10_frag, kTriangles, kOpaque,
       kGeneral.set(kSeeThrough, kColourKeyCut)},
      kKeyMaskLayout},
+    {kDirectScreenHdr, "screen (TP10, HDR)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque}},
+    {kDirectSurroundHdr, "surround (TP10, HDR)",
+     {kSurroundVertex, kSpirv_surround_tp10_hdr_frag, kTriangles, kOpaque, kGeneral}},
 };
 
 // ... for Q08C frames: the ordinary shaders, with their source.
-constexpr Pipelines::Recipe Pipelines::kQ08cRecipes[kDirectCount] = {
+constexpr Pipelines::Recipe Pipelines::kQ08cRecipes[kQ08cCount] = {
     {kDirectSurround, "surround (Q08C)",
      {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque, kYcbcrGeneral}},
     {kDirectMask, "surround (mask first, Q08C)",
@@ -205,6 +214,18 @@ constexpr Pipelines::Recipe Pipelines::kQ08cRecipes[kDirectCount] = {
      {kSurroundVertex, kSpirv_surround_colour_key_frag, kTriangles, kOpaque,
       kYcbcrGeneral.set(kSeeThrough, kColourKeyCut)},
      kKeyMaskLayout},
+};
+
+// HDR frames' planes' pipelines (screenHdr(), surroundHdr()).
+constexpr Pipelines::Recipe Pipelines::kHdrRecipes[kHdrCount] = {
+    {kHdrScreen, "screen (HDR)", {kSpirv_screen_vert, kSpirv_screen_hdr_frag, kStrip, kOpaque}},
+    {kHdrScreenSharpen, "screen (sharpened, HDR)",
+     {kSpirv_screen_vert, kSpirv_screen_sharpen_hdr_frag, kStrip, kOpaque}},
+    {kHdrSurround, "surround (HDR)",
+     {kSurroundVertex, kSpirv_surround_hdr_frag, kTriangles, kOpaque, kGeneral}},
+    {kHdrSurroundSharpen, "surround (sharpened, HDR)",
+     {kSurroundVertex, kSpirv_surround_hdr_frag, kTriangles, kOpaque,
+      kGeneral.set(kSharpen, true)}},
 };
 
 Pipelines::~Pipelines() {
@@ -316,6 +337,13 @@ bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
   return createAll(jobs);
 }
 
+bool Pipelines::initHdr() {
+  static_assert(inIdOrder(kHdrRecipes), "kHdrRecipes: one recipe per kHdr..., in order");
+  std::vector<Job> jobs;
+  addRecipes(jobs, kHdrRecipes, hdr_, hdrPlain_, layout_, keyLayout_);
+  return createAll(jobs);
+}
+
 template <size_t N>
 void Pipelines::addRecipes(std::vector<Job>& jobs, const Recipe (&recipes)[N],
                            VkPipeline* pipelines, VkPipeline* plain, VkPipelineLayout layout,
@@ -329,10 +357,11 @@ void Pipelines::addRecipes(std::vector<Job>& jobs, const Recipe (&recipes)[N],
   }
 }
 
+template <size_t N>
 bool Pipelines::addDirect(std::vector<Job>& jobs, VkDescriptorSetLayout setLayout,
-                          VkDescriptorSetLayout maskSetLayout,
-                          const Recipe (&recipes)[kDirectCount], VkPipelineLayout& layout,
-                          VkPipelineLayout& keyLayout, VkPipeline (&pipelines)[kDirectCount],
+                          VkDescriptorSetLayout maskSetLayout, const Recipe (&recipes)[N],
+                          VkPipelineLayout& layout, VkPipelineLayout& keyLayout,
+                          VkPipeline (&pipelines)[kDirectCount],
                           VkPipeline (&plain)[kDirectCount]) {
   if (!createLayout({setLayout}, layout, "decoder frames' pipeline layout") ||
       !createLayout({setLayout, maskSetLayout}, keyLayout, "decoder frames' colour key layout"))

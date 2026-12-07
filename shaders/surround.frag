@@ -377,6 +377,9 @@ void main() {
     show(c, n, sharpened, e, flags);
     if (sharpened) c = sharpen(c, n[0], n[1], n[2], n[3], strength);
     if (kBalanced) c = balanced(c);
+#ifdef HDR
+    c = hdrDither(c, gl_FragCoord.xy);
+#endif
     fragColor = inside ? vec4(c, 1.0) * opacity() : outside;
     return;
   }
@@ -477,5 +480,8 @@ void main() {
   }
   // The Opacity setting: below 100 only with transparent output.
   alpha *= opacity();
+#ifdef HDR
+  c = hdrDither(c, gl_FragCoord.xy);
+#endif
   fragColor = alphaOut ? vec4(c * alpha, alpha) : vec4(mix(kKeyColor, c, alpha), 1.0);
 }

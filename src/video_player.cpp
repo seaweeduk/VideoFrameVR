@@ -349,6 +349,7 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_observe_property(mpv_, 0, "video-params", MPV_FORMAT_NODE);
   mpv_observe_property(mpv_, 0, "video-params/pixelformat", MPV_FORMAT_STRING);
   mpv_observe_property(mpv_, 0, "video-params/gamma", MPV_FORMAT_STRING);
+  mpv_observe_property(mpv_, 0, "video-params/primaries", MPV_FORMAT_STRING);
   mpv_observe_property(mpv_, 0, "container-fps", MPV_FORMAT_DOUBLE);
   mpv_observe_property(mpv_, 0, "audio-codec-name", MPV_FORMAT_STRING);
   mpv_observe_property(mpv_, 0, "audio-params/channel-count", MPV_FORMAT_INT64);
@@ -429,8 +430,9 @@ void VideoPlayer::load(const std::string& path, double start) {
   startOpening(Sent{nowSeconds()});
   cacheWaitSince_.reset();
   edge_.load(path);
-  exportRefused_ = compressedRefused_ = false;
+  exportRefused_ = compressedRefused_ = keyedHdr_ = false;
   seeks_.reset();
+  if (direct_) direct_->resetTone(true);
   // The scene shows nothing until the new first frame, and the old decoder's
   // session lasts while any of its frames is held (pollEvents()).
   dropDirect();
@@ -773,6 +775,7 @@ bool VideoPlayer::frameStep(bool back) {
   if (!seeks_.stepBack(playback_.position)) return false;
   ++counts_.restarts;
   counts_.seek = true;
+  if (direct_) direct_->resetTone(false);
   return true;
 }
 
@@ -796,6 +799,7 @@ void VideoPlayer::sendSeek() {
     return;
   ++counts_.restarts;
   counts_.seek = true;
+  if (direct_) direct_->resetTone(false);
 }
 
 void VideoPlayer::addSubtitle(const std::string& path) {
@@ -886,8 +890,15 @@ void VideoPlayer::setTvGamma(bool tvGamma) {
 
 // mpv converts the video's transfer to target-trc. VR players show SDR video
 // with its own values, so the target is the source's transfer (no change);
-// HDR (and linear) video still goes to sRGB through mpv's tone mapping.
+// HDR (and linear) video goes to sRGB: through mpv's tone mapping where mpv
+// draws it, the eye shaders' for PQ and HLG frames handed out.
 bool VideoPlayer::tvGammaImage() const { return tvGamma_ && sourceTrc_ == kBt1886; }
+
+VideoTransfer VideoPlayer::directTransfer() const {
+  if (sourcePrimaries_ == "bt.2020" && sourceTrc_ == "pq") return VideoTransfer::Pq;
+  if (sourcePrimaries_ == "bt.2020" && sourceTrc_ == "hlg") return VideoTransfer::Hlg;
+  return tvGammaImage() ? VideoTransfer::TvGamma : VideoTransfer::Sdr;
+}
 
 void VideoPlayer::applyTargetTrc() {
   static const char* const kToSrgb[] = {"pq", "hlg", "v-log", "s-log1", "s-log2", "st428",
@@ -895,8 +906,10 @@ void VideoPlayer::applyTargetTrc() {
   bool toSrgb = tvGamma_ || sourceTrc_.empty() || sourceTrc_ == "auto";
   for (const char* t : kToSrgb) toSrgb = toSrgb || sourceTrc_ == t;
   const std::string target = toSrgb ? "srgb" : sourceTrc_;
-  // Frames handed out decode BT.1886 themselves (DirectVideo::setTvGamma).
-  if (direct_) direct_->setTvGamma(tvGamma_ && sourceTrc_ == kBt1886);
+  // Frames handed out decode BT.1886 with TV gamma, and tone-map PQ and HLG
+  // BT.2020, themselves (DirectVideo::setTransfer).
+  if (direct_) direct_->setTransfer(directTransfer());
+  updateKeyedHdr();
   if (target == targetTrc_) return;
   targetTrc_ = target;
   setProperty(mpv_, "target-trc", target);
@@ -1199,6 +1212,9 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
     else if (name == "video-params/gamma") {
       sourceTrc_ = s;
       applyTargetTrc();
+    } else if (name == "video-params/primaries") {
+      sourcePrimaries_ = s;
+      applyTargetTrc();
     }
     else if (name == "audio-codec-name") playback_.audioCodec = s;
     else if (name == "video-mvc") setViews(s);
@@ -1245,6 +1261,7 @@ void VideoPlayer::onPropertyGone(const std::string& name) {
   else if (name == "video-format") playback_.videoCodec.clear();
   else if (name == "video-params/pixelformat") playback_.pixelFormat.clear();
   else if (name == "video-params/gamma") sourceTrc_.clear();
+  else if (name == "video-params/primaries") sourcePrimaries_.clear();
   else if (name == "container-fps") playback_.fps = 0;
   else if (name == "audio-codec-name") playback_.audioCodec.clear();
   else if (name == "audio-params/channel-count") playback_.audioChannels = 0;
@@ -1561,6 +1578,25 @@ void VideoPlayer::setSharpened(bool sharpened) {
   updateCapture();
 }
 
+void VideoPlayer::setFrameRead(bool read) {
+  if (read == frameRead_) return;
+  frameRead_ = read;
+  updateKeyedHdr();
+}
+
+// Once a mask or key goes on, a frame handed out is replaced by mpv's drawing
+// of it, paused too.
+void VideoPlayer::updateKeyedHdr() {
+  const VideoTransfer t = directTransfer();
+  const bool keyedHdr =
+      direct_ && frameRead_ && (t == VideoTransfer::Pq || t == VideoTransfer::Hlg);
+  if (keyedHdr == keyedHdr_) return;
+  keyedHdr_ = keyedHdr;
+  if (!keyedHdr) return;
+  std::printf("Video: mpv draws this HDR video while a mask or key reads it\n");
+  if (directCurrent_ || directPending_) framePending_ = true;
+}
+
 // Q08C frames only pay where the eyes sample them: those mpv draws (mipmaps,
 // sharpening) each go through the converter first. A change applies from the
 // next decoder (another file, a seek that reopens it); until then the video
@@ -1582,12 +1618,14 @@ void VideoPlayer::dropDirect() {
 
 // Only where the eye shaders show the frame as mpv would draw it: no
 // mipmaps to make, no transfer conversion (HDR, TV gamma), no subtitles in
-// the frame. DirectVideo::supported() checks the rest per frame.
+// the frame, no mask or key reading HDR video. DirectVideo::supported()
+// checks the rest per frame.
 bool VideoPlayer::wantExport() const {
   // mpv's conversion to the target transfer is skipped for frames handed out:
-  // only TV gamma's of BT.1886 is done by the eye shaders instead.
-  if (!direct_ || !direct_->available() || mipmaps_ || exportRefused_ || sourceTrc_.empty() ||
-      (targetTrc_ != sourceTrc_ && !(tvGamma_ && sourceTrc_ == kBt1886)))
+  // the eye shaders do TV gamma's of BT.1886 and PQ's and HLG's tone mapping
+  // instead.
+  if (!direct_ || !direct_->available() || mipmaps_ || exportRefused_ || keyedHdr_ ||
+      sourceTrc_.empty() || (targetTrc_ != sourceTrc_ && directTransfer() == VideoTransfer::Sdr))
     return false;
   if (subtitlesInFrame_ && !takesSubtitles())
     for (const Track& t : playback_.tracks)
@@ -1639,6 +1677,7 @@ void VideoPlayer::showRendered() {
 
 void VideoPlayer::render() {
   if (!render_) return;
+  if (direct_ && direct_->updateTone(playback_.paused)) ++pictureVersion_;
   if (export_.close_pending) {
     returnFrames();
     return;
@@ -1727,7 +1766,7 @@ void VideoPlayer::render() {
     export_.release_count = 0;
     subtitlesTaken();
     if (rendered >= 0 && export_.exported == 1) {
-      if (!DirectVideo::supported(export_)) {
+      if (!direct_->supported(export_)) {
         exportRefused_ = true;  // for this video: each try would cost a conversion
         std::printf("Video: mpv draws this video (its colour needs mpv's conversion)\n");
       }

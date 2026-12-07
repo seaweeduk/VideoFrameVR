@@ -28,6 +28,7 @@ class Deletion;
 class DeoRemote;
 class DiagnosticsExport;
 class DirectDepth;
+class DirectVideo;
 class EyeTargets;
 struct FocusInput;
 class FocusMarker;
@@ -134,6 +135,7 @@ struct FrameLoopParts {
   VideoPlayer& player;
   Sound& sound;
   DirectDepth& directDepth;
+  DirectVideo& directVideo;
   Menu& menu;
   ReleaseUpdate& releaseUpdate;
   LaunchDialogs& launchDialogs;

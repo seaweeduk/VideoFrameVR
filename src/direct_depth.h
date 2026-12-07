@@ -26,8 +26,9 @@ class DirectDepth : public DepthPatchDrawer {
   DirectDepth& operator=(const DirectDepth&) = delete;
   ~DirectDepth() override;
 
-  // False (and nothing drawn) unless direct is available. Q10C and Q08C
-  // frames need direct to sample them (acceptsQ10c(), acceptsQ08c()) by then.
+  // False (and nothing drawn) unless direct is available. Q10C, Q08C and HDR
+  // frames need direct to sample them (acceptsQ10c(), acceptsQ08c(),
+  // acceptsHdr()) by then.
   // Patches up to width x rows (with their thumbnail) fit.
   bool init(GpuContext& gpu, DirectVideo& direct, int width = DepthEstimator::kMaxPatchWidth,
             int rows = DepthEstimator::kMaxPatchRows);
@@ -43,6 +44,9 @@ class DirectDepth : public DepthPatchDrawer {
   std::function<const float*()> workerRead() override;
 
  private:
+  // frame's, or VK_NULL_HANDLE if it was not made.
+  VkPipeline pipeline(const DirectFrame& frame) const;
+
   GpuContext* gpu_ = nullptr;
   DirectVideo* direct_ = nullptr;
   VkRenderPass pass_ = VK_NULL_HANDLE;
@@ -52,6 +56,9 @@ class DirectDepth : public DepthPatchDrawer {
   VkPipeline pipeline_ = VK_NULL_HANDLE;
   VkPipelineLayout tp10Layout_ = VK_NULL_HANDLE;  // Q10C frames (VK_NULL_HANDLE without)
   VkPipeline tp10Pipeline_ = VK_NULL_HANDLE;
+  // HDR frames, planes and Q10C (VK_NULL_HANDLE without).
+  VkPipeline hdrPipeline_ = VK_NULL_HANDLE;
+  VkPipeline tp10HdrPipeline_ = VK_NULL_HANDLE;
   // Q08C frames, for each chroma siting (VK_NULL_HANDLE without).
   VkPipelineLayout q08cLayout_[kQ08cSitings] = {};
   VkPipeline q08cPipeline_[kQ08cSitings] = {};

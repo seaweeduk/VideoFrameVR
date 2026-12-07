@@ -27,6 +27,7 @@ struct mpv_node;
 struct mpv_render_context;
 class DirectFrame;
 class DirectVideo;
+enum class VideoTransfer;
 class MpvGlContext;
 
 // Decodes media with libmpv and renders each new video frame, including
@@ -118,6 +119,10 @@ class VideoPlayer {
   // Sharpening on: the scene has no pipelines for it with frames as the
   // decoder wrote them (Q10C, Q08C: DirectVideo), so mpv converts them.
   void setSharpened(bool sharpened);
+  // A mask or key reads the running video's frames (SeeThrough::readsFrame):
+  // the scene reads no HDR frames handed out (DirectVideo), so mpv draws HDR
+  // video then, from its next frame.
+  void setFrameRead(bool read);
   const PlaybackState& playback() const { return playback_; }
   void pollEvents();
   // Standalone session visibility, not focus. A hidden session releases its
@@ -417,11 +422,17 @@ class VideoPlayer {
   double pipelineDelay_ = 0, audioOffset_ = 0;  // seconds: mpv's audio-delay is the first less the second
   bool mipmaps_ = true;
   bool sharpened_ = false;
+  bool frameRead_ = false;
+  bool keyedHdr_ = false;  // frameRead_ with HDR video: mpv draws it (wantExport())
   bool tvGamma_ = false;
   int picture_[3] = {0, 0, 0};  // brightness, contrast, saturation
   bool plainPicture_ = false;
   std::string sourceTrc_;            // the video's transfer, as mpv names it
   std::string targetTrc_ = "srgb";   // what mpv converts it to
+  std::string sourcePrimaries_;      // ... and its primaries
+  // How the eye shaders draw frames handed out (DirectVideo::setTransfer).
+  VideoTransfer directTransfer() const;
+  void updateKeyedHdr();
   bool shutdown_ = false;
   PlayerSleep sleep_{export_};
   SeekQueue seeks_;

@@ -14,8 +14,11 @@ struct YuvColor {
   // The same without brightness, contrast and saturation: for what masks, keys
   // and stereo focus read, which those must not change.
   float neutralRange[4];
-  float matrix[4];  // Kr, Kb; the chroma plane's lookup offset (x, y), in texture coordinates
+  // Kr, Kb (a PQ frame's: its HdrTone, which the HDR builds read there);
+  // the chroma plane's lookup offset (x, y), in texture coordinates.
+  float matrix[4];
   bool tvGamma = false;  // BT.1886 video shown with TV gamma (kTvGamma)
+  bool hlg = false;      // an HDR frame's signals are HLG's, not PQ's (kHlg)
 };
 
 // The chroma sitings a Q08C frame's Y'CbCr sampler can place its chroma at

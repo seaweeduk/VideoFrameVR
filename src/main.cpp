@@ -534,7 +534,7 @@ int run(Options opts) {
 
   FrameLoop loop{{opts, platform, xr, setupForced, setupChoices, settings, serverNamed, gpu,
                   interop, uploader, foveation, frameReuse, quality, eyeTargets, renderer, mirror,
-                  input, player, sound, directDepth, menu, releaseUpdate, launchDialogs,
+                  input, player, sound, directDepth, direct, menu, releaseUpdate, launchDialogs,
                   diagnostics, subtitles, loadingText, seekPreview, notices, drives, readout,
                   autofocus, maskProbe, maskProbeReady, maskProbeDirect, maskProbeDirectReady,
                   keyPick, focusTargets, gazeCorrection, focusMarker, thumbnailer, photoPreloader,

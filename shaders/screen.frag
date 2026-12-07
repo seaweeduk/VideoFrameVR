@@ -63,6 +63,9 @@ void main() {
     c = sharpen(clamp(c, 0.0, 1.0), n[0], n[1], n[2], n[3], strength);
   }
   c += c * pc.draw.color.rgb;  // the colour balance
+#ifdef HDR
+  c = hdrDither(c, gl_FragCoord.xy);
+#endif
   // The outline's last fragment fades out (its steps antialiased; the edge
   // moves half a fragment in): how far inside each edge, in fragments.
   // Worked out here, after the picture's reads: before them it measured

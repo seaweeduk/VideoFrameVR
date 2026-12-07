@@ -6,6 +6,11 @@
 precision highp float;
 precision highp int;
 
+// HDR: the builds for HDR frames (the eye shaders', the depth patch's).
+#ifdef HDR
+#include "hdr.glsl"
+#endif
+
 // Draw flags (VideoFlag in scene_renderer.h).
 const uint kFlip = 1u;          // the picture is shown upside down
 const uint kBaseLevel = 2u;     // the texture is sampled from its full-size level: plain bilinear
@@ -20,6 +25,9 @@ const uint kTvGamma = 1024u;    // TV gamma, BT.1886's plain 2.4 power instead o
 const uint kPhoto = 2048u;      // a photo: brightness etc. as adjustPicture() applies them
 // 4096: VideoFlag::kColourKey, a flat background keyed, read by C++ alone (it
 // has pipelines of its own, surround.frag's COLOUR_KEY build).
+#ifdef HDR
+const uint kHlg = 8192u;        // HDR: HLG signals, not PQ
+#endif
 
 // The draw's flags (above), from its push constants: each shader defines it.
 uint drawFlags();
@@ -52,10 +60,16 @@ int footprintTaps(float texels, int maxTaps, out float span) {
 // and offset; k: Kr, Kb. In half precision (the planes hold 10 bits at most):
 // on the Frame full precision takes fewer instructions but runs the NV12 eye
 // passes about 2% slower.
-mediump vec3 yuvToRgb(mediump float y, mediump vec2 c, mediump vec4 range, mediump vec2 k) {
+// An HDR build (HDR) converts in full precision: PQ's dark end needs it.
+#ifdef HDR
+#define YUV_P highp
+#else
+#define YUV_P mediump
+#endif
+YUV_P vec3 yuvToRgb(YUV_P float y, YUV_P vec2 c, YUV_P vec4 range, YUV_P vec2 k) {
   y = y * range.x + range.y;
   c = c * range.z + range.w;
-  mediump float kg = 1.0 - k.x - k.y;
+  YUV_P float kg = 1.0 - k.x - k.y;
   return vec3(y + 2.0 * (1.0 - k.x) * c.y,
               y - (2.0 * k.y * (1.0 - k.y) * c.x + 2.0 * k.x * (1.0 - k.x) * c.y) / kg,
               y + 2.0 * (1.0 - k.y) * c.x);
@@ -105,7 +119,14 @@ const int kSourceYcbcr = 2;
 // into the sRGB image the other path samples. range as yuvToRgb's; matrix:
 // Kr, Kb, then the chroma lookup's offset (planes).
 // ... a decoded frame's display values, as mpv draws them (not an image's).
-mediump vec3 videoDisplay(sampler2D tex, sampler2D chroma, vec2 p, int source, vec4 range,
+// An HDR build's are PQ signals, always BT.2020's matrix (matrix.xy holds
+// the tone curve's values instead: hdrToSdr).
+#ifdef HDR
+#define videoKrKb(matrix) vec2(0.2627, 0.0593)
+#else
+#define videoKrKb(matrix) (matrix).xy
+#endif
+YUV_P vec3 videoDisplay(sampler2D tex, sampler2D chroma, vec2 p, int source, vec4 range,
                           vec4 matrix) {
   // Lookups at full precision: half precision ones move the taps.
   float y;
@@ -123,10 +144,14 @@ mediump vec3 videoDisplay(sampler2D tex, sampler2D chroma, vec2 p, int source, v
     c = textureLod(chroma, p + matrix.zw, 0.0).rg;
   }
 #endif
-  return clamp(yuvToRgb(y, c, range, matrix.xy), 0.0, 1.0);
+  return clamp(yuvToRgb(y, c, range, videoKrKb(matrix)), 0.0, 1.0);
 }
 
 vec3 videoTap(sampler2D tex, sampler2D chroma, vec2 p, int source, vec4 range, vec4 matrix) {
+#ifdef HDR
+  return hdrToSdr(videoDisplay(tex, chroma, p, source, range, matrix), matrix.xy,
+                  (drawFlags() & kHlg) != 0u);
+#else
 #ifndef TP10
   if (source == kSourceImage) return textureLod(tex, p, 0.0).rgb;
 #endif
@@ -136,6 +161,7 @@ vec3 videoTap(sampler2D tex, sampler2D chroma, vec2 p, int source, vec4 range, v
   bool tv = (drawFlags() & kTvGamma) != 0u;
   float a = tv ? 0.0 : 0.055, toe = tv ? 0.0 : 0.04045;
   return mix(e / 12.92, pow((e + a) / (1.0 + a), vec3(2.4)), step(vec3(toe), e));
+#endif
 }
 
 // The picture at uv (0..1 in this eye's part, `stereo` as EyeData's) from

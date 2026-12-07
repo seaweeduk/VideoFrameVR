@@ -5,7 +5,9 @@
 // DepthEstimator's patch (depth_estimator.cpp, kFragment) from a decoded
 // frame mpv handed out, which stays out of GL (DirectDepth): the same
 // lookups and results, from its two planes, (TP10) a Q10C frame's TP10
-// descriptors, or (YCBCR) a Q08C frame's one image (video.glsl).
+// descriptors, or (YCBCR) a Q08C frame's one image (video.glsl). (HDR) An
+// HDR frame's picture as the eyes show it: BT.2020's matrix, its tone in
+// yuvMatrix.xy (hdrToSdr).
 
 #include "video.glsl"
 
@@ -48,7 +50,11 @@ layout(push_constant) uniform Push {
   int flip;
   int alphaPacked;  // as DepthPatch's
   float greenKey;
+#ifdef HDR
+  int hlg;  // HLG signals, not PQ
+#else
   int tvGamma;  // the frame's (kTvGamma)
+#endif
   float keyColour;  // as DepthPatch's
   float keyCut;
 } u;
@@ -60,18 +66,30 @@ const int kMaxTaps = 8;
 vec3 yuvTexel(vec2 p) {
   float y = lumaAt(p) * u.yuvRange.x + u.yuvRange.y;
   vec2 c = chromaAt(p) * u.yuvRange.z + u.yuvRange.w;
+#ifdef HDR
+  float kr = 0.2627, kb = 0.0593, kg = 1.0 - kr - kb;
+#else
   float kr = u.yuvMatrix.x, kb = u.yuvMatrix.y, kg = 1.0 - kr - kb;
+#endif
   vec3 e = clamp(vec3(y + 2.0 * (1.0 - kr) * c.y,
                       y - (2.0 * kb * (1.0 - kb) * c.x + 2.0 * kr * (1.0 - kr) * c.y) / kg,
                       y + 2.0 * (1.0 - kb) * c.x), 0.0, 1.0);
+#ifdef HDR
+  return hdrToSdr(e, u.yuvMatrix.xy, u.hlg != 0);
+#else
   return mix(e / 12.92, pow((e + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), e));
+#endif
 }
 
 // Y' alone, in linear light: the scene-cut thumbnail (mode 1) keeps only
 // luminance, so it skips the chroma lookups and the conversion.
 float lumaTexel(vec2 p) {
   float y = clamp(lumaAt(p) * u.yuvRange.x + u.yuvRange.y, 0.0, 1.0);
+#ifdef HDR
+  return hdrToSdr(vec3(y), u.yuvMatrix.xy, u.hlg != 0).g;
+#else
   return y < 0.04045 ? y / 12.92 : pow((y + 0.055) / 1.055, 2.4);
+#endif
 }
 
 vec3 picture(vec2 p, vec2 dx, vec2 dy, bool lumaOnly) {
@@ -89,11 +107,21 @@ vec3 picture(vec2 p, vec2 dx, vec2 dy, bool lumaOnly) {
 
 // Display values e of the frame as the scene's colour key compares them
 // (surround.frag): linearToSrgb() of what videoTap() makes of them.
+#ifdef HDR
+vec3 keyed(vec3 e) { return e; }
+#else
 vec3 keyed(vec3 e) { return u.tvGamma != 0 ? linearToSrgb(pow(e, vec3(2.4))) : e; }
+#endif
 
-// A texel's display values as the frame came (before TV gamma).
+// A texel's display values as the frame came (before TV gamma; an HDR
+// frame's after its tone curve, as the key compares them).
 vec3 frameTexel(vec2 p) {
+#ifdef HDR
+  vec3 e = clamp(yuvToRgb(lumaAt(p), chromaAt(p), u.yuvRange, vec2(0.2627, 0.0593)), 0.0, 1.0);
+  return linearToSrgb(hdrToSdr(e, u.yuvMatrix.xy, u.hlg != 0));
+#else
   return clamp(yuvToRgb(lumaAt(p), chromaAt(p), u.yuvRange, u.yuvMatrix.xy), 0.0, 1.0);
+#endif
 }
 
 void main() {
