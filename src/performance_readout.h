@@ -23,8 +23,8 @@ struct Settings;
 //
 // It only reads what is counted anyway (VideoPlayer::Counts, the frame
 // loop's display times and GPU timestamps); its texture is drawn again only
-// when the text changes, at most twice a second, and nothing is allocated
-// per frame.
+// when the text changes, at most twice a second, and shown with the next
+// frame drawn anyway; nothing is allocated per frame.
 class PerformanceReadout {
  public:
   bool init(Uploader& uploader);

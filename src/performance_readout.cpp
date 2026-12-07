@@ -246,7 +246,8 @@ void PerformanceReadout::draw() {
   pango_font_description_free(font);
   pango_attr_list_unref(attrs);
   g_object_unref(layout);
-  canvas_.upload();
+  // With the next frame drawn anyway: the readout never has a frame drawn for it.
+  canvas_.upload(0, -1, 0, -1, CairoCanvas::Show::WithNextFrame);
 }
 
 PanelItem PerformanceReadout::item(Vec3 headPos, Quat headRot) {

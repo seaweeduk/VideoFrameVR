@@ -17,11 +17,13 @@
 // submitted before that wait and are ready in time.
 //
 // Only for a video's next picture, or a frame drawn again for its age alone,
-// while the scene is the video and its background, nothing over it, and
-// frame reuse could show the frame before. The eyes are drawn where the
-// runtime predicts them for the next frame. That frame then shows them as
-// it would show any frame again (FrameReuse::compare), or draws its own if
-// the head or the gaze moved too far meanwhile, or anything else changed.
+// while what is over the picture (subtitles, messages, a menu at rest, the
+// controllers) is drawn as it was, and frame reuse could show the frame
+// before. The eyes are drawn where the runtime predicts them for the next
+// frame, the rest of the scene as the frame before drew it. That frame then
+// shows them as it would show any frame again (FrameReuse::compare), or
+// draws its own if the head or the gaze moved too far meanwhile, or anything
+// else changed.
 class DrawAhead {
  public:
   struct Input {
@@ -29,7 +31,8 @@ class DrawAhead {
     // The next frame is drawn: the video's picture is not the one last drawn,
     // or that frame is too old to show again.
     bool due = false;
-    bool plain = false;       // the scene is the video and its background, its picture ready
+    // The scene before can be drawn again: its picture ready, nothing in it gone.
+    bool plain = false;
   };
   bool wanted(const Input& in) const;
   // Drawn ahead and submitted.
@@ -43,8 +46,10 @@ class DrawAhead {
   std::string totals() const;
 
  private:
-  // The frame before could not show a frame again (Moving: reuse is off, or
-  // nothing was drawn to show), or could (Quiet); or a frame was drawn ahead
+  // The frame before could not show a frame again (Moving: reuse is off,
+  // nothing was drawn to show, or it showed what is never shown again: a seek
+  // preview, a photo, Show foveation), or drew its own as the hands or the
+  // menu changed (Moving too); or else (Quiet); or a frame was drawn ahead
   // for the next one to show (Drawn).
   enum class State { Moving, Quiet, Drawn };
   struct Counts {

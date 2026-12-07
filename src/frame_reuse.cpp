@@ -197,7 +197,8 @@ bool same(const PanelHover& a, const PanelHover& b) {
 bool same(const CurvedPanel& a, const CurvedPanel& b) {
   return same(a.axis, b.axis) && same(a.orientation.m, b.orientation.m, 16) && a.radius == b.radius &&
          a.left == b.left && a.right == b.right && a.top == b.top && a.bottom == b.bottom &&
-         a.u0 == b.u0 && a.u1 == b.u1 && a.v0 == b.v0 && a.v1 == b.v1 && a.pixelScale == b.pixelScale;
+         a.u0 == b.u0 && a.u1 == b.u1 && a.v0 == b.v0 && a.v1 == b.v1 && a.pixelScale == b.pixelScale &&
+         a.scale == b.scale;
 }
 
 // The nearest a menu panel can be to an eye: its whole cylinder's surface.
@@ -205,7 +206,7 @@ float panelDistance(const Eyes& eyes, const CurvedPanel& panel) {
   float nearest = 1e9f;
   for (int i = 0; i < eyes.count; ++i) {
     const Vec3 o = transformDir(transposedRotation(panel.orientation), eyes.now[i].position - panel.axis);
-    nearest = std::min(nearest, std::abs(panel.radius - std::hypot(o.x, o.z)));
+    nearest = std::min(nearest, std::abs(panel.radius * panel.scale - std::hypot(o.x, o.z)));
   }
   return nearest;
 }

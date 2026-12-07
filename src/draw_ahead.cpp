@@ -8,7 +8,13 @@ void DrawAhead::drawn() { state_ = State::Drawn; }
 
 void DrawAhead::judged(FrameReuse::Reason reason) {
   if (state_ == State::Drawn) ++(reason == FrameReuse::Same ? total_.shown : total_.redrawn);
-  state_ = reason == FrameReuse::Off ? State::Moving : State::Quiet;
+  // Overlays: never shown again. The hands and the menu move or change from
+  // one frame to the next: a frame drawn ahead with them as they were would
+  // be drawn again.
+  state_ = reason == FrameReuse::Off || reason == FrameReuse::Overlays || reason == FrameReuse::Hands ||
+                   reason == FrameReuse::Menu
+               ? State::Moving
+               : State::Quiet;
 }
 
 std::string DrawAhead::text(const Counts& counts) {
