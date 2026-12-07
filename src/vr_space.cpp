@@ -192,3 +192,18 @@ CurvedPanel MenuPanels::panel(const Menu& menu, int id) const {
   p.u1 = end / (width * ppm);
   return p;
 }
+
+int menuHitTest(const MenuPanels& panel, const Menu& menu, Vec3 origin, Vec3 dir, float& u,
+                float& v, float& distance) {
+  if (!panel.open) return -1;
+  int hit = -1;
+  for (const Menu::PanelId id : {Menu::kMain, Menu::kBrowser, Menu::kSetup}) {
+    float pu, pv, d;
+    if (menu.panelShown(id) && panel.panel(menu, id).hit(origin, dir, pu, pv, d) &&
+        (hit < 0 || d < distance)) {
+      hit = id;
+      u = pu, v = pv, distance = d;
+    }
+  }
+  return hit;
+}

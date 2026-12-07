@@ -34,6 +34,12 @@ find_package(Vulkan REQUIRED)
 
 add_executable(videoframevr
   src/main.cpp
+  src/frame_loop.cpp
+  src/frame_loop_commands.cpp
+  src/frame_loop_input.cpp
+  src/frame_loop_menu.cpp
+  src/frame_loop_scene.cpp
+  src/keyboard_input.cpp
   src/xr_context.cpp
   src/xr_controller_models.cpp
   src/xr_input.cpp

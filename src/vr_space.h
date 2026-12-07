@@ -78,3 +78,8 @@ struct MenuPanels {
   // What placeInFrontOf() last used (fit() takes on new settings).
   float placedLookedAt = 0, placedNearest = 0, placedDistance = 0;
 };
+
+// The menu panel (Menu::PanelId) a ray hits first, -1 if none; u/v in its
+// texture (v = 0 at the top) and the distance along the ray.
+int menuHitTest(const MenuPanels& panel, const Menu& menu, Vec3 origin, Vec3 dir, float& u,
+                float& v, float& distance);

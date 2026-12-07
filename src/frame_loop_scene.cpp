@@ -1,0 +1,334 @@
+#include "frame_loop.h"
+
+#include "accent.h"
+#include "app_lock.h"
+#include "autofocus.h"
+#include "controller_state.h"
+#include "controller_view.h"
+#include "decoder_rescue.h"
+#include "depth_estimator.h"
+#include "direct_depth.h"
+#include "direct_video.h"
+#include "file_util.h"
+#include "flat_screen.h"
+#include "focus_marker.h"
+#include "focus_settings.h"
+#include "focus_target.h"
+#include "foveation.h"
+#include "gaze_correction.h"
+#include "gesture_input.h"
+#include "gl_interop.h"
+#include "hints.h"
+#include "key_pick.h"
+#include "mask_probe.h"
+#include "menu.h"
+#include "menu_depth.h"
+#include "menu_view.h"
+#include "motion.h"
+#include "notices.h"
+#include "panel_fades.h"
+#include "passthrough.h"
+#include "performance_readout.h"
+#include "photo_preloader.h"
+#include "pixel_path.h"
+#include "playback_session.h"
+#include "quality.h"
+#include "recentering.h"
+#include "running_video.h"
+#include "scene_renderer.h"
+#include "screen_control.h"
+#include "see_through.h"
+#include "seek_preview.h"
+#include "settings.h"
+#include "setup_intro.h"
+#include "setup_placement.h"
+#include "stick_seek.h"
+#include "subtitles.h"
+#include "video_check.h"
+#include "video_format.h"
+#include "video_memory.h"
+#include "video_player.h"
+#include "vr_space.h"
+#include "xmath.h"
+#include "xr_context.h"
+
+#include <algorithm>
+#include <array>
+#include <functional>
+#include <optional>
+#include <vector>
+
+// Until the new file's first frame arrives, the texture still holds the old
+// video, which would show cut apart in the new format; show nothing instead.
+void FrameLoop::choosePicture() {
+  photo = isPhotoFile(running.currentFile);
+  loading = !photo && player.loading() && !running.currentFile.empty();
+  videoImage = nullptr;
+  videoTexture = 0;
+  photoImage = nullptr;
+  frameAspect = player.aspect();
+  photoWidth = photoHeight = 0;
+  stillLoading = false;
+  if (appLock.locked()) return;  // no picture of it while locked
+  if (photo) {
+    photoImage = photoPreloader.image(running.currentFile, photoWidth, photoHeight);
+    if (photoImage) {
+      videoImage = &photoImage->texture();
+      videoTexture = photoImage->glTexture();
+      frameAspect = static_cast<float>(photoWidth) / photoHeight;
+      session.photoShown(photoWidth, photoHeight);
+    }
+  } else if (!loading && !running.currentFile.empty()) {
+    videoImage = player.texture();
+    videoTexture = player.glTexture();
+  }
+  stillLoading = !running.currentFile.empty() && !videoImage && (photo || loading);
+}
+
+// Fills this frame's `focusIn`, which later phases read too.
+FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focusSettings) {
+  focusIn.settings = focusSettings;
+  focusIn.format = running.format;
+  focusIn.video = running.currentFile;
+  focusIn.shown = videoImage != nullptr;
+  focusIn.texture = videoTexture;
+  if (photoImage)
+    focusIn.prepareRead = [&interop = interop, photoImage = photoImage] { interop.acquireForGl(*photoImage); return true; };
+  else if (!photo)
+    focusIn.prepareRead = [&player = player] { return player.prepareRead(); };
+  if (!photo && !videoTexture) focusIn.drawer = directDepth.source(player.directCurrent());
+  focusIn.flip = running.flipVideo;
+  focusIn.position = photo ? 0.0 : player.playback().position;
+  focusIn.paused = photo || player.playback().paused;
+  focusIn.headValid = headValid && xr.eyeCount() == 2;
+  if (focusIn.headValid) {
+    focusIn.leftEye = xr.eye(0).position;
+    focusIn.rightEye = xr.eye(1).position;
+  }
+  if (!focusIn.headValid || !settings.focusPrefs.enabled) focusIn.settings.mode = FocusMode::Off;
+  if (!settings.focusPrefs.autoIpd) focusIn.viewerIpd = settings.focusPrefs.ipdTenthMm / 1e4f;
+  if (headValid)
+    focusIn.motion = emulatedMotion(settings.motionEmulation, settings.motionDistance, headPos,
+                                    running.screen.anchorPosition);
+  focusIn.head = headRot;
+  focusIn.picture = running.screen.rotation();
+  // Static placement and head motion share the correction's sphere limit.
+  if (running.format.projection != Projection::Flat && !running.video.viewpoint.centered())
+    focusIn.motion = focusIn.motion + transformDir(focusIn.picture, running.video.viewpoint.offset());
+  focusIn.zoom = running.screen.zoom;
+  // Only passthrough the eye images show: without alpha blending or
+  // key green the video is drawn whole.
+  focusIn.seeThrough = seeThrough(alphaPassthrough || keyPassthrough,
+                                  packedMask(running.currentFile, running.video), running.format,
+                                  running.video, !photo && player.tvGammaImage(), keyPicking);
+  // A second layer not found yet (by the keyframe check, which may not
+  // have run or answered): looked for while the video plays.
+  const bool probeWanted =
+      maskProbeReady && !photo && focusIn.seeThrough.packedAlpha &&
+      !running.video.maskLayersFound && !player.playback().paused && !player.seeking() &&
+      !player.loading();
+  DepthPatchDrawer* probeDrawer =
+      !photo && !videoTexture && maskProbeDirectReady && !keyPick.busy()
+          ? maskProbeDirect.source(player.directCurrent())
+          : nullptr;
+  if (maskProbe.update(now, running.currentFile, probeWanted, videoTexture,
+                       [&player = player] { return player.prepareFullSizeRead(); }, probeDrawer)) {
+    running.video.maskLayersVersion = VideoCheck::kLayersVersion;
+    running.video.maskLayersFound = true;
+    passthrough.layersFound();
+    running.storeVideo(VideoSettings::kMaskLayers);
+  }
+  // The key's colour where it was pointed at: read once, then taken as
+  // the video's background, and the menu comes back. A frame that stays
+  // out of GL is read by Vulkan, if its format can be.
+  if (keyPick.wanted() && !maskProbe.drawing()) {
+    DirectFrame* direct = !photo && !videoTexture ? player.directCurrent() : nullptr;
+    DepthPatchDrawer* drawer =
+        direct && maskProbeDirectReady ? maskProbeDirect.source(direct) : nullptr;
+    const std::function<bool()> prepare =
+        photo ? focusIn.prepareRead : [&player = player] { return player.prepareFullSizeRead(); };
+    keyPick.read(direct && !drawer, videoTexture, !photo && player.tvGammaImage(), prepare, drawer);
+  }
+  keyPick.takeResult(running);
+  focusIn.now = now;
+  menuDepth.request(focusIn, autofocus.available());
+  focusIn.target = focusTargets.update(
+      settings.focusPrefs.eyeTracking, xr.input().gaze(), headRot, now,
+      settings.focusPrefs.gazeCorrect ? gazeCorrection.fit() : GazeFit{});
+  FocusOutput focusOut = autofocus.update(focusIn);
+  // Placed after the pointer met the panels: no click where it was.
+  if (const std::optional<MenuDepth::Placed> placed = menuDepth.update(focusIn, focusOut)) {
+    openedNow = true;
+    if (placed->opened) {
+      menuBroughtBack = placed->button;
+      panelFades.creditOpeningWait(placed->waited);
+    }
+  }
+  focusMarker.update(settings.focusPrefs.showTarget,
+                     (focusIn.leftEye + focusIn.rightEye) * 0.5f, headRot, focusOut.marker,
+                     focusOut.markerDistance, focusOut.distanceText);
+  return focusOut;
+}
+
+void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
+                           const FocusOutput& focusOut) {
+  // --- Drawing ---
+  // About when this frame is shown: what eases is shown as it is then
+  // (menu_feel.h, Ease).
+  const double easedAt = now + std::max(0.0, xr.displayPeriod());
+  panelFades.update(stickSeek.stripShown(now));
+  // The seek bar preview: a frame of the video where the pointer is.
+  double hoverFraction = 0;
+  if (panel.open && !loading && !running.currentFile.empty() && menu.seekHover(hoverFraction)) {
+    SeekPreview::Playing playing;
+    playing.location = running.currentFile;
+    playing.duration = player.playback().duration;
+    playing.format = running.format;
+    playing.views = player.playback().views;
+    playing.flip = running.flipVideo;
+    playing.stereo = settings.seekPreview3d;
+    seekPreview.show(hoverFraction, playing, panel.panel(menu, Menu::kMain));
+  } else if (!panelFades.stripFading()) {  // it fades with the strip
+    seekPreview.hide();
+  }
+  scene.clear = blended || peek ? ClearMode::Transparent
+                : keyPassthrough ? ClearMode::KeyGreen
+                                 : ClearMode::Dark;
+  // The night sky around the flat screen (with passthrough: the room).
+  scene.sky = running.format.projection == Projection::Flat && settings.background &&
+              scene.clear == ClearMode::Dark;
+  pointerLinear(settings.pointer, scene.pointer);
+  VideoDraw& video = scene.video.emplace();
+  video.texture = videoImage;
+  video.format = running.format;
+  video.frameAspect = frameAspect;
+  video.flip = running.flipVideo;
+  video.screen = running.screen;
+  video.photo = photo;
+  video.seeThrough = focusIn.seeThrough;
+  video.opacity = peek ? 0 : running.video.opacity;
+  const std::array<float, 3> gains = passthrough.balance(roomMatching).gains();
+  for (int i = 0; i < 3; ++i) video.balance[i] = gains[i] - 1.0f;
+  // Brightness etc. are applied while drawing to photos, and to videos
+  // while a mask or key reads the frame; else mpv (or YuvColor) does it.
+  const bool readsFrame = video.readsFrame(scene.clear);
+  player.setPlainPicture(readsFrame);
+  if (photo || readsFrame) {
+    video.adjust[0] = running.video.brightness / 100.0f;
+    video.adjust[1] = running.video.contrast / 100.0f;
+    video.adjust[2] = running.video.saturation / 100.0f;
+  }
+  video.tvGamma = !photo && player.tvGammaImage();
+  video.mipmaps = photo || settings.videoMipmaps;  // photos always have theirs
+  video.antiShimmer = quality.drawnAntiShimmer();
+  video.look = settings.toneLook;
+  video.sharpen = settings.sharpen / 100.0f;
+  video.key = running.video.keySliders();
+  video.correction = focusOut.correction;
+  shownCorrection = focusOut.correction.eyes[0];
+  if (videoImage && xr.eyeCount() > 0) {
+    const ScreenSurface screen(running.screen, eyeDisplayAspect(running.format, frameAspect));
+    describeEyeSampling(samplingLog.line(), running.format, photo ? photoWidth : player.width(),
+                        photo ? photoHeight : player.height(), running.screen.zoom,
+                        screen.width() / screen.distance(), xr.eyePixelsPerDegree(0, false),
+                        photo || settings.videoMipmaps);
+    samplingLog.update(now);
+  }
+  // Setup floats in the sky, and so does the lock (no picture, choosePicture()):
+  // without the empty screen a flat video would leave.
+  if ((menu.setupRunning() || appLock.locked()) && !videoImage) scene.video.reset();
+
+  // Over the video, in drawing order: the screen's corner handles, the
+  // subtitles, loading text, the performance readout, the menu's panels
+  // (browser, then strip), the seek preview, the pointer, the focus markers
+  // and the messages in front of the eyes (Notices).
+  std::vector<OverlayDraw>& overlays = scene.overlays;
+  const std::vector<Quad>& handles = screenControl.handle();
+  if (!handles.empty()) overlays.push_back(QuadsItem{handles});
+  Subtitles::Frame subtitlesFrame;
+  subtitlesFrame.running = &running;
+  subtitlesFrame.headValid = headValid;
+  subtitlesFrame.headPos = headPos;
+  subtitlesFrame.headRot = headRot;
+  subtitlesFrame.loading = loading;
+  subtitlesFrame.picture = videoImage && !photo;
+  subtitlesFrame.frameAspect = frameAspect;
+  subtitles.addTo(scene, subtitlesFrame);
+  if ((stillLoading || (!photo && (player.failed() || player.waiting()))) && headValid) {
+    // Where the picture will be, the size of the messages in front of the eyes.
+    const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());
+    loadingText.set(menu, loadingNoticeWarns(notice) ? NoticeIcon::Warning : NoticeIcon::None,
+                    loadingNoticeText(notice));
+    constexpr float kAt = 2.0f, kScale = kAt / notice_place::kNear * notice_place::kScale;
+    const Vec3 center = headPos + transformDir(frame, {0.0f, 0.0f, -kAt});
+    overlays.push_back(loadingText.item(translation(center) * frame, kScale));
+  }
+  if (readout.shown()) {
+    if (readout.due(now)) {
+      PerformanceReadout::State state;
+      const double period = xr.displayPeriod();
+      state.displayRate = period > 0 ? 1.0 / period : 0;
+      state.video = !photo && !running.currentFile.empty();
+      state.paused = player.playback().paused;
+      state.waiting = loading || player.seeking();
+      state.sourceFps = player.playback().fps;
+      state.counts = &player.counts();
+      state.codec = &player.playback().videoCodec;
+      state.pixelFormat = &player.playback().pixelFormat;
+      state.direct = player.directFrame();
+      state.eyeWidth = xr.eyeWidth(0);
+      state.foveation = foveation.active() ? static_cast<int>(foveation.level()) : -1;
+      foveation.sharpDegrees(state.sharpWidth, state.sharpHeight);
+      readout.update(now, state);
+    }
+    if (headValid) overlays.push_back(readout.item(headPos, headRot));
+  }
+  PanelFades::Frame panelFrame;
+  panelFrame.now = now;
+  panelFrame.easedAt = easedAt;
+  panelFrame.hand = &hand;
+  panelFrame.pointing = pointing;
+  panelFrame.rayOrigin = rayOrigin;
+  panelFrame.rayDir = rayDir;
+  panelFrame.hitPanel = hitPanel;
+  panelFrame.hitPoint = hitPoint;
+  if (appLock.locked()) {  // the PIN's page and the pointer, nothing else
+    overlays.clear();
+    scene.onPicture.clear();
+  }
+  panelFades.addTo(overlays, panelFrame);
+  ControllerView::Frame controllerFrame;
+  controllerFrame.now = now;
+  controllerFrame.easedAt = easedAt;
+  controllerFrame.show = panel.open && settings.showControllerModels;
+  controllerFrame.panel = &panel;
+  controllerView.update(scene, controllerFrame);
+  if (appLock.locked()) return;
+  // Keep the focus target visible over the menus.
+  focusMarker.addTo(overlays);
+  // Messages in front of the eyes, last, over everything: the recenter
+  // countdown, and the viewpoint as the stick moves it (or Recenter puts
+  // it back), the opacity a button's job set, or a gesture's value as a
+  // twist changes it, redrawn only as what they show changes, or what a
+  // button's job said.
+  Notices::Frame noticesFrame;
+  noticesFrame.now = now;
+  noticesFrame.headValid = headValid;
+  noticesFrame.recenterAt = recentering.countdownEnds();
+  noticesFrame.projection = running.format.projection;
+  noticesFrame.video = &running.video;
+  noticesFrame.passthrough = passthrough.notice(now);
+  noticesFrame.gestures = &gestureInput;
+  noticesFrame.gestureHost = &gestureHost;
+  noticesFrame.screenShown = screenControl.shown();
+  noticesFrame.screenShownAt = screenControl.shownAt();
+  noticesFrame.playback = &player.playback();
+  notices.update(menu, noticesFrame);
+  if (headValid) {
+    notices.addTo(overlays, headPos, headRot, hintTexture && hints.showing());
+    hints.addTo(overlays, hintTexture, hintW, hintH, headPos, headRot, now);
+  }
+  if (menu.setupRunning() && headValid) setupPlacement.addCues(overlays, menu, headPos, headRot, now);
+  if (menu.setupRunning() && headValid) setupIntro.addCover(overlays, menu, headPos, headRot, now);
+  if (headValid) panelFades.addCover(overlays, headPos, headRot);
+}
