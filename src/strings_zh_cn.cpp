@@ -1441,7 +1441,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.controlsPage.leftTag = "左";
   s.controlsPage.rightTag = "右";
   s.controlsPage.chooseHow = "移动视频";
-  s.controlsPage.chooseTip = "在菜单中：选择；在列表上按住可拖动列表。在菜单外：按住并移动可环绕拖动画面，或移动平面屏幕（对准边角可调整大小）。观看 180°/360° 视频时，拖动时转动手腕可调平地平线。";
+  s.controlsPage.chooseTip = "在菜单中：选择；在列表上按住可拖动列表。在菜单外：按住并移动可环绕拖动画面，或移动平面屏幕（菜单打开时对准边角可调整大小）。观看 180°/360° 视频时，拖动时转动手腕可调平地平线。";
   s.controlsPage.moveHow = "按住";
   s.controlsPage.moveTip = "在菜单上按住握持键可移动菜单。与其他按键同时按住时，可触发该按键的握持组合功能或手势。";
   s.controlsPage.seekHow = "↔";
@@ -1457,7 +1457,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.controlsPage.heightHow = "平面屏幕";
   s.controlsPage.heightTip = "按住握持键并上下推摇杆：调整平面屏幕高度，宽度随之等比变化。180°/360°：可在画面中上下移动（视点高度）。";
   s.controlsPage.sizeHow = "屏幕边角";
-  s.controlsPage.sizeTip = "在平面屏幕边角按住扳机键以调整大小。";
+  s.controlsPage.sizeTip = "菜单打开时，在平面屏幕边角按住扳机键以调整大小。";
   s.controlsPage.horizon = "地平线";
   s.controlsPage.horizonTip = "调平地平线：用扳机键拖动画面时转动手腕。";
   s.controlsPage.clearRating = "清除评分";

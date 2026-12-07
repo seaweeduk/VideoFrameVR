@@ -9,9 +9,11 @@
 #include <vector>
 
 // The controllers' hold on the flat screen:
-//  - The trigger with the pointer on a corner: the screen grows or shrinks
-//    about its centre, the corner following the pointer. A corner's handle
-//    shows only while a pointer is on it or it is held.
+//  - With the menu open, the trigger with the pointer on a corner: the
+//    screen grows or shrinks about its centre, the corner following the
+//    pointer. A corner's handle shows only while a pointer is on it or it is
+//    held. Closing the menu lets go of the corner; the trigger still held
+//    doesn't carry the screen until it is pressed again.
 //  - The trigger elsewhere off the menu: the screen goes along with the
 //    hand, upright and facing the viewer; pulling or pushing changes its
 //    distance. Not if that hand's grip is held as the trigger goes down
@@ -28,6 +30,7 @@ class ScreenControl {
     float aspect = 1;  // the picture's width over its height
     float dt = 0;      // seconds since the last frame
     double now = 0;    // seconds
+    bool menuOpen = false;  // the corners can be taken
     bool onMenu[2] = {false, false};  // each hand's pointer is on the menu
     bool menuHeld = false;            // a grip holds the menu
     bool triggerTaken[2] = {false, false};  // a gesture has each hand's trigger

@@ -1443,7 +1443,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.controlsPage.leftTag = "E";
   s.controlsPage.rightTag = "D";
   s.controlsPage.chooseHow = "mover o vídeo";
-  s.controlsPage.chooseTip = "No menu: escolhe; segure em uma lista para arrastá-la. Fora do menu: segure e mova para arrastar a imagem ao seu redor ou mover a tela plana (em um canto dela, para redimensioná-la). Em vídeos 180°/360°, gire o pulso ao arrastar para nivelar o horizonte.";
+  s.controlsPage.chooseTip = "No menu: escolhe; segure em uma lista para arrastá-la. Fora do menu: segure e mova para arrastar a imagem ao seu redor ou mover a tela plana (em um canto dela, com o menu aberto, para redimensioná-la). Em vídeos 180°/360°, gire o pulso ao arrastar para nivelar o horizonte.";
   s.controlsPage.moveHow = "segurar";
   s.controlsPage.moveTip = "Segure o grip no menu para movê-lo. Segurado com outro botão, ativa a ação com grip desse botão ou um gesto.";
   s.controlsPage.seekHow = "↔";
@@ -1459,7 +1459,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.controlsPage.heightHow = "tela plana";
   s.controlsPage.heightTip = "Grip e analógico para cima ou para baixo: altura da tela plana; a largura acompanha. 180°/360°: move você para cima ou para baixo na imagem (Altura do ponto de vista).";
   s.controlsPage.sizeHow = "canto da tela";
-  s.controlsPage.sizeTip = "Segure o gatilho em um canto da tela plana para redimensioná-la.";
+  s.controlsPage.sizeTip = "Com o menu aberto, segure o gatilho em um canto da tela plana para redimensioná-la.";
   s.controlsPage.horizon = "Horizonte";
   s.controlsPage.horizonTip = "Nivelar o horizonte: enquanto arrasta a imagem com o gatilho, gire o pulso.";
   s.controlsPage.clearRating = "Limpar nota";

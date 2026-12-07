@@ -34,13 +34,16 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
                            ScreenPlacement& screen) {
   const ScreenSize before = screen.size;
   if (hold_ && !input.hands[hold_->hand].select) hold_.reset();
+  // The menu closed lets go of a corner. Taking a hold needs a fresh press,
+  // so the trigger still held doesn't carry the screen instead.
+  if (hold_ && !frame.menuOpen && std::holds_alternative<Resizing>(hold_->how)) hold_.reset();
   {
     const ScreenSurface surface(screen, frame.aspect);
     for (int i = 0; i < 2; ++i) {
       const HandState& h = input.hands[i];
       Pointing& p = pointing_[i];
       p = {};
-      if (!h.poseValid || frame.onMenu[i]) continue;
+      if (!frame.menuOpen || !h.poseValid || frame.onMenu[i]) continue;
       p.onScreen = surface.hit(h.aimPosition, h.pointDir, p.x, p.y);
       if (p.onScreen) p.corner = cornerAt(surface, p.x, p.y);
     }

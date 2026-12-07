@@ -1470,7 +1470,7 @@ constexpr Strings englishStrings() {
   s.controlsPage.leftTag = "L";
   s.controlsPage.rightTag = "R";
   s.controlsPage.chooseHow = "move the video";
-  s.controlsPage.chooseTip = "In the menu: chooses; hold on a list to drag it. Off the menu: hold and move to drag the picture around you, or to carry the flat screen (on its corner, to resize it). With 180°/360° video, twist your wrist while dragging to level the horizon.";
+  s.controlsPage.chooseTip = "In the menu: chooses; hold on a list to drag it. Off the menu: hold and move to drag the picture around you, or to carry the flat screen (on its corner, with the menu open, to resize it). With 180°/360° video, twist your wrist while dragging to level the horizon.";
   s.controlsPage.moveHow = "hold";
   s.controlsPage.moveTip = "Hold grip on the menu to move it. Held with another button, it gives that button's grip job or a gesture.";
   s.controlsPage.seekHow = "left or right";
@@ -1486,7 +1486,7 @@ constexpr Strings englishStrings() {
   s.controlsPage.heightHow = "flat screen";
   s.controlsPage.heightTip = "Grip and the stick up or down: the flat screen's height (the width follows). 180°/360°: moves you up or down in the picture (Viewpoint height).";
   s.controlsPage.sizeHow = "screen corner";
-  s.controlsPage.sizeTip = "Hold the trigger on a corner of the flat screen to resize it.";
+  s.controlsPage.sizeTip = "With the menu open, hold the trigger on a corner of the flat screen to resize it.";
   s.controlsPage.horizon = "Horizon";
   s.controlsPage.horizonTip = "Level the horizon: while dragging the picture with the trigger, twist your wrist.";
   s.controlsPage.clearRating = "Clear rating";

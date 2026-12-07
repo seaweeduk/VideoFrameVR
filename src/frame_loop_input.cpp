@@ -305,13 +305,14 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     stickSeek.followScrub(now);
   }
 
-  // The trigger off the menu, a corner's handle and stick up/down: the flat screen.
+  // The trigger off the menu, a corner's handle (menu open) and stick up/down: the flat screen.
   if (running.format.projection == Projection::Flat && videoImage && headValid) {
     ScreenControl::Frame screenFrame;
     screenFrame.up = up;
     screenFrame.aspect = eyeDisplayAspect(running.format, frameAspect);
     screenFrame.dt = dt;
     screenFrame.now = now;
+    screenFrame.menuOpen = panel.open;
     screenFrame.onMenu[0] = onMenu[0];
     screenFrame.onMenu[1] = onMenu[1];
     screenFrame.menuHeld = menuGrab.hand().has_value();
