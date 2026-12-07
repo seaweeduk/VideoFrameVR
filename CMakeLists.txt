@@ -34,6 +34,7 @@ find_package(Vulkan REQUIRED)
 
 add_executable(videoframevr
   src/main.cpp
+  src/draw_ahead.cpp
   src/frame_loop.cpp
   src/frame_loop_commands.cpp
   src/frame_loop_input.cpp

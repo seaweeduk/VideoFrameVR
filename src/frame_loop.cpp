@@ -239,6 +239,7 @@ bool FrameLoop::startFrame() {
   // Pipelined (--video-pipeline), the video frame rendered in the last
   // iteration is shown from this headset frame on.
   player.showRendered();
+  drawPictureAhead();
   // Frame's Q10C conversion is asynchronous GPU work, independent of the
   // head pose. Submit it before the runtime wait so it can finish while
   // SteamVR paces the frame, rather than consuming the eye-render deadline.
@@ -349,7 +350,7 @@ bool FrameLoop::submitFrame() {
       for (int i = 0; i < xr.eyeCount(); ++i) scene.foveation[i] = foveation.debug(i);
     // What this frame's eye images depend on: if the last drawn frame's
     // would do as well, the runtime shows those again and nothing is drawn.
-    FrameReuse::Frame shown;
+    shown = {};
     shown.scene = &scene;
     shown.picture = player.pictureVersion();
     shown.onPicture = scene.onPicture.empty() ? 0 : subtitles.pictureVersion();
@@ -369,41 +370,11 @@ bool FrameLoop::submitFrame() {
                                           ? FrameReuse::Off : frameReuse.compare(shown);
     shownAgain = reason == FrameReuse::Same;
     ++framesBy[reason];
-    GpuContext::FrameSlot* slot = shownAgain ? nullptr : gpu.beginFrame();
-    timer.lap(FrameTimer::Fence);
-    if (slot) {
-      SceneRenderer::GpuTimes gpuTimes;
-      if (renderer.readTimes(*slot, gpuTimes)) {
-        timer.gpu(gpuTimes.upload, gpuTimes.keyMask, gpuTimes.eye[0], gpuTimes.eye[1], gpuTimes.mirror,
-                  gpuTimes.frame);
-        readout.gpuTime(gpuTimes.frame);
-      }
-      const EyeFrame* eyes = xr.acquireEyes();
-      if (eyes) mirror.acquire(*slot);
-      timer.lap(FrameTimer::Acquire);
-      if (eyes) {
-        std::vector<SemaphoreWait>& waits = slot->waits;
-        const bool whole = renderer.record(*slot, *eyes, &xr.eye(0), scene, glfwGetTime(), waits);
-        timer.lap(FrameTimer::Record);
-        std::vector<VkSemaphore>& signals = slot->signals;
-        mirror.addSignals(signals);
-        const uint64_t value = gpu.submit(*slot, waits, signals);
-        drawn = value != 0;
-        mirror.submitted(drawn);
-        if (drawn) {
-          renderer.frameSubmitted(value);
-          // A frame recorded without its picture is not one to show again.
-          if (whole) frameReuse.drawn(shown);
-          else frameReuse.forget();
-          timer.drew();
-        } else {
-          renderer.frameAbandoned();
-        }
-        timer.lap(FrameTimer::Submit);
-      } else {
-        gpu.abandonFrame(*slot);
-      }
-    }
+    ahead.judged(reason);
+    if (shownAgain) timer.lap(FrameTimer::Fence);
+    else drawn = drawEyes(shown);
+  } else {
+    ahead.judged(FrameReuse::Off);
   }
   gpu.collect();
   if (drawn && roomBlank) passthrough.blankSubmitted();
@@ -427,8 +398,78 @@ bool FrameLoop::submitFrame() {
                 xr.eyeImageWidth(0), xr.eyeImageHeight(0), foveation.report().c_str());
     // Frames shown again (same), and those drawn by why they were.
     std::printf("[reuse] %s\n", reuseReport(framesReported).c_str());
+    std::printf("[ahead] %s\n", ahead.report().c_str());
     std::copy(std::begin(framesBy), std::end(framesBy), std::begin(framesReported));
   }
   player.logTiming(panel.open, seekPreview.busy(), shouldRender, xr.isFocused());
   return true;
+}
+
+// A frame slot, the eye images, recorded and submitted with the mirror's
+// copy; true if submitted. `frame` is what they show, for frame reuse.
+bool FrameLoop::drawEyes(const FrameReuse::Frame& frame) {
+  GpuContext::FrameSlot* slot = gpu.beginFrame();
+  timer.lap(FrameTimer::Fence);
+  if (!slot) return false;
+  SceneRenderer::GpuTimes gpuTimes;
+  if (renderer.readTimes(*slot, gpuTimes)) {
+    timer.gpu(gpuTimes.upload, gpuTimes.keyMask, gpuTimes.eye[0], gpuTimes.eye[1], gpuTimes.mirror,
+              gpuTimes.frame);
+    readout.gpuTime(gpuTimes.frame);
+  }
+  const EyeFrame* eyes = xr.acquireEyes();
+  if (eyes) mirror.acquire(*slot);
+  timer.lap(FrameTimer::Acquire);
+  if (!eyes) {
+    gpu.abandonFrame(*slot);
+    return false;
+  }
+  std::vector<SemaphoreWait>& waits = slot->waits;
+  const bool whole = renderer.record(*slot, *eyes, &xr.eye(0), scene, glfwGetTime(), waits);
+  timer.lap(FrameTimer::Record);
+  std::vector<VkSemaphore>& signals = slot->signals;
+  mirror.addSignals(signals);
+  const uint64_t value = gpu.submit(*slot, waits, signals);
+  const bool drawn = value != 0;
+  mirror.submitted(drawn);
+  if (drawn) {
+    renderer.frameSubmitted(value);
+    // A frame recorded without its picture is not one to show again.
+    if (whole) frameReuse.drawn(frame);
+    else frameReuse.forget();
+    timer.drew();
+  } else {
+    renderer.frameAbandoned();
+  }
+  timer.lap(FrameTimer::Submit);
+  return drawn;
+}
+
+// Before the runtime's wait, the next frame's eye images, while only the
+// video's picture or the frame's age asks for them (draw_ahead.h). The scene
+// is still the frame before's.
+void FrameLoop::drawPictureAhead() {
+  // Not pipelined, the picture due is only known after the wait (render()).
+  if (!pipelineVideo) return;
+  const auto held = [](const ControllerItem& c) { return c.opacity > 0; };
+  const Texture* picture = player.texture();
+  const bool plain = scene.video && scene.video->texture && picture && scene.overlays.empty() &&
+                     scene.onPicture.empty() && !scene.showFoveation && !player.loading() &&
+                     !appLock.locked() && !uploader.needsFrame() &&
+                     std::none_of(std::begin(scene.controllers), std::end(scene.controllers), held);
+  const bool due = player.pictureVersion() != shown.picture ||
+                   frameReuse.tooOldAt(xr.displayTime() + xr.displayPeriod());
+  if (!ahead.wanted({frameReuse.enabled(), due, plain})) return;
+  const std::optional<double> displayTime = xr.locateAhead();
+  if (!displayTime) return;
+  scene.video->texture = picture;
+  FrameReuse::Frame frame = shown;
+  frame.picture = player.pictureVersion();
+  frame.displayTime = *displayTime;
+  frame.eyes = &xr.eye(0);
+  const bool drawn = drawEyes(frame);
+  xr.finishAhead(drawn);
+  if (drawn) ahead.drawn();
+  mirror.present();
+  timer.lap(FrameTimer::Swap);
 }

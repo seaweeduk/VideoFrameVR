@@ -956,11 +956,35 @@ bool XrContext::beginFrame() {
   input_.sync(frameState_.predictedDisplayTime);
   controllerModels_.update(frameState_.predictedDisplayTime, isFocused());
 
-  if (!frameState_.shouldRender) return false;
+  if (!frameState_.shouldRender || !locateViews(frameState_.predictedDisplayTime)) return false;
+  logFieldOfView();
+  frame_ = Frame::Located;
+  return true;
+}
 
+std::optional<double> XrContext::locateAhead() {
+  if (frame_ != Frame::None || !running_ || !layerHeld_ || frameState_.predictedDisplayPeriod <= 0) return {};
+  for (const Swapchain& sc : swapchains_)
+    if (!std::holds_alternative<Swapchain::Released>(sc.image)) return {};
+  const XrTime next = frameState_.predictedDisplayTime + frameState_.predictedDisplayPeriod;
+  if (!locateViews(next)) return {};
+  frame_ = Frame::Ahead;
+  return next * 1e-9;
+}
+
+void XrContext::finishAhead(bool drawn) {
+  if (frame_ != Frame::Ahead) return;
+  frame_ = Frame::None;
+  releaseEyes();
+  // The swapchains' newest images are these now, drawn for these views.
+  layerHeld_ = layerHeld_ && drawn;
+  if (layerHeld_) setLayerViews();
+}
+
+bool XrContext::locateViews(XrTime time) {
   XrViewLocateInfo locateInfo{XR_TYPE_VIEW_LOCATE_INFO};
   locateInfo.viewConfigurationType = kViewConfig;
-  locateInfo.displayTime = frameState_.predictedDisplayTime;
+  locateInfo.displayTime = time;
   locateInfo.space = headLocked_ ? viewSpace_ : localSpace_;
   XrViewState viewState{XR_TYPE_VIEW_STATE};
   uint32_t count = static_cast<uint32_t>(views_.size());
@@ -985,13 +1009,11 @@ bool XrContext::beginFrame() {
     eyes_[i].tanUp = std::tan(v.fov.angleUp);
     eyes_[i].tanDown = std::tan(v.fov.angleDown);
   }
-  logFieldOfView();
-  frame_ = Frame::Located;
   return true;
 }
 
 const EyeFrame* XrContext::acquireEyes() {
-  if (frame_ != Frame::Located) return nullptr;
+  if (frame_ != Frame::Located && frame_ != Frame::Ahead) return nullptr;
   for (size_t i = 0; i < swapchains_.size(); ++i) {
     Swapchain& sc = swapchains_[i];
     if (std::holds_alternative<Swapchain::Released>(sc.image)) {
@@ -1080,9 +1102,15 @@ void XrContext::endFrame(bool drawn) {
   if (frame_ == Frame::None) return;
   // Only images drawn, submitted and released go to the compositor.
   bool layerReady = drawn && frame_ == Frame::Located;
+  for (const Swapchain& sc : swapchains_)
+    if (!std::holds_alternative<Swapchain::Released>(sc.image)) layerReady = false;
+  setLayerViews();
+  submitFrame(layerReady);
+}
+
+void XrContext::setLayerViews() {
   for (size_t i = 0; i < swapchains_.size(); ++i) {
     const Swapchain& sc = swapchains_[i];
-    if (!std::holds_alternative<Swapchain::Released>(sc.image)) layerReady = false;
     XrCompositionLayerProjectionView& pv = projViews_[i];
     pv.pose = views_[i].pose;
     pv.fov = views_[i].fov;
@@ -1092,7 +1120,6 @@ void XrContext::endFrame(bool drawn) {
                                     static_cast<int32_t>(sc.area.extent.height)};
     pv.subImage.imageArrayIndex = 0;
   }
-  submitFrame(layerReady);
 }
 
 bool XrContext::canShowAgain() const {

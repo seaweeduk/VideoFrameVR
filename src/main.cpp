@@ -549,6 +549,7 @@ int run(Options opts) {
   }
   if (quitSignal) std::printf("Quitting (signal %d)\n", static_cast<int>(quitSignal));
   if (opts.timing) std::printf("Frame reuse: frames %s\n", loop.reuseReport(nullptr).c_str());
+  if (opts.timing) std::printf("Drawn ahead: frames %s\n", loop.aheadTotals().c_str());
   running.saveUnsaved();
   sound.save();
   running.keepSharpen();

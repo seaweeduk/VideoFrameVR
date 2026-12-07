@@ -442,7 +442,9 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
         std::abs(f.mapOffset[i].y - d.mapOffset[i].y) * kGazeFraction > static_cast<int>(f.sharp[i].height))
       return Gaze;
   }
-  return f.displayTime > d.displayTime && f.displayTime <= d.until ? Same : Age;
+  // A frame drawn ahead (draw_ahead.h) was drawn for this frame's display
+  // time, as the runtime predicted it a frame before.
+  return f.displayTime > d.displayTime - kAheadSlack && f.displayTime <= d.until ? Same : Age;
 }
 
 double FrameReuse::filmDue() const {
