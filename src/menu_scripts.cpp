@@ -1,6 +1,7 @@
 #include "menu_parts.h"
 
 #include "platform.h"
+#include "value_ranges.h"
 
 #include <algorithm>
 #include <cstdio>

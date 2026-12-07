@@ -11,6 +11,7 @@
 #include "platform.h"
 #include "refresh_rate.h"
 #include "settings.h"
+#include "value_ranges.h"
 #include "video_player.h"
 #include "xr_context.h"
 

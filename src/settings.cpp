@@ -7,6 +7,7 @@
 #include "platform.h"
 #include "presets.h"
 #include "refresh_rate.h"
+#include "value_ranges.h"
 
 #include <algorithm>
 #include <atomic>
@@ -253,6 +254,10 @@ fs::path cacheDir() {
   const char* home = std::getenv("HOME");
   return fs::path(home ? home : ".") / ".cache" / kAppName;
 }
+
+// What new profiles start with, Frame : desktop.
+constexpr PerformancePreset kDefaultPerformancePreset =
+    kStandaloneHeadset ? PerformancePreset::High : PerformancePreset::Balanced;
 
 Settings defaultSettings() {
   Settings s;

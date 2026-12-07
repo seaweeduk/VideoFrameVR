@@ -1,28 +1,19 @@
 #pragma once
 
 #include "accent.h"
+#include "after_video.h"
 #include "anti_shimmer.h"
 #include "control_map.h"
 #include "flat_screen.h"
 #include "focus_settings.h"
 #include "foveation_level.h"
+#include "performance_preset.h"
 #include "script_player.h"
 #include "stash_settings.h"
-#include "value_ranges.h"
 
 #include <iosfwd>
 #include <string>
 #include <vector>
-
-// One choice of resolution, foveation, mipmaps, anti-shimmer and sharpening
-// (presets.h); Custom when they match none.
-enum class PerformancePreset { Low, Balanced, High, Custom };
-
-// What happens when a video ends: it stops on its last frame (the menu
-// opens), starts over, or playback goes on with the next video of the folder
-// or list it was opened from, in its order or shuffled. Stop and Next are
-// kept as the setting; Repeat and Shuffle last until the player quits.
-enum class AfterVideo { Stop, Repeat, Next, Shuffle };
 
 // User preferences, kept in settings.conf in configDir().
 struct Settings {

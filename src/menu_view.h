@@ -4,6 +4,7 @@
 // icons and rings it draws.
 
 #include "accent.h"
+#include "after_video.h"
 #include "anti_shimmer.h"
 #include "app_lock.h"
 #include "colour_balance.h"
@@ -14,11 +15,10 @@
 #include "focus_settings.h"
 #include "foveation_level.h"
 #include "headset_battery.h"
+#include "performance_preset.h"
 #include "playback_state.h"
-#include "presets.h"
 #include "release_update.h"
 #include "script_player.h"
-#include "settings.h"
 #include "stash_settings.h"
 #include "video_format.h"
 #include "video_memory.h"
@@ -30,6 +30,9 @@
 #include <string>
 #include <tuple>
 #include <vector>
+
+class Presets;
+struct UserPreset;
 
 // Match the room's switch (room_light.h): not offered, the room not shown,
 // ready, reading, or a reading that just failed.

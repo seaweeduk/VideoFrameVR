@@ -7,6 +7,7 @@
 #include "playback_state.h"
 #include "running_video.h"
 #include "see_through.h"
+#include "settings.h"
 #include "sound.h"
 #include "strings.h"
 #include "video_player.h"

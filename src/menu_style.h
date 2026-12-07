@@ -5,7 +5,6 @@
 
 #include "menu.h"
 #include "menu_finish.h"
-#include "value_ranges.h"
 
 #include <cairo.h>
 

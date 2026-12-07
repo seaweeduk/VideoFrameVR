@@ -1,6 +1,6 @@
 #pragma once
 
-#include "platform.h"
+#include "performance_preset.h"
 #include "settings.h"
 
 #include <future>
@@ -10,11 +10,6 @@
 // Performance presets and the user's named presets (docs/alpha/presets.md).
 // Both are settings.conf lines for the settings they cover (presets.cpp
 // lists the keys); a covered setting a preset doesn't name has its default.
-
-// What new profiles start with, Frame : desktop.
-constexpr PerformancePreset kDefaultPerformancePreset =
-    kStandaloneHeadset ? PerformancePreset::High : PerformancePreset::Balanced;
-constexpr int kPerformancePresetCount = 3;  // Low, Balanced, High
 
 // "low", "balanced", "high" or "custom" (an old "battery" is Low); parsing
 // anything else gives Custom.

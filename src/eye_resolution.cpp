@@ -1,6 +1,8 @@
 #include "eye_resolution.h"
 
 #include "density_map.h"
+#include "settings.h"
+#include "value_ranges.h"
 
 #include <algorithm>
 #include <cmath>

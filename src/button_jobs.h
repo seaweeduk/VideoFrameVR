@@ -1,8 +1,8 @@
 #pragma once
 
+#include "after_video.h"
 #include "control_map.h"
 #include "menu_command.h"
-#include "settings.h"
 
 #include <cstdint>
 #include <optional>
@@ -15,6 +15,7 @@ class Sound;
 class VideoPlayer;
 struct JobInput;
 struct PlaybackState;
+struct Settings;
 
 // What a press of a button's job does, in this order: what it says, then the
 // command, as if the menu sent it.

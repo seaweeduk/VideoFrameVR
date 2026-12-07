@@ -10,8 +10,8 @@
 #include "library_index.h"
 #include "offline.h"
 #include "panel_hover.h"
+#include "performance_preset.h"
 #include "places.h"
-#include "presets.h"
 #include "delete_info.h"
 #include "diagnostics.h"
 #include "file_util.h"
@@ -22,7 +22,6 @@
 #include "menu_geometry.h"
 #include "menu_services.h"
 #include "menu_view.h"
-#include "settings.h"
 #include "remote.h"
 #include "smb_discovery.h"
 #include "stash_folders.h"
@@ -74,6 +73,7 @@ struct SetupMenu;
 struct MenuHints;
 struct ControlsPage;
 struct CurvedPanel;
+struct Settings;
 
 struct Palette;
 

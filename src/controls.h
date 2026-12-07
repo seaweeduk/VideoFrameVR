@@ -15,7 +15,7 @@
 #include "controller_guide.h"
 #include "controller_state.h"
 #include "menu_command.h"
-#include "value_ranges.h"
+#include "value_range.h"
 
 #include <cstdint>
 #include <string>

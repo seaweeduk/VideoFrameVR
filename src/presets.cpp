@@ -4,6 +4,7 @@
 #include "eye_resolution.h"
 #include "file_util.h"
 #include "platform.h"
+#include "value_ranges.h"
 
 #include <glib.h>
 
