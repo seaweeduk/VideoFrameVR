@@ -1449,7 +1449,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "Um toque salta; segurando, o vídeo desliza continuamente, mais rápido quanto mais você empurrar. Em um valor apontado no menu, ajusta como − e +.";
   s.controlsPage.gripSeek = "Avançar / mover";
-  s.controlsPage.gripSeekTip = "Vídeo plano: avance ou volte como sem o grip. Em 180°/360°, mantenha o analógico inclinado para a esquerda ou para a direita para mover o ponto de vista na imagem.";
+  s.controlsPage.gripSeekTip = "Vídeo plano: avance ou volte como sem o grip. Em 180°/360°, incline o analógico para a esquerda ou para a direita para mover o ponto de vista na imagem.";
   s.controlsPage.closer = "Mais perto";
   s.controlsPage.closerHow = "↑/↓";
   s.controlsPage.closerTip = "180°/360°: segurado por um instante, aproxima ou afasta você da imagem (Ponto de vista). Tela plana: a distância dela. Em uma lista do menu: rola a lista.";
@@ -1457,7 +1457,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.controlsPage.volume = "Volume";
   s.controlsPage.twist = "girar";
   s.controlsPage.heightHow = "tela plana";
-  s.controlsPage.heightTip = "Grip e analógico para cima ou para baixo: altura da tela plana; a largura acompanha. 180°/360°: segurado por um instante, move você para cima ou para baixo na imagem (Altura do ponto de vista).";
+  s.controlsPage.heightTip = "Grip e analógico para cima ou para baixo: altura da tela plana; a largura acompanha. 180°/360°: move você para cima ou para baixo na imagem (Altura do ponto de vista).";
   s.controlsPage.sizeHow = "canto da tela";
   s.controlsPage.sizeTip = "Segure o gatilho em um canto da tela plana para redimensioná-la.";
   s.controlsPage.horizon = "Horizonte";

@@ -1449,7 +1449,7 @@ Strings spanishStrings(const Strings& english) {
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "Un toque salta; si se mantiene, el vídeo avanza o retrocede de forma continua, más rápido cuanto más empujes. Sobre un valor señalado en el menú, lo ajusta como − y +.";
   s.controlsPage.gripSeek = "Saltar / mover";
-  s.controlsPage.gripSeekTip = "Vídeo plano: avanza o retrocede, como sin agarre. 180°/360°: mantenido un momento, te mueve a la izquierda o a la derecha en la imagen (Punto de vista lateral).";
+  s.controlsPage.gripSeekTip = "Vídeo plano: avanza o retrocede, como sin agarre. 180°/360°: te mueve a la izquierda o a la derecha en la imagen (Punto de vista lateral).";
   s.controlsPage.closer = "Más cerca";
   s.controlsPage.closerHow = "↑/↓";
   s.controlsPage.closerTip = "180°/360°: mantenido un momento, te acerca o te aleja de la imagen (Punto de vista). Pantalla plana: su distancia. En una lista del menú: la desplaza.";
@@ -1457,7 +1457,7 @@ Strings spanishStrings(const Strings& english) {
   s.controlsPage.volume = "Volumen";
   s.controlsPage.twist = "girar";
   s.controlsPage.heightHow = "pantalla plana";
-  s.controlsPage.heightTip = "Mantén pulsado el agarre e inclina el stick arriba o abajo. En pantalla plana cambia la altura y el ancho se ajusta en la misma proporción. En 180°/360°, mantén el stick inclinado para mover el punto de vista arriba o abajo.";
+  s.controlsPage.heightTip = "Mantén pulsado el agarre e inclina el stick arriba o abajo. En pantalla plana cambia la altura y el ancho se ajusta en la misma proporción. En 180°/360°, mueve el punto de vista arriba o abajo.";
   s.controlsPage.sizeHow = "esquina de pantalla";
   s.controlsPage.sizeTip = "Mantén el gatillo en una esquina de la pantalla plana para cambiar su tamaño.";
   s.controlsPage.horizon = "Horizonte";

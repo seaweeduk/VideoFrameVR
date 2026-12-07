@@ -32,7 +32,8 @@ ViewpointStick::Moves ViewpointStick::update(const ControllerState& input, const
       hand.since = frame.now;
     }
     hand.push = push;
-    if (moves && hand.since && frame.now - *hand.since >= kHoldSeconds)
+    const double wait = push.axis == ViewAxis::Forward ? kHoldSeconds : 0;
+    if (moves && hand.since && frame.now - *hand.since >= wait)
       out.by[static_cast<int>(push.axis)] += push.sign * kRadiiPerSecond * frame.dt;
   }
   return out;
