@@ -7,20 +7,31 @@
 // SteamVR's environment, recreated (SceneRenderer::drawAurora): light shafts
 // over a flat horizon, a band of light along it, a far floor with a
 // one-metre grid, stars, and the near floor's tiles, all lit by the four
-// colours of aurora.glsl. Behind everything else, with background.vert's
-// view ray. SteamVR draws these in that order, the stars added and the
-// tiles over all. Built again with FRAGMENT_DENSITY for a device with
-// density maps (Pipelines), where a coarse fragment keeps the tiles'
-// outline and the far floor's lines as fine as at full rate.
+// colours of aurora.glsl, and with the screen's light on the tiles
+// (ScreenLight). Behind everything else, with background.vert's view ray.
+// SteamVR draws these in that order, the stars added and the tiles over all.
+// Built again with FRAGMENT_DENSITY for a device with density maps
+// (Pipelines), where a coarse fragment keeps the tiles' outline and the far
+// floor's lines as fine as at full rate.
 
 #include "common.glsl"
 #include "aurora.glsl"
 #include "floor_tiles.glsl"
+#include "screen_light.glsl"
 
 DECLARE_PUSH(AuroraDraw)
 layout(set = 0, binding = 0) uniform sampler2D noiseStrip;  // 64 x 1, repeating, mipmapped
+layout(set = 0, binding = 1) uniform sampler2D lightMaps;   // screen_light.glsl's (bilinear, clamped)
 layout(location = 0) in vec3 vRay;
 layout(location = 0) out vec4 fragColor;
+
+// Three samples of the strip average about 1: 255 / (3 * its last mip
+// level's byte), checked in src/aurora.cpp.
+const float kNoiseGain = 0.6439394;
+// The tiles' own colour, linear, which their luma and the light all around
+// scale: the Steam Frame driver's default floor colour (sRGB #bababa), used
+// for all headsets.
+const float kTileColour = 0.49102085;
 
 // The shafts' brightness toward d at noise level `level`: three samples of
 // the strip drifting apart around the horizon. 1 without shafts.
@@ -28,11 +39,11 @@ float shafts(vec3 d, float level) {
   if (level < 0.0) return 1.0;
   float u = atan(-d.x, d.z) * (0.5 / PI);  // turns: 0 toward +Z, a quarter toward -X
   vec3 q = vec3(5.0, 3.0, 2.0) * (4.0 * u + vec3(0.345821, 0.762110, 0.164000) +
-                                  pc.draw.shafts.x * vec3(-1.4142136, 1.7320508, -2.2360680));
+                                  pc.draw.turn.z * vec3(-1.4142136, 1.7320508, -2.2360680));
   float n = textureLod(noiseStrip, vec2(q.x, 0.5), level).r +
             textureLod(noiseStrip, vec2(q.y, 0.5), level).r +
             textureLod(noiseStrip, vec2(q.z, 0.5), level).r;
-  return pc.draw.shafts.z * n;
+  return kNoiseGain * n;
 }
 
 // A number in [0, 1) from n, well mixed even for neighbouring n (PCG).
@@ -115,63 +126,112 @@ float gridShade(vec2 p, vec2 dx, vec2 dy) {
   return mix(0.30, 1.0, cell.x * cell.y);
 }
 
+// The screen's diffuse light on the floor at local point xz, within the
+// tiles' reach: its map read bilinearly, as SteamVR reads it. (The map's
+// part reaches past the tiles by more than a texel every way.)
+vec3 diffuseLight(vec2 xz) {
+  return textureLod(lightMaps, (xz - pc.draw.lightMap.xy) / (kDiffuseTexel * kAtlasSize), 0.0).rgb;
+}
+
+// This eye's specular light from the screen on the tile at floor point p
+// (the floor's axes), within the tiles' reach: its texel.
+vec3 specularLight(vec2 p, int eye) {
+  return texelFetch(lightMaps, specularCorner(eye) + ivec2(floor(p / kTilePitch + kSpecularHalf)), 0).rgb;
+}
+
 // A tile's light along the view ray d (unit): dark, lit by the room's light
-// all around and a little of the colours it reflects.
-vec3 tileLight(AuroraDraw a, vec3 d, FloorTile t) {
-  return a.tiles.x * t.luma * 0.22676 * auroraAmbient(a) +
-         a.tiles.y * auroraReflected(a, reflect(d, t.normal));
+// all around, the screen's and a little of the colours it reflects; k: what
+// the room's brightness leaves of it. p: where the ray meets the floor.
+vec3 tileLight(AuroraDraw a, vec3 d, FloorTile t, vec2 p, int eye, float k) {
+  vec3 light = 0.22676 * auroraAmbient(a);
+  vec3 shine = vec3(0.0);
+  if (a.lightMap.w > 0.0) {
+    light += 10.0 * diffuseLight(p);
+    shine = specularLight(p, eye);
+  }
+  return (kTileColour * k) * t.luma * light + (k * k) * auroraReflected(a, reflect(d, t.normal)) + shine;
 }
 
 void main() {
   AuroraDraw a = pc.draw;
+  // What the room's brightness sets (SteamVR's compositor): how soft the
+  // shafts are (none when darkest), the far floor's light (none when
+  // darkest) and the tiles' (a quarter when darkest).
+  float bright = a.turn.w;
+  float soft = 1.0 - clamp(bright, 0.0, 1.0);
+  float farGain = 0.5 * bright;
+  float k = bright >= 1.0 ? 1.0 : bright > 0.0 ? 0.25 + 0.75 * pow(bright, 2.2) : 0.25;
   EyeData e = currentEye();
   vec3 d = normalize(vRay);
-  float pixel = length(fwidth(d));
+  // The ray's derivatives, before any branch: they need every pixel of the
+  // quad.
+  vec3 ddx = dFdx(d), ddy = dFdy(d);
 
-  // Which side of the floor the ray stays on, and where it meets the floor
-  // otherwise, in the floor's axes. (Derivatives before any branch: they
-  // need every pixel of the quad.)
+  // Which side of the floor the ray stays on, and how much of the band of
+  // light along the horizon it sees.
   float height = e.position.y;
   float skySide = smoothstep(-0.005, 0.0, height >= 0.0 ? d.y : -d.y);
-  vec2 p = e.position.xz + d.xz * (abs(height) / max(abs(d.y), 1e-4));
-  vec2 dx = dFdx(p), dy = dFdy(p);
-  vec2 footprint = abs(dx) + abs(dy);
+  float b = clamp(1.0 - 3.5 * abs(d.y), 0.0, 1.0);
 
-  // Over a whole tile, on the floor's side alone, with the tiles opaque: the
-  // tile is all there is, as tileAt() finds it there (unturned, on its grid
-  // point, touching its neighbours, covering the pixel however wide).
-  if (skySide == 0.0 && dot(p, p) < kTileRadius * kTileRadius) {
-    ivec2 i = ivec2(round(p / kTilePitch));
-    float f = tileSize(i);
-    vec2 reach = max(footprint, vec2(1e-6));
-    if (f >= 1.0) {
-      FloorTile t = wholeTile(i, f);
-      float edgeShade;
+  // On the floor's side, where the ray meets the floor in the floor's axes,
+  // and how far that moves to the next pixel: from the ray's own
+  // derivatives, through t, how far it goes to the floor (g: t's change with
+  // d.y over d.y's change).
+  vec2 p = vec2(0.0), dx = vec2(0.0), dy = vec2(0.0);
+  bool tiled = false;
+  if (skySide < 1.0) {
+    float t = abs(height) / max(abs(d.y), 1e-4);
+    p = e.position.xz + d.xz * t;
+    float g = abs(d.y) > 1e-4 ? t / d.y : 0.0;
+    dx = t * ddx.xz - d.xz * (g * ddx.y);
+    dy = t * ddy.xz - d.xz * (g * ddy.y);
+    tiled = dot(p, p) < kTileRadius * kTileRadius;
+    if (skySide == 0.0) {
+      // Over a whole tile, on the floor's side alone: the tile is all there
+      // is, as tileAt() finds it there (unturned, on its grid point,
+      // touching its neighbours, covering the pixel however wide).
+      if (tiled) {
+        ivec2 i = ivec2(round(p / kTilePitch));
+        float f = tileSize(i);
+        if (f >= 1.0) {
+          FloorTile t = wholeTile(i, f);
+          float edgeShade;
 #ifdef FRAGMENT_DENSITY
-      if (gl_FragSizeEXT != ivec2(1))
-        edgeShade = coarseOutline(p - t.centre, dx, dy, t.halfSize);
-      else
+          if (gl_FragSizeEXT != ivec2(1))
+            edgeShade = coarseOutline(p - t.centre, dx, dy, t.halfSize);
+          else
 #endif
-        edgeShade = tileOutline(t.halfSize - abs(p - t.centre), reach, t.halfSize);
-      fragColor = vec4(tileLight(a, d, t) * edgeShade, 1.0);
-      return;
+            edgeShade = tileOutline(t.halfSize - abs(p - t.centre), max(abs(dx) + abs(dy), vec2(1e-6)),
+                                    t.halfSize);
+          fragColor = vec4(tileLight(a, d, t, p, int(e.position.w), k) * edgeShade, 1.0);
+          return;
+        }
+      } else if (b == 0.0 && farGain <= 0.0001 && d.y <= 0.0) {
+        // Past the tiles and the band, with the far floor dark: nothing.
+        fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+      }
     }
   }
-  vec3 c = auroraColour(a, d);
+
+  // The colours, where something shows them: the sky, the band or a lit far
+  // floor.
+  float fade = auroraFade(d);
+  bool coloured = fade > 0.0 && (skySide > 0.0 || b > 0.0 || farGain > 0.0001);
+  vec3 c = coloured ? auroraColour(a, d, fade) : vec3(0.0);
 
   // The sky, its shafts softer toward the floor; the far floor, lit by the
   // colours alone.
   // (No shafts where neither the sky nor the band shows: the floor's middle,
-  // or past where the colours fade out.)
-  float b = clamp(1.0 - 3.5 * abs(d.y), 0.0, 1.0);
-  bool lit = (skySide > 0.0 || b > 0.0) && any(greaterThan(c, vec3(0.0)));
-  float level = a.shafts.y < 0.0 || !lit ? -1.0 : mix(a.shafts.y, 6.0, 0.15 * (1.0 - skySide));
+  // or past where the colours fade out; nor straight up or down.)
+  bool lit = coloured && (skySide > 0.0 || b > 0.0) && (d.x != 0.0 || d.z != 0.0);
+  float level = soft >= 0.999 || !lit ? -1.0 : mix(6.0 * soft, 6.0, 0.15 * (1.0 - skySide));
   float n = shafts(d, level);
   vec3 rgb = c * n;
   rgb *= rgb;
   if (skySide < 1.0) {
-    vec3 far = c * a.shafts.w;
-    far *= far * (a.shafts.w > 0.0 ? gridShade(p, dx, dy) : 0.0);
+    vec3 far = c * farGain;
+    far *= far * (farGain > 0.0001 ? gridShade(p, dx, dy) : 0.0);
     rgb = mix(far, rgb, skySide);
   }
 
@@ -186,15 +246,16 @@ void main() {
 
   // Stars, fading in over the first 5.7° above the horizon.
   float starsUp = clamp(10.0 * d.y, 0.0, 1.0);
-  if (starsUp > 0.0) rgb += (starsUp * starsUp) * stars(d, pixel);
+  if (starsUp > 0.0) rgb += (starsUp * starsUp) * stars(d, length(abs(ddx) + abs(ddy)));
 
   // The near floor's tiles, over everything: dark, lit by the room's light
-  // all around and a little of the colours they reflect.
-  if (skySide < 1.0 && dot(p, p) < kTileRadius * kTileRadius) {
+  // all around, the screen's and a little of the colours they reflect.
+  if (tiled) {
     float coverage, edgeShade;
     FloorTile t = tileAt(p, dx, dy, coverage, edgeShade);
     if (coverage > 0.0)
-      rgb = mix(rgb, tileLight(a, d, t) * edgeShade, coverage * (1.0 - skySide));
+      rgb = mix(rgb, tileLight(a, d, t, p, int(e.position.w), k) * edgeShade,
+                coverage * (1.0 - skySide));
   }
   fragColor = vec4(rgb, 1.0);
 }

@@ -419,8 +419,8 @@ bool FrameLoop::drawEyes(const FrameReuse::Frame& frame) {
   if (!slot) return false;
   SceneRenderer::GpuTimes gpuTimes;
   if (renderer.readTimes(*slot, gpuTimes)) {
-    timer.gpu(gpuTimes.upload, gpuTimes.keyMask, gpuTimes.eye[0], gpuTimes.eye[1], gpuTimes.mirror,
-              gpuTimes.frame);
+    timer.gpu(gpuTimes.upload, gpuTimes.keyMask, gpuTimes.light, gpuTimes.eye[0], gpuTimes.eye[1],
+              gpuTimes.mirror, gpuTimes.frame);
     readout.gpuTime(gpuTimes.frame);
   }
   const EyeFrame* eyes = xr.acquireEyes();

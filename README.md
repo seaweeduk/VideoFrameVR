@@ -162,6 +162,12 @@ The SteamVR look recreates the look of Valve's SteamVR home environment and its
 theatre mode. It is written for VideoFrameVR, which is not affiliated with or
 endorsed by Valve.
 
+The floor's light from the screen in SteamVR's look uses the lookup tables of
+[ltc_code](https://github.com/selfshadow/ltc_code) by Eric Heitz, Jonathan Dupuy,
+Stephen Hill and David Neubelt, from "Real-Time Polygonal-Light Shading with
+Linearly Transformed Cosines" (SIGGRAPH 2016).
+See [LTC tables provenance and license](packaging/ltc/README.md).
+
 The Steam Frame build's hardware video decoder is FFmpeg's V4L2 decoder as
 rewritten by John Cox in [rpi-ffmpeg](https://github.com/jc-kynesim/rpi-ffmpeg),
 under LGPL-2.1-or-later with five files under MIT, with VideoFrameVR's changes

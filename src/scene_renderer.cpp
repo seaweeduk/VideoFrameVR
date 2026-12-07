@@ -462,6 +462,7 @@ bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader
   uploader_ = &uploader;
   targets_ = &targets;
   viewLight_.init(gpu, targets.plainRenderPass(), targets.format());
+  screenLight_.init(gpu, pipelines_, targets.plainRenderPass(), targets.format());
   return keyMask_.initPasses(gpu) &&
          pipelines_.init(gpu, targets.renderPass(), targets.plainRenderPass(),
                          keyMask_.distancePass(), keyMask_.reachPass()) &&
@@ -677,6 +678,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
                            const EyeMatrices* matrices, const FrameScene& scene, double time,
                            std::vector<SemaphoreWait>& waits) {
   VkCommandBuffer cmd = slot.cmd;
+  screenLight_.collect();
   slot.timestampsWritten = 0;
   if (slot.queries) vkCmdResetQueryPool(cmd, slot.queries, 0, kCount);
   timestamp(slot, kStart, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
@@ -708,6 +710,8 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
   // The colour key's mask, before any pass reads it.
   if (video && !testPattern_) drawKeyMask(cmd, *video, scene.clear, eyes, matrices);
   timestamp(slot, kKeyMaskDone, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+  recordScreenLight(slot, eyes, matrices, scene, video ? &*video : nullptr);
+  timestamp(slot, kLightDone, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
   recordControllers(slot, eyes, matrices, scene, video ? &*video : nullptr, time);
 
   for (int i = 0; i < eyes.count; ++i) {
@@ -796,12 +800,14 @@ void SceneRenderer::drawViewLight(VkCommandBuffer cmd, const EyeMatrices& matric
 
 void SceneRenderer::frameSubmitted(uint64_t value) {
   viewLight_.submitted();
+  screenLight_.submitted(value);
   for (FrameParticipant* p : participants_)
     if (p) p->frameSubmitted(value);
 }
 
 void SceneRenderer::frameAbandoned() {
   viewLight_.abandoned();
+  screenLight_.abandoned();
   for (FrameParticipant* p : participants_)
     if (p) p->frameAbandoned();
   keyMask_.frameAbandoned();
@@ -818,10 +824,77 @@ void SceneRenderer::drawSky(VkCommandBuffer cmd, EyeData eye, const VkRect2D& ar
 void SceneRenderer::drawAurora(VkCommandBuffer cmd, const EyeData& eye, const AuroraScene& aurora,
                                const VkRect2D& area, const VkRect2D& hole) {
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline(Pipelines::kAurora));
-  pipelines_.bindTextures(cmd, &auroraNoise_, Pipelines::kRepeat);
+  const Texture* light = screenLight_.maps();
+  pipelines_.bindTextures(cmd, &auroraNoise_, Pipelines::kRepeat, light);
   pushEye(cmd, eye);
-  pushDraw(cmd, auroraPush(aurora));
+  pushDraw(cmd, auroraPush(aurora, light ? screenLight_.diffuseCorner() : nullptr));
   drawAround(cmd, area, hole);
+}
+
+void SceneRenderer::recordScreenLight(const GpuContext::FrameSlot& slot, const EyeFrame& eyes,
+                                      const EyeMatrices* matrices, const FrameScene& scene,
+                                      const VideoDraw* video) {
+  if (scene.environment != Environment::SteamVr || !scene.aurora.screenLight || !video ||
+      !video->texture || video->format.projection != Projection::Flat || testPattern_ ||
+      eyes.count < 1) {
+    screenLight_.off();
+    return;
+  }
+  // The picture as the screen shows it, flat, filling the capture: the
+  // screen at the anchor, unturned and unbent, seen from there. One tap per
+  // pixel (Off): it is blurred far more right after, and on the Steam Frame
+  // the four of On made the capture cost twice as much.
+  VideoDraw flat = *video;
+  flat.screen = ScreenPlacement{};
+  flat.screen.size = video->screen.size;
+  flat.screen.size.curve = 0.0f;
+  flat.antiShimmer = AntiShimmer::Off;
+  flat.correction = StereoCorrection{};
+  const float aspect = eyeDisplayAspect(video->format, video->frameAspect);
+  const ScreenSurface plane(flat.screen, aspect);
+  // What makes what it shows: its picture and how it is drawn.
+  struct Look {
+    const void* image;
+    uint64_t generation;
+    float size[3], adjust[3], balance[3];
+    float range[4];  // a held decoded frame's, which the picture's adjustments change in place
+    uint32_t bits;
+  } look;
+  std::memset(&look, 0, sizeof look);
+  const Texture& t = *video->texture;
+  look.image = t.yuv ? static_cast<const void*>(t.yuv) : t.shared ? static_cast<const void*>(t.shared)
+                                                                  : static_cast<const void*>(t.image);
+  look.generation = t.yuv ? t.yuv->serial() : t.shared ? t.shared->content() : 0;
+  if (t.yuv) std::copy(t.yuv->color().range, t.yuv->color().range + 4, look.range);
+  look.size[0] = plane.width();
+  look.size[1] = plane.height();
+  look.size[2] = plane.distance();
+  for (int i = 0; i < 3; ++i) {
+    look.adjust[i] = video->adjust[i];
+    look.balance[i] = video->balance[i];
+  }
+  look.bits = uint32_t(video->flip) | uint32_t(video->tvGamma) << 1 | uint32_t(video->photo) << 2 |
+              uint32_t(video->mipmaps) << 3 | uint32_t(video->look) << 4 |
+              uint32_t(video->format.stereo) << 8;
+  if (screenLight_.beginCapture(slot, &look, sizeof look)) {
+    const VkRect2D area{{0, 0}, {ScreenLight::kSize, ScreenLight::kSize}};
+    const EyeMatrices eye = ScreenLight::captureEye(plane.width(), plane.height(), plane.distance());
+    plainEye_ = true;
+    drawVideo(slot.cmd, eyeData(eye, area, 0), 0, flat, ClearMode::Dark, 0.0f);
+    screenLight_.endCapture(slot);
+  }
+  // The screen as it is: its corners, a section or (curved) three.
+  const ScreenSurface surface(video->screen, aspect);
+  ScreenLight::Screen screen;
+  screen.sections = surface.radius() > 0.0f ? 3 : 1;
+  for (int i = 0; i <= screen.sections; ++i) {
+    const float x = surface.width() * (static_cast<float>(i) / screen.sections - 0.5f);
+    screen.top[i] = scene.floor.pointInRoom(surface.point(x, 0.5f * surface.height()));
+    screen.bottom[i] = scene.floor.pointInRoom(surface.point(x, -0.5f * surface.height()));
+  }
+  Vec3 positions[2];
+  for (int i = 0; i < eyes.count && i < 2; ++i) positions[i] = scene.floor.pointInRoom(matrices[i].position);
+  screenLight_.drawMaps(slot.cmd, screen, positions, std::min(eyes.count, 2));
 }
 
 void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMode clear,
@@ -1186,7 +1259,8 @@ bool SceneRenderer::readTimes(const GpuContext::FrameSlot& slot, GpuTimes& times
   };
   times.upload = span(kStart, kUploaded);
   times.keyMask = span(kUploaded, kKeyMaskDone);
-  times.eye[0] = span(kKeyMaskDone, kEye0Done);
+  times.light = span(kKeyMaskDone, kLightDone);
+  times.eye[0] = span(kLightDone, kEye0Done);
   times.eye[1] = span(kEye0Done, kEye1Done);
   times.mirror = span(kEye1Done, kEnd);
   times.frame = span(kStart, kEnd);

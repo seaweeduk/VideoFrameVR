@@ -11,6 +11,7 @@
 #include "key_mask.h"
 #include "panel_hover.h"
 #include "pipelines.h"
+#include "screen_light.h"
 #include "stereo_correction.h"
 #include "texture.h"
 #include "video_format.h"
@@ -258,13 +259,16 @@ static_assert(sizeof(PreviewPush) == 96 && offsetof(PreviewPush, mode) == 80,
 class SceneRenderer {
  public:
   // Timestamps written per frame, in this order.
-  enum Timestamp : uint32_t { kStart, kUploaded, kKeyMaskDone, kEye0Done, kEye1Done, kEnd, kCount };
+  enum Timestamp : uint32_t {
+    kStart, kUploaded, kKeyMaskDone, kLightDone, kEye0Done, kEye1Done, kEnd, kCount
+  };
   static_assert(kCount <= GpuContext::kTimestamps, "too many timestamps");
 
   // Milliseconds of GPU time of a finished frame.
   struct GpuTimes {
     double upload = 0;  // canvas copies and shared image acquires
     double keyMask = 0;  // the colour key's mask passes
+    double light = 0;    // the screen's light on the floor (ScreenLight)
     double eye[2] = {};
     double mirror = 0;  // shared image releases and the desktop mirror's copy
     double frame = 0;   // all of it
@@ -299,6 +303,12 @@ class SceneRenderer {
   // (GpuContext::submit), or was not.
   void frameSubmitted(uint64_t value);
   void frameAbandoned();
+  // The screen light's latest copy of the blurred picture the GPU has
+  // finished, for RoomColour (each loop, drawn or not).
+  const ScreenLight::Readback& screenLightReadback() {
+    screenLight_.collect();
+    return screenLight_.readback();
+  }
   // The times of the slot's last frame, once its slot is reused (never
   // waits); false if they are not there.
   bool readTimes(const GpuContext::FrameSlot& slot, GpuTimes& times);
@@ -311,6 +321,10 @@ class SceneRenderer {
   void drawSky(VkCommandBuffer cmd, EyeData eye, const VkRect2D& area, const VkRect2D& hole);
   void drawAurora(VkCommandBuffer cmd, const EyeData& eye, const AuroraScene& aurora,
                   const VkRect2D& area, const VkRect2D& hole);
+  // Before the eye passes: the flat screen's light on SteamVR's look's floor
+  // (ScreenLight), while it lights it.
+  void recordScreenLight(const GpuContext::FrameSlot& slot, const EyeFrame& eyes,
+                         const EyeMatrices* matrices, const FrameScene& scene, const VideoDraw* video);
   // The colour key's mask (KeyMask) for the video's frame, if it has a
   // colour key and the mask does not hold this frame's yet where these
   // eyes (all of the frame's eye passes) can read it.
@@ -357,6 +371,7 @@ class SceneRenderer {
   KeyMask keyMask_;
   ControllerPass controllers_;
   ViewLight viewLight_;
+  ScreenLight screenLight_;
   uint64_t unsharedMasks_ = 0;  // masks made of images without a publication to tell apart
   GpuImage skyImage_;
   Texture sky_;

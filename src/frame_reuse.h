@@ -40,6 +40,16 @@
 //  - the frame was drawn no longer ago than kMaxAge, whatever else holds,
 //    or a film's next picture is not due yet (kFilmMargin).
 //
+// Of SteamVR's look only where its floor is centred is compared (a recenter
+// moves it). The rest is not: its floor shifts with the head, its shafts
+// drift, and while a picture is open its room darkens and takes the
+// picture's colours (TheatreLook, RoomColour), all of it a little at every
+// refresh. Drawn for each of those steps, a film's frames were drawn more
+// than twice as often as it has pictures. Each drawn frame shows the look
+// as it is then, so it changes with the picture's frames, or at kMaxAge
+// apart when the picture does not change, and its last step is drawn by
+// kMaxAge after it.
+//
 // On by default on the Steam Frame, where the setting Skip repeated frames
 // (Settings::frameReuse) turns it off; elsewhere off unless --frame-reuse=on
 // (main.cpp).
@@ -48,10 +58,10 @@ class FrameReuse {
   // Longer ago than this, a frame is drawn again: 30 drawn frames a second
   // at least. It bounds how late a change this comparison does not see can
   // show (the picture's light on the controllers, which SceneRenderer eases
-  // in the frames it draws). Drawing less often costs more than it saves on
-  // the Steam Frame: at 18 frames a second (a paused video with 50 ms here)
-  // its GPU's clock falls and rises between draws and one drawn frame in ten
-  // came late.
+  // in the frames it draws, and SteamVR's look). Drawing less often costs
+  // more than it saves on the Steam Frame: at 18 frames a second (a paused
+  // video with 50 ms here) its GPU's clock falls and rises between draws
+  // and one drawn frame in ten came late.
   static constexpr double kMaxAge = 0.030;
   // A frame drawn ahead has the display time predicted for it: up to this
   // much later than the frame's own.
