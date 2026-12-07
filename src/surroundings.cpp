@@ -2,10 +2,90 @@
 
 #include "scene_renderer.h"
 
+#include <cmath>
+
 void Surroundings::update(const Input& in) {
   shown_ = in.shown ? in.chosen : Environment::None;
   aurora_.seconds = in.now;
   floor_ = in.floor;
+  // SteamVR's theatre: while a picture is open in its look.
+  if (shown_ != Environment::SteamVr) {
+    theatre_.reset();
+    lightBefore_ = false;
+    return;
+  }
+  theatre_.update(in.picture, in.now);
+  aurora_.brightness = theatre_.brightness();
+  aurora_.screenLight = in.picture;
+  colourRoom(in, in.picture);
+}
+
+// The room's colours: the picture's, as much as the theatre look has come
+// in, turned toward the screen (SteamVR's, 0x135eb8).
+void Surroundings::colourRoom(const Input& in, bool light) {
+  const AuroraPalette nominal = auroraNominalPalette();
+  aurora_.palette = nominal;
+  if (light) {
+    lastRight_[0] = in.screenRight[0];
+    lastRight_[1] = in.screenRight[1];
+  }
+  const float w = theatre_.content();
+  if (w > 0.0f) {
+    if (in.readback.serial != analysed_ && in.readback.pixels) {
+      analysed_ = in.readback.serial;
+      room_.analyse(in.readback.pixels, in.readback.stride, in.readback.bgr);
+    }
+    room_.step(in.now);
+  }
+  if (!(w > 0.0f) || !room_.valid()) return;
+  // Only frames that mix count: the look's first, the picture already
+  // open, picks the quarter.
+  const bool lightBefore = lightBefore_;
+  lightBefore_ = light;
+
+  // Toward the screen: the colours' turn is 45° plus the screen's.
+  const Vec3 right = in.floor.directionInRoom({lastRight_[0], 0, lastRight_[1]});
+  const float a = right.x, b = right.z;
+  const float length = std::sqrt((a + b) * (a + b) + (a - b) * (a - b));
+  const float* current = nominal.turn;
+  float target[2] = {current[0], current[1]};
+  if (length > 0.0f) {
+    target[0] = (a + b) / length;
+    target[1] = (a - b) / length;
+  }
+  // The nearest quarter turn from the nominal one, kept while the look
+  // comes in with the screen already lighting the floor.
+  if (w >= 1.0f || !lightBefore) {
+    const float along = current[0] * target[0] + current[1] * target[1];
+    const float across = current[0] * target[1] - current[1] * target[0];
+    quarter_ = std::abs(along) > 0.70710677f ? (along > 0.0f ? 0 : 2) : (across > 0.0f ? 1 : 3);
+  }
+  // The target turned back by it, the colours moved round by it instead.
+  float folded[2] = {target[0], target[1]};
+  for (int i = 0; i < quarter_; ++i) {
+    const float c = folded[0];
+    folded[0] = folded[1];
+    folded[1] = -c;
+  }
+  const float turn[2] = {current[0] + (folded[0] - current[0]) * w,
+                         current[1] + (folded[1] - current[1]) * w};
+  const float turnLength = std::sqrt(turn[0] * turn[0] + turn[1] * turn[1]);
+  if (turnLength > 0.0f) {
+    aurora_.palette.turn[0] = turn[0] / turnLength;
+    aurora_.palette.turn[1] = turn[1] / turnLength;
+  }
+  // The two top quarters' colours in front, at half behind.
+  const float* q0 = room_.colour(0);
+  const float* q1 = room_.colour(1);
+  const float* sequence[4] = {q0, q1, q1, q0};
+  const float scale[4] = {1.0f, 1.0f, 0.5f, 0.5f};
+  for (int i = 0; i < 4; ++i) {
+    const int s = (i + quarter_) & 3;
+    for (int c = 0; c < 3; ++c) {
+      const float p = nominal.colours[i][c];
+      aurora_.palette.colours[i][c] = p + (sequence[s][c] * scale[s] - p) * w;
+    }
+  }
 }
 
 void Surroundings::addTo(FrameScene& scene) const {

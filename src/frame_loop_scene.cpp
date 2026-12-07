@@ -202,6 +202,13 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   around.shown = running.format.projection == Projection::Flat && scene.clear == ClearMode::Dark;
   around.now = now;
   around.floor = floorCentre.pose(xr.floor());
+  if (around.shown && around.chosen == Environment::SteamVr) {  // its theatre look's
+    around.picture = session.status().open;
+    const Mat4 screenTurn = running.screen.rotation();
+    around.screenRight[0] = screenTurn.m[0];
+    around.screenRight[1] = screenTurn.m[2];
+    around.readback = renderer.screenLightReadback();
+  }
   surroundings.update(around);
   surroundings.addTo(scene);
   pointerLinear(settings.pointer, scene.pointer);

@@ -75,7 +75,10 @@ add_executable(videoframevr
   src/controller_view.cpp
   src/view_light.cpp
   src/aurora.cpp
+  src/room_colour.cpp
+  src/screen_light.cpp
   src/surroundings.cpp
+  src/theatre_look.cpp
   src/control_rules.cpp
   src/controls.cpp
   src/control_socket.cpp
@@ -275,6 +278,29 @@ configure_file(src/library_schema.h.in generated/library_schema.h @ONLY)
 target_include_directories(videoframevr PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_include_directories(videoframevr SYSTEM PRIVATE ${CGLTF_INCLUDE_DIR})
 
+# The LTC lookup tables (packaging/ltc/README.md), checked and built in:
+# each file's 64 x 64 RGBA half floats after its 128-byte DDS header.
+set(LTC_TABLES_HEADER "// Made by CMake from packaging/ltc/ltc_1.dds and ltc_2.dds.\n#pragma once\n")
+foreach(table IN ITEMS
+    1:6aa389c6c0403a408cf6bb23dcdc543ad3e97f0fdc49e60f034b6a85682ee18d
+    2:2ff4f03b10d73e25985216d73a58aa57375f0c775dee0e1bde075d44e2b07200)
+  string(REPLACE ":" ";" parts ${table})
+  list(GET parts 0 index)
+  list(GET parts 1 expected)
+  set(file ${CMAKE_CURRENT_SOURCE_DIR}/packaging/ltc/ltc_${index}.dds)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+  file(SHA256 ${file} hash)
+  if(NOT hash STREQUAL expected)
+    message(FATAL_ERROR "${file} is not the pinned LTC table (SHA-256 ${hash})")
+  endif()
+  file(READ ${file} hex OFFSET 128 HEX)
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+  string(APPEND LTC_TABLES_HEADER
+         "alignas(8) static const unsigned char kLtcTable${index}[] = {${bytes}};\n")
+endforeach()
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ltc_tables.h.new "${LTC_TABLES_HEADER}")
+configure_file(${CMAKE_CURRENT_BINARY_DIR}/ltc_tables.h.new generated/ltc_tables.h COPYONLY)
+
 # The scene's shaders, compiled to SPIR-V and built in as headers
 # (generated/shaders/<name>.h, symbol kSpirv_<name>). glslangValidator runs on
 # the build host.
@@ -300,6 +326,7 @@ set(SHADER_INCLUDES
   ${SHADER_DIR}/controller.glsl
   ${SHADER_DIR}/aurora.glsl
   ${SHADER_DIR}/floor_tiles.glsl
+  ${SHADER_DIR}/screen_light.glsl
 )
 set(SHADER_HEADERS)
 foreach(shader IN ITEMS
@@ -313,6 +340,8 @@ foreach(shader IN ITEMS
     background.vert
     background.frag
     aurora.frag
+    light_blur.frag
+    ltc_light.frag
     surround.frag
     screen.vert
     screen.frag

@@ -13,76 +13,77 @@ constexpr uint8_t kNoise[kAuroraNoiseWidth] = {
     100, 112, 149, 150, 133, 156, 180, 193, 185, 126, 101, 142, 137, 123, 150, 117};
 
 // SteamVR's first palette, toward north, east, south and west (sRGB), and
-// how bright it is drawn with no picture.
+// how bright it is drawn.
 constexpr uint32_t kPalette[4] = {0x0056D6, 0x0056D6, 0xBE20B8, 0xBE20B8};
 constexpr float kPaletteBrightness = 0.85f;
 // Its turn about up: 45°.
 constexpr float kTurn = 0.70710678f;
-// How fast the colours fade above and below the horizon (gone at 42° up).
-constexpr float kUpperScale = 1.49253726f, kLowerScale = 0.373134315f;
-// The shafts' drift per second, and the far floor's brightness before
-// squaring.
+// The shafts' drift per second.
 constexpr double kPhasePerSecond = 0.001;
-constexpr float kFarFloor = 0.5f;
-// The near tiles' own colour, linear, which their luma and the light all
-// around scale: the Steam Frame driver's default floor colour (sRGB #bababa),
-// used for all headsets; and how much of the colours they reflect.
-constexpr float kTileColour = 0.49102085f;
-constexpr float kTileReflection = 1.0f;
+
+// The strip's last mip level: shaders/aurora.glsl's kNoiseGain is
+// 255 / (3 * it), so that three samples average about 1.
+constexpr int lastNoiseByte() {
+  int level[kAuroraNoiseWidth] = {};
+  for (uint32_t i = 0; i < kAuroraNoiseWidth; ++i) level[i] = kNoise[i];
+  for (uint32_t n = kAuroraNoiseWidth; n > 1; n /= 2)
+    for (uint32_t i = 0; i < n / 2; ++i) level[i] = (level[2 * i] + level[2 * i + 1] + 1) >> 1;
+  return level[0];
+}
+static_assert(lastNoiseByte() == 132, "change kNoiseGain in shaders/aurora.glsl to 255 / (3 * it)");
 
 float srgbToLinear(float c) {
   return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
 }
 
-// A palette colour as the shader takes it: the square root of its light.
-void shaderColour(uint32_t rgb, float scale, float* out) {
-  for (int c = 0; c < 3; ++c) {
-    const float encoded = ((rgb >> (16 - 8 * c)) & 0xff) / 255.0f * scale;
-    out[c] = std::sqrt(srgbToLinear(std::clamp(encoded, 0.0f, 1.0f)));
-  }
-  out[3] = 0;
-}
-
-// The strip and its mip levels, each texel the average of two above,
-// rounded up.
-std::vector<std::vector<uint8_t>> noiseChain() {
-  std::vector<std::vector<uint8_t>> levels{{std::begin(kNoise), std::end(kNoise)}};
-  while (levels.back().size() > 1) {
-    const std::vector<uint8_t>& above = levels.back();
-    std::vector<uint8_t> level(above.size() / 2);
-    for (size_t i = 0; i < level.size(); ++i)
-      level[i] = static_cast<uint8_t>((above[2 * i] + above[2 * i + 1] + 1) >> 1);
-    levels.push_back(std::move(level));
-  }
-  return levels;
+// The colours as a shader takes them, `tint` times as bright (encoded): the
+// square roots of their light, in its order, toward -Z, +X, -X and +Z.
+void shaderColours(const AuroraPalette& palette, float tint, float (*out)[3]) {
+  const int order[4] = {0, 1, 3, 2};
+  for (int i = 0; i < 4; ++i)
+    for (int c = 0; c < 3; ++c)
+      out[i][c] = std::sqrt(srgbToLinear(std::clamp(palette.colours[order[i]][c] * tint, 0.0f, 1.0f)));
 }
 
 }  // namespace
 
 std::vector<uint8_t> auroraNoiseLevels() {
   std::vector<uint8_t> bytes(kAuroraNoiseWidth * kAuroraNoiseLevels);
-  const auto levels = noiseChain();
-  for (uint32_t l = 0; l < kAuroraNoiseLevels && l < levels.size(); ++l)
-    std::copy(levels[l].begin(), levels[l].end(), bytes.begin() + l * kAuroraNoiseWidth);
+  std::copy(std::begin(kNoise), std::end(kNoise), bytes.begin());
+  for (uint32_t l = 1, n = kAuroraNoiseWidth / 2; l < kAuroraNoiseLevels; ++l, n /= 2) {
+    const uint8_t* above = &bytes[(l - 1) * kAuroraNoiseWidth];
+    uint8_t* level = &bytes[l * kAuroraNoiseWidth];
+    for (uint32_t i = 0; i < n; ++i) level[i] = static_cast<uint8_t>((above[2 * i] + above[2 * i + 1] + 1) >> 1);
+  }
   return bytes;
 }
 
-AuroraPush auroraPush(const AuroraScene& scene) {
-  // Three samples average about 1: the strip's mean is its last level.
-  static const float noiseGain = 1.0f / (3.0f * noiseChain().back()[0] / 255.0f);
-  AuroraPush p{};
-  // Uploaded in the shader's order: north, east, west, south.
-  const int order[4] = {0, 1, 3, 2};
-  for (int i = 0; i < 4; ++i) shaderColour(kPalette[order[i]], kPaletteBrightness, p.colours[i]);
+AuroraPalette auroraNominalPalette() {
+  AuroraPalette p{};
+  for (int i = 0; i < 4; ++i)
+    for (int c = 0; c < 3; ++c)
+      p.colours[i][c] = ((kPalette[i] >> (16 - 8 * c)) & 0xff) / 255.0f * kPaletteBrightness;
   p.turn[0] = kTurn;
   p.turn[1] = kTurn;
-  p.turn[2] = kUpperScale;
-  p.turn[3] = kLowerScale;
-  p.shafts[0] = static_cast<float>(kPhasePerSecond * scene.seconds);
-  p.shafts[1] = 0.0f;  // the sharpest level: the shafts at full strength
-  p.shafts[2] = noiseGain;
-  p.shafts[3] = kFarFloor;
-  p.tiles[0] = kTileColour;
-  p.tiles[1] = kTileReflection;
+  return p;
+}
+
+AuroraPush auroraPush(const AuroraScene& scene, const float* lightCorner) {
+  AuroraPush p{};
+  // The sky's colours are tinted with the room's brightness, from 1 down to
+  // half; the tiles' are not.
+  const float b = scene.brightness;
+  const float tint = b >= 1.0f ? 1.0f : b > 0.0f ? 0.5f * (b + 1.0f) : 0.5f;
+  shaderColours(scene.palette, tint, p.sky);
+  shaderColours(scene.palette, 1.0f, p.tiles);
+  p.turn[0] = scene.palette.turn[0];
+  p.turn[1] = scene.palette.turn[1];
+  p.turn[2] = static_cast<float>(kPhasePerSecond * scene.seconds);
+  p.turn[3] = b;
+  if (lightCorner) {
+    p.lightMap[0] = lightCorner[0];
+    p.lightMap[1] = lightCorner[1];
+    p.lightMap[3] = 1.0f;
+  }
   return p;
 }
