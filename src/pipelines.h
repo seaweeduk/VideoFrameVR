@@ -6,6 +6,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -88,17 +89,38 @@ class Pipelines {
   // balance.
   enum SurroundFinish { kAsItIs, kBalanced, kLookBalanced, kFinishCount };
   static constexpr uint32_t kMaxConstants = 7;
-  // A pipeline's shaders (embedded SPIR-V) and fixed state.
+  // An embedded SPIR-V shader (generated/shaders/*.h), from its array's name.
+  struct Shader {
+    template <size_t N>
+    constexpr Shader(const uint32_t (&words)[N]) : code(words), bytes(sizeof words) {}
+    const uint32_t* code;
+    size_t bytes;
+  };
+  // A fragment shader's specialization constants 0..count-1, 32 bits each.
+  struct Constants {
+    int32_t values[kMaxConstants] = {};
+    uint32_t count = 0;
+    // A copy with constant id set to value. The map takes ids 0..count-1, so
+    // an id may be set only once every lower id is in it: a gap fails to
+    // compile in a constant expression and asserts at run time.
+    [[nodiscard]] constexpr Constants set(uint32_t id, int32_t value) const {
+      if (id > count) gap();
+      Constants c = *this;
+      c.values[id] = value;
+      if (id >= c.count) c.count = id + 1;
+      return c;
+    }
+
+   private:
+    static void gap() { assert(false && "set every lower constant id first"); }
+  };
+  // A pipeline's shaders and fixed state.
   struct Desc {
-    const uint32_t* vertex;
-    size_t vertexBytes;
-    const uint32_t* fragment;
-    size_t fragmentBytes;
+    Shader vertex;
+    Shader fragment;
     VkPrimitiveTopology topology;
     bool blend;  // premultiplied alpha, colour and alpha alike
-    const int32_t* constants = nullptr;  // the fragment shader's specialization constants 0.., at
-                                         // most kMaxConstants
-    uint32_t constantCount = 0;
+    Constants constants = {};  // the fragment shader's; none: its defaults, without a map
   };
 
   Pipelines() = default;
@@ -181,30 +203,26 @@ class Pipelines {
   // create() with these modules for desc's code (which it doesn't read).
   VkPipeline create(const Desc& desc, VkShaderModule vertex, VkShaderModule fragment,
                     VkRenderPass pass, const char* what, VkPipelineLayout layout);
-  // One pipeline of a batch (createAll), with its own copy of desc's
-  // constants; layout VK_NULL_HANDLE for the scene's.
+  // One pipeline of a batch (createAll); layout VK_NULL_HANDLE for the
+  // scene's.
   struct Job {
     Desc desc;
-    int32_t constants[kMaxConstants];
     VkRenderPass pass;
     VkPipelineLayout layout;
     const char* what;
     VkPipeline* pipeline;
   };
-  static void add(std::vector<Job>& jobs, const Desc& desc, VkRenderPass pass, const char* what,
-                  VkPipeline* pipeline, VkPipelineLayout layout = VK_NULL_HANDLE);
+  // Queues a job and registers its slot for the destructor.
+  void add(std::vector<Job>& jobs, const Desc& desc, VkRenderPass pass, const char* what,
+           VkPipeline* pipeline, VkPipelineLayout layout = VK_NULL_HANDLE);
   // Adds the common modes' surround pipelines of these sources (all of one
   // shader and layout) for the eye passes, each with every finish.
   void addSurround(std::vector<Job>& jobs, std::initializer_list<SurroundSource> sources,
-                   const uint32_t* fragment, size_t fragmentBytes, VkPipelineLayout layout);
+                   Shader fragment, VkPipelineLayout layout);
   // Creates the jobs' pipelines on several threads at once; false if any
   // failed (those made are kept, for the destructor).
   bool createAll(const std::vector<Job>& jobs);
   bool createDummy();
-  // The layout of the scene's pipeline id: the colour key's reads its mask.
-  VkPipelineLayout layoutOf(Id id) const {
-    return id == kSurroundColourKey || id == kSurroundColourKeySharpen ? keyLayout_ : layout_;
-  }
   // A decoder frame's general pipelines (tp10(), q08c()): the surround, its
   // mask-first version, the screen, then the mask-first versions for the
   // mask's other colours, and the surround with the colour key.
@@ -222,24 +240,47 @@ class Pipelines {
     if (!maskFirst) return kDirectSurround;
     return colours == MaskColours::RedBlue ? kDirectMaskRedBlue : kDirectMask;
   }
+  // Which of its batch's layouts a recipe's pipelines take: the batch's own,
+  // or the colour key's, which reads its mask as set 1.
+  enum RecipeLayout { kBatchLayout, kKeyMaskLayout };
+  // A pipeline of a batch's table: the index of its slots (Id, or kDirect...),
+  // its name, its shaders and fixed state, and its layout.
+  struct Recipe {
+    int id;
+    const char* name;
+    Desc desc;
+    RecipeLayout layout = kBatchLayout;
+  };
+  // The tables, each in its ids' order (init(), initTp10(), initQ08c()).
+  static const Recipe kRecipes[kCount];
+  static const Recipe kTp10Recipes[kDirectCount];
+  static const Recipe kQ08cRecipes[kDirectCount];
+  // Adds a table's pipelines for the eye pass (into pipelines[id]) and, where
+  // that is another, the plain one (plain[id]).
+  template <size_t N>
+  void addRecipes(std::vector<Job>& jobs, const Recipe (&recipes)[N], VkPipeline* pipelines,
+                  VkPipeline* plain, VkPipelineLayout layout, VkPipelineLayout keyLayout);
   // Makes decoder frames' own layout (setLayout and the same push constants)
   // and adds their general pipelines (kDirect...).
   // The colour key's has keyLayout (with maskSetLayout as set 1).
   bool addDirect(std::vector<Job>& jobs, VkDescriptorSetLayout setLayout,
-                 VkDescriptorSetLayout maskSetLayout, const Desc (&descs)[kDirectCount],
-                 const char* const (&names)[kDirectCount], VkPipelineLayout& layout,
-                 VkPipelineLayout& keyLayout, VkPipeline (&pipelines)[kDirectCount],
-                 VkPipeline (&plain)[kDirectCount]);
-  // A layout of these set layouts and the scene's push constants.
+                 VkDescriptorSetLayout maskSetLayout, const Recipe (&recipes)[kDirectCount],
+                 VkPipelineLayout& layout, VkPipelineLayout& keyLayout,
+                 VkPipeline (&pipelines)[kDirectCount], VkPipeline (&plain)[kDirectCount]);
+  // A layout of these set layouts and the scene's push constants, registered
+  // for the destructor.
   bool createLayout(std::initializer_list<VkDescriptorSetLayout> sets, VkPipelineLayout& layout,
                     const char* what);
   // Adds the colour key's common pipelines and distance pass for a source
   // (keyed(), keyDistance()).
-  void addKeyed(std::vector<Job>& jobs, SurroundSource source, const uint32_t* fragment,
-                size_t fragmentBytes, const uint32_t* distance, size_t distanceBytes,
+  void addKeyed(std::vector<Job>& jobs, SurroundSource source, Shader fragment, Shader distance,
                 VkPipelineLayout keyLayout, VkPipelineLayout layout);
 
   GpuContext* gpu_ = nullptr;
+  // Every pipeline and layout slot add() and createLayout() were given: what
+  // the destructor retires.
+  std::vector<VkPipeline*> pipelineSlots_;
+  std::vector<VkPipelineLayout*> layoutSlots_;
   VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
   VkPipelineLayout layout_ = VK_NULL_HANDLE;
   // The colour key's mask's set, and the layout with it as set 1.

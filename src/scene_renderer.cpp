@@ -354,10 +354,9 @@ bool SceneRenderer::createSky() {
     ok = gpu.check(vkCreateFramebuffer(d, &fb, nullptr, &framebuffer), "sky framebuffer");
   }
   if (ok) {
-    pipeline = pipelines_.create({kSpirv_fullscreen_vert, sizeof(kSpirv_fullscreen_vert),
-                                  kSpirv_sky_frag, sizeof(kSpirv_sky_frag),
-                                  VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false},
-                                 pass, "sky pipeline");
+    pipeline = pipelines_.create(
+        {kSpirv_fullscreen_vert, kSpirv_sky_frag, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false},
+        pass, "sky pipeline");
     ok = pipeline != VK_NULL_HANDLE;
   }
   VkCommandBuffer cmd = ok ? gpu.beginOneShot() : VK_NULL_HANDLE;
