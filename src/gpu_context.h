@@ -137,9 +137,10 @@ class GpuContext {
   // A 2D image in device-local memory with a view of all its levels (none
   // for an image only copied to and from). A transient attachment's memory
   // is allocated lazily where the GPU can; D16_UNORM gets a depth view.
+  // cube: six square layers instead, viewed as a cubemap.
   bool createImage(uint32_t width, uint32_t height, uint32_t levels, VkFormat format,
                    VkImageUsageFlags usage, GpuImage& out, const char* what,
-                   VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT);
+                   VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT, bool cube = false);
   bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool hostVisible, GpuBuffer& out,
                     const char* what);
   // Destroys at once; only for objects the GPU never used (failed setup).
@@ -246,6 +247,6 @@ class GpuContext {
 // must be in TRANSFER_SRC_OPTIMAL with its writes visible to transfers; the
 // other levels' contents are discarded once `readers` (the stages that last
 // sampled them) are done. Leaves every level SHADER_READ_ONLY_OPTIMAL,
-// visible to fragment shaders.
+// visible to fragment shaders. layers: all of them alike (a cubemap's six).
 void recordMipmaps(VkCommandBuffer cmd, VkImage image, uint32_t width, uint32_t height,
-                   uint32_t levels, VkPipelineStageFlags readers);
+                   uint32_t levels, VkPipelineStageFlags readers, uint32_t layers = 1);

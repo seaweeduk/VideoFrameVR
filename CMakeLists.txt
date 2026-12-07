@@ -305,6 +305,8 @@ foreach(shader IN ITEMS
     depth_patch.frag
     sky.frag
     surround.vert
+    background.vert
+    background.frag
     surround.frag
     screen.vert
     screen.frag

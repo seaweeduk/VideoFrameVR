@@ -44,6 +44,7 @@ class Pipelines {
     kPanelFaded,    // the browser fading away while a value is held
     kPanelStars,    // as kPanelPointed, with the empty stars of an unrated list row pointed at
     kPanelOcclusion,  // masks the video light behind a panel
+    kBackground,      // the room-fixed sky's cubemap, behind a flat screen
     kCount
   };
   // The video's pipeline: the surround or the flat screen, with the mask
@@ -62,7 +63,7 @@ class Pipelines {
     kVideoTrilinear,  // 16x anisotropy
     kVideoBase,       // the full-size level alone, bilinear (the shaders take several taps)
     kCanvas,          // 8x anisotropy
-    kSky,             // repeats around
+    kSky,             // the background's cubemap
     kChroma,          // the second texture (a video's chroma): linear, clamped
     kSamplerCount
   };

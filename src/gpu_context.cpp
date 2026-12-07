@@ -117,18 +117,20 @@ uint32_t GpuContext::memoryType(uint32_t bits, VkMemoryPropertyFlags want,
 
 bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, VkFormat format,
                              VkImageUsageFlags usage, GpuImage& out, const char* what,
-                             VkSampleCountFlagBits samples) {
+                             VkSampleCountFlagBits samples, bool cube) {
   out = GpuImage{};
   out.format = format;
   out.width = width;
   out.height = height;
   out.levels = levels;
+  const uint32_t layers = cube ? 6 : 1;
   VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+  if (cube) info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
   info.imageType = VK_IMAGE_TYPE_2D;
   info.format = format;
   info.extent = {width, height, 1};
   info.mipLevels = levels;
-  info.arrayLayers = 1;
+  info.arrayLayers = layers;
   info.samples = samples;
   info.tiling = VK_IMAGE_TILING_OPTIMAL;
   info.usage = usage;
@@ -162,11 +164,11 @@ bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, V
     return true;
   VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
   view.image = out.image;
-  view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+  view.viewType = cube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
   view.format = format;
   const VkImageAspectFlags aspect =
       format == VK_FORMAT_D16_UNORM ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
-  view.subresourceRange = {aspect, 0, levels, 0, 1};
+  view.subresourceRange = {aspect, 0, levels, 0, layers};
   if (!check(vkCreateImageView(device(), &view, nullptr, &out.view), what)) {
     destroyNow(out);
     return false;
@@ -512,7 +514,7 @@ void GpuContext::savePipelineCache() {
 }
 
 void recordMipmaps(VkCommandBuffer cmd, VkImage image, uint32_t width, uint32_t height,
-                   uint32_t levels, VkPipelineStageFlags readers) {
+                   uint32_t levels, VkPipelineStageFlags readers, uint32_t layers) {
   VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
   b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
   b.image = image;
@@ -521,7 +523,7 @@ void recordMipmaps(VkCommandBuffer cmd, VkImage image, uint32_t width, uint32_t 
     b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 1, levels - 1, 0, 1};
+    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 1, levels - 1, 0, layers};
     vkCmdPipelineBarrier(cmd, readers | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
   }
@@ -529,9 +531,9 @@ void recordMipmaps(VkCommandBuffer cmd, VkImage image, uint32_t width, uint32_t 
   for (uint32_t level = 1; level < levels; ++level) {
     const int32_t nw = std::max(1, w / 2), nh = std::max(1, h / 2);
     VkImageBlit blit{};
-    blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level - 1, 0, 1};
+    blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level - 1, 0, layers};
     blit.srcOffsets[1] = {w, h, 1};
-    blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1};
+    blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, layers};
     blit.dstOffsets[1] = {nw, nh, 1};
     vkCmdBlitImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image,
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
@@ -540,7 +542,7 @@ void recordMipmaps(VkCommandBuffer cmd, VkImage image, uint32_t width, uint32_t 
     b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
     b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, level, 1, 0, 1};
+    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, level, 1, 0, layers};
     vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
                          nullptr, 0, nullptr, 1, &b);
     w = nw;
@@ -550,7 +552,7 @@ void recordMipmaps(VkCommandBuffer cmd, VkImage image, uint32_t width, uint32_t 
   b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
   b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
   b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-  b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1};
+  b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, layers};
   vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                        0, 0, nullptr, 0, nullptr, 1, &b);
 }

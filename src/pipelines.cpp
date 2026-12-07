@@ -4,6 +4,8 @@
 
 #include <cstdint>
 // The SPIR-V headers declare bare arrays: <cstdint> first.
+#include "shaders/background.frag.h"
+#include "shaders/background.vert.h"
 #include "shaders/fullscreen.vert.h"
 #include "shaders/foveation.frag.h"
 #include "shaders/key_distance.frag.h"
@@ -146,6 +148,8 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
     {kPanelOcclusion, "panel (video light occlusion)",
      {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended,
       Constants{}.set(kPanelLook, kOcclusion)}},
+    {kBackground, "background",
+     {kSpirv_background_vert, kSpirv_background_frag, kTriangles, kOpaque}},
 };
 
 // Decoder frames' general pipelines (tp10(), q08c()).
@@ -565,7 +569,7 @@ bool Pipelines::createSamplers() {
   return make(kVideoTrilinear, 16.0f, VK_LOD_CLAMP_NONE, clamp, "video sampler") &&
          make(kVideoBase, 1.0f, 0.0f, clamp, "video base level sampler") &&
          make(kCanvas, 8.0f, VK_LOD_CLAMP_NONE, clamp, "canvas sampler") &&
-         make(kSky, 1.0f, VK_LOD_CLAMP_NONE, VK_SAMPLER_ADDRESS_MODE_REPEAT, "sky sampler") &&
+         make(kSky, 1.0f, VK_LOD_CLAMP_NONE, clamp, "sky sampler") &&
          make(kChroma, 1.0f, 0.0f, clamp, "chroma sampler");
 }
 
