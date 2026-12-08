@@ -2,10 +2,12 @@
 
 // Settings' Controls section (menu_controls.cpp): SteamVR's drawings of the
 // controllers shown, with a label for each control and a line to it; the
-// gestures as a list; the chooser of a button's job and the gestures' editor.
+// gestures as a list; the chooser of a button's job and the gestures' editor
+// (menu_gestures.cpp).
 
 #include "control_rules.h"
 #include "menu_internal.h"
+#include "menu_style.h"
 #include "setup_places.h"
 
 #include <array>
@@ -135,3 +137,26 @@ struct ControlsPage {
   int noticeLines = 1;
   double noticeWrapW = 0, noticeTextH = 0;
 };
+
+// What the page (menu_controls.cpp) and its gestures (menu_gestures.cpp)
+// share: sizes, and the glyphs and twist's mark both draw.
+namespace controls_page {
+
+constexpr double kRow = kit::kRowH, kPitch = kit::kRowStep;
+// The drawings fade out over their bottom.
+constexpr double kFadeBottom = 72;
+// A glyph in a heading.
+constexpr double kHeadGlyph = 44;
+constexpr int kLabelSize = 24, kHowSize = 21;
+// The chooser: its header, then the section's jobs in two columns.
+constexpr double kHeadH = 56;
+constexpr double kJobH = 52, kJobPitch = 56;
+constexpr int kJobSize = 25, kSectionSize = 24;
+constexpr double kListHeadingH = 32;
+
+bool paintGlyph(cairo_t* cr, const ControllerArt* art, const std::string& name, double cx, double cy,
+                double size, double alpha = 1);
+void drawTurn(cairo_t* cr, double cx, double cy, double size, const Rgba& ink, double alpha = 1);
+void startRecording(ControlsPage::Editor& e, const uint32_t held[2]);
+
+}  // namespace controls_page

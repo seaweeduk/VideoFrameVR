@@ -1142,8 +1142,9 @@ struct GestureStrings {
   const char* nothingRemoved;  // Remove background's Automatic found nothing to remove
 };
 
-// Settings' Controls, its Gestures view (menu_controls.cpp): the list, its
-// rows' tooltips, the notice after a change, and the editor.
+// Settings' Controls, its Gestures view (menu_gestures.cpp): the list, its
+// rows' tooltips, the notice after a change (shown by menu_controls.cpp), and
+// the editor.
 struct GesturePageStrings {
   // Add gesture, its tooltip, and why it is greyed out (printf: the most).
   const char* add;
