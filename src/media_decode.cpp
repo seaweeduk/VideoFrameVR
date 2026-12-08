@@ -1,11 +1,11 @@
 #include "media_decode.h"
 
-#include "remote_avio.h"
-
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 }
+
+namespace {
 
 AVFormatContext* openMedia(const std::string& path, RemoteAvio& remote, Interrupt& interrupt) {
   AVFormatContext* format = avformat_alloc_context();
@@ -21,6 +21,15 @@ AVFormatContext* openMedia(const std::string& path, RemoteAvio& remote, Interrup
     return nullptr;
   }
   return format;
+}
+
+}  // namespace
+
+MediaInput::MediaInput(const std::string& path, Interrupt& interrupt)
+    : format_(openMedia(path, remote_, interrupt)) {}
+
+MediaInput::~MediaInput() {
+  avformat_close_input(&format_);  // before remote_ frees its IO
 }
 
 AVCodecContext* openVideoDecoder(AVFormatContext* format, int& stream,

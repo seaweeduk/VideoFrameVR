@@ -2,7 +2,6 @@
 
 #include "bluray.h"
 #include "frame_scaler.h"
-#include "remote_avio.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -39,13 +38,12 @@ KeyframeReader::~KeyframeReader() {
 bool KeyframeReader::open(const std::string& path) {
   close();
   if (!packet_ || !frame_) return false;
-  remote_ = std::make_unique<RemoteAvio>();
-  format_ = openMedia(path, *remote_, interrupt_);
-  if (format_) stream_ = av_find_best_stream(format_, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-  bool ok = format_ && stream_ >= 0 && format_->duration > 0 &&
-            !(format_->ctx_flags & AVFMTCTX_UNSEEKABLE) &&
-            (!format_->pb || (format_->pb->seekable & AVIO_SEEKABLE_NORMAL));
-  if (ok) origin_ = format_->start_time != AV_NOPTS_VALUE ? format_->start_time : 0;
+  AVFormatContext* format = input_.emplace(path, interrupt_).format();
+  if (format) stream_ = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+  bool ok = format && stream_ >= 0 && format->duration > 0 &&
+            !(format->ctx_flags & AVFMTCTX_UNSEEKABLE) &&
+            (!format->pb || (format->pb->seekable & AVIO_SEEKABLE_NORMAL));
+  if (ok) origin_ = format->start_time != AV_NOPTS_VALUE ? format->start_time : 0;
   if (ok && bdmv::isDiscImage(path)) {
     // The title's time counts from where its clip plays from, which the
     // title gives in the clip's own timestamps.
@@ -58,16 +56,15 @@ bool KeyframeReader::open(const std::string& path) {
     return false;
   }
   // Nothing of the sound or the subtitles between keyframes is read.
-  for (unsigned i = 0; i < format_->nb_streams; ++i)
-    if (static_cast<int>(i) != stream_) format_->streams[i]->discard = AVDISCARD_ALL;
+  for (unsigned i = 0; i < format->nb_streams; ++i)
+    if (static_cast<int>(i) != stream_) format->streams[i]->discard = AVDISCARD_ALL;
   return true;
 }
 
 void KeyframeReader::close() {
   rest();
   given_ = false;
-  avformat_close_input(&format_);
-  remote_.reset();
+  input_.reset();
   stream_ = -1;
 }
 
@@ -78,9 +75,10 @@ void KeyframeReader::rest() {
 
 KeyframeReader::Read KeyframeReader::read(double seconds, int maxWidth, int maxHeight,
                                           Picture& out) {
-  if (!format_) return Read::Failed;
+  if (!input_) return Read::Failed;
+  AVFormatContext* format = input_->format();
   const int64_t at =
-      origin_ + std::clamp<int64_t>(std::llround(seconds * AV_TIME_BASE), 0, format_->duration);
+      origin_ + std::clamp<int64_t>(std::llround(seconds * AV_TIME_BASE), 0, format->duration);
   if (!seekToKey(at) && !(at > origin_ && seekToKey(std::max(origin_, at - kStepBack))))
     return Read::Failed;
   // Moments apart in the video mostly share a keyframe (seconds lie between
@@ -96,7 +94,7 @@ KeyframeReader::Read KeyframeReader::read(double seconds, int maxWidth, int maxH
   }
   if (!codec_) {
     int stream = -1;
-    codec_ = openVideoDecoder(format_, stream, [](AVCodecContext* c) {
+    codec_ = openVideoDecoder(format, stream, [](AVCodecContext* c) {
       // One thread: one keyframe is all it decodes, and bursts on more
       // cores make the headset's frames late. Without the loop filter it
       // decodes faster, unnoticeably at this size.
@@ -110,7 +108,7 @@ KeyframeReader::Read KeyframeReader::read(double seconds, int maxWidth, int maxH
   }
   avcodec_flush_buffers(codec_);
   av_frame_unref(frame_);
-  const bool ok = decodeKeyPacket(format_, codec_, stream_, packet_, frame_, kPackets, interrupt_) &&
+  const bool ok = decodeKeyPacket(format, codec_, stream_, packet_, frame_, kPackets, interrupt_) &&
                   shrink(maxWidth, maxHeight, out);
   av_frame_unref(frame_);
   if (!ok) return Read::Failed;
@@ -122,11 +120,12 @@ KeyframeReader::Read KeyframeReader::read(double seconds, int maxWidth, int maxH
 // Seeks to `at` and reads on to the video's next packet marked a keyframe,
 // which a seek mostly lands on.
 bool KeyframeReader::seekToKey(int64_t at) {
-  if (av_seek_frame(format_, -1, at, AVSEEK_FLAG_BACKWARD) < 0 &&
-      av_seek_frame(format_, -1, at, 0) < 0)
+  AVFormatContext* format = input_->format();
+  if (av_seek_frame(format, -1, at, AVSEEK_FLAG_BACKWARD) < 0 &&
+      av_seek_frame(format, -1, at, 0) < 0)
     return false;
   for (int reads = 0; reads < kReadOn; ++reads) {
-    if (Interrupt::check(&interrupt_) || av_read_frame(format_, packet_) < 0) return false;
+    if (Interrupt::check(&interrupt_) || av_read_frame(format, packet_) < 0) return false;
     if (packet_->stream_index == stream_ && (packet_->flags & AV_PKT_FLAG_KEY)) return true;
     av_packet_unref(packet_);
   }

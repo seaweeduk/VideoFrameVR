@@ -3,7 +3,7 @@
 #include "media_decode.h"
 
 #include <cstdint>
-#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,7 +32,7 @@ class KeyframeReader {
   // server without ranges). A disc's title of several clips can't either:
   // only its first clip is read.
   bool open(const std::string& path);
-  bool isOpen() const { return format_ != nullptr; }
+  bool isOpen() const { return input_.has_value(); }
   void close();
   enum class Read {
     Failed,
@@ -52,8 +52,7 @@ class KeyframeReader {
   bool shrink(int maxWidth, int maxHeight, Picture& out);
 
   Interrupt& interrupt_;
-  std::unique_ptr<RemoteAvio> remote_;
-  AVFormatContext* format_ = nullptr;
+  std::optional<MediaInput> input_;  // while open
   AVCodecContext* codec_ = nullptr;
   AVPacket* packet_ = nullptr;
   AVFrame* frame_ = nullptr;
