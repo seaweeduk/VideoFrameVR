@@ -61,17 +61,9 @@ void StashPages::leaveSettings(Impl& m) {
   st.save.edit();
 }
 
-bool StashPages::showAgain(Impl& m, Menu::Impl::Page page) {
-  switch (page) {
-    case Menu::Impl::Page::StashHome: showHome(m); return true;
-    case Menu::Impl::Page::StashScenes: showScenes(m); return true;
-    case Menu::Impl::Page::StashPerformers: showPerformers(m); return true;
-    case Menu::Impl::Page::StashPerformer: showPerformer(m, state(m).performer); return true;
-    case Menu::Impl::Page::StashStudios: showStudios(m); return true;
-    case Menu::Impl::Page::StashStudio: showStudio(m, state(m).studio); return true;
-    default: return false;
-  }
-}
+void StashPages::showPerformerAgain(Impl& m) { showPerformer(m, state(m).performer); }
+
+void StashPages::showStudioAgain(Impl& m) { showStudio(m, state(m).studio); }
 
 // Each frame: redraws for a new catalog, a sync's state, changed settings
 // or the library's changed ratings and plays, where they show.

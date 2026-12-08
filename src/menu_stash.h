@@ -402,9 +402,9 @@ struct Menu::Impl::StashPages {
   // Settings' section left, or another server chosen in it: a Save under
   // way saves nothing, and what the last one found is no longer said.
   static void leaveSettings(Impl& m);
-  // Menu::showListPage(): a Stash list page shown again as it was left;
-  // false for none of Stash's.
-  static bool showAgain(Impl& m, Menu::Impl::Page page);
+  // kPages' showAgain: the performer or studio shown when the page was left.
+  static void showPerformerAgain(Impl& m);
+  static void showStudioAgain(Impl& m);
   static void drawButton(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
   static void setText(Impl& m, const std::string& text);
   static MenuCommand submitText(Impl& m);

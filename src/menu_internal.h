@@ -233,17 +233,18 @@ struct Menu::Impl {
   enum class Page { Main, Settings, VideoSettings, Files, Library, Focus, StashScenes, StashHome, StashPerformers, StashPerformer,
                     StashStudios, StashStudio, Network, Offline, Places,
                     StashSceneDetails,  // the strip's Scene tab (menu_stash_scene.cpp)
-                    Pin };  // the app lock's PIN asked for (menu_app_lock.cpp)
+                    Pin,  // the app lock's PIN asked for (menu_app_lock.cpp)
+                    Count };  // kPages' size, not a page
   // What each page is and does, by Page (kPages, menu_layout.cpp).
   struct PageKind {
+    Page page;  // the build checks that kPages holds every page once, in order
     enum : unsigned {
-      kAlone = 1,         // pageAlone()
-      kGrouped = 2,       // groupedPage()
-      kList = 4,          // a scrolling list or grid (listOpen())
-      kStash = 8,         // stashPage()
-      kPictures = 16,     // picturesAlone()
-      kThumbnails = 32,   // shows the thumbnailer's pictures (update())
-      kKept = 64,         // the browser where it was last (lastBrowserPage_)
+      kGrouped = 1,       // groupedPage()
+      kList = 2,          // a scrolling list or grid (listOpen())
+      kStash = 4,         // stashPage()
+      kPictures = 8,      // picturesAlone()
+      kThumbnails = 16,   // shows the thumbnailer's pictures (update())
+      kKept = 32,         // the browser where it was last (lastBrowserPage_)
     };
     unsigned is;
     void (*layout)(Impl&);  // layoutBrowser(): the page under the navigation column, or alone
@@ -252,6 +253,13 @@ struct Menu::Impl {
     void (*leave)(Impl&);  // showPage(): before another page shows
     // update(): the new view, before it is kept (view_ is the last).
     void (*update)(Impl&, const MenuView&);
+    // showListPage(): shows it again as it was left; false if it can't be
+    // now. Stash's only while its menu is there. None: showPage() shows it.
+    bool (*showAgain)(Impl&);
+    // A page shown alone (pageAlone()): how low its content reaches with
+    // every row it can show at once (pageAloneTop()), with Advanced settings
+    // on or off.
+    double (*aloneBottom)(Impl&, bool advanced);
   };
   static const PageKind kPages[];
   const PageKind& pageKind() const { return kPages[static_cast<int>(page_)]; }
@@ -630,7 +638,7 @@ struct Menu::Impl {
   void drawBrowser(cairo_t* cr);
   // Video settings and stereo focus show on the page alone, without the
   // sources column.
-  bool pageAlone() const { return pageIs(PageKind::kAlone); }
+  bool pageAlone() const { return pageKind().aloneBottom != nullptr; }
   // ... and only as tall as their content needs: the panel's bottom where
   // it always is, its top lower. The page is laid out from pageTop_ down
   // (0 on the other pages); the panel starts at panelTop_, higher than that
