@@ -1,6 +1,6 @@
 #include "key_picker.h"
 
-#include "scene_renderer.h"  // stereoRect, surroundProjection
+#include "scene_geometry.h"  // stereoRect, surroundProjection
 #include "vr_space.h"         // kPi
 
 #include <algorithm>

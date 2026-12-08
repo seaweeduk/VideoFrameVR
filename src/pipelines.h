@@ -213,7 +213,7 @@ class Pipelines {
                     VkPipelineLayout layout = VK_NULL_HANDLE);
 
   // For the eye pass with its density map, or the plain one.
-  VkPipeline get(Id id, bool plain = false) const { return plain && plain_[id] ? plain_[id] : pipelines_[id]; }
+  VkPipeline get(Id id, bool plain) const { return plain && plain_[id] ? plain_[id] : pipelines_[id]; }
   VkPipeline foveation(bool plain) const { return foveation_[plain ? 1 : 0]; }
   VkPipelineLayout layout() const { return layout_; }
   VkSampler sampler(SamplerId id) const { return samplers_[id]; }

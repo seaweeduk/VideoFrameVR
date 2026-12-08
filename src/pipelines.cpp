@@ -1,6 +1,6 @@
 #include "pipelines.h"
 
-#include "scene_renderer.h"
+#include "scene_geometry.h"
 
 #include <cstdint>
 // The SPIR-V headers declare bare arrays: <cstdint> first.
