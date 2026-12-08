@@ -78,7 +78,6 @@ void RunningVideo::raiseScreen(float meters) {
 void RunningVideo::applyVideoSettings() {
   if (video.hasFormat) {
     format = video.format;
-    formatChosenByUser = true;
     printFormat(format, "remembered");
   }
   screen.zoom = video.zoom;

@@ -94,10 +94,10 @@ class PlaybackSession {
   // What the command line gave: opened by poll() once the app isn't
   // locked, a Stash scene once Stash's catalog is there too.
   void start(const std::string& file) { startFile = file; }
-  // Opens a video with what is remembered about it. True if its format was
-  // remembered. A video given `startAt` (seconds, 0 or more) starts there,
-  // and is not resumed where it was left.
-  bool open(const std::string& requested, double startAt = -1);
+  // Opens a video with what is remembered about it. A video given
+  // `startAt` (seconds, 0 or more) starts there, and is not resumed where it
+  // was left.
+  void open(const std::string& requested, double startAt = -1);
   // ... chosen in the menu (MenuCommand::OpenFile, OpenFileAt), after open().
   void openedByHand(const MenuCommand& c);
   // Closes the running video or photo and leaves the scene empty, keeping
@@ -135,11 +135,10 @@ class PlaybackSession {
   void detectFormat();
   // The video's size (so its format) and its settings are known.
   bool settled() const { return knownWidth > 0 && !awaitingRecord; }
-  // The eyes the format check is to compare: those of a format guessed
-  // from the video's size alone, not chosen by hand and not checked yet. None
-  // otherwise, and for a download still coming (its later keyframes aren't
-  // there yet).
-  std::optional<StereoLayout> formatToCheck() const;
+  // Whether the format check is to compare the eyes of a format guessed from
+  // the video's size alone, not chosen by hand and not checked yet. Not for a
+  // download still coming (its later keyframes aren't there yet).
+  bool formatToCheck() const;
   // ... and its check of this opening hasn't ended: the format may still
   // turn flat.
   bool formatPending() const;

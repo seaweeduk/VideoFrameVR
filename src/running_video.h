@@ -29,7 +29,6 @@ class RunningVideo {
   std::string streamOshash;  // a Stash stream playing: its file's oshash as opened
   ScreenPlacement screen;
   VideoFormat format;
-  bool formatChosenByUser = false;  // stops auto-detection from overriding the user
   VideoSettings video;  // what is remembered about the running video
   // Settings (VideoSettings::Part) of the running video changed in a run of
   // small steps (a slider, a held stick, a drag), stored at glfwGetTime()
