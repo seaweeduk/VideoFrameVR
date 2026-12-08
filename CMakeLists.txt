@@ -194,6 +194,8 @@ add_executable(videoframevr
   src/menu_stash_performers.cpp
   src/menu_stash_preview.cpp
   src/menu_stash_scenes.cpp
+  src/menu_stash_filters.cpp
+  src/menu_stash_results.cpp
   src/menu_stash_settings.cpp
   src/menu_stash_folders.cpp
   src/menu_stash_studios.cpp
