@@ -657,7 +657,7 @@ Strings germanStrings(const Strings& english) {
   s.stashWriteBack.ready = "%s für %s zu senden.";
   s.stashWriteBack.found = "%s in Stash vorhandene Wiedergaben werden ausgelassen.";
   s.stashWriteBack.waitingToo = "%s Änderungen aus der Zeit ohne Stash-Verbindung werden ebenfalls gesendet.";
-  s.stashWriteBack.rules = "Vorhandene Stash-Bewertungen bleiben. Frühere Wiedergaben erhalten den Zeitpunkt der letzten, nur dieser ist lokal gespeichert. Die lokale Bibliothek bleibt unverändert.";
+  s.stashWriteBack.rules = "Deine Bewertungen ersetzen die in Stash; Szenen ohne deine Bewertung behalten ihre. Frühere Wiedergaben erhalten den Zeitpunkt der letzten, nur dieser ist lokal gespeichert. Die lokale Bibliothek bleibt unverändert.";
   s.stashWriteBack.nothing = "Stash hat bereits alle Bewertungen und Wiedergaben. Nichts zu senden.";
   s.stashWriteBack.sending = "Wird gesendet …";
   s.stashWriteBack.done = "%s gesendet.";
@@ -679,7 +679,7 @@ Strings germanStrings(const Strings& english) {
   s.stashWriteBack.tipDryRun = "Vorschau der Übertragung, ohne etwas zu senden.";
   s.stashWriteBack.toggleBasic = "Bewertungen und Verlauf an Stash senden";
   s.stashWriteBack.hintBasic = "Wiedergaben markieren die Szene als gesehen. Stash vorher sichern.";
-  s.stashWriteBack.rulesBasic = "Vorhandene Stash-Bewertungen bleiben. Abgespielte Szenen werden in Stash als gesehen markiert; einen Zeitpunkt speichert Stash dafür nicht. Die lokale Bibliothek bleibt unverändert.";
+  s.stashWriteBack.rulesBasic = "Deine Bewertungen ersetzen die in Stash; Szenen ohne deine Bewertung behalten ihre. Abgespielte Szenen werden in Stash als gesehen markiert; einen Zeitpunkt speichert Stash dafür nicht. Die lokale Bibliothek bleibt unverändert.";
   s.stashWriteBack.tipToggleBasic = "Neue Bewertungen an Stash senden und abgespielte Szenen dort als gesehen markieren. Stash vorher sichern.";
 
   s.focus.allTitle = "Fokus (alle Videos)";

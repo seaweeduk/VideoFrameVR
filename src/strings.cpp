@@ -685,7 +685,7 @@ constexpr Strings englishStrings() {
   s.stashWriteBack.ready = "%s to send, for %s.";
   s.stashWriteBack.found = "%s plays Stash has already are left out.";
   s.stashWriteBack.waitingToo = "%s changes made while Stash couldn't be reached are sent too.";
-  s.stashWriteBack.rules = "Existing Stash ratings stay unchanged. Earlier plays use the last play's timestamp; only that time is stored locally. Your local library stays unchanged.";
+  s.stashWriteBack.rules = "Your ratings replace Stash's; scenes you haven't rated keep theirs. Earlier plays use the last play's timestamp; only that time is stored locally. Your local library stays unchanged.";
   s.stashWriteBack.nothing = "Stash has all your ratings and plays already: nothing to send.";
   s.stashWriteBack.sending = "Sending …";
   s.stashWriteBack.done = "Sent %s.";
@@ -708,7 +708,7 @@ constexpr Strings englishStrings() {
   s.stashWriteBack.group = "Send to Stash";
   s.stashWriteBack.toggleBasic = "Send ratings and plays to Stash";
   s.stashWriteBack.hintBasic = "Plays mark a scene as watched. Back up Stash first.";
-  s.stashWriteBack.rulesBasic = "Existing Stash ratings stay unchanged. Scenes you have played are marked as watched in Stash, which keeps no time for a play. Your local library stays unchanged.";
+  s.stashWriteBack.rulesBasic = "Your ratings replace Stash's; scenes you haven't rated keep theirs. Scenes you have played are marked as watched in Stash, which keeps no time for a play. Your local library stays unchanged.";
   s.stashWriteBack.tipToggleBasic = "Send new ratings to Stash and mark the scenes you play as watched there. Back up Stash first.";
   s.focus.allTitle = "Focus (all videos)";
   s.focus.videoTitle = "Focus (this video)";

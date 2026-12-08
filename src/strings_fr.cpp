@@ -657,7 +657,7 @@ Strings frenchStrings(const Strings& english) {
   s.stashWriteBack.ready = "%s à envoyer, pour %s.";
   s.stashWriteBack.found = "%s lectures déjà dans Stash seront ignorées.";
   s.stashWriteBack.waitingToo = "%s changements faits hors connexion à Stash seront aussi envoyés.";
-  s.stashWriteBack.rules = "Les notes Stash existantes restent intactes. Les anciennes lectures prennent la date de la dernière, seule date stockée localement. La bibliothèque locale reste intacte.";
+  s.stashWriteBack.rules = "Vos notes remplacent celles de Stash ; les scènes que vous n'avez pas notées gardent la leur. Les anciennes lectures prennent la date de la dernière, seule date stockée localement. La bibliothèque locale reste intacte.";
   s.stashWriteBack.nothing = "Stash a déjà toutes vos notes et lectures. Rien à envoyer.";
   s.stashWriteBack.sending = "Envoi …";
   s.stashWriteBack.done = "Envoyé : %s.";
@@ -679,7 +679,7 @@ Strings frenchStrings(const Strings& english) {
   s.stashWriteBack.tipDryRun = "Prévisualiser les données à envoyer, sans rien transmettre.";
   s.stashWriteBack.toggleBasic = "Envoyer notes et lectures à Stash";
   s.stashWriteBack.hintBasic = "Une lecture marque la scène comme vue. Sauvegarder Stash d'abord.";
-  s.stashWriteBack.rulesBasic = "Les notes Stash existantes restent intactes. Les scènes lues sont marquées comme vues dans Stash, qui ne garde pas la date des lectures. La bibliothèque locale reste intacte.";
+  s.stashWriteBack.rulesBasic = "Vos notes remplacent celles de Stash ; les scènes que vous n'avez pas notées gardent la leur. Les scènes lues sont marquées comme vues dans Stash, qui ne garde pas la date des lectures. La bibliothèque locale reste intacte.";
   s.stashWriteBack.tipToggleBasic = "Envoyer les nouvelles notes à Stash et y marquer comme vues les scènes lues ici. Sauvegarder Stash d'abord.";
 
   s.focus.allTitle = "Focus (toutes les vidéos)";

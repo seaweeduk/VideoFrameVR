@@ -657,7 +657,7 @@ Strings japaneseStrings(const Strings& english) {
   s.stashWriteBack.ready = "%sを%s分送信します。";
   s.stashWriteBack.found = "Stashに登録済みの再生%s回分は除外。";
   s.stashWriteBack.waitingToo = "Stashに接続できない間の変更%s件も送信します。";
-  s.stashWriteBack.rules = "Stashの既存評価は変更しません。過去の再生はローカルに残る最終再生日時で登録。ローカルライブラリは変更しません。";
+  s.stashWriteBack.rules = "Stashの評価をローカルの評価で置き換えます。未評価のシーンはStashの評価のままです。過去の再生はローカルに残る最終再生日時で登録。ローカルライブラリは変更しません。";
   s.stashWriteBack.nothing = "評価と再生履歴はすべてStashに登録済み。送信するものはありません。";
   s.stashWriteBack.sending = "送信中…";
   s.stashWriteBack.done = "%sを送信しました。";
@@ -679,7 +679,7 @@ Strings japaneseStrings(const Strings& english) {
   s.stashWriteBack.tipDryRun = "実際には送信せず、送信予定の内容を確認。";
   s.stashWriteBack.toggleBasic = "評価と再生履歴をStashに送信";
   s.stashWriteBack.hintBasic = "再生したシーンは視聴済みになります。先にStashをバックアップ。";
-  s.stashWriteBack.rulesBasic = "Stashの既存評価は変更しません。再生したシーンはStashで視聴済みになります。Stashは再生日時を保存しません。ローカルライブラリは変更しません。";
+  s.stashWriteBack.rulesBasic = "Stashの評価をローカルの評価で置き換えます。未評価のシーンはStashの評価のままです。再生したシーンはStashで視聴済みになります。Stashは再生日時を保存しません。ローカルライブラリは変更しません。";
   s.stashWriteBack.tipToggleBasic = "新しい評価をStashに送信し、再生したシーンをStashで視聴済みにします。先にStashをバックアップ。";
 
   s.focus.allTitle = "フォーカス（全動画）";
