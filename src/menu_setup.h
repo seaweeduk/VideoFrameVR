@@ -311,7 +311,7 @@ struct Menu::Impl::SetupPages {
   static void stopAsking(Impl& m);
   static MenuCommand stashAccepted(Impl& m, const std::string& apiKey);
   static void drawKeyboardPanel(Impl& m, cairo_t* cr);
-  // Add folders (menu_setup_folders.cpp).
+  // Add folders (menu_setup_folders.cpp; its pane's forms, menu_setup_network.cpp).
   static void startFolders(Impl& m);
   static void layoutFolders(Impl& m);
   static void drawFolders(Impl& m, cairo_t* cr);

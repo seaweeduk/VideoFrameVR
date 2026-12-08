@@ -51,6 +51,18 @@ std::string hidden(const std::string& text) {
 
 }  // namespace
 
+// The field typed into: a computer's name (an SFTP one's port or user
+// name), a sign-in's (Menu::network_.form), or Stash's.
+std::string* SetupPages::typed(Impl& m) {
+  SetupMenu& s = *m.setup_;
+  if (s.step == SetupMenu::Step::Folders && s.folders && s.folders->page == SetupFolders::Page::Pick && s.folders->shown.empty()) {
+    SetupFolders& f = *s.folders;
+    return !f.sftp || f.field == 0 ? &f.computer : f.field == 1 ? &f.port : &f.user;
+  }
+  if (s.step != SetupMenu::Step::Stash || s.stash.page == SetupStash::Page::Ask) return nullptr;
+  return &s.stash.text[s.stash.field];
+}
+
 std::string* Menu::Impl::setupText() const {
   return setup_ ? SetupPages::typed(const_cast<Impl&>(*this)) : nullptr;
 }
@@ -93,6 +105,36 @@ void SetupPages::setText(Impl& m, const std::string& text) {
   st.error.clear();
   st.untrusted.clear();
   m.typedChanged();
+}
+
+// The keyboard's Done: a sign-in's next field or Sign in, Connect for a
+// computer added, Stash's.
+MenuCommand SetupPages::submit(Impl& m) {
+  SetupMenu& s = *m.setup_;
+  if (s.step == SetupMenu::Step::Stash) {
+    SetupStash& st = s.stash;
+    if (st.page == SetupStash::Page::SignIn && st.field == SetupStash::User) {
+      st.field = SetupStash::Password;
+      m.dirty_ = true;
+    } else {
+      askStash(m);
+    }
+    return {};
+  }
+  if (m.network_.form.kind != Menu::Impl::SmbForm::Kind::None) return m.submitSmbForm();
+  if (s.folders && s.folders->shown.empty()) {
+    SetupFolders& f = *s.folders;
+    if (f.sftp && f.field < 2) {  // on to the next field
+      if (f.field == 0) splitComputer(f);
+      ++f.field;
+      m.dirty_ = true;
+    } else {
+      addComputer(m);
+    }
+    return {};
+  }
+  m.stopEditing();
+  return {};
 }
 
 void SetupPages::openStashPage(Impl& m, SetupStash::Page page) {
