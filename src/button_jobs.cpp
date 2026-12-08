@@ -20,34 +20,8 @@ namespace {
 
 // The jobs that change a value while held (Zoom in and out, the viewpoint's
 // and the flat screen's moves): a press steps it once, as its slider does;
-// held past kHoldDelay, it goes on at the job's rate until let go.
+// held past kHoldDelay, it goes on at the job's rate (JobHold) until let go.
 constexpr double kHoldDelay = 0.4;  // seconds
-
-// What such a job changes, which way and how fast (its units a second), and
-// whether for the flat screen or surround video; value Count for any other
-// job.
-struct HeldJob {
-  GestureValue value = GestureValue::Count;
-  int direction = 0;
-  double rate = 0;
-  bool flat = false;
-};
-
-HeldJob heldJob(Job job) {
-  switch (job) {
-    case Job::ZoomIn: return {GestureValue::Zoom, 1, 40};
-    case Job::ZoomOut: return {GestureValue::Zoom, -1, 40};
-    // Half the radius in five seconds.
-    case Job::ViewpointUp: return {GestureValue::ViewpointHeight, 1, 100};
-    case Job::ViewpointDown: return {GestureValue::ViewpointHeight, -1, 100};
-    case Job::ViewpointRight: return {GestureValue::ViewpointSideways, 1, 100};
-    case Job::ViewpointLeft: return {GestureValue::ViewpointSideways, -1, 100};
-    // A metre a second.
-    case Job::ScreenUp: return {GestureValue::ScreenElevation, 1, 100, true};
-    case Job::ScreenDown: return {GestureValue::ScreenElevation, -1, 100, true};
-    default: return {};
-  }
-}
 
 template <typename... Args>
 std::string printed(const char* format, Args... args) {
@@ -169,7 +143,7 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
 }
 
 bool ButtonJobs::pressHeld(Job job, int hand, double now, JobAction& action) {
-  const HeldJob held = heldJob(job);
+  const JobHold& held = jobInfo(job).hold;
   if (held.value == GestureValue::Count) return false;
   if (held.flat != (running.format.projection == Projection::Flat)) {
     action.said = held.flat ? strings().jobs.flatOnly : strings().jobs.notForFlat;
@@ -295,11 +269,11 @@ void ButtonJobs::letGo(GestureValue value) {
   if (value == GestureValue::Zoom) running.zoomLetGo();
 }
 
-bool ButtonJobs::zoomHeld() const { return hold && heldJob(hold->job).value == GestureValue::Zoom; }
+bool ButtonJobs::zoomHeld() const { return hold && jobInfo(hold->job).hold.value == GestureValue::Zoom; }
 
 GestureValue ButtonJobs::holdJob(const JobInput& jobs, double now) {
   if (!hold) return GestureValue::Count;
-  const GestureValue value = heldJob(hold->job).value;
+  const GestureValue value = jobInfo(hold->job).hold.value;
   if (running.currentFile != hold->file) {
     hold.reset();  // stored as the video changed
     return GestureValue::Count;
@@ -307,18 +281,18 @@ GestureValue ButtonJobs::holdJob(const JobInput& jobs, double now) {
   // Held jobs for what is open: the flat screen or surround video.
   const bool flat = running.format.projection == Projection::Flat;
   const auto here = [flat](Job job) {
-    const HeldJob held = heldJob(job);
+    const JobHold& held = jobInfo(job).hold;
     return held.value != GestureValue::Count && held.flat == flat;
   };
   // A job of these the other hand holds, if any.
   Job other = Job::None;
   for (int j = 0; j < kJobs && other == Job::None; ++j)
-    if (here(static_cast<Job>(j)) && jobs.isHeld(static_cast<Job>(j), 1 - hold->hand))
+    if (jobs.isHeld(static_cast<Job>(j), 1 - hold->hand) && here(static_cast<Job>(j)))
       other = static_cast<Job>(j);
   const bool works = here(hold->job);
   if (works && !jobs.isHeld(hold->job, hold->hand) && other != Job::None) {
     // Let go while the other hand holds one too: it goes on with that.
-    if (heldJob(other).value != value) letGo(value);
+    if (jobInfo(other).hold.value != value) letGo(value);
     hold->job = other;
     hold->hand = 1 - hold->hand;
     hold->at = now;
@@ -326,7 +300,7 @@ GestureValue ButtonJobs::holdJob(const JobInput& jobs, double now) {
     letGo(value);
     hold.reset();
   } else if (now > hold->start + kHoldDelay) {
-    const HeldJob held = heldJob(hold->job);
+    const JobHold& held = jobInfo(hold->job).hold;
     const double from = std::max(hold->at, hold->start + kHoldDelay);
     change(value, held.direction * held.rate * (now - from));
     hold->at = now;

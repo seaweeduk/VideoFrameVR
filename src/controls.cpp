@@ -35,6 +35,12 @@ using S = JobSection;
 using N = JobNeeds;
 using L = JobLength;
 using M = MenuCommand;
+using V = GestureValue;
+
+constexpr JobHold kHeld{true};
+JobHold adjusts(GestureValue value, int direction, double rate, bool flat = false) {
+  return {true, value, direction, rate, flat};
+}
 
 const JobInfo kJobTable[] = {
     {"none", S::None, [](const Strings& t) { return t.jobs.nothing; }, N::Nothing, L::None, {}},
@@ -93,7 +99,7 @@ const JobInfo kJobTable[] = {
     {"passthrough", S::Picture, [](const Strings& t) { return t.jobs.passthrough; }, N::Nothing,
      L::None, command(M::TogglePassthrough)},
     {"peek_room", S::Picture, [](const Strings& t) { return t.jobs.peekRoom; }, N::Nothing,
-     L::None, {}, true},
+     L::None, {}, kHeld},
     {"opacity", S::Picture, [](const Strings& t) { return t.jobs.opacity; }, N::File, L::None, {}},
     {"match_room", S::Picture, [](const Strings& t) { return t.jobs.matchRoom; },
      N::Nothing, L::None, command(M::ToggleMatchRoom)},
@@ -105,25 +111,28 @@ const JobInfo kJobTable[] = {
      command(M::ToggleTvGamma)},
     {"motion", S::Picture, [](const Strings& t) { return t.jobs.motion; }, N::Nothing, L::None,
      command(M::ToggleMotion)},
-    {"zoom_in", S::Picture, [](const Strings& t) { return t.jobs.zoomIn; }, N::File, L::None, {}, true},
+    {"zoom_in", S::Picture, [](const Strings& t) { return t.jobs.zoomIn; }, N::File, L::None, {},
+     adjusts(V::Zoom, 1, 40)},
     {"zoom_out", S::Picture, [](const Strings& t) { return t.jobs.zoomOut; }, N::File, L::None,
-     {}, true},
+     {}, adjusts(V::Zoom, -1, 40)},
+    // Half the radius in five seconds.
     {"viewpoint_up", S::Picture, [](const Strings& t) { return t.jobs.viewpointUp; }, N::File, L::None,
-     {}, true},
+     {}, adjusts(V::ViewpointHeight, 1, 100)},
     {"viewpoint_down", S::Picture, [](const Strings& t) { return t.jobs.viewpointDown; }, N::File,
-     L::None, {}, true},
+     L::None, {}, adjusts(V::ViewpointHeight, -1, 100)},
     {"viewpoint_left", S::Picture, [](const Strings& t) { return t.jobs.viewpointLeft; }, N::File,
-     L::None, {}, true},
+     L::None, {}, adjusts(V::ViewpointSideways, -1, 100)},
     {"viewpoint_right", S::Picture, [](const Strings& t) { return t.jobs.viewpointRight; }, N::File,
-     L::None, {}, true},
+     L::None, {}, adjusts(V::ViewpointSideways, 1, 100)},
     {"stereo_focus", S::Picture, [](const Strings& t) { return t.jobs.stereoFocus; }, N::Nothing,
      L::None, {}},
     {"show_focus_target", S::Picture, [](const Strings& t) { return t.jobs.showFocusTarget; },
      N::Nothing, L::None, {}},
+    // A metre a second.
     {"screen_up", S::Picture, [](const Strings& t) { return t.jobs.screenUp; }, N::File, L::None,
-     {}, true},
+     {}, adjusts(V::ScreenElevation, 1, 100, true)},
     {"screen_down", S::Picture, [](const Strings& t) { return t.jobs.screenDown; }, N::File,
-     L::None, {}, true},
+     L::None, {}, adjusts(V::ScreenElevation, -1, 100, true)},
     {"reset_screen", S::Picture, [](const Strings& t) { return t.jobs.resetScreen; }, N::File,
      L::None, command(M::ResetScreen)},
     {"reset_picture", S::Picture, [](const Strings& t) { return t.jobs.resetPicture; }, N::File,
@@ -732,7 +741,7 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
         if (tap == Tap::Waiting && !(hand.controls & bit)) {  // down and up within a frame
           fire(job, true);
           tap = Tap::Done;
-        } else if (tap == Tap::Waiting && jobInfo(job).held && now - pressedAt_[h][c] >= kHoldStart) {
+        } else if (tap == Tap::Waiting && jobInfo(job).hold.held && now - pressedAt_[h][c] >= kHoldStart) {
           fire(job, true);
           tap = Tap::Holding;
         } else if (tap == Tap::Holding) {

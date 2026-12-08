@@ -37,6 +37,18 @@ enum class JobNeeds : uint8_t { Nothing, File, Video };
 // The seek length a job goes by: none, Skip's or Big skip's (settings.h).
 enum class JobLength : uint8_t { None, Skip, BigSkip };
 
+// Whether it goes on while its button is held (Peek at the room, Zoom in and
+// out), where others happen once a press. One that changes a value while held
+// (ButtonJobs): what, which way and how fast (its units a second), and
+// whether for the flat screen or surround video; value Count for any other.
+struct JobHold {
+  bool held = false;
+  GestureValue value = GestureValue::Count;
+  int direction = 0;
+  double rate = 0;
+  bool flat = false;
+};
+
 struct JobInfo {
   const char* id;  // saved; never changed once released
   JobSection section;
@@ -46,9 +58,7 @@ struct JobInfo {
   // How it runs: this command, as if the menu sent it (its value times the
   // length's seconds, where it has one); None: main.cpp does it itself.
   MenuCommand command;
-  // It goes on while its button is held (Peek at the room, Zoom in and out),
-  // where others happen once a press.
-  bool held = false;
+  JobHold hold;
 };
 const JobInfo& jobInfo(Job job);
 // Its label as the chooser shows it, with the lengths' seconds.
@@ -168,7 +178,7 @@ struct JobInput {
 // button that chooses.
 // A press of a gesture's button (GestureMap::tapOnRelease()) waits: let go
 // within kHoldStart, its job is done then, as a tap. Held longer, a held
-// job (JobInfo::held) starts and goes on until it is let go, and no gesture
+// job (JobHold::held) starts and goes on until it is let go, and no gesture
 // starts with that press (holdingJob()); another job waits for the release.
 // Once the gesture gets under way (cancelTap()), the press does no job.
 // A hand that loses its controller or the app's focus isn't letting go:
