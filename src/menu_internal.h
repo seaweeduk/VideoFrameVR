@@ -1519,7 +1519,18 @@ struct Menu::Impl {
   void damagePointedParts(PointedPart (&pointedWas)[3], int pointedWasCount, bool listMoved, bool sideMoved,
                           std::vector<Damage>& pointed);
   void redrawStrip(bool stripAll, bool onlyTime);
-  void startBands();
+  // The side column moved on the GPU (shiftSide()), or drawn where it can't be.
+  void shiftSideOrDraw();
+  // The list, or What's new's notes, moved on the GPU: false if it can't be.
+  bool shiftContent();
+  void drawBrowserParts(const std::vector<Damage>& parts);
+  // Scrolled while `damage` changed: false if the list can't be moved.
+  bool shiftAndDrawChanges(const std::vector<Damage>& damage, const std::vector<Damage>& pointed,
+                           bool listMoved, bool sideMoved);
+  // All of the browser drawn anew in bands (bands_), or again at the next
+  // redraw while uploads to the texture shown still wait; `asked`: the
+  // changes asked of it aren't drawn into that texture.
+  void replaceBrowser(bool asked);
   void drawNextBand();
   void publishBands();
   // Redraws the browser's rows [y0, y1) (all of them by default) at the next texture().
