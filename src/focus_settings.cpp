@@ -22,6 +22,38 @@ constexpr Range kDistance{value_range::kFocusDistance}, kRange{value_range::kFoc
     kAccuracy{value_range::kFocusAccuracy}, kBaseline{value_range::kFocusBaseline},
     kOffset{value_range::kFocusOffset}, kIpd{value_range::kIpd};
 
+// FocusSettings' numbers after its mode, in the order of the focus2= token,
+// with their focus2_* key, the control that changes them and their range.
+struct Field {
+  int FocusSettings::*member;
+  const char* key;
+  FocusControl control;
+  Range range;
+};
+constexpr Field kFields[] = {
+    {&FocusSettings::distanceCm, "distance_cm", FocusControl::Distance, kDistance},
+    {&FocusSettings::baselineMm, "camera_mm", FocusControl::Baseline, kBaseline},
+    {&FocusSettings::minCm, "min_cm", FocusControl::MinDistance, kRange},
+    {&FocusSettings::maxCm, "max_cm", FocusControl::MaxDistance, kRange},
+    {&FocusSettings::speed, "speed", FocusControl::Transition, kSpeed},
+    {&FocusSettings::sensitivity, "sensitivity", FocusControl::Sensitivity, kSensitivity},
+    {&FocusSettings::accuracy, "accuracy", FocusControl::Accuracy, kAccuracy},
+    {&FocusSettings::pitchDeg, "pitch", FocusControl::Pitch, kOffset},
+    {&FocusSettings::yawDeg, "yaw", FocusControl::Yaw, kOffset},
+};
+
+const Field* fieldFor(FocusControl control) {
+  for (const Field& field : kFields)
+    if (field.control == control) return &field;
+  return nullptr;
+}
+
+const Field* fieldNamed(const std::string& key) {
+  for (const Field& field : kFields)
+    if (key == field.key) return &field;
+  return nullptr;
+}
+
 const char* modeName(FocusMode m) {
   return m == FocusMode::Manual ? "manual" : m == FocusMode::Automatic ? "auto" : "off";
 }
@@ -34,17 +66,9 @@ FocusMode modeFromName(const std::string& s) {
 FocusSettings sanitized(FocusSettings f) {
   f.mode = static_cast<FocusMode>(
       std::clamp(static_cast<int>(f.mode), 0, static_cast<int>(FocusMode::kCount) - 1));
-  f.distanceCm = kDistance.clamp(f.distanceCm);
-  f.baselineMm = kBaseline.clamp(f.baselineMm);
-  f.minCm = kRange.clamp(f.minCm);
-  f.maxCm = kRange.clamp(f.maxCm);
+  for (const Field& field : kFields) f.*field.member = field.range.clamp(f.*field.member);
   if (f.minCm >= f.maxCm) f.maxCm = kRange.next(f.minCm, 1);
   if (f.minCm >= f.maxCm) f.minCm = kRange.next(f.maxCm, -1);
-  f.speed = kSpeed.clamp(f.speed);
-  f.sensitivity = kSensitivity.clamp(f.sensitivity);
-  f.accuracy = kAccuracy.clamp(f.accuracy);
-  f.pitchDeg = kOffset.clamp(f.pitchDeg);
-  f.yawDeg = kOffset.clamp(f.yawDeg);
   return f;
 }
 
@@ -87,20 +111,9 @@ std::vector<int> numbers(const std::string& list) {
 }  // namespace
 
 int nextFocusStep(FocusControl control, int value, int direction) {
-  switch (control) {
-    case FocusControl::Distance: return kDistance.next(value, direction);
-    case FocusControl::MinDistance:
-    case FocusControl::MaxDistance: return kRange.next(value, direction);
-    case FocusControl::Transition: return kSpeed.next(value, direction);
-    case FocusControl::Sensitivity: return kSensitivity.next(value, direction);
-    case FocusControl::Accuracy: return kAccuracy.next(value, direction);
-    case FocusControl::Ipd: return kIpd.next(value, direction);
-    case FocusControl::Baseline:
-      return kBaseline.next(value, direction);
-    case FocusControl::Pitch:
-    case FocusControl::Yaw: return kOffset.next(value, direction);
-    default: return value + direction;
-  }
+  if (control == FocusControl::Ipd) return kIpd.next(value, direction);
+  const Field* field = fieldFor(control);
+  return field ? field->range.next(value, direction) : value + direction;
 }
 
 bool applyFocusControl(FocusControl control, double value, bool& videoOwn, FocusSettings& video,
@@ -139,8 +152,6 @@ bool applyFocusControl(FocusControl control, double value, bool& videoOwn, Focus
   FocusSettings f = current;
   switch (control) {
     case FocusControl::Mode: f.mode = static_cast<FocusMode>(v); break;
-    case FocusControl::Distance: f.distanceCm = v; break;
-    case FocusControl::Baseline: f.baselineMm = v; break;
     case FocusControl::MinDistance:
       f.minCm = kRange.clamp(v);
       if (f.minCm >= f.maxCm) f.maxCm = kRange.next(f.minCm, 1);
@@ -149,12 +160,9 @@ bool applyFocusControl(FocusControl control, double value, bool& videoOwn, Focus
       f.maxCm = kRange.clamp(v);
       if (f.minCm >= f.maxCm) f.minCm = kRange.next(f.maxCm, -1);
       break;
-    case FocusControl::Transition: f.speed = v; break;
-    case FocusControl::Sensitivity: f.sensitivity = v; break;
-    case FocusControl::Accuracy: f.accuracy = v; break;
-    case FocusControl::Pitch: f.pitchDeg = v; break;
-    case FocusControl::Yaw: f.yawDeg = v; break;
-    default: break;
+    default:
+      if (const Field* field = fieldFor(control)) f.*field->member = v;
+      break;
   }
   video = sanitized(f);
   videoOwn = true;
@@ -163,9 +171,8 @@ bool applyFocusControl(FocusControl control, double value, bool& videoOwn, Focus
 
 std::string focusToken(const FocusSettings& f) {
   std::ostringstream out;
-  out << "focus2=" << static_cast<int>(f.mode) << ',' << f.distanceCm << ',' << f.baselineMm
-      << ',' << f.minCm << ',' << f.maxCm << ',' << f.speed << ',' << f.sensitivity << ','
-      << f.accuracy << ',' << f.pitchDeg << ',' << f.yawDeg;
+  out << "focus2=" << static_cast<int>(f.mode);
+  for (const Field& field : kFields) out << ',' << f.*field.member;
   return out.str();
 }
 
@@ -174,11 +181,9 @@ bool parseFocusToken(const std::string& token, FocusSettings& f) {
   if (token.rfind("focus2=", 0) == 0) {
     const std::vector<int> v = numbers(token.substr(7));
     FocusSettings s;
-    int* fields[] = {nullptr,     &s.distanceCm,  &s.baselineMm, &s.minCm,    &s.maxCm,
-                     &s.speed,    &s.sensitivity, &s.accuracy,   &s.pitchDeg, &s.yawDeg};
-    for (size_t i = 0; i < v.size() && i < std::size(fields); ++i) {
+    for (size_t i = 0; i < v.size() && i <= std::size(kFields); ++i) {
       if (i == 0) s.mode = static_cast<FocusMode>(v[0]);
-      else *fields[i] = v[i];
+      else s.*kFields[i - 1].member = v[i];
     }
     f = sanitized(s);
     return true;
@@ -224,17 +229,8 @@ bool FocusSettingsReader::read(const std::string& key, const std::string& value)
   }
   if (key.rfind("focus2_", 0) == 0) {
     const std::string k = key.substr(7);
-    FocusSettings& f = current_;
-    if (k == "mode") f.mode = modeFromName(value);
-    else if (k == "distance_cm") f.distanceCm = v;
-    else if (k == "camera_mm") f.baselineMm = v;
-    else if (k == "min_cm") f.minCm = v;
-    else if (k == "max_cm") f.maxCm = v;
-    else if (k == "speed") f.speed = v;
-    else if (k == "sensitivity") f.sensitivity = v;
-    else if (k == "accuracy") f.accuracy = v;
-    else if (k == "pitch") f.pitchDeg = v;
-    else if (k == "yaw") f.yawDeg = v;
+    if (k == "mode") current_.mode = modeFromName(value);
+    else if (const Field* field = fieldNamed(k)) current_.*field->member = v;
     else return false;
     currentSeen_ = true;
     return true;
@@ -264,12 +260,9 @@ void FocusSettingsReader::finish(FocusSettings& f, FocusPreferences& p) const {
 
 std::string focusSettingLines(const FocusSettings& f, const FocusPreferences& p) {
   std::ostringstream out;
-  out << "focus2_mode=" << modeName(f.mode) << "\nfocus2_distance_cm=" << f.distanceCm
-      << "\nfocus2_camera_mm=" << f.baselineMm << "\nfocus2_min_cm=" << f.minCm
-      << "\nfocus2_max_cm=" << f.maxCm << "\nfocus2_speed=" << f.speed
-      << "\nfocus2_sensitivity=" << f.sensitivity << "\nfocus2_accuracy=" << f.accuracy
-      << "\nfocus2_pitch=" << f.pitchDeg << "\nfocus2_yaw=" << f.yawDeg
-      << "\nfocus_enabled=" << (p.enabled ? 1 : 0)
+  out << "focus2_mode=" << modeName(f.mode);
+  for (const Field& field : kFields) out << "\nfocus2_" << field.key << '=' << f.*field.member;
+  out << "\nfocus_enabled=" << (p.enabled ? 1 : 0)
       << "\nfocus_diagnostics=" << (p.showTarget ? 1 : 0)
       << "\nfocus_target=" << (p.eyeTracking ? "eyes" : "head")
       << "\ngaze_correction=" << (p.gazeCorrect ? 1 : 0)
