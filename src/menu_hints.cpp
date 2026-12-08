@@ -18,7 +18,7 @@ constexpr int kHintW = 1400 + 2 * kPillShadow, kHintH = kPillHeight;
 
 }  // namespace
 
-void Menu::setHintBindings(const ControllerBindings& bindings) {
+void Menu::Impl::setHintBindings(const ControllerBindings& bindings) {
   if (!hints_) hints_ = std::make_unique<MenuHints>();
   MenuHints& h = *hints_;
   if (bindings == h.bindings && (h.art || h.loading.running())) return;
@@ -28,7 +28,7 @@ void Menu::setHintBindings(const ControllerBindings& bindings) {
   });
 }
 
-const Texture* Menu::drawHint(Hint hint, int& width, int& height) {
+const Texture* Menu::Impl::drawHint(Hint hint, int& width, int& height) {
   if (!hints_) hints_ = std::make_unique<MenuHints>();
   MenuHints& h = *hints_;
   if (h.loading.running()) h.loading.take(h.art);
@@ -139,7 +139,7 @@ const Texture* Menu::drawHint(Hint hint, int& width, int& height) {
   return h.canvas.texture();
 }
 
-void Menu::drawNotice(cairo_t* cr, double w, double h, NoticeIcon icon, const std::string& text,
+void Menu::Impl::drawNotice(cairo_t* cr, double w, double h, NoticeIcon icon, const std::string& text,
                       double drawn[4]) {
   static_assert(kNoticeH[0] == kPillH && kNoticeShadow == kPillShadow, "the hints' pill");
   // The icon from the pill's left, then the text; at its right as the hints'.
@@ -191,7 +191,7 @@ void Menu::drawNotice(cairo_t* cr, double w, double h, NoticeIcon icon, const st
   drawn[3] = std::min(h, y + pillH + reach) - drawn[1];
 }
 
-void Menu::drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& ring, double drawn[4]) {
+void Menu::Impl::drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& ring, double drawn[4]) {
   // The ring in the pill's round start (its box kRingBox across, kRingIn from
   // the pill's left), the text kRingGap after it; the stars kStar wide.
   constexpr double kRingIn = 8, kRingBox = 72, kRingGap = 14, kTextGap = 12, kEnd = 40;
@@ -299,7 +299,7 @@ void Menu::drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& rin
   drawn[3] = std::min(h, y + pillH + reach) - drawn[1];
 }
 
-bool Menu::pointingAtLongList(int& page) const {
+bool Menu::Impl::pointingAtLongList(int& page) const {
   page = static_cast<int>(page_);
   if (setup_ || !listOpen() || !onListContent(hovered_)) return false;
   if (dialog_ == Dialog::WhatsNew) return true;
@@ -308,7 +308,7 @@ bool Menu::pointingAtLongList(int& page) const {
   return list_.count > list_.rows;
 }
 
-bool Menu::pointingAtVolume() const {
+bool Menu::Impl::pointingAtVolume() const {
   if (setup_ || hovered_ < 0 || hovered_ >= static_cast<int>(buttons_.size())) return false;
   const Button& b = buttons_[hovered_];
   return b.panel == kMain &&

@@ -1,3 +1,4 @@
+#include "menu_internal.h"
 #include "menu_style.h"
 
 #include <pango/pangocairo.h>
@@ -46,7 +47,7 @@ void ellipse(cairo_t* cr, double cx, double cy, double rx, double ry, double fro
 // Draws an icon in colour r, g, b centered at (cx, cy) in an s-sized box;
 // one drawn in one paint (onePaint()) can be drawn at alpha a. SkipBack
 // and SkipForward show `number`, the seconds they jump.
-void Menu::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s, double r, double g,
+void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s, double r, double g,
                     double b, double a, int number) {
   const double x = cx - s / 2, y = cy - s / 2;
   cairo_save(cr);
@@ -893,7 +894,7 @@ void Menu::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s, doub
   cairo_restore(cr);
 }
 
-void Menu::batteryIcon(cairo_t* cr, double x, double y, double w, double h, double level, bool charging,
+void Menu::Impl::batteryIcon(cairo_t* cr, double x, double y, double w, double h, double level, bool charging,
                        double r, double g, double b) {
   const double line = strip::kTabIcon * 1.8 / 24;  // as the tabs' icons (beginIcon24())
   const double tip = 2.5, body = w - tip;
@@ -927,7 +928,7 @@ void Menu::batteryIcon(cairo_t* cr, double x, double y, double w, double h, doub
 
 // Faded at alpha in place, an icon whose parts overlap would show the
 // overlap: those are faded through a temporary surface (drawButtons()).
-bool Menu::onePaint(Icon icon) {
+bool Menu::Impl::onePaint(Icon icon) {
   switch (icon) {
     case Icon::FolderUp:  // its arrow cut out of the folder
     case Icon::Settings:
@@ -1012,7 +1013,7 @@ bool Menu::onePaint(Icon icon) {
   return false;
 }
 
-void Menu::iconPath24(cairo_t* cr, Icon icon) {
+void Menu::Impl::iconPath24(cairo_t* cr, Icon icon) {
   switch (icon) {
     case Icon::Pin:  // a pushpin
       cairo_move_to(cr, 8, 3);

@@ -53,7 +53,7 @@ std::string remoteControlText(const RemoteControlStrings& t, const RemoteControl
 
 }  // namespace
 
-void Menu::layoutSettings() {
+void Menu::Impl::layoutSettings() {
   switch (settingsPages_.panel) {
     case SettingsPanel::ScriptAddress:
       layoutScriptAddress();
@@ -74,12 +74,12 @@ void Menu::layoutSettings() {
   layoutSettingsSection(settingsPages_.section);
 }
 
-void Menu::showStashSettings() {
+void Menu::Impl::showStashSettings() {
   showPage(Page::Settings);
   settingsPages_.section = SettingsSection::Stash;
 }
 
-void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash) {
+void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash) {
   const Strings& t = text();
   PageLayout page(*this, t.settings);
   // The servers' section is named for every kind, whichever is in use.
@@ -361,7 +361,7 @@ void Menu::layoutSettingsSection(SettingsSection section, const StashSettingsSho
 
 // Help: What's new (if this build has notes for this device), and the logs
 // and settings saved for a bug report, and how that went.
-void Menu::layoutHelpGroup(PageLayout& page, int column) {
+void Menu::Impl::layoutHelpGroup(PageLayout& page, int column) {
   using State = DiagnosticsExport::State;
   const DiagnosticsStrings& t = text().diagnostics;
   const State state = view_.diagnostics;
@@ -388,7 +388,7 @@ void Menu::layoutHelpGroup(PageLayout& page, int column) {
 #ifndef NDEBUG
 // Both sections with every row that can show at once, laid out and taken
 // away again.
-void Menu::checkSettingsFit() {
+void Menu::Impl::checkSettingsFit() {
   settingsPages_.settingsFitChecked = &text();
   const MenuView saved = view_;
   const OpenList openList = openList_;
@@ -465,7 +465,7 @@ void Menu::checkSettingsFit() {
 
 // The update dialog: a newer release of the managed GitHub install, and once
 // the user updates, how that goes. The check itself never shows.
-void Menu::layoutUpdateDialog(DialogLayout& dialog) {
+void Menu::Impl::layoutUpdateDialog(DialogLayout& dialog) {
   using State = ReleaseUpdate::State;
   using Ink = DialogLayout::Ink;
   const State state = view_.releaseUpdate;
@@ -499,4 +499,4 @@ void Menu::layoutUpdateDialog(DialogLayout& dialog) {
 }
 
 // The settings pages: they share the browser's Settings source.
-bool Menu::settingsShown() const { return page_ == Page::Settings; }
+bool Menu::Impl::settingsShown() const { return page_ == Page::Settings; }

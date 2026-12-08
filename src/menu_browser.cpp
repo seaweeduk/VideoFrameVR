@@ -19,9 +19,9 @@ namespace fs = std::filesystem;
 
 // The file browser: the folder's contents, list and gallery.
 
-void Menu::showFileBrowser() { openFiles(FileKind::Video); }
+void Menu::Impl::showFileBrowser() { openFiles(FileKind::Video); }
 
-void Menu::openFiles(FileKind kind) {
+void Menu::Impl::openFiles(FileKind kind) {
   refreshPlaces();
   const bool returning = page_ != Page::Main && !directory().empty();
   if (kind != FileKind::Video) stopChoosingStashFolder();  // a subtitle file is chosen instead
@@ -49,14 +49,14 @@ void Menu::openFiles(FileKind kind) {
     scrollIntoView(view_.currentFile);
 }
 
-void Menu::rememberFolderView() {
+void Menu::Impl::rememberFolderView() {
   if (folders_ && !directory().empty())
     folders_->set(directory(), {static_cast<int>(files_.sort), gallery_});
 }
 
 // Reads the folder and returns to where the browser was in it this session
 // (its search and the item in view), else to its top.
-void Menu::openDirectory(const std::string& dir, const std::vector<std::string>& fallbacks) {
+void Menu::Impl::openDirectory(const std::string& dir, const std::vector<std::string>& fallbacks) {
   if (page_ == Page::Files) saveBrowsing();
   if (dir != directory()) {
     editing_ = false;
@@ -90,7 +90,7 @@ void Menu::openDirectory(const std::string& dir, const std::vector<std::string>&
 }
 
 // A folder read in the background has arrived: back to the place in it.
-void Menu::folderRead() {
+void Menu::Impl::folderRead() {
   if (page_ != Page::Files) return;
   scrollToItem(files_.returnTo.anchor, files_.returnTo.rowsFromTop, files_.returnTo.index);
   if (!files_.revealPath.empty()) scrollIntoView(files_.revealPath);
@@ -99,7 +99,7 @@ void Menu::folderRead() {
 }
 
 // Also what makes the library notice moved and changed files in the folder.
-void Menu::lookUpRecords() {
+void Menu::Impl::lookUpRecords() {
   if (!library_) return;
   files_.records = services_.lookUp(files_.listing.entries());
   files_.recordsGeneration = library_->generation();
@@ -109,7 +109,7 @@ void Menu::lookUpRecords() {
 // rating, plays, last played, length) are redrawn: redrawing the whole list
 // hides the highlight and ignores clicks until it's done, and a folder's
 // videos found at a new place change one after another.
-void Menu::recordsChanged(const std::vector<VideoRecord>& before) {
+void Menu::Impl::recordsChanged(const std::vector<VideoRecord>& before) {
   const std::vector<FolderListing::Entry>& entries = files_.listing.entries();
   if (before.size() != files_.records.size() || files_.records.size() != entries.size()) {
     browserChanged(list_.top - 4, list_.bottom + 4);
@@ -138,7 +138,7 @@ void Menu::recordsChanged(const std::vector<VideoRecord>& before) {
 // those without (unrated, never played) after the others either way, and
 // ties by name. Only when the folder is read or the order chosen: a rating
 // changed meanwhile doesn't move its row away from the pointer.
-void Menu::arrangeByRecords() {
+void Menu::Impl::arrangeByRecords() {
   if (stashCovers_ && fieldOf(files_.sort) == kByName) {  // by what is shown: Stash's titles
     arrangeByTitles();
     return;
@@ -167,12 +167,12 @@ void Menu::arrangeByRecords() {
   files_.records = std::move(records);
 }
 
-void Menu::refreshDirectory() {
+void Menu::Impl::refreshDirectory() {
   if (!directory().empty()) openDirectory(directory());
 }
 
 // Remembers the folder's search and the item in view, if it is listed.
-void Menu::saveBrowsing() {
+void Menu::Impl::saveBrowsing() {
   if (!listShowsFolder_ || directory().empty() || files_.kind != FileKind::Video ||
       files_.listing.reading())
     return;
@@ -181,23 +181,23 @@ void Menu::saveBrowsing() {
   if (!listAnchor(b.anchor, b.rowsFromTop, &b.index)) b.anchor.clear();
 }
 
-int Menu::folderColumns() const {
+int Menu::Impl::folderColumns() const {
   return gallery_ && files_.kind == FileKind::Video ? kGalleryColumns : 1;
 }
 
-int Menu::folderRows() const {
+int Menu::Impl::folderRows() const {
   if (folderColumns() > 1) return editingFilter() ? kEditingGalleryRows : kGalleryRows;
   return editingFilter() ? kEditingFileRows : kFileRows;
 }
 
 // A video (or a partial download Previous and Next go through) the folder's
 // list shows.
-bool Menu::listedVideo(const FolderListing::Entry& entry) const {
+bool Menu::Impl::listedVideo(const FolderListing::Entry& entry) const {
   return !entry.directory && (isVideoFile(entry.path) || isListedPartial(entry.path)) &&
          matchesFilter(entry, files_.filter);
 }
 
-std::vector<std::string> Menu::listedVideos() const {
+std::vector<std::string> Menu::Impl::listedVideos() const {
   std::vector<std::string> paths;
   for (const FolderListing::Entry& entry : files_.listing.entries())
     if (listedVideo(entry)) paths.push_back(entry.path);
@@ -205,18 +205,18 @@ std::vector<std::string> Menu::listedVideos() const {
 }
 
 // The paths the folder's list shows, in order.
-std::vector<std::string> Menu::listedPaths() const {
+std::vector<std::string> Menu::Impl::listedPaths() const {
   std::vector<std::string> paths;
   for (const FolderListing::Entry& entry : files_.listing.entries())
     if (matchesFilter(entry, files_.filter)) paths.push_back(entry.path);
   return paths;
 }
 
-bool Menu::matchesFilter(const FolderListing::Entry& entry, const std::string& filter) const {
+bool Menu::Impl::matchesFilter(const FolderListing::Entry& entry, const std::string& filter) const {
   return stashCovers_ ? stashCovers_->matches(entry, filter) : FolderListing::matches(entry, filter);
 }
 
-int Menu::folderMatchCount() const {
+int Menu::Impl::folderMatchCount() const {
   int n = 0;
   for (const FolderListing::Entry& entry : files_.listing.entries()) n += matchesFilter(entry, files_.filter);
   return n;
@@ -226,7 +226,7 @@ int Menu::folderMatchCount() const {
 // item last scrolled to if it still is (so switching list and thumbnails
 // back and forth stays put), else the first item shown whole; and how many
 // rows below the list's top it is.
-bool Menu::listAnchor(std::string& path, double& rowsFromTop, std::optional<int>* index) const {
+bool Menu::Impl::listAnchor(std::string& path, double& rowsFromTop, std::optional<int>* index) const {
   if (!listShowsFolder_) return false;
   const std::vector<std::string> paths = listedPaths();
   const int columns = folderColumns();
@@ -253,7 +253,7 @@ bool Menu::listAnchor(std::string& path, double& rowsFromTop, std::optional<int>
 // Scrolls so the item is that many rows below the list's top (as near as the
 // list allows); if it is not listed, the one now at `index` (none: to the
 // top).
-void Menu::scrollToItem(const std::string& path, double rowsFromTop, std::optional<int> index) {
+void Menu::Impl::scrollToItem(const std::string& path, double rowsFromTop, std::optional<int> index) {
   files_.lastAnchor = path;
   const std::vector<std::string> paths = listedPaths();
   const auto found = std::find(paths.begin(), paths.end(), path);
@@ -271,7 +271,7 @@ void Menu::scrollToItem(const std::string& path, double rowsFromTop, std::option
 }
 
 // Scrolls as little as needed to show the item whole, if it is listed.
-void Menu::scrollIntoView(const std::string& path) {
+void Menu::Impl::scrollIntoView(const std::string& path) {
   const std::vector<std::string> paths = listedPaths();
   const auto found = std::find(paths.begin(), paths.end(), path);
   if (found == paths.end()) return;
@@ -283,7 +283,7 @@ void Menu::scrollIntoView(const std::string& path) {
     scrollToItem(path, folderRows() - 1);
 }
 
-ListPlace Menu::listPlace(const std::vector<std::string>& paths, int columns) const {
+ListPlace Menu::Impl::listPlace(const std::vector<std::string>& paths, int columns) const {
   ListPlace place;
   const double top = list_.offset + list_.fraction;
   for (int i = 0; i < static_cast<int>(paths.size()); ++i) {
@@ -298,7 +298,7 @@ ListPlace Menu::listPlace(const std::vector<std::string>& paths, int columns) co
   return place;
 }
 
-void Menu::scrollToPlace(const ListPlace& place, const std::vector<std::string>& paths,
+void Menu::Impl::scrollToPlace(const ListPlace& place, const std::vector<std::string>& paths,
                          int columns) {
   if (place.path.empty()) return;
   // A file listed more than once (two Stash scenes of it): the same one of
@@ -314,7 +314,7 @@ void Menu::scrollToPlace(const ListPlace& place, const std::vector<std::string>&
 }
 
 // A folder row: opens the folder.
-Menu::ListItem Menu::folderItem(const std::string& label, const std::string& path) {
+Menu::Impl::ListItem Menu::Impl::folderItem(const std::string& label, const std::string& path) {
   ListItem item{label, false, nullptr};
   item.folder = true;
   item.action = [this, path] {
@@ -325,7 +325,7 @@ Menu::ListItem Menu::folderItem(const std::string& label, const std::string& pat
 }
 
 // A file row: opens the file (a video or photo, or a subtitle file to load).
-Menu::ListItem Menu::fileItem(const std::string& label, const std::string& path) {
+Menu::Impl::ListItem Menu::Impl::fileItem(const std::string& label, const std::string& path) {
   ListItem item{label, path == view_.currentFile, nullptr};
   item.action = [this, path] {
     if (files_.kind == FileKind::Video) {
@@ -344,7 +344,7 @@ Menu::ListItem Menu::fileItem(const std::string& label, const std::string& path)
   return item;
 }
 
-void Menu::keepFolderOrder() {
+void Menu::Impl::keepFolderOrder() {
   if (played_.folder.empty() || files_.kind != FileKind::Video) return;
   std::vector<std::string> names;
   for (const FolderListing::Entry& e : files_.listing.entries()) {
@@ -355,7 +355,7 @@ void Menu::keepFolderOrder() {
   if (!names.empty()) showFolderOrder(played_.folder, std::move(names));
 }
 
-std::vector<Menu::ListItem> Menu::fileItems() {
+std::vector<Menu::Impl::ListItem> Menu::Impl::fileItems() {
   const std::vector<FolderListing::Entry>& entries = files_.listing.entries();
   std::vector<size_t> matches;
   for (size_t i = 0; i < entries.size(); ++i)
@@ -399,7 +399,7 @@ std::vector<Menu::ListItem> Menu::fileItems() {
   return items;
 }
 
-void Menu::clampScroll(int count, int rows, int& first, int& end) {
+void Menu::Impl::clampScroll(int count, int rows, int& first, int& end) {
   const int maxOffset = std::max(0, count - rows);
   list_.offset = std::clamp(list_.offset, 0, maxOffset);
   if (list_.offset >= maxOffset) list_.fraction = 0;
@@ -409,11 +409,11 @@ void Menu::clampScroll(int count, int rows, int& first, int& end) {
   end = std::min(count, list_.offset + std::max(rows, static_cast<int>(shown)) + 1);
 }
 
-double Menu::gridCellWidth(double x0, int columns, double gap) const {
+double Menu::Impl::gridCellWidth(double x0, int columns, double gap) const {
   return (list_.right - kScrollbarRoom - x0 - (columns - 1) * gap) / columns;
 }
 
-void Menu::gridRows(int count, int columns, double rowH, int& first, int& end, int rows) {
+void Menu::Impl::gridRows(int count, int columns, double rowH, int& first, int& end, int rows) {
   list_.rowHeight = rowH;
   list_.rows = rows > 0 ? rows : std::max(1, static_cast<int>((list_.bottom - list_.top) / rowH));
   list_.count = (count + columns - 1) / columns;
@@ -423,13 +423,13 @@ void Menu::gridRows(int count, int columns, double rowH, int& first, int& end, i
   end = std::min(count, endRow * columns);
 }
 
-void Menu::endOnWholeRow() {
+void Menu::Impl::endOnWholeRow() {
   if (editingFilter())
     list_.bottom = std::min(list_.bottom, list_.top + list_.rows * list_.rowHeight - kRowGap);
 }
 
 // Rows from list_.top down; the caller sets list_.top, list_.bottom and list_.right.
-void Menu::addList(const std::vector<ListItem>& items, double x0, double rowH, int rows) {
+void Menu::Impl::addList(const std::vector<ListItem>& items, double x0, double rowH, int rows) {
   list_.rows = rows;
   list_.rowHeight = rowH;
   endOnWholeRow();
@@ -507,7 +507,7 @@ void Menu::addList(const std::vector<ListItem>& items, double x0, double rowH, i
 }
 
 // Cards from list_.top down, `rows` of them on screen; scrolling counts grid rows.
-void Menu::addGallery(const std::vector<ListItem>& items, double x0, int rows) {
+void Menu::Impl::addGallery(const std::vector<ListItem>& items, double x0, int rows) {
   constexpr int columns = kGalleryColumns;
   constexpr double gap = kGalleryGap, rowH = kGalleryRowH;
   const double cardW = gridCellWidth(x0, columns, gap);
@@ -571,7 +571,7 @@ void Menu::addGallery(const std::vector<ListItem>& items, double x0, int rows) {
 
 // The list's scroll bar, if it scrolls: clicking or dragging along it
 // scrolls there. A target wider than its track, centred on it.
-void Menu::addScrollbar() {
+void Menu::Impl::addScrollbar() {
   if (list_.count <= list_.rows) return;
   Button bar;
   bar.panel = kBrowser;
@@ -586,7 +586,7 @@ void Menu::addScrollbar() {
   buttons_.push_back(bar);
 }
 
-Menu::ScrollExtent Menu::scrollExtent(const Button* bar) const {
+Menu::Impl::ScrollExtent Menu::Impl::scrollExtent(const Button* bar) const {
   if (dialog_ == Dialog::WhatsNew && (!bar || bar->popup)) {
     const double height = whatsNew_.notes ? whatsNew_.notes->height : 0;
     return {whatsNew_.scroll, height - whatsNew_.max, height};
@@ -599,7 +599,7 @@ Menu::ScrollExtent Menu::scrollExtent(const Button* bar) const {
           static_cast<double>(list_.count)};
 }
 
-void Menu::scrollToPointer(const Button& bar) {
+void Menu::Impl::scrollToPointer(const Button& bar) {
   const ScrollExtent e = scrollExtent(&bar);
   const double thumb = std::max(kScrollThumbMin, bar.h * e.shown / std::max(1.0, e.total));
   const double fraction = std::clamp((pointerY_ - bar.y - thumb / 2) / (bar.h - thumb), 0.0, 1.0);
@@ -626,7 +626,7 @@ void Menu::scrollToPointer(const Button& bar) {
 
 // A folder's icon; a video's thumbnail, or with thumbnails off its icon
 // (and its Stash cover, if it has one: covers read no files).
-void Menu::setThumbnailOrIcon(Button& b, const ListItem& item) const {
+void Menu::Impl::setThumbnailOrIcon(Button& b, const ListItem& item) const {
   if (item.folder) {
     b.icon = Icon::Folder;
   } else if (!view_.thumbnails && !item.thumbPath.empty()) {
@@ -637,7 +637,7 @@ void Menu::setThumbnailOrIcon(Button& b, const ListItem& item) const {
   }
 }
 
-void Menu::setThumbnailer(Thumbnailer* thumbnailer) {
+void Menu::Impl::setThumbnailer(Thumbnailer* thumbnailer) {
   thumbnailer_ = thumbnailer;
   // Pasted pixel for pixel (drawThumbnail()).
   constexpr float scale = menu_geometry::kRasterScale;
@@ -645,7 +645,7 @@ void Menu::setThumbnailer(Thumbnailer* thumbnailer) {
                         static_cast<int>(std::ceil(kRowPictureW * scale)));
 }
 
-void Menu::wantThumbnails(const std::vector<ListItem>& items, int first, int end, int page,
+void Menu::Impl::wantThumbnails(const std::vector<ListItem>& items, int first, int end, int page,
                           double pictureW) {
   if (!thumbnailer_ || (page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline))
     return;
@@ -684,7 +684,7 @@ void Menu::wantThumbnails(const std::vector<ListItem>& items, int first, int end
   thumbnailer_->want(frames, width);
 }
 
-bool Menu::wantedAlready(const std::vector<std::string>& wanted, size_t shown, double pictureW) {
+bool Menu::Impl::wantedAlready(const std::vector<std::string>& wanted, size_t shown, double pictureW) {
   // While a list scrolls, what comes into view was asked for a moment ago
   // with the next pages: the order is brought up to date a few times a
   // second. The same is asked again now and then all the same: covers that
@@ -707,7 +707,7 @@ bool Menu::wantedAlready(const std::vector<std::string>& wanted, size_t shown, d
 // with the order's field (its list opens under it) and direction, the
 // library's Show choices, the folder's (or the library's) search, then to
 // the top and to the end; clusters kColumnGap apart.
-void Menu::layoutFileTools() {
+void Menu::Impl::layoutFileTools() {
   const Strings& t = text();
   const double y = kBrowserToolsY + toolsShift();
   const bool library = page_ == Page::Library, videos = library || files_.kind == FileKind::Video;
@@ -798,7 +798,7 @@ void Menu::layoutFileTools() {
 // line with the rows' columns. The one it is sorted by is in the accent with
 // its direction; choosing it again turns the direction around, choosing
 // another keeps the direction. Length doesn't sort.
-void Menu::layoutListHeader(double x0, double rowW) {
+void Menu::Impl::layoutListHeader(double x0, double rowW) {
   const Strings& t = text();
   const ListFit& fit = listFit();
   const ListColumns c = listColumns(x0 + rowW, fit);
@@ -838,7 +838,7 @@ void Menu::layoutListHeader(double x0, double rowW) {
 
 // Sorts the folder at once, keeping the search and the item in view; or the
 // library view, from its top.
-void Menu::sortBy(SortMode mode) {
+void Menu::Impl::sortBy(SortMode mode) {
   const bool library = page_ == Page::Library;
   (library ? libraryPage_.descending : files_.descending) = mode == kFieldOrders[fieldOf(mode)].down;
   if (library) {
@@ -854,7 +854,7 @@ void Menu::sortBy(SortMode mode) {
   openDirectory(directory());  // reads dates or sizes if needed
 }
 
-void Menu::sortByField(int field) {
+void Menu::Impl::sortByField(int field) {
   const bool library = page_ == Page::Library;
   const SortMode mode = library ? libraryPage_.sort : files_.sort;
   const FieldOrders& orders = kFieldOrders[field];
@@ -867,7 +867,7 @@ void Menu::sortByField(int field) {
 // The browser's page for the folder (the kit's content page): up, where
 // it is and Pin; list or thumbnails, the order and the search; then the
 // list with its column headings, or four columns of cards.
-void Menu::layoutFilesPage() {
+void Menu::Impl::layoutFilesPage() {
   const Strings& t = text();
   const double listX = kContentLeft;
   list_.left = kContentLeft;
@@ -950,7 +950,7 @@ void Menu::layoutFilesPage() {
 
 // The parts of the folder's path from the nearest place shown in the
 // navigation (its name first), else of its whole location.
-std::vector<std::string> Menu::locationParts(const std::string& dir) const {
+std::vector<std::string> Menu::Impl::locationParts(const std::string& dir) const {
   std::vector<std::string> parts;
   const Places::Place* nearest = nullptr;
   for (const Places::Place& p : navigation_.places.places()) {
@@ -976,7 +976,7 @@ std::vector<std::string> Menu::locationParts(const std::string& dir) const {
   return parts;
 }
 
-std::string Menu::shownPlace(const std::string& dir) const {
+std::string Menu::Impl::shownPlace(const std::string& dir) const {
   if (remote::isRemote(dir)) return shownLocation(dir);
   std::string joined;
   for (const std::string& part : locationParts(dir)) joined += (joined.empty() ? "" : "/") + part;
@@ -987,7 +987,7 @@ std::string Menu::shownPlace(const std::string& dir) const {
 // Where the folder is: its path's parts from the nearest place, dim and
 // apart, the folder's own name large (as a page's title); leading parts
 // give way to "…" when they don't fit.
-void Menu::drawFilesHeading(cairo_t* cr) {
+void Menu::Impl::drawFilesHeading(cairo_t* cr) {
   const Strings& t = text();
   const Palette& pal = palette();
   double x = kContentLeft + kBrowserRowH + kit::kSpaceTight + kit::kSpace;
@@ -1038,7 +1038,7 @@ void Menu::drawFilesHeading(cairo_t* cr) {
 }
 
 // Over everything: what an empty list means (drawEmptyPage()).
-void Menu::drawListStates(cairo_t* cr) {
+void Menu::Impl::drawListStates(cairo_t* cr) {
   if (network_.form.kind != SmbForm::Kind::None) {
     drawSmbForm(cr);
     return;
@@ -1049,7 +1049,7 @@ void Menu::drawListStates(cairo_t* cr) {
   if (!heading.empty()) drawEmptyPage(cr, icon, heading, hint);
 }
 
-void Menu::listState(Icon& icon, std::string& heading, std::string& hint) const {
+void Menu::Impl::listState(Icon& icon, std::string& heading, std::string& hint) const {
   const Strings& t = text();
   if (const char* network = networkState()) {
     icon = Icon::Globe;
@@ -1086,7 +1086,7 @@ void Menu::listState(Icon& icon, std::string& heading, std::string& hint) const 
 
 // A list's scroll bar: a sunk track, and the shown part raised on it (in
 // the accent while dragged).
-void Menu::drawScrollbar(cairo_t* cr, const Button& bar) const {
+void Menu::Impl::drawScrollbar(cairo_t* cr, const Button& bar) const {
   double x = 0, w = 0, y = 0, h = 0;
   scrollbarTrack(bar, x, w);
   drawFinish(cr, Finish::Sunk, x, bar.y, w, bar.h, w / 2);
@@ -1107,7 +1107,7 @@ void Menu::drawScrollbar(cairo_t* cr, const Button& bar) const {
 }
 
 // The shown part's rows on the bar: at least kScrollThumbMin long.
-void Menu::scrollbarThumb(const Button& bar, double& y, double& h) const {
+void Menu::Impl::scrollbarThumb(const Button& bar, double& y, double& h) const {
   const ScrollExtent e = scrollExtent(&bar);
   h = std::max(kScrollThumbMin, bar.h * e.shown / std::max(1.0, e.total));
   const double range = e.total - e.shown;

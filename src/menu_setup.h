@@ -6,7 +6,7 @@
 // SetupMenu, from Menu::startSetup() to Menu::endSetup().
 
 #include "cairo_canvas.h"
-#include "menu.h"
+#include "menu_internal.h"
 #include "menu_parts.h"
 #include "menu_style.h"
 #include "setup_places.h"
@@ -30,7 +30,7 @@ constexpr int kPillHeight = kPillH + 2 * kPillShadow;
 // what to do) at the top, then the step's parts, then the footer: Back at
 // its left, the step's dots, the way on at its right.
 namespace setup {
-constexpr double kW = Menu::kSetupWidth, kH = Menu::kSetupHeight;
+constexpr double kW = kSetupWidth, kH = kSetupHeight;
 constexpr double kLeft = kit::kPanelInset + kit::kSpace, kRight = kW - kLeft;
 constexpr double kTextLeft = kit::kPanelInset + kit::kSpaceWide;
 constexpr double kTitleY = kTextLeft, kTitleH = 52, kLineY = kTitleY + kTitleH + kit::kSpaceTight;
@@ -203,7 +203,7 @@ struct SetupMenu {
   // (-1 when none), and the rows it draws. The rows the image shown has (the
   // keyboard's too while typing).
   int row = -1, rowsEnd = 0;
-  int rowsShown = Menu::kSetupHeight;
+  int rowsShown = kSetupHeight;
   CairoCanvas arrow, label, hint, mirror;  // Menu::SetupCue
   bool cuesDrawn = false;   // ... in the language shown
   // Welcome's intro's layers (Menu::setupIntroPiece()), drawn once before
@@ -226,44 +226,44 @@ struct MenuHints {
   bool ready = false;  // the canvas
 };
 
-struct Menu::SetupPages {
+struct Menu::Impl::SetupPages {
   // Lays the page out and starts drawing all of it (it changes only on
   // clicks), or draws the parts damaged.
-  static void redraw(Menu& m);
+  static void redraw(Impl& m);
   // The next band of a whole page, every frame until it is shown: 128 rows,
   // 2–6 ms on the Steam Frame, where all of it took 25.
-  static void drawBand(Menu& m, int rows = 128);
-  static void drawCues(Menu& m);
+  static void drawBand(Impl& m, int rows = 128);
+  static void drawCues(Impl& m);
   // Every frame: Add folders' drives and listings, the Stash step's answer.
-  static void update(Menu& m);
-  static void drivesChanged(Menu& m, const std::vector<std::string>& removed);
+  static void update(Impl& m);
+  static void drivesChanged(Impl& m, const std::vector<std::string>& removed);
   // The keyboard's Done, and a sign-in that went through or didn't.
-  static MenuCommand submit(Menu& m);
+  static MenuCommand submit(Impl& m);
   // The field typed into (Menu::setupText()), and typing in it.
-  static std::string* typed(Menu& m);
-  static void setText(Menu& m, const std::string& text);
-  static void signedIn(Menu& m);
-  static void signInFailed(Menu& m);
+  static std::string* typed(Impl& m);
+  static void setText(Impl& m, const std::string& text);
+  static void signedIn(Impl& m);
+  static void signInFailed(Impl& m);
   // An SFTP computer's connect or sign-in ended (Menu::sftpDone()) with a
   // form to show: in its pane, or Add a computer's (Menu::SmbForm::Kind::
   // AddServer) with what was typed and why it failed.
-  static void showSftp(Menu& m);
+  static void showSftp(Impl& m);
   // Menu::browserChanged() while setup shows: only that part is drawn again.
-  static void damaged(Menu& m, double y0, double y1, double x0, double x1);
+  static void damaged(Impl& m, double y0, double y1, double x0, double x1);
   // A list on the page that scrolls (Add folders' tree, what was added): the
   // stick, and a press on it that drags it or, let go unmoved, clicks its row.
-  static bool scrolls(const Menu& m);
-  static void scroll(Menu& m, double rows);
-  static bool press(Menu& m);
-  static MenuCommand drag(Menu& m, bool held);
+  static bool scrolls(const Impl& m);
+  static void scroll(Impl& m, double rows);
+  static bool press(Impl& m);
+  static MenuCommand drag(Impl& m, bool held);
   // Add folders' pane while its places show; only the tree scrolls.
-  static SetupFolders::Pane pane(const Menu& m);
+  static SetupFolders::Pane pane(const Impl& m);
   // A press on it (Menu::TreePress) ends without its row's click: another
   // place or page shown, the tree made anew.
-  static void cancelPress(Menu& m);
+  static void cancelPress(Impl& m);
   // Your controllers: SteamVR's pictures for the bindings, read again; a
   // label lit by what is held.
-  static void loadControls(Menu& m);
+  static void loadControls(Impl& m);
   static bool lit(const SetupControls::Label& label, uint32_t held);
   // A one-line hint as a pill centred in w × h: each glyph (SteamVR's
   // image, else a ring with its letter, else the trigger's icon; nothing
@@ -273,99 +273,99 @@ struct Menu::SetupPages {
     std::string letter;
     bool trigger = false;
   };
-  static void drawPill(Menu& m, cairo_t* cr, double w, double h, const std::vector<PillGlyph>& glyphs,
+  static void drawPill(Impl& m, cairo_t* cr, double w, double h, const std::vector<PillGlyph>& glyphs,
                        const std::string& line);
   // The glyph of the first of `sources` (`fallback`, a glyph's name, if
   // none): SteamVR's, else its letter or the trigger.
   static PillGlyph pillGlyph(const ControllerArt* art, const std::vector<ControllerBindings::Source>& sources,
                              ControlAction action, bool upDown, const std::string& fallback);
-  static void layout(Menu& m);
-  static void draw(Menu& m, cairo_t* cr);
+  static void layout(Impl& m);
+  static void draw(Impl& m, cairo_t* cr);
 
  private:
-  static void layoutStep(Menu& m);
-  static void setStep(Menu& m, SetupMenu::Step step);
+  static void layoutStep(Impl& m);
+  static void setStep(Impl& m, SetupMenu::Step step);
   // The step's title and what to do.
-  static void drawHead(Menu& m, cairo_t* cr, const std::string& title, const std::string& line,
+  static void drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line,
                        double width = 1100);
-  static void drawDots(Menu& m, cairo_t* cr);
+  static void drawDots(Impl& m, cairo_t* cr);
   // A list opened under its button (a choice from a longer list), its
   // right end under the button's.
-  static void listBelow(Menu& m, const Menu::Button& opener, const std::vector<Menu::Action>& items, int chosen);
+  static void listBelow(Impl& m, const Menu::Impl::Button& opener, const std::vector<Menu::Impl::Action>& items, int chosen);
   // Whether a box (with some room around it) reaches into the part being
   // drawn: text out of it isn't laid out at all.
   static bool shows(cairo_t* cr, double x, double y, double w, double h);
   // Your controllers (menu_setup_controls.cpp).
-  static void updateControls(Menu& m);
-  static void layoutControls(Menu& m);
-  static void drawControls(Menu& m, cairo_t* cr);
+  static void updateControls(Impl& m);
+  static void layoutControls(Impl& m);
+  static void drawControls(Impl& m, cairo_t* cr);
   // SteamVR's glyph `name` centred at cx, cy (kGlyph units); false if it
   // has none.
-  static bool drawGlyph(Menu& m, cairo_t* cr, const std::string& name, double cx, double cy);
+  static bool drawGlyph(Impl& m, cairo_t* cr, const std::string& name, double cx, double cy);
   // Do you use Stash? (menu_setup_stash.cpp).
-  static void layoutStash(Menu& m);
-  static void drawStash(Menu& m, cairo_t* cr);
-  static void updateStash(Menu& m);
-  static void openStashPage(Menu& m, SetupStash::Page page);
-  static void askStash(Menu& m);
-  static void stopAsking(Menu& m);
-  static MenuCommand stashAccepted(Menu& m, const std::string& apiKey);
-  static void drawKeyboardPanel(Menu& m, cairo_t* cr);
+  static void layoutStash(Impl& m);
+  static void drawStash(Impl& m, cairo_t* cr);
+  static void updateStash(Impl& m);
+  static void openStashPage(Impl& m, SetupStash::Page page);
+  static void askStash(Impl& m);
+  static void stopAsking(Impl& m);
+  static MenuCommand stashAccepted(Impl& m, const std::string& apiKey);
+  static void drawKeyboardPanel(Impl& m, cairo_t* cr);
   // Add folders (menu_setup_folders.cpp).
-  static void startFolders(Menu& m);
-  static void layoutFolders(Menu& m);
-  static void drawFolders(Menu& m, cairo_t* cr);
-  static void layoutPick(Menu& m);
-  static void drawPick(Menu& m, cairo_t* cr);
-  static void treeRows(Menu& m);
-  static void layoutTree(Menu& m);
-  static void drawTree(Menu& m, cairo_t* cr);
+  static void startFolders(Impl& m);
+  static void layoutFolders(Impl& m);
+  static void drawFolders(Impl& m, cairo_t* cr);
+  static void layoutPick(Impl& m);
+  static void drawPick(Impl& m, cairo_t* cr);
+  static void treeRows(Impl& m);
+  static void layoutTree(Impl& m);
+  static void drawTree(Impl& m, cairo_t* cr);
   // The pane's forms: a computer's sign-in (an SFTP one's pane), and Add a
   // computer; their fields and errors.
-  static void layoutSignIn(Menu& m);
-  static void signInFields(Menu& m, Menu::GroupLayout& g);
-  static void formError(Menu& m, Menu::GroupLayout& g);
-  static void layoutSftp(Menu& m);
-  static void drawSftp(Menu& m, cairo_t* cr);
+  static void layoutSignIn(Impl& m);
+  static void signInFields(Impl& m, Menu::Impl::GroupLayout& g);
+  static void formError(Impl& m, Menu::Impl::GroupLayout& g);
+  static void layoutSftp(Impl& m);
+  static void drawSftp(Impl& m, cairo_t* cr);
   // The place `root` needs a login: SMB's form, or SFTP's connect job.
-  static void askLogin(Menu& m, const std::string& root);
-  static void layoutAddComputer(Menu& m);
-  static void layoutAdded(Menu& m);
-  static void drawAdded(Menu& m, cairo_t* cr);
-  static void showPlace(Menu& m, const std::string& root);
+  static void askLogin(Impl& m, const std::string& root);
+  static void layoutAddComputer(Impl& m);
+  static void layoutAdded(Impl& m);
+  static void drawAdded(Impl& m, cairo_t* cr);
+  static void showPlace(Impl& m, const std::string& root);
   // A tick box at x, y: empty (`state` 0), ticked (2), or ticked faded (1).
-  static void drawTick(const Menu& m, cairo_t* cr, double x, double y, int state);
+  static void drawTick(const Impl& m, cairo_t* cr, double x, double y, int state);
   // A list's scroll bar (the kit's): its sunk track from top to bottom, the
   // shown part's thumb.
-  static void drawBar(const Menu& m, cairo_t* cr, double x, double top, double bottom, double scroll, double max);
-  static void readFolder(Menu& m, const std::string& path);
-  static void toggleOpen(Menu& m, const std::string& path);
-  static void toggleTick(Menu& m, const std::string& path);
-  static void addComputer(Menu& m);
+  static void drawBar(const Impl& m, cairo_t* cr, double x, double top, double bottom, double scroll, double max);
+  static void readFolder(Impl& m, const std::string& path);
+  static void toggleOpen(Impl& m, const std::string& path);
+  static void toggleTick(Impl& m, const std::string& path);
+  static void addComputer(Impl& m);
   static void splitComputer(SetupFolders& f);  // "alex@nas:2222" into its fields
-  static void ticksChanged(Menu& m);
-  static void scrollTo(Menu& m, double to);
+  static void ticksChanged(Impl& m);
+  static void scrollTo(Impl& m, double to);
   // The texture's list to where it is scrolled: its rows moved on the GPU
   // and those coming into view drawn, or all of it drawn again.
-  static void moveList(Menu& m);
-  static void treeChanged(Menu& m, double y0);
-  static std::vector<std::string> ticked(Menu& m);
-  static std::string placeOf(Menu& m, const std::string& path);
-  static Menu::Icon placeIcon(SetupFolders::Place::Kind kind);
-  static void backToPicker(Menu& m);
+  static void moveList(Impl& m);
+  static void treeChanged(Impl& m, double y0);
+  static std::vector<std::string> ticked(Impl& m);
+  static std::string placeOf(Impl& m, const std::string& path);
+  static Menu::Impl::Icon placeIcon(SetupFolders::Place::Kind kind);
+  static void backToPicker(Impl& m);
   // Shared by the pages.
-  static Menu::Button& add(Menu& m, Menu::Button b, double x, double y, double w, double h);
+  static Menu::Impl::Button& add(Impl& m, Menu::Impl::Button b, double x, double y, double w, double h);
   // The footer (a dialog's buttons, on the panel's bottom edge): at its left
   // `left`, bare (Back, Set up later) unless `raised` (Add more folders); the
   // step's actions from the right, the last rightmost, filled if it is the
   // one to take (Action::primary).
-  static void addFooter(Menu& m, const Menu::Action& left, Menu::Icon icon,
-                        const std::vector<Menu::Action>& actions, bool raised = false);
+  static void addFooter(Impl& m, const Menu::Impl::Action& left, Menu::Impl::Icon icon,
+                        const std::vector<Menu::Impl::Action>& actions, bool raised = false);
   // Back, for the footer's left.
-  static Menu::Action back(Menu& m, std::function<MenuCommand()> action);
+  static Menu::Impl::Action back(Impl& m, std::function<MenuCommand()> action);
   // Set up later: ends setup with nothing more (a bare button, dim).
-  static Menu::Button& addLater(Menu& m, double x, double y);
+  static Menu::Impl::Button& addLater(Impl& m, double x, double y);
   // A footer button's width.
-  static double footerWidth(Menu& m, const std::string& label, bool icon = false);
+  static double footerWidth(Impl& m, const std::string& label, bool icon = false);
 };
-using SetupPages = Menu::SetupPages;  // as its own files name it
+using SetupPages = Menu::Impl::SetupPages;  // as its own files name it

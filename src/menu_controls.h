@@ -5,7 +5,7 @@
 // gestures as a list; the chooser of a button's job and the gestures' editor.
 
 #include "control_rules.h"
-#include "menu.h"
+#include "menu_internal.h"
 #include "setup_places.h"
 
 #include <array>

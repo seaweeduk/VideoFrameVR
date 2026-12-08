@@ -102,7 +102,7 @@ class PanelFades {
   float laserLength_;
   double openingCredit_ = 0;
   ShownFade menuFade;  // the laser's, as the menu opens and closes
-  PanelFade panelFades[2];  // the strip's and the browser's (Menu::kMain, Menu::kBrowser)
+  PanelFade panelFades[2];  // the strip's and the browser's (kMain, kBrowser)
   Ease dotTight;  // how far the pointer's dot has tightened
   enum class DepthReturn { Idle, Hiding, Showing };
   DepthReturn depthReturn = DepthReturn::Idle;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 // A content page's sizes beyond menu_style.h's: a view's icon piece in a
 // tools well, a raised button's text from its ends, a count's size (dim,
 // after its label), a round button in a row's right end (kit::kSpace in).
@@ -21,4 +23,13 @@ enum class ListLook {
   Section,     // a heading within a list (Offline's To go): semibold, dim, in line with the names
   Counted,     // a piece of a tools row's well: its label, then a count (`detail`), dim
   Badge,       // a label on a card's picture, from its top left corner ("VR · 8K"): not clickable
+};
+
+// The File explorer's and the Library's list columns as the language shown
+// needs them (Menu::listFit(), listColumns()): how much further apart than
+// kColumnGap rating and plays, plays and length, length and size, size and
+// date go, and the length's, size's and date's widths.
+struct ListFit {
+  std::array<double, 4> apart{};
+  double length = 0, size = 0, date = 0;
 };

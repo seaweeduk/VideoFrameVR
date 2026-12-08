@@ -25,7 +25,7 @@ MenuCommand userPresetCommand(MenuCommand::Type type, const std::string& path, d
 
 }  // namespace
 
-void Menu::layoutPresetGroup(PageLayout& page, int column) {
+void Menu::Impl::layoutPresetGroup(PageLayout& page, int column) {
   const PresetStrings& t = text().presets;
   GroupLayout group = page.group(column, t.label);
   const size_t box = groups_.size() - 1;
@@ -126,7 +126,7 @@ void Menu::layoutPresetGroup(PageLayout& page, int column) {
   settingsPages_.presetBox[3] = g.h;
 }
 
-double Menu::presetColumnBottom() const {
+double Menu::Impl::presetColumnBottom() const {
   double bottom = settingsPages_.presetBox[1] + settingsPages_.presetBox[3];
   for (const Group& g : groups_)
     if (g.x == settingsPages_.presetBox[0]) bottom = std::max(bottom, g.y + g.h);
@@ -139,7 +139,7 @@ double Menu::presetColumnBottom() const {
 // are more than the page's height holds, as many as the page is wide for.
 // More than those hold: it starts higher, over its button, up to the top of
 // the panel as shown, and beyond that it shows them a page at a time.
-void Menu::layoutPresetList(const Button& opener) {
+void Menu::Impl::layoutPresetList(const Button& opener) {
   const PresetStrings& t = text().presets;
   const std::vector<UserPreset>& own = *view_.userPresets;
   const int count = static_cast<int>(own.size());
@@ -305,27 +305,27 @@ void Menu::layoutPresetList(const Button& opener) {
   buttons_.push_back(dots);
 }
 
-bool Menu::PresetChange::deleteAsked(const std::string& file) const {
+bool Menu::Impl::PresetChange::deleteAsked(const std::string& file) const {
   const DeleteAsked* d = std::get_if<DeleteAsked>(&state_);
   return d && d->file == file;
 }
 
-void Menu::PresetChange::startNaming(const std::optional<Renaming>& renaming) {
+void Menu::Impl::PresetChange::startNaming(const std::optional<Renaming>& renaming) {
   state_ = Naming{renaming, renaming ? renaming->name : std::string()};
 }
 
-void Menu::PresetChange::type(std::string text) {
+void Menu::Impl::PresetChange::type(std::string text) {
   if (Naming* n = std::get_if<Naming>(&state_)) n->text = std::move(text);
 }
 
-void Menu::openPresetName(const std::optional<PresetChange::Renaming>& renaming) {
+void Menu::Impl::openPresetName(const std::optional<PresetChange::Renaming>& renaming) {
   settingsPages_.presetChange.startNaming(renaming);
   openList_.close();
   editing_ = true;
   dirty_ = true;
 }
 
-Menu::PresetNameCheck Menu::checkPresetName() const {
+Menu::Impl::PresetNameCheck Menu::Impl::checkPresetName() const {
   PresetNameCheck check;
   const PresetChange::Naming* naming = settingsPages_.presetChange.naming();
   if (!naming) return check;
@@ -355,7 +355,7 @@ Menu::PresetNameCheck Menu::checkPresetName() const {
 
 // Save (Replace over the user's preset of that name) or Rename; back to the
 // list.
-MenuCommand Menu::submitPresetName() {
+MenuCommand Menu::Impl::submitPresetName() {
   const PresetChange::Naming* naming = settingsPages_.presetChange.naming();
   if (!naming) return {};
   const PresetNameCheck check = checkPresetName();
@@ -369,7 +369,7 @@ MenuCommand Menu::submitPresetName() {
   return c;
 }
 
-void Menu::endPresetName() {
+void Menu::Impl::endPresetName() {
   settingsPages_.presetChange.end();
   editing_ = false;
   openList_.open(Dropdown::Presets);
@@ -378,7 +378,7 @@ void Menu::endPresetName() {
 
 // The Name field in a group alone on the page, the keyboard under it: what
 // the preset holds, why a name can't be used, and Save, Replace or Rename.
-void Menu::layoutPresetName() {
+void Menu::Impl::layoutPresetName() {
   const PresetStrings& t = text().presets;
   const PresetChange::Naming& naming = *settingsPages_.presetChange.naming();
   const bool renaming = naming.renaming.has_value();
@@ -462,7 +462,7 @@ void Menu::layoutPresetName() {
 
 // "Resolution: 1.75× · 3780, Foveation: High, Video mipmaps: Off, …": what
 // a preset sets, as the page's rows name it.
-std::string Menu::presetSummary(const Settings& s) const {
+std::string Menu::Impl::presetSummary(const Settings& s) const {
   const Strings& t = text();
   const bool stops = view_.resolutionStops != nullptr;
   const int base = view_.resolutionBase;

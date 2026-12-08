@@ -21,7 +21,7 @@ class SetupIntro {
   // A press while it plays: played.
   void skip(Menu& menu);
   bool playing(double now) const;
-  // The page (Menu::kSetup's texture), which fades in last.
+  // The page (kSetup's texture), which fades in last.
   float pageOpacity(double now) const;
   // Under the page: the empty panel, the icon's parts and the name, on
   // `panel` (the setup panel's), `opacity` the panel's own.

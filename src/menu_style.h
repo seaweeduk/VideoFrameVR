@@ -3,8 +3,13 @@
 // What the menu's source files share: layout constants, the design's
 // tokens and colours, and small drawing helpers.
 
-#include "menu.h"
+#include "folder_listing.h"
+#include "library.h"
+#include "menu_command.h"
 #include "menu_finish.h"
+#include "menu_geometry.h"
+#include "menu_list_parts.h"
+#include "strings.h"
 
 #include <cairo.h>
 
@@ -90,15 +95,15 @@ constexpr const char* kFontBold = "Noto Sans Condensed SemiBold";
 constexpr const char* kFontMono = "Noto Sans Mono,Monospace Medium";
 
 // The playback strip, in its texture's pixels: its body starts below the
-// room for open lists and tooltips (Menu::kStripBodyY), its panel drawn
+// room for open lists and tooltips (kStripBodyY), its panel drawn
 // kit::kPanelInset inside it. Every box is kit::kSpace from the panel, and
 // its three rows are kit::kSpace apart: the tabs (the clock, the tabs, what
 // is playing, Quit), the band (the timeline) and the controls (tools,
 // transport, volume).
 namespace strip {
 constexpr double kLeft = kit::kPanelInset + kit::kSpace;
-constexpr double kRight = Menu::kMainWidth - kLeft;
-constexpr double kTabsY = Menu::kStripBodyY + kLeft, kTabsH = kit::kStripTabsH;
+constexpr double kRight = kMainWidth - kLeft;
+constexpr double kTabsY = kStripBodyY + kLeft, kTabsH = kit::kStripTabsH;
 constexpr double kBandY = kTabsY + kTabsH + kit::kSpace, kBandH = kit::kStripBandH;
 constexpr double kRowY = kBandY + kBandH + kit::kSpace, kRowH = kit::kStripRowH;
 constexpr double kSeekBand = kBandH / 2;  // the band is the seek bar
@@ -135,7 +140,7 @@ constexpr int kListSize = 25, kListSubSize = 22;
 }  // namespace strip
 
 // The browser, in its texture's pixels: the navigation column on the left,
-// then the central page from Menu::kPageX.
+// then the central page from kPageX.
 constexpr double kPagePad = 24;
 constexpr double kNavRowH = 56, kPlaceRowH = 48;  // section rows, and places under them
 constexpr int kNavPlaces = 11;                     // at most so many places
@@ -150,13 +155,13 @@ constexpr double kNavIndent = 24, kNavButton = 48, kNavRuleH = 2;
 // search, jumps), then the list's column headings and its rows, or the
 // cards straight under the tools.
 constexpr double kContentInset = kit::kPanelInset + kit::kSpace;
-constexpr double kContentLeft = Menu::kPageX + kContentInset;
-constexpr double kContentRight = Menu::kPageX + Menu::kPageWidth - kContentInset;
+constexpr double kContentLeft = kPageX + kContentInset;
+constexpr double kContentRight = kPageX + kPageWidth - kContentInset;
 constexpr double kBrowserRowY = kContentInset, kBrowserRowH = 56;
 constexpr double kBrowserToolsY = kBrowserRowY + kBrowserRowH + kit::kSpace, kBrowserToolsH = 56;
 constexpr double kListHeaderY = kBrowserToolsY + kBrowserToolsH + kit::kSpace, kListHeaderH = 40;
 constexpr double kListTop = kListHeaderY + kListHeaderH + kit::kSpacePiece, kGridTop = kListHeaderY;
-constexpr double kListBottom = Menu::kBrowserHeight - kContentInset;
+constexpr double kListBottom = kBrowserHeight - kContentInset;
 // The scroll bar's track: kScrollTrackW wide along the panel's inside edge;
 // the rows end kit::kSpace left of it, kScrollbarRoom left of
 // Menu::list_.right. Its target is kScrollbarW wide, its thumb at least
@@ -289,8 +294,8 @@ constexpr int kEditingGalleryRows = 1;
 constexpr double kSettingRowH = 40, kSettingStep = 46;
 constexpr double kGroupPad = 14;  // between a group's edge and its rows
 constexpr double kGroupTitleH = 42;
-constexpr double kColumnW = (Menu::kPageWidth - 2 * kPagePad - 2 * kGap) / 3;
-inline double columnX(int column) { return Menu::kPageX + kPagePad + column * (kColumnW + kGap); }
+constexpr double kColumnW = (kPageWidth - 2 * kPagePad - 2 * kGap) / 3;
+inline double columnX(int column) { return kPageX + kPagePad + column * (kColumnW + kGap); }
 // The first row's top in a group whose box starts at y.
 inline double firstRow(double y) { return y + kGroupTitleH + 12; }
 // The height a hint of kHintSize text takes, of so many lines.

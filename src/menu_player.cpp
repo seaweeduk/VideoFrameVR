@@ -83,7 +83,7 @@ void drawLoopPart(cairo_t* cr, const PlaybackState& p) {
 
 }  // namespace
 
-void Menu::layoutMain() {
+void Menu::Impl::layoutMain() {
   if (view_.keyPicking) {
     layoutKeyPick();
     return;
@@ -112,7 +112,7 @@ void Menu::layoutMain() {
 
 // The top row: the clock; the tabs, each opening its panel above the strip
 // or closing it if it is open; labels; what is playing; Quit at the end.
-void Menu::layoutStripTop(StripLayout& strip) {
+void Menu::Impl::layoutStripTop(StripLayout& strip) {
   const Strings& t = text();
   const PlaybackState& p = view_.playback;
   using namespace strip;
@@ -235,7 +235,7 @@ void Menu::layoutStripTop(StripLayout& strip) {
 // Transport in the middle: previous, back, play/pause, stop, forward, next;
 // photos: previous, slideshow, stop and next. Stop closes what is open and
 // leaves the scene empty.
-void Menu::layoutTransport(StripLayout& strip) {
+void Menu::Impl::layoutTransport(StripLayout& strip) {
   const Strings& t = text();
   const PlaybackState& p = view_.playback;
   using namespace strip;
@@ -378,7 +378,7 @@ void Menu::layoutTransport(StripLayout& strip) {
 // The tools left of the transport: recenter, the running video's rating,
 // the audio track, subtitles and chapters, each opening its list above it,
 // and Loop part.
-void Menu::layoutTools(StripLayout& strip) {
+void Menu::Impl::layoutTools(StripLayout& strip) {
   const Strings& t = text();
   const PlaybackState& p = view_.playback;
   double x = strip::kLeft;
@@ -494,15 +494,15 @@ void Menu::layoutTools(StripLayout& strip) {
 }
 
 // The tabs' panel "Main menu": the browser where it was last.
-void Menu::showBrowser() {
+void Menu::Impl::showBrowser() {
   if (!showListPage(lastBrowserPage_)) showPage(lastBrowserPage_);
 }
 
-void Menu::showPlayedFrom() {
+void Menu::Impl::showPlayedFrom() {
   if (!showListPage(played_.from)) showBrowser();
 }
 
-MenuCommand Menu::openVideo(const std::string& path, bool shuffle) {
+MenuCommand Menu::Impl::openVideo(const std::string& path, bool shuffle) {
   played_.from = page_;
   played_.opening = path;
   showPage(Page::Main);
@@ -514,7 +514,7 @@ MenuCommand Menu::openVideo(const std::string& path, bool shuffle) {
   return c;
 }
 
-MenuCommand Menu::openShuffled(std::vector<std::string> videos) {
+MenuCommand Menu::Impl::openShuffled(std::vector<std::string> videos) {
   if (videos.empty()) return {};  // the list emptied since its layout
   // Not a download still arriving, while there is a finished one: the
   // shuffle would stop where its data ends.
@@ -527,7 +527,7 @@ MenuCommand Menu::openShuffled(std::vector<std::string> videos) {
   return openVideo(played_.at, true);
 }
 
-bool Menu::showListPage(Page page) {
+bool Menu::Impl::showListPage(Page page) {
   switch (page) {
     case Page::Files: showFileBrowser(); return true;
     case Page::Library: showLibrary(); return true;
@@ -547,11 +547,11 @@ std::string trackName(const Track& track, const Strings& t) {
   return s;
 }
 
-std::string Menu::trackName(const Track& track) const { return ::trackName(track, text()); }
+std::string Menu::Impl::trackName(const Track& track) const { return ::trackName(track, text()); }
 
-double Menu::seekLineY() const { return strip::kBandY + strip::kBandH / 2; }
+double Menu::Impl::seekLineY() const { return strip::kBandY + strip::kBandH / 2; }
 
-double Menu::seekAtPointer() const {
+double Menu::Impl::seekAtPointer() const {
   const double fraction =
       std::clamp((seekX() - strip::kLeft) / (strip::kRight - strip::kLeft), 0.0, 1.0);
   return fraction * view_.playback.duration;
@@ -561,7 +561,7 @@ double Menu::seekAtPointer() const {
 // strip::kSeekSteady from there, then follows that far behind. The preview,
 // its time, the dragged knob and where a click lands all go by it, so the
 // video jumps to the time the preview showed.
-void Menu::steadySeek() {
+void Menu::Impl::steadySeek() {
   if (!holding<SeekPress>() && !onSeekBand()) {
     strip_.seekX.reset();
     return;
@@ -575,7 +575,7 @@ void Menu::steadySeek() {
 // Popups (an open list's entries and the pane behind them, a dialog's
 // buttons, the keyboard's accents) are drawn over the bar and take the
 // pointer first. While a key colour is picked the strip shows no bar.
-bool Menu::onSeekBand() const {
+bool Menu::Impl::onSeekBand() const {
   if (pointerPanel_ != kMain || std::abs(pointerY_ - seekLineY()) > strip::kSeekBand ||
       view_.playback.duration <= 0 || view_.photo || view_.keyPicking)
     return false;
@@ -583,7 +583,7 @@ bool Menu::onSeekBand() const {
   return (index < 0 || !buttons_[index].popup) && !onPopups(kMain, pointerX_, pointerY_);
 }
 
-bool Menu::seekHover(double& fraction) const {
+bool Menu::Impl::seekHover(double& fraction) const {
   if (pointerPanel_ != kMain || dialog_ != Dialog::None || openList_.any() ||
       view_.playback.duration <= 0 || view_.photo || view_.keyPicking)
     return false;
@@ -593,13 +593,13 @@ bool Menu::seekHover(double& fraction) const {
   return true;
 }
 
-void Menu::seekBarPoint(double fraction, float& u, float& v) const {
+void Menu::Impl::seekBarPoint(double fraction, float& u, float& v) const {
   u = static_cast<float>(
       (strip::kLeft + std::clamp(fraction, 0.0, 1.0) * (strip::kRight - strip::kLeft)) / kMainWidth);
   v = static_cast<float>(seekLineY() / kMainHeight);
 }
 
-Menu::BandMarks Menu::bandMarks() const {
+Menu::Impl::BandMarks Menu::Impl::bandMarks() const {
   using namespace strip;
   const PlaybackState& p = view_.playback;
   const double x = kLeft, w = kRight - kLeft;
@@ -624,7 +624,7 @@ Menu::BandMarks Menu::bandMarks() const {
 
 // Kept whether or not it has been read, so that the info text doesn't
 // change when it is; none on a PC or with the switch off.
-double Menu::batteryRoom() const {
+double Menu::Impl::batteryRoom() const {
   using namespace strip;
   if (!kStandaloneHeadset || !view_.headsetBattery) return 0;
   return textWidth("100 %", kInfoSize, false) + kBatteryNumberGap + kBatteryW;
@@ -633,7 +633,7 @@ double Menu::batteryRoom() const {
 // The battery's icon at the end of its room, its bottom on the info text's
 // baseline, and its number right up to it in the info text's colour: only
 // the number's left end moves with its digits, into the room's open side.
-void Menu::drawBattery(cairo_t* cr, const BatteryLevel& battery) const {
+void Menu::Impl::drawBattery(cairo_t* cr, const BatteryLevel& battery) const {
   using namespace strip;
   const Palette& pal = palette();
   const Rgba& ink = battery.percent < kBatteryLow && !battery.charging ? pal.danger : pal.textDim;
@@ -654,7 +654,7 @@ void Menu::drawBattery(cairo_t* cr, const BatteryLevel& battery) const {
 // band: the timeline, a well filled in the accent up to the position (the
 // downloaded part of a stream lighter beyond it), the looped part, chapter
 // marks, the head; the title on its left and the time on its right.
-void Menu::drawMainPage(cairo_t* cr) {
+void Menu::Impl::drawMainPage(cairo_t* cr) {
   if (view_.keyPicking) {
     drawKeyPick(cr);
     return;
@@ -747,7 +747,7 @@ void Menu::drawMainPage(cairo_t* cr) {
 
 // Picking the background key's colour: the browser is hidden, and the
 // strip says what to do, with Cancel under it (the menu button cancels too).
-void Menu::layoutKeyPick() {
+void Menu::Impl::layoutKeyPick() {
   Button cancel = textButton(text().cancel, Icon::None, command(MenuCommand::CancelKeyPick));
   cancel.w = std::max(cancel.w, 220.0);
   cancel.h = strip::kRowH;
@@ -757,7 +757,7 @@ void Menu::layoutKeyPick() {
   buttons_.push_back(cancel);
 }
 
-void Menu::drawKeyPick(cairo_t* cr) {
+void Menu::Impl::drawKeyPick(cairo_t* cr) {
   const Strings& t = text();
   const Palette& pal = palette();
   const double x = strip::kLeft, w = strip::kRight - strip::kLeft;

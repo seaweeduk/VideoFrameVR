@@ -66,3 +66,23 @@ constexpr float kInFrontOfLooked = 0.9f;
 constexpr float kLayerStep = 0.01f;
 
 }  // namespace menu_geometry
+
+// The menu's panels (Menu::texture()): the playback strip, the browser above
+// it, and first-run setup's.
+enum PanelId { kMain = 0, kBrowser = 1, kSetup = 2 };
+// Panel sizes in layout pixels, menu_geometry::kPixelsPerMeter in VR (their
+// textures have kRasterScale times as many).
+// The strip: its body, below room for its open lists and tooltips.
+constexpr int kMainWidth = menu_geometry::kStripWidthPx;
+constexpr int kStripBodyY = 220;
+constexpr int kStripBodyHeight = 240;
+constexpr int kMainHeight = kStripBodyY + kStripBodyHeight;
+// The browser: the sources column, a gap, then the central page.
+constexpr int kPageX = menu_geometry::kSourcesWidthPx + menu_geometry::kSourcesGapPx;
+constexpr int kPageWidth = menu_geometry::kPageWidthPx;
+constexpr int kBrowserWidth = kPageX + kPageWidth;
+constexpr int kBrowserHeight = menu_geometry::kPageHeightPx;
+constexpr int kPageCenterX = kPageX + kPageWidth / 2;
+// First-run setup's panel: 1.36 × 0.9 m, and below it the room its
+// keyboard shows in.
+constexpr int kSetupWidth = 1360, kSetupHeight = 900, kSetupKeyboardHeight = 370;

@@ -76,7 +76,7 @@ bool under(const std::string& path, const std::string& folder) {
 std::string lastPart(const std::string& path) { return path.substr(path.rfind('/') + 1); }
 
 // The place `root` shows, as it was left (no folder read).
-void showRoot(Menu& m, SetupFolders& f, const std::string& root) {
+void showRoot(Menu::Impl& m, SetupFolders& f, const std::string& root) {
   if (f.shown == root) return;
   f.scrolled[f.shown] = f.scroll;
   f.shown = root;
@@ -96,7 +96,7 @@ bool nameBefore(const std::string& a, const std::string& b) {
 
 // A tick box: a sunk well, or ticked (`state` 2) filled in the accent with
 // its tick, faded in a ticked folder (1).
-void SetupPages::drawTick(const Menu& m, cairo_t* cr, double x, double y, int state) {
+void SetupPages::drawTick(const Impl& m, cairo_t* cr, double x, double y, int state) {
   constexpr double r = 8;
   if (state == 0) {  // its edge lit faintly, to be seen on the dark box
     m.drawFinish(cr, Finish::Sunk, x, y, kTick, kTick, r);
@@ -111,14 +111,14 @@ void SetupPages::drawTick(const Menu& m, cairo_t* cr, double x, double y, int st
   cairo_clip(cr);
   cairo_push_group(cr);
   m.drawFinish(cr, Finish::Primary, x, y, kTick, kTick, r);
-  Menu::drawIcon(cr, Menu::Icon::Check, x + kTick / 2, y + kTick / 2, 24);
+  Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Check, x + kTick / 2, y + kTick / 2, 24);
   cairo_pop_group_to_source(cr);
   cairo_paint_with_alpha(cr, state == 2 ? 1.0 : 0.45);
   cairo_restore(cr);
 }
 
 // A list's scroll bar (the kit's): a sunk track, the shown part's thumb.
-void SetupPages::drawBar(const Menu& m, cairo_t* cr, double x, double top, double bottom, double scroll, double max) {
+void SetupPages::drawBar(const Impl& m, cairo_t* cr, double x, double top, double bottom, double scroll, double max) {
   constexpr double w = kScrollTrackW;
   const double track = bottom - top;
   m.drawFinish(cr, Finish::Sunk, x, top, w, track, w / 2);
@@ -135,7 +135,7 @@ void SetupPages::drawBar(const Menu& m, cairo_t* cr, double x, double top, doubl
 
 // The places are looked for, this device's shown with its home folder
 // open, and the network's computers looked for.
-void SetupPages::startFolders(Menu& m) {
+void SetupPages::startFolders(Impl& m) {
   cancelPress(m);
   SetupFolders& f = *(m.setup_->folders = std::make_unique<SetupFolders>());
   f.finding.start([] { return setup_places::findDrives(); });
@@ -145,7 +145,7 @@ void SetupPages::startFolders(Menu& m) {
   showPlace(m, "/");
 }
 
-void SetupPages::readFolder(Menu& m, const std::string& path) {
+void SetupPages::readFolder(Impl& m, const std::string& path) {
   SetupFolders::Reading reading;
   reading.job.start([path] { return setup_places::readFolder(path); });
   m.setup_->folders->folders[path] = std::move(reading);
@@ -172,7 +172,7 @@ bool SetupFolders::needsReading(const std::string& path) const {
 
 // Every frame while setup runs: the drives found, folders read, Stash's
 // answer, the controls held.
-void SetupPages::update(Menu& m) {
+void SetupPages::update(Impl& m) {
   SetupMenu& s = *m.setup_;
   updateControls(m);
   if (s.step == SetupMenu::Step::Stash) updateStash(m);
@@ -197,7 +197,7 @@ void SetupPages::update(Menu& m) {
       if ((status == remote::Status::NeedsLogin ||
            (path.rfind("sftp://", 0) == 0 &&
             (status == remote::Status::HostKeyUnknown || status == remote::Status::HostKeyChanged))) &&
-          m.network_.form.kind == Menu::SmbForm::Kind::None && !m.network_.form.busy())
+          m.network_.form.kind == Menu::Impl::SmbForm::Kind::None && !m.network_.form.busy())
         askLogin(m, remote::root(path));
       m.dirty_ = true;
       continue;
@@ -222,7 +222,7 @@ void SetupPages::update(Menu& m) {
 
 // A drive taken out goes with its ticks; the drives are looked for again
 // for one put in.
-void SetupPages::drivesChanged(Menu& m, const std::vector<std::string>& removed) {
+void SetupPages::drivesChanged(Impl& m, const std::vector<std::string>& removed) {
   SetupMenu& s = *m.setup_;
   if (!s.folders) return;
   SetupFolders& f = *s.folders;
@@ -238,19 +238,19 @@ void SetupPages::drivesChanged(Menu& m, const std::vector<std::string>& removed)
   m.dirty_ = true;
 }
 
-Menu::Icon SetupPages::placeIcon(Kind kind) {
+Menu::Impl::Icon SetupPages::placeIcon(Kind kind) {
   switch (kind) {
-    case Kind::Home: return kStandaloneHeadset ? Menu::Icon::Headset : Menu::Icon::Computer;
-    case Kind::Card: return Menu::Icon::Card;
+    case Kind::Home: return kStandaloneHeadset ? Menu::Impl::Icon::Headset : Menu::Impl::Icon::Computer;
+    case Kind::Card: return Menu::Impl::Icon::Card;
     case Kind::Usb:
-    case Kind::Drive: return Menu::Icon::Storage;
-    case Kind::Computer: return Menu::Icon::Computer;
+    case Kind::Drive: return Menu::Impl::Icon::Storage;
+    case Kind::Computer: return Menu::Impl::Icon::Computer;
   }
-  return Menu::Icon::Folder;
+  return Menu::Impl::Icon::Folder;
 }
 
 // The place a folder is in (its root), "" if none.
-std::string SetupPages::placeOf(Menu& m, const std::string& path) {
+std::string SetupPages::placeOf(Impl& m, const std::string& path) {
   std::string best;
   for (const Place& p : m.setup_->folders->places)
     if ((path == p.root || under(path, p.root)) && p.root.size() > best.size()) best = p.root;
@@ -258,7 +258,7 @@ std::string SetupPages::placeOf(Menu& m, const std::string& path) {
 }
 
 // The ticks in the order the places and their trees show them.
-std::vector<std::string> SetupPages::ticked(Menu& m) {
+std::vector<std::string> SetupPages::ticked(Impl& m) {
   std::vector<std::string> list = m.setup_->places;
   const std::vector<Place>& places = m.setup_->folders->places;
   auto rank = [&](const std::string& path) {
@@ -287,7 +287,7 @@ std::vector<std::string> SetupPages::ticked(Menu& m) {
 
 // Kept with the marker by main.cpp (MenuCommand::SetupPlaces) and pinned
 // when setup ends.
-void SetupPages::ticksChanged(Menu& m) {
+void SetupPages::ticksChanged(Impl& m) {
   SetupMenu& s = *m.setup_;
   s.places = ticked(m);
   MenuCommand c;
@@ -298,7 +298,7 @@ void SetupPages::ticksChanged(Menu& m) {
 
 // --- The page -----------------------------------------------------------
 
-void SetupPages::layoutFolders(Menu& m) {
+void SetupPages::layoutFolders(Impl& m) {
   if (!m.setup_->folders) startFolders(m);
   if (m.setup_->folders->page == SetupFolders::Page::Added && m.setup_->places.empty()) m.setup_->folders->page = SetupFolders::Page::Pick;
   if (m.setup_->folders->page == SetupFolders::Page::Pick)
@@ -307,7 +307,7 @@ void SetupPages::layoutFolders(Menu& m) {
     layoutAdded(m);
 }
 
-void SetupPages::drawFolders(Menu& m, cairo_t* cr) {
+void SetupPages::drawFolders(Impl& m, cairo_t* cr) {
   if (m.setup_->folders->page == SetupFolders::Page::Pick)
     drawPick(m, cr);
   else
@@ -315,7 +315,7 @@ void SetupPages::drawFolders(Menu& m, cairo_t* cr) {
   drawDots(m, cr);
 }
 
-void SetupPages::showPlace(Menu& m, const std::string& root) {
+void SetupPages::showPlace(Impl& m, const std::string& root) {
   SetupFolders& f = *m.setup_->folders;
   f.scrolled[f.shown] = f.scroll;
   f.shown = root;
@@ -342,8 +342,8 @@ void SetupPages::showPlace(Menu& m, const std::string& root) {
 
 // The places on the left (those with ticked folders show how many), the
 // box with the place's tree or its form, then Set up later and Add or Skip.
-void SetupPages::layoutPick(Menu& m) {
-  using Icon = Menu::Icon;
+void SetupPages::layoutPick(Impl& m) {
+  using Icon = Menu::Impl::Icon;
   SetupMenu& s = *m.setup_;
   SetupFolders& f = *s.folders;
   const SetupStrings& t = m.text().setup;
@@ -374,14 +374,14 @@ void SetupPages::layoutPick(Menu& m) {
     if (remote::isRemote(tick)) addComputerPlace(remote::root(tick));
 
   double y = kPaneY;
-  auto row = [&](const std::string& label, Icon icon, bool on, std::function<MenuCommand()> action) -> Menu::Button& {
-    Menu::Button b = m.textButton(label, icon, std::move(action));
+  auto row = [&](const std::string& label, Icon icon, bool on, std::function<MenuCommand()> action) -> Menu::Impl::Button& {
+    Menu::Impl::Button b = m.textButton(label, icon, std::move(action));
     b.nav = true;
     b.on = on;
     b.part = PartKind::List, b.look = static_cast<int>(ListLook::NavSection);
     b.fontSize = kit::kNavSize;
     b.radius = kit::kCorner;
-    Menu::Button& added = add(m, b, kNavX, y, kNavW, kNavH);
+    Menu::Impl::Button& added = add(m, b, kNavX, y, kNavW, kNavH);
     y += kNavStep;
     return added;
   };
@@ -399,14 +399,14 @@ void SetupPages::layoutPick(Menu& m) {
     const int ticks = static_cast<int>(std::count_if(s.places.begin(), s.places.end(), [&](const std::string& path) {
       return placeOf(m, path) == p.root;
     }));
-    Menu::Button& b = row(p.name, placeIcon(p.kind), p.root == f.shown, [&m, root = p.root] {
+    Menu::Impl::Button& b = row(p.name, placeIcon(p.kind), p.root == f.shown, [&m, root = p.root] {
       showPlace(m, root);
       return MenuCommand{};
     });
     if (ticks > 0) b.badge = std::to_string(ticks);
   }
   if (f.places.size() == computers) network();
-  Menu::Button& adding = row(t.addComputer, Icon::Plus, f.shown.empty(), [&m] {
+  Menu::Impl::Button& adding = row(t.addComputer, Icon::Plus, f.shown.empty(), [&m] {
     showPlace(m, "");
     return MenuCommand{};
   });
@@ -417,7 +417,7 @@ void SetupPages::layoutPick(Menu& m) {
     case SetupFolders::Pane::AddComputer: layoutAddComputer(m); break;
     case SetupFolders::Pane::SignIn: layoutSignIn(m); break;
     case SetupFolders::Pane::Connecting: {
-      Menu::PageLayout page(m, Menu::PageLayout::UnderHeader{}, t.videosTitle);
+      Menu::Impl::PageLayout page(m, Menu::Impl::PageLayout::UnderHeader{}, t.videosTitle);
       page.groupAt(0, kPaneX, kPaneY, kPaneR - kPaneX, m.serverName(f.shown)).status(Lamp::Busy, t.connecting);
       break;
     }
@@ -425,7 +425,7 @@ void SetupPages::layoutPick(Menu& m) {
   }
 
   const int n = static_cast<int>(s.places.size());
-  Menu::Action go{n == 0 ? std::string(t.skip) : n == 1 ? std::string(t.addOneFolder) : printed(t.addFolders, n), "",
+  Menu::Impl::Action go{n == 0 ? std::string(t.skip) : n == 1 ? std::string(t.addOneFolder) : printed(t.addFolders, n), "",
                   [&m, n] {
                     SetupFolders& f = *m.setup_->folders;
                     m.network_.form = {};
@@ -442,10 +442,10 @@ void SetupPages::layoutPick(Menu& m) {
                   }};
   go.primary = n > 0;
   addFooter(m, {t.setUpLater, "", command(MenuCommand::EndSetup, 0)}, Icon::None, {go});
-  if (m.editing_) m.layoutKeyboard(Menu::kSetup, kW / 2, kH + 34, 90);
+  if (m.editing_) m.layoutKeyboard(kSetup, kW / 2, kH + 34, 90);
 }
 
-void SetupPages::drawPick(Menu& m, cairo_t* cr) {
+void SetupPages::drawPick(Impl& m, cairo_t* cr) {
   SetupFolders& f = *m.setup_->folders;
   const SetupStrings& t = m.text().setup;
   const Palette pal = m.palette();
@@ -463,7 +463,7 @@ void SetupPages::drawPick(Menu& m, cairo_t* cr) {
   if (pane(m) == SetupFolders::Pane::Tree) {
     m.drawFinish(cr, Finish::Group, kPaneX, kPaneY, kPaneR - kPaneX, kPaneB - kPaneY, kit::kGroupCorner);
     drawTree(m, cr);
-  } else if (m.network_.form.kind != Menu::SmbForm::Kind::None && m.network_.form.sftp) {
+  } else if (m.network_.form.kind != Menu::Impl::SmbForm::Kind::None && m.network_.form.sftp) {
     drawSftp(m, cr);
   }
   drawKeyboardPanel(m, cr);
@@ -487,7 +487,7 @@ bool inherited(const std::vector<std::string>& ticks, const std::string& path) {
 // The rows from the place's folders down through those open, each opened
 // one ending with its line. This device's are Home and File system, opened
 // in place like its folders; a card's or drive's start with the whole of it.
-void SetupPages::treeRows(Menu& m) {
+void SetupPages::treeRows(Impl& m) {
   SetupFolders& f = *m.setup_->folders;
   const SetupStrings& t = m.text().setup;
   f.rows.clear();
@@ -570,14 +570,14 @@ void SetupPages::treeRows(Menu& m) {
 }
 
 // A button for each row's tick and name where it shows.
-void SetupPages::layoutTree(Menu& m) {
+void SetupPages::layoutTree(Impl& m) {
   SetupMenu& s = *m.setup_;
   SetupFolders& f = *s.folders;
   const SetupStrings& t = m.text().setup;
   treeRows(m);
   // The place itself not read: Try again.
   if (f.failed(f.shown)) {
-    Menu::Button again = m.textButton(t.tryAgain, Menu::Icon::None, [&m] {
+    Menu::Impl::Button again = m.textButton(t.tryAgain, Menu::Impl::Icon::None, [&m] {
       readFolder(m, m.setup_->folders->shown);
       return MenuCommand{};
     });
@@ -593,7 +593,7 @@ void SetupPages::layoutTree(Menu& m) {
     if (bottom - top < 1) continue;
     const double x0 = f.left + r.depth * kIndent;
     if (r.tickable) {
-      Menu::Button tick = m.textButton("", Menu::Icon::None, [&m, path = r.path] {
+      Menu::Impl::Button tick = m.textButton("", Menu::Impl::Icon::None, [&m, path = r.path] {
         toggleTick(m, path);
         return MenuCommand{};
       });
@@ -602,7 +602,7 @@ void SetupPages::layoutTree(Menu& m) {
       tick.disabled = inherited(s.places, r.path);
       add(m, tick, x0, top, kTickW, bottom - top);
     }
-    Menu::Button name = m.textButton("", Menu::Icon::None, [&m, path = r.path, whole = r.whole] {
+    Menu::Impl::Button name = m.textButton("", Menu::Impl::Icon::None, [&m, path = r.path, whole = r.whole] {
       if (whole)
         toggleTick(m, path);
       else
@@ -615,7 +615,7 @@ void SetupPages::layoutTree(Menu& m) {
   }
 }
 
-void SetupPages::drawTree(Menu& m, cairo_t* cr) {
+void SetupPages::drawTree(Impl& m, cairo_t* cr) {
   SetupMenu& s = *m.setup_;
   SetupFolders& f = *s.folders;
   const Palette pal = m.palette();
@@ -648,11 +648,11 @@ void SetupPages::drawTree(Menu& m, cairo_t* cr) {
     // The tick box (File system has none).
     if (r.tickable) drawTick(m, cr, x0 + (kTickW - kTick) / 2, y + (r.h - kTick) / 2, on ? 2 : within ? 1 : 0);
     // The whole card or drive by its place's icon, File system as a drive.
-    Menu::Icon icon = r.path == "/" ? Menu::Icon::Storage : Menu::Icon::Folder;
+    Menu::Impl::Icon icon = r.path == "/" ? Menu::Impl::Icon::Storage : Menu::Impl::Icon::Folder;
     for (const Place& p : f.places)
       if (r.whole && p.root == r.path) icon = placeIcon(p.kind);
     m.drawFinish(cr, Finish::Sunk, tileX, y + kRowPictureIn, tile, tile, kit::kPieceCorner);
-    Menu::drawIcon(cr, icon, tileX + tile / 2, y + r.h / 2, std::round(tile * 0.62), pal.textDim.r,
+    Menu::Impl::drawIcon(cr, icon, tileX + tile / 2, y + r.h / 2, std::round(tile * 0.62), pal.textDim.r,
                    pal.textDim.g, pal.textDim.b);
     const double chevronW = r.chevron ? 56 : kit::kSpace;
     const Rgba& ink = within ? pal.textDim : pal.text;
@@ -662,7 +662,7 @@ void SetupPages::drawTree(Menu& m, cairo_t* cr) {
       cairo_save(cr);
       cairo_translate(cr, f.right - 28, y + r.h / 2);
       if (r.opened) cairo_rotate(cr, M_PI / 2);
-      Menu::drawIcon(cr, Menu::Icon::Chevron, 0, 0, 24, pal.textDim.r, pal.textDim.g, pal.textDim.b);
+      Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Chevron, 0, 0, 24, pal.textDim.r, pal.textDim.g, pal.textDim.b);
       cairo_restore(cr);
     }
   }
@@ -673,7 +673,7 @@ void SetupPages::drawTree(Menu& m, cairo_t* cr) {
 // The tree from tree pixel y down drawn again (all of it if y < 0: its
 // scroll changed, and the texture will have it where it is now), its scroll
 // bar too.
-void SetupPages::treeChanged(Menu& m, double y) {
+void SetupPages::treeChanged(Impl& m, double y) {
   SetupFolders& f = *m.setup_->folders;
   if (y < 0) f.drawnScroll = f.scroll;
   const double from = y < 0 ? f.top : std::clamp(f.top + y - f.scroll, f.top, f.bottom);
@@ -683,7 +683,7 @@ void SetupPages::treeChanged(Menu& m, double y) {
 
 // A ticked folder takes in those under it; ticking one clears the ticks
 // inside it. Its rows, its place's count and the footer's button change.
-void SetupPages::toggleTick(Menu& m, const std::string& path) {
+void SetupPages::toggleTick(Impl& m, const std::string& path) {
   SetupMenu& s = *m.setup_;
   SetupFolders& f = *s.folders;
   if (inherited(s.places, path)) return;
@@ -708,8 +708,8 @@ void SetupPages::toggleTick(Menu& m, const std::string& path) {
             f.right + 4);
   // The places' badges, as one part.
   double navTop = kH, navBottom = 0;
-  for (const Menu::Button& b : m.buttons_)
-    if (b.nav && b.panel == Menu::kSetup) navTop = std::min(navTop, b.y), navBottom = std::max(navBottom, b.y + b.h);
+  for (const Menu::Impl::Button& b : m.buttons_)
+    if (b.nav && b.panel == kSetup) navTop = std::min(navTop, b.y), navBottom = std::max(navBottom, b.y + b.h);
   damaged(m, navTop - 2, navBottom + 2, kNavX + kNavW - 90, kNavX + kNavW + 4);
   // Add's shadow (its faint end beyond reach()) down to the panel's edge.
   damaged(m, kFooterY - MenuFinishes::reach(Finish::Primary), kH, kW - 560, kW);
@@ -717,7 +717,7 @@ void SetupPages::toggleTick(Menu& m, const std::string& path) {
 
 // The name opens the folder in place (read the first time, and again after
 // it failed: one needing a login, with one given since), or closes it.
-void SetupPages::toggleOpen(Menu& m, const std::string& path) {
+void SetupPages::toggleOpen(Impl& m, const std::string& path) {
   SetupFolders& f = *m.setup_->folders;
   double y = 0;
   for (const SetupFolders::Row& r : f.rows)
@@ -746,11 +746,11 @@ void SetupPages::toggleOpen(Menu& m, const std::string& path) {
 // from its top, its rows the parts'.
 
 // A sign-in's user name and password (Show inside its field).
-void SetupPages::signInFields(Menu& m, Menu::GroupLayout& g) {
+void SetupPages::signInFields(Impl& m, Menu::Impl::GroupLayout& g) {
   const NetworkStrings& n = m.text().network;
-  const Menu::SmbForm& form = m.network_.form;
+  const Menu::Impl::SmbForm& form = m.network_.form;
   for (const int i : {1, 2}) {
-    Menu::Field field;
+    Menu::Impl::Field field;
     field.text = i == 2 && !form.showPassword ? hidden(form.text[i]) : form.text[i];
     field.typing = form.field == i && m.editing_;
     field.action = [&m, i] {
@@ -770,8 +770,8 @@ void SetupPages::signInFields(Menu& m, Menu::GroupLayout& g) {
 }
 
 // Why it failed, and what to do about it.
-void SetupPages::formError(Menu& m, Menu::GroupLayout& g) {
-  const Menu::SmbForm& form = m.network_.form;
+void SetupPages::formError(Impl& m, Menu::Impl::GroupLayout& g) {
+  const Menu::Impl::SmbForm& form = m.network_.form;
   if (!form.error.empty()) g.status(Lamp::Failed, form.error);
   if (!form.hint.empty()) g.note(form.hint, true);
 }
@@ -779,20 +779,20 @@ void SetupPages::formError(Menu& m, Menu::GroupLayout& g) {
 // An SMB computer's sign-in: the fields, Sign in; the keyboard up on the
 // user name (Menu::openSmbForm()), Done moving to the password, then signing
 // in.
-void SetupPages::layoutSignIn(Menu& m) {
+void SetupPages::layoutSignIn(Impl& m) {
   if (m.network_.form.sftp) {
     layoutSftp(m);
     return;
   }
-  const Menu::SmbForm& form = m.network_.form;
+  const Menu::Impl::SmbForm& form = m.network_.form;
   const NetworkStrings& n = m.text().network;
   const bool signing = form.signing != nullptr;
-  Menu::PageLayout page(m, Menu::PageLayout::UnderHeader{}, m.text().setup.videosTitle);
-  Menu::GroupLayout g = page.groupAt(0, kPaneX, kPaneY, kPaneR - kPaneX, printed(n.signInTitle, m.serverName(form.root)));
+  Menu::Impl::PageLayout page(m, Menu::Impl::PageLayout::UnderHeader{}, m.text().setup.videosTitle);
+  Menu::Impl::GroupLayout g = page.groupAt(0, kPaneX, kPaneY, kPaneR - kPaneX, printed(n.signInTitle, m.serverName(form.root)));
   g.labelsFor({n.fields[1], n.fields[2]});
   signInFields(m, g);
   formError(m, g);
-  Menu::Action go{signing ? n.signingIn : n.signIn, "", [&m] {
+  Menu::Impl::Action go{signing ? n.signingIn : n.signIn, "", [&m] {
                     m.network_.form.field = 2;  // signs in from either field
                     return m.submitSmbForm();
                   }};
@@ -803,13 +803,13 @@ void SetupPages::layoutSignIn(Menu& m) {
 
 // Add a computer: SMB or SFTP (what's typed may say which), its name or
 // address; an SFTP one's port and user name; why it couldn't connect; Connect.
-void SetupPages::layoutAddComputer(Menu& m) {
+void SetupPages::layoutAddComputer(Impl& m) {
   SetupFolders& f = *m.setup_->folders;
   const SetupStrings& t = m.text().setup;
   const NetworkStrings& n = m.text().network;
-  const Menu::SmbForm& form = m.network_.form;
-  Menu::PageLayout page(m, Menu::PageLayout::UnderHeader{}, t.videosTitle);
-  Menu::GroupLayout g = page.groupAt(0, kPaneX, kPaneY, kPaneR - kPaneX, t.addComputerTitle);
+  const Menu::Impl::SmbForm& form = m.network_.form;
+  Menu::Impl::PageLayout page(m, Menu::Impl::PageLayout::UnderHeader{}, t.videosTitle);
+  Menu::Impl::GroupLayout g = page.groupAt(0, kPaneX, kPaneY, kPaneR - kPaneX, t.addComputerTitle);
   g.labelsFor({n.type, t.computerField, n.port, n.fields[1]});
   g.choice(n.type, {n.types[0], n.types[1]}, f.sftp ? 1 : 0, [&m](int i) {
     m.setup_->folders->sftp = i == 1;
@@ -821,7 +821,7 @@ void SetupPages::layoutAddComputer(Menu& m) {
   });
   g.note(t.typeHint);
   auto field = [&](int i, const std::string& label, const std::string& typed, const std::string& example) {
-    Menu::Field fl;
+    Menu::Impl::Field fl;
     fl.text = typed;
     fl.example = example;
     fl.typing = m.editing_ && (f.sftp ? f.field : 0) == i;
@@ -840,7 +840,7 @@ void SetupPages::layoutAddComputer(Menu& m) {
   formError(m, g);
   const bool connecting = form.signing != nullptr;
   auto blank = [](const std::string& s) { return s.find_first_not_of(' ') == std::string::npos; };
-  Menu::Action go{connecting ? t.connecting : t.connect, "", [&m] {
+  Menu::Impl::Action go{connecting ? t.connecting : t.connect, "", [&m] {
                     addComputer(m);
                     return MenuCommand{};
                   }};
@@ -850,7 +850,7 @@ void SetupPages::layoutAddComputer(Menu& m) {
 }
 
 void SetupPages::splitComputer(SetupFolders& f) {
-  const Menu::TypedServer typed = Menu::splitServer(f.computer);
+  const Menu::Impl::TypedServer typed = Menu::Impl::splitServer(f.computer);
   if (!typed.user.empty()) f.user = typed.user;
   if (typed.port) f.port = std::to_string(std::max(typed.port, 0));
   f.computer = typed.host + (typed.path.empty() ? "" : "/" + typed.path);
@@ -859,15 +859,15 @@ void SetupPages::splitComputer(SetupFolders& f) {
 // "smb://nas/media", "\\nas\media" and "nas" all name nas (as the
 // browser's Add server does): it joins the places, shown. An SFTP one is
 // connected to first (Menu::connectSftp()), and joins them then.
-void SetupPages::addComputer(Menu& m) {
+void SetupPages::addComputer(Impl& m) {
   SetupFolders& f = *m.setup_->folders;
   if (f.sftp) {
     splitComputer(f);
-    const Menu::TypedServer typed = Menu::splitServer(f.computer);
+    const Menu::Impl::TypedServer typed = Menu::Impl::splitServer(f.computer);
     const int port = f.port.empty() ? 22 : std::atoi(f.port.c_str());
     if (typed.host.empty() || f.user.empty() || port < 1 || port > 65535 || m.network_.form.signing) return;
     m.network_.form = {};
-    m.network_.form.root = Menu::sftpRoot(typed.host, port);
+    m.network_.form.root = Menu::Impl::sftpRoot(typed.host, port);
     m.network_.form.then = typed.path;
     m.network_.form.text = {f.computer, f.user, "", f.port};
     m.editing_ = false;
@@ -889,7 +889,7 @@ void SetupPages::addComputer(Menu& m) {
 
 // The field typed into: a computer's name (an SFTP one's port or user
 // name), a sign-in's (Menu::network_.form), or Stash's.
-std::string* SetupPages::typed(Menu& m) {
+std::string* SetupPages::typed(Impl& m) {
   SetupMenu& s = *m.setup_;
   if (s.step == SetupMenu::Step::Folders && s.folders && s.folders->page == SetupFolders::Page::Pick && s.folders->shown.empty()) {
     SetupFolders& f = *s.folders;
@@ -903,7 +903,7 @@ std::string* SetupPages::typed(Menu& m) {
 // an SFTP one added joins the places, shown, opened down to a folder typed
 // after its name. Under --first-run a login to remember is saved only when
 // setup ends (Menu::endSetup()).
-void SetupPages::signedIn(Menu& m) {
+void SetupPages::signedIn(Impl& m) {
   SetupMenu& s = *m.setup_;
   const std::string root = m.network_.form.root, then = m.network_.form.then;
   if (s.holdWrites && m.network_.form.remember &&
@@ -931,11 +931,11 @@ void SetupPages::signedIn(Menu& m) {
 }
 
 // See Menu::sftpDone().
-void SetupPages::showSftp(Menu& m) {
+void SetupPages::showSftp(Impl& m) {
   if (!m.setup_->folders) return;
   SetupFolders& f = *m.setup_->folders;
-  const Menu::SmbForm form = m.network_.form;
-  if (form.kind == Menu::SmbForm::Kind::AddServer) {
+  const Menu::Impl::SmbForm form = m.network_.form;
+  if (form.kind == Menu::Impl::SmbForm::Kind::AddServer) {
     showPlace(m, "");
     f.sftp = true;
     f.computer = form.text[0];
@@ -949,16 +949,16 @@ void SetupPages::showSftp(Menu& m) {
   if (std::find(f.hosts.begin(), f.hosts.end(), form.root) == f.hosts.end()) f.hosts.push_back(form.root);
   showRoot(m, f, form.root);
   m.network_.form = form;
-  m.editing_ = form.kind == Menu::SmbForm::Kind::SignIn;
-  if (form.kind == Menu::SmbForm::Kind::KeyRefused) readFolder(m, form.root);
+  m.editing_ = form.kind == Menu::Impl::SmbForm::Kind::SignIn;
+  if (form.kind == Menu::Impl::SmbForm::Kind::KeyRefused) readFolder(m, form.root);
   m.dirty_ = true;
 }
 
 // An SMB computer's sign-in; an SFTP one is connected to (Menu::
 // connectSftp()) with the user name known, else from Add a computer.
-void SetupPages::askLogin(Menu& m, const std::string& root) {
+void SetupPages::askLogin(Impl& m, const std::string& root) {
   if (root.rfind("sftp://", 0) != 0) {
-    m.openSmbForm(Menu::SmbForm::Kind::SignIn, root);
+    m.openSmbForm(Menu::Impl::SmbForm::Kind::SignIn, root);
     return;
   }
   remote::Login login;
@@ -974,7 +974,7 @@ void SetupPages::askLogin(Menu& m, const std::string& root) {
     m.connectSftp();
     return;
   }
-  m.network_.form.kind = Menu::SmbForm::Kind::AddServer;
+  m.network_.form.kind = Menu::Impl::SmbForm::Kind::AddServer;
   m.network_.form.text[0] = remote::host(root);
   m.network_.form.text[3] = std::to_string(remote::port(root));
   showSftp(m);
@@ -984,9 +984,9 @@ void SetupPages::askLogin(Menu& m, const std::string& root) {
 
 // Its sign-in (how, where it offers both), its key to add, its key changed,
 // or its key refused and the password to remember.
-void SetupPages::layoutSftp(Menu& m) {
-  using Kind = Menu::SmbForm::Kind;
-  Menu::SmbForm& form = m.network_.form;
+void SetupPages::layoutSftp(Impl& m) {
+  using Kind = Menu::Impl::SmbForm::Kind;
+  Menu::Impl::SmbForm& form = m.network_.form;
   const NetworkStrings& n = m.text().network;
   const SetupStrings& t = m.text().setup;
   const int device = kStandaloneHeadset ? 0 : 1;
@@ -995,20 +995,20 @@ void SetupPages::layoutSftp(Menu& m) {
   const std::string title = form.kind == Kind::Changed      ? stashPrinted(n.changedTitle, name)
                             : form.kind == Kind::KeyRefused ? std::string(n.keyRefusedTitle)
                                                             : stashPrinted(n.signInTitle, name);
-  Menu::PageLayout page(m, Menu::PageLayout::UnderHeader{}, t.videosTitle);
-  Menu::GroupLayout g = page.groupAt(0, kPaneX, kPaneY, kPaneR - kPaneX, title);
+  Menu::Impl::PageLayout page(m, Menu::Impl::PageLayout::UnderHeader{}, t.videosTitle);
+  Menu::Impl::GroupLayout g = page.groupAt(0, kPaneX, kPaneY, kPaneR - kPaneX, title);
   // A key (or the command adding it) in a box as a field's (Menu::drawSmbForm()).
   auto box = [&](const std::string& text, double* to) {
     const double ink[4] = {};
     const double h = m.drawMono(nullptr, text, 0, 0, g.rowWidth() - 2 * kit::kSpace, 24, ink) + 24;
-    const Menu::GroupLayout::Box room = g.room(h);
+    const Menu::Impl::GroupLayout::Box room = g.room(h);
     to[0] = room.x, to[1] = room.y, to[2] = room.w, to[3] = room.h;
   };
   if (form.kind == Kind::SignIn) {
     g.labelsFor({n.signInWith, n.fields[1], n.fields[2]});
     if (form.keyChoice()) {
       g.choice(n.signInWith, {t.methodKey[device], n.methods[1]}, form.byKey() ? 0 : 1, [&m](int i) {
-        using With = Menu::SmbForm::SignInWith;
+        using With = Menu::Impl::SmbForm::SignInWith;
         m.network_.form.with = i == 0 ? With::ChosenKey : With::ChosenPassword;
         return MenuCommand{};
       });
@@ -1017,7 +1017,7 @@ void SetupPages::layoutSftp(Menu& m) {
     signInFields(m, g);
     if (form.byKey() && form.error.empty()) g.note(stashPrinted(t.keyOnce[device], user));
     formError(m, g);
-    Menu::Action go{signing ? (form.byKey() ? n.settingUpKey : n.signingIn) : n.signIn, "", [&m] {
+    Menu::Impl::Action go{signing ? (form.byKey() ? n.settingUpKey : n.signingIn) : n.signIn, "", [&m] {
                       m.network_.form.field = 2;  // signs in from either field
                       return m.submitSmbForm();
                     }};
@@ -1042,19 +1042,19 @@ void SetupPages::layoutSftp(Menu& m) {
     box(form.publicKey, form.keyBox);
     g.note(stashPrinted(n.addKeyLine, name, user));
     if (form.command.empty()) formError(m, g);
-    Menu::Action go{signing ? n.signingIn : n.tryAgain, "", [&m] { return m.submitSmbForm(); }};
+    Menu::Impl::Action go{signing ? n.signingIn : n.tryAgain, "", [&m] { return m.submitSmbForm(); }};
     go.primary = true;
     go.disabled = signing;
     g.buttons({go});
   } else if (form.kind == Kind::Changed) {
     g.status(Lamp::Failed, n.changedText);
     // The key trusted and the one it has now, in rows of their own (drawSftp()).
-    const Menu::GroupLayout::Box keys = g.room(2 * kit::kRowH);
+    const Menu::Impl::GroupLayout::Box keys = g.room(2 * kit::kRowH);
     m.setup_->folders->keys = {keys.x, keys.y, keys.w};
     formError(m, g);
     // Don't connect: back to the address, to fix it.
-    Menu::Action dont{n.dontConnect, "", [&m] {
-                        Menu::SmbForm& f = m.network_.form;
+    Menu::Impl::Action dont{n.dontConnect, "", [&m] {
+                        Menu::Impl::SmbForm& f = m.network_.form;
                         f.kind = Kind::AddServer;
                         f.text[0] = remote::host(f.root) + (f.then.empty() ? "" : "/" + f.then);
                         f.text[3] = std::to_string(remote::port(f.root));
@@ -1062,7 +1062,7 @@ void SetupPages::layoutSftp(Menu& m) {
                         return MenuCommand{};
                       }};
     dont.primary = true;
-    Menu::Action trust{n.trustNewKey, "", [&m] {
+    Menu::Impl::Action trust{n.trustNewKey, "", [&m] {
                          const std::string key = m.network_.form.fingerprint;
                          m.network_.form.kind = Kind::None;
                          m.connectSftp(key);
@@ -1075,7 +1075,7 @@ void SetupPages::layoutSftp(Menu& m) {
     g.note(n.keyRefusedHint);
     formError(m, g);
     // Remember password: saved now, or under --first-run when setup ends.
-    Menu::Action remember{n.remember, "", [&m] {
+    Menu::Impl::Action remember{n.remember, "", [&m] {
                             SetupMenu& s = *m.setup_;
                             const std::string root = m.network_.form.root;
                             if (!s.holdWrites)
@@ -1097,10 +1097,10 @@ void SetupPages::layoutSftp(Menu& m) {
 
 // What the parts don't draw: the key and the command in their boxes, a
 // changed key's two fingerprints.
-void SetupPages::drawSftp(Menu& m, cairo_t* cr) {
-  const Menu::SmbForm& form = m.network_.form;
+void SetupPages::drawSftp(Impl& m, cairo_t* cr) {
+  const Menu::Impl::SmbForm& form = m.network_.form;
   m.drawSmbForm(cr);
-  if (form.kind != Menu::SmbForm::Kind::Changed) return;
+  if (form.kind != Menu::Impl::SmbForm::Kind::Changed) return;
   const NetworkStrings& n = m.text().network;
   const Palette pal = m.palette();
   const double ink[4] = {pal.text.r, pal.text.g, pal.text.b, 1};
@@ -1118,7 +1118,7 @@ void SetupPages::drawSftp(Menu& m, cairo_t* cr) {
 }
 
 // Refused: the password again, typed anew.
-void SetupPages::signInFailed(Menu& m) {
+void SetupPages::signInFailed(Impl& m) {
   m.network_.form.text[2].clear();
   m.network_.form.field = 2;
   m.editing_ = true;
@@ -1126,7 +1126,7 @@ void SetupPages::signInFailed(Menu& m) {
 
 // The keyboard's Done: a sign-in's next field or Sign in, Connect for a
 // computer added, Stash's.
-MenuCommand SetupPages::submit(Menu& m) {
+MenuCommand SetupPages::submit(Impl& m) {
   SetupMenu& s = *m.setup_;
   if (s.step == SetupMenu::Step::Stash) {
     SetupStash& st = s.stash;
@@ -1138,7 +1138,7 @@ MenuCommand SetupPages::submit(Menu& m) {
     }
     return {};
   }
-  if (m.network_.form.kind != Menu::SmbForm::Kind::None) return m.submitSmbForm();
+  if (m.network_.form.kind != Menu::Impl::SmbForm::Kind::None) return m.submitSmbForm();
   if (s.folders && s.folders->shown.empty()) {
     SetupFolders& f = *s.folders;
     if (f.sftp && f.field < 2) {  // on to the next field
@@ -1157,7 +1157,7 @@ MenuCommand SetupPages::submit(Menu& m) {
 // --- After Add -------------------------------------------------------------
 
 // The picker again, its tree scrolled as it was.
-void SetupPages::backToPicker(Menu& m) {
+void SetupPages::backToPicker(Impl& m) {
   SetupFolders& f = *m.setup_->folders;
   f.page = SetupFolders::Page::Pick;
   f.scroll = f.scrolled.count(f.shown) ? f.scrolled[f.shown] : 0;
@@ -1194,7 +1194,7 @@ AddedPage addedPage(int items) {
 
 // What was added, each with × to take it back out (the last one back to
 // the picker); Add more folders back with the ticks, and Continue.
-void SetupPages::layoutAdded(Menu& m) {
+void SetupPages::layoutAdded(Impl& m) {
   SetupMenu& s = *m.setup_;
   SetupFolders& f = *s.folders;
   const SetupStrings& t = m.text().setup;
@@ -1212,7 +1212,7 @@ void SetupPages::layoutAdded(Menu& m) {
     const double top = std::max(y, f.top), bottom = std::min(y + kRemove, f.bottom);
     if (bottom - top < 1) continue;
     // Its × is drawn with the row (drawAdded()), whole where the row is cut.
-    Menu::Button remove = m.textButton("", Menu::Icon::None, [&m, path = items[i]] {
+    Menu::Impl::Button remove = m.textButton("", Menu::Impl::Icon::None, [&m, path = items[i]] {
       SetupMenu& s = *m.setup_;
       s.places.erase(std::remove(s.places.begin(), s.places.end(), path), s.places.end());
       ticksChanged(m);
@@ -1224,7 +1224,7 @@ void SetupPages::layoutAdded(Menu& m) {
     remove.radius = kRemove / 2;
     add(m, remove, f.right - kit::kSpace - kRemove, top, kRemove, bottom - top);
   }
-  Menu::Action next{t.next, "", [&m] {
+  Menu::Impl::Action next{t.next, "", [&m] {
                       setStep(m, SetupMenu::Step::Stash);
                       return MenuCommand{};
                     }};
@@ -1233,10 +1233,10 @@ void SetupPages::layoutAdded(Menu& m) {
                   backToPicker(m);
                   return MenuCommand{};
                 }},
-            Menu::Icon::Plus, {next}, true);
+            Menu::Impl::Icon::Plus, {next}, true);
 }
 
-void SetupPages::drawAdded(Menu& m, cairo_t* cr) {
+void SetupPages::drawAdded(Impl& m, cairo_t* cr) {
   SetupMenu& s = *m.setup_;
   SetupFolders& f = *s.folders;
   const SetupStrings& t = m.text().setup;
@@ -1246,7 +1246,7 @@ void SetupPages::drawAdded(Menu& m, cairo_t* cr) {
   const AddedPage a = addedPage(n);
   // A disc filled in the accent, its tick white; the title and its line.
   m.drawFinish(cr, Finish::Primary, (kW - kDone) / 2, a.done, kDone, kDone, kDone / 2);
-  Menu::drawIcon(cr, Menu::Icon::Check, kW / 2, a.done + kDone / 2, 46);
+  Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Check, kW / 2, a.done + kDone / 2, 46);
   m.drawText(cr, n == 1 ? std::string(t.oneFolderAdded) : printed(t.foldersAdded, n), a.box[0], a.title, a.box[2],
              setup::kTitleH, setup::kTitleSize, true, true, pal.text.r, pal.text.g, pal.text.b);
   m.drawText(cr, t.appearAsFound, a.box[0], a.line, a.box[2], kAddedLineH, setup::kLineSize, false, true,
@@ -1267,7 +1267,7 @@ void SetupPages::drawAdded(Menu& m, cairo_t* cr) {
     // Where it is: its place, then the folders it is in (in this device's,
     // from Home when it is in it).
     std::string root = placeOf(m, path), where;
-    Menu::Icon icon = Menu::Icon::Folder;
+    Menu::Impl::Icon icon = Menu::Impl::Icon::Folder;
     for (const Place& p : f.places)
       if (p.root == root && !root.empty()) {
         icon = placeIcon(p.kind);
@@ -1283,7 +1283,7 @@ void SetupPages::drawAdded(Menu& m, cairo_t* cr) {
     }
     const double tile = y + (h - kItemTile) / 2;
     m.drawFinish(cr, Finish::Sunk, x + kRowPictureIn, tile, kItemTile, kItemTile, kit::kPieceCorner);
-    Menu::drawIcon(cr, icon, x + kRowPictureIn + kItemTile / 2, tile + kItemTile / 2, std::round(kItemTile * 0.6),
+    Menu::Impl::drawIcon(cr, icon, x + kRowPictureIn + kItemTile / 2, tile + kItemTile / 2, std::round(kItemTile * 0.6),
                    pal.textDim.r, pal.textDim.g, pal.textDim.b);
     const double nameX = x + kRowPictureIn + kItemTile + kRowNameGap;
     const double nameW = x + w - kit::kSpace - kRemove - kit::kSpaceTight - nameX;
@@ -1291,7 +1291,7 @@ void SetupPages::drawAdded(Menu& m, cairo_t* cr) {
                kit::kRowSize, false, false, ink[0], ink[1], ink[2]);
     m.drawText(cr, where, nameX, y + h / 2, nameW, 32, kItemWhereSize, false, false, pal.textDim.r,
                pal.textDim.g, pal.textDim.b);
-    Menu::drawIcon(cr, Menu::Icon::Close, x + w - kit::kSpace - kRemove / 2, y + h / 2, 22, pal.textDim.r,
+    Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Close, x + w - kit::kSpace - kRemove / 2, y + h / 2, 22, pal.textDim.r,
                    pal.textDim.g, pal.textDim.b);
   }
   cairo_restore(cr);
@@ -1300,16 +1300,16 @@ void SetupPages::drawAdded(Menu& m, cairo_t* cr) {
 
 // --- Scrolling -------------------------------------------------------------
 
-SetupFolders::Pane SetupPages::pane(const Menu& m) {
+SetupFolders::Pane SetupPages::pane(const Impl& m) {
   const SetupFolders& f = *m.setup_->folders;
-  const Menu::SmbForm& form = m.network_.form;
+  const Menu::Impl::SmbForm& form = m.network_.form;
   if (f.shown.empty()) return SetupFolders::Pane::AddComputer;
-  if (form.kind != Menu::SmbForm::Kind::None) return SetupFolders::Pane::SignIn;
+  if (form.kind != Menu::Impl::SmbForm::Kind::None) return SetupFolders::Pane::SignIn;
   if (form.signing && form.root == f.shown) return SetupFolders::Pane::Connecting;
   return SetupFolders::Pane::Tree;
 }
 
-bool SetupPages::scrolls(const Menu& m) {
+bool SetupPages::scrolls(const Impl& m) {
   const SetupMenu& s = *m.setup_;
   const SetupFolders* f = s.folders.get();
   return s.step == SetupMenu::Step::Folders && f && f->scrollMax > 0 &&
@@ -1318,7 +1318,7 @@ bool SetupPages::scrolls(const Menu& m) {
 
 // By whole texture pixels, so the texture's rows move on the GPU
 // (CairoCanvas::shiftUp()) and only those coming into view are drawn.
-void SetupPages::scroll(Menu& m, double rows) {
+void SetupPages::scroll(Impl& m, double rows) {
   if (!scrolls(m) || rows == 0) return;
   SetupFolders& f = *m.setup_->folders;
   constexpr double perPixel = menu_geometry::kRasterScale;
@@ -1328,7 +1328,7 @@ void SetupPages::scroll(Menu& m, double rows) {
   scrollTo(m, to);
 }
 
-void SetupPages::scrollTo(Menu& m, double to) {
+void SetupPages::scrollTo(Impl& m, double to) {
   SetupFolders& f = *m.setup_->folders;
   if (to == f.scroll) return;
   f.scroll = to;
@@ -1336,7 +1336,7 @@ void SetupPages::scrollTo(Menu& m, double to) {
   if (m.setup_->row < 0) moveList(m);  // else once the page being drawn shows (update())
 }
 
-void SetupPages::moveList(Menu& m) {
+void SetupPages::moveList(Impl& m) {
   SetupFolders& f = *m.setup_->folders;
   const double up = f.scroll - f.drawnScroll;
   const double x0 = f.left - 4, x1 = f.right + 4;
@@ -1363,37 +1363,37 @@ void SetupPages::moveList(Menu& m) {
 
 // A press on the list: it follows the pointer once moved kDragStart along
 // it; let go unmoved, the row pressed does what it does.
-bool SetupPages::press(Menu& m) {
+bool SetupPages::press(Impl& m) {
   SetupMenu& s = *m.setup_;
   SetupFolders* f = s.folders.get();
-  if (!f || s.step != SetupMenu::Step::Folders || m.pointerPanel_ != Menu::kSetup ||
+  if (!f || s.step != SetupMenu::Step::Folders || m.pointerPanel_ != kSetup ||
       (f->page == SetupFolders::Page::Pick && pane(m) != SetupFolders::Pane::Tree) ||
       m.pointerY_ < f->top || m.pointerY_ > f->bottom || m.pointerX_ < f->left - 4 || m.pointerX_ > f->right + 20)
     return false;
-  Menu::TreePress press;
+  Menu::Impl::TreePress press;
   press.pressY = press.lastY = m.pointerY_;
-  const int index = m.buttonAt(Menu::kSetup, m.pointerX_, m.pointerY_);
+  const int index = m.buttonAt(kSetup, m.pointerX_, m.pointerY_);
   if (index >= 0 && !m.buttons_[index].disabled) press.action = m.buttons_[index].action;
   m.beginPress(std::move(press));
   return true;
 }
 
-void SetupPages::cancelPress(Menu& m) {
-  if (m.holding<Menu::TreePress>()) m.press_ = {};
+void SetupPages::cancelPress(Impl& m) {
+  if (m.holding<Menu::Impl::TreePress>()) m.press_ = {};
 }
 
-MenuCommand SetupPages::drag(Menu& m, bool held) {
+MenuCommand SetupPages::drag(Impl& m, bool held) {
   constexpr double kDragStart = 24;  // as a browser list's
   SetupFolders& f = *m.setup_->folders;
-  Menu::TreePress& d = std::get<Menu::TreePress>(m.press_);
+  Menu::Impl::TreePress& d = std::get<Menu::Impl::TreePress>(m.press_);
   if (!held) {
     const std::function<MenuCommand()> action = d.moving ? nullptr : d.action;
     m.press_ = {};
     // None while a page is being drawn, as Menu::click().
-    if (!action || m.pointerPanel_ != Menu::kSetup || m.setup_->row >= 0) return {};
+    if (!action || m.pointerPanel_ != kSetup || m.setup_->row >= 0) return {};
     return action();
   }
-  if (m.pointerPanel_ != Menu::kSetup) return {};
+  if (m.pointerPanel_ != kSetup) return {};
   if (!d.moving) {
     if (std::abs(m.pointerY_ - d.pressY) <= kDragStart) return {};
     d.moving = true;  // no row's action now

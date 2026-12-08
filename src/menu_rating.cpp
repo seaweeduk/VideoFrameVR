@@ -1,3 +1,4 @@
+#include "menu_internal.h"
 #include "menu_style.h"
 
 #include "menu_list_parts.h"
@@ -26,7 +27,7 @@ constexpr double kPointAfterScroll = 0.2;
 
 }  // namespace
 
-Menu::Button Menu::ratingButton(const std::string& path, float rating, int panel, double x,
+Menu::Impl::Button Menu::Impl::ratingButton(const std::string& path, float rating, int panel, double x,
                                 double y, double starW, double h) const {
   Button b;
   b.panel = panel;
@@ -44,7 +45,7 @@ Menu::Button Menu::ratingButton(const std::string& path, float rating, int panel
 }
 
 // On the strip along the bottom of a tile's picture, at its left.
-Menu::Button Menu::cardRating(const std::string& path, float rating, const Button& card) const {
+Menu::Impl::Button Menu::Impl::cardRating(const std::string& path, float rating, const Button& card) const {
   const double th = (card.w - 16) * 9 / 16;
   Button b = ratingButton(path, rating, card.panel, card.x + 8 + kCardStarsX,
                           card.y + 8 + th - kCardStarsUp, kCardStarW, kCardStarsH);
@@ -52,7 +53,7 @@ Menu::Button Menu::cardRating(const std::string& path, float rating, const Butto
   return b;
 }
 
-Menu::RatingDrag Menu::ratingControl(const Button& control) const {
+Menu::Impl::RatingDrag Menu::Impl::ratingControl(const Button& control) const {
   RatingDrag d;
   d.path = control.ratingPath;
   d.video = control.ratingVideo;
@@ -69,7 +70,7 @@ Menu::RatingDrag Menu::ratingControl(const Button& control) const {
 
 // ceil(10 · x / width) · 0.5 across the stars, `kept` while the
 // pointer is still within kDeadBand of its half star.
-float Menu::ratingAtPointer(const RatingDrag& control, float kept) const {
+float Menu::Impl::ratingAtPointer(const RatingDrag& control, float kept) const {
   const double half = control.w / 10, x = pointerX_ - control.x;
   if (kept > 0) {
     const double k = kept * 2;
@@ -79,7 +80,7 @@ float Menu::ratingAtPointer(const RatingDrag& control, float kept) const {
 }
 
 // The press chooses what pointing showed.
-void Menu::startRating(const Button& control, std::optional<ListDrag> list) {
+void Menu::Impl::startRating(const Button& control, std::optional<ListDrag> list) {
   const bool handedOver = holding<RatingPress>();  // the other hand's stars end below
   beginPress(RatingPress{std::move(list)});
   RatingDrag& d = ratingDrag_;
@@ -99,7 +100,7 @@ void Menu::startRating(const Button& control, std::optional<ListDrag> list) {
 // rating is kept, or cleared if it was the saved one, unless the pointer
 // left them. A list scrolled meanwhile (by the stick) ends it with the
 // rating as it was: other stars are under the pointer now.
-MenuCommand Menu::dragRating(bool held) {
+MenuCommand Menu::Impl::dragRating(bool held) {
   RatingDrag& d = ratingDrag_;
   if (d.panel == kBrowser && list_.offset + list_.fraction != d.scroll) {
     letGoOfStars();
@@ -128,7 +129,7 @@ MenuCommand Menu::dragRating(bool held) {
 
 // The stars under the pointer (`hovered`, a button or -1), while the trigger
 // is not held on any: only their pixels are drawn again as that changes.
-void Menu::pointAtRating(int hovered) {
+void Menu::Impl::pointAtRating(int hovered) {
   const Button* stars = nullptr;
   if (hovered >= 0 && !holding<RatingPress>() && !buttons_[hovered].ratingPath.empty()) {
     const Button& b = buttons_[hovered];
@@ -151,7 +152,7 @@ void Menu::pointAtRating(int hovered) {
   ratingChanged(now);
 }
 
-bool Menu::clearRatingAtPointer() {
+bool Menu::Impl::clearRatingAtPointer() {
   if (pointerPanel_ < 0) return false;
   const int index = buttonAt(pointerPanel_, pointerX_, pointerY_);
   if (index < 0 || buttons_[index].ratingPath.empty()) return false;
@@ -160,7 +161,7 @@ bool Menu::clearRatingAtPointer() {
   return true;
 }
 
-void Menu::stepRating(const std::string& file, int halves) {
+void Menu::Impl::stepRating(const std::string& file, int halves) {
   if (file.empty() || isPhotoFile(file) || !library_ || !library_->available()) return;
   // Not before the library knows the video: its rating would read as none.
   if (!library_->known(file)) return;
@@ -169,7 +170,7 @@ void Menu::stepRating(const std::string& file, int halves) {
 }
 
 // Into the library; the strip and the browser show it from there at once.
-void Menu::rate(const std::string& path, int64_t video, float rating) {
+void Menu::Impl::rate(const std::string& path, int64_t video, float rating) {
   if (!library_ || (path.empty() && !video)) return;
   const VideoRecord now = video ? library_->video(video) : library_->record(path);
   if (now.rating == rating) return;  // unchanged: nothing to write
@@ -181,7 +182,7 @@ void Menu::rate(const std::string& path, int64_t video, float rating) {
 }
 
 // Redraws only what the control covers (on a tile, with the strip under it).
-void Menu::ratingChanged(const RatingDrag& control) {
+void Menu::Impl::ratingChanged(const RatingDrag& control) {
   if (control.panel == kMain) {
     stripDirty_ = true;
     return;
@@ -191,7 +192,7 @@ void Menu::ratingChanged(const RatingDrag& control) {
   browserChanged(box[1], box[3], box[0], box[2]);
 }
 
-void Menu::ratingBox(const RatingDrag& control, double box[4]) const {
+void Menu::Impl::ratingBox(const RatingDrag& control, double box[4]) const {
   if (control.card) {
     box[0] = 0, box[1] = control.y - 8, box[2] = kBrowserWidth, box[3] = control.y + control.h + 8;
     return;
@@ -204,7 +205,7 @@ void Menu::ratingBox(const RatingDrag& control, double box[4]) const {
 // A star of this size, empty (0), half (1) or full (2), filled in gold or
 // white: drawn once and pasted after, as a list draws dozens of them in
 // every frame it scrolls.
-cairo_surface_t* Menu::starImage(int size, int fill, StarInk ink) const {
+cairo_surface_t* Menu::Impl::starImage(int size, int fill, StarInk ink) const {
   if (fill == 0) ink = StarInk::Gold;  // an outline only, the same in either
   cairo_surface_t*& image = starImages_[(size * 3 + fill) * 2 + static_cast<int>(ink)];
   if (image) return image;
@@ -230,7 +231,7 @@ cairo_surface_t* Menu::starImage(int size, int fill, StarInk ink) const {
 // Pointed at, white up to the pointer; held, gold up to it; either on the
 // saved rating, all five empty, as letting go there leaves them. A tile
 // or a list row shows no stars while unrated and not pointed at.
-void Menu::drawRating(cairo_t* cr, const Button& b) const {
+void Menu::Impl::drawRating(cairo_t* cr, const Button& b) const {
   const bool held = holding<RatingPress>() && ratingDrag_.is(b);
   const bool pointed = !held && ratingHover_.active && ratingHover_.is(b);
   float shown = b.rating;
@@ -259,7 +260,7 @@ void Menu::drawRating(cairo_t* cr, const Button& b) const {
 // Along the bottom of a tile's picture (x, y, w, h): a fade to dark under its
 // stars, and its plays at the right end; with neither, only while its stars
 // are pointed at or held, darker then.
-void Menu::drawCoverStrip(cairo_t* cr, const Button& card, double x, double y, double w,
+void Menu::Impl::drawCoverStrip(cairo_t* cr, const Button& card, double x, double y, double w,
                           double h) const {
   bool active = false;
   for (const RatingDrag* d : {&ratingDrag_, &ratingHover_})

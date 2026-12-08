@@ -15,7 +15,7 @@ using Step = SetupMenu::Step;
 using Label = SetupControls::Label;
 using Source = ControllerBindings::Source;
 
-constexpr double kW = Menu::kSetupWidth;
+constexpr double kW = kSetupWidth;
 constexpr double kTop = setup::kTop, kBottom = setup::kBottom;  // under the head, over the footer
 // The line under the controllers, and the bottom of what is above it.
 constexpr double kNoteH = 30, kAbove = kBottom - kNoteH - kit::kSpaceTight;
@@ -104,13 +104,13 @@ void stack(const std::vector<Label*>& column, double gap) {
 
 }  // namespace
 
-void Menu::setSetupControls(const ControllerBindings& bindings) {
+void Menu::Impl::setSetupControls(const ControllerBindings& bindings) {
   if (!setup_ || bindings == setup_->controls.bindings) return;
   setup_->controls.bindings = bindings;
   SetupPages::loadControls(*this);
 }
 
-void Menu::setSetupHeld(uint32_t held) {
+void Menu::Impl::setSetupHeld(uint32_t held) {
   if (!setup_ || setup_->controls.held == held) return;
   SetupControls& c = setup_->controls;
   const uint32_t was = c.held;
@@ -134,7 +134,7 @@ void Menu::setSetupHeld(uint32_t held) {
   }
 }
 
-void SetupPages::loadControls(Menu& m) {
+void SetupPages::loadControls(Impl& m) {
   SetupControls& c = m.setup_->controls;
   c.loading.start([bindings = c.bindings, reuse = c.art] {
     return loadControllerArt(bindings, kDrawingW, kDrawingH, kSetupGlyph,
@@ -142,7 +142,7 @@ void SetupPages::loadControls(Menu& m) {
   });
 }
 
-void SetupPages::updateControls(Menu& m) {
+void SetupPages::updateControls(Impl& m) {
   SetupMenu& s = *m.setup_;
   std::shared_ptr<const ControllerArt> art;
   if (!s.controls.loading.take(art)) return;
@@ -159,14 +159,14 @@ bool SetupPages::lit(const Label& label, uint32_t held) {
   return false;
 }
 
-bool SetupPages::drawGlyph(Menu& m, cairo_t* cr, const std::string& name, double cx, double cy) {
+bool SetupPages::drawGlyph(Impl& m, cairo_t* cr, const std::string& name, double cx, double cy) {
   const SetupControls& c = m.setup_->controls;
   if (!c.art || !c.art->glyphs.count(name)) return false;
   paintImage(cr, c.art->glyphs.at(name).get(), cx - kSetupGlyph / 2.0, cy - kSetupGlyph / 2.0);
   return true;
 }
 
-void SetupPages::layoutControls(Menu& m) {
+void SetupPages::layoutControls(Impl& m) {
   SetupControls& c = m.setup_->controls;
   c.labels.clear();
   if (!c.art) return;  // until the first is read
@@ -377,7 +377,7 @@ void SetupPages::layoutControls(Menu& m) {
   }
 }
 
-void SetupPages::drawControls(Menu& m, cairo_t* cr) {
+void SetupPages::drawControls(Impl& m, cairo_t* cr) {
   const SetupStrings& st = m.text().setup;
   const ControllerStrings& t = m.text().controls;
   const Palette pal = m.palette();

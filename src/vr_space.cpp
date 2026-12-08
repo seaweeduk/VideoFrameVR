@@ -83,7 +83,7 @@ const std::array<Vec3, 16>& menuProbeDirections() {
   static const auto directions = [] {
     constexpr int columns = 4, pageRows = 3;
     constexpr float ppm = mg::kPixelsPerMeter;
-    const float stripHeight = Menu::kStripBodyHeight / ppm;
+    const float stripHeight = kStripBodyHeight / ppm;
     const float pageBottom = mg::kStripBottom + stripHeight + mg::kPageGap;
     auto ray = [](float arc, float y) {
       const float angle = arc / mg::kRadius;
@@ -92,11 +92,11 @@ const std::array<Vec3, 16>& menuProbeDirections() {
     std::array<Vec3, columns * (1 + pageRows)> rays;
     for (int col = 0; col < columns; ++col) {
       const float u = (col + 0.5f) / columns;
-      rays[col] = ray((u - 0.5f) * Menu::kMainWidth / ppm, mg::kStripBottom + 0.5f * stripHeight);
-      const float arc = (u * Menu::kBrowserWidth - Menu::kPageCenterX) / ppm;
+      rays[col] = ray((u - 0.5f) * kMainWidth / ppm, mg::kStripBottom + 0.5f * stripHeight);
+      const float arc = (u * kBrowserWidth - kPageCenterX) / ppm;
       for (int row = 0; row < pageRows; ++row) {
         const float v = (row + 0.5f) / pageRows;
-        rays[(row + 1) * columns + col] = ray(arc, pageBottom + v * Menu::kBrowserHeight / ppm);
+        rays[(row + 1) * columns + col] = ray(arc, pageBottom + v * kBrowserHeight / ppm);
       }
     }
     return rays;
@@ -158,27 +158,27 @@ CurvedPanel MenuPanels::panel(const Menu& menu, int id) const {
   p.pixelScale = mg::kRasterScale;
   p.scale = scale;
   // The strip's body (below its room for open lists) ends at kStripBottom.
-  const float bodyTop = mg::kStripBottom + Menu::kStripBodyHeight / ppm;
-  const float stripTop = bodyTop + Menu::kStripBodyY / ppm;
+  const float bodyTop = mg::kStripBottom + kStripBodyHeight / ppm;
+  const float stripTop = bodyTop + kStripBodyY / ppm;
   float width = 0, height = 0;
-  if (id == Menu::kMain) {
-    width = Menu::kMainWidth / ppm;
-    height = Menu::kMainHeight / ppm;
+  if (id == kMain) {
+    width = kMainWidth / ppm;
+    height = kMainHeight / ppm;
     p.left = -width / 2;
     p.top = stripTop;
-  } else if (id == Menu::kSetup) {
+  } else if (id == kSetup) {
     // Its top 38 cm above the eyes; 16 cm higher while the keyboard is up
     // (under it, shown only then).
-    width = Menu::kSetupWidth / ppm;
-    height = (Menu::kSetupHeight + Menu::kSetupKeyboardHeight) / ppm;
+    width = kSetupWidth / ppm;
+    height = (kSetupHeight + kSetupKeyboardHeight) / ppm;
     p.radius = mg::kRadius;
     p.left = -width / 2;
     p.top = menu.setupKeyboardShown() ? 0.542f : 0.382f;
   } else {
-    width = Menu::kBrowserWidth / ppm;
-    height = Menu::kBrowserHeight / ppm;
+    width = kBrowserWidth / ppm;
+    height = kBrowserHeight / ppm;
     p.radius = mg::kRadius;
-    p.left = -Menu::kPageCenterX / ppm;  // the central page is straight ahead
+    p.left = -kPageCenterX / ppm;  // the central page is straight ahead
     p.top = bodyTop + mg::kPageGap + height;
   }
   p.right = p.left + width;
@@ -197,7 +197,7 @@ int menuHitTest(const MenuPanels& panel, const Menu& menu, Vec3 origin, Vec3 dir
                 float& v, float& distance) {
   if (!panel.open) return -1;
   int hit = -1;
-  for (const Menu::PanelId id : {Menu::kMain, Menu::kBrowser, Menu::kSetup}) {
+  for (const PanelId id : {kMain, kBrowser, kSetup}) {
     float pu, pv, d;
     if (menu.panelShown(id) && panel.panel(menu, id).hit(origin, dir, pu, pv, d) &&
         (hit < 0 || d < distance)) {

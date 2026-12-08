@@ -55,8 +55,8 @@ void ControllerView::update(FrameScene& scene, const Frame& frame) {
   panelLight_ = easedToward(panelLight_, sampledLight_, frame.now - easedAt_);
   easedAt_ = frame.now;
   ControllerLight& light = scene.controllerLight;
-  const Menu::PanelId id = menu_.panelShown(Menu::kSetup) ? Menu::kSetup :
-                           menu_.panelShown(Menu::kBrowser) ? Menu::kBrowser : Menu::kMain;
+  const PanelId id = menu_.panelShown(kSetup) ? kSetup :
+                           menu_.panelShown(kBrowser) ? kBrowser : kMain;
   placeLight(light, frame.panel->panel(menu_, id));
   light.colour = controllerLightTint(panelLight_) * kMenuBrightness;
 }

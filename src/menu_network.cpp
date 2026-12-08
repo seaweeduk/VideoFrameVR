@@ -41,7 +41,7 @@ int typedPort(const std::string& text) {
 
 }  // namespace
 
-Menu::TypedServer Menu::splitServer(std::string text) {
+Menu::Impl::TypedServer Menu::Impl::splitServer(std::string text) {
   TypedServer s;
   std::replace(text.begin(), text.end(), '\\', '/');
   text.erase(0, std::min(text.size(), text.find_first_not_of(' ')));
@@ -73,12 +73,12 @@ Menu::TypedServer Menu::splitServer(std::string text) {
   return s;
 }
 
-std::string Menu::sftpRoot(const std::string& host, int port) {
+std::string Menu::Impl::sftpRoot(const std::string& host, int port) {
   const bool v6 = host.find(':') != std::string::npos && host.front() != '[';
   return remote::root("sftp://" + (v6 ? "[" + host + "]" : host) + ":" + std::to_string(port));
 }
 
-int Menu::serverType(const std::string& text) {
+int Menu::Impl::serverType(const std::string& text) {
   const std::string typed = lower(text);
   if (typed.rfind("sftp://", 0) == 0 || typed.rfind("ssh://", 0) == 0) return 1;
   if (typed.rfind("smb://", 0) == 0 || typed.rfind("\\\\", 0) == 0) return 0;
@@ -87,7 +87,7 @@ int Menu::serverType(const std::string& text) {
   return port != 0 && port != 445 ? 1 : -1;
 }
 
-void Menu::showNetwork() {
+void Menu::Impl::showNetwork() {
   network_.form = {};
   showPage(Page::Network);
   network_.discovery.scan();
@@ -95,7 +95,7 @@ void Menu::showNetwork() {
 
 // The servers to list: those signed in to, then those found that aren't,
 // by name.
-std::vector<remote::Server> Menu::networkServers() const {
+std::vector<remote::Server> Menu::Impl::networkServers() const {
   std::vector<remote::Server> list = remote::servers();
   for (const SmbDiscovery::Server& found : network_.discovery.servers()) {
     const std::string root = remote::root("smb://" + found.address);
@@ -108,7 +108,7 @@ std::vector<remote::Server> Menu::networkServers() const {
   return list;
 }
 
-void Menu::openServer(const remote::Server& server) {
+void Menu::Impl::openServer(const remote::Server& server) {
   files_.kind = FileKind::Video;
   openDirectory(server.root);
   showPage(Page::Files);
@@ -117,7 +117,7 @@ void Menu::openServer(const remote::Server& server) {
 // "Network", Add server and Look again; then the servers, each opening its
 // shares (an SFTP server its "/"), those signed in to with Forget at their
 // end: a key login asks whether to take the key off the server too.
-void Menu::layoutNetworkPage() {
+void Menu::Impl::layoutNetworkPage() {
   const NetworkStrings& t = text().network;
   contentEdges();
   listShowsFolder_ = false;
@@ -169,13 +169,13 @@ void Menu::layoutNetworkPage() {
 }
 
 // Over the page: what an empty Network page means.
-const char* Menu::networkState() const {
+const char* Menu::Impl::networkState() const {
   if (page_ != Page::Network || network_.form.kind != SmbForm::Kind::None || list_.count > 0) return nullptr;
   return network_.discovery.scanning() ? text().network.looking : text().network.none;
 }
 
 // Opens the form; on the Files page it belongs to the server being browsed.
-void Menu::openSmbForm(SmbForm::Kind kind, const std::string& root) {
+void Menu::Impl::openSmbForm(SmbForm::Kind kind, const std::string& root) {
   const NetworkStrings& t = text().network;
   network_.form = {};
   network_.form.kind = kind;
@@ -199,7 +199,7 @@ void Menu::openSmbForm(SmbForm::Kind kind, const std::string& root) {
 // first, an SFTP server's sign-in how; the fields (the one typed into ringed
 // in the accent), Remember password, the error if any, then Sign in (or
 // Open) and Cancel; the keyboard under it.
-void Menu::layoutSmbForm() {
+void Menu::Impl::layoutSmbForm() {
   static_assert(kBrowserToolsY == PageLayout::kTop, "the form's group is under a content page's header");
   const NetworkStrings& t = text().network;
   const SmbForm& f = network_.form;
@@ -296,7 +296,7 @@ void Menu::layoutSmbForm() {
 // account, and where; while it is served (key_share.h), first the command
 // that adds it from the server. The key and the command are in boxes as a
 // field's (drawSmbForm()).
-void Menu::layoutSftpForm(GroupLayout& form) {
+void Menu::Impl::layoutSftpForm(GroupLayout& form) {
   const NetworkStrings& t = text().network;
   SmbForm& f = network_.form;
   const std::string name = serverName(f.root), user = f.text[1];
@@ -337,7 +337,7 @@ void Menu::layoutSftpForm(GroupLayout& form) {
 
 // What the buttons don't draw: the key (and the command), in a box as a
 // field's.
-void Menu::drawSmbForm(cairo_t* cr) {
+void Menu::Impl::drawSmbForm(cairo_t* cr) {
   const SmbForm& f = network_.form;
   if (f.kind != SmbForm::Kind::KeyOnly) return;
   const Palette& pal = palette();
@@ -349,7 +349,7 @@ void Menu::drawSmbForm(cairo_t* cr) {
   }
 }
 
-std::vector<int> Menu::smbFields() const {
+std::vector<int> Menu::Impl::smbFields() const {
   switch (network_.form.kind) {
     case SmbForm::Kind::AddServer: return network_.form.sftp ? std::vector<int>{0, 3, 1} : std::vector<int>{0, 1, 2};
     case SmbForm::Kind::SignIn: return {1, 2};
@@ -360,7 +360,7 @@ std::vector<int> Menu::smbFields() const {
 
 // Typing into the form. An address shows which kind of server it is, and
 // the form turns into that kind's; a port is digits.
-void Menu::typedIntoSmbForm(const std::string& text) {
+void Menu::Impl::typedIntoSmbForm(const std::string& text) {
   SmbForm& f = network_.form;
   std::string typed = text;
   if (f.field == 3) {
@@ -389,7 +389,7 @@ void Menu::typedIntoSmbForm(const std::string& text) {
 // Enter: on to the next field, or from the last one, Sign in (Open,
 // Connect). Leaving an SFTP server's address, "alex@nas:2222" fills in
 // the user name and the port.
-MenuCommand Menu::submitSmbForm() {
+MenuCommand Menu::Impl::submitSmbForm() {
   SmbForm& f = network_.form;
   auto spread = [&f] {
     const TypedServer typed = splitServer(f.text[0]);
@@ -459,7 +459,7 @@ MenuCommand Menu::submitSmbForm() {
 // changed one stops it), then this device's key if the server takes keys;
 // what's left to sign in with otherwise, and for a server taking keys only,
 // this device's key to show.
-void Menu::connectSftp(const std::string& trust) {
+void Menu::Impl::connectSftp(const std::string& trust) {
   SmbForm& f = network_.form;
   if (f.busy()) return;  // never in place of a job under way
   auto job = std::make_shared<RemoteJob>();
@@ -478,7 +478,7 @@ void Menu::connectSftp(const std::string& trust) {
 
 // A sign-in from the SFTP form. A key never trusted (gone meanwhile) is
 // trusted as on connecting; a changed one, both keys for the warning.
-void Menu::signInSftp(const remote::Login& login, bool remember) {
+void Menu::Impl::signInSftp(const remote::Login& login, bool remember) {
   SmbForm& f = network_.form;
   auto job = std::make_shared<RemoteJob>();
   f.signing = job;
@@ -492,7 +492,7 @@ void Menu::signInSftp(const remote::Login& login, bool remember) {
 
 // Signed in (network_.form's server): its root, or the folder typed after it, on
 // the Files page; in setup, its tree.
-void Menu::openSignedIn() {
+void Menu::Impl::openSignedIn() {
   const std::string where = network_.form.root + (network_.form.then.empty() ? "" : "/" + network_.form.then);
   services_.setServerName(network_.form.root, serverName(network_.form.root));
   if (setup_) {
@@ -509,23 +509,23 @@ void Menu::openSignedIn() {
   showPage(Page::Files);
 }
 
-bool Menu::KeyRemoval::removing(const std::string& root) const {
+bool Menu::Impl::KeyRemoval::removing(const std::string& root) const {
   const Removing* r = state_ ? std::get_if<Removing>(&*state_) : nullptr;
   return r && r->root == root;
 }
 
-std::optional<std::string> Menu::KeyRemoval::failed() const {
+std::optional<std::string> Menu::Impl::KeyRemoval::failed() const {
   const Failed* f = state_ ? std::get_if<Failed>(&*state_) : nullptr;
   if (!f) return std::nullopt;
   return f->root;
 }
 
-void Menu::KeyRemoval::start(const std::string& root, std::shared_ptr<RemoteJob> job) {
+void Menu::Impl::KeyRemoval::start(const std::string& root, std::shared_ptr<RemoteJob> job) {
   state_ = Removing{root, std::move(job)};
 }
 
 // The login is forgotten on the job's thread (MenuServices::removeKey()).
-std::optional<std::string> Menu::KeyRemoval::finish() {
+std::optional<std::string> Menu::Impl::KeyRemoval::finish() {
   Removing* r = state_ ? std::get_if<Removing>(&*state_) : nullptr;
   if (!r || !r->job->done) return std::nullopt;
   std::string root = std::move(r->root);
@@ -538,7 +538,7 @@ std::optional<std::string> Menu::KeyRemoval::finish() {
 
 // A sign-in finished, or the folder being browsed asks for one (or doesn't
 // list its shares).
-void Menu::updateNetwork() {
+void Menu::Impl::updateNetwork() {
   // A search ending changes the page even with the same servers found (none
   // again): it no longer says it is looking, and Look again works again.
   // Only what shows the search or the servers: setup's Folders step, the
@@ -583,7 +583,7 @@ void Menu::updateNetwork() {
 }
 
 // Since the key was fetched, signing in by itself (or with Try again).
-bool Menu::keyFetched() const {
+bool Menu::Impl::keyFetched() const {
   const SmbForm& f = network_.form;
   return f.fetches > 0 && (f.retry || f.busy());
 }
@@ -592,7 +592,7 @@ bool Menu::keyFetched() const {
 // once it stops, after ten minutes); after each fetch, the key's sign-in
 // tried by itself (as Try again), a second later and then every three
 // seconds for a minute; then the error, as for Try again.
-void Menu::updateKeyShare() {
+void Menu::Impl::updateKeyShare() {
   using namespace std::chrono_literals;
   SmbForm& f = network_.form;
   if (!f.share) return;
@@ -634,7 +634,7 @@ void Menu::updateKeyShare() {
 // offers, or its key to add; its key changed; or why not. A connect with no
 // form (a folder or a place that needs a login) that fails shows Add server
 // with what is known filled in.
-void Menu::sftpDone(const RemoteJob& job) {
+void Menu::Impl::sftpDone(const RemoteJob& job) {
   using Status = remote::Status;
   using Kind = SmbForm::Kind;
   const NetworkStrings& t = text().network;
@@ -721,7 +721,7 @@ void Menu::sftpDone(const RemoteJob& job) {
 // that doesn't list its shares the share's field. An SFTP server that wants
 // one, or whose key isn't trusted as it is, is connected to again (with the
 // user known, else from Add server).
-void Menu::smbFolderRead() {
+void Menu::Impl::smbFolderRead() {
   if (page_ != Page::Files || !remote::isRemote(directory()) || network_.form.kind != SmbForm::Kind::None ||
       network_.form.busy())
     return;
@@ -761,7 +761,7 @@ void Menu::smbFolderRead() {
 
 // An SFTP server's dialogs: signed in with the password, its key changed,
 // and Forget for a key login.
-void Menu::layoutNetworkDialog(DialogLayout& dialog) {
+void Menu::Impl::layoutNetworkDialog(DialogLayout& dialog) {
   using Ink = DialogLayout::Ink;
   const NetworkStrings& t = text().network;
   const std::string root = dialogPath_, name = serverName(root);
@@ -846,7 +846,7 @@ void Menu::layoutNetworkDialog(DialogLayout& dialog) {
 }
 
 // Its name as found on the network, else as signed in to (or typed).
-std::string Menu::serverName(const std::string& root) const {
+std::string Menu::Impl::serverName(const std::string& root) const {
   for (const SmbDiscovery::Server& found : network_.discovery.servers())
     if (remote::root("smb://" + found.address) == root) return found.name;
   for (const remote::Server& s : remote::servers())
@@ -856,7 +856,7 @@ std::string Menu::serverName(const std::string& root) const {
 
 // A locator as the browser shows it: the server's name, then the share and
 // folders ("NAS/media/films").
-std::string Menu::shownLocation(const std::string& dir) const {
+std::string Menu::Impl::shownLocation(const std::string& dir) const {
   if (!remote::isRemote(dir)) return dir;
   const size_t path = std::min(dir.find('/', dir.find("://") + 3), dir.size());
   return serverName(remote::root(dir)) + dir.substr(path);

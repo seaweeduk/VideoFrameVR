@@ -176,7 +176,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
     // Back and forth along the seek bar every 20 seconds, as a hand looking for a scene would.
     const double fraction = 0.5 - 0.4 * std::cos(now * 2 * kPi / 20);
     menu.seekBarPoint(fraction, hitU, hitV);
-    hitPanelId = Menu::kMain;
+    hitPanelId = kMain;
   }
   menu.setPointer(hitPanelId, hitU, hitV);
   keys.textInput = panel.open && menu.textInputActive();

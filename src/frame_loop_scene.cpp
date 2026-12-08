@@ -196,7 +196,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     playing.views = player.playback().views;
     playing.flip = running.flipVideo;
     playing.stereo = settings.seekPreview3d;
-    seekPreview.show(hoverFraction, playing, panel.panel(menu, Menu::kMain));
+    seekPreview.show(hoverFraction, playing, panel.panel(menu, kMain));
   } else if (!panelFades.stripFading()) {  // it fades with the strip
     seekPreview.hide();
   }

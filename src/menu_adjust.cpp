@@ -1,3 +1,4 @@
+#include "menu_internal.h"
 #include "menu_style.h"
 
 #include "value_adjust.h"
@@ -24,7 +25,7 @@ int onSteps(double v, int min, int max, int step) {
 
 }  // namespace
 
-MenuCommand Menu::valueCommand(int value) const {
+MenuCommand Menu::Impl::valueCommand(int value) const {
   MenuCommand c;
   c.type = adjust_.type;
   c.option = adjust_.option;
@@ -32,11 +33,11 @@ MenuCommand Menu::valueCommand(int value) const {
   return c;
 }
 
-std::string Menu::valueText(int value, bool tick) const {
+std::string Menu::Impl::valueText(int value, bool tick) const {
   return adjust_.format ? adjust_.format(value, tick) : std::to_string(value);
 }
 
-bool Menu::magnifies(const Button& b) {
+bool Menu::Impl::magnifies(const Button& b) {
   const double range = b.sliderMax - b.sliderMin;
   if (range <= 0 || b.w <= 0) return false;
   const double step = std::max(1, b.sliderStep);
@@ -47,7 +48,7 @@ bool Menu::magnifies(const Button& b) {
   return px < adjust::kMagnifyBelow;
 }
 
-MenuCommand Menu::pressValue(int index) {
+MenuCommand Menu::Impl::pressValue(int index) {
   beginPress(ValuePress{});  // a value held before is let go of first
   const Button& b = buttons_[index];
   Adjust& a = adjust_;
@@ -92,7 +93,7 @@ MenuCommand Menu::pressValue(int index) {
   return {};
 }
 
-MenuCommand Menu::dragValue(bool held) {
+MenuCommand Menu::Impl::dragValue(bool held) {
   Adjust& a = adjust_;
   if (!held) {
     releaseValue();
@@ -155,7 +156,7 @@ MenuCommand Menu::dragValue(bool held) {
 // and where the page stops it the ruler runs on past the range, blank. Its
 // box is in whole layout pixels, where the panel shader cuts it out
 // (held()) just as its finish is drawn.
-void Menu::openLoupe(double x) {
+void Menu::Impl::openLoupe(double x) {
   Adjust& a = adjust_;
   const double l = kPageX + kit::kPanelInset + adjust::kLoupeMargin;
   const double r = kPageX + kPageWidth - kit::kPanelInset - adjust::kLoupeMargin;
@@ -181,7 +182,7 @@ void Menu::openLoupe(double x) {
   loupeChanged(true);
 }
 
-void Menu::releaseValue() {
+void Menu::Impl::releaseValue() {
   Adjust& a = adjust_;
   if (a.open) loupeChanged(true);
   a.open = false;
@@ -189,18 +190,18 @@ void Menu::releaseValue() {
   fadeTowards(0);
 }
 
-double Menu::heldFade() const {
+double Menu::Impl::heldFade() const {
   const double k = std::clamp((steadySeconds() - fadeAt_) / adjust::kFadeSeconds, 0.0, 1.0);
   return fadeFrom_ + (fadeTo_ - fadeFrom_) * k * k * (3 - 2 * k);
 }
 
-void Menu::fadeTowards(double to) {
+void Menu::Impl::fadeTowards(double to) {
   fadeFrom_ = heldFade();
   fadeTo_ = to;
   fadeAt_ = steadySeconds();
 }
 
-bool Menu::loupeBox(double r[4]) const {
+bool Menu::Impl::loupeBox(double r[4]) const {
   if (!adjust_.open) return false;
   for (int i = 0; i < 4; ++i) r[i] = adjust_.loupe[i];
   return true;
@@ -208,7 +209,7 @@ bool Menu::loupeBox(double r[4]) const {
 
 // What changes inside the scale as it moves: its ruler and its value, clear
 // of its rounded corners (drawLoupeOnly()).
-void Menu::loupeInside(double r[4]) const {
+void Menu::Impl::loupeInside(double r[4]) const {
   // 10 in from its sides (the needle at either end of the ruler, and its
   // shadow), 12 from its top, 6 from its bottom: 2 inside its corners.
   // Whole pixels, as browserChanged() takes them.
@@ -217,7 +218,7 @@ void Menu::loupeInside(double r[4]) const {
   r[2] = std::floor(l[0] + l[2] - 10), r[3] = std::floor(l[1] + l[3] - 6);
 }
 
-void Menu::loupeChanged(bool all) {
+void Menu::Impl::loupeChanged(bool all) {
   const double* r = adjust_.loupe;
   if (all) {
     const double reach = MenuFinishes::reach(Finish::Pop) + adjust::kLoupeUnder;
@@ -240,7 +241,7 @@ void Menu::loupeChanged(bool all) {
 
 // Where the needle for `value` is on the ruler as it is, and its value
 // above it (left edge and width).
-void Menu::loupeValue(int value, double& needle, double& textX, double& textW) const {
+void Menu::Impl::loupeValue(int value, double& needle, double& textX, double& textW) const {
   const Adjust& a = adjust_;
   const double x = a.loupe[0], w = a.loupe[2];
   const double rx = x + adjust::kRulerInset, rw = w - 2 * adjust::kRulerInset;
@@ -253,7 +254,7 @@ void Menu::loupeValue(int value, double& needle, double& textX, double& textW) c
 }
 
 // The setting's name on the scale: as wide as it is, up to its share.
-double Menu::loupeNameW() const {
+double Menu::Impl::loupeNameW() const {
   const Adjust& a = adjust_;
   if (a.name.empty()) return 0;
   return std::min(textWidth(a.name, adjust::kNameSize, false) + 2, a.loupe[2] * adjust::kNameShare);
@@ -261,7 +262,7 @@ double Menu::loupeNameW() const {
 
 // The columns that show `value`: its needle with its shadow, its value
 // above it, and the fill up to it.
-void Menu::loupeNeedle(int value, double x[2]) const {
+void Menu::Impl::loupeNeedle(int value, double x[2]) const {
   double needle, textX, textW;
   loupeValue(value, needle, textX, textW);
   const double reach = 2 + MenuFinishes::reach(Finish::Head) + 1;  // half the needle, its shadow
@@ -269,7 +270,7 @@ void Menu::loupeNeedle(int value, double x[2]) const {
   x[1] = std::max(needle + reach, textX + textW + 2);
 }
 
-bool Menu::drawLoupeOnly(cairo_t* cr) const {
+bool Menu::Impl::drawLoupeOnly(cairo_t* cr) const {
   if (!adjust_.open) return false;
   double x0, y0, x1, y1, in[4];
   cairo_clip_extents(cr, &x0, &y0, &x1, &y1);
@@ -279,7 +280,7 @@ bool Menu::drawLoupeOnly(cairo_t* cr) const {
   return true;
 }
 
-int Menu::pointedField() const {
+int Menu::Impl::pointedField() const {
   const int n = static_cast<int>(buttons_.size());
   if (holding<ValuePress>() || hovered_ < 0 || hovered_ >= n) return -1;
   const Button& b = buttons_[hovered_];
@@ -288,14 +289,14 @@ int Menu::pointedField() const {
   return field;
 }
 
-std::optional<ValueRow> Menu::pointedRow() const {
+std::optional<ValueRow> Menu::Impl::pointedRow() const {
   const int field = pointedField();
   if (field < 0) return std::nullopt;
   const Button& f = buttons_[field];
   return ValueRow{f.slider, f.sliderOption, (f.sliderMax - f.sliderMin) / std::max(1, f.sliderStep)};
 }
 
-MenuCommand Menu::stepValue(int steps) {
+MenuCommand Menu::Impl::stepValue(int steps) {
   const int field = pointedField();
   if (field < 0 || steps == 0) return {};
   const Button& f = buttons_[field];
@@ -325,7 +326,7 @@ MenuCommand Menu::stepValue(int steps) {
 // its steps as ticks (labelled at round values as far apart as their labels
 // need), the default marked, filled to the value from the range's start (or
 // its middle, for a value that goes both ways), and the needle.
-void Menu::drawLoupe(cairo_t* cr) const {
+void Menu::Impl::drawLoupe(cairo_t* cr) const {
   const Adjust& a = adjust_;
   if (!a.open) return;
   const Palette& pal = palette();

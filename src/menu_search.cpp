@@ -105,7 +105,7 @@ constexpr double kHoldSeconds = 0.4;  // a key held this long shows its popup
 
 }  // namespace
 
-void Menu::typeText(const std::string& utf8) {
+void Menu::Impl::typeText(const std::string& utf8) {
   if (!textInputActive() || utf8.empty()) return;
   std::string text = filterText();
   const size_t at = cursorAt();
@@ -114,7 +114,7 @@ void Menu::typeText(const std::string& utf8) {
   setCursor(at + utf8.size());
 }
 
-void Menu::backspace() {
+void Menu::Impl::backspace() {
   if (!textInputActive()) return;
   std::string text = filterText();
   const size_t end = cursorAt();
@@ -127,24 +127,24 @@ void Menu::backspace() {
   setCursor(start);
 }
 
-size_t Menu::cursorAt() const {
+size_t Menu::Impl::cursorAt() const {
   const std::string& text = filterText();
   return &text == cursor_.text && text == cursor_.was ? std::min(cursor_.at, text.size()) : text.size();
 }
 
-void Menu::setCursor(size_t at) {
+void Menu::Impl::setCursor(size_t at) {
   const std::string& text = filterText();
   at = std::min(at, text.size());
   while (at > 0 && at < text.size() && (static_cast<unsigned char>(text[at]) & 0xC0) == 0x80) --at;
   cursor_ = {&text, text, at};
 }
 
-int Menu::caret() const {
+int Menu::Impl::caret() const {
   return static_cast<int>(g_utf8_strlen(filterText().c_str(), static_cast<gssize>(cursorAt())));
 }
 
 // Only the field moves its caret (a pinned list's name is the heading).
-void Menu::moveCursor(int chars) {
+void Menu::Impl::moveCursor(int chars) {
   if (!textInputActive()) return;
   const char* text = filterText().c_str();
   const char* p = text + cursorAt();
@@ -157,7 +157,7 @@ void Menu::moveCursor(int chars) {
     dirty_ = true;
 }
 
-const std::string& Menu::filterText() const {
+const std::string& Menu::Impl::filterText() const {
   switch (textTarget()) {
     case TextTarget::Setup:
       return *setupText();
@@ -179,7 +179,7 @@ const std::string& Menu::filterText() const {
   return page_ == Page::Library ? libraryPage_.filter : files_.filter;
 }
 
-void Menu::setFilter(const std::string& text) {
+void Menu::Impl::setFilter(const std::string& text) {
   switch (textTarget()) {
     case TextTarget::Setup:
       SetupPages::setText(*this, text);
@@ -227,7 +227,7 @@ void Menu::setFilter(const std::string& text) {
 }
 
 // Enter (or Done). Setup's panel decides for all its fields.
-MenuCommand Menu::submitText() {
+MenuCommand Menu::Impl::submitText() {
   if (setup_) return SetupPages::submit(*this);
   switch (textTarget()) {
     case TextTarget::SmbForm:
@@ -251,7 +251,7 @@ MenuCommand Menu::submitText() {
   return {};
 }
 
-void Menu::stopEditing() {
+void Menu::Impl::stopEditing() {
   if (!editingFilter()) return;
   if (textTarget() == TextTarget::Stash) {
     StashPages::stopEditing(*this);
@@ -262,12 +262,12 @@ void Menu::stopEditing() {
   }
 }
 
-void Menu::keysChanged() {
+void Menu::Impl::keysChanged() {
   browserChanged(keyboard_.rect[1] - 4, keyboard_.rect[1] + keyboard_.rect[3] + 4, keyboard_.rect[0] - 4,
                  keyboard_.rect[0] + keyboard_.rect[2] + 4);
 }
 
-void Menu::typedChanged() {
+void Menu::Impl::typedChanged() {
   for (const Button& b : buttons_)
     if (b.panel != kMain && b.field && b.on) browserChanged(b.y - 4, b.y + b.h + 4, b.x - 4, b.x + b.w + 4);
 }
@@ -276,7 +276,7 @@ void Menu::typedChanged() {
 // held on it, and long enough to be seen after a quick click. Backspace held
 // repeats, as fast as what it changes is drawn. A letter held shows its
 // accents; the layout key switches layouts when let go, held it lists them.
-void Menu::keyHeld(bool held) {
+void Menu::Impl::keyHeld(bool held) {
   KeyDown& k = *keyboard_.keyDown;
   const double now = steadySeconds();
   const bool over = pointerPanel_ == (setup_ ? kSetup : kBrowser) && pointerX_ >= k.x && pointerX_ <= k.x + k.w &&
@@ -307,18 +307,18 @@ void Menu::keyHeld(bool held) {
   keyboard_.keyDown.reset();
 }
 
-int Menu::activeLayout() const {
+int Menu::Impl::activeLayout() const {
   const int i = layoutIndex(keyboard_.layout);
   return i < 0 ? languageLayout() : i;
 }
 
-int Menu::otherLayout() const {
+int Menu::Impl::otherLayout() const {
   const int i = layoutIndex(keyboard_.other);
   return i < 0 ? languageLayout() : i;
 }
 
 // Both are kept from now on, whatever the menu's language.
-MenuCommand Menu::useLayouts(int active, int other) {
+MenuCommand Menu::Impl::useLayouts(int active, int other) {
   keyboard_.layout = kLayouts[active].code;
   keyboard_.other = kLayouts[other].code;
   keysChanged();
@@ -331,7 +331,7 @@ MenuCommand Menu::useLayouts(int active, int other) {
 // Over the key pressed (keyboard_.keyDown): the letter's accents, in its case, or
 // every layout. Opened by holding, it lasts until let go, over one of its
 // keys to type it (drag()); opened by a tap, until a click.
-void Menu::openKeyPopup(KeyPopup::Kind kind, bool held) {
+void Menu::Impl::openKeyPopup(KeyPopup::Kind kind, bool held) {
   const KeyDown& k = *keyboard_.keyDown;
   KeyPopup p;
   p.kind = kind;
@@ -352,13 +352,13 @@ void Menu::openKeyPopup(KeyPopup::Kind kind, bool held) {
   keysChanged();
 }
 
-void Menu::closeKeyPopup() {
+void Menu::Impl::closeKeyPopup() {
   if (!keyboard_.popup) return;
   keyboard_.popup.reset();
   keysChanged();
 }
 
-void Menu::ShiftKey::tap(double now) {
+void Menu::Impl::ShiftKey::tap(double now) {
   switch (state_) {
     case State::Off:
       state_ = State::Once;
@@ -373,7 +373,7 @@ void Menu::ShiftKey::tap(double now) {
   tappedAt_ = now;
 }
 
-bool Menu::ShiftKey::letterTyped() {
+bool Menu::Impl::ShiftKey::letterTyped() {
   if (state_ != State::Once) return false;
   state_ = State::Off;
   return true;
@@ -381,7 +381,7 @@ bool Menu::ShiftKey::letterTyped() {
 
 // An accent replaces the letter it came from (unless the text has changed
 // since, as from the desktop keyboard), the cursor after it; a layout is used.
-MenuCommand Menu::pickFromKeyPopup(size_t index) {
+MenuCommand Menu::Impl::pickFromKeyPopup(size_t index) {
   if (!keyboard_.popup) return {};
   const KeyPopup p = *keyboard_.popup;
   closeKeyPopup();
@@ -406,7 +406,7 @@ MenuCommand Menu::pickFromKeyPopup(size_t index) {
 // large; the other keys say what they do, dim; Done is filled in the accent
 // and Shift latched while it is on. A key pressed is drawn pushed in
 // (keyboard_.keyDown, drawnPressed()).
-void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
+void Menu::Impl::layoutKeyboard(int panel, double cx, double top, double keyW) {
   const Strings& t = text();
   static const std::vector<std::string> kNumbers = {"1", "2", "3", "4", "5", "6",
                                                     "7", "8", "9", "0", "-"};
@@ -580,7 +580,7 @@ void Menu::layoutKeyboard(int panel, double cx, double top, double keyW) {
   keyboard_.shown = true;
 }
 
-void Menu::drawKeyboard(cairo_t* cr) const {
+void Menu::Impl::drawKeyboard(cairo_t* cr) const {
   if (!keyboard_.shown) return;
   drawFinish(cr, Finish::Sunk, keyboard_.rect[0], keyboard_.rect[1], keyboard_.rect[2],
              keyboard_.rect[3], kit::kGroupCorner);
@@ -588,7 +588,7 @@ void Menu::drawKeyboard(cairo_t* cr) const {
 
 // Its box and the shadow its finish at rest casts (Done's is the widest),
 // which goes as it is pushed in.
-void Menu::keyChanged(double x, double y, double w) {
+void Menu::Impl::keyChanged(double x, double y, double w) {
   static const double reach =
       std::max({MenuFinishes::reach(Finish::Raised), MenuFinishes::reach(Finish::Primary),
                 MenuFinishes::reach(Finish::Latched), MenuFinishes::reach(Finish::Pressed)}) + 2;

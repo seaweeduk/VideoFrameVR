@@ -32,27 +32,27 @@ void StashPages::drawIcon(cairo_t* cr, StashIcon icon, double cx, double cy, dou
   switch (icon) {
     // Drawn as the menu's own icons, at Stash's pages' stroke.
     case StashIcon::Stash:
-      Menu::iconPath24(cr, Menu::Icon::Layers);
+      Menu::Impl::iconPath24(cr, Menu::Impl::Icon::Layers);
       cairo_stroke(cr);
       break;
     case StashIcon::Scenes:
-      Menu::iconPath24(cr, Menu::Icon::Film);
+      Menu::Impl::iconPath24(cr, Menu::Impl::Icon::Film);
       cairo_stroke(cr);
       break;
     case StashIcon::Performers:
-      Menu::iconPath24(cr, Menu::Icon::People);
+      Menu::Impl::iconPath24(cr, Menu::Impl::Icon::People);
       cairo_stroke(cr);
       break;
     case StashIcon::Studios:
-      Menu::iconPath24(cr, Menu::Icon::Building);
+      Menu::Impl::iconPath24(cr, Menu::Impl::Icon::Building);
       cairo_stroke(cr);
       break;
     case StashIcon::Pin:
-      Menu::iconPath24(cr, Menu::Icon::Pin);
+      Menu::Impl::iconPath24(cr, Menu::Impl::Icon::Pin);
       cairo_stroke(cr);
       break;
     case StashIcon::Shuffle:
-      Menu::iconPath24(cr, Menu::Icon::Shuffle);
+      Menu::Impl::iconPath24(cr, Menu::Impl::Icon::Shuffle);
       cairo_stroke(cr);
       break;
     case StashIcon::Filters:  // three sliders
@@ -92,7 +92,7 @@ void StashPages::drawIcon(cairo_t* cr, StashIcon icon, double cx, double cy, dou
   cairo_restore(cr);
 }
 
-void StashPages::drawButton(const Menu& m, cairo_t* cr, const Button& b, const double ink[4]) {
+void StashPages::drawButton(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]) {
   const Palette& pal = m.palette();
   const double dim[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
   switch (static_cast<StashLook>(b.look)) {
@@ -183,8 +183,8 @@ void StashPages::drawButton(const Menu& m, cairo_t* cr, const Button& b, const d
       return;
     }
     case StashLook::Warning: {
-      Menu::drawIcon(cr, Menu::Icon::Warning, b.x + 20 + 14, b.y + b.h / 2, 28, 1.0, 0.45, 0.4);
-      m.drawText(cr, b.label, b.x + 62, b.y, b.w - 62 - 20, b.h, b.fontSize > 0 ? b.fontSize : Menu::kTextSize,
+      Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Warning, b.x + 20 + 14, b.y + b.h / 2, 28, 1.0, 0.45, 0.4);
+      m.drawText(cr, b.label, b.x + 62, b.y, b.w - 62 - 20, b.h, b.fontSize > 0 ? b.fontSize : Menu::Impl::kTextSize,
                  false, false, ink[0], ink[1], ink[2]);
       return;
     }
@@ -198,9 +198,9 @@ void StashPages::drawButton(const Menu& m, cairo_t* cr, const Button& b, const d
         cairo_set_line_width(cr, 2);
         cairo_stroke(cr);
       }
-      if (b.icon != Menu::Icon::None) {
+      if (b.icon != Menu::Impl::Icon::None) {
         const double size = kIconSize * 0.75;
-        Menu::drawIcon(cr, b.icon, b.x + 35 + size / 2, b.y + b.h / 2, size, dim[0], dim[1], dim[2]);
+        Menu::Impl::drawIcon(cr, b.icon, b.x + 35 + size / 2, b.y + b.h / 2, size, dim[0], dim[1], dim[2]);
       }
       m.drawFieldText(cr, b, ink);
       return;

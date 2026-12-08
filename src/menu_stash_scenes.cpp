@@ -48,7 +48,7 @@ int gridColumns(double x0, double right) {
 
 // A change of the filters: the one before can be had back (Undo), and the
 // results start at the top (resultsChanged()).
-void StashPages::changeList(Menu& m, const std::function<void(StashList&)>& change) {
+void StashPages::changeList(Impl& m, const std::function<void(StashList&)>& change) {
   StashMenu& st = state(m);
   StashList list = st.list;
   change(list);
@@ -62,7 +62,7 @@ void StashPages::changeList(Menu& m, const std::function<void(StashList&)>& chan
 // In a full list: from the top once it is left, whichever way; the full
 // list itself stays where it is. A place not yet put back was the old
 // results'.
-void StashPages::resultsChanged(Menu& m) {
+void StashPages::resultsChanged(Impl& m) {
   StashMenu& st = state(m);
   st.stale = true;
   st.placePending = false;
@@ -75,7 +75,7 @@ void StashPages::resultsChanged(Menu& m) {
   }
 }
 
-void StashPages::editSections(Menu& m, bool on) {
+void StashPages::editSections(Impl& m, bool on) {
   StashMenu& st = state(m);
   st.editSections = on;
   st.stale = true;
@@ -83,15 +83,15 @@ void StashPages::editSections(Menu& m, bool on) {
   m.dirty_ = true;
 }
 
-StashBrowse::Sources StashPages::sources(const Menu& m) {
+StashBrowse::Sources StashPages::sources(const Impl& m) {
   return {m.stash_, m.library_, m.offline_, m.downloads_.shapeGeneration};
 }
 
-StashBrowse::Page StashPages::listPage(const Menu& m) {
-  return {*m.view_.stash, fixedPerformer(m), fixedStudio(m), m.page_ == Menu::Page::StashPerformers};
+StashBrowse::Page StashPages::listPage(const Impl& m) {
+  return {*m.view_.stash, fixedPerformer(m), fixedStudio(m), m.page_ == Menu::Impl::Page::StashPerformers};
 }
 
-StashBrowse::Host StashPages::browseHost(Menu& m) {
+StashBrowse::Host StashPages::browseHost(Impl& m) {
   StashBrowse::Host h;
   h.catalog = [&m] { return catalog(m); };
   h.changeList = [&m](const std::function<void(StashList&)>& f) { changeList(m, f); };
@@ -105,26 +105,26 @@ StashBrowse::Host StashPages::browseHost(Menu& m) {
   // and the switch row lay them out).
   h.switchLines = [&m](const std::string& label, double indent) {
     const double w = kRailW - 14 - indent - 2 * (kRowBox + kit::kSpacePiece) - 88;
-    return m.textWidth(label, Menu::kTextSize, false) > w ? 2 : 1;
+    return m.textWidth(label, Menu::Impl::kTextSize, false) > w ? 2 : 1;
   };
   return h;
 }
 
-void StashPages::showScenes(Menu& m) {
+void StashPages::showScenes(Impl& m) {
   StashMenu& st = state(m);
-  m.showPage(Menu::Page::StashScenes);
+  m.showPage(Menu::Impl::Page::StashScenes);
   st.full.reset();
   m.list_.setPosition(st.scroll);
   m.side_.position = st.railPosition;
   st.placePending = true;
 }
 
-void StashPages::showOwnScenes(Menu& m) {
+void StashPages::showOwnScenes(Impl& m) {
   showScenes(m);
   leavePin(m);
 }
 
-void StashPages::leaveScenes(Menu& m) {
+void StashPages::leaveScenes(Impl& m) {
   StashMenu& st = state(m);
   endRename(m);
   if (!st.full) {
@@ -135,7 +135,7 @@ void StashPages::leaveScenes(Menu& m) {
   st.railPosition = m.side_.position;
 }
 
-std::vector<std::string> StashPages::resultPaths(Menu& m) {
+std::vector<std::string> StashPages::resultPaths(Impl& m) {
   std::vector<std::string> paths;
   if (const StashCatalog* c = catalog(m))
     for (const int i : state(m).result.scenes)
@@ -144,15 +144,15 @@ std::vector<std::string> StashPages::resultPaths(Menu& m) {
 }
 
 // As the last layout showed them: their place, none in a full list.
-ListPlace StashPages::resultsPlace(Menu& m) {
+ListPlace StashPages::resultsPlace(Impl& m) {
   StashMenu& st = state(m);
   if (st.full) return {};
   return m.listPlace(resultPaths(m), st.gallery ? gridColumns(st.resultsX, m.list_.right) : 1);
 }
 
-void StashPages::openScenes(Menu& m, const StashList& list) {
+void StashPages::openScenes(Impl& m, const StashList& list) {
   StashMenu& st = state(m);
-  if (m.page_ != Menu::Page::StashScenes) showScenes(m);
+  if (m.page_ != Menu::Impl::Page::StashScenes) showScenes(m);
   leavePin(m);
   st.full.reset();
   if (st.list != list) {
@@ -189,20 +189,20 @@ void takeList(StashMenu& st, StashSavedList saved) {
 
 // Laid out, where the results show; else as they were left (in a full
 // list, or not laid out yet since shown).
-StashSavedList StashPages::listShown(Menu& m) {
+StashSavedList StashPages::listShown(Impl& m) {
   StashMenu& st = state(m);
   const bool listed = !st.full && !st.placePending;
   return savedList(st, listed ? m.list_.offset + m.list_.fraction : st.scroll, m.side_.position,
                    listed ? resultsPlace(m) : st.place);
 }
 
-StashSavedList StashPages::listParked(Menu& m) {
+StashSavedList StashPages::listParked(Impl& m) {
   const StashMenu& st = state(m);
   return savedList(st, st.scroll, st.railPosition, st.place);
 }
 
 // Its place put back once laid out.
-void StashPages::showList(Menu& m, StashSavedList saved) {
+void StashPages::showList(Impl& m, StashSavedList saved) {
   StashMenu& st = state(m);
   const double scroll = saved.scroll, rail = saved.rail;
   takeList(st, std::move(saved));
@@ -214,13 +214,13 @@ void StashPages::showList(Menu& m, StashSavedList saved) {
   m.dirty_ = true;
 }
 
-void StashPages::parkList(Menu& m, StashSavedList saved) {
+void StashPages::parkList(Impl& m, StashSavedList saved) {
   StashMenu& st = state(m);
   st.railPosition = saved.rail;
   takeList(st, std::move(saved));
 }
 
-bool StashPages::enterList(Menu& m, const std::optional<StashKeptList>& kept, int64_t id) {
+bool StashPages::enterList(Impl& m, const std::optional<StashKeptList>& kept, int64_t id) {
   StashMenu& st = state(m);
   st.scenesAside = listParked(m);
   const bool same = kept && kept->id == id;
@@ -235,7 +235,7 @@ bool StashPages::enterList(Menu& m, const std::optional<StashKeptList>& kept, in
   return same;
 }
 
-void StashPages::leaveList(Menu& m, std::optional<StashKeptList>& kept, int64_t id) {
+void StashPages::leaveList(Impl& m, std::optional<StashKeptList>& kept, int64_t id) {
   StashMenu& st = state(m);
   endRename(m);
   if (!st.scenesAside) return;
@@ -244,13 +244,13 @@ void StashPages::leaveList(Menu& m, std::optional<StashKeptList>& kept, int64_t 
   st.scenesAside.reset();
 }
 
-void StashPages::showFull(Menu& m, StashFull kind, StashLookKind look) {
+void StashPages::showFull(Impl& m, StashFull kind, StashLookKind look) {
   StashMenu& st = state(m);
   // A performer's or a studio's page shows the full list in place of its
   // scenes, the Performers page a look's in place of its cards.
-  const bool cards = m.page_ == Menu::Page::StashPerformers && kind == StashFull::Look;
-  if (m.page_ != Menu::Page::StashScenes && m.page_ != Menu::Page::StashPerformer &&
-      m.page_ != Menu::Page::StashStudio && !cards)
+  const bool cards = m.page_ == Menu::Impl::Page::StashPerformers && kind == StashFull::Look;
+  if (m.page_ != Menu::Impl::Page::StashScenes && m.page_ != Menu::Impl::Page::StashPerformer &&
+      m.page_ != Menu::Impl::Page::StashStudio && !cards)
     showScenes(m);
   if (!st.full) {
     (cards ? st.performers.scroll : st.scroll) = m.list_.offset + m.list_.fraction;
@@ -265,15 +265,15 @@ void StashPages::showFull(Menu& m, StashFull kind, StashLookKind look) {
   m.dirty_ = true;
 }
 
-void StashPages::leaveFull(Menu& m) {
+void StashPages::leaveFull(Impl& m) {
   StashMenu& st = state(m);
   st.full.reset();
   endRename(m);
   m.editing_ = false;
-  m.list_.setPosition(m.page_ == Menu::Page::StashPerformers ? st.performers.scroll : st.scroll);
+  m.list_.setPosition(m.page_ == Menu::Impl::Page::StashPerformers ? st.performers.scroll : st.scroll);
 }
 
-int StashPages::pinOfList(Menu& m) {
+int StashPages::pinOfList(Impl& m) {
   StashMenu& st = state(m);
   const StashList list = scopedList(m);
   for (size_t i = 0; i < st.pins.size(); ++i)
@@ -282,10 +282,10 @@ int StashPages::pinOfList(Menu& m) {
 }
 
 // While it is changed, the pin it was opened as; one it then matches wins.
-int StashPages::shownPin(Menu& m) {
+int StashPages::shownPin(Impl& m) {
   StashMenu& st = state(m);
   const StashMenu::PinShown* shown = st.pinShown();
-  if (m.page_ != Menu::Page::StashScenes || !shown) return -1;
+  if (m.page_ != Menu::Impl::Page::StashScenes || !shown) return -1;
   const int pin = pinOfList(m);
   return pin >= 0 ? pin : shown->pin.value_or(-1);
 }
@@ -293,10 +293,10 @@ int StashPages::shownPin(Menu& m) {
 // A pinned list as it was pinned, in the Scenes page's place: the page's
 // own list is put aside until its row in the navigation brings it back, or
 // another list opens there (openScenes()).
-void StashPages::openPin(Menu& m, int pin) {
+void StashPages::openPin(Impl& m, int pin) {
   StashMenu& st = state(m);
   if (pin < 0 || pin >= static_cast<int>(st.pins.size())) return;
-  if (m.page_ != Menu::Page::StashScenes) showScenes(m);
+  if (m.page_ != Menu::Impl::Page::StashScenes) showScenes(m);
   if (StashMenu::PinShown* shown = st.pinShown())
     shown->pin = pin;
   else
@@ -307,7 +307,7 @@ void StashPages::openPin(Menu& m, int pin) {
   showList(m, std::move(pinned));
 }
 
-void StashPages::leavePin(Menu& m) {
+void StashPages::leavePin(Impl& m) {
   StashMenu& st = state(m);
   StashMenu::PinShown* shown = st.pinShown();
   if (!shown) return;
@@ -319,13 +319,13 @@ void StashPages::leavePin(Menu& m) {
 // Plays a scene's file, with the results as the list Previous and Next go
 // through; shuffled, one of them picked at random, and the player shuffles
 // the list from it.
-MenuCommand StashPages::open(Menu& m, const std::string& path, bool shuffled) {
+MenuCommand StashPages::open(Impl& m, const std::string& path, bool shuffled) {
   // The results of this catalog, should a new one have come since the layout.
   state(m).refresh(sources(m), listPage(m));
   return play(m, state(m).result.scenes, path, shuffled);
 }
 
-MenuCommand StashPages::play(Menu& m, const std::vector<int>& scenes, const std::string& path,
+MenuCommand StashPages::play(Impl& m, const std::vector<int>& scenes, const std::string& path,
                              bool shuffled) {
   StashMenu& st = state(m);
   const StashCatalog* c = catalog(m);
@@ -341,7 +341,7 @@ MenuCommand StashPages::play(Menu& m, const std::vector<int>& scenes, const std:
   return m.openVideo(m.played_.at, shuffled);
 }
 
-bool Menu::listNeighbor(const std::string& path, int step, std::string& next,
+bool Menu::Impl::listNeighbor(const std::string& path, int step, std::string& next,
                         const PlayOrder& order) {
   next.clear();
   if (played_.list.empty() || path != played_.at) {  // since opened from elsewhere
@@ -354,12 +354,12 @@ bool Menu::listNeighbor(const std::string& path, int step, std::string& next,
   return true;
 }
 
-StashPages::Button StashPages::facetButton(Menu& m, const std::string& label,
+StashPages::Button StashPages::facetButton(Impl& m, const std::string& label,
                                            const std::string& count, int state,
                                            std::function<void()> include, double x, double y,
                                            double w, double h) {
   Button b;
-  b.panel = Menu::kBrowser;
+  b.panel = kBrowser;
   b.x = x;
   b.y = y;
   b.w = w;
@@ -381,10 +381,10 @@ StashPages::Button StashPages::facetButton(Menu& m, const std::string& label,
   return b;
 }
 
-StashPages::Button StashPages::excludeButton(Menu&, int state, std::function<void()> exclude,
+StashPages::Button StashPages::excludeButton(Impl&, int state, std::function<void()> exclude,
                                              double x, double y, double w, double h) {
   Button b;
-  b.panel = Menu::kBrowser;
+  b.panel = kBrowser;
   b.x = x;
   b.y = y;
   b.w = w;
@@ -402,12 +402,12 @@ StashPages::Button StashPages::excludeButton(Menu&, int state, std::function<voi
   return b;
 }
 
-StashPages::Button StashPages::actionButton(Menu& m, const std::string& label, StashIcon icon,
+StashPages::Button StashPages::actionButton(Impl& m, const std::string& label, StashIcon icon,
                                             std::function<MenuCommand()> action, double x, double y,
                                             double h) {
   const ActionSpace a = actionSpace(h);
   Button b;
-  b.panel = Menu::kBrowser;
+  b.panel = kBrowser;
   b.x = x;
   b.y = y;
   b.h = h;
@@ -424,7 +424,7 @@ StashPages::Button StashPages::actionButton(Menu& m, const std::string& label, S
 // The header row from x: Filters (latched while the rail shows; hidden,
 // how many are active), the title and count (drawScenesHeading()), and at
 // the right Shuffle play and pinning.
-void StashPages::layoutHeader(Menu& m, double x0) {
+void StashPages::layoutHeader(Impl& m, double x0) {
   StashMenu& st = state(m);
   const StashStrings& t = strings().stash;
   const double y = kBrowserRowY, h = kBrowserRowH;
@@ -486,7 +486,7 @@ void StashPages::layoutHeader(Menu& m, double x0) {
           saveStashPins(s.pins, s.kind);
           // A pinned list changed and pinned anew shows as the new pin; the
           // Scenes page's own list pinned stays the Scenes page.
-          if (StashMenu::PinShown* p = s.pinShown(); p && m.page_ == Menu::Page::StashScenes)
+          if (StashMenu::PinShown* p = s.pinShown(); p && m.page_ == Menu::Impl::Page::StashScenes)
             p->pin = static_cast<int>(s.pins.size()) - 1;
           return MenuCommand{};
         },
@@ -503,13 +503,13 @@ void StashPages::layoutHeader(Menu& m, double x0) {
 
 // The tools row, as the File explorer's: list or cards, All / VR / 2D with
 // their counts, the order, the search, and to the top and to the end.
-void StashPages::layoutTools(Menu& m) {
+void StashPages::layoutTools(Impl& m) {
   StashMenu& st = state(m);
   const StashStrings& t = strings().stash;
   const Strings& base = strings();
   const double y = kBrowserToolsY + bandHeight(m);
-  auto view = [&m, &st](bool gallery, Menu::Icon icon, const char* tip) {
-    Menu::ToolPiece p;
+  auto view = [&m, &st](bool gallery, Menu::Impl::Icon icon, const char* tip) {
+    Menu::Impl::ToolPiece p;
     p.icon = icon;
     p.tooltip = tip;
     p.chosen = st.gallery == gallery;
@@ -524,14 +524,14 @@ void StashPages::layoutTools(Menu& m) {
     return p;
   };
   double x = m.toolsWell(kContentLeft, y,
-                         {view(false, Menu::Icon::List, base.tipList),
-                          view(true, Menu::Icon::Grid, base.tipGallery)}) +
+                         {view(false, Menu::Impl::Icon::List, base.tipList),
+                          view(true, Menu::Impl::Icon::Grid, base.tipGallery)}) +
              kColumnGap;
   // All / VR / 2D with their counts; kept in the settings. Never a choice
   // that shows nothing.
-  std::vector<Menu::ToolPiece> formats;
+  std::vector<Menu::Impl::ToolPiece> formats;
   for (int f = 0; f < 3; ++f) {
-    Menu::ToolPiece p;
+    Menu::Impl::ToolPiece p;
     p.label = t.formats[f];
     if (catalog(m)) p.count = stashNumber(st.result.formats[f]);
     p.chosen = static_cast<int>(st.list.format) == f;
@@ -564,7 +564,7 @@ void StashPages::layoutTools(Menu& m) {
           s.list.sort = sort;
           resultsChanged(m);
         }
-        if (m.page_ != Menu::Page::StashScenes) return MenuCommand{};
+        if (m.page_ != Menu::Impl::Page::StashScenes) return MenuCommand{};
         return MenuCommand{MenuCommand::SetStashScenesSort, double(s.list.descending),
                            kStashSortNames[static_cast<int>(s.list.sort)]};
       },
@@ -572,7 +572,7 @@ void StashPages::layoutTools(Menu& m) {
         StashMenu& s = state(m);
         s.list.descending = !s.list.descending;
         resultsChanged(m);
-        if (m.page_ != Menu::Page::StashScenes) return MenuCommand{};
+        if (m.page_ != Menu::Impl::Page::StashScenes) return MenuCommand{};
         return MenuCommand{MenuCommand::SetStashScenesSort, double(s.list.descending),
                            kStashSortNames[static_cast<int>(s.list.sort)]};
       },
@@ -583,10 +583,10 @@ void StashPages::layoutTools(Menu& m) {
 // The tools row's "Sort by" from x (Menu::toolsSort()): its fields in
 // `order` (null: as listed); `descending` -1 offers no direction. Returns
 // where the next part goes.
-double StashPages::layoutSort(Menu& m, double x, const char* const* fields, int count, int chosen,
+double StashPages::layoutSort(Impl& m, double x, const char* const* fields, int count, int chosen,
                               int descending, std::function<MenuCommand(int)> choose,
                               std::function<MenuCommand()> turn, const int* order) {
-  std::vector<Menu::SortField> list;
+  std::vector<Menu::Impl::SortField> list;
   int at = 0;
   for (int i = 0; i < count; ++i) {
     const int f = order ? order[i] : i;
@@ -599,7 +599,7 @@ double StashPages::layoutSort(Menu& m, double x, const char* const* fields, int 
 
 // To the top and to the end at the tools row's right end; returns where
 // the search ends.
-double StashPages::layoutJumps(Menu& m) {
+double StashPages::layoutJumps(Impl& m) {
   return m.toolsJumps(
       kBrowserToolsY + bandHeight(m),
       [&m] {
@@ -615,7 +615,7 @@ double StashPages::layoutJumps(Menu& m) {
 
 // The tools row's search from x to right, found as you type with the
 // keyboard: `typing` says what it types into.
-void StashPages::layoutSearch(Menu& m, double x, double right, const std::string& text,
+void StashPages::layoutSearch(Impl& m, double x, double right, const std::string& text,
                               const char* hint, StashMenu::Typing typing) {
   m.toolsSearch(
       x, kBrowserToolsY + bandHeight(m), right, text, hint,
@@ -638,7 +638,7 @@ void StashPages::layoutSearch(Menu& m, double x, double right, const std::string
 // one takes it away; Undo brings back what the last change took, Clear all
 // takes all. Those that don't fit on the line are counted. Returns where
 // the results start.
-double StashPages::layoutChips(Menu& m, double x, double right, double y) {
+double StashPages::layoutChips(Impl& m, double x, double right, double y) {
   StashMenu& st = state(m);
   const StashStrings& t = strings().stash;
   const StashCatalog* c = catalog(m);
@@ -695,7 +695,7 @@ double StashPages::layoutChips(Menu& m, double x, double right, double y) {
       break;
     }
     Button b;
-    b.panel = Menu::kBrowser;
+    b.panel = kBrowser;
     b.x = x;
     b.y = y;
     b.w = w;
@@ -720,11 +720,11 @@ double StashPages::layoutChips(Menu& m, double x, double right, double y) {
 }
 
 // The rail's lines that show, in the side column (which scrolls on its own).
-void StashPages::layoutRail(Menu& m, const std::vector<StashRailLine>& rail, double height,
+void StashPages::layoutRail(Impl& m, const std::vector<StashRailLine>& rail, double height,
                             double top, double bottom) {
   const StashStrings& t = strings().stash;
   const double x = kContentLeft;
-  Menu::SideColumn& side = m.side_;
+  Menu::Impl::SideColumn& side = m.side_;
   side.x = x;
   side.y = top;
   side.w = kRailW;
@@ -743,7 +743,7 @@ void StashPages::layoutRail(Menu& m, const std::vector<StashRailLine>& rail, dou
         // more chosen, All of / Any of in a small well at its right.
         constexpr double h = kListHeaderH;
         Button b;
-        b.panel = Menu::kBrowser;
+        b.panel = kBrowser;
         b.label = l.label;
         b.part = PartKind::List, b.look = static_cast<int>(ListLook::Heading);
         b.bare = true;
@@ -755,9 +755,9 @@ void StashPages::layoutRail(Menu& m, const std::vector<StashRailLine>& rail, dou
         b.side = true;
         m.buttons_.push_back(b);
         if (l.allOf) {
-          std::vector<Menu::ToolPiece> modes;
+          std::vector<Menu::Impl::ToolPiece> modes;
           for (int all = 0; all < 2; ++all) {
-            Menu::ToolPiece p;
+            Menu::Impl::ToolPiece p;
             p.label = all ? t.allOf : t.anyOf;
             p.tooltip = t.tipMatch[all];
             p.chosen = *l.allOf == (all == 1);
@@ -785,7 +785,7 @@ void StashPages::layoutRail(Menu& m, const std::vector<StashRailLine>& rail, dou
         break;
       case StashRailLine::Link: {
         Button b;
-        b.panel = Menu::kBrowser;
+        b.panel = kBrowser;
         b.x = x;
         b.y = y0;
         b.w = rowW;
@@ -815,11 +815,11 @@ void StashPages::layoutRail(Menu& m, const std::vector<StashRailLine>& rail, dou
           row.lines = l.lines;
           double mx = x + indent + w + gap;
           for (const auto& [move, icon, tip] :
-               {std::tuple{l.up, Menu::Icon::MoveUp, t.tipMoveUp},
-                std::tuple{l.down, Menu::Icon::MoveDown, t.tipMoveDown}}) {
+               {std::tuple{l.up, Menu::Impl::Icon::MoveUp, t.tipMoveUp},
+                std::tuple{l.down, Menu::Impl::Icon::MoveDown, t.tipMoveDown}}) {
             if (move) {
               Button& b = m.addRound(icon, tip, move, mx, y0 + grow / 2, moveW);
-              b.panel = Menu::kBrowser;
+              b.panel = kBrowser;
               b.bare = true;
               b.radius = kit::kCorner;
               b.side = true;
@@ -848,7 +848,7 @@ void StashPages::layoutRail(Menu& m, const std::vector<StashRailLine>& rail, dou
 
 // As the file browser's: Stash's covers, and frames of the files without one;
 // first a page's own pictures (StashCovers::wantFirst()).
-void StashPages::wantThumbnails(Menu& m, int first, int end, int page, double pictureW) {
+void StashPages::wantThumbnails(Impl& m, int first, int end, int page, double pictureW) {
   if (!m.thumbnailer_ || (!m.view_.thumbnails && !m.stashCoversShown())) {
     if (m.thumbnailer_) m.thumbnailer_->want({}, 0);
     std::vector<StashImages::Request> pictures = m.stashCovers_->takeFirst();
@@ -879,10 +879,10 @@ void StashPages::wantThumbnails(Menu& m, int first, int end, int page, double pi
   m.thumbnailer_->want(frames, stashPixels(pictureW));
 }
 
-StashPages::Button StashPages::sceneCard(const Menu& m, const StashCatalog& c, const StashScene& s,
+StashPages::Button StashPages::sceneCard(const Impl& m, const StashCatalog& c, const StashScene& s,
                                          int plays, float rating, double x, double y, double w) {
   Button b;
-  b.panel = Menu::kBrowser;
+  b.panel = kBrowser;
   b.x = x;
   b.y = y;
   b.w = w;
@@ -912,7 +912,7 @@ double StashPages::cardHeight(double w) {
   return kCardIn + std::round((w - 2 * kCardIn) * 9 / 16) + kCardNameGap + 3 * kCardLine + kit::kSpace;
 }
 
-void StashPages::addSceneCard(Menu& m, const Button& card, const StashScene& s) {
+void StashPages::addSceneCard(Impl& m, const Button& card, const StashScene& s) {
   m.buttons_.push_back(card);
   m.addOfflineButtons(card, 0, card.y + card.h - kit::kSpace - kCardLine);
   m.buttons_.push_back(m.cardBadge(card, badge(s)));
@@ -924,7 +924,7 @@ void StashPages::addSceneCard(Menu& m, const Button& card, const StashScene& s) 
 
 // Cards from `top` down, as the File explorer's: three columns beside the
 // rail, four without it (fewer beside a performer's profile).
-void StashPages::layoutGrid(Menu& m, double x0, double top) {
+void StashPages::layoutGrid(Impl& m, double x0, double top) {
   StashMenu& st = state(m);
   const StashCatalog& c = *catalog(m);
   const int columns = gridColumns(x0, m.list_.right);
@@ -953,7 +953,7 @@ void StashPages::layoutGrid(Menu& m, double x0, double top) {
 
 // Rating, plays, release date and length; further apart where their
 // headings need it (sceneApart()).
-StashPages::SceneColumns StashPages::sceneColumns(const Menu& m, double x1) {
+StashPages::SceneColumns StashPages::sceneColumns(const Impl& m, double x1) {
   const std::array<double, 3>& apart = sceneApart(m);
   SceneColumns c;
   c.length = x1 - kit::kSpace - kLengthColumnW;
@@ -966,7 +966,7 @@ StashPages::SceneColumns StashPages::sceneColumns(const Menu& m, double x1) {
 
 // Rating's and the release date's headings start at their columns, Plays'
 // and Length's end at theirs (layoutList()); measured once a language.
-const std::array<double, 3>& StashPages::sceneApart(const Menu& m) {
+const std::array<double, 3>& StashPages::sceneApart(const Impl& m) {
   auto& a = m.stashMenu_->sceneApart;
   if (a.strings == &strings()) return a.apart;
   const StashStrings& t = strings().stash;
@@ -984,7 +984,7 @@ const std::array<double, 3>& StashPages::sceneApart(const Menu& m) {
 
 // The column headings (sorting by theirs), then the rows: the File
 // explorer's, their names up to the columns, which are drawn over them.
-void StashPages::layoutList(Menu& m, double x0, double top) {
+void StashPages::layoutList(Impl& m, double x0, double top) {
   StashMenu& st = state(m);
   const StashStrings& t = strings().stash;
   const StashCatalog& c = *catalog(m);
@@ -1019,13 +1019,13 @@ void StashPages::layoutList(Menu& m, double x0, double top) {
   if (!scenes.empty()) {  // none over an empty list
     heading(0, px + pw + kRowNameGap, 400, false, static_cast<int>(StashSort::Title));
     if (m.offline_) {  // the status column's: the Offline place
-      Button& place = m.addRound(Menu::Icon::Download, strings().offline.nav,
+      Button& place = m.addRound(Menu::Impl::Icon::Download, strings().offline.nav,
                                  [&m] {
                                    m.showOffline();
                                    return MenuCommand{};
                                  },
                                  cols.status, top, kListHeaderH);
-      place.panel = Menu::kBrowser;
+      place.panel = kBrowser;
       place.bare = true;
       place.iconSize = 22;
     }
@@ -1047,7 +1047,7 @@ void StashPages::layoutList(Menu& m, double x0, double top) {
     const StashScene& s = c.scenes()[index];
     const std::string location = stashSceneLocation(s, m.offline_);
     Button b;
-    b.panel = Menu::kBrowser;
+    b.panel = kBrowser;
     b.x = x0;
     b.y = m.list_.top + (i - m.list_.offset - m.list_.fraction) * kFileRowH;
     b.w = rowW;
@@ -1069,7 +1069,7 @@ void StashPages::layoutList(Menu& m, double x0, double top) {
     m.buttons_.push_back(b);
     m.addOfflineButtons(b, cols.status, 0);
     Button columns;
-    columns.panel = Menu::kBrowser;
+    columns.panel = kBrowser;
     columns.x = b.x;
     columns.y = b.y;
     columns.w = b.w;
@@ -1082,7 +1082,7 @@ void StashPages::layoutList(Menu& m, double x0, double top) {
     columns.scrolls = true;
     m.buttons_.push_back(columns);
     // Unrated, shown only while the row is pointed at (hoverLook()).
-    Button stars = m.ratingButton(location, history ? st.history[index].rating : 0, Menu::kBrowser,
+    Button stars = m.ratingButton(location, history ? st.history[index].rating : 0, kBrowser,
                                   cols.rating, b.y + kRowPictureIn, kRowStarW, b.h - 2 * kRowPictureIn);
     stars.scrolls = true;
     stars.iconSize = kRowStarSize;
@@ -1117,14 +1117,14 @@ std::string fullTitle(const StashMenu& st, bool cards) {
 // A full list in place of the results: its tools row (Back, its title, its
 // order and search), a row of letters while A–Z, then its rows in two
 // columns.
-void StashPages::layoutFull(Menu& m, double x0, double top) {
+void StashPages::layoutFull(Impl& m, double x0, double top) {
   StashMenu& st = state(m);
   const StashStrings& t = strings().stash;
   if (st.fullStale) st.buildFull(sources(m), listPage(m), st.performers);
   const StashBrowse::Full& full = *st.full;
   const double right = m.list_.right - kListRightPad;  // the page's, or a performer's profile's left
   const double h = kBrowserToolsH;
-  const bool cards = m.page_ == Menu::Page::StashPerformers;  // in place of its cards
+  const bool cards = m.page_ == Menu::Impl::Page::StashPerformers;  // in place of its cards
   Button back = actionButton(
       m, cards ? t.backToPerformers : t.back, StashIcon::Back,
       [&m] {
@@ -1151,7 +1151,7 @@ void StashPages::layoutFull(Menu& m, double x0, double top) {
         return MenuCommand{};
       };
     };
-    std::vector<Menu::ToolPiece> orders;
+    std::vector<Menu::Impl::ToolPiece> orders;
     Button flip;
     double sortW = 0;
     if (years) {
@@ -1160,7 +1160,7 @@ void StashPages::layoutFull(Menu& m, double x0, double top) {
       sortW = flip.w;
     } else {
       for (int byName = 0; byName <= 1; ++byName) {
-        Menu::ToolPiece p;
+        Menu::Impl::ToolPiece p;
         p.label = byName ? t.alphabetical : t.byCount;
         p.tooltip = t.tipFullSort[byName];
         p.chosen = st.fullByName == (byName == 1);
@@ -1230,7 +1230,7 @@ void StashPages::layoutFull(Menu& m, double x0, double top) {
     const size_t n = std::max<size_t>(1, letters.size());
     const double w = std::min(kViewPieceW, (right - x0 - in) / n - in);
     Button well;
-    well.panel = Menu::kBrowser;
+    well.panel = kBrowser;
     well.well = true;
     well.x = x0;
     well.y = listTop;
@@ -1240,12 +1240,12 @@ void StashPages::layoutFull(Menu& m, double x0, double top) {
     m.buttons_.push_back(well);
     double lx = x0 + in;
     for (const auto& [letter, row] : letters) {
-      Button b = m.textButton(letter, Menu::Icon::None, [&m, row = row] {
+      Button b = m.textButton(letter, Menu::Impl::Icon::None, [&m, row = row] {
         m.list_.offset = row / columns;
         m.list_.fraction = 0;
         return MenuCommand{};
       });
-      b.panel = Menu::kBrowser;
+      b.panel = kBrowser;
       b.piece = true;
       b.x = lx;
       b.y = listTop + in;
@@ -1285,7 +1285,7 @@ void StashPages::layoutFull(Menu& m, double x0, double top) {
 
 // The rail at the left, then in the rest the chips and the results (or a
 // full list), the File explorer's list or cards.
-void StashPages::layoutResults(Menu& m, double top, double right) {
+void StashPages::layoutResults(Impl& m, double top, double right) {
   StashMenu& st = state(m);
   // A pin being renamed that the list no longer is (its filters changed)
   // keeps the name typed: the heading and Unpin go with the list's own.
@@ -1330,18 +1330,18 @@ void StashPages::layoutResults(Menu& m, double top, double right) {
 }
 
 // The header row, the tools row, then the rail and the results.
-void StashPages::layoutScenes(Menu& m) {
+void StashPages::layoutScenes(Impl& m) {
   state(m).refresh(sources(m), listPage(m));
   layoutResults(m, kGridTop, kContentRight);
   layoutHeader(m, kContentLeft);
   layoutTools(m);
 }
 
-std::string StashPages::title(const Menu& m, const StashScene& s) {
+std::string StashPages::title(const Impl& m, const StashScene& s) {
   return m.view_.stash->titles ? s.displayTitle() : s.fileName();
 }
 
-std::string StashPages::performers(const Menu& m, const StashScene& s) {
+std::string StashPages::performers(const Impl& m, const StashScene& s) {
   const StashCatalog* c = catalog(m);
   std::string names;
   if (!c) return names;
@@ -1374,12 +1374,12 @@ std::string StashPages::badge(const StashScene& s) {
 
 // Over everything but the buttons: the title and count, the full list's
 // title, and what an empty page means.
-void StashPages::drawScenesHeading(const Menu& m, cairo_t* cr) {
+void StashPages::drawScenesHeading(const Impl& m, cairo_t* cr) {
   const StashMenu& st = *m.stashMenu_;
   const StashStrings& t = strings().stash;
   const Palette& pal = m.palette();
   const StashCatalog* c = catalog(m);
-  std::string heading = m.page_ == Menu::Page::StashPerformer ? performerTitle(m) : t.scenes;
+  std::string heading = m.page_ == Menu::Impl::Page::StashPerformer ? performerTitle(m) : t.scenes;
   const int studio = c && fixedStudio(m) ? c->studioById(fixedStudio(m)) : -1;
   if (studio >= 0) heading = c->studios()[studio].name;
   const StashList list = scopedList(m);
@@ -1391,7 +1391,7 @@ void StashPages::drawScenesHeading(const Menu& m, cairo_t* cr) {
     }
   // A pinned list keeps its name while changed.
   const StashMenu::PinShown* shown = st.pinShown();
-  if (!pinned && m.page_ == Menu::Page::StashScenes && shown && shown->pin &&
+  if (!pinned && m.page_ == Menu::Impl::Page::StashScenes && shown && shown->pin &&
       *shown->pin < static_cast<int>(st.pins.size()))
     heading = st.pins[*shown->pin].name;
   if (st.renaming) {  // being renamed: as typed
@@ -1419,18 +1419,18 @@ void StashPages::drawScenesHeading(const Menu& m, cairo_t* cr) {
   if (!c)
     drawWaiting(m, cr, st.resultsX + 24, st.resultsTop + 20, kContentRight - st.resultsX - 48);
   else if (!st.full && st.result.scenes.empty() && !st.notHere)
-    m.drawEmptyPage(cr, Menu::Icon::Film, t.noScenes);
+    m.drawEmptyPage(cr, Menu::Impl::Icon::Film, t.noScenes);
   drawFullHeading(m, cr);
 }
 
-void StashPages::drawFullHeading(const Menu& m, cairo_t* cr) {
+void StashPages::drawFullHeading(const Impl& m, cairo_t* cr) {
   const StashMenu& st = *m.stashMenu_;
   if (!catalog(m) || !st.full) return;
   const StashStrings& t = strings().stash;
   const Palette& pal = m.palette();
-  const std::string title = fullTitle(st, m.page_ == Menu::Page::StashPerformers);
+  const std::string title = fullTitle(st, m.page_ == Menu::Impl::Page::StashPerformers);
   m.drawText(cr, title, st.fullTitleX, st.resultsTop, st.fullTitleRight - st.fullTitleX,
              kBrowserToolsH, kit::kRowSize, true, false, pal.text.r, pal.text.g, pal.text.b);
   if (st.fullRows.empty() && !st.full->search.empty())
-    m.drawEmptyPage(cr, Menu::Icon::Search, stashPrinted(t.noMatches, st.full->search));
+    m.drawEmptyPage(cr, Menu::Impl::Icon::Search, stashPrinted(t.noMatches, st.full->search));
 }

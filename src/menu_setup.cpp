@@ -67,9 +67,9 @@ void glyphRing(cairo_t* cr, double cx, double cy) {
 
 }  // namespace
 
-bool Menu::setupShowsControls() const { return setup_ && setup_->step == Step::Controls; }
+bool Menu::Impl::setupShowsControls() const { return setup_ && setup_->step == Step::Controls; }
 
-bool Menu::startSetup(bool holdWrites, const std::vector<std::string>& places) {
+bool Menu::Impl::startSetup(bool holdWrites, const std::vector<std::string>& places) {
   // The strip drawn once now: its first drawing takes longer than a frame
   // (17 ms on the Frame), and would come when setup ends.
   redraw();
@@ -96,7 +96,7 @@ bool Menu::startSetup(bool holdWrites, const std::vector<std::string>& places) {
   return true;
 }
 
-void Menu::endSetup(bool finished) {
+void Menu::Impl::endSetup(bool finished) {
   if (finished && setup_) {
     // Each pin goes first: the last tick's first, so they keep the order
     // they were shown in after Add.
@@ -119,21 +119,21 @@ void Menu::endSetup(bool finished) {
 // them, for the image's smaller levels), the name under them in a cell at
 // least kNameW wide.
 namespace {
-constexpr int kBrandSize = 230, kBrandX = (Menu::kSetupWidth - kBrandSize) / 2, kBrandY = 64;
+constexpr int kBrandSize = 230, kBrandX = (kSetupWidth - kBrandSize) / 2, kBrandY = 64;
 constexpr int kNameW = 700, kNameH = 160, kNameY = 318, kNameSize = 104, kCellGap = 16;
 constexpr int kPieces = 5;  // tile, blue, green, lens, play
 constexpr int kPiecesW = kPieces * (kBrandSize + kCellGap) - kCellGap;
 constexpr int kPiecesH = kBrandSize + kCellGap + kNameH;
 }  // namespace
 
-void Menu::dropSetupIntro() {
+void Menu::Impl::dropSetupIntro() {
   if (!setup_) return;
   setup_->intro.backdrop.reset();
   setup_->intro.pieces.reset();
   setup_->intro.black.reset();
 }
 
-Menu::IntroPiece Menu::setupIntroPiece(IntroLayer layer) {
+Menu::IntroPiece Menu::Impl::setupIntroPiece(IntroLayer layer) {
   IntroPiece p;
   if (!setup_) return p;
   SetupMenu::Intro& in = setup_->intro;
@@ -185,19 +185,19 @@ Menu::IntroPiece Menu::setupIntroPiece(IntroLayer layer) {
   return p;
 }
 
-void Menu::setSetupController(bool tracked) {
+void Menu::Impl::setSetupController(bool tracked) {
   if (!setup_ || setup_->controller == tracked) return;
   setup_->controller = tracked;
   if (setup_->step == Step::Welcome) dirty_ = true;
 }
 
-bool Menu::setupTyping() const { return setup_ && editingFilter(); }
+bool Menu::Impl::setupTyping() const { return setup_ && editingFilter(); }
 
-bool Menu::setupKeyboardShown() const { return setup_ && setup_->rowsShown > kSetupHeight; }
+bool Menu::Impl::setupKeyboardShown() const { return setup_ && setup_->rowsShown > kSetupHeight; }
 
-bool Menu::setupScrolls() const { return setup_ && SetupPages::scrolls(*this); }
+bool Menu::Impl::setupScrolls() const { return setup_ && SetupPages::scrolls(*this); }
 
-const Texture* Menu::setupCue(SetupCue cue, int& width, int& height) {
+const Texture* Menu::Impl::setupCue(SetupCue cue, int& width, int& height) {
   if (!setup_->cuesDrawn) SetupPages::drawCues(*this);
   SetupMenu& s = *setup_;
   switch (cue) {
@@ -209,7 +209,7 @@ const Texture* Menu::setupCue(SetupCue cue, int& width, int& height) {
   return nullptr;
 }
 
-void SetupPages::redraw(Menu& m) {
+void SetupPages::redraw(Impl& m) {
   SetupMenu& s = *m.setup_;
   CairoCanvas& canvas = s.canvas;
   const bool all = m.dirty_;
@@ -224,30 +224,30 @@ void SetupPages::redraw(Menu& m) {
   m.keyboard_.shown = false;
   layout(m);
   // The parts (menu_parts.h) put theirs on the browser: all of these are on setup's panel.
-  for (Menu::Button& b : m.buttons_) b.panel = Menu::kSetup;
+  for (Menu::Impl::Button& b : m.buttons_) b.panel = kSetup;
   if (!m.keyboard_.shown) m.keyboard_.popup.reset();  // gone with the keyboard
   // No tooltips (the keyboard's): one appearing would redraw it all.
-  for (Menu::Button& b : m.buttons_) b.tooltip.clear();
+  for (Menu::Impl::Button& b : m.buttons_) b.tooltip.clear();
   m.hovered_ = m.pointerPanel_ >= 0 ? m.buttonAt(m.pointerPanel_, m.pointerX_, m.pointerY_) : -1;
   // What moved under a still pointer (a list scrolled) isn't entered
   // (Menu::feelHover()).
   m.hoverSpot_ = {};
   if (m.hovered_ >= 0) {
-    const Menu::Button& b = m.buttons_[m.hovered_];
+    const Menu::Impl::Button& b = m.buttons_[m.hovered_];
     m.hoverSpot_ = {b.panel, b.x, b.y, b.w, b.h};
   }
   m.tooltip_ = -1;
   cairo_t* cr = canvas.cr();
   if (all) {  // the rows shown: the keyboard's only while typing
     s.row = 0;
-    s.rowsEnd = Menu::kSetupHeight + (m.setupTyping() ? Menu::kSetupKeyboardHeight : 0);
+    s.rowsEnd = kSetupHeight + (m.setupTyping() ? kSetupKeyboardHeight : 0);
     if (s.folders) s.folders->drawnScroll = s.folders->scroll;
     // The first page, before any frame (Menu::startSetup()): at once.
     if (!canvas.texture()) drawBand(m, s.rowsEnd);
     return;
   }
   // At most a band's pixels a frame, as drawBand() draws; the rest next frame.
-  int budget = Menu::kSetupWidth * 128;
+  int budget = kSetupWidth * 128;
   for (SetupMenu::Box d : damage) {
     if (budget <= 0) {
       s.damage.push_back(d);
@@ -271,7 +271,7 @@ void SetupPages::redraw(Menu& m) {
   }
 }
 
-void SetupPages::drawBand(Menu& m, int rows) {
+void SetupPages::drawBand(Impl& m, int rows) {
   SetupMenu& s = *m.setup_;
   CairoCanvas& canvas = s.canvas;
   const int y0 = s.row, y1 = std::min(s.row + rows, s.rowsEnd);
@@ -295,11 +295,11 @@ void SetupPages::drawBand(Menu& m, int rows) {
   s.rowsShown = s.rowsEnd;
 }
 
-void SetupPages::damaged(Menu& m, double y0, double y1, double x0, double x1) {
-  const int bottom = Menu::kSetupHeight + Menu::kSetupKeyboardHeight;
+void SetupPages::damaged(Impl& m, double y0, double y1, double x0, double x1) {
+  const int bottom = kSetupHeight + kSetupKeyboardHeight;
   const SetupMenu::Box box{std::max(0, static_cast<int>(std::floor(x0))),
                            std::max(0, static_cast<int>(std::floor(y0))),
-                           std::min(Menu::kSetupWidth, static_cast<int>(std::ceil(x1))),
+                           std::min(kSetupWidth, static_cast<int>(std::ceil(x1))),
                            std::min(bottom, static_cast<int>(std::ceil(y1)))};
   if (box.x1 <= box.x0 || box.y1 <= box.y0) return;
   for (const SetupMenu::Box& d : m.setup_->damage)  // within one already to draw
@@ -307,14 +307,14 @@ void SetupPages::damaged(Menu& m, double y0, double y1, double x0, double x1) {
   m.setup_->damage.push_back(box);
 }
 
-void SetupPages::layout(Menu& m) {
+void SetupPages::layout(Impl& m) {
   layoutStep(m);
   m.openList_.settle(m.buttons_);
 }
 
-void SetupPages::layoutStep(Menu& m) {
-  using Button = Menu::Button;
-  using Icon = Menu::Icon;
+void SetupPages::layoutStep(Impl& m) {
+  using Button = Menu::Impl::Button;
+  using Icon = Menu::Impl::Icon;
   SetupMenu& s = *m.setup_;
   const SetupStrings& t = m.text().setup;
   m.buttons_.clear();
@@ -336,12 +336,12 @@ void SetupPages::layoutStep(Menu& m) {
     int current = 1;
     for (int i = 1; i < languageCount(); ++i)
       if (shown == languageCode(i)) current = i;
-    const bool open = m.openList_.is(Menu::Dropdown::Language);
+    const bool open = m.openList_.is(Menu::Impl::Dropdown::Language);
     Button language = m.textButton(languageName(current), Icon::None, [&m] {
-      m.openList_.toggle(Menu::Dropdown::Language);
+      m.openList_.toggle(Menu::Impl::Dropdown::Language);
       return MenuCommand{};
     });
-    language.opens = Menu::Dropdown::Language;
+    language.opens = Menu::Impl::Dropdown::Language;
     language.part = PartKind::Select;
     language.alignLeft = true;
     language.latched = open;
@@ -359,7 +359,7 @@ void SetupPages::layoutStep(Menu& m) {
     const double laterW = m.textWidth(t.setUpLater, kit::kWellSize, false) + 2 * kit::kSpace;
     addLater(m, (setup::kW - laterW) / 2, setup::kFooterY);
     if (open) {
-      std::vector<Menu::Action> items;
+      std::vector<Menu::Impl::Action> items;
       for (int i = 1; i < languageCount(); ++i)
         items.push_back({languageName(i), "", [&m, i] {
                            m.openList_.close();
@@ -381,22 +381,22 @@ void SetupPages::layoutStep(Menu& m) {
   layoutControls(m);
   addLater(m, 0, setup::kLeft);
   const Step back = static_cast<Step>(static_cast<int>(s.step) - 1);
-  Menu::Action next{t.next, "", go(static_cast<Step>(static_cast<int>(s.step) + 1))};
+  Menu::Impl::Action next{t.next, "", go(static_cast<Step>(static_cast<int>(s.step) + 1))};
   next.primary = true;
   addFooter(m, SetupPages::back(m, go(back)), Icon::Arrow, {next});
 }
 
-Menu::Button& SetupPages::add(Menu& m, Menu::Button b, double x, double y, double w, double h) {
-  b.panel = Menu::kSetup;
+Menu::Impl::Button& SetupPages::add(Impl& m, Menu::Impl::Button b, double x, double y, double w, double h) {
+  b.panel = kSetup;
   b.x = x, b.y = y, b.w = w, b.h = h;
   m.buttons_.push_back(std::move(b));
   return m.buttons_.back();
 }
 
 // Defaults, no Stash, nothing pinned. x 0: at the panel's top right.
-Menu::Button& SetupPages::addLater(Menu& m, double x, double y) {
+Menu::Impl::Button& SetupPages::addLater(Impl& m, double x, double y) {
   const SetupStrings& t = m.text().setup;
-  Menu::Button later = m.textButton(t.setUpLater, Menu::Icon::None, command(MenuCommand::EndSetup, 0));
+  Menu::Impl::Button later = m.textButton(t.setUpLater, Menu::Impl::Icon::None, command(MenuCommand::EndSetup, 0));
   later.bare = later.dimInk = true;
   later.fontSize = kit::kWellSize;
   later.radius = kit::kCorner;
@@ -404,30 +404,30 @@ Menu::Button& SetupPages::addLater(Menu& m, double x, double y) {
   return add(m, later, x > 0 ? x : setup::kRight - w, y, w, setup::kFooterH);
 }
 
-double SetupPages::footerWidth(Menu& m, const std::string& label, bool icon) {
+double SetupPages::footerWidth(Impl& m, const std::string& label, bool icon) {
   // An icon before the label (Button's): 35 in, three quarters of kIconSize, 20 to the text.
   const double text = m.textWidth(label, kit::kRowSize, false);
   return icon ? 35 + kIconSize * 0.75 + 20 + text + 35 : std::max(160.0, text + 2 * setup::kButtonPad);
 }
 
-Menu::Action SetupPages::back(Menu& m, std::function<MenuCommand()> action) {
+Menu::Impl::Action SetupPages::back(Impl& m, std::function<MenuCommand()> action) {
   return {m.text().setup.back, "", std::move(action)};
 }
 
-void SetupPages::addFooter(Menu& m, const Menu::Action& left, Menu::Icon icon,
-                           const std::vector<Menu::Action>& actions, bool raised) {
+void SetupPages::addFooter(Impl& m, const Menu::Impl::Action& left, Menu::Impl::Icon icon,
+                           const std::vector<Menu::Impl::Action>& actions, bool raised) {
   if (left.action) {
-    Menu::Button b = m.textButton(left.label, icon, left.action);
+    Menu::Impl::Button b = m.textButton(left.label, icon, left.action);
     b.bare = !raised;
     b.fontSize = kit::kRowSize;
     b.radius = kit::kCorner;
     b.disabled = left.disabled;
-    add(m, b, setup::kLeft, setup::kFooterY, footerWidth(m, left.label, icon != Menu::Icon::None),
+    add(m, b, setup::kLeft, setup::kFooterY, footerWidth(m, left.label, icon != Menu::Impl::Icon::None),
         setup::kFooterH);
   }
   double right = setup::kRight;
   for (auto a = actions.rbegin(); a != actions.rend(); ++a) {
-    Menu::Button b = m.textButton(a->label, Menu::Icon::None, a->action, a->primary);
+    Menu::Impl::Button b = m.textButton(a->label, Menu::Impl::Icon::None, a->action, a->primary);
     b.fontSize = kit::kRowSize;
     b.radius = kit::kCorner;
     b.disabled = a->disabled;
@@ -438,16 +438,16 @@ void SetupPages::addFooter(Menu& m, const Menu::Action& left, Menu::Icon icon,
   }
 }
 
-void SetupPages::listBelow(Menu& m, const Menu::Button& opener, const std::vector<Menu::Action>& items,
+void SetupPages::listBelow(Impl& m, const Menu::Impl::Button& opener, const std::vector<Menu::Impl::Action>& items,
                            int chosen) {
   constexpr double h = strip::kListItemH, gap = kit::kSpacePiece;
   double w = opener.w;
-  for (const Menu::Action& a : items)
+  for (const Menu::Impl::Action& a : items)
     w = std::max(w, m.textWidth(a.label, strip::kListSize, false) + 2 * kit::kSpace + 24);
   const double x = opener.x + opener.w - w;
   double y = opener.y + opener.h + kit::kSpaceTight + kit::kPopPad;
   for (size_t i = 0; i < items.size(); ++i) {
-    Menu::Button e;
+    Menu::Impl::Button e;
     e.popup = true;
     e.part = PartKind::ListItem;
     e.label = items[i].label;
@@ -461,7 +461,7 @@ void SetupPages::listBelow(Menu& m, const Menu::Button& opener, const std::vecto
   }
 }
 
-void SetupPages::draw(Menu& m, cairo_t* cr) {
+void SetupPages::draw(Impl& m, cairo_t* cr) {
   const SetupMenu& s = *m.setup_;
   const SetupStrings& t = m.text().setup;
   const Palette pal = m.palette();
@@ -482,20 +482,20 @@ void SetupPages::draw(Menu& m, cairo_t* cr) {
     m.drawText(cr, t.welcome, 0, 456, kW, 50, 32, false, true, ink.r, ink.g, ink.b);
     // A line with its mark before it, centred: the trigger's SteamVR glyph,
     // else one drawn like it.
-    auto markedLine = [&](Menu::Icon icon, bool glyph, const char* text, double y, double h, int size,
+    auto markedLine = [&](Menu::Impl::Icon icon, bool glyph, const char* text, double y, double h, int size,
                           const Rgba& c) {
       const double mark = glyph ? kGlyph : 40, gap = glyph ? 14 : 16;
       const double textW = m.textWidth(text, size, false);
       const double x = (kW - mark - gap - textW) / 2;
       const double markInk = glyph ? kGlyphInk : 1.0;
       if (!glyph || !drawGlyph(m, cr, "button_trigger", x + mark / 2, y + h / 2))
-        Menu::drawIcon(cr, icon, x + mark / 2, y + h / 2, mark, markInk, markInk, markInk);
+        Menu::Impl::drawIcon(cr, icon, x + mark / 2, y + h / 2, mark, markInk, markInk, markInk);
       m.drawText(cr, text, x + mark + gap, y, textW + 4, h, size, false, false, c.r, c.g, c.b);
     };
     if (s.controller) {
-      markedLine(Menu::Icon::Trigger, true, t.pointAndPull, 660, 60, 26, dim);
+      markedLine(Menu::Impl::Icon::Trigger, true, t.pointAndPull, 660, 60, 26, dim);
     } else {
-      markedLine(Menu::Icon::Controller, false, t.turnOnController, 656, 50, 28, ink);
+      markedLine(Menu::Impl::Icon::Controller, false, t.turnOnController, 656, 50, 28, ink);
       m.drawText(cr, kStandaloneHeadset ? t.pressSteamButton : t.holdPowerButton, 0, 706, kW, 40,
                  24, false, true, dim.r, dim.g, dim.b);
     }
@@ -507,8 +507,8 @@ void SetupPages::draw(Menu& m, cairo_t* cr) {
     drawControls(m, cr);
   }
   m.drawGroups(cr);
-  m.drawButtons(cr, Menu::kSetup);
-  m.drawPopups(cr, Menu::kSetup);
+  m.drawButtons(cr, kSetup);
+  m.drawPopups(cr, kSetup);
 }
 
 bool SetupPages::shows(cairo_t* cr, double x, double y, double w, double h) {
@@ -518,7 +518,7 @@ bool SetupPages::shows(cairo_t* cr, double x, double y, double w, double h) {
   return x - kReach < x1 && x + w + kReach > x0 && y - kReach < y1 && y + h + kReach > y0;
 }
 
-void SetupPages::drawHead(Menu& m, cairo_t* cr, const std::string& title, const std::string& line,
+void SetupPages::drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line,
                           double width) {
   using namespace setup;
   if (!shows(cr, kTextLeft, kTitleY, std::max(width, kW - 2 * kTextLeft), kTop - kTitleY)) return;
@@ -533,14 +533,14 @@ void SetupPages::drawHead(Menu& m, cairo_t* cr, const std::string& title, const 
 }
 
 // Under the panel while it types, a panel of its own.
-void SetupPages::drawKeyboardPanel(Menu& m, cairo_t* cr) {
+void SetupPages::drawKeyboardPanel(Impl& m, cairo_t* cr) {
   if (!m.keyboard_.shown) return;
   const double* k = m.keyboard_.rect;
   MenuFinishes::panel(cr, k[0], k[1], k[2], k[3], 0, kit::kGroupCorner);
 }
 
 // The dots: this step's long, those done in the accent.
-void SetupPages::drawDots(Menu& m, cairo_t* cr) {
+void SetupPages::drawDots(Impl& m, cairo_t* cr) {
   const Palette pal = m.palette();
   const int at = static_cast<int>(m.setup_->step) - 1;
   double x = (kW - (kSteps - 1) * 30 - 34) / 2;
@@ -556,7 +556,7 @@ void SetupPages::drawDots(Menu& m, cairo_t* cr) {
   }
 }
 
-void SetupPages::setStep(Menu& m, Step step) {
+void SetupPages::setStep(Impl& m, Step step) {
   SetupMenu& s = *m.setup_;
   if (step == s.step) return;
   if (s.step == Step::Stash) {  // a request under way is dropped
@@ -577,7 +577,7 @@ void SetupPages::setStep(Menu& m, Step step) {
   }
 }
 
-void SetupPages::drawPill(Menu& m, cairo_t* cr, double w, double h,
+void SetupPages::drawPill(Impl& m, cairo_t* cr, double w, double h,
                           const std::vector<PillGlyph>& glyphs, const std::string& line) {
   constexpr double kStart = 20, kGap = 20, kEnd = 38, kBetween = 10;
   double glyphsW = 0;
@@ -605,7 +605,7 @@ void SetupPages::drawPill(Menu& m, cairo_t* cr, double w, double h,
       glyphRing(cr, cx, cy);
       m.drawText(cr, g.letter, gx, y, kGlyph, kPillH, 24, true, true, kGlyphInk, kGlyphInk, kGlyphInk);
     } else if (g.trigger) {
-      Menu::drawIcon(cr, Menu::Icon::Trigger, cx, cy, kGlyph, kGlyphInk, kGlyphInk, kGlyphInk);
+      Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Trigger, cx, cy, kGlyph, kGlyphInk, kGlyphInk, kGlyphInk);
     } else {
       continue;
     }
@@ -630,7 +630,7 @@ SetupPages::PillGlyph SetupPages::pillGlyph(const ControllerArt* art,
   return g;
 }
 
-void SetupPages::drawCues(Menu& m) {
+void SetupPages::drawCues(Impl& m) {
   SetupMenu& s = *m.setup_;
   const SetupStrings& t = m.text().setup;
   const Palette pal = m.palette();
@@ -653,7 +653,7 @@ void SetupPages::drawCues(Menu& m) {
   setColor(cr, pal.accent, 0.8);
   cairo_set_line_width(cr, 2);
   cairo_stroke(cr);
-  Menu::drawIcon(cr, Menu::Icon::Chevron, c + 3, c, 54);
+  Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Chevron, c + 3, c, 54);
   s.arrow.upload();
 
   cr = s.label.cr();

@@ -475,7 +475,7 @@ bool StashCovers::matches(const FolderListing::Entry& entry, const std::string& 
 
 // ---- the menu's hooks ----
 
-void Menu::setStash(Stash* stash) {
+void Menu::Impl::setStash(Stash* stash) {
   stopPreview();
   stashCovers_.reset(stash ? new StashCovers(*stash) : nullptr);
   if (stashCovers_) stashCovers_->setOffline(offline_);
@@ -499,7 +499,7 @@ void Menu::setStash(Stash* stash) {
   dirty_ = true;
 }
 
-void Menu::updateStash() {
+void Menu::Impl::updateStash() {
   StashCovers& stash = *stashCovers_;
   if (stash.changed()) {  // other titles, covers or neither
     if (!libraryPage_.items.empty() && fieldOf(libraryPage_.sort) == kByName) sortLibrary();
@@ -522,14 +522,14 @@ void Menu::updateStash() {
     thumbnailsPending_ = true;
 }
 
-bool Menu::stashCoversShown() const { return stashCovers_ && stashCovers_->covers(); }
+bool Menu::Impl::stashCoversShown() const { return stashCovers_ && stashCovers_->covers(); }
 
-std::string StashPages::playingTitle(const Menu& m, const std::string& fallback) {
+std::string StashPages::playingTitle(const Impl& m, const std::string& fallback) {
   const std::string title = m.stashCovers_ ? m.stashCovers_->title(m.view_.currentFile) : "";
   return title.empty() ? fallback : title;
 }
 
-std::string Menu::describeFromStash(Button& b, const std::string& path) const {
+std::string Menu::Impl::describeFromStash(Button& b, const std::string& path) const {
   const StashCovers& stash = *stashCovers_;
   const StashScene* s = stash.titles() ? stash.scene(path) : nullptr;
   if (!s) return {};
@@ -542,13 +542,13 @@ std::string Menu::describeFromStash(Button& b, const std::string& path) const {
   return fileName;
 }
 
-void Menu::wantStashImages(const std::vector<std::string>& paths, size_t shown, double pictureW) {
+void Menu::Impl::wantStashImages(const std::vector<std::string>& paths, size_t shown, double pictureW) {
   constexpr float scale = menu_geometry::kRasterScale;
   stashCovers_->want(paths, static_cast<int>(std::ceil(pictureW * scale)), shown,
                      static_cast<int>(std::lround(pictureW * kLogoWidth * scale)));
 }
 
-void Menu::drawStudioMark(cairo_t* cr, const std::string& path, double x, double y, double w,
+void Menu::Impl::drawStudioMark(cairo_t* cr, const std::string& path, double x, double y, double w,
                           double h) const {
   constexpr float scale = menu_geometry::kRasterScale;
   int pad = 0;
@@ -595,7 +595,7 @@ void Menu::drawStudioMark(cairo_t* cr, const std::string& path, double x, double
 
 // Sorted by name, videos with Stash's title are sorted by it, among the
 // others by their file's name; folders stay first, as they were.
-void Menu::arrangeByTitles() {
+void Menu::Impl::arrangeByTitles() {
   if (!stashCovers_ || fieldOf(files_.sort) != kByName || files_.kind != FileKind::Video) return;
   const std::vector<FolderListing::Entry>& entries = files_.listing.entries();
   std::vector<std::string> keys(entries.size());

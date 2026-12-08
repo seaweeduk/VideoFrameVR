@@ -8,11 +8,11 @@
 // looked the file up in the background, then "Deleting …" until the
 // deletion ends.
 
-bool Menu::canRequestDelete(const std::string& file) const {
+bool Menu::Impl::canRequestDelete(const std::string& file) const {
   return view_.deletable == MenuView::Deletable::Yes && !view_.currentFile.empty() && file == view_.currentFile;
 }
 
-MenuCommand Menu::requestDelete() {
+MenuCommand Menu::Impl::requestDelete() {
   if (!canRequestDelete(view_.currentFile) || dialog_ != Dialog::None) return {};
   deleteInfo_ = {};
   deleteInfo_.file = view_.currentFile;
@@ -25,20 +25,20 @@ MenuCommand Menu::requestDelete() {
   return c;
 }
 
-void Menu::askDelete(const DeleteInfo& info) {
+void Menu::Impl::askDelete(const DeleteInfo& info) {
   if (dialog_ != Dialog::ConfirmDelete || dialogPath_ != info.file) return;
   deleteInfo_ = info;
   dirty_ = true;
 }
 
-void Menu::cancelDelete() {
+void Menu::Impl::cancelDelete() {
   if (dialog_ != Dialog::ConfirmDelete) return;
   closeDialog();
 }
 
-void Menu::showDeleteError(const std::string& error) { openDialog(Dialog::Error, "", error); }
+void Menu::Impl::showDeleteError(const std::string& error) { openDialog(Dialog::Error, "", error); }
 
-void Menu::deleteEnded(const std::string& error, const std::string& note) {
+void Menu::Impl::deleteEnded(const std::string& error, const std::string& note) {
   showPlayedFrom();
   if (!error.empty())
     showDeleteError(error);
@@ -48,7 +48,7 @@ void Menu::deleteEnded(const std::string& error, const std::string& note) {
 
 // The video (or photo), where it is, what Stash does with it, and that it
 // goes for good; Cancel, Remove download for a downloaded copy, and Delete.
-void Menu::layoutDeleteDialog(DialogLayout& dialog) {
+void Menu::Impl::layoutDeleteDialog(DialogLayout& dialog) {
   using Ink = DialogLayout::Ink;
   const Strings& t = text();
   const DeleteStrings& d = t.deletion;

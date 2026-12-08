@@ -89,7 +89,7 @@ int64_t doneAt(const Offline::Download& d) { return std::get<Offline::Done>(d.st
 
 }  // namespace
 
-void Menu::drawProgressBar(cairo_t* cr, double x, double y, double w, double fraction,
+void Menu::Impl::drawProgressBar(cairo_t* cr, double x, double y, double w, double fraction,
                            bool paused) const {
   drawFinish(cr, Finish::Track, x, y, w, kBarH, kBarH / 2);
   const double done = w * std::clamp(fraction, 0.0, 1.0);
@@ -103,21 +103,21 @@ void Menu::drawProgressBar(cairo_t* cr, double x, double y, double w, double fra
   cairo_fill(cr);
 }
 
-void Menu::setServices(const MenuServices& services) {
+void Menu::Impl::setServices(const MenuServices& services) {
   services_ = services;
   library_ = services.library;
   offline_ = services.offline;
   if (stashCovers_) stashCovers_->setOffline(offline_);
 }
 
-void Menu::showOffline() {
+void Menu::Impl::showOffline() {
   if (!offline_) return;
   showPage(Page::Offline);
   list_.setPosition(downloads_.scroll);
 }
 
 // The library's oshash of a file, else Stash's.
-std::string Menu::oshashFor(const std::string& path) const {
+std::string Menu::Impl::oshashFor(const std::string& path) const {
   std::string oshash = library_ ? library_->oshashOf(path) : std::string();
   if (oshash.empty() && stash_ && stash_->catalog())
     if (const int scene = stashSceneAt(*stash_->catalog(), path); scene >= 0)
@@ -126,7 +126,7 @@ std::string Menu::oshashFor(const std::string& path) const {
 }
 
 // As listed: in the folder, the library or Stash; 0 if not known.
-uint64_t Menu::sizeFor(const std::string& path) const {
+uint64_t Menu::Impl::sizeFor(const std::string& path) const {
   for (const FolderListing::Entry& e : files_.listing.entries())
     if (e.path == path && e.size > 0) return e.size;
   for (const LibraryItem& item : libraryPage_.items)
@@ -137,14 +137,14 @@ uint64_t Menu::sizeFor(const std::string& path) const {
   return 0;
 }
 
-const Offline::Download* Menu::downloadOf(const std::string& path) const {
+const Offline::Download* Menu::Impl::downloadOf(const std::string& path) const {
   if (!offline_ || path.empty()) return nullptr;
   return offline_->find(path, oshashFor(path));
 }
 
 // A video file here, on a share or Stash's stream that answers, not
 // downloaded or queued; its name UTF-8, as the list of downloads keeps it.
-bool Menu::downloadable(const std::string& path) const {
+bool Menu::Impl::downloadable(const std::string& path) const {
   if (!offline_ || path.empty() || !isVideoFile(path)) return false;
   if (!remote::isRemote(path) && !isStashScene(path) && path[0] != '/') return false;
   if (!validUtf8(path)) return false;
@@ -153,12 +153,12 @@ bool Menu::downloadable(const std::string& path) const {
 
 // Downloaded and there now; not shown where its server doesn't answer (all
 // that shows there plays from this device).
-bool Menu::downloadedMark(const std::string& path) const {
+bool Menu::Impl::downloadedMark(const std::string& path) const {
   const Offline::Download* d = downloadOf(path);
   return d && d->present() && !offline_->serverDown(d->source);
 }
 
-std::string Menu::downloadRoot() const {
+std::string Menu::Impl::downloadRoot() const {
   if (!offline_) return {};
   if (!view_.downloadsTo.empty() && offline_->drive(view_.downloadsTo)) return view_.downloadsTo;
   for (const Offline::Drive& d : offline_->drives())
@@ -166,7 +166,7 @@ std::string Menu::downloadRoot() const {
   return offline_->drives().empty() ? std::string() : offline_->drives().front().root;
 }
 
-std::string Menu::driveName(const Offline::Drive& d, bool full) const {
+std::string Menu::Impl::driveName(const Offline::Drive& d, bool full) const {
   const Strings& t = text();
   if (d.internal) return t.offline.internal;
   const char* kind = d.card ? t.drives.card : t.drives.usbDrive;
@@ -174,12 +174,12 @@ std::string Menu::driveName(const Offline::Drive& d, bool full) const {
   return full ? std::string(kind) + " · " + d.label : d.label;
 }
 
-std::string Menu::driveName(const std::string& root, bool full) const {
+std::string Menu::Impl::driveName(const std::string& root, bool full) const {
   if (const Offline::Drive* d = offline_ ? offline_->drive(root) : nullptr) return driveName(*d, full);
   return baseName(root);
 }
 
-Menu::Icon Menu::driveIcon(const Offline::Drive& d) const {
+Menu::Impl::Icon Menu::Impl::driveIcon(const Offline::Drive& d) const {
   return d.internal ? Icon::Storage : d.card ? Icon::Card : Icon::Storage;
 }
 
@@ -204,7 +204,7 @@ uint64_t roomOn(const Offline& offline, const Offline::Drive& d) {
 
 // The download button: the first time with a card or USB drive in, the
 // question where downloads go; else to the drive chosen.
-MenuCommand Menu::startDownload(const std::string& path) {
+MenuCommand Menu::Impl::startDownload(const std::string& path) {
   if (!offline_ || !downloadable(path)) return {};
   downloads_.ask = {};
   downloads_.ask.path = path;
@@ -220,7 +220,7 @@ MenuCommand Menu::startDownload(const std::string& path) {
 }
 
 // Queues the download for the drive, or says it won't fit (and where it would).
-MenuCommand Menu::downloadTo(const std::string& root) {
+MenuCommand Menu::Impl::downloadTo(const std::string& root) {
   const OfflineAsk ask = downloads_.ask;
   const Offline::Drive* drive = offline_->drive(root);
   if (drive && ask.size > 0 && ask.size > roomOn(*offline_, *drive)) {
@@ -241,7 +241,7 @@ MenuCommand Menu::downloadTo(const std::string& root) {
 
 // What changed: anything but the progress redraws the browser; progress
 // alone only the rows, tiles and parts showing it.
-void Menu::offlineChanged() {
+void Menu::Impl::offlineChanged() {
   std::string shape = std::string(offline_->pausedAll() ? "P" : "") + (offline_->stashDown() ? "S" : "");
   for (const Offline::Download& d : offline_->downloads())
     shape += std::to_string(d.id) + ":" + stateKey(*offline_, d) + d.root + "|";
@@ -271,7 +271,7 @@ void Menu::offlineChanged() {
   }
 }
 
-void Menu::addOfflineButtons(const Button& item, double statusX, double lastLineY) {
+void Menu::Impl::addOfflineButtons(const Button& item, double statusX, double lastLineY) {
   const Button row = item;  // pushing may move it
   const std::string& path = row.offlinePath;
   if (!offline_ || path.empty()) return;
@@ -335,7 +335,7 @@ void Menu::addOfflineButtons(const Button& item, double statusX, double lastLine
 // A video to go: its picture darkened, and its state on it. No rings:
 // "Queued", or a thin bar along the bottom (blue while copying, grey while
 // paused) with the percent on tiles. List rows show an icon instead of words.
-void Menu::drawOfflineState(cairo_t* cr, const Button& b, double x, double y, double w,
+void Menu::Impl::drawOfflineState(cairo_t* cr, const Button& b, double x, double y, double w,
                             double h) const {
   if (!offline_ || b.offlinePath.empty()) return;
   const Offline::Download* d = downloadOf(b.offlinePath);
@@ -382,14 +382,14 @@ void Menu::drawOfflineState(cairo_t* cr, const Button& b, double x, double y, do
   cairo_restore(cr);
 }
 
-void Menu::drawOfflineTick(cairo_t* cr, double x, double cy, double size) const {
+void Menu::Impl::drawOfflineTick(cairo_t* cr, double x, double cy, double size) const {
   const Palette& pal = palette();
   drawIcon(cr, Icon::Check, x, cy, size, pal.textDim.r, pal.textDim.g, pal.textDim.b);
 }
 
 // A drive's space on a sunk track: its offline videos in the accent, the
 // rest used in grey.
-void Menu::drawDriveBar(cairo_t* cr, const Offline::Drive& d, double x, double y, double w,
+void Menu::Impl::drawDriveBar(cairo_t* cr, const Offline::Drive& d, double x, double y, double w,
                         double h) const {
   drawFinish(cr, Finish::Track, x, y, w, h, h / 2);
   if (d.total == 0) return;
@@ -439,7 +439,7 @@ std::string offlineSummary(const Offline& offline) {
 // new downloads go to (Settings' Save downloads to) chosen; then the list:
 // To go, the one copying taller with its bar and its Pause and Cancel, and
 // On this device, newest first, Remove at the end of the row pointed at.
-void Menu::layoutOfflinePage() {
+void Menu::Impl::layoutOfflinePage() {
   const Strings& base = text();
   const OfflineStrings& t = base.offline;
   contentEdges();
@@ -674,14 +674,14 @@ void Menu::layoutOfflinePage() {
 
 // "Offline" and what is to go or here (layoutOfflinePage()); with nothing
 // yet, what to do (drawListStates()).
-void Menu::drawOfflineHeading(cairo_t* cr) {
+void Menu::Impl::drawOfflineHeading(cairo_t* cr) {
   if (offline_) drawPageHead(cr);
 }
 
 // A download's row: its picture and name; the one copying with its bar and
 // how it goes under its name; the state or, once done, the drive, size and
 // date at the right, before its buttons.
-void Menu::drawDownloadRow(cairo_t* cr, const Button& b, const double ink[4]) const {
+void Menu::Impl::drawDownloadRow(cairo_t* cr, const Button& b, const double ink[4]) const {
   const OfflineStrings& t = text().offline;
   const Palette& pal = palette();
   const double dim[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
@@ -769,7 +769,7 @@ void Menu::drawDownloadRow(cairo_t* cr, const Button& b, const double ink[4]) co
 // A drive as a piece of the Offline place's well: its icon, name and (the
 // chosen one) "New downloads"; its bar, and what its offline videos take
 // and what is free.
-void Menu::drawDriveTile(cairo_t* cr, const Button& b, const double ink[4]) const {
+void Menu::Impl::drawDriveTile(cairo_t* cr, const Button& b, const double ink[4]) const {
   const OfflineStrings& t = text().offline;
   const Palette& pal = palette();
   const Offline::Drive* drive = offline_->drive(b.offlinePath);
@@ -804,7 +804,7 @@ void Menu::drawDriveTile(cairo_t* cr, const Button& b, const double ink[4]) cons
            ink[1], ink[2]);
 }
 
-void Menu::drawOfflineButton(cairo_t* cr, const Button& b, const double ink[4]) const {
+void Menu::Impl::drawOfflineButton(cairo_t* cr, const Button& b, const double ink[4]) const {
   const Strings& base = text();
   const OfflineStrings& t = base.offline;
   const Palette& pal = palette();
@@ -919,7 +919,7 @@ void Menu::drawOfflineButton(cairo_t* cr, const Button& b, const double ink[4]) 
   }
 }
 
-void Menu::addOfflineBox(const std::string& path, double x, double y, double w, double h) {
+void Menu::Impl::addOfflineBox(const std::string& path, double x, double y, double w, double h) {
   if (!offline_ || (!downloadOf(path) && !downloadable(path))) return;
   Button b;
   b.panel = kBrowser;
@@ -942,7 +942,7 @@ void Menu::addOfflineBox(const std::string& path, double x, double y, double w, 
 
 // Save downloads to (the drives as cards to pick from), Won't fit, and
 // Remove a download.
-void Menu::layoutOfflineDialog(DialogLayout& dialog) {
+void Menu::Impl::layoutOfflineDialog(DialogLayout& dialog) {
   using Ink = DialogLayout::Ink;
   const Strings& base = text();
   const OfflineStrings& t = base.offline;

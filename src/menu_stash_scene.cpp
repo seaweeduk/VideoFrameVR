@@ -30,12 +30,12 @@ namespace {
 constexpr double kTop = kPagePad;
 constexpr double kLeftW = 620;  // the cover and the file
 constexpr double kCoverH = kLeftW * 9 / 16;
-constexpr double kLeftX = Menu::kPageX + kPagePad;
+constexpr double kLeftX = kPageX + kPagePad;
 constexpr double kRightX = kLeftX + kLeftW + 32;
-constexpr double kRight = Menu::kPageX + Menu::kPageWidth - kPagePad;
+constexpr double kRight = kPageX + kPageWidth - kPagePad;
 constexpr double kTextW = kRight - kRightX - 20;  // the column's content, clear of its scroll mark
 constexpr double kActionH = 64;
-constexpr double kActionY = Menu::kBrowserHeight - kPagePad - kActionH;
+constexpr double kActionY = kBrowserHeight - kPagePad - kActionH;
 constexpr double kColumnTop = kTop - 4, kColumnBottom = kActionY - 16;
 constexpr int kCastColumns = 5;  // her cards, as the Performers page's
 constexpr double kTagH = 48, kTagStep = 58, kTagGap = 10;
@@ -104,12 +104,12 @@ std::vector<std::pair<int, std::string>> similarScenes(const StashCatalog& c, in
 
 // The tab between Stereo focus and Quit, there while Stash is on whatever
 // plays, so the strip never shifts; greyed while nothing local plays.
-void StashPages::layoutSceneTab(Menu& m, Menu::StripLayout& strip) {
-  const bool open = m.page_ == Menu::Page::StashSceneDetails;
-  Button& b = strip.tab(strings().stashScene.tab, Menu::Icon::None,
+void StashPages::layoutSceneTab(Impl& m, Menu::Impl::StripLayout& strip) {
+  const bool open = m.page_ == Menu::Impl::Page::StashSceneDetails;
+  Button& b = strip.tab(strings().stashScene.tab, Menu::Impl::Icon::None,
                         open, [&m, open] {
                           if (open)
-                            m.showPage(Menu::Page::Main);
+                            m.showPage(Menu::Impl::Page::Main);
                           else
                             showSceneDetails(m);
                           return MenuCommand{};
@@ -120,14 +120,14 @@ void StashPages::layoutSceneTab(Menu& m, Menu::StripLayout& strip) {
 }
 
 // The page has the side column to itself: the rail's place is kept for it.
-void StashPages::showSceneDetails(Menu& m) {
+void StashPages::showSceneDetails(Impl& m) {
   StashSceneTab& d = state(m).sceneTab;
-  m.showPage(Menu::Page::StashSceneDetails);
+  m.showPage(Menu::Impl::Page::StashSceneDetails);
   d.otherSide = m.side_.position;
   m.side_.position = d.video.path == m.view_.currentFile ? d.video.scroll : 0;
 }
 
-void StashPages::leaveSceneDetails(Menu& m) {
+void StashPages::leaveSceneDetails(Impl& m) {
   StashSceneTab& d = state(m).sceneTab;
   d.video.scroll = m.side_.position;
   m.side_.position = d.otherSide;
@@ -136,9 +136,9 @@ void StashPages::leaveSceneDetails(Menu& m) {
 // Each frame while it shows: a new catalog, the library's ratings and
 // plays, a sync started or done (the note on a video Stash doesn't know),
 // or a tag save's progress.
-void StashPages::updateSceneDetails(Menu& m) {
+void StashPages::updateSceneDetails(Impl& m) {
   followTagSaves(m);
-  if (m.page_ != Menu::Page::StashSceneDetails) return;
+  if (m.page_ != Menu::Impl::Page::StashSceneDetails) return;
   StashSceneTab& d = state(m).sceneTab;
   const StashStatus& status = m.stash_->status();
   const StashWriteBack* w = m.stash_->writeBack();
@@ -155,7 +155,7 @@ void StashPages::updateSceneDetails(Menu& m) {
 // Saves a sync has brought go. The save under way ends when Stash answers,
 // whatever shows: one that worked shows over its scene's tags at once, and
 // ends its edit if that still shows; one that failed is said by its edit.
-void StashPages::followTagSaves(Menu& m) {
+void StashPages::followTagSaves(Impl& m) {
   StashSceneTab& d = state(m).sceneTab;
   const int64_t lastSync = m.stash_->status().lastSync;
   d.saved.erase(std::remove_if(d.saved.begin(), d.saved.end(),
@@ -189,20 +189,20 @@ void StashPages::followTagSaves(Menu& m) {
   d.sending.reset();  // done, failed, or write-back turned off meanwhile
 }
 
-void StashPages::startTags(Menu& m) {
+void StashPages::startTags(Impl& m) {
   StashSceneTab& d = state(m).sceneTab;
   d.editing = StashSceneTab::TagEdit{};
   d.video.tags.clear();
   d.video.savedNote.reset();
 }
 
-void StashPages::stopTags(Menu& m) {
+void StashPages::stopTags(Impl& m) {
   StashMenu& st = state(m);
   StashSceneTab& d = st.sceneTab;
   d.editing.reset();
   if (d.video.column == StashSceneTab::Column::AddTags) d.video.column = StashSceneTab::Column::About;
   // Add tags' keyboard (a save that worked ends the edit on any page).
-  if (st.typing == StashMenu::Typing::Tags && m.page_ == Menu::Page::StashSceneDetails)
+  if (st.typing == StashMenu::Typing::Tags && m.page_ == Menu::Impl::Page::StashSceneDetails)
     m.editing_ = false;
 }
 
@@ -210,7 +210,7 @@ void StashPages::stopTags(Menu& m) {
 // share: the video, its scene (none: Stash doesn't know it), the right
 // column as it is laid out, and the scene's tags.
 struct StashPages::SceneDetails {
-  Menu& m;
+  Impl& m;
   StashMenu& st;
   StashSceneTab& d;
   const StashStrings& ts;
@@ -263,10 +263,10 @@ struct StashPages::SceneDetails {
     return std::find(list.begin(), list.end(), id) != list.end();
   }
   // While a save is under way the edits stay as they are.
-  static bool saving(Menu& m);
+  static bool saving(Impl& m);
 };
 
-void StashPages::layoutSceneDetails(Menu& m) {
+void StashPages::layoutSceneDetails(Impl& m) {
   StashMenu& st = state(m);
   StashSceneTab& d = st.sceneTab;
   const StashStrings& ts = strings().stash;
@@ -297,7 +297,7 @@ void StashPages::layoutSceneDetails(Menu& m) {
   m.list_.top = kTop;
   m.list_.bottom = kListBottom;
   d.dividerY = d.boxY = d.boxH = 0;
-  cairo_t* measure = m.canvases_[Menu::kMain].cr();
+  cairo_t* measure = m.canvases_[kMain].cr();
   SceneDetails p{m, st, d, ts, t, base, c, path, local, index, s, male, canEdit, typing, measure};
   p.leftColumn();
   // A video Stash doesn't know, nothing playing, or no catalog yet.
@@ -333,7 +333,7 @@ void StashPages::SceneDetails::leftColumn() {
   double y = kTop + kCoverH + 18;
   if (local && !m.view_.photo && m.library_ && m.library_->available()) {
     m.addLabel(kLeftX, y, 140, 56, t.yourRating, kHintSize, true);
-    m.buttons_.push_back(m.ratingButton(path, m.current_.rating, Menu::kBrowser,
+    m.buttons_.push_back(m.ratingButton(path, m.current_.rating, kBrowser,
                                         kLeftX + 140 + kRatingLeadW, y, 50, 56));
     y += 62;
     const VideoRecord& r = m.current_;
@@ -426,9 +426,9 @@ void StashPages::SceneDetails::notInStash() {
     m.addLabel(bx, d.boxY + 76, bw, 0, why, kit::kWellSize, true, 3);
     if (local) {
       const StashStatus& status = m.stash_->status();
-      Button sync = m.textButton(ts.syncNow, Menu::Icon::None, command(MenuCommand::SyncStash));
+      Button sync = m.textButton(ts.syncNow, Menu::Impl::Icon::None, command(MenuCommand::SyncStash));
       sync.tooltip = ts.tipSync;
-      sync.panel = Menu::kBrowser;
+      sync.panel = kBrowser;
       sync.x = bx;
       sync.y = d.boxY + d.boxH - 28 - 56;
       sync.h = 56;
@@ -447,7 +447,7 @@ void StashPages::SceneDetails::notInStash() {
 void StashPages::SceneDetails::text(double x, double ty, double w, double h,
                                     const std::string& label, int size, bool dim, int lines) {
   Button b;
-  b.panel = Menu::kBrowser;
+  b.panel = kBrowser;
   b.x = x;
   b.y = ty;
   b.w = w;
@@ -465,7 +465,7 @@ StashPages::Button* StashPages::SceneDetails::chip(const std::string& label,
                                                    std::function<void()> action, double x,
                                                    double ty, double w) {
   Button b;
-  b.panel = Menu::kBrowser;
+  b.panel = kBrowser;
   b.x = x;
   b.y = ty;
   b.w = w;
@@ -495,7 +495,7 @@ bool StashPages::SceneDetails::onScene(int64_t id) const {
   return std::find(have.begin(), have.end(), tag) != have.end();
 }
 
-bool StashPages::SceneDetails::saving(Menu& m) {
+bool StashPages::SceneDetails::saving(Impl& m) {
   const StashSceneTab& d = state(m).sceneTab;
   return d.sent() && d.sending;
 }
@@ -539,7 +539,7 @@ void StashPages::SceneDetails::tagChanges() {
 // Add tags in the column's place: a find field over every tag, the
 // keyboard under it; a tap adds one, again takes it back.
 void StashPages::SceneDetails::addTags() {
-  Menu& m = this->m;  // as its actions capture it
+  Impl& m = this->m;  // as its actions capture it
   const auto& allTags = c->tags();
   const StashSceneTab::TagEdit& edit = *d.editing;  // Add tags shows only while editing
   m.addLabel(kRightX, kTop - 4, kTextW - 300, 56, t.addTags, kit::kTitleSize, false);
@@ -556,17 +556,17 @@ void StashPages::SceneDetails::addTags() {
   back.x = kRight - back.w;
   m.buttons_.push_back(back);
   const std::string hint = stashPrinted(t.findTag, stashNumber(static_cast<long>(allTags.size())));
-  Button field = m.textButton(edit.search, Menu::Icon::Search, [&m] {
+  Button field = m.textButton(edit.search, Menu::Impl::Icon::Search, [&m] {
     state(m).typing = StashMenu::Typing::Tags;
     m.editing_ = true;
     return MenuCommand{};
   });
-  field.panel = Menu::kBrowser;
+  field.panel = kBrowser;
   field.x = kRightX;
   field.y = kTop + 64;
   field.w = kRight - kRightX;
   field.h = 56;
-  field.fontSize = Menu::kTextSize;
+  field.fontSize = Menu::Impl::kTextSize;
   field.field = true;
   field.on = typing;
   field.caret = typing ? std::optional<int>(m.caret()) : std::nullopt;
@@ -575,12 +575,12 @@ void StashPages::SceneDetails::addTags() {
   field.radius = 12;
   m.buttons_.push_back(field);
   if (!edit.search.empty()) {
-    Button clear = m.textButton(base.clear, Menu::Icon::None, [&m] {
+    Button clear = m.textButton(base.clear, Menu::Impl::Icon::None, [&m] {
       state(m).typing = StashMenu::Typing::Tags;
       setText(m, "");
       return MenuCommand{};
     });
-    clear.panel = Menu::kBrowser;
+    clear.panel = kBrowser;
     clear.bare = true;
     clear.on = true;
     clear.fontSize = 26;
@@ -652,7 +652,7 @@ void StashPages::SceneDetails::addTags() {
 
 // Title; studio, release date, code and director; the cast; the details.
 void StashPages::SceneDetails::about() {
-  Menu& m = this->m;  // as its actions capture it
+  Impl& m = this->m;  // as its actions capture it
   const std::string title = s->displayTitle();
   const Wrapped tw = wrapped(measure, title, kit::kTitleSize, kTextW, 2);
   text(kRightX, cy, kTextW, tw.height, title, kit::kTitleSize, false, 2);
@@ -690,7 +690,7 @@ void StashPages::SceneDetails::about() {
     for (size_t i = 0; i < cast.size(); ++i) {
       const StashPerformer& p = c->performers()[cast[i]];
       Button b;
-      b.panel = Menu::kBrowser;
+      b.panel = kBrowser;
       b.x = kRightX + (i % kCastColumns) * (cardW + kTileGap);
       b.y = cy + (i / kCastColumns) * (cardH + kTileGap);
       b.w = cardW;
@@ -759,10 +759,10 @@ void StashPages::SceneDetails::tags() {
 
 // Its heading and count, the order well, then Edit tags at the right.
 void StashPages::SceneDetails::tagHeading(const std::vector<int>& tags) {
-  Menu& m = this->m;  // as its actions capture it
+  Impl& m = this->m;  // as its actions capture it
   const double headY = cy + (kTagH - kOrderH) / 2;
   Button heading;
-  heading.panel = Menu::kBrowser;
+  heading.panel = kBrowser;
   heading.part = PartKind::List, heading.look = static_cast<int>(ListLook::Heading);
   heading.x = kRightX - 12;  // its text in line with the column's
   heading.y = headY;
@@ -774,9 +774,9 @@ void StashPages::SceneDetails::tagHeading(const std::vector<int>& tags) {
   const double countX = kRightX + heading.w - 24 + kit::kSpaceTight;
   const double countW = m.textWidth(tagCount, kCountSize, false) + 4;
   text(countX, headY, countW, kOrderH, tagCount, kCountSize, true, 1);
-  std::vector<Menu::ToolPiece> orders;
+  std::vector<Menu::Impl::ToolPiece> orders;
   for (int order = 0; order < 3; ++order) {
-    Menu::ToolPiece piece;
+    Menu::Impl::ToolPiece piece;
     piece.label = t.tagOrders[order];
     piece.tooltip = t.tipTagOrders[order];
     piece.chosen = d.tagOrder == order;
@@ -793,11 +793,11 @@ void StashPages::SceneDetails::tagHeading(const std::vector<int>& tags) {
   // At the right: Edit tags, or while editing what a tap does.
   double right = kRightX + kTextW;
   if (canEdit && !d.editing) {
-    Button edit = m.textButton(t.editTags, Menu::Icon::Pencil, [&m] {
+    Button edit = m.textButton(t.editTags, Menu::Impl::Icon::Pencil, [&m] {
       startTags(m);
       return MenuCommand{};
     });
-    edit.panel = Menu::kBrowser;
+    edit.panel = kBrowser;
     edit.fontSize = kit::kWellSize;
     edit.x = right - edit.w;
     edit.y = headY;
@@ -820,7 +820,7 @@ void StashPages::SceneDetails::tagHeading(const std::vector<int>& tags) {
 }
 
 void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
-  Menu& m = this->m;  // as its actions capture it
+  Impl& m = this->m;  // as its actions capture it
   // A tag struck, or kept again; an added one taken back.
   auto strike = [&m](int64_t id) {
     StashSceneTab& tab = state(m).sceneTab;
@@ -857,7 +857,7 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
   };
   // An edited chip: × to strike it, struck faded with ↶ to keep it.
   auto editable = [&](Button* b, int64_t id) {
-    b->icon = Menu::Icon::Close;
+    b->icon = Menu::Impl::Icon::Close;
     b->crossed = has(d.editing->struck, id);
     if (b->crossed) {  // flat and faded, to be removed
       b->latched = false;
@@ -883,7 +883,7 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
                          m.side_.position = 0;
                        },
                        place(w), cy, w);
-    add->icon = Menu::Icon::Plus;
+    add->icon = Menu::Impl::Icon::Plus;
     for (const int64_t id : d.editing->added) {
       const int tag = c->tagById(id);
       if (tag < 0 || onScene(id)) continue;
@@ -961,7 +961,7 @@ void StashPages::SceneDetails::tagChips(const std::vector<int>& tags) {
 
 // Similar scenes in the details' place, each with why.
 void StashPages::SceneDetails::similar() {
-  Menu& m = this->m;  // as its actions capture it
+  Impl& m = this->m;  // as its actions capture it
   text(kRightX, cy, kTextW - 300, 56, t.similar, kit::kTitleSize, false, 1);
   Button back = actionButton(
       m, t.backToDetails, StashIcon::Back,
@@ -1008,7 +1008,7 @@ void StashPages::SceneDetails::similar() {
       MenuCommand cmd;
       cmd.type = MenuCommand::OpenFile;
       cmd.path = path;
-      m.showPage(Menu::Page::Main);
+      m.showPage(Menu::Impl::Page::Main);
       return cmd;
     };
     column.push_back(b);
@@ -1029,7 +1029,7 @@ void StashPages::SceneDetails::similar() {
 }
 
 void StashPages::SceneDetails::showColumn() {
-  Menu::SideColumn& side = m.side_;
+  Menu::Impl::SideColumn& side = m.side_;
   side.x = kRightX;
   side.y = columnTop;
   side.w = kRight - kRightX;
@@ -1045,7 +1045,7 @@ void StashPages::SceneDetails::showColumn() {
 }
 
 void StashPages::SceneDetails::actions() {
-  Menu& m = this->m;  // as its actions capture it
+  Impl& m = this->m;  // as its actions capture it
   auto save = [&m, scene = s->id, sendAdd = sendAdd, sendRemove = sendRemove, removed = removed,
                summary = summary] {
     StashSceneTab& tab = state(m).sceneTab;
@@ -1063,7 +1063,7 @@ void StashPages::SceneDetails::actions() {
   auto go = [&](const std::string& label, const std::string& count, StashIcon icon,
                 std::function<MenuCommand()> action, double w, bool selected) {
     Button b;
-    b.panel = Menu::kBrowser;
+    b.panel = kBrowser;
     b.x = ax;
     b.y = kActionY;
     b.w = w;
@@ -1208,7 +1208,7 @@ void StashPages::SceneDetails::actions() {
 
 // Under the buttons: the cover (or the app's own frame), the line over the
 // file, and the box of a video Stash doesn't know.
-void StashPages::drawSceneDetailsHeading(const Menu& m, cairo_t* cr) {
+void StashPages::drawSceneDetailsHeading(const Impl& m, cairo_t* cr) {
   const StashSceneTab& d = m.stashMenu_->sceneTab;
   const Palette& pal = m.palette();
   const std::string& path = m.view_.currentFile;
@@ -1231,7 +1231,7 @@ void StashPages::drawSceneDetailsHeading(const Menu& m, cairo_t* cr) {
   }
 }
 
-void StashPages::drawSceneButton(const Menu& m, cairo_t* cr, const Button& b,
+void StashPages::drawSceneButton(const Impl& m, cairo_t* cr, const Button& b,
                                  const double ink[4]) {
   const Palette& pal = m.palette();
   const double dim[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
@@ -1255,10 +1255,10 @@ void StashPages::drawSceneButton(const Menu& m, cairo_t* cr, const Button& b,
       const double accent[4] = {pal.textAccent.r, pal.textAccent.g, pal.textAccent.b, 1};
       const double* text = b.dim ? accent : ink;
       const double countW = b.size.empty() ? 0 : m.textWidth(b.size, kCountSize, false) + kit::kSpaceTight;
-      const bool plus = b.icon == Menu::Icon::Plus;
+      const bool plus = b.icon == Menu::Impl::Icon::Plus;
       const double lead = plus ? kChipIconW : 0;
-      const double end = b.icon == Menu::Icon::Close ? kChipIconW : 0;
-      if (plus) Menu::drawIcon(cr, Menu::Icon::Plus, b.x + kTagPad + 12, b.y + b.h / 2, 24);
+      const double end = b.icon == Menu::Impl::Icon::Close ? kChipIconW : 0;
+      if (plus) Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Plus, b.x + kTagPad + 12, b.y + b.h / 2, 24);
       m.drawText(cr, b.label, b.x + kTagPad + lead, b.y, b.w - 2 * kTagPad - countW - lead - end, b.h,
                  kit::kWellSize, false, b.size.empty() && !plus, text[0], text[1], text[2]);
       if (!b.size.empty()) {
@@ -1271,7 +1271,7 @@ void StashPages::drawSceneButton(const Menu& m, cairo_t* cr, const Button& b,
         cairo_pop_group_to_source(cr);
         cairo_paint_with_alpha(cr, 0.35);
       } else if (end > 0) {
-        Menu::drawIcon(cr, Menu::Icon::Close, b.x + b.w - 14 - end / 2, b.y + b.h / 2, 22);
+        Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Close, b.x + b.w - 14 - end / 2, b.y + b.h / 2, 22);
       }
       return;
     }

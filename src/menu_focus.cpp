@@ -50,7 +50,7 @@ std::string tenths(int v, const char* unit) {
 
 }  // namespace
 
-void Menu::focusChanged(const FocusView& view) {
+void Menu::Impl::focusChanged(const FocusView& view) {
   const FocusView& old = view_.focus;
   const auto& p = view.preferences;
   const auto& q = old.preferences;
@@ -80,7 +80,7 @@ void Menu::focusChanged(const FocusView& view) {
   value(view.headsetIpdTenthMm, old.headsetIpdTenthMm, FocusControl::Ipd);
 }
 
-void Menu::layoutFocus() {
+void Menu::Impl::layoutFocus() {
 #ifndef NDEBUG
   if (settingsPages_.focusFitChecked != &text()) checkFocusFit();
 #endif
@@ -237,7 +237,7 @@ void Menu::layoutFocus() {
 // The page with every row that can show at once: on, the notes that can
 // show (each of the two that exclude each other), laid out and taken away
 // again.
-double Menu::focusBottom(bool advanced, bool check) {
+double Menu::Impl::focusBottom(bool advanced, bool check) {
   const MenuView saved = view_;
   const PageHead head = pageHead_;
   const double top = pageTop_;
@@ -292,7 +292,7 @@ double Menu::focusBottom(bool advanced, bool check) {
 #ifndef NDEBUG
 // Says loudly where Stereo focus with every row doesn't fit (Advanced
 // settings on).
-void Menu::checkFocusFit() {
+void Menu::Impl::checkFocusFit() {
   settingsPages_.focusFitChecked = &text();
   focusBottom(true, true);
 }

@@ -91,8 +91,8 @@ PanelFades::MenuChange PanelFades::followMenu() {
 }
 
 void PanelFades::update(bool seekStrip) {
-  panelOn[Menu::kMain] = panel.open && menu.panelShown(Menu::kMain);
-  panelOn[Menu::kBrowser] = panel.open && menu.panelShown(Menu::kBrowser);
+  panelOn[kMain] = panel.open && menu.panelShown(kMain);
+  panelOn[kBrowser] = panel.open && menu.panelShown(kBrowser);
   heldStrip = !panel.open && seekStrip;
   if (heldStrip) cut();
 }
@@ -106,7 +106,7 @@ void PanelFades::cut() {
 }
 
 bool PanelFades::stripFading() const {
-  return !panelOn[Menu::kMain] && panelFades[Menu::kMain].fade.drawn();
+  return !panelOn[kMain] && panelFades[kMain].fade.drawn();
 }
 
 void PanelFades::addPointer(std::vector<OverlayDraw>& overlays, const Frame& frame, float opacity) {
@@ -143,23 +143,23 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
   const double credit = std::exchange(openingCredit_, 0.0);
   const double openedAt = panel.open ? now - credit : now;
   const float menuOpacity = menuFade.update(panel.open, openedAt, easedAt);
-  if (panel.open || menuOpacity > 0 || panelFades[Menu::kMain].fade.drawn() ||
-      panelFades[Menu::kBrowser].fade.drawn()) {
+  if (panel.open || menuOpacity > 0 || panelFades[kMain].fade.drawn() ||
+      panelFades[kBrowser].fade.drawn()) {
     // The textures first: a click may have changed the page and with it
     // what the panels show; then the pointed control eases on them.
     const Texture* textures[3] = {};
     if (panel.open) {
-      for (const Menu::PanelId id : {Menu::kBrowser, Menu::kMain, Menu::kSetup})
+      for (const PanelId id : {kBrowser, kMain, kSetup})
         if (menu.panelShown(id)) textures[id] = menu.texture(id);
       menu.easeHover(now, easedAt);
     }
     float opacity[2] = {};
-    for (const Menu::PanelId id : {Menu::kBrowser, Menu::kMain}) {
+    for (const PanelId id : {kBrowser, kMain}) {
       PanelFade& f = panelFades[id];
       // The browser coming starts fading in once the page it opens on
       // can be drawn (it is drawn a band of rows a frame); a page
       // changed while it is shown doesn't fade.
-      if (id == Menu::kBrowser && panelOn[id] && !f.shown) f.waiting = true;
+      if (id == kBrowser && panelOn[id] && !f.shown) f.waiting = true;
       if (f.waiting) f.waiting = panelOn[id] && !menu.browserReady();
       f.shown = panelOn[id];
       const bool showing = panelOn[id] && !f.waiting;
@@ -171,13 +171,13 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
         item.curved = panel.panel(menu, id);
         item.hover.reset();
         // A value held: the strip fades away (the browser in its shader).
-        item.opacity = id == Menu::kMain ? static_cast<float>(1 - menu.heldFade()) : 1.0f;
+        item.opacity = id == kMain ? static_cast<float>(1 - menu.heldFade()) : 1.0f;
         if (item.opacity <= 0) continue;
         PanelHover hover;
         if (menu.hoverLook(id, hover)) item.hover = hover;
         f.count = 1;
         // A list's faded edges, over it.
-        for (int edge = 0; id == Menu::kBrowser && edge < 2; ++edge) {
+        for (int edge = 0; id == kBrowser && edge < 2; ++edge) {
           PanelItem& fade = f.drawn[f.count];
           CurvedPanel part;
           if (!item.texture || !menu.listFade(edge, *item.curved, part, fade.texture)) continue;
@@ -193,26 +193,26 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
         if (!panelOn[id] && item.hover && !(item.hover->fade > 0)) item.hover.reset();
       }
     }
-    if (panel.open && menu.panelShown(Menu::kSetup)) {
+    if (panel.open && menu.panelShown(kSetup)) {
       PanelItem item;
-      item.texture = textures[Menu::kSetup];
-      item.curved = panel.panel(menu, Menu::kSetup);
+      item.texture = textures[kSetup];
+      item.curved = panel.panel(menu, kSetup);
       item.opacity = setupPlacement.opacity();
       if (setupIntro.playing(now)) {  // its layers under the page, which fades in last
         setupIntro.addUnder(overlays, menu, *item.curved, item.opacity, now);
         item.opacity *= setupIntro.pageOpacity(now);
       }
       PanelHover hover;
-      if (menu.hoverLook(Menu::kSetup, hover)) item.hover = hover;
+      if (menu.hoverLook(kSetup, hover)) item.hover = hover;
       overlays.push_back(item);
     }
-    if (opacity[Menu::kMain] > 0) seekPreview.addTo(overlays, opacity[Menu::kMain]);  // with the strip
+    if (opacity[kMain] > 0) seekPreview.addTo(overlays, opacity[kMain]);  // with the strip
     if (menuOpacity > 0) addPointer(overlays, frame, menuOpacity);
   } else if (heldStrip) {
     // A held seek with the menu closed: the strip alone, no pointer.
     PanelItem item;
-    item.texture = menu.texture(Menu::kMain);
-    item.curved = panel.panel(menu, Menu::kMain);
+    item.texture = menu.texture(kMain);
+    item.curved = panel.panel(menu, kMain);
     overlays.push_back(item);
   }
 }
