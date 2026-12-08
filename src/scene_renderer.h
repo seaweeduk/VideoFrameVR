@@ -61,9 +61,9 @@ enum PointerFlag : uint32_t {
   kPointerBeam = 2,
 };
 struct PointerPush {
-  float corners[4][4];
-  float color[4];
-  uint32_t mode[4];  // x: PointerFlag
+  using vec4 = float[4];
+  using uvec4 = uint32_t[4];
+#include "../shaders/abi/pointer_draw.inc"
 };
 static_assert(sizeof(PointerPush) == 96 && offsetof(PointerPush, mode) == 80,
               "PointerPush must match shaders/pointer.glsl");

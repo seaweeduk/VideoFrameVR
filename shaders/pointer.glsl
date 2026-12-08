@@ -6,8 +6,6 @@ const uint kPointerDot = 1u;
 const uint kPointerBeam = 2u;
 
 struct PointerDraw {
-  vec4 corners[4];  // xyz, local space
-  vec4 color;       // premultiplied, linear
-  uvec4 mode;       // x: pointer flags; no flags fills the whole quad
+#include "abi/pointer_draw.inc"
 };
 DECLARE_PUSH(PointerDraw)
