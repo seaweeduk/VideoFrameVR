@@ -3,11 +3,7 @@
 #include "removable_drives.h"
 #include "remote.h"
 
-#include <memory>
-#include <mutex>
 #include <string>
-#include <thread>
-#include <utility>
 #include <vector>
 
 // First-run setup's Add folders (docs/alpha/first-run.md), off the render
@@ -36,42 +32,5 @@ struct Folder {
   int videos = 0;
 };
 Folder readFolder(const std::string& path);
-
-// A value worked out on a detached thread, taken once it is there.
-template <typename T>
-class Async {
- public:
-  template <typename Work>
-  void start(Work work) {
-    auto box = std::make_shared<Box>();
-    box_ = box;
-    std::thread([box, work] {
-      T value = work();
-      std::lock_guard<std::mutex> lock(box->mutex);
-      box->value = std::move(value);
-      box->done = true;
-    }).detach();
-  }
-  // Once it is done, its value (once).
-  bool take(T& value) {
-    if (!box_) return false;
-    {
-      std::lock_guard<std::mutex> lock(box_->mutex);
-      if (!box_->done) return false;
-      value = std::move(box_->value);
-    }
-    box_.reset();
-    return true;
-  }
-  bool running() const { return bool(box_); }
-
- private:
-  struct Box {
-    std::mutex mutex;
-    bool done = false;
-    T value;
-  };
-  std::shared_ptr<Box> box_;
-};
 
 }  // namespace setup_places

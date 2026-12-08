@@ -11,9 +11,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <mutex>
 #include <system_error>
-#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -124,9 +122,7 @@ std::vector<Places::Place> lookAround(const std::string& library, const Places::
 
 }  // namespace
 
-struct Places::Pending {
-  std::mutex mutex;
-  bool done = false;
+struct Places::Look {
   bool read = false;  // the file, on the first look; after it entries_ is the one kept
   std::vector<Entry> entries;
   std::vector<Place> found;
@@ -134,43 +130,31 @@ struct Places::Pending {
 };
 
 void Places::refresh(const std::string& library, const Names& names) {
-  auto job = std::make_shared<Pending>();
-  job->read = !loaded_;
-  pending_ = job;
   std::vector<std::string> pins;
   for (const Entry& e : entries_)
     if (e.pinned) pins.push_back(e.path);
-  std::thread([job, library, names, pins, saved = saved_]() mutable {
+  look_.start([read = !loaded_, library, names, pins, saved = saved_]() mutable {
     if (saved.valid()) saved.wait();
-    std::vector<Entry> entries;
-    if (job->read) {
-      entries = readEntries();
-      for (const Entry& e : entries)
+    Look look;
+    look.read = read;
+    if (read) {
+      look.entries = readEntries();
+      for (const Entry& e : look.entries)
         if (e.pinned) pins.push_back(e.path);
     }
-    std::map<std::string, bool> available;
-    for (const std::string& pin : pins) available[pin] = isDirectory(pin);
-    std::vector<Place> found = lookAround(library, names);
-    std::lock_guard<std::mutex> lock(job->mutex);
-    job->entries = std::move(entries);
-    job->found = std::move(found);
-    job->available = std::move(available);
-    job->done = true;
-  }).detach();
+    for (const std::string& pin : pins) look.available[pin] = isDirectory(pin);
+    look.found = lookAround(library, names);
+    return look;
+  });
 }
 
 bool Places::poll() {
-  if (!pending_) return false;
-  const std::shared_ptr<Pending> job = pending_;
-  {
-    std::lock_guard<std::mutex> lock(job->mutex);
-    if (!job->done) return false;
-    if (job->read) entries_ = std::move(job->entries);
-    found_ = std::move(job->found);
-    available_ = std::move(job->available);
-    loaded_ = true;
-  }
-  pending_.reset();
+  Look look;
+  if (!look_.take(look)) return false;
+  if (look.read) entries_ = std::move(look.entries);
+  found_ = std::move(look.found);
+  available_ = std::move(look.available);
+  loaded_ = true;
   arrange();
   return true;
 }

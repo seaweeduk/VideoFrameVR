@@ -16,7 +16,6 @@
 #include <random>
 #include <sstream>
 #include <string_view>
-#include <thread>
 
 namespace {
 
@@ -349,33 +348,23 @@ std::vector<SmbDiscovery::Server> discover(const std::atomic<bool>& cancelled) {
 
 }  // namespace
 
-struct SmbDiscovery::Pending {
-  std::atomic<bool> cancelled{false}, done{false};
-  std::vector<Server> servers;
-};
-
 SmbDiscovery::~SmbDiscovery() {
-  if (pending_) pending_->cancelled = true;
+  if (cancelled_) *cancelled_ = true;
 }
 
 void SmbDiscovery::scan() {
-  if (pending_) pending_->cancelled = true;
-  auto job = std::make_shared<Pending>();
-  pending_ = job;
-  std::thread([job] {
-    job->servers = discover(job->cancelled);
-    job->done = true;
-  }).detach();
+  if (cancelled_) *cancelled_ = true;
+  cancelled_ = std::make_shared<std::atomic<bool>>(false);
+  scan_.start([cancelled = cancelled_] { return discover(*cancelled); });
 }
 
 bool SmbDiscovery::poll() {
-  if (!pending_ || !pending_->done.load()) return false;
-  const auto& result = pending_->servers;
+  std::vector<Server> result;
+  if (!scan_.take(result)) return false;
   const bool same = servers_.size() == result.size() &&
       std::equal(servers_.begin(), servers_.end(), result.begin(), [](const auto& a, const auto& b) {
         return a.name == b.name && a.address == b.address;
       });
-  if (!same) servers_ = std::move(pending_->servers);
-  pending_.reset();
+  if (!same) servers_ = std::move(result);
   return !same;
 }

@@ -5,10 +5,10 @@
 // gestures as a list; the chooser of a button's job and the gestures' editor
 // (menu_gestures.cpp).
 
+#include "async.h"
 #include "control_rules.h"
 #include "menu_internal.h"
 #include "menu_style.h"
-#include "setup_places.h"
 
 #include <array>
 #include <memory>
@@ -21,7 +21,7 @@ struct ControlsPage {
   // SteamVR's drawings and glyphs for `type`, read on a thread of their own.
   ControllerType type = ControllerType::Count;
   std::shared_ptr<const ControllerArt> art;
-  setup_places::Async<std::shared_ptr<const ControllerArt>> loading;
+  Async<std::shared_ptr<const ControllerArt>> loading;
   uint32_t held[2] = {0, 0};  // each hand's controlBit()s
 
   // What the page draws itself, or a button draws (Menu::Button::look of a PartKind::Control).

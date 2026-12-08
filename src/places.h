@@ -1,8 +1,9 @@
 #pragma once
 
+#include "async.h"
+
 #include <future>
 #include <map>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -40,7 +41,7 @@ class Places {
   const std::vector<Place>& places() const { return places_; }
   bool ready() const { return loaded_; }
   // A look started by refresh() hasn't been taken by poll() yet.
-  bool looking() const { return pending_ != nullptr; }
+  bool looking() const { return look_.running(); }
   bool pinned(const std::string& path) const;
   // Not "/": it would take every video on the device into the Library,
   // apps' and games' own and every mounted drive's.
@@ -63,7 +64,7 @@ class Places {
   };
 
  private:
-  struct Pending;
+  struct Look;
   // places_ from entries_ and the last look; places found but not in
   // entries_ join it after the one found before them.
   void arrange();
@@ -72,7 +73,7 @@ class Places {
   std::vector<Place> found_;               // the last look's places other than pins, in its order
   std::map<std::string, bool> available_;  // the last look's pins
   std::vector<Place> places_;
-  std::shared_ptr<Pending> pending_;
+  Async<Look> look_;
   std::shared_future<void> saved_;
   bool loaded_ = false;
 };
