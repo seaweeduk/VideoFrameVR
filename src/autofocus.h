@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -42,9 +43,9 @@ struct FocusInput {
   SeeThrough seeThrough;  // passthrough: what shows the room is not measured
   double now = 0;  // seconds
   // The menu waiting to be placed (MenuDepth): measured behind once, on
-  // this frame (0 = none; the focus measures nothing meanwhile), and its
-  // axes in local space (menuProbeDirections()).
-  uint64_t opening = 0;
+  // this frame (none: no menu waiting; the focus measures nothing
+  // meanwhile), and its axes in local space (menuProbeDirections()).
+  std::optional<uint64_t> opening;
   Mat4 menuOrientation;
 };
 
@@ -54,10 +55,12 @@ struct FocusOutput {
   bool automatic = false;
   Vec3 marker;         // the measured direction (local space), for the marker
   std::string distanceText;  // corrected distance, centred on the marker
-  // FocusInput::opening measured (menuReady): the nearest distance behind
-  // it (meters, from the cameras), or 0 if nothing matched.
-  float nearestBehindMenu = 0;
-  bool menuReady = false;
+  // FocusInput::opening measured (none while it is not): the nearest
+  // distance behind it (meters, from the cameras), none if nothing matched.
+  struct BehindMenu {
+    std::optional<float> nearest;
+  };
+  std::optional<BehindMenu> behindMenu;
 };
 
 // Stereo focus for the running video: no correction, a manual distance, or
@@ -112,5 +115,5 @@ class Autofocus {
   double lastPosition_ = -1, lastNow_ = 0;
   double textAt_ = -1;
   std::string distanceText_;
-  uint64_t requestedOpening_ = 0;
+  std::optional<uint64_t> requestedOpening_;
 };

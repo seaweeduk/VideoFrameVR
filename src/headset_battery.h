@@ -2,6 +2,7 @@
 
 #include <future>
 #include <optional>
+#include <variant>
 
 struct MenuView;
 
@@ -24,14 +25,14 @@ class HeadsetBattery {
   void update(bool wanted, double now);
   void fill(MenuView& view) const;
 
-  // A read's result: whether there is a battery, and its level unless the
-  // read failed.
-  struct Reading {
-    bool found = false;
-    std::optional<BatteryLevel> level;
-  };
-
  private:
+  // A read's result: no battery, a battery whose read failed, or its level.
+  struct NoBattery {};
+  struct ReadFailed {};
+  using Reading = std::variant<NoBattery, ReadFailed, BatteryLevel>;
+  // On the config queue.
+  static Reading readBattery();
+
   // Not read yet, a reading on the queue, read (the next a minute after the
   // last), or no battery found: not read again.
   enum class State { Unread, Reading, Read, Missing };

@@ -59,19 +59,17 @@ bool onCable(const Supplies& supplies) {
                      [](const fs::path& input) { return firstLine(input / "online") == "1"; });
 }
 
-HeadsetBattery::Reading readBattery() {
+}  // namespace
+
+HeadsetBattery::Reading HeadsetBattery::readBattery() {
   static const Supplies supplies = findSupplies();
-  HeadsetBattery::Reading reading;
-  reading.found = !supplies.battery.empty();
+  if (supplies.battery.empty()) return NoBattery{};
   std::ifstream capacity(supplies.battery / "capacity");
   BatteryLevel level;
-  if (!reading.found || !(capacity >> level.percent)) return reading;
+  if (!(capacity >> level.percent)) return ReadFailed{};
   level.charging = onCable(supplies);
-  reading.level = level;
-  return reading;
+  return level;
 }
-
-}  // namespace
 
 void HeadsetBattery::update(bool wanted, double now) {
   if (!kStandaloneHeadset || !wanted) return;
@@ -79,8 +77,13 @@ void HeadsetBattery::update(bool wanted, double now) {
     case State::Reading: {
       if (reading_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
       const Reading reading = reading_.get();
-      if (reading.level) level_ = reading.level;  // a failed read keeps the last; again in a minute
-      state_ = reading.found ? State::Read : State::Missing;
+      if (std::holds_alternative<NoBattery>(reading)) {
+        state_ = State::Missing;
+        return;
+      }
+      // A failed read keeps the last; again in a minute.
+      if (const BatteryLevel* level = std::get_if<BatteryLevel>(&reading)) level_ = *level;
+      state_ = State::Read;
       return;
     }
     case State::Read:
