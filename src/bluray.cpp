@@ -303,9 +303,9 @@ std::shared_ptr<const Disc> read(const std::string& path) {
     source = openLocalSource(path);
   }
   if (source) *disc = readDisc(*source);
-  else disc->readFailed = true;
+  else disc->status = Disc::Status::ReadFailed;
   std::lock_guard lock(c.mutex);
-  if (!there || disc->readFailed) {
+  if (!there || disc->status == Disc::Status::ReadFailed) {
     // Not kept: the next try reads it again.
     c.discs.erase(path);
     return disc;
