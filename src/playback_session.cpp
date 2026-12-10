@@ -404,10 +404,10 @@ void PlaybackSession::pollFailure(bool locked) {
       remote::isRemote(running.currentFile) && stash && stash->catalog())
     if (const int i = stash->catalog()->sceneByPath(running.currentFile); i >= 0) {
       const StashScene& scene = stash->catalog()->scenes()[i];
-      if (!scene.oshashes.empty() && scene.oshashes.front() == scene.oshash) {
+      if (const std::string stream = stashStreamOf(scene, scene.oshash); !stream.empty()) {
         std::printf("Server failed: the scene plays from its media server's stream\n");
         const std::string listed = openedAs;
-        open(stashStream(scene), openedAt);
+        open(stream, openedAt);
         openedAs = listed;
       }
     }

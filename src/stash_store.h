@@ -25,7 +25,7 @@ class StashStore {
   // old copy is then kept).
   bool save(const StashData& data);
   // The copy's scene of each oshash, and each scene's name (its title, else
-  // its first file's name), if the copy is `server`'s; false if there is no
+  // its first kept file's name), if the copy is `server`'s; false if there is no
   // such copy. Reads only.
   bool scenes(const std::string& server, const std::string& kind,
               std::unordered_map<std::string, int64_t>& byOshash,

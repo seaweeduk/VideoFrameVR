@@ -154,9 +154,8 @@ struct StashScene {
   std::vector<std::pair<int, int>> groups;  // group, the scene's number in it (0 = none)
   std::vector<std::string> urls;
   std::string cover;  // URL, empty = none
-  // Its file here: the first of its files (Stash's primary first) that is,
-  // one on this device before one on a server. Without one, `path` is empty and
-  // the rest is Stash's first file, which its stream serves.
+  // Its first available file here, on this device before one on a server.
+  // Without one, `path` is empty and the rest names the primary served by the stream.
   std::string path, stashPath, oshash;
   uint64_t size = 0;
   int64_t modified = 0;  // Unix seconds, as Stash last saw it
@@ -164,6 +163,7 @@ struct StashScene {
   double duration = 0, fps = 0;
   std::string codec;
   std::vector<std::string> oshashes;  // of all its files
+  std::string streamOshash;          // the primary file's hash, empty if unavailable
   // The server's id of its first file, which its stream serves, where the
   // server has files by id (StashData::File::id); else 0.
   int64_t streamFile = 0;

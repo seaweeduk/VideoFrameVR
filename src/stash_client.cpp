@@ -1,5 +1,6 @@
 #include "stash_client.h"
 
+#include "file_util.h"
 #include "server_json.h"
 #include "strings.h"
 
@@ -187,6 +188,10 @@ void readScenes(const json& scenes, const std::unordered_set<int64_t>& noCover, 
     if (const auto paths = j.find("paths"); paths != j.end() && paths->is_object() && !noCover.count(s.id))
       s.cover = image(*paths, "screenshot");
     for (const json& f : array(j, "files")) {
+      if (f.contains("path") && f["path"].is_null()) {
+        if (s.files.empty()) s.primarySkipped = true;
+        continue;
+      }
       StashData::File file;
       file.path = text(f, "path");
       file.size = number<uint64_t>(f, "size");
@@ -248,10 +253,49 @@ void readRest(const json& d, StashData& data) {
         {id(j), text(j, "name"), date(j, "date"), image(j, "front_image_path"), linkedId(j, "studio")});
 }
 
+// Stash can return raw filename bytes in JSON. On a failed parse, discard only
+// invalid UTF-8 in path strings, then let the same parser check the response.
+std::string withoutInvalidPaths(const std::string& body) {
+  std::string clean;
+  size_t copied = 0;
+  size_t pathValue = std::string::npos;
+  for (size_t start = body.find('"'); start != std::string::npos;) {
+    size_t end = body.find_first_of("\"\\", start + 1);
+    while (end != std::string::npos && body[end] == '\\')
+      end = body.find_first_of("\"\\", end + 2);
+    if (end == std::string::npos) break;
+    const size_t length = end - start + 1;
+    if (start == pathValue) {
+      std::string token = body.substr(start, length);
+      if (!validUtf8(token)) {
+        // Check the original string syntax with its non-ASCII bytes masked.
+        // '?' cannot complete an escape. The masked string is never used as a path.
+        for (char& c : token)
+          if (static_cast<unsigned char>(c) >= 0x80) c = '?';
+        if (json::parse(token, nullptr, false).is_string()) {
+          clean.append(body, copied, start - copied);
+          clean += "null";
+          copied = end + 1;
+        }
+      }
+    }
+    if (length == 6 && body.compare(start, length, "\"path\"") == 0) {
+      const size_t colon = body.find_first_not_of(" \t\r\n", end + 1);
+      if (colon != std::string::npos && body[colon] == ':')
+        pathValue = body.find_first_not_of(" \t\r\n", colon + 1);
+    }
+    start = body.find('"', end + 1);
+  }
+  if (copied != 0) clean.append(body, copied, std::string::npos);
+  return clean;
+}
+
 // The response's data, or false with the server's first error.
 bool parseResponse(const std::string& body, json& data, std::string& error,
-                   const StashSetupStrings& t) {
+                   const StashSetupStrings& t, bool skipInvalidPaths = false) {
   json root = json::parse(body, nullptr, false);
+  if (root.is_discarded() && skipInvalidPaths)
+    root = json::parse(withoutInvalidPaths(body), nullptr, false);
   if (root.is_discarded() || !root.is_object()) {
     error = t.notStash;
     return false;
@@ -379,8 +423,8 @@ bool StashClient::fetch(StashData& data, Timings& timings) {
 
   const auto parseStart = std::chrono::steady_clock::now();
   json restData, scenesData;
-  if (!parseResponse(restBody, restData, error_, said()) ||
-      !parseResponse(scenesBody, scenesData, error_, said())) {
+  if (!parseResponse(restBody, restData, error_, said(), true) ||
+      !parseResponse(scenesBody, scenesData, error_, said(), true)) {
     problem_ = StashProblem::Other;
     // A development build without the fields a release from 0.31.0 has.
     if (release < 0 && error_.find("Cannot query field") != std::string::npos) {

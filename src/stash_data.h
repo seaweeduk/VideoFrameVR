@@ -34,7 +34,8 @@ struct StashData {
     std::vector<std::string> urls;
     std::string cover;
     bool vr = false;  // the server says it is VR, where it says (else its VR tag does)
-    std::vector<File> files;  // the primary file first
+    bool primarySkipped = false;  // the stream serves a file whose path was skipped
+    std::vector<File> files;  // the primary first, if kept
   };
   struct Performer {
     int64_t id = 0;

@@ -155,13 +155,14 @@ bool StashStore::load(StashData& data) {
       return it != at.end() ? &data.scenes[it->second] : nullptr;
     };
     Statement files(db, before ? "SELECT scene_id, path, size, mod_time, width, height, duration, "
-                                 "fps, codec, oshash, 0 FROM files ORDER BY scene_id, position"
+                                  "fps, codec, oshash, 0, position FROM files ORDER BY scene_id, position"
                                : "SELECT scene_id, path, size, mod_time, width, height, duration, "
-                                 "fps, codec, oshash, id FROM files ORDER BY scene_id, position");
+                                  "fps, codec, oshash, id, position FROM files ORDER BY scene_id, position");
     ok = ok && files.ok();
     while (ok && files.next()) {
       StashData::Scene* s = scene(files.integer(0));
       if (!s) continue;
+      if (s->files.empty()) s->primarySkipped = files.integer(11) > 0;
       StashData::File f;
       f.path = files.text(1);
       f.size = static_cast<uint64_t>(files.integer(2));
@@ -331,7 +332,8 @@ bool StashStore::save(const StashData& data) {
                .bind(11, static_cast<int64_t>(s.vr)).run();
       for (size_t i = 0; ok && i < s.files.size(); ++i) {
         const StashData::File& f = s.files[i];
-        ok = file.bind(1, s.id).bind(2, static_cast<int64_t>(i)).bind(3, f.path)
+        // Leave slot zero free if Stash's primary path was skipped.
+        ok = file.bind(1, s.id).bind(2, static_cast<int64_t>(i) + s.primarySkipped).bind(3, f.path)
                  .bind(4, static_cast<int64_t>(f.size)).bind(5, f.modified)
                  .bind(6, static_cast<int64_t>(f.width)).bind(7, static_cast<int64_t>(f.height))
                  .bind(8, f.duration).bind(9, f.fps).bind(10, f.codec).bind(11, f.oshash)

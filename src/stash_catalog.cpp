@@ -591,6 +591,7 @@ std::shared_ptr<const StashCatalog> StashCatalog::build(const StashData& data,
     const StashData::Scene& d = data.scenes[i];
     for (const StashData::File& f : d.files)
       if (!f.oshash.empty()) stashHashes.insert(f.oshash);
+    const StashData::File* primary = d.primarySkipped || d.files.empty() ? nullptr : &d.files.front();
     // A file here, one on this device before one on a server; else Stash's
     // stream, which serves its first file.
     int chosen = -1;
@@ -600,7 +601,7 @@ std::shared_ptr<const StashCatalog> StashCatalog::build(const StashData& data,
           chosen = static_cast<int>(f);
     const bool streamed = chosen < 0;
     if (streamed) {
-      if (d.files.empty() || d.files[0].oshash.empty()) continue;
+      if (!primary || primary->oshash.empty()) continue;
       chosen = 0;
       ++stats.streamed;
       ++folders[sceneFolder[i]].streamed;
@@ -642,7 +643,10 @@ std::shared_ptr<const StashCatalog> StashCatalog::build(const StashData& data,
     s.duration = file.duration;
     s.fps = file.fps;
     s.codec = file.codec;
-    s.streamFile = d.files[0].id;
+    if (primary) {
+      s.streamOshash = primary->oshash;
+      s.streamFile = primary->id;
+    }
     for (size_t f = 0; f < d.files.size(); ++f) {
       const StashData::File& each = d.files[f];
       if (!each.oshash.empty()) {
