@@ -270,6 +270,7 @@ class FrameLoop : private FrameLoopParts {
   bool submitFrame();
   bool drawEyes(const FrameReuse::Frame& frame);
   void drawFrameAhead();
+  void predictCorrection(VideoDraw& video) const;
   void updateFoveation();
   bool headFree() const;  // no stereo correction follows the head
 

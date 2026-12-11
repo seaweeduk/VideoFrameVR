@@ -20,8 +20,8 @@
 // Only for a video's next picture, or a frame drawn again for its age alone,
 // while what is over the picture (subtitles, messages, a menu at rest, the
 // controllers) is drawn as it was, and frame reuse could show the frame
-// before. The eyes are drawn where the runtime predicts them for the next
-// frame, the rest of the scene as the frame before drew it. That frame then
+// before. The view and parallax use the eyes the runtime predicts for the
+// next frame, with the previous focus distance and overlays. That frame then
 // shows them as it would show any frame again (FrameReuse::compare), or
 // draws its own if the head or the gaze moved too far meanwhile, or anything
 // else changed. Also for a frame the head's predicted turn or move, or the
