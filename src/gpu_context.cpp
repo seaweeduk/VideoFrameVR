@@ -117,15 +117,16 @@ uint32_t GpuContext::memoryType(uint32_t bits, VkMemoryPropertyFlags want,
 
 bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, VkFormat format,
                              VkImageUsageFlags usage, GpuImage& out, const char* what,
-                             VkSampleCountFlagBits samples, bool cube) {
+                             VkSampleCountFlagBits samples, VkImageCreateFlags flags) {
   out = GpuImage{};
   out.format = format;
   out.width = width;
   out.height = height;
   out.levels = levels;
+  const bool cube = flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
   const uint32_t layers = cube ? 6 : 1;
   VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-  if (cube) info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+  info.flags = flags;
   info.imageType = VK_IMAGE_TYPE_2D;
   info.format = format;
   info.extent = {width, height, 1};

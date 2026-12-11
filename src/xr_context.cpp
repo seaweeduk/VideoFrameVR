@@ -476,8 +476,7 @@ bool XrContext::createAppDensityMap(const Swapchain& sc, AppMap& map) {
   info.imageType = VK_IMAGE_TYPE_2D;
   info.format = VK_FORMAT_R8G8_UNORM;
   const VkExtent2D eye{static_cast<uint32_t>(sc.width), static_cast<uint32_t>(sc.height)};
-  const VkExtent2D extent =
-      densityMapExtent(eyePassTileGrid(gpu_.caps, eye.width, eye.height), eye, texel.width);
+  const VkExtent2D extent = densityMapExtent(tileGrid(eye), eye, texel.width);
   info.extent = {extent.width, extent.height, 1};
   info.mipLevels = 1;
   info.arrayLayers = 1;
@@ -747,9 +746,15 @@ bool XrContext::useScale(float scale) {
   }
   if (!changed) return false;
   if (foveated_)
-    tileGrid_ = eyePassTileGrid(gpu_.caps, static_cast<uint32_t>(swapchains_[0].width),
-                                static_cast<uint32_t>(swapchains_[0].height));
+    tileGrid_ = tileGrid(swapchains_[0].area.extent);
   ++targetsVersion_;
+  return true;
+}
+
+bool XrContext::setEyeDepth(bool depth) {
+  if (!appMaps_ || depth == eyeDepth_) return false;
+  eyeDepth_ = depth;
+  tileGrid_ = tileGrid(swapchains_[0].area.extent);
   return true;
 }
 

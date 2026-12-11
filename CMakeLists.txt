@@ -32,6 +32,11 @@ find_package(Threads REQUIRED)
 find_package(OpenGL REQUIRED COMPONENTS OpenGL EGL)
 find_package(Vulkan REQUIRED)
 
+set(screening_room "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms/screening.room")
+set_source_files_properties(src/room_asset.cpp PROPERTIES
+  OBJECT_DEPENDS "${screening_room}"
+  COMPILE_DEFINITIONS "SCREENING_ROOM_FILE=\"${screening_room}\"")
+
 add_executable(videoframevr
   src/main.cpp
   src/draw_ahead.cpp
@@ -82,6 +87,7 @@ add_executable(videoframevr
   src/horizon_colour.cpp
   src/image_readback.cpp
   src/aurora.cpp
+  src/room_asset.cpp
   src/room_colour.cpp
   src/picture_glow.cpp
   src/screen_light.cpp
@@ -239,6 +245,7 @@ add_executable(videoframevr
   src/scene_geometry.cpp
   src/scene_renderer.cpp
   src/scene_renderer_bg.cpp
+  src/scene_renderer_room.cpp
   src/screen_control.cpp
   src/script_player.cpp
   src/see_through.cpp
@@ -352,6 +359,8 @@ foreach(shader IN ITEMS
     bars_probe.frag
     hdr_peak_reduce.frag
     sky.frag
+    room.vert
+    room.frag
     surround.vert
     background.vert
     background.frag

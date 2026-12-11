@@ -35,6 +35,7 @@
 #include "playback_session.h"
 #include "quality.h"
 #include "recentering.h"
+#include "room_asset.h"
 #include "running_video.h"
 #include "scene_renderer.h"
 #include "screen_control.h"
@@ -209,6 +210,8 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
                  (!around.picture || running.format.projection == Projection::Flat);
   around.now = now;
   around.floor = floorCentre.pose(xr.floor());
+  // A seated room's origin is at eye level, not the tracking space's floor.
+  if (around.shown && roomAsset(around.chosen)) around.floor.origin = running.screen.anchorPosition;
   if (around.shown && around.chosen == Environment::SteamVr) {  // its theatre look's
     const Mat4 screenTurn = running.screen.rotation();
     around.screenRight[0] = screenTurn.m[0];

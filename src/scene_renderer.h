@@ -28,6 +28,7 @@ class MirrorWindow;
 class Uploader;
 struct EyeFrame;
 struct EyeMatrices;
+struct RoomAsset;
 class XrContext;
 
 // shaders/panel.glsl, PanelDraw.
@@ -151,6 +152,17 @@ class SceneRenderer {
   void timestamp(GpuContext::FrameSlot& slot, Timestamp t, VkPipelineStageFlagBits stage);
   bool createSky();
   bool createAuroraNoise();
+  struct Room {
+    GpuBuffer mesh;
+    VkDeviceSize indexOffset = 0;
+    uint32_t indexCount = 0;
+    GpuImage image;
+    Texture atlas;
+  };
+  bool createRooms();
+  bool uploadRoom(Room& room, const RoomAsset& asset);
+  void drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye, const FrameScene& scene,
+                const VkRect2D& hole);
   // The draws' `plain`: recording a pass without a density map (EyeTargets),
   // which takes the pipelines made for it (Pipelines::get).
   // Both in `area` except `hole` (drawn over by an opaque screen).
@@ -177,7 +189,7 @@ class SceneRenderer {
   void drawKeyMask(VkCommandBuffer cmd, const VideoDraw& video, ClearMode clear,
                    const EyeFrame& eyes, const EyeMatrices* matrices);
   // sharpen: the strength (VideoDraw::sharpen), 0 off.
-  void drawVideo(VkCommandBuffer cmd, bool plain, EyeData eye, int index, const VideoDraw& video,
+  void drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, int index, const VideoDraw& video,
                  ClearMode clear, float sharpen);
   // A surround draw's own pipeline (a common mode's or the colour key's), if
   // it has one; else VK_NULL_HANDLE, for a general one. p: its push constants.
@@ -185,7 +197,7 @@ class SceneRenderer {
                               const SurroundPush& p, float sharpen, bool maskFirst,
                               bool plain) const;
   // pointer: FrameScene::pointer.
-  void drawOverlays(VkCommandBuffer cmd, bool plain, const EyeData& eye,
+  void drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeData& eye,
                     const EyeMatrices& matrices, const std::vector<OverlayDraw>& items,
                     const float pointer[4]);
   void drawPanel(VkCommandBuffer cmd, const PanelItem& panel);
@@ -199,7 +211,7 @@ class SceneRenderer {
   void drawViewLight(VkCommandBuffer cmd, const EyeMatrices& matrices, const FrameScene& scene,
                      const VideoDraw& video);
   // What ControllerPass drew for eye `index`, over its image.
-  void drawControllers(VkCommandBuffer cmd, bool plain, const EyeData& eye, int index);
+  void drawControllers(VkCommandBuffer cmd, EyePass pass, const EyeData& eye, int index);
   // color: premultiplied, linear (FrameScene::pointer).
   void drawPointer(VkCommandBuffer cmd, const Quad& corners, uint32_t flags, const float color[4]);
   void drawPreview(VkCommandBuffer cmd, int eye, const PreviewItem& preview);
@@ -225,6 +237,7 @@ class SceneRenderer {
   Texture sky_;
   GpuImage auroraNoiseImage_;
   Texture auroraNoise_;
+  Room rooms_[kEnvironmentCount];
   bool testPattern_ = false;
   float menuLodBias_ = 0.0f;
   MirrorWindow* mirror_ = nullptr;

@@ -9,8 +9,14 @@
 class XrContext;
 struct EyeImage;
 
+// A pipeline must match both attachments, even if it ignores depth.
+struct EyePass {
+  bool plain;  // without a density map
+  bool depth = false;
+};
+
 // The eye render passes (render pass 2: the swapchain image cleared and
-// stored, one subpass, no depth) and a framebuffer for every eye swapchain
+// stored, one subpass) and a framebuffer for every eye swapchain
 // image (at the eye size in use). Foveated eye images have two: with their density map, and without
 // one for foveation Off, so that full rate costs no more than unfoveated.
 // Each eye is drawn in one pass, begun and ended here
@@ -28,32 +34,42 @@ class EyeTargets {
   // Framebuffers anew after a change of the eye images, their size in use
   // or their density maps (XrContext::eyeTargetsVersion); the old ones are
   // retired. Before beginEye().
-  bool update();
+  bool update(bool depth = false);
   // The pass of images drawn with a density map (EyeImage::densityMap), and
   // the one without; the same one where the eye images have no maps.
-  VkRenderPass renderPass() const { return renderPass_; }
-  VkRenderPass plainRenderPass() const { return plainPass_ ? plainPass_ : renderPass_; }
+  VkRenderPass renderPass(bool depth = false) const { return sets_[depth].main; }
+  VkRenderPass plainRenderPass(bool depth = false) const {
+    return foveated_ ? sets_[depth].plain : sets_[depth].main;
+  }
 
   // Begins eye `eye`'s pass on its acquired image, cleared to `clear`, with
   // viewport and scissor on the image's render area; with the image's
-  // density map if it has one.
-  void beginEye(VkCommandBuffer cmd, int eye, const EyeImage& image, const VkClearColorValue& clear);
+  // density map if it has one. If depth allocation failed the caller
+  // gets a colour-only pass and must skip the mesh.
+  EyePass beginEye(VkCommandBuffer cmd, int eye, const EyeImage& image, const VkClearColorValue& clear,
+                   bool depth);
   // Ends it, with the image's density map offset if it has a map.
   void endEye(VkCommandBuffer cmd, const EyeImage& image);
   bool foveated() const { return foveated_; }
   VkFormat format() const;
 
  private:
-  VkRenderPass createPass(GpuContext& gpu, VkFormat format, bool density);
-  bool makeFramebuffers();
+  VkRenderPass createPass(GpuContext& gpu, VkFormat format, bool density, bool depth);
+  bool prepareDepth();
+  bool makeFramebuffers(bool depth);
   void retireFramebuffers();
 
   GpuContext* gpu_ = nullptr;
   const XrContext* xr_ = nullptr;
   uint64_t version_ = 0;  // of the eye targets the framebuffers were made for
   bool foveated_ = false;
-  VkRenderPass renderPass_ = VK_NULL_HANDLE;
-  VkRenderPass plainPass_ = VK_NULL_HANDLE;  // foveated images without their map
-  std::vector<VkFramebuffer> framebuffers_[2];       // per eye, by swapchain image
-  std::vector<VkFramebuffer> plainFramebuffers_[2];  // ... for plainPass_
+  struct Set {
+    VkRenderPass main = VK_NULL_HANDLE;
+    VkRenderPass plain = VK_NULL_HANDLE;  // foveated images without their map
+    std::vector<VkFramebuffer> framebuffers[2];  // per eye, by swapchain image
+    std::vector<VkFramebuffer> plainFramebuffers[2];
+  } sets_[2];  // without and with depth
+  GpuImage depth_;  // transient, shared by both eyes and all frame slots
+  enum class Depth { Unused, Ready, Failed };
+  Depth depthState_ = Depth::Unused;
 };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "eye_targets.h"
 #include "gpu_context.h"
 #include "texture.h"
 #include "video_format.h"
@@ -50,6 +51,7 @@ class Pipelines {
     kAfterglowStars,  // its stars, with a picture open (afterglow_stars.vert)
     kAfterglowLight,  // the picture's light over Afterglow (afterglow_light.vert)
     kAfterglowHorizon,  // Afterglow's horizon alone, with a picture open (afterglow_horizon.frag)
+    kRoom,            // a baked mesh, with depth
     kCount
   };
   // The video's pipeline: the surround or the flat screen, with the mask
@@ -121,6 +123,9 @@ class Pipelines {
    private:
     static void gap() { assert(false && "set every lower constant id first"); }
   };
+  // A room uses a different render pass. Only the flat screen and what
+  // goes over it need pipelines compatible with both kinds of pass.
+  enum class Target { Scene, Both, RoomMesh };
   // A pipeline's shaders and fixed state.
   struct Desc {
     Shader vertex;
@@ -128,6 +133,7 @@ class Pipelines {
     VkPrimitiveTopology topology;
     bool blend;  // premultiplied alpha, colour and alpha alike
     Constants constants = {};  // the fragment shader's; none: its defaults, without a map
+    Target target = Target::Scene;
   };
 
   Pipelines() = default;
@@ -136,10 +142,8 @@ class Pipelines {
   // Retires everything through GpuContext.
   ~Pipelines();
 
-  // eyePass and plainEyePass: the eye render passes with a density map and
-  // without (EyeTargets); the same pass on eye images without maps.
   // distancePass, reachPass: the colour key's mask passes (KeyMask).
-  bool init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEyePass,
+  bool init(GpuContext& gpu, const EyeTargets& targets,
             VkRenderPass distancePass, VkRenderPass reachPass);
   // The video's pipelines for Q10C decoder frames (Frame, DirectVideo): the
   // unsharpened surround (its common modes too), its mask-first versions
@@ -150,9 +154,9 @@ class Pipelines {
   // in the same buffer, DirectVideo::bindTp10).
   bool initTp10(VkDescriptorSetLayout setLayout, VkDescriptorSetLayout maskSetLayout);
   VkPipeline tp10(bool screen, bool maskFirst, MaskColours colours, bool colourKey,
-                  bool plain) const {
+                  EyePass pass) const {
     const int i = directPipeline(screen, maskFirst, colours, colourKey);
-    return plain && tp10Plain_[i] ? tp10Plain_[i] : tp10_[i];
+    return tp10_[i].get(pass);
   }
   VkPipelineLayout tp10Layout() const { return tp10Layout_; }
   VkPipelineLayout tp10KeyLayout() const { return tp10KeyLayout_; }
@@ -161,9 +165,9 @@ class Pipelines {
   // set layout (setLayouts, kQ08cSitings push sets'; binding 1 unused).
   bool initQ08c(const VkDescriptorSetLayout* setLayouts);
   VkPipeline q08c(int siting, bool screen, bool maskFirst, MaskColours colours, bool colourKey,
-                  bool plain) const {
+                  EyePass pass) const {
     const int i = directPipeline(screen, maskFirst, colours, colourKey);
-    return plain && q08cPlain_[siting][i] ? q08cPlain_[siting][i] : q08c_[siting][i];
+    return q08c_[siting][i].get(pass);
   }
   // HDR decoder frames' pipelines (video.glsl, HDR), for their planes; a
   // Q10C frame's are made with the others for it (initTp10()). HDR frames are
@@ -171,17 +175,15 @@ class Pipelines {
   bool initHdr();
   // The screen for an HDR decoder frame: a Q10C one's or the planes' (only
   // they are sharpened, as in SDR).
-  VkPipeline screenHdr(bool tp10, bool sharpen, bool plain) const {
-    if (tp10) return plain && tp10Plain_[kDirectScreenHdr] ? tp10Plain_[kDirectScreenHdr]
-                                                          : tp10_[kDirectScreenHdr];
-    return hdr(sharpen ? kHdrScreenSharpen : kHdrScreen, plain);
+  VkPipeline screenHdr(bool tp10, bool sharpen, EyePass pass) const {
+    if (tp10) return tp10_[kDirectScreenHdr].get(pass);
+    return hdr_[sharpen ? kHdrScreenSharpen : kHdrScreen].get(pass);
   }
   // The same for the surround: its general pipeline (any projection, the
   // see-through modes from the draw).
   VkPipeline surroundHdr(bool tp10, bool sharpen, bool plain) const {
-    if (tp10) return plain && tp10Plain_[kDirectSurroundHdr] ? tp10Plain_[kDirectSurroundHdr]
-                                                            : tp10_[kDirectSurroundHdr];
-    return hdr(sharpen ? kHdrSurroundSharpen : kHdrSurround, plain);
+    if (tp10) return tp10_[kDirectSurroundHdr].get({plain});
+    return hdr_[sharpen ? kHdrSurroundSharpen : kHdrSurround].get({plain});
   }
   // Pushes a Q08C frame's image for the pipelines of its siting.
   void bindQ08c(VkCommandBuffer cmd, int siting, const Texture& frame) const;
@@ -212,9 +214,8 @@ class Pipelines {
   VkPipeline create(const Desc& desc, VkRenderPass pass, const char* what,
                     VkPipelineLayout layout = VK_NULL_HANDLE);
 
-  // For the eye pass with its density map, or the plain one.
-  VkPipeline get(Id id, bool plain) const { return plain && plain_[id] ? plain_[id] : pipelines_[id]; }
-  VkPipeline foveation(bool plain) const { return foveation_[plain ? 1 : 0]; }
+  VkPipeline get(Id id, EyePass pass) const { return pipelines_[id].get(pass); }
+  VkPipeline foveation(EyePass pass) const { return foveation_.get(pass); }
   VkPipelineLayout layout() const { return layout_; }
   VkSampler sampler(SamplerId id) const { return samplers_[id]; }
 
@@ -265,9 +266,6 @@ class Pipelines {
   };
   // HDR frames' planes' pipelines (initHdr()).
   enum HdrId { kHdrScreen, kHdrScreenSharpen, kHdrSurround, kHdrSurroundSharpen, kHdrCount };
-  VkPipeline hdr(HdrId id, bool plain) const {
-    return plain && hdrPlain_[id] ? hdrPlain_[id] : hdr_[id];
-  }
   static int directPipeline(bool screen, bool maskFirst, MaskColours colours, bool colourKey) {
     if (screen) return kDirectScreen;
     if (colourKey) return kDirectColourKey;
@@ -291,11 +289,17 @@ class Pipelines {
   static const Recipe kTp10Recipes[kDirectCount];
   static const Recipe kQ08cRecipes[kQ08cCount];
   static const Recipe kHdrRecipes[kHdrCount];
-  // Adds a table's pipelines for the eye pass (into pipelines[id]) and, where
-  // that is another, the plain one (plain[id]).
+  struct Variants {
+    VkPipeline main[2] = {}, plain[2] = {};  // indexed by EyePass::depth
+    VkPipeline get(EyePass pass) const {
+      return pass.plain && plain[pass.depth] ? plain[pass.depth] : main[pass.depth];
+    }
+  };
+  void addVariants(std::vector<Job>& jobs, const Desc& desc, const char* name,
+                   Variants& variants, VkPipelineLayout layout);
   template <size_t N>
-  void addRecipes(std::vector<Job>& jobs, const Recipe (&recipes)[N], VkPipeline* pipelines,
-                  VkPipeline* plain, VkPipelineLayout layout, VkPipelineLayout keyLayout);
+  void addRecipes(std::vector<Job>& jobs, const Recipe (&recipes)[N], Variants* pipelines,
+                  VkPipelineLayout layout, VkPipelineLayout keyLayout);
   // Makes decoder frames' own layout (setLayout and the same push constants)
   // and adds their general pipelines (kDirect...).
   // The colour key's has keyLayout (with maskSetLayout as set 1).
@@ -303,7 +307,7 @@ class Pipelines {
   bool addDirect(std::vector<Job>& jobs, VkDescriptorSetLayout setLayout,
                  VkDescriptorSetLayout maskSetLayout, const Recipe (&recipes)[N],
                  VkPipelineLayout& layout, VkPipelineLayout& keyLayout,
-                 VkPipeline (&pipelines)[kDirectCount], VkPipeline (&plain)[kDirectCount]);
+                 Variants (&pipelines)[kDirectCount]);
   // A layout of these set layouts and the scene's push constants, registered
   // for the destructor.
   bool createLayout(std::initializer_list<VkDescriptorSetLayout> sets, VkPipelineLayout& layout,
@@ -323,16 +327,16 @@ class Pipelines {
   // The colour key's mask's set, and the layout with it as set 1.
   VkDescriptorSetLayout keyMaskSetLayout_ = VK_NULL_HANDLE;
   VkPipelineLayout keyLayout_ = VK_NULL_HANDLE;
-  VkPipeline pipelines_[kCount] = {};
-  VkPipeline plain_[kCount] = {};  // for the plain eye pass, where it is another
-  VkPipeline foveation_[2] = {};
+  Variants pipelines_[kCount];
+  Variants foveation_;
   VkRenderPass eyePass_ = VK_NULL_HANDLE, plainEyePass_ = VK_NULL_HANDLE;
+  VkRenderPass roomPass_ = VK_NULL_HANDLE, plainRoomPass_ = VK_NULL_HANDLE;
   VkRenderPass distancePass_ = VK_NULL_HANDLE;
   VkPipelineLayout tp10Layout_ = VK_NULL_HANDLE, tp10KeyLayout_ = VK_NULL_HANDLE;
-  VkPipeline tp10_[kDirectCount] = {}, tp10Plain_[kDirectCount] = {};
+  Variants tp10_[kDirectCount];
   VkPipelineLayout q08cLayout_[kQ08cSitings] = {}, q08cKeyLayout_[kQ08cSitings] = {};
-  VkPipeline q08c_[kQ08cSitings][kDirectCount] = {}, q08cPlain_[kQ08cSitings][kDirectCount] = {};
-  VkPipeline hdr_[kHdrCount] = {}, hdrPlain_[kHdrCount] = {};
+  Variants q08c_[kQ08cSitings][kDirectCount];
+  Variants hdr_[kHdrCount];
   // Per finish; for the eye pass and the plain one.
   VkPipeline surround_[kFinishCount][2][kProjectionCount][kSourceCount][kCutCount] = {};
   // Mask read after or before the picture; without and with the tone look.

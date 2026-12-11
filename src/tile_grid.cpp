@@ -34,18 +34,21 @@ uint32_t roundUp(uint32_t v, uint32_t step) { return (v + step - 1) / step * ste
 // no more than twice as long as wide with a density map, then the squarest.
 // Upstream judges the shape before evening out the bins' height; the
 // Frame's driver matched only when judged after.
-TileGrid eyePassTileGrid(const GpuCapabilities& caps, uint32_t width, uint32_t height) {
+TileGrid eyePassTileGrid(const GpuCapabilities& caps, uint32_t width, uint32_t height, bool depth) {
   const auto entry = std::find_if(std::begin(kEntries), std::end(kEntries), [&](const TilingEntry& e) {
     return e.vendorId == caps.vendorId && e.deviceId == caps.deviceId && e.driver == caps.driverId;
   });
   TileGrid grid;
   if (entry == std::end(kEntries) || width == 0 || height == 0) return grid;
   const TilingEntry& e = *entry;
+  // Estimate the room pass from the same tile budget. D16 costs two
+  // more bytes per pixel even though the GPU discards it after the pass.
+  const uint32_t pixels = depth ? e.pixels * 4 / 6 : e.pixels;
   const uint32_t widest = std::min(e.maxWidth, roundUp(width, e.alignWidth));
   const uint32_t tallest = std::min(e.maxHeight, roundUp(height, e.alignHeight));
   uint32_t best = ~0u;
   for (uint32_t w = e.alignWidth; w <= widest; w += e.alignWidth) {
-    uint32_t h = std::min(e.pixels / w, tallest) / e.alignHeight * e.alignHeight;
+    uint32_t h = std::min(pixels / w, tallest) / e.alignHeight * e.alignHeight;
     if (h == 0) continue;
     const uint32_t columns = (width + w - 1) / w, rows = (height + h - 1) / h;
     h = roundUp((height + rows - 1) / rows, e.alignHeight);
@@ -61,6 +64,6 @@ TileGrid eyePassTileGrid(const GpuCapabilities& caps, uint32_t width, uint32_t h
       grid.rows = rows;
     }
   }
-  if (grid.known()) grid.source = e.source;
+  if (grid.known()) grid.source = depth ? "estimated with D16" : e.source;
   return grid;
 }

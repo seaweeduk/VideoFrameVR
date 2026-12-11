@@ -42,6 +42,7 @@
 #include "playback_session.h"
 #include "quality.h"
 #include "recentering.h"
+#include "room_asset.h"
 #include "removable_drives.h"
 #include "running_video.h"
 #include "scene_renderer.h"
@@ -342,9 +343,10 @@ bool FrameLoop::submitFrame() {
     // or being recorded (docs/vulkan-renderer.md, 5.5).
     const auto switchStart = std::chrono::steady_clock::now();
     const bool resized = xr.updateEyeSize();
-    if (resized) foveation.resized();
+    const bool depth = !opts.xrTest && roomAsset(scene.environment);
+    if (xr.setEyeDepth(depth) || resized) foveation.resized();
     foveation.prepare();
-    if (!eyeTargets.update()) return false;
+    if (!eyeTargets.update(depth)) return false;
     if (resized)
       std::printf("Eye resolution: %dx%d in %dx%d images, switched in %.2f ms\n", xr.eyeWidth(0),
                   xr.eyeHeight(0), xr.eyeImageWidth(0), xr.eyeImageHeight(0),

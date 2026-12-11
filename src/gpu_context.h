@@ -137,10 +137,11 @@ class GpuContext {
   // A 2D image in device-local memory with a view of all its levels (none
   // for an image only copied to and from). A transient attachment's memory
   // is allocated lazily where the GPU can; D16_UNORM gets a depth view.
-  // cube: six square layers instead, viewed as a cubemap.
+  // VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT: six square layers viewed as a cubemap.
   bool createImage(uint32_t width, uint32_t height, uint32_t levels, VkFormat format,
                    VkImageUsageFlags usage, GpuImage& out, const char* what,
-                   VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT, bool cube = false);
+                   VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT,
+                   VkImageCreateFlags flags = 0);
   bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool hostVisible, GpuBuffer& out,
                     const char* what);
   // Destroys at once; only for objects the GPU never used (failed setup).
