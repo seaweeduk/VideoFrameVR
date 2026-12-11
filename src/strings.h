@@ -1647,6 +1647,7 @@ struct Strings {
   const char* screenCurve;
   const char* hideBars;
   const char* screenHint;  // how the controllers change them too
+  const char* fixedScreen;
   const char* screenResetHint;
   StashStrings stash;
   StashSceneStrings stashScene;

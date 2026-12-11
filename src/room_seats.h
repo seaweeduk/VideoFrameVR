@@ -1,0 +1,59 @@
+#pragma once
+
+#include "environment.h"
+#include "eye_state.h"
+#include "flat_screen.h"
+#include "menu_feel.h"
+
+#include <optional>
+#include <variant>
+
+struct HandState;
+struct RoomAsset;
+struct RoomSeat;
+struct Settings;
+
+// The room and flat screen share an origin. Changing seat moves that
+// origin, never the tracked head, menu or controllers.
+class RoomSeats {
+ public:
+  RoomSeats(Settings& settings, const ScreenPlacement& ordinary) : settings_(settings), ordinary_(ordinary) {}
+
+  // On both picture choices: a menu command can replace the room before drawing.
+  // Passthrough hides the chairs, but the picture stays on the same wall.
+  void show(Environment environment, bool visible);
+  // At startup and each recenter, including outside a room.
+  void anchor(Vec3 head, float yaw);
+  bool active() const { return seat_ != nullptr; }
+  const ScreenPlacement& screen() const { return active() ? mounted_ : ordinary_; }
+  FloorPose floor(FloorPose ordinary) const { return active() ? pose_ : ordinary; }
+
+  struct Frame {
+    double now;
+    const HandState* pointer;  // null unless the menu's pointer is free
+    const ShownPart* picture;  // null with the menu alone
+  };
+  void update(const Frame& frame);
+  void cancel();  // lock, tracking loss or leaving the room
+  bool moving() const { return !std::holds_alternative<Seated>(state_); }
+  float black() const { return dip_.value(); }
+  std::optional<Quad> marker(Vec3 viewer) const;
+
+ private:
+  struct Seated { const RoomSeat* hovered = nullptr; };
+  struct Hiding { const RoomSeat* destination; };
+  struct Showing {};
+  void place();
+
+  Settings& settings_;
+  const ScreenPlacement& ordinary_;
+  ScreenPlacement mounted_;
+  Environment environment_ = Environment::None;
+  bool visible_ = false;
+  const RoomAsset* room_ = nullptr;
+  const RoomSeat* seat_ = nullptr;
+  Vec3 head_;  // at the last anchor
+  FloorPose pose_;
+  std::variant<Seated, Hiding, Showing> state_{Seated{}};
+  Ease dip_;
+};

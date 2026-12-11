@@ -2,7 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 
 // A quad given as four corners in local space, drawn as a triangle strip:
-// the pointer's beam and dot, a screen corner's handle.
+// the pointer's beam, dot or target ring, a screen corner's handle.
 
 #include "pointer.glsl"
 

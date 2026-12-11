@@ -35,7 +35,7 @@
 #include "playback_session.h"
 #include "quality.h"
 #include "recentering.h"
-#include "room_asset.h"
+#include "room_seats.h"
 #include "running_video.h"
 #include "scene_renderer.h"
 #include "screen_control.h"
@@ -75,6 +75,22 @@ void FrameLoop::choosePicture() {
   stillLoading = false;
   if (!appLock.locked()) findPicture();  // no picture of it while locked
   shownPart = pictureBars.shown(eyeDisplayAspect(running.format, frameAspect));
+  chooseRoom();
+}
+
+// Resolve the room for pointing and again for drawing if a command
+// changed the picture or the environment.
+void FrameLoop::chooseRoom() {
+  scene.clear = blended || peek ? ClearMode::Transparent
+                : keyPassthrough ? ClearMode::KeyGreen
+                                 : ClearMode::Dark;
+  pictureOpen = !appLock.locked() && session.status().open;
+  const Environment chosen = running.environment(pictureOpen);
+  const bool visible = scene.clear == ClearMode::Dark;
+  scene.environment = visible ? chosen : Environment::None;
+  const bool wasMounted = roomSeats.active();
+  roomSeats.show(chosen, visible);
+  if (!wasMounted && roomSeats.active()) screenControl.reset();
 }
 
 void FrameLoop::findPicture() {
@@ -115,15 +131,16 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
   }
   if (!focusIn.headValid || !settings.focusPrefs.enabled) focusIn.settings.mode = FocusMode::Off;
   if (!settings.focusPrefs.autoIpd) focusIn.viewerIpd = settings.focusPrefs.ipdTenthMm / 1e4f;
+  const ScreenPlacement& screen = roomSeats.screen();
   if (headValid)
     focusIn.motion = emulatedMotion(settings.motionEmulation, settings.motionDistance, headPos,
-                                    running.screen.anchorPosition);
+                                    screen.anchorPosition);
   focusIn.head = headRot;
-  focusIn.picture = running.screen.rotation();
+  focusIn.picture = screen.rotation();
   // Static placement and head motion share the correction's sphere limit.
   if (running.format.projection != Projection::Flat && !running.video.viewpoint.centered())
     focusIn.motion = focusIn.motion + transformDir(focusIn.picture, running.video.viewpoint.offset());
-  focusIn.zoom = running.screen.zoom;
+  focusIn.zoom = screen.zoom;
   // Only passthrough the eye images show: without alpha blending or
   // key green the video is drawn whole.
   focusIn.seeThrough = seeThrough(alphaPassthrough || keyPassthrough,
@@ -199,28 +216,22 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   } else if (!panelFades.stripFading()) {  // it fades with the strip
     seekPreview.hide();
   }
-  scene.clear = blended || peek ? ClearMode::Transparent
-                : keyPassthrough ? ClearMode::KeyGreen
-                                 : ClearMode::Dark;
   // What surrounds the flat screen (with passthrough: the room).
   Surroundings::Input around;
-  around.picture = !appLock.locked() && session.status().open;
-  around.chosen = settings.environmentFor(around.picture);
-  around.shown = scene.clear == ClearMode::Dark &&
-                 (!around.picture || running.format.projection == Projection::Flat);
+  around.chosen = scene.environment;
+  around.shown = scene.environment != Environment::None;
   around.now = now;
-  around.floor = floorCentre.pose(xr.floor());
-  // A seated room's origin is at eye level, not the tracking space's floor.
-  if (around.shown && roomAsset(around.chosen)) around.floor.origin = running.screen.anchorPosition;
+  around.floor = roomSeats.floor(floorCentre.pose(xr.floor()));
+  around.picture = pictureOpen;
   if (around.shown && around.chosen == Environment::SteamVr) {  // its theatre look's
-    const Mat4 screenTurn = running.screen.rotation();
+    const Mat4 screenTurn = roomSeats.screen().rotation();
     around.screenRight[0] = screenTurn.m[0];
     around.screenRight[1] = screenTurn.m[2];
     around.readback = renderer.screenLightReadback();
     around.steamvr = &steamvrSettings.environment();
   }
   if (around.shown && around.chosen == Environment::Afterglow) {  // its horizon's
-    const Mat4 screenTurn = running.screen.rotation();
+    const Mat4 screenTurn = roomSeats.screen().rotation();
     around.screenAhead[0] = -screenTurn.m[8];
     around.screenAhead[1] = -screenTurn.m[10];
     around.capture = renderer.pictureGlowReadback();
@@ -234,7 +245,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   video.frameAspect = frameAspect;
   video.shown = shownPart;
   video.flip = running.flipVideo;
-  video.screen = running.screen;
+  video.screen = roomSeats.screen();
   video.photo = photo;
   video.seeThrough = focusIn.seeThrough;
   video.opacity = peek ? 0 : running.video.opacity;
@@ -258,9 +269,9 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   video.correction = focusOut.correction;
   shownCorrection = focusOut.correction.eyes[0];
   if (videoImage && xr.eyeCount() > 0) {
-    const ScreenSurface screen = wholeSurface(running.screen, shownPart);  // as the frame's size
+    const ScreenSurface screen = wholeSurface(video.screen, shownPart);  // as the frame's size
     describeEyeSampling(samplingLog.line(), running.format, photo ? photoWidth : player.width(),
-                        photo ? photoHeight : player.height(), running.screen.zoom,
+                        photo ? photoHeight : player.height(), video.screen.zoom,
                         screen.width() / screen.distance(), xr.eyePixelsPerDegree(0, false),
                         photo || settings.videoMipmaps);
     samplingLog.update(now);
@@ -269,21 +280,23 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   // without the empty screen a flat video would leave.
   if ((menu.setupRunning() || appLock.locked()) && !videoImage) scene.video.reset();
 
-  // Over the video, in drawing order: the screen's corner handles, the
+  // Over the video, in drawing order: the seat ring or corner handles, the
   // subtitles, loading text, the performance readout, the menu's panels
   // (browser, then strip), the seek preview, the pointer, the focus markers
   // and the messages in front of the eyes (Notices).
   std::vector<OverlayDraw>& overlays = scene.overlays;
+  if (pointing && !hitPanel) {
+    if (auto ring = roomSeats.marker(headPos)) overlays.push_back(RingItem{*ring});
+  }
   const std::vector<Quad>& handles = screenControl.handle();
   if (!handles.empty()) overlays.push_back(QuadsItem{handles});
   Subtitles::Frame subtitlesFrame;
-  subtitlesFrame.running = &running;
+  subtitlesFrame.open = pictureOpen;
   subtitlesFrame.headValid = headValid;
   subtitlesFrame.headPos = headPos;
   subtitlesFrame.headRot = headRot;
   subtitlesFrame.loading = loading;
   subtitlesFrame.picture = videoImage && !photo;
-  subtitlesFrame.shown = shownPart;
   subtitles.addTo(scene, subtitlesFrame);
   if ((stillLoading || (!photo && (player.failed() || player.waiting()))) && headValid) {
     // Where the picture will be, the size of the messages in front of the eyes.
@@ -361,5 +374,10 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   }
   if (menu.setupRunning() && headValid) setupPlacement.addCues(overlays, menu, headPos, headRot, now);
   if (menu.setupRunning() && headValid) setupIntro.addCover(overlays, menu, headPos, headRot, now);
-  if (headValid) panelFades.addCover(overlays, headPos, headRot);
+  if (headValid) {
+    panelFades.addCover(overlays, headPos, headRot, roomSeats.black());
+    // The controller models draw after the cover.
+    if (roomSeats.black() > 0)
+      for (ControllerItem& hand : scene.controllers) hand.opacity *= 1 - roomSeats.black();
+  }
 }

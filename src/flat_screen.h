@@ -35,15 +35,15 @@ struct ScreenSize {
   bool operator!=(const ScreenSize& o) const { return !(*this == o); }
 };
 
-// Where the screen sits: in front of the anchor (the viewer at the last
-// recenter or move), facing it.
+// Where the screen sits: in front of the anchor, facing it.
 struct ScreenPlacement {
-  Vec3 anchorPosition;  // head position at the last recenter
+  Vec3 anchorPosition;  // head at recenter, or the room's first seat
   // Head heading at the last recenter.
   Mat4 anchorRotation;
   float turn = 0.0f;  // extra turn about the anchor's up axis (stick turning)
   ScreenSize size;
   float zoom = 1.0f;  // 180°/360° video: magnification of the view
+  float mountWidth = 0;  // positive: fit the visible picture inside this width and size.height
 
   // Where "front" and "up" of the video are.
   Mat4 rotation() const { return anchorRotation * rotationY(turn); }
@@ -54,7 +54,9 @@ struct ScreenPlacement {
   }
 };
 
-// The screen's surface as drawn for a picture `aspect` times as wide as
+struct ShownPart;
+
+// The screen's surface as drawn for a picture `shown.aspect` times as wide as
 // high: the shape shaders/screen.vert gives it, for drawing it,
 // pointing at it and placing things on it. Places on it are x meters right
 // of its centre along the surface (around the bend when curved) and y
@@ -65,7 +67,7 @@ class ScreenSurface {
   // centre (radians); a larger one is drawn smaller, keeping its shape.
   static constexpr float kMaxHalfArc = 2.6f;
 
-  ScreenSurface(const ScreenPlacement& placement, float aspect);
+  ScreenSurface(const ScreenPlacement& placement, const ShownPart& shown);
   // Its centred part, without this share of its width at each side and of
   // its height at the top and bottom: the same places, a smaller rectangle.
   ScreenSurface cut(float hiddenX, float hiddenY) const;

@@ -30,6 +30,7 @@ struct Settings {
 #undef SETTING_LINES
   Accent accent;                  // the menu's colour
   PointerColour pointer;          // the pointer's
+  std::string roomSeat[kEnvironmentCount];  // stable seat id per room, empty for its first seat
   bool videoSettingsThisVideo = false;  // Video settings' section picked last: This video, else Display
   // Eye images (video and menus), percent of what 1× is (eye_resolution.h),
   // applied while running; 0 = not settled yet (settleEyeResolution).

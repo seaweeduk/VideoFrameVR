@@ -109,6 +109,9 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
       if (running.format.projection != Projection::Flat) {
         say(said.flatOnly);
         c = {};
+      } else if (running.fixedScreen(true)) {
+        say(strings().fixedScreen);
+        c = {};
       }
       break;
     case Job::RemoveBackground:
@@ -147,6 +150,8 @@ bool ButtonJobs::pressHeld(Job job, int hand, double now, JobAction& action) {
   if (held.value == GestureValue::Count) return false;
   if (held.flat != (running.format.projection == Projection::Flat)) {
     action.said = held.flat ? strings().jobs.flatOnly : strings().jobs.notForFlat;
+  } else if (held.flat && running.fixedScreen(true)) {
+    action.said = strings().fixedScreen;
   } else {
     hold = Hold{job, hand, now, now, running.currentFile};
     change(held.value, held.direction * gestureValueInfo(held.value).range.step);
@@ -280,9 +285,10 @@ GestureValue ButtonJobs::holdJob(const JobInput& jobs, double now) {
   }
   // Held jobs for what is open: the flat screen or surround video.
   const bool flat = running.format.projection == Projection::Flat;
-  const auto here = [flat](Job job) {
+  const bool fixed = flat && running.fixedScreen(true);
+  const auto here = [flat, fixed](Job job) {
     const JobHold& held = jobInfo(job).hold;
-    return held.value != GestureValue::Count && held.flat == flat;
+    return !fixed && held.value != GestureValue::Count && held.flat == flat;
   };
   // A job of these the other hand holds, if any.
   Job other = Job::None;

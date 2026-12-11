@@ -27,6 +27,7 @@
 #include "platform.h"
 #include "playback_session.h"
 #include "recentering.h"
+#include "room_seats.h"
 #include "running_video.h"
 #include "screen_control.h"
 #include "settings.h"
@@ -251,6 +252,10 @@ void FrameLoop::runJobs(const JobInput& jobs) {
   peeking = !practising && jobs.held[static_cast<int>(Job::PeekRoom)] != 0;
   if (const GestureValue held = buttonJobs.holdJob(jobs, now); held != GestureValue::Count)
     gestureInput.show(held, now);
+  // A button can switch between surround, flat and browsing before the
+  // same frame's trigger and stick input.
+  if (jobs.wasPressed(Job::Stop) || jobs.wasPressed(Job::PreviousVideo) || jobs.wasPressed(Job::NextVideo))
+    chooseRoom();
   if (jobs.wasPressed(Job::Recenter) && !menu.setupRunning()) {
     recentering.askNow();
     recentered = true;
@@ -275,7 +280,7 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     MenuGrab::Frame grabFrame;
     grabFrame.onMenu[0] = onMenu[0];
     grabFrame.onMenu[1] = onMenu[1];
-    grabFrame.screenHeld = screenControl.holding();
+    grabFrame.screenHeld = screenControl.holding() || roomSeats.moving();
     grabFrame.headValid = headValid;
     grabFrame.headPos = headPos;
     grabFrame.up = up;
@@ -285,6 +290,7 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
   // Locked: the PIN's page can be moved; the hands do nothing else (the
   // gestures, the flat screen, the key's colour, the picture's drag).
   if (appLock.locked()) {
+    roomSeats.cancel();
     screenControl.reset();
     return;
   }
@@ -305,8 +311,18 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     stickSeek.followScrub(now);
   }
 
-  // The trigger off the menu, a corner's handle (menu open) and stick up/down: the flat screen.
-  if (running.format.projection == Projection::Flat && videoImage && headValid) {
+  // The seat gets the free pointer after gestures.
+  if (roomSeats.active()) {
+    const bool freePointer = panel.open && !openedNow && !onMenu[activeHand] && !menuGrab.hand() &&
+                             !menu.setupRunning() && !setupPlacement.fading() &&
+                             !menu.pinPageShown() && !menu.dialogOpen() && !menu.dragging() &&
+                             !menu.recordingGesture() && !keyPick.picking() && !panelFades.returningDepth() &&
+                             !gestureInput.active() && !gestureInput.claims(activeHand, Control::Trigger);
+    if (!headValid || !input.focused) roomSeats.cancel();
+    else roomSeats.update({now, freePointer ? &input.hands[activeHand] : nullptr,
+                           pictureOpen && videoImage ? &shownPart : nullptr});
+  } else if (pictureOpen && running.format.projection == Projection::Flat && videoImage && headValid) {
+    // The trigger off the menu, a corner's handle (menu open) and stick up/down.
     ScreenControl::Frame screenFrame;
     screenFrame.up = up;
     screenFrame.shown = shownPart;
@@ -317,16 +333,13 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     screenFrame.onMenu[1] = onMenu[1];
     screenFrame.menuHeld = menuGrab.hand().has_value();
     screenFrame.sticksFree = !listMode;
-    for (int h = 0; h < 2; ++h) screenFrame.triggerTaken[h] = gestureInput.claims(h, Control::Trigger);
+    for (int h = 0; h < 2; ++h)
+      screenFrame.triggerTaken[h] = gestureInput.claims(h, Control::Trigger);
     const bool wasHolding = screenControl.holding();
     if (screenControl.update(input, screenFrame, running.screen)) running.keepScreenSize();
     if (!wasHolding && screenControl.holding()) haptics.pulse(screenControl.hand(), 0.25f, 0.012);
   } else {
     screenControl.reset();
-  }
-  if (running.screenChanged) {
-    running.screenChanged = false;
-    running.keepScreenSize();
   }
 
   // Picking the key's colour.
@@ -349,7 +362,8 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
   // Trigger away from the menu: drag the 180°/360° picture around you.
   {
     PictureDrag::Frame dragFrame;
-    dragFrame.noDrag = screenControl.holding() || running.format.projection == Projection::Flat;
+    dragFrame.noDrag = roomSeats.active() || screenControl.holding() ||
+                       running.format.projection == Projection::Flat;
     dragFrame.menuHand = menuGrab.hand();
     for (int h = 0; h < 2; ++h) {
       dragFrame.onMenu[h] = onMenu[h];
@@ -419,8 +433,10 @@ void FrameLoop::stickInput(const ControllerState& input) {
     seekFrame.menuAt = &menuAt;
     if (stickSeek.update(input, seekFrame)) session.userSeeked();
   }
-  if (turnLeft.update(keys.turnLeftKey, now)) running.screen.turn = wrapAngle(running.screen.turn - kTurnStep);
-  if (turnRight.update(keys.turnRightKey, now)) running.screen.turn = wrapAngle(running.screen.turn + kTurnStep);
+  if (turnLeft.update(keys.turnLeftKey && !roomSeats.active(), now))
+    running.screen.turn = wrapAngle(running.screen.turn - kTurnStep);
+  if (turnRight.update(keys.turnRightKey && !roomSeats.active(), now))
+    running.screen.turn = wrapAngle(running.screen.turn + kTurnStep);
   if (listMode) {
     ListScroll::Frame scrollFrame;
     scrollFrame.dt = dt;

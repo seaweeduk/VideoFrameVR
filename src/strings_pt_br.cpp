@@ -298,6 +298,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.openFileExplorer = "Abrir Arquivos";
   s.screenDistance = "Distância";
   s.screenSize = "Tamanho";
+  s.fixedScreen = "A tela é fixa nesta sala.";
   s.screenElevation = "Elevação";
   s.screenCurve = "Curvatura";
   s.hideBars = "Ocultar barras pretas";

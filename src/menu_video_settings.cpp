@@ -186,7 +186,11 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
 
   // Display: the presets, then the flat screen.
   layoutPresetGroup(page, 0);
-  {
+  if (view_.fixedScreen) {
+    GroupLayout screen = page.group(0, t.groupScreen);
+    screen.toggle(t.hideBars, view_.hideBars, command(MenuCommand::ToggleHideBars)).tip(t.tipHideBars);
+    screen.note(t.fixedScreen);
+  } else {
     const ScreenView& s = view_.screen;
     GroupLayout screen = page.group(
         0, t.groupScreen,

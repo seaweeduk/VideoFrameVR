@@ -78,8 +78,8 @@ class PanelFades {
   void cut();
   // Drawn over the video, after the readout and before the focus markers.
   void addTo(std::vector<OverlayDraw>& overlays, const Frame& frame);
-  // The view's black while the menu moves, over everything else.
-  void addCover(std::vector<OverlayDraw>& overlays, Vec3 headPosition, Quat headRotation) const;
+  // The view's black while the menu moves or the viewer changes seat.
+  void addCover(std::vector<OverlayDraw>& overlays, Vec3 headPosition, Quat headRotation, float seatDip) const;
 
  private:
   void addPointer(std::vector<OverlayDraw>& overlays, const Frame& frame, float opacity);

@@ -12,13 +12,18 @@ ScreenSize ScreenSize::clamped() const {
   return s;
 }
 
-ScreenSurface::ScreenSurface(const ScreenPlacement& placement, float aspect)
+ScreenSurface::ScreenSurface(const ScreenPlacement& placement, const ShownPart& shown)
     : pose_(placement.pose()),
       inverse_(translation({0.0f, -placement.size.elevation, 0.0f}) *
                transposedRotation(placement.rotation()) * translation(placement.anchorPosition * -1.0f)),
       height_(placement.size.height),
       distance_(placement.size.distance) {
-  width_ = height_ * aspect;
+  // Fit the part left after hiding bars. Keep the whole frame at that
+  // same scale for picture subtitles, which use uncropped coordinates.
+  if (placement.mountWidth > 0)
+    height_ = std::min(height_ / (1 - 2 * shown.hiddenY),
+                       placement.mountWidth / (shown.aspect * (1 - 2 * shown.hiddenX)));
+  width_ = height_ * shown.aspect;
   if (placement.size.curve > 1e-3f) {
     radius_ = distance_ / placement.size.curve;
     const float widest = 2 * kMaxHalfArc * radius_;
@@ -36,13 +41,13 @@ ScreenSurface ScreenSurface::cut(float hiddenX, float hiddenY) const {
   return part;
 }
 
-// Cut after the bend's limit: hiding bars never changes the picture's scale.
+// Cut after the bend's limit, at the same scale as the whole frame.
 ScreenSurface shownSurface(const ScreenPlacement& placement, const ShownPart& shown) {
   return wholeSurface(placement, shown).cut(shown.hiddenX, shown.hiddenY);
 }
 
 ScreenSurface wholeSurface(const ScreenPlacement& placement, const ShownPart& shown) {
-  return ScreenSurface(placement, shown.aspect);
+  return ScreenSurface(placement, shown);
 }
 
 Vec3 ScreenSurface::point(float x, float y) const {

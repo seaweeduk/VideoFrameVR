@@ -7,6 +7,7 @@
 #include "menu_view.h"
 #include "passthrough.h"
 #include "playback_state.h"
+#include "room_asset.h"
 #include "see_through.h"
 #include "settings.h"
 #include "value_ranges.h"
@@ -62,6 +63,15 @@ void RunningVideo::saveUnsaved() {
   if (unsavedParts & VideoSettings::kScreen) saveSettings(settings);  // settings.screen
   unsavedParts = 0;
   saveAt.reset();
+}
+
+Environment RunningVideo::environment(bool pictureOpen) const {
+  if (pictureOpen && format.projection != Projection::Flat) return Environment::None;
+  return settings.environmentFor(pictureOpen);
+}
+
+bool RunningVideo::fixedScreen(bool pictureOpen) const {
+  return roomAsset(environment(pictureOpen)) != nullptr;
 }
 
 void RunningVideo::keepScreenSize() {
@@ -141,7 +151,7 @@ void RunningVideo::applyPassthroughToggle(bool available, Passthrough& passthrou
   }
 }
 
-bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough) {
+bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough, bool pictureOpen) {
   switch (c.type) {
     case MenuCommand::SetBrightness:
       video.brightness = static_cast<int>(c.value);
@@ -189,6 +199,7 @@ bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough) {
     case MenuCommand::SetScreenHeight:
     case MenuCommand::SetScreenElevation:
     case MenuCommand::SetScreenCurve: {
+      if (fixedScreen(pictureOpen)) break;
       ScreenSize& size = screen.size;
       (c.type == MenuCommand::SetScreenDistance    ? size.distance
        : c.type == MenuCommand::SetScreenHeight    ? size.height
@@ -198,6 +209,7 @@ bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough) {
       break;
     }
     case MenuCommand::ResetScreen:
+      if (fixedScreen(pictureOpen)) break;
       screen.size = settings.screen = ScreenSize{};
       storeVideoSoon(VideoSettings::kScreen);
       break;

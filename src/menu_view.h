@@ -122,6 +122,7 @@ struct ControlsView {
 struct MenuViewLayout {
   bool gpuMemoryFailed = false;  // the video image could not fit in GPU memory
   bool halfPacked = false;  // flat 3D shown with half-squeezed eyes (chosen by hand)
+  bool fixedScreen = false;  // the room sets the screen's size and position
   bool passthrough = false;
   bool colourKey = false;    // the running video's key is a colour key (VideoSettings::colourKeyed()) ...
   KeyColour keyColour;       // ... on this colour
@@ -207,7 +208,7 @@ struct MenuViewLayout {
 // doesn't compile.
 inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
   const auto fields = [](const MenuViewLayout& v) {
-    const auto& [gpuMemoryFailed, halfPacked, passthrough, colourKey, keyColour, fillChecked, fillChecking,
+    const auto& [gpuMemoryFailed, halfPacked, fixedScreen, passthrough, colourKey, keyColour, fillChecked, fillChecking,
                  greenScreenFound, keyPicking, keyPickNote, packedAlpha, maskFormat, maskLayers,
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                  decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
@@ -220,7 +221,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
                  downloadsTo, deletable] = v;
-    return std::tie(halfPacked, passthrough, colourKey, keyColour, fillChecked, fillChecking,
+    return std::tie(halfPacked, fixedScreen, passthrough, colourKey, keyColour, fillChecked, fillChecking,
                     greenScreenFound, keyPicking, keyPickNote, gpuMemoryFailed, packedAlpha, maskFormat, maskLayers,
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                     decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,

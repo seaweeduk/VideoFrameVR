@@ -298,6 +298,7 @@ Strings germanStrings(const Strings& english) {
   s.openFileExplorer = "Dateibrowser öffnen";
   s.screenDistance = "Abstand";
   s.screenSize = "Größe";
+  s.fixedScreen = "In diesem Raum ist die Leinwand fest montiert.";
   s.screenElevation = "Höhenlage";
   s.screenCurve = "Krümmung";
   s.hideBars = "Schwarze Balken ausblenden";

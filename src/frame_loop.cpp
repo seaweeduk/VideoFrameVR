@@ -44,6 +44,7 @@
 #include "recentering.h"
 #include "room_asset.h"
 #include "removable_drives.h"
+#include "room_seats.h"
 #include "running_video.h"
 #include "scene_renderer.h"
 #include "script_player.h"
@@ -303,9 +304,12 @@ void FrameLoop::trackHead() {
       // bring back a remembered origin after an explicit recenter.
       running.storeVideoSoon(VideoSettings::kViewpoint);
     }
-    running.screen.anchorPosition = headPos;
-    running.screen.anchorRotation = frame;
-    running.screen.turn = 0.0f;
+    roomSeats.anchor(headPos, yawFromQuat(headRot));
+    if (!roomSeats.active() || !asked) {
+      running.screen.anchorPosition = headPos;
+      running.screen.anchorRotation = frame;
+      running.screen.turn = 0.0f;
+    }
     turnDrag.restart();  // a drag goes on from here, without catching up first
     // The menu comes along, in front of what is ahead now.
     if (panel.open) menuDepth.place({headPos, menuAt, now});
@@ -483,6 +487,11 @@ void FrameLoop::drawFrameAhead() {
   in.plain = plain;
   in.headFree = headFree();
   if (!ahead.wanted(in)) return;
+  const ShownPart next = pictureBars.shown(scene.video->shown.aspect);
+  // Fitting to a mount can rescale the whole frame when bars change.
+  // Let buildScene place the disc's subtitles at the new scale first.
+  if (!scene.onPicture.empty() && scene.video->screen.mountWidth > 0 && !(scene.video->shown == next))
+    return;
   updateFoveation();  // the gaze as it is now, with the eyes it was corrected for
   const std::optional<double> displayTime = xr.locateAhead();
   if (!displayTime) return;
@@ -501,7 +510,7 @@ void FrameLoop::drawFrameAhead() {
     return;
   }
   scene.video->texture = picture;
-  scene.video->shown = pictureBars.shown(scene.video->shown.aspect);  // the probe's answer may have come
+  scene.video->shown = next;
   const bool drawn = drawEyes(frame);
   xr.finishAhead(drawn);
   if (drawn) ahead.drawn(*cause);
