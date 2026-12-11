@@ -67,7 +67,7 @@ enum SurroundConstant : uint32_t {
   kToneLook = 5,
   kKeyFirst = 6,
 };
-enum ScreenConstant : uint32_t { kRoomCapture = 0 };
+enum ScreenConstant : uint32_t { kRoomCapture = 0, kSingleTap = 2 };
 // panel.frag's (shaders/panel.frag): which panel pipeline it is, 0 for kPanel.
 enum PanelConstant : uint32_t { kPanelLook = 0 };
 enum PanelLook : int32_t { kPointed = 1, kFaded = 2, kStars = 3, kOcclusion = 4 };
@@ -99,6 +99,10 @@ constexpr Constants kGeneral = Constants{}
 constexpr Constants kYcbcrGeneral = kGeneral.set(kSource, sourceConstant(Pipelines::kYcbcr));
 constexpr Constants kYcbcrScreen =
     Constants{}.set(kRoomCapture, false).set(kSource, sourceConstant(Pipelines::kYcbcr));
+constexpr Constants kTp10Tap = Constants{}
+                                   .set(kRoomCapture, false)
+                                   .set(kSource, sourceConstant(Pipelines::kTp10))
+                                   .set(kSingleTap, true);
 
 // The surround's vertex stage, for its general pipelines, the decoder frames'
 // and the common and keyed ones.
@@ -199,6 +203,10 @@ constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
      {kSurroundVertex, kSpirv_surround_colour_key_tp10_frag, kTriangles, kOpaque,
       kGeneral.set(kSeeThrough, kColourKeyCut)},
      kKeyMaskLayout},
+    {kDirectScreenTap, "screen (TP10, one tap)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_frag, kStrip, kBlended, kTp10Tap, Target::Both}},
+    {kDirectScreenTapHdr, "screen (TP10, HDR, one tap)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque, kTp10Tap, Target::Both}},
     {kDirectScreenHdr, "screen (TP10, HDR)",
      {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque, {}, Target::Both}},
     {kDirectSurroundHdr, "surround (TP10, HDR)",
@@ -221,6 +229,9 @@ constexpr Pipelines::Recipe Pipelines::kQ08cRecipes[kQ08cCount] = {
      {kSurroundVertex, kSpirv_surround_colour_key_frag, kTriangles, kOpaque,
       kYcbcrGeneral.set(kSeeThrough, kColourKeyCut)},
      kKeyMaskLayout},
+    {kDirectScreenTap, "screen (Q08C, one tap)",
+     {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kBlended,
+      kYcbcrScreen.set(kSingleTap, true), Target::Both}},
 };
 
 // HDR frames' planes' pipelines (screenHdr(), surroundHdr()).

@@ -173,6 +173,11 @@ class Pipelines {
   // Q10C frame's are made with the others for it (initTp10()). HDR frames are
   // 10-bit, never Q08C, and a colour key on them is left to mpv.
   bool initHdr();
+  // A Q08C or Q10C frame with anti-shimmer off. Only Q10C can be HDR.
+  VkPipeline screenTap(int q08c, bool hdr, EyePass pass) const {
+    if (q08c >= 0) return q08c_[q08c][kDirectScreenTap].get(pass);
+    return tp10_[hdr ? kDirectScreenTapHdr : kDirectScreenTap].get(pass);
+  }
   // The screen for an HDR decoder frame: a Q10C one's or the planes' (only
   // they are sharpened, as in SDR).
   VkPipeline screenHdr(bool tp10, bool sharpen, EyePass pass) const {
@@ -256,19 +261,20 @@ class Pipelines {
   // failed (those made are kept, for the destructor).
   bool createAll(const std::vector<Job>& jobs);
   bool createDummy();
-  // A decoder frame's general pipelines (tp10(), q08c()): the surround, its
-  // mask-first version, the screen, then the mask-first versions for the
-  // mask's other colours, and the surround with the colour key.
+  // Decoder frames' pipelines. Q08C and Q10C share the order up to the
+  // HDR pipelines, which only Q10C needs.
   enum {
     kDirectSurround,
     kDirectMask,
     kDirectScreen,
     kDirectMaskRedBlue,
     kDirectColourKey,
-    kDirectScreenHdr,  // Q10C frames alone (initTp10())
+    kDirectScreenTap,
+    kDirectScreenTapHdr,  // HDR: Q10C frames alone (initTp10())
+    kDirectScreenHdr,
     kDirectSurroundHdr,
     kDirectCount,
-    kQ08cCount = kDirectScreenHdr
+    kQ08cCount = kDirectScreenTapHdr
   };
   // HDR frames' planes' pipelines (initHdr()).
   enum HdrId { kHdrScreen, kHdrScreenSharpen, kHdrSurround, kHdrSurroundSharpen, kHdrCount };
