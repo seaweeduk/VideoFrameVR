@@ -29,7 +29,7 @@
 //    every frame, and a menu at rest is not. Held hands are never that
 //    still: the controllers and the pointer's beam may be a few pixels
 //    from where they were drawn, but not where the beam meets a menu. A
-//    seek preview, a photo still loading and the foveation view are always
+//    GL seek preview, a photo still loading and the foveation view are always
 //    drawn;
 //  - the head has turned so little since that frame was drawn that
 //    reprojection covers it (the view's edge moves by a few pixels at most),
@@ -117,7 +117,7 @@ class FrameReuse {
   enum Reason {
     Same,
     Off,       // not enabled, or no drawn frame to show again (none yet, or one never shown again)
-    Overlays,  // never shown again: a seek preview, a photo still loading, the foveation view
+    Overlays,  // never shown again: a GL seek preview, a photo still loading, the foveation view
     Menu,      // what is over the picture is not what was drawn: other things, a canvas drawn
                // on, a fade, a pointed control, or one of them somewhere else
     Hands,     // the pointer or a controller moved, or a part of one (a trigger, a stick)
@@ -165,7 +165,7 @@ class FrameReuse {
     uint64_t maps = 0;
     VkOffset2D mapOffset[2] = {};
     // What was over the picture. A canvas's image can be replaced behind
-    // its Texture: each panel's, in the overlays' order (none: no panel).
+    // its Texture: each panel's or preview's, in the overlays' order.
     std::vector<OverlayDraw> overlays;
     std::vector<VkImage> images;
     ControllerItem controllers[ControllerPass::kControllers];

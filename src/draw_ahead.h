@@ -57,8 +57,8 @@ class DrawAhead {
 
  private:
   // The frame before could not show a frame again (Moving: reuse is off,
-  // nothing was drawn to show, or it showed what is never shown again: a seek
-  // preview, a photo, Show foveation), or drew its own as the hands or the
+  // nothing was drawn to show, or it showed what is never shown again: a GL
+  // preview, a loading photo, Show foveation), or drew its own as the hands or the
   // menu changed (Moving too); or else (Quiet); or a frame was drawn ahead
   // for the next one to show, for its picture or as the head or the gaze moved
   // (Drawn...), or it waited for the gaze (Deferred).
