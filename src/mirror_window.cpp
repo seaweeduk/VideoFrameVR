@@ -1,5 +1,6 @@
 #include "mirror_window.h"
 
+#include "offscreen_pass.h"
 #include "texture.h"
 #include "xr_context.h"
 
@@ -18,6 +19,12 @@ constexpr double kSettleSeconds = 0.15;
 // Waiting for a presentation to let go of its semaphore, which it has
 // normally done long before.
 constexpr uint64_t kPresentWaitNs = 1'000'000'000;
+
+void clearBlack(VkCommandBuffer cmd, VkImage target) {
+  constexpr VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
+  constexpr VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  vkCmdClearColorImage(cmd, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
+}
 
 const char* presentModeName(VkPresentModeKHR mode) {
   switch (mode) {
@@ -178,6 +185,7 @@ bool MirrorWindow::createSwapchain(uint32_t width, uint32_t height) {
     return false;
   }
   swapchain_ = created;
+  content_ = Content::Preview;
   extent_ = extent;
   madeWidth_ = width;
   madeHeight_ = height;
@@ -244,7 +252,7 @@ void MirrorWindow::stop(const char* why) {
   surface_ = VK_NULL_HANDLE;
 }
 
-void MirrorWindow::acquire(const GpuContext::FrameSlot& slot) {
+void MirrorWindow::acquire(const GpuContext::FrameSlot& slot, bool preview) {
   if (!active()) return;
   if (state_ != Image::None) {
     // Taken but never submitted: its semaphore cannot be used again.
@@ -271,6 +279,9 @@ void MirrorWindow::acquire(const GpuContext::FrameSlot& slot) {
       return;
     }
   }
+  // Keep trying until the clear actually reaches presentation. A busy or
+  // minimized window must not leave the last preview on screen on restore.
+  if (!preview && content_ == Content::Black) return;
   const VkResult result =
       vkAcquireNextImageKHR(gpu_->device(), swapchain_, 0, acquired_[slot.index], VK_NULL_HANDLE,
                             &index_);
@@ -278,6 +289,7 @@ void MirrorWindow::acquire(const GpuContext::FrameSlot& slot) {
     // Suboptimal still shows: a new size is seen above, anything else waits.
     case VK_SUCCESS:
     case VK_SUBOPTIMAL_KHR:
+      content_ = preview ? Content::Preview : Content::ClearToBlack;
       state_ = Image::Acquired;
       slot_ = slot.index;
       break;
@@ -294,34 +306,26 @@ void MirrorWindow::record(VkCommandBuffer cmd, const EyeImage& eye,
   if (state_ != Image::Acquired) return;
   waits.push_back({acquired_[slot_], 0, VK_PIPELINE_STAGE_TRANSFER_BIT});
   VkImage target = images_[index_];
-  const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-  auto barrier = [&](VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags src,
-                     VkAccessFlags dst) {
-    VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-    b.srcAccessMask = src;
-    b.dstAccessMask = dst;
-    b.oldLayout = from;
-    b.newLayout = to;
-    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.image = image;
-    b.subresourceRange = range;
-    return b;
-  };
-  // The eye's pass is done with it (or the cover's upload, its mip levels
-  // made); the window's image is free once its acquire semaphore (waited
-  // for at the transfer stage) is signalled.
+  imageBarrier(cmd, target, 0, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+  if (content_ == Content::ClearToBlack)
+    clearBlack(cmd, target);
+  else
+    copyPreview(cmd, target, eye);
+  imageBarrier(cmd, target, 0, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0);
+  state_ = Image::Recorded;
+}
+
+void MirrorWindow::copyPreview(VkCommandBuffer cmd, VkImage target, const EyeImage& eye) const {
+  // The eye's pass or the cover's upload has finished writing the source.
   const VkImage source = cover_ ? cover_->image : eye.image;
   const VkImageLayout sourceLayout =
       cover_ ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-  const VkImageMemoryBarrier before[2] = {
-      barrier(source, sourceLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-              cover_ ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-              VK_ACCESS_TRANSFER_READ_BIT),
-      barrier(target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
-              VK_ACCESS_TRANSFER_WRITE_BIT)};
-  vkCmdPipelineBarrier(cmd,
-                       VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
-                       VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2, before);
+  imageBarrier(cmd, source, 0, sourceLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+               cover_ ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+               cover_ ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
 
   // Scaled to fit, the rest of the window black.
   const VkRect2D area = cover_ ? VkRect2D{{0, 0}, {cover_->width, cover_->height}} : eye.area;
@@ -332,13 +336,10 @@ void MirrorWindow::record(VkCommandBuffer cmd, const EyeImage& eye,
   const int32_t x = (static_cast<int32_t>(extent_.width) - w) / 2;
   const int32_t y = (static_cast<int32_t>(extent_.height) - h) / 2;
   if (w < static_cast<int32_t>(extent_.width) || h < static_cast<int32_t>(extent_.height)) {
-    const VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
-    vkCmdClearColorImage(cmd, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
-    const VkImageMemoryBarrier cleared =
-        barrier(target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
-                         nullptr, 0, nullptr, 1, &cleared);
+    clearBlack(cmd, target);
+    imageBarrier(cmd, target, 0, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
   }
   VkImageBlit blit{};
   blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -354,21 +355,12 @@ void MirrorWindow::record(VkCommandBuffer cmd, const EyeImage& eye,
   // The eye goes back to the layout OpenXR expects at release, ordered
   // before the runtime's own use of it as an attachment; the cover to
   // where it is sampled and uploaded to.
-  const VkImageMemoryBarrier sourceBack =
-      cover_ ? barrier(source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sourceLayout, 0,
-                       VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT)
-             : barrier(source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sourceLayout, 0,
-                       VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
-  vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                       cover_ ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT
-                              : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                       0, 0, nullptr, 0, nullptr, 1, &sourceBack);
-  const VkImageMemoryBarrier shown =
-      barrier(target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-              VK_ACCESS_TRANSFER_WRITE_BIT, 0);
-  vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
-                       0, 0, nullptr, 0, nullptr, 1, &shown);
-  state_ = Image::Recorded;
+  imageBarrier(cmd, source, 0, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sourceLayout,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+               cover_ ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT
+                      : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+               cover_ ? VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT
+                      : VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
 }
 
 void MirrorWindow::addSignals(std::vector<VkSemaphore>& signals) const {
@@ -419,7 +411,9 @@ void MirrorWindow::present() {
   const VkResult result = vkQueuePresentKHR(gpu_->queue(), &info);
   switch (result) {
     case VK_SUCCESS:
-    case VK_SUBOPTIMAL_KHR: break;
+    case VK_SUBOPTIMAL_KHR:
+      if (content_ == Content::ClearToBlack) content_ = Content::Black;
+      break;
     case VK_ERROR_OUT_OF_DATE_KHR: outdated_ = true; break;
     case VK_ERROR_SURFACE_LOST_KHR: stop("its window's surface was lost"); break;
     default: gpu_->check(result, "presenting the mirror"); break;

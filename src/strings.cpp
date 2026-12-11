@@ -1047,6 +1047,8 @@ constexpr Strings englishStrings() {
   s.accent.saturation = "Saturation";
   s.accent.battery = "Show the headset's battery";
   s.accent.batteryHint = "Next to Quit in the menu.";
+  s.accent.desktopPreview = "Show on monitor";
+  s.accent.desktopPreviewHint = "Show videos and menus on your PC.";
   s.presets.label = "Preset";
   s.presets.names[0] = "Low";
   s.presets.names[1] = "Balanced";

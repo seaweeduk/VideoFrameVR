@@ -110,6 +110,10 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleHeadsetBattery:
       settings.headsetBattery = !settings.headsetBattery;
       break;
+    case MenuCommand::ToggleDesktopPreview:
+      settings.desktopPreview = !settings.desktopPreview;
+      saveSettings(settings);
+      return true;
     case MenuCommand::ToggleRemoteControl:  // DeoRemote starts or stops in its update()
       settings.remoteControl = !settings.remoteControl;
       break;

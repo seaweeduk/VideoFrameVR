@@ -160,7 +160,7 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
   // Appearance: the menu's colour, a preset or (Custom) a hue, brightness
   // and saturation of one's own, then the pointer's, a preset or a hue.
   // Hue is drawn as the colours to choose from. On the Frame, the battery
-  // before the strip's Quit.
+  // before the strip's Quit. On a PC, the desktop preview.
   {
     const AccentStrings& at = t.accent;
     GroupLayout look = page.group(0, at.group);
@@ -205,6 +205,9 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
     if (kStandaloneHeadset)
       look.toggle(at.battery, view_.headsetBattery, command(MenuCommand::ToggleHeadsetBattery))
           .tip(at.batteryHint);
+    else if (view_.desktopPreview.has_value())
+      look.toggle(at.desktopPreview, *view_.desktopPreview, command(MenuCommand::ToggleDesktopPreview))
+          .tip(at.desktopPreviewHint);
   }
 
   // Around the screen: browsing and playback, then passthrough.

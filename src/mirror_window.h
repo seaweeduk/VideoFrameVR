@@ -35,9 +35,9 @@ class MirrorWindow {
 
   // Takes an image for the frame slot being recorded, if one is free now
   // (never waits). Skipped while the window is minimized or being resized.
-  void acquire(const GpuContext::FrameSlot& slot);
-  // Records the copy of `eye` (after its pass; it goes back to its
-  // attachment layout) into the image taken, and adds the wait for it.
+  // With preview off, present black once per swapchain, keeping keyboard focus.
+  void acquire(const GpuContext::FrameSlot& slot, bool preview);
+  // Records the copy of `eye` or the clear to black and adds the wait for it.
   void record(VkCommandBuffer cmd, const EyeImage& eye, std::vector<SemaphoreWait>& waits);
   // While set, shown instead of the eye, scaled to fit (first-run setup's
   // "Put on your headset"): a canvas's texture, not owned, unset before it goes.
@@ -51,6 +51,8 @@ class MirrorWindow {
 
  private:
   enum class Image { None, Acquired, Recorded, Submitted };
+  enum class Content { Preview, ClearToBlack, Black };
+  void copyPreview(VkCommandBuffer cmd, VkImage target, const EyeImage& eye) const;
   bool createSwapchain(uint32_t width, uint32_t height);
   bool destroySwapchain(uint64_t timeout);
   bool createSemaphores();
@@ -65,6 +67,7 @@ class MirrorWindow {
   VkSurfaceFormatKHR format_{};
   VkPresentModeKHR presentMode_ = VK_PRESENT_MODE_FIFO_KHR;
   VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
+  Content content_ = Content::Preview;
   VkExtent2D extent_{};
   uint32_t madeWidth_ = 0, madeHeight_ = 0;  // the window's size it was made for
   std::vector<VkImage> images_;

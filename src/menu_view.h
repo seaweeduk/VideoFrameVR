@@ -183,6 +183,7 @@ struct MenuViewLayout {
   bool vibration = true;        // controllers buzz on clicks, seeks and grabs
   bool showControllerModels = true;
   bool headsetBattery = false;   // Frame: the battery before the strip's Quit
+  std::optional<bool> desktopPreview;  // absent without a mirror window
   bool menuDepth = true;        // the menu over 3D video in front of what's behind it (Settings::menuDepth)
   bool menuTilt = false;        // Settings::menuTilt
   bool thumbnails = true;       // file browser and library: thumbnails, else a video icon
@@ -217,7 +218,8 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  foveationAvailable, foveation,
                  showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, menuDepth, menuTilt, thumbnails, setupBanner,
+                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
+                 headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
                  downloadsTo, deletable] = v;
@@ -230,7 +232,8 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     foveationAvailable, foveation,
                     showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, menuDepth, menuTilt, thumbnails, setupBanner,
+                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
+                    headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
                     downloadsTo, deletable);

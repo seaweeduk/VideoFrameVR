@@ -26,6 +26,7 @@
 #include "menu_command.h"
 #include "menu_feel.h"
 #include "menu_view.h"
+#include "mirror_window.h"
 #include "options.h"
 #include "paired_controllers.h"
 #include "panel_fades.h"
@@ -157,6 +158,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.focus.unavailable = !autofocus.available();
   view.focus.targetNotice = targetNotice(focusTargets.status());
   view.showPerformance = readout.shown();
+  view.desktopPreview = mirror.active() ? std::optional{settings.desktopPreview} : std::nullopt;
   view.controls.type = paired.shownType(settings);
   view.setupBanner = setupBanner;
   view.appFps = readout.appFps();

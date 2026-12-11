@@ -433,7 +433,7 @@ bool FrameLoop::drawEyes(const FrameReuse::Frame& frame) {
     readout.gpuTime(gpuTimes.frame);
   }
   const EyeFrame* eyes = xr.acquireEyes();
-  if (eyes) mirror.acquire(*slot);
+  if (eyes) mirror.acquire(*slot, settings.desktopPreview);
   timer.lap(FrameTimer::Acquire);
   if (!eyes) {
     gpu.abandonFrame(*slot);

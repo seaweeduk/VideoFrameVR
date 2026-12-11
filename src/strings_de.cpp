@@ -1019,6 +1019,8 @@ Strings germanStrings(const Strings& english) {
   s.accent.saturation = "Sättigung";
   s.accent.battery = "Akku des Headsets anzeigen";
   s.accent.batteryHint = "Neben „Beenden“ im Menü.";
+  s.accent.desktopPreview = "Auf Monitor zeigen";
+  s.accent.desktopPreviewHint = "Videos und Menüs auf dem PC anzeigen.";
   s.accent.brightnessHint = "Auf helleren Farben ist weiße Schrift schwerer zu lesen";
   s.presets.label = "Voreinstellung";
   s.presets.names[0] = "Niedrig";

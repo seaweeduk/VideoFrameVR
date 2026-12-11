@@ -225,7 +225,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetMenuNearest: case MenuCommand::ToggleMenuTilt:
     case MenuCommand::SetMenuDistance:
     case MenuCommand::ToggleShowWhatsNew: case MenuCommand::ToggleHeadsetBattery:
-    case MenuCommand::ToggleFloatingSubtitles:
+    case MenuCommand::ToggleFloatingSubtitles: case MenuCommand::ToggleDesktopPreview:
     case MenuCommand::SetStashSections: case MenuCommand::SetStashFormat:
     case MenuCommand::SetStashScenesSort: case MenuCommand::SetStashPerformersSort:
     case MenuCommand::SetStashStudiosSort: case MenuCommand::ToggleFreeDecoder:
