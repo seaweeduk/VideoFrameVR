@@ -28,6 +28,10 @@ class ImageReadback {
   // A buffer per frame slot for `size` x `size` texels of `format` (four
   // bytes each).
   bool create(GpuContext& gpu, uint32_t size, VkFormat format, const char* what);
+  // Use a smaller square at the origin, or return to the allocated size.
+  // No copy of the old size is returned after a change.
+  void setSize(uint32_t size);
+  uint32_t size() const { return size_; }
   // Records the copy of `image`'s level `level` into the slot's buffer:
   // after its writes as a colour attachment, in SHADER_READ_ONLY_OPTIMAL
   // before and after.

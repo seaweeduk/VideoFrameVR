@@ -234,7 +234,14 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     const Mat4 screenTurn = roomSeats.screen().rotation();
     around.screenAhead[0] = -screenTurn.m[8];
     around.screenAhead[1] = -screenTurn.m[10];
-    around.capture = renderer.pictureGlowReadback();
+    around.capture = renderer.pictureGlowReadback(PictureGlow::kCaptureSize);
+  } else if (roomSeats.active()) {
+    // Wait for the first picture. A seek during play keeps the lights down.
+    const PlaybackStatus status = session.status();
+    using Mode = RoomLights::Mode;
+    around.room = !videoImage || status.failed || status.ended ? Mode::House
+                  : status.playing || stickSeek.pausedForSeek() ? Mode::Playing : Mode::Paused;
+    if (*around.room != Mode::House) around.capture = renderer.pictureGlowReadback(PictureGlow::kRoomSize);
   }
   surroundings.update(around);
   surroundings.addTo(scene);

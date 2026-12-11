@@ -179,8 +179,13 @@ class Pipelines {
     if (tp10) return tp10_[kDirectScreenHdr].get(pass);
     return hdr_[sharpen ? kHdrScreenSharpen : kHdrScreen].get(pass);
   }
-  // The same for the surround: its general pipeline (any projection, the
-  // see-through modes from the draw).
+  // The unsharpened screen in a baked room's small capture pass.
+  VkPipeline roomCapture(bool tp10, int q08c, bool hdr) const {
+    if (q08c >= 0) return captureQ08c_[q08c];
+    return tp10 ? captureTp10_[hdr] : capture_[hdr];
+  }
+  // The HDR surround's general pipeline (any projection, the see-through
+  // modes from the draw).
   VkPipeline surroundHdr(bool tp10, bool sharpen, bool plain) const {
     if (tp10) return tp10_[kDirectSurroundHdr].get({plain});
     return hdr_[sharpen ? kHdrSurroundSharpen : kHdrSurround].get({plain});
@@ -242,6 +247,7 @@ class Pipelines {
   // Queues a job and registers its slot for the destructor.
   void add(std::vector<Job>& jobs, const Desc& desc, VkRenderPass pass, const char* what,
            VkPipeline* pipeline, VkPipelineLayout layout = VK_NULL_HANDLE);
+  void addRoomCapture(std::vector<Job>& jobs, Desc screen, VkPipeline& pipeline, VkPipelineLayout layout);
   // Adds the common modes' surround pipelines of these sources (all of one
   // shader and layout) for the eye passes, each with every finish.
   void addSurround(std::vector<Job>& jobs, std::initializer_list<SurroundSource> sources,
@@ -337,6 +343,8 @@ class Pipelines {
   VkPipelineLayout q08cLayout_[kQ08cSitings] = {}, q08cKeyLayout_[kQ08cSitings] = {};
   Variants q08c_[kQ08cSitings][kDirectCount];
   Variants hdr_[kHdrCount];
+  VkPipeline capture_[2] = {}, captureTp10_[2] = {};  // SDR, HDR
+  VkPipeline captureQ08c_[kQ08cSitings] = {};
   // Per finish; for the eye pass and the plain one.
   VkPipeline surround_[kFinishCount][2][kProjectionCount][kSourceCount][kCutCount] = {};
   // Mask read after or before the picture; without and with the tone look.

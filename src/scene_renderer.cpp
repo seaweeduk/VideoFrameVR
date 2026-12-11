@@ -395,7 +395,7 @@ void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMo
 }
 
 void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, int index,
-                              const VideoDraw& v, ClearMode clear, float sharpen) {
+                              const VideoDraw& v, ClearMode clear, float sharpen, bool roomCapture) {
   stereoRect(v.format.stereo, index, eye.stereo);
   uint32_t flags = 0;
   if (v.flip) flags |= kFlip;
@@ -442,8 +442,10 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
       eye.stereo[k] *= 1.0f - 2.0f * hidden[k];
     }
     const ScreenPush p = screenPush(v, clear, sharpen, flags, yuv);
-    bind(yuv && yuv->hdr() ? pipelines_.screenHdr(src.tp10, sharpen > 0.0f, pass)
-                           : general(true, false, false));
+    const bool hdr = yuv && yuv->hdr();
+    bind(roomCapture ? pipelines_.roomCapture(src.tp10, src.q08c, hdr)
+         : hdr       ? pipelines_.screenHdr(src.tp10, sharpen > 0.0f, pass)
+                     : general(true, false, false));
     pushEye(cmd, eye);
     pushDraw(cmd, p);
     vkCmdDraw(cmd, 2 * 65, 1, 0, 0);

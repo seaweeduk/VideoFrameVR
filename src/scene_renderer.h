@@ -140,10 +140,11 @@ class SceneRenderer {
     screenLight_.collect();
     return screenLight_.readback();
   }
-  // The same of Afterglow's capture, for HorizonColour.
-  const ImageReadback::Pixels& pictureGlowReadback() {
+  // No pixels on switching environments until the first copy at the
+  // size HorizonColour or RoomLights expects.
+  ImageReadback::Pixels pictureGlowReadback(uint32_t size) {
     glow_.collect();
-    return glow_.readback();
+    return glow_.readback(size);
   }
   // The times of the slot's last frame, once its slot is reused (never
   // waits); false if they are not there.
@@ -191,7 +192,7 @@ class SceneRenderer {
                    const EyeFrame& eyes, const EyeMatrices* matrices);
   // sharpen: the strength (VideoDraw::sharpen), 0 off.
   void drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, int index, const VideoDraw& video,
-                 ClearMode clear, float sharpen);
+                 ClearMode clear, float sharpen, bool roomCapture = false);
   // A surround draw's own pipeline (a common mode's or the colour key's), if
   // it has one; else VK_NULL_HANDLE, for a general one. p: its push constants.
   VkPipeline surroundPipeline(const VideoDraw& video, Pipelines::SurroundSource source,

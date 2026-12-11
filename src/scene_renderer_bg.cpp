@@ -2,6 +2,7 @@
 
 #include "direct_video.h"
 #include "gl_interop.h"
+#include "room_asset.h"
 #include "xr_context.h"
 
 #include <cstdint>
@@ -31,7 +32,9 @@ struct FlatPicture {
     const void* image;
     uint64_t generation;
     float size[3], adjust[3], balance[3];
-    float range[4];  // a held decoded frame's, which the picture's adjustments change in place
+    // Picture adjustments and HDR tone mapping can change a held frame
+    // in place, including the knee and slope in the first two matrix slots.
+    float range[4], matrix[4];
     uint32_t bits;
   } look;
 };
@@ -43,6 +46,7 @@ FlatPicture flatPicture(const VideoDraw& video) {
   f.draw = video;
   f.draw.screen = ScreenPlacement{};
   f.draw.screen.size = video.screen.size;
+  f.draw.screen.mountWidth = video.screen.mountWidth;
   f.draw.screen.size.curve = 0.0f;
   f.draw.screen.size.elevation = 0.0f;  // straight ahead of captureEye
   f.draw.antiShimmer = AntiShimmer::Off;
@@ -55,7 +59,11 @@ FlatPicture flatPicture(const VideoDraw& video) {
   look.image = t.yuv ? static_cast<const void*>(t.yuv) : t.shared ? static_cast<const void*>(t.shared)
                                                                   : static_cast<const void*>(t.image);
   look.generation = t.yuv ? t.yuv->serial() : t.shared ? t.shared->content() : 0;
-  if (t.yuv) std::copy(t.yuv->color().range, t.yuv->color().range + 4, look.range);
+  if (t.yuv) {
+    const YuvColor& color = t.yuv->color();
+    std::copy_n(color.range, 4, look.range);
+    std::copy_n(color.matrix, 4, look.matrix);
+  }
   look.size[0] = plane.width();
   look.size[1] = plane.height();
   look.size[2] = plane.distance();
@@ -337,7 +345,8 @@ void SceneRenderer::recordPictureGlow(const GpuContext::FrameSlot& slot, const F
                                       const VideoDraw* video) {
   if (testPattern_) return;
   const std::optional<VideoDraw>& open = scene.video;
-  if (scene.environment != Environment::Afterglow || !open || !open->texture ||
+  const bool captureOnly = roomAsset(scene.environment) != nullptr;
+  if ((!captureOnly && scene.environment != Environment::Afterglow) || !open || !open->texture ||
       open->format.projection != Projection::Flat) {
     glow_.forget();
     return;
@@ -349,12 +358,14 @@ void SceneRenderer::recordPictureGlow(const GpuContext::FrameSlot& slot, const F
   // and the light blurs it again, so nothing of the decoded frame's detail
   // survives anyway.
   const FlatPicture flat = flatPicture(*video);
-  if (glow_.beginCapture(slot, &flat.look, sizeof flat.look)) {
-    const VkRect2D area{{0, 0}, {PictureGlow::kCaptureSize, PictureGlow::kCaptureSize}};
+  const uint32_t size = captureOnly ? PictureGlow::kRoomSize : PictureGlow::kCaptureSize;
+  if (glow_.beginCapture(slot, &flat.look, sizeof flat.look, size)) {
+    const VkRect2D area{{0, 0}, {size, size}};
     const EyePass plain{true};
-    drawVideo(slot.cmd, plain, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f);
+    drawVideo(slot.cmd, plain, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f, captureOnly);
     glow_.endCapture(slot, scene.afterglow.seconds);
   }
+  if (captureOnly) return;
   glow_.ease(slot.cmd, scene.afterglow.seconds);
   // The screen's light on the floor, at full strength: the eyes' draws
   // scale it (drawAfterglowLight).

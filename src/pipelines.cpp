@@ -57,7 +57,7 @@ using Constants = Pipelines::Constants;
 
 // The specialization constants' ids. surround.frag's (shaders/surround.frag
 // says what each value means; kKeyFirst is in its COLOUR_KEY build alone), of
-// which screen.frag reads kSource alone (shaders/screen.frag).
+// which screen.frag shares kSource (shaders/screen.frag).
 enum SurroundConstant : uint32_t {
   kProjection = 0,
   kSource = 1,
@@ -67,6 +67,7 @@ enum SurroundConstant : uint32_t {
   kToneLook = 5,
   kKeyFirst = 6,
 };
+enum ScreenConstant : uint32_t { kRoomCapture = 0 };
 // panel.frag's (shaders/panel.frag): which panel pipeline it is, 0 for kPanel.
 enum PanelConstant : uint32_t { kPanelLook = 0 };
 enum PanelLook : int32_t { kPointed = 1, kFaded = 2, kStars = 3, kOcclusion = 4 };
@@ -89,13 +90,15 @@ constexpr int32_t sourceConstant(Pipelines::SurroundSource source) {
 }
 
 // surround.frag's general pipelines, everything from the draw, unsharpened;
-// for a Q08C frame with its source (screen.frag reads the source alone).
+// for a Q08C frame with its source.
 constexpr Constants kGeneral = Constants{}
                                    .set(kProjection, kFromDraw)
                                    .set(kSource, kFromDraw)
                                    .set(kSeeThrough, kFromDraw)
                                    .set(kSharpen, false);
 constexpr Constants kYcbcrGeneral = kGeneral.set(kSource, sourceConstant(Pipelines::kYcbcr));
+constexpr Constants kYcbcrScreen =
+    Constants{}.set(kRoomCapture, false).set(kSource, sourceConstant(Pipelines::kYcbcr));
 
 // The surround's vertex stage, for its general pipelines, the decoder frames'
 // and the common and keyed ones.
@@ -210,7 +213,7 @@ constexpr Pipelines::Recipe Pipelines::kQ08cRecipes[kQ08cCount] = {
      {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
       kYcbcrGeneral.set(kSeeThrough, kPackedMask)}},
     {kDirectScreen, "screen (Q08C)",
-     {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kBlended, kYcbcrGeneral, Target::Both}},
+     {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kBlended, kYcbcrScreen, Target::Both}},
     {kDirectMaskRedBlue, "surround (mask first, red and blue, Q08C)",
      {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
       kYcbcrGeneral.set(kSeeThrough, kPackedRedBlue)}},
@@ -298,6 +301,7 @@ bool Pipelines::init(GpuContext& gpu, const EyeTargets& targets,
   static_assert(inIdOrder(kRecipes), "kRecipes: one recipe per Id, in Id order");
   std::vector<Job> jobs;
   addRecipes(jobs, kRecipes, pipelines_, layout_, keyLayout_);
+  addRoomCapture(jobs, kRecipes[kScreen].desc, capture_[0], layout_);
   // SteamVR's environment reads a fragment's size where the device has
   // density maps (its build for them needs their feature), in either pass.
   if (gpu.caps().foveation)
@@ -319,6 +323,8 @@ bool Pipelines::initTp10(VkDescriptorSetLayout setLayout, VkDescriptorSetLayout 
   std::vector<Job> jobs;
   if (!addDirect(jobs, setLayout, maskSetLayout, kTp10Recipes, tp10Layout_, tp10KeyLayout_, tp10_))
     return false;
+  addRoomCapture(jobs, kTp10Recipes[kDirectScreen].desc, captureTp10_[0], tp10Layout_);
+  addRoomCapture(jobs, kTp10Recipes[kDirectScreenHdr].desc, captureTp10_[1], tp10Layout_);
   addSurround(jobs, {kTp10}, kSpirv_surround_tp10_frag, tp10Layout_);
   addKeyed(jobs, kTp10, kSpirv_surround_colour_key_tp10_frag, kSpirv_key_distance_tp10_frag,
            tp10KeyLayout_, tp10Layout_);
@@ -334,6 +340,7 @@ bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
                    q08cKeyLayout_[s], q08c_[s]))
       return false;
     const auto source = static_cast<SurroundSource>(kYcbcr + s);
+    addRoomCapture(jobs, kQ08cRecipes[kDirectScreen].desc, captureQ08c_[s], q08cLayout_[s]);
     addSurround(jobs, {source}, kSpirv_surround_frag, q08cLayout_[s]);
     addKeyed(jobs, source, kSpirv_surround_colour_key_frag, kSpirv_key_distance_frag,
              q08cKeyLayout_[s], q08cLayout_[s]);
@@ -345,7 +352,14 @@ bool Pipelines::initHdr() {
   static_assert(inIdOrder(kHdrRecipes), "kHdrRecipes: one recipe per kHdr..., in order");
   std::vector<Job> jobs;
   addRecipes(jobs, kHdrRecipes, hdr_, layout_, keyLayout_);
+  addRoomCapture(jobs, kHdrRecipes[kHdrScreen].desc, capture_[1], layout_);
   return createAll(jobs);
+}
+
+void Pipelines::addRoomCapture(std::vector<Job>& jobs, Desc screen, VkPipeline& pipeline,
+                               VkPipelineLayout layout) {
+  screen.constants = screen.constants.set(kRoomCapture, true);
+  add(jobs, screen, plainEyePass_, "room light capture", &pipeline, layout);
 }
 
 void Pipelines::addVariants(std::vector<Job>& jobs, const Desc& desc, const char* name,
@@ -555,14 +569,15 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   const VkVertexInputBindingDescription binding{0, sizeof(RoomVertex), VK_VERTEX_INPUT_RATE_VERTEX};
   const VkVertexInputAttributeDescription attributes[] = {
       {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(RoomVertex, position)},
-      {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RoomVertex, u)}};
+      {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RoomVertex, u)},
+      {2, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(RoomVertex, weights)}};
   static_assert(offsetof(RoomVertex, v) == offsetof(RoomVertex, u) + sizeof(float));
   VkPipelineVertexInputStateCreateInfo vertexInput{
       VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
   if (mesh) {
     vertexInput.vertexBindingDescriptionCount = 1;
     vertexInput.pVertexBindingDescriptions = &binding;
-    vertexInput.vertexAttributeDescriptionCount = 2;
+    vertexInput.vertexAttributeDescriptionCount = 3;
     vertexInput.pVertexAttributeDescriptions = attributes;
   }
   VkPipelineInputAssemblyStateCreateInfo assembly{

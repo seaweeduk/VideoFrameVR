@@ -74,7 +74,21 @@ void PictureGlow::init(GpuContext& gpu, const Pipelines& pipelines, VkRenderPass
   format_ = format;
 }
 
-bool PictureGlow::create() {
+bool PictureGlow::createCapture() {
+  const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                                  VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+  if (!gpu_->createImage(kCaptureSize, kCaptureSize, 1, format_, usage, captureImage_, "picture glow capture") ||
+      !readback_.create(*gpu_, kCaptureSize, format_, "picture glow readback") ||
+      !createOffscreenFramebuffer(*gpu_, plainPass_, captureImage_.view, kCaptureSize, kCaptureSize,
+                                  captureTarget_, "picture glow capture"))
+    return false;
+  capture_.image = captureImage_.image;
+  capture_.view = captureImage_.view;
+  capture_.width = capture_.height = kCaptureSize;
+  return true;
+}
+
+bool PictureGlow::createGlow() {
   if (!createImages()) return false;
   constexpr VkColorComponentFlags rgba = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                                          VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
@@ -90,17 +104,12 @@ bool PictureGlow::create() {
 bool PictureGlow::createImages() {
   GpuContext& gpu = *gpu_;
   const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-  if (!gpu.createImage(kCaptureSize, kCaptureSize, 1, format_, usage | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-                       captureImage_, "picture glow capture") ||
-      !readback_.create(gpu, kCaptureSize, format_, "picture glow readback") ||
-      !gpu.createImage(kGlowSize, kGlowSize, kGlowLevels, kGlowFormat, usage, glowImages_[0], "picture glow") ||
+  if (!gpu.createImage(kGlowSize, kGlowSize, kGlowLevels, kGlowFormat, usage, glowImages_[0], "picture glow") ||
       !gpu.createImage(kGlowSize, kGlowSize, kGlowLevels, kGlowFormat, usage, glowImages_[1], "picture glow") ||
       !createOffscreenPass(gpu, kGlowFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT, glowPass_,
                            "picture glow pass") ||
-      !createOffscreenFramebuffer(gpu, plainPass_, captureImage_.view, kCaptureSize, kCaptureSize,
-                                  captureTarget_, "picture glow capture") ||
       !gpu.createImage(kFloorWidth, kFloorHeight, 1, kGlowFormat, usage, floorImage_, "picture glow floor") ||
       !createOffscreenFramebuffer(gpu, glowPass_, floorImage_.view, kFloorWidth, kFloorHeight, floorTarget_,
                                   "picture glow floor"))
@@ -109,9 +118,6 @@ bool PictureGlow::createImages() {
   floor_.view = floorImage_.view;
   floor_.width = kFloorWidth;
   floor_.height = kFloorHeight;
-  capture_.image = captureImage_.image;
-  capture_.view = captureImage_.view;
-  capture_.width = capture_.height = kCaptureSize;
   for (int i = 0; i < 2; ++i) {
     if (!createLevels(glowImages_[i], glowPass_, glowLevels_[i], glowTargets_[i])) return false;
     glows_[i].image = glowImages_[i].image;
@@ -145,16 +151,18 @@ bool PictureGlow::createLevels(const GpuImage& image, VkRenderPass pass, std::ve
   return true;
 }
 
-bool PictureGlow::beginCapture(const GpuContext::FrameSlot& slot, const void* look, size_t bytes) {
-  if (state_ == State::Empty) state_ = create() ? State::Ready : State::Failed;
-  if (state_ != State::Ready) return false;
+bool PictureGlow::beginCapture(const GpuContext::FrameSlot& slot, const void* look, size_t bytes, uint32_t size) {
+  if (captureState_ == State::Empty) captureState_ = createCapture() ? State::Ready : State::Failed;
+  if (captureState_ != State::Ready) return false;
   const auto* begin = static_cast<const uint8_t*>(look);
-  if (look_.size() == bytes && std::equal(begin, begin + bytes, look_.begin())) return false;
+  if (size == readback_.size() && look_.size() == bytes && std::equal(begin, begin + bytes, look_.begin()))
+    return false;
+  readback_.setSize(size);
   look_.assign(begin, begin + bytes);
   // After the last frame's reads of the capture.
   vkCmdPipelineBarrier(slot.cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0, nullptr, 0, nullptr);
-  const VkRect2D area{{0, 0}, {kCaptureSize, kCaptureSize}};
+  const VkRect2D area{{0, 0}, {size, size}};
   beginOffscreenPass(slot.cmd, plainPass_, captureTarget_, area, true);
   setViewport(slot.cmd, area);
   return true;
@@ -183,7 +191,9 @@ void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now) {
                VK_ACCESS_SHADER_READ_BIT);
   readback_.copy(slot, captureImage_.image, 0);
   progress_.capturedAt = now;
-  if (progress_.glow == Glow::Dark) {
+  // Switching back from a baked room, seed the glow from the new
+  // full-size capture even if paused, rather than blending from an old glow.
+  if (readback_.size() == kRoomSize || progress_.glow == Glow::Dark) {
     progress_.glow = Glow::Captured;
     progress_.litAt = now;
   } else if (progress_.glow == Glow::Settled) {
@@ -196,6 +206,8 @@ void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now) {
 
 void PictureGlow::ease(VkCommandBuffer cmd, double now) {
   if (progress_.glow == Glow::Dark || progress_.glow == Glow::Settled) return;
+  if (glowState_ == State::Empty) glowState_ = createGlow() ? State::Ready : State::Failed;
+  if (glowState_ != State::Ready) return;
   // The first glow is the capture itself: the picture's light comes in from
   // nothing over it (light()). The last step goes the rest of the way,
   // which half floats would not quite cover.

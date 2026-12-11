@@ -13,8 +13,14 @@ and clear of furniture, including at the edges of a curved screen.
    RGB on each `v` line gives the fraction of light that dims, then the
    screen spill from the left and right halves. Use linear weights in
    [0, 1], with green and blue totalling at most 1. The default is
-   `1 0.5 0.5`. Use `0 0 0` for permanent accent lights. Subdivide broad
-   surfaces wherever the spill changes direction. Export furniture before
+   `1 0.5 0.5`. Use `0 0 0` for permanent accent lights. For rounded edges
+   append `metal` or `leather` and the direction of the outward normal in degrees in
+   the XZ plane (0 along +X, 90 along +Z). Keep the highlights out of
+   the bake on these edges: the shader moves them with the eye. For example,
+   `v 1 -0.5 0 1 0.1 0.3 leather -90` faces the screen. Subdivide broad
+   surfaces wherever the spill changes direction. The screen is sampled
+   in four columns and two rows. Space vertices near it at most half a
+   column apart to keep the falloff smooth. Export furniture before
    walls so depth testing can skip atlas reads behind the furniture.
 2. Bake the finished lighting, including shadows, into one atlas. Pad islands
    for mip filtering. Save as `name.tga`, uncompressed 32-bit, straight sRGB

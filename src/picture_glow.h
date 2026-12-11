@@ -28,12 +28,17 @@ class Pipelines;
 //  - when the glow or the screen's place has changed, the screen's light on
 //    the floor, the same for both eyes (shaders/afterglow_pool.frag).
 // That is five passes for each new picture, and none once it has settled.
+// Baked rooms use only the first step, at lower resolution (RoomLights).
 // SceneRenderer records it before the eye passes, drawing the picture into
 // the capture pass between beginCapture() and endCapture(). Nothing is made
 // before it is first needed.
 class PictureGlow {
  public:
   static constexpr uint32_t kCaptureSize = 128;
+  // Eight averages need less detail than the glow. Sampling each changed
+  // picture at 120 Hz still copies fewer texels/s than 128 x 128 at 12 Hz.
+  static constexpr uint32_t kRoomSize = 40;
+  static_assert(kRoomSize < kCaptureSize && kRoomSize % 4 == 0, "room capture must fit and split into quarters");
   static constexpr uint32_t kGlowSize = 32;
   static constexpr uint32_t kGlowLevels = 3;  // 32 down to 8
   // The floor light's texels: the corners of afterglow_light.glsl's pool,
@@ -49,12 +54,14 @@ class PictureGlow {
   // the screen shows) differs from the last capture's. True: the capture
   // pass has begun; draw the picture over all of it as
   // ScreenLight::captureEye() sees it, then endCapture().
-  bool beginCapture(const GpuContext::FrameSlot& slot, const void* look, size_t bytes);
-  // `now`: seconds.
+  bool beginCapture(const GpuContext::FrameSlot& slot, const void* look, size_t bytes, uint32_t size);
+  // `now`: seconds. At kRoomSize the glow itself isn't drawn.
   void endCapture(const GpuContext::FrameSlot& slot, double now);
   // Reads the newest copy of the capture the GPU has finished (each loop).
   void collect() { readback_.collect(); }
-  const ImageReadback::Pixels& readback() const { return readback_.pixels(); }
+  ImageReadback::Pixels readback(uint32_t size) const {
+    return size == readback_.size() ? readback_.pixels() : ImageReadback::Pixels{};
+  }
   // The glow a step toward the last capture, at `now` seconds, unless it
   // is there.
   void ease(VkCommandBuffer cmd, double now);
@@ -91,7 +98,8 @@ class PictureGlow {
     int current = 0;
     double easedAt = 0, capturedAt = 0, litAt = 0;
   };
-  bool create();
+  bool createCapture();
+  bool createGlow();
   bool createImages();
   // A view and a framebuffer of each of image's levels.
   bool createLevels(const GpuImage& image, VkRenderPass pass, std::vector<Texture>& levels,
@@ -103,7 +111,7 @@ class PictureGlow {
   const Pipelines* pipelines_ = nullptr;
   VkRenderPass plainPass_ = VK_NULL_HANDLE;
   VkFormat format_ = VK_FORMAT_UNDEFINED;
-  State state_ = State::Empty;
+  State captureState_ = State::Empty, glowState_ = State::Empty;
   // The capture and the two glows, with a view and framebuffer per level.
   GpuImage captureImage_, glowImages_[2];
   Texture capture_, glows_[2];

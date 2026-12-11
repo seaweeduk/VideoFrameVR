@@ -10,6 +10,7 @@
 #include "flat_screen.h"
 #include "foveation.h"
 #include "panel_hover.h"
+#include "room_lights.h"
 #include "stereo_correction.h"
 #include "video_format.h"
 #include "video_memory.h"
@@ -111,6 +112,7 @@ struct FrameScene {
   ClearMode clear = ClearMode::Dark;
   Environment environment = Environment::None;  // room-fixed, behind a flat screen
   FloorPose floor;  // origin and heading shared by the background draws
+  RoomLightPush roomLight;  // baked rooms only
   AuroraScene aurora;  // Environment::SteamVr's
   AfterglowScene afterglow;  // Environment::Afterglow's
   std::optional<VideoDraw> video;

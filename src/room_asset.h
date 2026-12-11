@@ -20,7 +20,7 @@ struct RoomSeat {
 struct RoomVertex {
   Vec3 position;
   float u, v;
-  uint8_t weights[4];  // house lights, left and right screen spill, padding
+  uint8_t weights[4];  // house, left and right spill, rounded edge (0: matte)
 };
 
 // Centred on the room's -Z axis. Metres from the first seat's eyes,

@@ -10,6 +10,12 @@ void Surroundings::update(const Input& in) {
   shown_ = in.shown ? in.chosen : Environment::None;
   aurora_.seconds = in.now;
   floor_ = in.floor;
+  if (in.room) {
+    if (!lights_) lights_.emplace();
+    lights_->update(*in.room, in.now, in.capture);
+  } else {
+    lights_.reset();
+  }
   updateAfterglow(in);
   // SteamVR's theatre: while a picture is open in its look.
   if (shown_ != Environment::SteamVr) {
@@ -109,6 +115,7 @@ void Surroundings::updateAfterglow(const Input& in) {
   // The colours are kept until the room's own light is back.
   if (shown_ != Environment::Afterglow || (!in.picture && afterglow_.room >= 1.0f)) {
     horizon_.reset();
+    horizonSaw_ = 0;  // a baked room can keep the same paused capture
   } else if (in.picture) {
     if (in.capture.serial != horizonSaw_ && in.capture.pixels) {
       horizonSaw_ = in.capture.serial;
@@ -134,4 +141,5 @@ void Surroundings::addTo(FrameScene& scene) const {
   scene.floor = floor_;
   scene.aurora = aurora_;
   scene.afterglow = afterglow_;
+  if (lights_) scene.roomLight = lights_->light();
 }
