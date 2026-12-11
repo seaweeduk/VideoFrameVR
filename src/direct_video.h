@@ -37,6 +37,8 @@ class DirectFrame {
   // A Q10C decoder buffer: sampled through its TP10 descriptors
   // (DirectVideo::bindTp10) by the pipelines for it, not as texture().
   bool tp10() const { return tp10_; }
+  // All luma rows fit in the first TP10 descriptor.
+  bool singleTp10Band() const;
   // HDR (PQ or HLG) video: drawn by the HDR builds of the eye shaders, with
   // color()'s tone values (HdrTone) where SDR frames have Kr, Kb.
   bool hdr() const { return hdr_; }

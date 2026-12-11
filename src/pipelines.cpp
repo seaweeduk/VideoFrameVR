@@ -104,6 +104,8 @@ constexpr Constants kTp10Tap = Constants{}
                                    .set(kScreenPass, kOrdinary)
                                    .set(kSource, sourceConstant(Pipelines::kTp10))
                                    .set(kSingleTap, true);
+// screen.frag's TP10 build alone: the luma fits in descriptor zero.
+constexpr Constants kSingleBandTap = kTp10Tap.set(3, true);
 
 // The surround's vertex stage, for its general pipelines, the decoder frames'
 // and the common and keyed ones.
@@ -208,6 +210,10 @@ constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
      {kSpirv_screen_vert, kSpirv_screen_tp10_frag, kStrip, kBlended, kTp10Tap, Target::Both}},
     {kDirectScreenTapHdr, "screen (TP10, HDR, one tap)",
      {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque, kTp10Tap, Target::Both}},
+    {kDirectScreenBand, "screen (TP10, one tap, one band)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_frag, kStrip, kBlended, kSingleBandTap, Target::Both}},
+    {kDirectScreenBandHdr, "screen (TP10, HDR, one tap, one band)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque, kSingleBandTap, Target::Both}},
     {kDirectScreenHdr, "screen (TP10, HDR)",
      {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque, {}, Target::Both}},
     {kDirectSurroundHdr, "surround (TP10, HDR)",

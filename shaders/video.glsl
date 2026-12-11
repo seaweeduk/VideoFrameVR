@@ -86,6 +86,11 @@ layout(set = 0, binding = 0) uniform sampler2D tp10Bands[8];
 
 float tp10Luma(sampler2D chroma, vec2 p) {
   float h = float(2 * textureSize(chroma, 0).y), full = float(textureSize(tp10Bands[0], 0).y);
+#ifdef TP10_SCREEN
+  // Keep the general lookup's row rounding. Testing full == h in the
+  // shader instead of at import slowed multiband frames on the Frame.
+  if (kSingleBand) return textureLod(tp10Bands[0], vec2(p.x, (p.y * h) / h), 0.0).r;
+#endif
   float step = floor(full / 128.0) * 64.0;
   int last = full < h ? int(ceil((h - full) / step)) : 0;
   float row = p.y * h;
