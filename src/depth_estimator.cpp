@@ -206,6 +206,15 @@ struct Image {
   float at(int x, int y) const { return data[y * stride + x]; }
 };
 
+bool hasExcluded(const Image& im, int x0, int width, int y0, int height) {
+  bool any = false;
+  for (int y = 0; y < height; ++y) {
+    const float* v = im.data + (y0 + y) * im.stride + x0;
+    for (int x = 0; x < width; ++x) any |= !(v[x] >= 0);
+  }
+  return any;
+}
+
 // The patch reduced F times (F×F averages of what is not clear; outside if
 // any is, clear if all are). A row of the result at a time, each of its
 // pixels adding up its F×F values in the same order as one on its own would,
@@ -215,6 +224,18 @@ void shrinkBy(const Image& im, std::vector<float>& out, std::vector<float>& sums
               std::vector<int>& counts, std::vector<int>& outside) {
   const int w = im.width / F, h = im.height / F;
   out.resize(static_cast<size_t>(w) * h);
+  // Usually every block has all F×F pixels. Average them directly without
+  // keeping a count and an outside flag for each one.
+  if (!hasExcluded(im, 0, w * F, 0, h * F)) {
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < w; ++x) {
+        float value = 0;
+        for (int j = 0; j < F; ++j)
+          for (int i = 0; i < F; ++i) value += im.at(F * x + i, F * y + j);
+        out[y * w + x] = value / (F * F);
+      }
+    return;
+  }
   sums.resize(w);
   counts.resize(w);
   outside.resize(w);
@@ -350,12 +371,7 @@ void excluded(const Image& im, int n, int x0, int count, int y0, int rows, std::
   const int width = count + n - 1, height = rows + n - 1, row = width + 1;
   out.assign(static_cast<size_t>(rows) * count, 0);
   // Most patches have nothing to leave out.
-  bool any = false;
-  for (int y = 0; y < height; ++y) {
-    const float* v = im.data + (y0 + y) * im.stride + x0;
-    for (int x = 0; x < width; ++x) any |= v[x] < 0;
-  }
-  if (!any) return;
+  if (!hasExcluded(im, x0, width, y0, height)) return;
   sums.assign(static_cast<size_t>(height + 1) * row, 0);
   for (int y = 0; y < height; ++y)
     for (int x = 0; x < width; ++x) {
@@ -532,18 +548,23 @@ void correlateAll(const Image& l, const Image& r, const Pass& p, Scratch& s,
     for (int i = 0; i < length; ++i)
       s.rightRows[y * length + i] = r.at(centre + ((dA + i + 1) >> 1), ry0 + y);
   s.products.assign(static_cast<size_t>(ryCount) * count, 0.0);
-  const int together = std::max(1, kTogether / count);
-  for (int first = 0; first < ryCount; first += together) {
-    const int last = std::min(ryCount, first + together);
-    for (int y = 0; y < n; ++y)
-      for (int x = 0; x < n; ++x) {
-        const float* a = s.leftRows.data() + static_cast<size_t>(y) * length + back - 2 * x;
-        for (int j = first; j < last; ++j) {
-          const float* b = s.rightRows.data() + static_cast<size_t>(j + y) * length + 2 * x;
-          double* sum = s.products.data() + static_cast<size_t>(j) * count;
-          for (int i = 0; i < count; ++i) sum[i] += a[i] * b[i];
+  for (int j = 0; j < ryCount; ++j) {
+    double* sum = s.products.data() + static_cast<size_t>(j) * count;
+    for (int y = 0; y < n; ++y) {
+      const float* a = s.leftRows.data() + y * length + back;
+      const float* b = s.rightRows.data() + (j + y) * length;
+      // Add four successive pixels before storing a sum, in the same order
+      // as correlate(): each product rounds to float before the double add.
+      int x = 0;
+      for (; x + 3 < n; x += 4)
+        for (int i = 0; i < count; ++i) {
+          const int u = i - 2 * x, v = i + 2 * x;
+          sum[i] = sum[i] + a[u] * b[v] + a[u - 2] * b[v + 2] +
+                   a[u - 4] * b[v + 4] + a[u - 6] * b[v + 6];
         }
-      }
+      for (; x < n; ++x)
+        for (int i = 0; i < count; ++i) sum[i] += a[i - 2 * x] * b[i + 2 * x];
+    }
   }
 
   const double pixels = static_cast<double>(n) * n;
