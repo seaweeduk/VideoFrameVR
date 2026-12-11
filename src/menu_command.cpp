@@ -54,6 +54,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetPointerHue: return "SetPointerHue";
     case C::SetSlideshow: return "SetSlideshow";
     case C::SetAfterVideo: return "SetAfterVideo";
+    case C::SetPlaybackEnvironment: return "SetPlaybackEnvironment";
     case C::SetEnvironment: return "SetEnvironment";
     case C::SetSubtitleSize: return "SetSubtitleSize";
     case C::SetSubtitleRaise: return "SetSubtitleRaise";
@@ -252,6 +253,8 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kPercent);
     case C::SetPacking:
       return indexBelow(v, static_cast<int>(Packing::kCount));
+    case C::SetPlaybackEnvironment:
+      return v == -1 || indexBelow(v, kEnvironmentCount);
     case C::SetEnvironment:
       return indexBelow(v, kEnvironmentCount);
     case C::SetRefreshRate:

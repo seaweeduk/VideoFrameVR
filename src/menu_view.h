@@ -145,7 +145,8 @@ struct MenuViewLayout {
   bool streaming = false;
   bool recordless = false;  // ... one without a record of its own: no rating (PlaybackSession::recognised())
   int videoWidth = 0, videoHeight = 0;
-  int environment = 0;  // what surrounds the flat screen (Environment)
+  int environment = 0;  // browsing (Environment)
+  int playbackEnvironment = -1;  // Environment, or -1 to follow browsing
   bool autoPassthrough = false;  // passthrough switches itself on for videos made for it
   bool keyGreen = false;         // a PC whose runtime doesn't blend: passthrough draws the room green
   bool passthroughAvailable = false;  // the runtime blends, or keyGreen is on in its place
@@ -210,7 +211,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  greenScreenFound, keyPicking, keyPickNote, packedAlpha, maskFormat, maskLayers,
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                  decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
-                 autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
+                 playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                  roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, pointerColour,
                  foveationAvailable, foveation,
                  showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
@@ -223,7 +224,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     greenScreenFound, keyPicking, keyPickNote, gpuMemoryFailed, packedAlpha, maskFormat, maskLayers,
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                     decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
-                    autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
+                    playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                     roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, pointerColour,
                     foveationAvailable, foveation,
                     showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,

@@ -108,6 +108,9 @@ Strings germanStrings(const Strings& english) {
   s.folderUnavailable = "Ordner nicht verfügbar";
   s.previousPlaces = "Vorige Orte";
   s.morePlaces = "Weitere Orte";
+  s.browsingEnvironment = "Stöbern";
+  s.playbackEnvironment = "Wiedergabe";
+  s.sameAsBrowsing = "Wie beim Stöbern";
   s.environment = "Um die Leinwand";
   s.environments[0] = "Aus";
   s.environments[1] = "Sternenhimmel";
@@ -203,7 +206,6 @@ Strings germanStrings(const Strings& english) {
   s.done = "Fertig";
   s.readingFolder = "Ordner wird gelesen …";
   s.groupMenu = "Menü";
-  s.groupView = "Ansicht";
   s.general = "Allgemein";
   s.stereoFocus = "Stereofokus";
   s.groupScreen = "Leinwand";

@@ -108,6 +108,9 @@ Strings spanishStrings(const Strings& english) {
   s.folderUnavailable = "Carpeta no disponible";
   s.previousPlaces = "Lugares anteriores";
   s.morePlaces = "Más lugares";
+  s.browsingEnvironment = "Navegación";
+  s.playbackEnvironment = "Reproducción";
+  s.sameAsBrowsing = "Igual que al navegar";
   s.environment = "Alrededor de la pantalla";
   s.environments[0] = "No";
   s.environments[1] = "Cielo nocturno";
@@ -203,7 +206,6 @@ Strings spanishStrings(const Strings& english) {
   s.done = "Listo";
   s.readingFolder = "Leyendo carpeta …";
   s.groupMenu = "Menú";
-  s.groupView = "Vista";
   s.general = "General";
   s.stereoFocus = "Enfoque estéreo";
   s.groupScreen = "Pantalla";

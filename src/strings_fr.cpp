@@ -108,6 +108,9 @@ Strings frenchStrings(const Strings& english) {
   s.folderUnavailable = "Dossier indisponible";
   s.previousPlaces = "Emplacements précédents";
   s.morePlaces = "Autres emplacements";
+  s.browsingEnvironment = "Navigation";
+  s.playbackEnvironment = "Lecture";
+  s.sameAsBrowsing = "Comme en navigation";
   s.environment = "Autour de l'écran";
   s.environments[0] = "Non";
   s.environments[1] = "Ciel étoilé";
@@ -203,7 +206,6 @@ Strings frenchStrings(const Strings& english) {
   s.done = "Terminé";
   s.readingFolder = "Lecture du dossier …";
   s.groupMenu = "Menu";
-  s.groupView = "Vue";
   s.general = "Général";
   s.stereoFocus = "Focus stéréo";
   s.groupScreen = "Écran";

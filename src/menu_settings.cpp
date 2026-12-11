@@ -206,27 +206,32 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
           .tip(at.batteryHint);
   }
 
-  // The view: what surrounds the flat screen, from a list, and passthrough
-  // for videos made for it.
+  // Around the screen: browsing and playback, then passthrough.
   {
-    GroupLayout view = page.group(1, t.groupView);
-    view.labelsFor({t.environment});
-    const bool open = openList_.is(Dropdown::Environment);
-    Row environment = view.select(t.environment, t.environments[view_.environment], [this] {
-      openList_.toggle(Dropdown::Environment);
-      return MenuCommand{};
-    }, open);
-    environment.control().opens = Dropdown::Environment;
-    if (open) {
-      const Button opener = environment.control();
+    GroupLayout view = page.group(1, t.environment);
+    view.labelsFor({t.browsingEnvironment, t.playbackEnvironment});
+    auto environment = [&](const char* label, Dropdown list, int chosen, MenuCommand::Type type) {
+      auto name = [&](int i) { return i < 0 ? t.sameAsBrowsing : t.environments[i]; };
+      const bool open = openList_.is(list);
+      Row row = view.select(label, name(chosen), [this, list] {
+        openList_.toggle(list);
+        return MenuCommand{};
+      }, open);
+      row.control().opens = list;
+      if (!open) return;
+      const Button opener = row.control();
       std::vector<Button> entries;
-      for (int i = 0; i < kEnvironmentCount; ++i)
-        entries.push_back(textButton(t.environments[i], Icon::None, [this, i] {
+      const int first = list == Dropdown::PlaybackEnvironment ? -1 : 0;
+      for (int i = first; i < kEnvironmentCount; ++i)
+        entries.push_back(textButton(name(i), Icon::None, [this, type, i] {
           openList_.close();
-          return command(MenuCommand::SetEnvironment, i)();
-        }, i == view_.environment));
+          return command(type, i)();
+        }, i == chosen));
       addDropdownBelow(opener, std::move(entries));
-    }
+    };
+    environment(t.browsingEnvironment, Dropdown::Environment, view_.environment, MenuCommand::SetEnvironment);
+    environment(t.playbackEnvironment, Dropdown::PlaybackEnvironment, view_.playbackEnvironment,
+                MenuCommand::SetPlaybackEnvironment);
     const AutoPassthroughStrings& pt = t.autoPassthrough;
     // Only where the room can show: the runtime blends the eye images over
     // it, or on a PC whose runtime doesn't, the room is drawn in key green

@@ -108,6 +108,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.folderUnavailable = "文件夹不可用";
   s.previousPlaces = "上一页位置";
   s.morePlaces = "更多位置";
+  s.browsingEnvironment = "浏览时";
+  s.playbackEnvironment = "播放时";
+  s.sameAsBrowsing = "与浏览时相同";
   s.environment = "屏幕周围";
   s.environments[0] = "关闭";
   s.environments[1] = "星空";
@@ -203,7 +206,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.done = "完成";
   s.readingFolder = "正在读取文件夹…";
   s.groupMenu = "菜单";
-  s.groupView = "视图";
   s.general = "通用";
   s.stereoFocus = "立体对焦";
   s.groupScreen = "屏幕";

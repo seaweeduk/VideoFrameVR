@@ -1456,6 +1456,9 @@ struct Strings {
   const char* folderUnavailable;
   const char* previousPlaces;
   const char* morePlaces;
+  const char* browsingEnvironment;
+  const char* playbackEnvironment;
+  const char* sameAsBrowsing;
   const char* environment;      // list: what surrounds the flat screen (Environment)
   const char* environments[4];  // nothing, the night sky, SteamVR's look, Afterglow
   const char* recenterIn;  // printf format with one %d (seconds)
@@ -1549,7 +1552,6 @@ struct Strings {
   const char* done;
   const char* readingFolder;
   const char* groupMenu;  // settings group titles
-  const char* groupView;
   const char* general;    // Settings' first section: everything but Stash
   const char* stereoFocus;
   const char* groupScreen;  // the flat screen's size, distance, elevation and curve

@@ -213,6 +213,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetAccent: case MenuCommand::SetAccentHue:
     case MenuCommand::SetAccentBrightness: case MenuCommand::SetAccentSaturation:
     case MenuCommand::SetPointerColour: case MenuCommand::SetPointerHue:
+    case MenuCommand::SetPlaybackEnvironment:
     case MenuCommand::SetEnvironment: case MenuCommand::ToggleAdvancedSettings:
     case MenuCommand::StashCard: case MenuCommand::SetKeyboardLayout:
     case MenuCommand::ToggleMotion: case MenuCommand::SetMotionDistance:

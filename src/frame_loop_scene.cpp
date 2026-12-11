@@ -203,11 +203,12 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
                                  : ClearMode::Dark;
   // What surrounds the flat screen (with passthrough: the room).
   Surroundings::Input around;
-  around.chosen = settings.environment;
-  around.shown = running.format.projection == Projection::Flat && scene.clear == ClearMode::Dark;
+  around.picture = !appLock.locked() && session.status().open;
+  around.chosen = settings.environmentFor(around.picture);
+  around.shown = scene.clear == ClearMode::Dark &&
+                 (!around.picture || running.format.projection == Projection::Flat);
   around.now = now;
   around.floor = floorCentre.pose(xr.floor());
-  around.picture = session.status().open;
   if (around.shown && around.chosen == Environment::SteamVr) {  // its theatre look's
     const Mat4 screenTurn = running.screen.rotation();
     around.screenRight[0] = screenTurn.m[0];

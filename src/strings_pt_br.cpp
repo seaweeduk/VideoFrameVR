@@ -108,6 +108,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.folderUnavailable = "Pasta indisponível";
   s.previousPlaces = "Locais anteriores";
   s.morePlaces = "Mais locais";
+  s.browsingEnvironment = "Navegação";
+  s.playbackEnvironment = "Reprodução";
+  s.sameAsBrowsing = "Igual à navegação";
   s.environment = "Ao redor da tela";
   s.environments[0] = "Desligado";
   s.environments[1] = "Céu noturno";
@@ -203,7 +206,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.done = "Concluir";
   s.readingFolder = "Lendo esta pasta …";
   s.groupMenu = "Menu";
-  s.groupView = "Visualização";
   s.general = "Geral";
   s.stereoFocus = "Foco estéreo";
   s.groupScreen = "Tela";

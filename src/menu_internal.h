@@ -305,7 +305,7 @@ struct Menu::Impl {
                         Presets,  // the user's own presets (menu_presets.cpp)
                         KeyBackground,  // what the background key removes
                         DownloadsTo,  // the drive offline downloads go to
-                        Environment };  // what surrounds the flat screen
+                        Environment, PlaybackEnvironment };  // what surrounds the flat screen
   // File browser order (folders always come first).
   using SortMode = FolderListing::Order;
 

@@ -32,6 +32,12 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::SetPointerHue:
       settings.pointer.hue = (static_cast<int>(c.value) % 360 + 360) % 360;
       break;
+    case MenuCommand::SetPlaybackEnvironment:
+      if (!commandInRange(c)) return false;
+      if (c.value == -1) settings.playbackEnvironment.reset();
+      else settings.playbackEnvironment = static_cast<Environment>(static_cast<int>(c.value));
+      saveSettings(settings);
+      return true;
     case MenuCommand::SetEnvironment:
       settings.environment = static_cast<Environment>(
           std::clamp(static_cast<int>(c.value), 0, kEnvironmentCount - 1));
@@ -223,6 +229,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.floatingSubtitles = settings.floatingSubtitles;
   view.eyeTrackingClicks = settings.eyeTrackingClicks;
   view.environment = static_cast<int>(settings.environment);
+  view.playbackEnvironment = settings.playbackEnvironment ? static_cast<int>(*settings.playbackEnvironment) : -1;
   view.subtitleSize = settings.subtitleSize;
   view.subtitleRaise = settings.subtitleRaise;
   view.subtitleDistance = settings.subtitleDistance;

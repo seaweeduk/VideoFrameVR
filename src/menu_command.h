@@ -20,7 +20,8 @@ struct MenuCommand {
               SetAccent, SetAccentHue, SetAccentBrightness, SetAccentSaturation,
               SetPointerColour, SetPointerHue,
               SetSlideshow, SetAfterVideo,
-              SetEnvironment,  // what surrounds a flat screen: value, an Environment
+              SetPlaybackEnvironment,  // value: an Environment, or -1 to follow browsing
+              SetEnvironment,  // browsing: value, an Environment
               SetSubtitleSize,
               SetSubtitleRaise, SetSubtitleDistance, TogglePassthrough, ToggleGreenScreen,
               SetKeyStrength, SetKeySoftness, SetKeySpill, SetKeyShrink,
