@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_control_flow_attributes : require
 
 // DepthEstimator's patch (depth_estimator.cpp, kFragment) from a decoded
 // frame mpv handed out, which stays out of GL (DirectDepth): the same
@@ -96,6 +97,20 @@ vec3 picture(vec2 p, vec2 dx, vec2 dy, bool lumaOnly) {
   vec2 size = pictureSize();
   int nx = clamp(int(ceil(length(dx * size))), 1, kMaxTaps);
   int ny = clamp(int(ceil(length(dy * size))), 1, kMaxTaps);
+#ifdef YCBCR
+  // A large Q08C picture reaches the tap limit in the scene-cut
+  // thumbnail. Issue a row of luma reads together, in the usual sum order.
+  if (lumaOnly && nx == kMaxTaps && ny == kMaxTaps) {
+    float l = 0.0;
+    [[dont_unroll]] for (int j = 0; j < kMaxTaps; ++j)
+      [[unroll]] for (int i = 0; i < kMaxTaps; ++i) {
+        vec2 q = p + ((float(i) + 0.5) / float(kMaxTaps) - 0.5) * dx +
+                 ((float(j) + 0.5) / float(kMaxTaps) - 0.5) * dy;
+        l += lumaTexel(q);
+      }
+    return vec3(l / float(kMaxTaps * kMaxTaps));
+  }
+#endif
   vec3 sum = vec3(0.0);
   for (int j = 0; j < ny; ++j)
     for (int i = 0; i < nx; ++i) {
