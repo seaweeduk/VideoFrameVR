@@ -84,6 +84,10 @@ class DepthPatchDrawer {
   virtual bool ready() = 0;
   virtual const float* values() = 0;  // width x the patch's rows, once ready()
   virtual void release() {}           // done with values()
+  // Once ready(), instead of values() and release(): lend the focus
+  // measurement to the worker until the next focus draw, even if the
+  // menu draws in the meantime. Null: take values() as usual.
+  virtual const float* borrowFocus() { return nullptr; }
   // Once the draw is submitted, instead of ready() and values(): what waits
   // for its values and returns them, on another thread (empty: none). They
   // stay there until the next draw().
@@ -209,6 +213,8 @@ class DepthEstimator {
  public:
   // The largest patch image (DepthPatch), in pixels.
   static constexpr int kMaxPatchWidth = 2048, kMaxPatchRows = 1024;
+  // kMaxHeight rounded up to 64 rows. The rest may be lent to focus.
+  static constexpr int kMenuRows = 704;
   // The whole left eye, for scene cuts. Its taps are spread over the whole
   // frame, which costs the Frame's GPU several times the patches' (0.64 ms
   // of an 8K frame against 0.1 ms): it is drawn with a measurement only

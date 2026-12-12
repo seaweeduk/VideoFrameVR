@@ -63,7 +63,7 @@ constexpr float kMaxReach = 3.0f * kDegree;
 constexpr int kMaxReachRows = static_cast<int>(3.0f / 0.04f) + 1;
 constexpr float kReachClear = 0.25f;
 constexpr int kMaxHeight = 2 * (kMaxWindow + 2 * kMaxMarginRows + 2 * kMaxReachRows) + 32;
-static_assert(kMaxWidth <= DepthEstimator::kMaxPatchWidth && kMaxHeight <= DepthEstimator::kMaxPatchRows,
+static_assert(kMaxWidth <= DepthEstimator::kMaxPatchWidth && kMaxHeight <= DepthEstimator::kMenuRows,
               "DepthPatch images are smaller");
 // A direction this close to the baseline sees (almost) no parallax.
 constexpr float kMinSinAlpha = 0.34f;  // 20°
@@ -1183,6 +1183,9 @@ bool DepthEstimator::request(const DepthRequest& q) {
   // The menu's points too near the edge are left out by the worker.
   if ((!menu && std::sin(job.angles[0][0]) < kMinSinAlpha) || !drawer) {
     std::lock_guard<std::mutex> lock(mutex_);
+    // A menu draw goes through the same worker before the next focus
+    // draw can overwrite its pixels. With no draw, retry after that read.
+    if (stage_ == Stage::Working) return false;
     ++requestId_;
     job_ = job;  // status Edge
     stage_ = Stage::Ready;
@@ -1293,11 +1296,16 @@ bool DepthEstimator::poll(DepthEstimate& out) {
   // are neither allocated nor cleared again.
   if (stage_ == Stage::Gpu && pending_.pixels.empty()) pending_.pixels.swap(job_.pixels);
   if (stage_ == Stage::Gpu && drawer_ && drawer_->ready()) {
-    const size_t count = static_cast<size_t>(pending_.stride) * pending_.rows();
-    pending_.pixels.resize(count);
-    if (const float* data = drawer_->values()) std::copy_n(data, count, pending_.pixels.begin());
-    else pending_.pixels.assign(count, -1.0f);
-    drawer_->release();
+    const float* focus = pending_.kind == Kind::Focus ? drawer_->borrowFocus() : nullptr;
+    if (focus) {
+      pending_.read = [focus] { return focus; };
+    } else {
+      const size_t count = static_cast<size_t>(pending_.stride) * pending_.rows();
+      pending_.pixels.resize(count);
+      if (const float* data = drawer_->values()) std::copy_n(data, count, pending_.pixels.begin());
+      else pending_.pixels.assign(count, -1.0f);
+      drawer_->release();
+    }
     drawer_ = nullptr;
     job_ = std::move(pending_);
     working_ = job_.kind;
@@ -1378,7 +1386,7 @@ void DepthEstimator::work() {
       std::vector<float> thumb(kThumbW * kThumbH);
       for (int y = 0; y < kThumbH; ++y)
         for (int x = 0; x < kThumbW; ++x)
-          thumb[y * kThumbW + x] = job.pixels[(2 * job.height + y) * job.stride + x];
+          thumb[y * kThumbW + x] = data[(2 * job.height + y) * job.stride + x];
       // A readback that failed is all kOutside, which no thumbnail has: not
       // one to compare, now or with the next.
       const bool read = thumb.front() >= 0;

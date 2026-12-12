@@ -117,6 +117,8 @@ bool DirectDepth::init(GpuContext& gpu, DirectVideo& direct, int width, int rows
   vkGetPhysicalDeviceMemoryProperties(gpu.physicalDevice(), &props);
   coherent_ = (props.memoryTypes[alloc.memoryTypeIndex].propertyFlags &
                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+  cached_ = (props.memoryTypes[alloc.memoryTypeIndex].propertyFlags &
+             VK_MEMORY_PROPERTY_HOST_CACHED_BIT) != 0;
   gpu.countAllocation(req.size);
   return true;
 }
@@ -225,6 +227,13 @@ void DirectDepth::submit() {
   copy.bufferRowLength = static_cast<uint32_t>(patch.imageWidth());
   copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
   copy.imageExtent = {copy.bufferRowLength, rows, 1};
+  // A menu measurement can supersede focus while the worker is still
+  // reading it. Lend only the tail of the buffer, beyond any menu draw.
+  const uint32_t tail = width_ * DepthEstimator::kMenuRows;
+  const bool lend = cached_ && coherent_ && patch.points == 1 && !patch.keyPick &&
+                    !patch.maskProbe && tail + copy.bufferRowLength * rows <= width_ * rows_;
+  const uint32_t offset = lend ? tail : 0;
+  copy.bufferOffset = offset * sizeof(float);
   vkCmdCopyImageToBuffer(cmd, image_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer_, 1, &copy);
   VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
   host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -239,7 +248,7 @@ void DirectDepth::submit() {
   // first: the acquire above is ordered after that release.
   const uint64_t value = gpu_->submitOneShot(cmd, {direct_->useWait(frame)});
   direct_->unpin(frame, value);
-  if (value) draw_ = InFlight{value};
+  if (value) draw_ = InFlight{value, offset};
   else draw_ = Failed{};
 }
 
@@ -253,9 +262,10 @@ std::function<const float*()> DirectDepth::workerRead() {
   const InFlight* sent = std::get_if<InFlight>(&draw_);
   if (!sent) return {};
   const uint64_t value = sent->value;
+  const float* pixels = mapped_ + sent->offset;
   const VkSemaphore timeline = gpu_->frameTimeline();
   draw_ = Idle{};
-  return [this, timeline, value]() -> const float* {
+  return [this, timeline, value, pixels]() -> const float* {
     VkSemaphoreWaitInfo wait{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
     wait.semaphoreCount = 1;
     wait.pSemaphores = &timeline;
@@ -267,11 +277,20 @@ std::function<const float*()> DirectDepth::workerRead() {
       range.size = VK_WHOLE_SIZE;
       if (vkInvalidateMappedMemoryRanges(gpu_->device(), 1, &range) != VK_SUCCESS) return nullptr;
     }
-    return mapped_;
+    return pixels;
   };
 }
 
+const float* DirectDepth::borrowFocus() {
+  const InFlight* sent = std::get_if<InFlight>(&draw_);
+  if (!sent || !sent->offset) return nullptr;
+  const float* pixels = mapped_ + sent->offset;
+  draw_ = Idle{};
+  return pixels;
+}
+
 const float* DirectDepth::values() {
+  if (const float* focus = borrowFocus()) return focus;
   const bool drawn = std::holds_alternative<InFlight>(draw_);
   if (drawn || std::holds_alternative<Failed>(draw_)) draw_ = Idle{};
   if (!drawn) return nullptr;
