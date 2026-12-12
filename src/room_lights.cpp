@@ -5,6 +5,26 @@
 #include <algorithm>
 #include <cmath>
 
+namespace {
+constexpr float kWhite = 0.18f;
+}
+
+// Let a bright picture fill a large auditorium, but keep dark shots and
+// small highlights at their original level. Use one gain for the whole
+// mount so colours, direction and the contribution of black bars survive.
+void RoomLightPush::boostBrightScenes() {
+  float sum = 0;
+  for (const auto& row : zones)
+    for (const auto& zone : row) sum += zone[0] + zone[1] + zone[2];
+  const float level = sum / (24 * kWhite);
+  if (level <= 0.08f) return;
+  const float t = std::min((level - 0.08f) / 0.57f, 1.f);
+  const float gain = 1 + 2.5f * t * t * (3 - 2 * t);
+  for (auto& row : zones)
+    for (auto& zone : row)
+      for (int c = 0; c < 3; ++c) zone[c] *= gain;
+}
+
 void RoomLights::change(Mode mode, double now) {
   changed_ = now;
   from_ = light_.house;
@@ -41,7 +61,7 @@ void RoomLights::sample(const ImageReadback::Pixels& capture, float relativeAspe
   // bottom bars. Side bars can leave entire outer columns unlit.
   const float fraction = std::min(1.f, relativeAspect);
   const float area = fraction / std::max(1.f, relativeAspect);
-  const float scale = area * (0.18f / (width * height * 255.f * 255.f));
+  const float scale = area * (kWhite / (width * height * 255.f * 255.f));
   const auto edge = [fraction](int i) {
     const float x = 0.5f + (i * 0.25f - 0.5f) / std::max(fraction, 0.001f);
     return static_cast<int>(std::lround(size * std::clamp(x, 0.f, 1.f)));

@@ -8,18 +8,23 @@
 // lookup, file access or image decoding on the first frame in a new room.
 // Give both symbols external linkage: on ARM64, references through the
 // global offset table can otherwise resolve to the same section address.
-extern "C" const uint8_t screeningRoom[];
-extern "C" const uint32_t screeningRoomSize;
-asm(".pushsection .rodata\n"
-    ".balign 4\n"
-    ".global screeningRoomSize, screeningRoom\n"
-    ".hidden screeningRoomSize, screeningRoom\n"
-    "screeningRoomSize:\n"
-    ".long 1f - screeningRoom\n"
-    "screeningRoom:\n"
-    ".incbin \"" SCREENING_ROOM_FILE "\"\n"
-    "1:\n"
-    ".popsection\n");
+#define EMBED_ROOM(name, file)                      \
+  extern "C" const uint8_t name[];                  \
+  extern "C" const uint32_t name##Size;             \
+  asm(".pushsection .rodata\n"                      \
+      ".balign 4\n"                                 \
+      ".global " #name "Size, " #name "\n"          \
+      ".hidden " #name "Size, " #name "\n"          \
+      #name "Size:\n"                               \
+      ".long 1f - " #name "\n"                      \
+      #name ":\n"                                   \
+      ".incbin \"" ROOM_DIR "/" file "\"\n"         \
+      "1:\n"                                        \
+      ".popsection\n")
+
+EMBED_ROOM(screeningRoom, "screening.room");
+EMBED_ROOM(cinemaRoom, "cinema.room");
+#undef EMBED_ROOM
 
 namespace {
 
@@ -66,7 +71,7 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
     Seat seat;
     std::memcpy(&seat, data, sizeof(seat));
     room.seats.push_back({reinterpret_cast<const char*>(data), seat.eye, seat.target,
-                          seat.halfExtent, seat.radius, seat.forwardRadius});
+                          seat.halfExtent, seat.radius, seat.forwardRadius, {}});
     data += sizeof(seat);
   }
   // The packer resolves the ring's depth from every seat to every other.
@@ -94,10 +99,17 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
 }  // namespace
 
 const RoomAsset* roomAsset(Environment environment) {
-  if (environment != Environment::ScreeningRoom) return nullptr;
-  constexpr RoomScreen screen{4.98f, 2.80125f, 5.10f, 0.40f, 0.0f};
-  static const RoomAsset room = unpack(screeningRoom, screeningRoomSize, screen);
-  return room.seats.empty() ? nullptr : &room;
+  if (environment == Environment::ScreeningRoom) {
+    constexpr RoomScreen screen{4.98f, 2.80125f, 5.10f, 0.40f, 0.0f};
+    static const RoomAsset room = unpack(screeningRoom, screeningRoomSize, screen);
+    return room.seats.empty() ? nullptr : &room;
+  }
+  if (environment == Environment::Cinema) {
+    constexpr RoomScreen screen{16.0f, 9.0f, 13.4f, 1.94f, 0.0f};
+    static const RoomAsset room = unpack(cinemaRoom, cinemaRoomSize, screen);
+    return room.seats.empty() ? nullptr : &room;
+  }
+  return nullptr;
 }
 
 float RoomAsset::clearance(Vec3 eye) const {

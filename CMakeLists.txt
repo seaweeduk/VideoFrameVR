@@ -32,10 +32,13 @@ find_package(Threads REQUIRED)
 find_package(OpenGL REQUIRED COMPONENTS OpenGL EGL)
 find_package(Vulkan REQUIRED)
 
-set(screening_room "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms/screening.room")
+set(room_dir "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms")
+set(room_files
+  "${room_dir}/screening.room"
+  "${room_dir}/cinema.room")
 set_source_files_properties(src/room_asset.cpp PROPERTIES
-  OBJECT_DEPENDS "${screening_room}"
-  COMPILE_DEFINITIONS "SCREENING_ROOM_FILE=\"${screening_room}\"")
+  OBJECT_DEPENDS "${room_files}"
+  COMPILE_DEFINITIONS "ROOM_DIR=\"${room_dir}\"")
 
 add_executable(videoframevr
   src/main.cpp

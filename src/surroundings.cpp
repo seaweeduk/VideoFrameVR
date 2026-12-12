@@ -141,5 +141,9 @@ void Surroundings::addTo(FrameScene& scene) const {
   scene.floor = floor_;
   scene.aurora = aurora_;
   scene.afterglow = afterglow_;
-  if (lights_) scene.roomLight = lights_->light();
+  if (lights_) {
+    scene.roomLight = lights_->light();
+    if (shown_ == Environment::Cinema)
+      scene.roomLight.boostBrightScenes();
+  }
 }

@@ -33,10 +33,21 @@ const RoomSeat* pointedSeat(const RoomAsset& room, const RoomSeat& current,
   for (const RoomSeat& seat : room.seats) {
     const Vec3 to = seat.target - origin;
     if (&seat == &current || dot(to, dir) <= 0 || !aimedAt(to, dir, seat.halfExtent)) continue;
+    // A backrest can hide its own cushion. Keep that seat reachable, but
+    // don't offer one whose ring would land on a different chair. Allow
+    // the full cushion depth for the sloping back, half its width sideways.
+    const Vec3 marker = current.markers[&seat - room.seats.data()];
+    const Vec3 offset = marker - seat.target;
+    if (std::abs(offset.x) > seat.halfExtent.x || std::abs(offset.z) > 2 * seat.halfExtent.z) continue;
     const float range = length(to);
     // Sine of the angle. Give a held aim one degree of slack at a
     // boundary so a small movement pulling the trigger keeps the ring.
-    const float miss = length(cross(dir, to)) / range - (&seat == hovered ? 0.01745f : 0);
+    float miss = length(cross(dir, to)) / range;
+    // A hand is below and to one side of the eyes. Aiming at the visible
+    // ring on a backrest can point well away from the cushion behind it.
+    const Vec3 ring = marker - origin;
+    if (dot(ring, dir) > 0) miss = std::min(miss, length(cross(dir, ring)) / length(ring));
+    if (&seat == hovered) miss -= 0.01745f;
     if (miss < error - 1e-5f || (std::abs(miss - error) <= 1e-5f && range < distance)) {
       best = &seat;
       error = miss;

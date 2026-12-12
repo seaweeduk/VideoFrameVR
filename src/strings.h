@@ -10,6 +10,8 @@
 // setServerName() shows another server's in its place. For that, Strings
 // and the structs in it hold nothing but const char* (singly or in arrays).
 
+#include "environment.h"
+
 #include <cstdint>
 #include <string>
 
@@ -1460,7 +1462,7 @@ struct Strings {
   const char* playbackEnvironment;
   const char* sameAsBrowsing;
   const char* environment;      // list: what surrounds the flat screen (Environment)
-  const char* environments[5];  // in Environment order
+  const char* environments[kEnvironmentCount];  // in Environment order
   const char* recenterIn;  // printf format with one %d (seconds)
   const char* subtitleSize;
   const char* subtitleRaise;
