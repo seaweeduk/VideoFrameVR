@@ -197,9 +197,15 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
   timestamp(slot, kLightDone, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
   recordControllers(slot, eyes, matrices, scene, video ? &*video : nullptr, time);
 
-  const bool mesh = !testPattern_ && scene.clear == ClearMode::Dark &&
-                    (!video || !video->texture || video->format.projection == Projection::Flat) &&
-                    rooms_[static_cast<int>(scene.environment)].indexCount != 0;
+  // drawVideo's surround triangle writes every pixel, even outside
+  // the picture and in transparent areas. It needs no clear behind it.
+  const bool surround = video && video->texture && video->format.projection != Projection::Flat;
+  auto background = EyeTargets::Background::Clear;
+  if (!testPattern_ && surround && scene.environment == Environment::None)
+    background = EyeTargets::Background::Surround;
+  if (!testPattern_ && !surround && scene.clear == ClearMode::Dark &&
+      rooms_[static_cast<int>(scene.environment)].indexCount != 0)
+    background = EyeTargets::Background::Mesh;
   for (int i = 0; i < eyes.count; ++i) {
     const EyeImage& image = eyes.eyes[i];
     VkClearColorValue clear = clearColor(scene.clear);
@@ -213,7 +219,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
       clear = i == 0 ? VkClearColorValue{{0.25f + 0.5f * pulse, 0.05f, 0.05f, 1.0f}}
                      : VkClearColorValue{{0.05f, 0.05f, 0.25f + 0.5f * pulse, 1.0f}};
     }
-    const EyePass pass = targets_->beginEye(cmd, i, image, clear, mesh);
+    const EyePass pass = targets_->beginEye(cmd, i, image, clear, background);
     if (!testPattern_) {
       const EyeData eye = eyeData(matrices[i], image.area, i);
       // Not drawn where the opaque screen will cover it.

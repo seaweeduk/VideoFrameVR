@@ -15,7 +15,7 @@ EyeTargets::~EyeTargets() {
   retireFramebuffers();
   gpu_->retire(depth_);
   VkDevice d = gpu_->device();
-  const VkRenderPass passes[] = {sets_[0].main, sets_[0].plain, sets_[1].main, sets_[1].plain};
+  const VkRenderPass passes[] = {sets_[0].main, sets_[0].plain, sets_[1].main, sets_[1].plain, surround_};
   gpu_->retire([d, passes] {
     for (VkRenderPass pass : passes)
       if (pass) vkDestroyRenderPass(d, pass, nullptr);
@@ -41,14 +41,16 @@ void EyeTargets::retireFramebuffers() {
   depthState_ = Depth::Unused;
 }
 
-VkRenderPass EyeTargets::createPass(GpuContext& gpu, VkFormat format, bool density, bool depth) {
+VkRenderPass EyeTargets::createPass(GpuContext& gpu, VkFormat format, bool density, Background background) {
+  const bool depth = background == Background::Mesh;
   VkAttachmentDescription2 attachments[3] = {{VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2},
                                              {VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2},
                                              {VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2}};
   VkAttachmentDescription2& color = attachments[0];
   color.format = format;
   color.samples = VK_SAMPLE_COUNT_1_BIT;
-  color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+  color.loadOp = background == Background::Surround ? VK_ATTACHMENT_LOAD_OP_DONT_CARE
+                                                    : VK_ATTACHMENT_LOAD_OP_CLEAR;
   color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
   color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
   color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -88,7 +90,7 @@ VkRenderPass EyeTargets::createPass(GpuContext& gpu, VkFormat format, bool densi
     subpass.pDepthStencilAttachment = &depthRef;
   }
 
-  // In: the clear waits for the runtime's last use of the image (its
+  // In: colour writes wait for the runtime's last use of the image (its
   // semaphore wait on the queue covers it at this stage). Out: the writes
   // are made available for the compositor's copy after release.
   VkSubpassDependency2 deps[2] = {{VK_STRUCTURE_TYPE_SUBPASS_DEPENDENCY_2},
@@ -142,13 +144,16 @@ bool EyeTargets::init(GpuContext& gpu, const XrContext& xr) {
   foveated_ = xr.foveated();
   for (bool depth : {false, true}) {
     Set& set = sets_[depth];
-    set.main = createPass(gpu, xr.eyeFormat(), foveated_, depth);
+    const Background background = depth ? Background::Mesh : Background::Clear;
+    set.main = createPass(gpu, xr.eyeFormat(), foveated_, background);
     if (!set.main) return false;
     if (foveated_) {
-      set.plain = createPass(gpu, xr.eyeFormat(), false, depth);
+      set.plain = createPass(gpu, xr.eyeFormat(), false, background);
       if (!set.plain) return false;
     }
   }
+  // Only loadOp differs, so the same framebuffers and pipelines work.
+  if (foveated_) surround_ = createPass(gpu, xr.eyeFormat(), true, Background::Surround);
   return makeFramebuffers(false);
 }
 
@@ -220,8 +225,8 @@ bool EyeTargets::update(bool depth) {
 }
 
 EyePass EyeTargets::beginEye(VkCommandBuffer cmd, int eye, const EyeImage& image,
-                             const VkClearColorValue& clear, bool depth) {
-  depth = depth && depthState_ == Depth::Ready;
+                             const VkClearColorValue& clear, Background background) {
+  const bool depth = background == Background::Mesh && depthState_ == Depth::Ready;
   const Set& set = sets_[depth];
   const bool plain = set.plain && !image.densityMap;
   VkClearValue values[2]{};
@@ -229,6 +234,7 @@ EyePass EyeTargets::beginEye(VkCommandBuffer cmd, int eye, const EyeImage& image
   values[1].depthStencil.depth = 1.0f;
   VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
   begin.renderPass = plain ? set.plain : set.main;
+  if (!plain && background == Background::Surround && surround_) begin.renderPass = surround_;
   begin.framebuffer = (plain ? set.plainFramebuffers : set.framebuffers)[eye][image.index];
   begin.renderArea = image.area;
   begin.clearValueCount = depth ? 2 : 1;
