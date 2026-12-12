@@ -49,6 +49,7 @@ class Surroundings {
     const SteamvrEnvironment* steamvr = nullptr;
   };
 
+  Environment shown() const { return shown_; }
   void update(const Input& in);
   // Into the frame's scene.
   void addTo(FrameScene& scene) const;
