@@ -505,12 +505,13 @@ double FrameReuse::filmDue() const {
   const double* t = pictureTimes_;
   const double interval = (t[kSteadyPictures] - t[0]) / kSteadyPictures;
   if (!(interval > 0) || interval > kFilmInterval) return 0;
-  // Pictures come on the headset's refreshes, so a film's intervals differ
-  // by one refresh (a 24 fps film's are 42 or 50 ms at 120 Hz): steady is
-  // within a quarter of the interval. A stall, a seek or a speed change is
-  // not, until kSteadyPictures pictures have come steadily again.
+  // At 120 Hz a 30 fps picture can last three or five refreshes instead
+  // of four. One refresh is already a quarter of the nominal interval,
+  // and the measured mean needn't be exactly four. Allow a third, capped
+  // at a quarter of the longest film interval to reject larger gaps.
+  const double tolerance = std::min(kFilmInterval / 4, interval / 3);
   for (int i = 1; i <= kSteadyPictures; ++i)
-    if (std::abs(t[i] - t[i - 1] - interval) > interval / 4) return 0;
+    if (std::abs(t[i] - t[i - 1] - interval) > tolerance) return 0;
   return t[kSteadyPictures] + interval * kFilmMargin;
 }
 
