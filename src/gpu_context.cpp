@@ -180,7 +180,7 @@ bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, V
 }
 
 bool GpuContext::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool hostVisible,
-                              GpuBuffer& out, const char* what) {
+                              GpuBuffer& out, const char* what, bool preferLocal) {
   out = GpuBuffer{};
   VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
   info.size = size;
@@ -199,8 +199,28 @@ bool GpuContext::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool 
                   : memoryType(reqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
   if (hostVisible && alloc.memoryTypeIndex == UINT32_MAX)
     alloc.memoryTypeIndex = memoryType(reqs.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
+  if (hostVisible && preferLocal) {
+    const auto local = memoryType(reqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+                                                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                                          VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    // The mapped heap can be small or already full. Keep the normal
+    // staging allocation as a fallback even when the type exists.
+    if (local != UINT32_MAX && local != alloc.memoryTypeIndex &&
+        reqs.size <= memory_.memoryHeaps[memory_.memoryTypes[local].heapIndex].size) {
+      const VkMemoryAllocateInfo attempt{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, reqs.size, local};
+      VkDeviceMemory memory;
+      const VkResult result = vkAllocateMemory(device(), &attempt, nullptr, &memory);
+      if (result == VK_SUCCESS) {
+        alloc.memoryTypeIndex = local;
+        out.memory = memory;
+      } else if (result == VK_ERROR_DEVICE_LOST) {
+        destroyNow(out);
+        return check(result, what);
+      }
+    }
+  }
   if (alloc.memoryTypeIndex == UINT32_MAX ||
-      !check(vkAllocateMemory(device(), &alloc, nullptr, &out.memory), what)) {
+      (!out.memory && !check(vkAllocateMemory(device(), &alloc, nullptr, &out.memory), what))) {
     std::fprintf(stderr, "Vulkan: no memory for %s (%.1f MiB)\n", what, size / 1048576.0);
     destroyNow(out);
     return false;

@@ -145,8 +145,9 @@ class GpuContext {
                    VkImageUsageFlags usage, GpuImage& out, const char* what,
                    VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT,
                    VkImageCreateFlags flags = 0);
+  // preferLocal: try mapped device memory first for a short-lived upload.
   bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool hostVisible, GpuBuffer& out,
-                    const char* what);
+                    const char* what, bool preferLocal = false);
   // Destroys at once; only for objects the GPU never used (failed setup).
   void destroyNow(GpuImage& image);
   void destroyNow(GpuBuffer& buffer);
