@@ -31,6 +31,7 @@ struct MenuCommand {
               SetPlaybackEnvironment,  // value: an Environment, or -1 to follow browsing
               SetEnvironment,  // browsing: value, an Environment
               UseRecommendedSeat,  // no payload: move to the current room's default seat
+              SetSeatedEyeHeight,  // value: centimetres relative to the seat's eye level
               SetSubtitleSize,
               SetSubtitleRaise, SetSubtitleDistance, TogglePassthrough, ToggleGreenScreen,
               SetKeyStrength, SetKeySoftness, SetKeySpill, SetKeyShrink,

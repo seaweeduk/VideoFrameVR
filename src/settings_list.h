@@ -140,6 +140,8 @@ SETTING(int, lfeDb, "lfe_db", 0, Clamped{kChannelLevel})
 // for internal storage; empty until chosen (internal storage meanwhile).
 SETTING(std::string, downloadsTo, "downloads_to", "", Text{})
 SETTING_LINES(roomSeatLines)
+// Eye level relative to the selected seat, shared by all rooms.
+SETTING(int, seatedEyeHeight, "seated_eye_height_cm", 0, Clamped{kSeatedEyeHeight})
 SETTING_LINES(screenServerAndScriptLines)
 // How far Skip and Big skip go, in seconds; a tap of the stick sideways
 // goes Skip's.

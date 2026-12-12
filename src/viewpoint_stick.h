@@ -1,11 +1,14 @@
 #pragma once
 
 #include "controller_state.h"
+#include "value_adjust.h"
 #include "viewpoint.h"
+#include "vr_input.h"
 
 #include <optional>
 
-// The sticks moving the viewpoint of 180°/360° video. Up or down, toward or
+// In a cinema, grip and up/down adjust seated eye height in steps.
+// In 180°/360° video, up or down moves the viewpoint toward or
 // away from the picture; with one grip held (either hand's, as the flat
 // screen's height), up or down its height and left or right sideways. With a
 // grip held the push is deliberate, so it moves the viewpoint at once, and a
@@ -25,6 +28,7 @@ class ViewpointStick {
     double now = 0;
     float dt = 0;
     bool surround = false;    // a 180°/360° video's picture shows
+    bool seated = false;      // a visible cinema seat can be adjusted
     bool sticksFree = false;  // no list, menu value or keyboard takes them
     bool menuHeld = false;    // a grip holds the menu
     bool onMenu[2] = {};      // the hand points at the menu: its stick isn't the viewpoint's
@@ -32,6 +36,7 @@ class ViewpointStick {
   // How far the sticks move it this frame, in radii along each axis.
   struct Moves {
     float by[kViewAxes] = {};
+    int heightSteps = 0;
   };
 
   // Each frame, before the seek.
@@ -55,4 +60,6 @@ class ViewpointStick {
     std::optional<double> since;  // held that way from then
   };
   Hand hands_[2];
+  HoldRepeat lower_{adjust::kStickDelay, adjust::kStickRepeat};
+  HoldRepeat raise_{adjust::kStickDelay, adjust::kStickRepeat};
 };

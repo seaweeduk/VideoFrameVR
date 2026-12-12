@@ -84,6 +84,7 @@ constexpr ValueRange kZoom{kMinZoomPercent, kMaxZoomPercent, kZoomStepPercent};
 // down gives the eyes more vertical disparity than 60 % forward does.
 constexpr ValueRange kViewpoint{-800, 800, 1};
 constexpr ValueRange kViewpointAcross{-500, 500, 1};
+constexpr ValueRange kSeatedEyeHeight{-30, 30, 1};  // centimetres above each seat's default eye level
 // The flat screen: centimetres, and its curve in hundredths.
 constexpr ValueRange kScreenHeight{hundredths(kMinScreenHeight), hundredths(kMaxScreenHeight), 1};
 constexpr ValueRange kScreenDistance{hundredths(kMinScreenDistance), hundredths(kMaxScreenDistance), 1};

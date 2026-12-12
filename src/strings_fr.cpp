@@ -305,6 +305,9 @@ Strings frenchStrings(const Strings& english) {
   s.fixedScreen = "L’écran est fixe dans cette salle.";
   s.useRecommendedSeat = "Choisir la place recommandée";
   s.inRecommendedSeat = "À la place recommandée";
+  s.seatedEyeHeight = "Hauteur des yeux";
+  s.seatedEyeHeightHint = "Asseyez-vous plus haut ou plus bas dans tous les cinémas. Maintenez la poignée et poussez un stick vers le haut ou le bas. Le recentrage conserve ce réglage.";
+  s.resetSeatHeight = "Réinitialiser la hauteur";
   s.screenElevation = "Élévation";
   s.screenCurve = "Courbure";
   s.hideBars = "Masquer les bandes noires";
@@ -987,7 +990,7 @@ Strings frenchStrings(const Strings& english) {
   s.offline.remove = "Retirer";
   s.offline.download = "Télécharger";
   s.offline.downloaded = "Téléchargée sur %s";
-  s.offline.setting = "Enregistrer les téléchargements sur";
+  s.offline.setting = "Télécharger sur";
   s.offline.settingHint = "Où vont les nouveaux téléchargements. Hors ligne montre chaque support et son contenu.";
   s.offline.serverDown = "Ne répond pas : loin de chez vous, ou éteint";
   s.softwareDecoding.label = "Décodage logiciel";
@@ -1501,7 +1504,7 @@ Strings frenchStrings(const Strings& english) {
   s.controlsPage.volume = "Volume";
   s.controlsPage.twist = "tourner";
   s.controlsPage.heightHow = "écran plat";
-  s.controlsPage.heightTip = "Poignée et stick vers le haut ou le bas : hauteur de l'écran plat ; la largeur suit. 180°/360° : vous déplace vers le haut ou le bas dans l'image (Hauteur du point de vue).";
+  s.controlsPage.heightTip = "Maintenez la poignée et poussez un stick vers le haut ou le bas pour vous asseoir plus haut ou plus bas au cinéma. Ailleurs, ce geste change la taille de l’écran plat ou la hauteur du point de vue en vidéo 180°/360°.";
   s.controlsPage.sizeHow = "coin de l'écran";
   s.controlsPage.sizeTip = "Menu ouvert, maintenez la gâchette sur un coin de l'écran plat pour le redimensionner.";
   s.controlsPage.horizon = "Horizon";

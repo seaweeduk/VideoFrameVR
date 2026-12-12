@@ -305,6 +305,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.fixedScreen = "此房间的屏幕是固定的。";
   s.useRecommendedSeat = "移至推荐座位";
   s.inRecommendedSeat = "已在推荐座位";
+  s.seatedEyeHeight = "坐姿视线高度";
+  s.seatedEyeHeightHint = "调整所有影院的坐姿视线高度。按住握持键，上下推动任一摇杆。重新居中后仍会保留此设置。";
+  s.resetSeatHeight = "重置高度";
   s.screenElevation = "垂直位置";
   s.screenCurve = "曲率";
   s.hideBars = "隐藏黑边";
@@ -1499,7 +1502,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.controlsPage.volume = "音量";
   s.controlsPage.twist = "转动手腕";
   s.controlsPage.heightHow = "平面屏幕";
-  s.controlsPage.heightTip = "按住握持键并上下推摇杆：调整平面屏幕高度，宽度随之等比变化。180°/360°：可在画面中上下移动（视点高度）。";
+  s.controlsPage.heightTip = "按住握持键，上下推动任一摇杆。在影院中调整坐姿视线高度，在其他环境中调整平面屏幕大小或 180°/360° 视频的视点高度。";
   s.controlsPage.sizeHow = "屏幕边角";
   s.controlsPage.sizeTip = "菜单打开时，在平面屏幕边角按住扳机键以调整大小。";
   s.controlsPage.horizon = "地平线";

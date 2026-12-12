@@ -305,6 +305,9 @@ Strings japaneseStrings(const Strings& english) {
   s.fixedScreen = "この部屋ではスクリーンが固定されています。";
   s.useRecommendedSeat = "おすすめの席に移動";
   s.inRecommendedSeat = "おすすめの席に着席中";
+  s.seatedEyeHeight = "着席時の目の高さ";
+  s.seatedEyeHeightHint = "すべての映画館で目の高さを調整します。グリップを押しながら左右どちらかのスティックを上下に倒します。再センタリングしても設定は維持されます。";
+  s.resetSeatHeight = "高さをリセット";
   s.screenElevation = "上下位置";
   s.screenCurve = "湾曲度";
   s.hideBars = "黒帯を隠す";
@@ -1501,7 +1504,7 @@ Strings japaneseStrings(const Strings& english) {
   s.controlsPage.volume = "音量";
   s.controlsPage.twist = "ひねる";
   s.controlsPage.heightHow = "フラット画面";
-  s.controlsPage.heightTip = "グリップを押さえてスティックを上下に倒すと、平面スクリーンの高さが変わります（幅も連動します）。180°/360°では、視点が上下に動きます。";
+  s.controlsPage.heightTip = "グリップを押しながらスティックを上下に倒すと、映画館では着席時の目の高さが変わります。それ以外では平面スクリーンのサイズや180°/360°動画の視点の高さが変わります。";
   s.controlsPage.sizeHow = "スクリーンの角";
   s.controlsPage.sizeTip = "メニューを開いた状態で、平面スクリーンの角でトリガーを長押しするとサイズを変更できます。";
   s.controlsPage.horizon = "水平";

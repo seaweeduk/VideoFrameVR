@@ -35,6 +35,7 @@
 #include "setup_placement.h"
 #include "stick_seek.h"
 #include "strings.h"
+#include "value_ranges.h"
 #include "value_stick.h"
 #include "video_format.h"
 #include "viewpoint.h"
@@ -403,10 +404,19 @@ void FrameLoop::stickInput(const ControllerState& input) {
     viewFrame.now = now;
     viewFrame.dt = dt;
     viewFrame.surround = running.format.projection != Projection::Flat && videoImage;
+    viewFrame.seated = roomSeats.active() && scene.environment != Environment::None && !roomSeats.moving() &&
+                       headValid && input.focused && !stickSeek.active() && !gestureInput.changing() &&
+                       !practising && !menu.setupRunning() && !menu.dragging() && !menu.dialogOpen();
     viewFrame.sticksFree = !listMode && !typing && !valueStick.held();
     viewFrame.menuHeld = menuGrab.hand() >= 0;
     for (int h = 0; h < 2; ++h) viewFrame.onMenu[h] = onMenu[h];
     const ViewpointStick::Moves moves = viewpointStick.update(input, viewFrame);
+    if (moves.heightSteps) {
+      const int cm = settings.seatedEyeHeight + moves.heightSteps * value_range::kSeatedEyeHeight.step;
+      execute({MenuCommand::SetSeatedEyeHeight, static_cast<double>(cm)});
+      say(std::string(strings().seatedEyeHeight) + (settings.seatedEyeHeight > 0 ? " +" : " ") +
+          std::to_string(settings.seatedEyeHeight) + " cm");
+    }
     // Its notice: an axis that moved, else one held at its limit.
     ViewAxis shown = ViewAxis::Count;
     for (int a = 0; a < kViewAxes; ++a) {

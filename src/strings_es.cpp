@@ -305,6 +305,9 @@ Strings spanishStrings(const Strings& english) {
   s.fixedScreen = "La pantalla es fija en esta sala.";
   s.useRecommendedSeat = "Usar el asiento recomendado";
   s.inRecommendedSeat = "En el asiento recomendado";
+  s.seatedEyeHeight = "Altura de los ojos";
+  s.seatedEyeHeightHint = "Siéntate más alto o más bajo en todos los cines. Mantén pulsado el agarre y mueve cualquier stick hacia arriba o abajo. Al recentrar se conserva el ajuste.";
+  s.resetSeatHeight = "Restablecer altura";
   s.screenElevation = "Elevación";
   s.screenCurve = "Curvatura";
   s.hideBars = "Ocultar barras negras";
@@ -1501,7 +1504,7 @@ Strings spanishStrings(const Strings& english) {
   s.controlsPage.volume = "Volumen";
   s.controlsPage.twist = "girar";
   s.controlsPage.heightHow = "pantalla plana";
-  s.controlsPage.heightTip = "Mantén pulsado el agarre e inclina el stick arriba o abajo. En pantalla plana cambia la altura y el ancho se ajusta en la misma proporción. En 180°/360°, mueve el punto de vista arriba o abajo.";
+  s.controlsPage.heightTip = "Mantén pulsado el agarre y mueve cualquier stick hacia arriba o abajo para sentarte más alto o más bajo en el cine. Fuera del cine cambia el tamaño de la pantalla plana o la altura del punto de vista en vídeos de 180°/360°.";
   s.controlsPage.sizeHow = "esquina de pantalla";
   s.controlsPage.sizeTip = "Con el menú abierto, mantén el gatillo en una esquina de la pantalla plana para cambiar su tamaño.";
   s.controlsPage.horizon = "Horizonte";

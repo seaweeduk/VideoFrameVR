@@ -341,6 +341,9 @@ constexpr Strings englishStrings() {
   s.fixedScreen = "The screen is fixed in this room.";
   s.useRecommendedSeat = "Use recommended seat";
   s.inRecommendedSeat = "In recommended seat";
+  s.seatedEyeHeight = "Seated eye height";
+  s.seatedEyeHeightHint = "Sit higher or lower in all cinemas. Hold grip and push either stick up or down. Recenter keeps this adjustment.";
+  s.resetSeatHeight = "Reset height";
   s.screenResetHint = "Defaults: 300 cm high, 300 cm away, not raised, curve 1";
   s.stash.group = "Stash";
   s.stash.offHint = "Browse Stash by performer, tag or studio. Off: nothing sent or stored.";
@@ -1529,7 +1532,7 @@ constexpr Strings englishStrings() {
   s.controlsPage.volume = "Volume";
   s.controlsPage.twist = "twist";
   s.controlsPage.heightHow = "flat screen";
-  s.controlsPage.heightTip = "Grip and the stick up or down: the flat screen's height (the width follows). 180°/360°: moves you up or down in the picture (Viewpoint height).";
+  s.controlsPage.heightTip = "Hold grip and push either stick up or down to sit higher or lower in a cinema. Elsewhere this resizes the flat screen or moves you up or down in 180°/360° video.";
   s.controlsPage.sizeHow = "screen corner";
   s.controlsPage.sizeTip = "With the menu open, hold the trigger on a corner of the flat screen to resize it.";
   s.controlsPage.horizon = "Horizon";

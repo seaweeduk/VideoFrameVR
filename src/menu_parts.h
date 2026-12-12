@@ -222,6 +222,8 @@ class Menu::Impl::PageLayout {
                   const std::string& tooltip);
   // A new group at the bottom of a column (0..2), 16 under the one before.
   GroupLayout group(int column, const std::string& title, const Action& action = {});
+  // Use the smaller gap before the next group in a crowded column.
+  void tightGap(int column) { next_[column] -= kit::kSpace - kit::kSpaceTight; }
   // A group at x, y, w on a panel whose code places its parts itself
   // (setup's), the last of column `column` (0..2) for the rows added to it.
   GroupLayout groupAt(int column, double x, double y, double w, const std::string& title,
