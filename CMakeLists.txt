@@ -34,6 +34,7 @@ find_package(Vulkan REQUIRED)
 
 set(room_dir "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms")
 set(room_files
+  "${room_dir}/grand_cinema.room"
   "${room_dir}/screening.room"
   "${room_dir}/cinema.room"
   "${room_dir}/independent_cinema.room")

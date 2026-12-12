@@ -119,6 +119,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.environments[4] = "家庭影院";
   s.environments[5] = "电影院";
   s.environments[6] = "独立影院";
+  s.environments[7] = "巨幕影院";
   s.recenterIn = "%d 秒后重置视角…";
   s.subtitleSize = "大小";
   s.subtitleRaise = "高度";

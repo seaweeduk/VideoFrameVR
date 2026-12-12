@@ -6,6 +6,9 @@ rows of nine seats facing a 10 × 5.625 m screen. The renderer takes one indexed
 mesh and one atlas. The movie is drawn separately. Leave the screen wall dark
 and clear of furniture, including at the edges of a curved screen.
 
+Grand cinema (`grand_cinema.room`) has a 27 × 18 m mount. The centre seat
+in row F faces the screen from 18.4 m away. A 16:9 film uses the full width.
+
 ## Export a room
 
 1. Work in metres. Centre the default seat at X = 0. Set each seat's

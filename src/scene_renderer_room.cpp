@@ -110,7 +110,8 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     float eye[4];
   };
   static_assert(offsetof(Push, light) == 64 && offsetof(Push, eye) == 208 && sizeof(Push) <= kPushConstantBytes);
-  const RoomScreen& mount = roomAsset(scene.environment)->screen;
+  const RoomAsset& asset = *roomAsset(scene.environment);
+  const RoomScreen& mount = asset.screen;
   Push push{correction * eye.projection * view, scene.roomLight, {0, mount.elevation, -mount.distance},
             {position.x, position.y, position.z}};
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kRoom, pass));
@@ -120,5 +121,6 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
   const VkDeviceSize start = 0;
   vkCmdBindVertexBuffers(cmd, 0, 1, &room.mesh.buffer, &start);
   vkCmdBindIndexBuffer(cmd, room.mesh.buffer, room.indexOffset, VK_INDEX_TYPE_UINT32);
-  vkCmdDrawIndexed(cmd, room.indexCount, 1, 0, 0, 0);
+  const uint32_t first = asset.firstIndex(push.clipFromRoom);
+  vkCmdDrawIndexed(cmd, room.indexCount - first, 1, first, 0, 0);
 }
