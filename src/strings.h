@@ -1652,6 +1652,8 @@ struct Strings {
   const char* hideBars;
   const char* screenHint;  // how the controllers change them too
   const char* fixedScreen;
+  const char* useRecommendedSeat;
+  const char* inRecommendedSeat;
   const char* screenResetHint;
   StashStrings stash;
   StashSceneStrings stashScene;

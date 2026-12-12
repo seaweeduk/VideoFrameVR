@@ -303,6 +303,8 @@ Strings frenchStrings(const Strings& english) {
   s.screenDistance = "Distance";
   s.screenSize = "Taille";
   s.fixedScreen = "L’écran est fixe dans cette salle.";
+  s.useRecommendedSeat = "Choisir la place recommandée";
+  s.inRecommendedSeat = "À la place recommandée";
   s.screenElevation = "Élévation";
   s.screenCurve = "Courbure";
   s.hideBars = "Masquer les bandes noires";

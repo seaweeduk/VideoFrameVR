@@ -303,6 +303,8 @@ Strings germanStrings(const Strings& english) {
   s.screenDistance = "Abstand";
   s.screenSize = "Größe";
   s.fixedScreen = "In diesem Raum ist die Leinwand fest montiert.";
+  s.useRecommendedSeat = "Empfohlenen Platz wählen";
+  s.inRecommendedSeat = "Auf dem empfohlenen Platz";
   s.screenElevation = "Höhenlage";
   s.screenCurve = "Krümmung";
   s.hideBars = "Schwarze Balken ausblenden";

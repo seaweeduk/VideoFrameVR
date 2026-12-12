@@ -6,15 +6,29 @@
 layout(location = 0) in vec2 vLocal;
 layout(location = 0) out vec4 fragColor;
 
+// Fold the five points onto the right half of the top point. Its edge
+// runs from the tip at y = 0.56 to the notch at (0.145, 0.20).
+float starEdge(vec2 p) {
+  p.x = abs(p.x);
+  const vec2 a = vec2(-0.309017, -0.951057);  // 108 degrees from the top
+  const vec2 b = vec2(0.809017, -0.587785);   // 36 degrees
+  p -= 2.0 * max(dot(p, a), 0.0) * a;
+  p.x = abs(p.x);
+  p -= 2.0 * max(dot(p, b), 0.0) * b;
+  return dot(vec2(abs(p.x), p.y - 0.56), vec2(0.928, 0.374));
+}
+
 void main() {
   vec4 c = pc.draw.color;
-  if ((pc.draw.mode.x & kPointerRing) != 0u) {
-    // A ring and centre pip. Lift the pointer colour in dark rooms and
-    // keep a dark outline on both edges for light upholstery.
+  if ((pc.draw.mode.x & (kPointerRing | kPointerStar)) != 0u) {
+    // Outline both shapes so they stay visible on light upholstery.
     float r = length(vLocal);
     float w = max(0.001, 0.6 * fwidth(r));
-    float d = min(abs(r - 0.80) - 0.075, r - 0.135);
-    vec4 ink = mix(c, vec4(c.a), 0.20);
+    bool gold = (pc.draw.mode.x & kPointerStar) != 0u;
+    bool ring = (pc.draw.mode.x & kPointerRing) != 0u;
+    float d = ring ? abs(r - 0.80) - 0.075 : starEdge(vLocal);
+    if (!gold) d = min(d, r - 0.135);
+    vec4 ink = gold ? c : mix(c, vec4(c.a), 0.20);
     vec4 edge = vec4(0.009, 0.012, 0.017, 1.0) * (0.90 * c.a);
     c = mix(ink, edge, smoothstep(-w, w, d));
     c *= 1.0 - smoothstep(0.065 - w, 0.065 + w, d);

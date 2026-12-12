@@ -29,6 +29,7 @@
 #include "quality.h"
 #include "recentering.h"
 #include "release_update.h"
+#include "room_seats.h"
 #include "running_video.h"
 #include "script_player.h"
 #include "see_through.h"
@@ -141,7 +142,7 @@ void FrameLoop::execute(const MenuCommand& c) {
       quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
       running.handle(c, passthrough, session.status().open) || passthrough.handle(c) ||
       stashCommands.handle(c) || keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
-      seekPreview.handle(c, settings) || pictureBars.handle(c))
+      seekPreview.handle(c, settings) || pictureBars.handle(c) || roomSeats.handle(c, now))
     return;
   switch (c.type) {
     case MenuCommand::Paste: menu.typeText(clipboardText(input)); break;
@@ -209,6 +210,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::None: break;
     // Handled above by their owners, listed so that -Wswitch names a command
     // handled nowhere.
+    // RoomSeats
+    case MenuCommand::UseRecommendedSeat:
     // applySettingCommand
     case MenuCommand::SetAccent: case MenuCommand::SetAccentHue:
     case MenuCommand::SetAccentBrightness: case MenuCommand::SetAccentSaturation:

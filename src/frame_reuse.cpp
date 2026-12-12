@@ -423,8 +423,10 @@ FrameReuse::Reason FrameReuse::compareOverlays(const Frame& f) const {
     } else if (const QuadsItem* quads = std::get_if<QuadsItem>(&a)) {
       reason = compareQuads(eyes, *quads, std::get<QuadsItem>(b));
       coloured = true;
-    } else if (const RingItem* ring = std::get_if<RingItem>(&a)) {
-      reason = compareQuad(eyes, ring->corners, std::get<RingItem>(b).corners);
+    } else if (const auto* marker = std::get_if<SeatMarker>(&a)) {
+      const auto& drawn = std::get<SeatMarker>(b);
+      if (marker->style != drawn.style) return Menu;
+      reason = compareQuad(eyes, marker->corners, drawn.corners);
       coloured = true;
     } else if (const LaserItem* laser = std::get_if<LaserItem>(&a)) {
       reason = compareLaser(eyes, *laser, std::get<LaserItem>(b));

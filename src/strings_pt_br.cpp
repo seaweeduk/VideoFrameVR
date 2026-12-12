@@ -303,6 +303,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.screenDistance = "Distância";
   s.screenSize = "Tamanho";
   s.fixedScreen = "A tela é fixa nesta sala.";
+  s.useRecommendedSeat = "Usar o assento recomendado";
+  s.inRecommendedSeat = "No assento recomendado";
   s.screenElevation = "Elevação";
   s.screenCurve = "Curvatura";
   s.hideBars = "Ocultar barras pretas";

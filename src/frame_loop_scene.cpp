@@ -325,9 +325,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   // (browser, then strip), the seek preview, the pointer, the focus markers
   // and the messages in front of the eyes (Notices).
   std::vector<OverlayDraw>& overlays = scene.overlays;
-  if (pointing && !hitPanel) {
-    if (auto ring = roomSeats.marker(headPos)) overlays.push_back(RingItem{*ring});
-  }
+  if (panel.open && pointing && !hitPanel) roomSeats.addMarkers(scene, headPos);
   const std::vector<Quad>& handles = screenControl.handle();
   if (!handles.empty()) overlays.push_back(QuadsItem{handles});
   Subtitles::Frame subtitlesFrame;

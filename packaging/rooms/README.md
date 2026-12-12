@@ -49,7 +49,10 @@ the desert are part of the same mesh as the vehicles.
    colour with a linear mask in alpha for how much of the screen's light
    reaches each surface. Alpha is never transparency.
 3. Place `name.json` beside those files. Give each seat a permanent ID and
-   its eye position. The first seat is the default. Place `target` just
+   its eye position. Put the recommended view first. This is the default,
+   the seat marked with a star while choosing a chair and the destination
+   of **Use recommended seat**. The menu can return there even from a seat
+   with an obstructed view of that chair. Place `target` just
    above the centre of the cushion, where the pointer ring should appear.
    `half_extent` gives the X, Y and Z radii of the selection ellipsoid
    around that point, in exported metres. The corners of its bounding box
