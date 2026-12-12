@@ -532,9 +532,18 @@ void windowProducts(const Image& l, const Image& r, const Pass& p, int dA, int c
     for (int y = 0; y < n; ++y) {
       const float* a = s.leftRows.data() + y * length + back;
       const float* b = s.rightRows.data() + (j + y) * length;
-      // Add four successive pixels before storing a sum, in the same order
-      // as correlate(): each product rounds to float before the double add.
+      // At the default accuracy the coarse row is 13 pixels and the fine
+      // row 26. Store each disparity's sum just once per 13 pixels, then
+      // in fours for shorter runs. Keep correlate()'s order: each product
+      // rounds to float before the double add.
       int x = 0;
+      for (; x + 12 < n; x += 13)
+        for (int i = 0; i < count; ++i) {
+          const int u = i - 2 * x, v = i + 2 * x;
+          double value = sum[i];
+          for (int k = 0; k < 13; ++k) value += a[u - 2 * k] * b[v + 2 * k];
+          sum[i] = value;
+        }
       for (; x + 3 < n; x += 4)
         for (int i = 0; i < count; ++i) {
           const int u = i - 2 * x, v = i + 2 * x;
