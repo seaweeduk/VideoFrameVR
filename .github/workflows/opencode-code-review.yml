@@ -6,6 +6,8 @@ on:
 
 jobs:
   review:
+    # `gh variable set OPENCODE_AUTO_REVIEW --body off` pauses automatic reviews; delete it to resume.
+    if: vars.OPENCODE_AUTO_REVIEW != 'off'
     permissions: { id-token: write, contents: write, pull-requests: write, issues: write, actions: read }
     uses: ./.github/workflows/opencode-pr-review.yml
     secrets: inherit
