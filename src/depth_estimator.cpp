@@ -321,17 +321,20 @@ int rightCorner(int width, int d, int n, int sx = 0) {
 // (corner x) and the other eye's a whole disparity away, for the better of
 // both eyes (rows ly and ry). kTooNear: neither pair fits the patch, which
 // ends where the nearest candidates' windows do. kNoAnchor: none to judge by
-// (see-through, or off the picture).
+// (see-through, or off the picture). Only a lower score can change the
+// match, so stop as soon as one anchor reaches the split windows' score.
 constexpr float kTooNear = -2.0f, kNoAnchor = 2.0f;
-float anchoredScore(const Image& l, const Image& r, int x, int ly, int ry, int d, int n) {
+float anchoredScore(const Image& l, const Image& r, int x, int ly, int ry, int d, int n,
+                    float target) {
   float score = kTooNear;
   bool fits = false;
-  for (int eye = 0; eye < 2; ++eye) {
+  for (int eye = 0; eye < (d == 0 ? 1 : 2); ++eye) {
     const int lx = eye ? x - d : x, rx = eye ? x : x + d;
     if (lx < 0 || rx < 0 || lx + n > l.width || rx + n > r.width) continue;
     fits = true;
     const Correlation c = correlate(l, r, lx, ly, rx, ry, n);
     if (c.valid) score = std::max(score, c.score);
+    if (score >= target) break;
   }
   return score > kTooNear || !fits ? score : kNoAnchor;
 }
@@ -798,7 +801,7 @@ DepthEstimate match(const Image& l, const Image& r, int window, int low, int hig
   for (int i : order) {
     if (best >= 0 && curve[i] < curve[best] - kNoMatter) break;
     const int d = i + cLow;
-    const float anchor = anchoredScore(cl, cr, cCentre, cy, cy + use.dy[i], d, cn);
+    const float anchor = anchoredScore(cl, cr, cCentre, cy, cy + use.dy[i], d, cn, use.score[i]);
     curve[i] = anchor == kTooNear ? curve[i] - kUnanchored
                                   : std::min(curve[i], anchor - cost(d * f * step));
     if (best < 0 || above(i, best)) best = i;
@@ -870,10 +873,11 @@ DepthEstimate match(const Image& l, const Image& r, int window, int low, int hig
     float score = kTooNear;
     bool none = false;
     const int centre = l.width / 2 - n / 2 + sx;
-    for (int o = -1; o <= 1; ++o) {
-      const float at = anchoredScore(l, r, centre, y0, y0 + fine.dy, fine.d + o, n);
+    for (int o : {0, -1, 1}) {
+      const float at = anchoredScore(l, r, centre, y0, y0 + fine.dy, fine.d + o, n, fine.score);
       if (at == kNoAnchor) none = true;
       else score = std::max(score, at);
+      if (score >= fine.score) break;
     }
     return score > kTooNear || !none ? score : kNoAnchor;
   };
