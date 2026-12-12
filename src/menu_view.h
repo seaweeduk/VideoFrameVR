@@ -164,7 +164,7 @@ struct MenuViewLayout {
   bool foveationAvailable = false;
   FoveationLevel foveation = FoveationLevel::High;
   bool showFoveation = false;
-  bool foveationLearned = false;
+  bool eyeTrackingClicks = true;  // Settings::eyeTrackingClicks
   int sharpBins = kDefaultSharpBins;
   bool foveationRing = kDefaultFoveationRing;
   int foveationOutside = 4;
@@ -213,7 +213,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                  roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, pointerColour,
                  foveationAvailable, foveation,
-                 showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
+                 showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
                  freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, menuDepth, menuTilt, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
@@ -226,7 +226,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                     roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, pointerColour,
                     foveationAvailable, foveation,
-                    showFoveation, foveationLearned, sharpBins, foveationRing, foveationOutside,
+                    showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
                     freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels, headsetBattery, menuDepth, menuTilt, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,

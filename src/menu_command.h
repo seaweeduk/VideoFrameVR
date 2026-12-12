@@ -28,7 +28,7 @@ struct MenuCommand {
               PickKeyColour, CancelKeyPick,  // ... or a colour pointed at: start or cancel that
               ResetPassthrough,
               SetPacking, ToggleVideoMipmaps, SetAntiShimmer, SetSharpen, SetVideoResolution,
-              SetFoveation, ToggleShowFoveation, ToggleFoveationLearned, SetSharpBins, ToggleFoveationRing,
+              SetFoveation, ToggleShowFoveation, ToggleEyeTrackingClicks, SetSharpBins, ToggleFoveationRing,
               SetFoveationOutside, ToggleAdvancedSettings, SetRefreshRate, SetFocus,
               ToggleMotion, SetMotionDistance, ToggleResume, ToggleToneLook, ToggleFrameReuse, Stop,
               ToggleTvGamma, ToggleSeekPreview, ToggleSeekPreview3d, ToggleThumbnails, ToggleShowPerformance, SetScreenDistance,

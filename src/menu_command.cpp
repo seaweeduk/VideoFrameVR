@@ -75,7 +75,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetVideoResolution: return "SetVideoResolution";
     case C::SetFoveation: return "SetFoveation";
     case C::ToggleShowFoveation: return "ToggleShowFoveation";
-    case C::ToggleFoveationLearned: return "ToggleFoveationLearned";
+    case C::ToggleEyeTrackingClicks: return "ToggleEyeTrackingClicks";
     case C::SetSharpBins: return "SetSharpBins";
     case C::ToggleFoveationRing: return "ToggleFoveationRing";
     case C::SetFoveationOutside: return "SetFoveationOutside";
@@ -257,7 +257,8 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetRefreshRate:
       return std::find(std::begin(kRefreshRates), std::end(kRefreshRates), v) != std::end(kRefreshRates);
     case C::SetFocus:
-      return c.option >= 0 && c.option <= static_cast<int>(FocusControl::Enabled);
+      return c.option >= 0 && c.option <= static_cast<int>(FocusControl::Enabled) &&
+             c.option != static_cast<int>(FocusControl::Removed);
     case C::SetScreenDistance:
       return within(v, value_range::kScreenDistance);
     case C::SetScreenHeight:
@@ -293,7 +294,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetKeyBackground: case C::PickKeyColour: case C::CancelKeyPick:
     case C::ResetPassthrough: case C::ToggleVideoMipmaps: case C::SetAntiShimmer:
     case C::SetSharpen: case C::SetVideoResolution: case C::SetFoveation:
-    case C::ToggleShowFoveation: case C::ToggleFoveationLearned: case C::SetSharpBins:
+    case C::ToggleShowFoveation: case C::ToggleEyeTrackingClicks: case C::SetSharpBins:
     case C::ToggleFoveationRing: case C::SetFoveationOutside: case C::ToggleAdvancedSettings:
     case C::ToggleMotion: case C::SetMotionDistance: case C::ToggleResume: case C::ToggleToneLook:
     case C::ToggleFrameReuse: case C::Stop: case C::ToggleTvGamma: case C::ToggleSeekPreview:

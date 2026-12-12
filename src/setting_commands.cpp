@@ -68,6 +68,10 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleThumbnails:
       settings.thumbnails = !settings.thumbnails;
       break;
+    case MenuCommand::ToggleEyeTrackingClicks:
+      settings.eyeTrackingClicks = !settings.eyeTrackingClicks;
+      saveSettings(settings);
+      break;
     case MenuCommand::SetSkipSeconds:
       settings.skipSeconds = kSkipRange.snap(c.value);
       break;
@@ -217,6 +221,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.pointerColour = settings.pointer.preset;
   view.pointerHue = settings.pointer.hue;
   view.floatingSubtitles = settings.floatingSubtitles;
+  view.eyeTrackingClicks = settings.eyeTrackingClicks;
   view.environment = static_cast<int>(settings.environment);
   view.subtitleSize = settings.subtitleSize;
   view.subtitleRaise = settings.subtitleRaise;

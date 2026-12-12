@@ -730,7 +730,7 @@ constexpr Strings englishStrings() {
   s.focus.showTarget = "Show focus target";
   s.focus.showTargetHint = "Show the focus target and measured distance.";
   s.focus.gazeCorrect = "Use learned eye tracking";
-  s.focus.gazeCorrectHint = "Use corrections learned from menu clicks for stereo focus. Off uses the runtime's gaze. Learning continues in the background.";
+  s.focus.gazeCorrectHint = "Quick clicks on this menu's buttons tell SteamVR where you were looking, so it can correct its eye tracking for every app.";
   s.focus.baseline = "Camera separation";
   s.focus.baselineHint = "Distance between the cameras that recorded this video.";
   s.focus.autoIpd = "Automatic IPD";
@@ -1311,7 +1311,6 @@ constexpr Strings englishStrings() {
   s.whatsNew.close = "Close";
   s.whatsNew.showAfterUpdates = "Show after updates";
   s.whatsNew.updatedFrom = "Updated from %s to %s";
-  s.foveationLearnedHint = "Move the sharp area using the correction learned from menu clicks. Off uses the runtime's gaze. Independent of stereo focus.";
   s.scripts.group = "Funscripts";
   s.scripts.use = "Play funscripts on a device";
   s.scripts.offHint = "Moves a stroker in time with videos that have a funscript beside them or in Stash. Needs Intiface Central.";

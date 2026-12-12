@@ -29,6 +29,7 @@ class DeoRemote;
 class DiagnosticsExport;
 class DirectDepth;
 class DirectVideo;
+class EyeEvidence;
 class EyeTargets;
 struct FocusInput;
 class FocusMarker;
@@ -36,7 +37,7 @@ struct FocusOutput;
 struct FocusSettings;
 class FocusTargetSelector;
 class Foveation;
-class GazeCorrection;
+class GazeGuard;
 class GlInterop;
 class GpuContext;
 struct HandState;
@@ -154,7 +155,8 @@ struct FrameLoopParts {
   const bool maskProbeDirectReady;
   KeyPick& keyPick;
   FocusTargetSelector& focusTargets;
-  GazeCorrection& gazeCorrection;
+  EyeEvidence& eyeEvidence;
+  GazeGuard& gazeGuard;
   FocusMarker& focusMarker;
   Thumbnailer& thumbnailer;
   PhotoPreloader& photoPreloader;
@@ -242,7 +244,6 @@ class FrameLoop : private FrameLoopParts {
   };
 
   void say(std::string text);
-  void endGazeSitting();
   void hideSetupBanner();
   void finishSetup(SetupEnd end);
   bool roomKeyed();
@@ -271,7 +272,6 @@ class FrameLoop : private FrameLoopParts {
 
   bool peeking = false;  // Peek at the room is held: the room shows instead of the video
   std::optional<double> softwareSince;  // the video has played in software decoding since
-  bool gazeSitting = false;          // worn with input focus
   double pipelinePeriod = 0;
   App app;
   uint64_t hintBindingsSeen = 0;  // paired.version() the menu's hints have

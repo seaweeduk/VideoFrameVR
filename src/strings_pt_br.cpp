@@ -702,7 +702,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.focus.showTarget = "Mostrar alvo do foco";
   s.focus.showTargetHint = "Mostrar o alvo do foco e a distância medida.";
   s.focus.gazeCorrect = "Usar rastreamento ocular aprendido";
-  s.focus.gazeCorrectHint = "Usar correções aprendidas com cliques nos menus para o foco estéreo. Desativado usa o olhar do sistema. O aprendizado continua em segundo plano.";
+  s.focus.gazeCorrectHint = "Cliques rápidos nos botões deste menu informam ao SteamVR para onde você olhava, para que ele corrija o rastreamento ocular em todos os apps.";
   s.focus.baseline = "Distância entre câmeras";
   s.focus.baselineHint = "Distância entre as câmeras que gravaram este vídeo.";
   s.focus.autoIpd = "IPD automática";
@@ -1284,7 +1284,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.whatsNew.close = "Fechar";
   s.whatsNew.showAfterUpdates = "Mostrar após atualizações";
   s.whatsNew.updatedFrom = "Atualizado de %s para %s";
-  s.foveationLearnedHint = "Mover a área nítida com a correção aprendida com cliques nos menus. Desativado usa o olhar do sistema. Independente do foco estéreo.";
   s.scripts.group = "Funscripts";
   s.scripts.use = "Reproduzir funscripts em um dispositivo";
   s.scripts.offHint = "Move um dispositivo no ritmo dos vídeos que têm um funscript ao lado deles ou no Stash. Requer o Intiface Central.";

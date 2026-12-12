@@ -20,7 +20,6 @@
 #include "foveation.h"
 #include "frame_reuse.h"
 #include "frame_timer.h"
-#include "gaze_correction.h"
 #include "gl_interop.h"
 #include "gpu_context.h"
 #include "haptics.h"
@@ -143,10 +142,6 @@ bool FrameLoop::poll() {
   }
   timer.lap(FrameTimer::Events);
   if (player.shutdownRequested()) return false;
-  // Also while nothing is drawn. The input focus here is the last drawn
-  // frame's: a frame checks its own before the gaze correction sees its input.
-  if (!xr.isRunning() || !xr.input().controllers().focused || xr.userPresence() == Presence::TakenOff)
-    endGazeSitting();
 
   // Locked as the headset has been off for a minute: paused, and the
   // panels gone at once, not faded out showing what they showed.
@@ -464,7 +459,7 @@ bool FrameLoop::headFree() const {
 }
 
 void FrameLoop::updateFoveation() {
-  foveation.update(headValid && settings.foveationLearned ? gazeCorrection.fit() : GazeFit{}, headRot);
+  foveation.update();
 }
 
 // Before the runtime's wait, the next frame's eye images, while only the

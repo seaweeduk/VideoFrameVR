@@ -136,9 +136,6 @@ bool applyFocusControl(FocusControl control, double value, bool& videoOwn, Focus
     case FocusControl::Target:
       preferences.eyeTracking = v != 0;
       return true;
-    case FocusControl::GazeCorrect:
-      preferences.gazeCorrect = v != 0;
-      return true;
     case FocusControl::AutoIpd:
       preferences.autoIpd = v != 0;
       return true;
@@ -215,10 +212,7 @@ bool FocusSettingsReader::read(const std::string& key, const std::string& value)
     preferences_.eyeTracking = value == "eyes";
     return true;
   }
-  if (key == "gaze_correction") {
-    preferences_.gazeCorrect = value != "0";
-    return true;
-  }
+  if (key == "gaze_correction") return true;  // the app's own gaze correction, removed
   if (key == "user_ipd_auto") {
     preferences_.autoIpd = value != "0";
     return true;
@@ -265,7 +259,6 @@ std::string focusSettingLines(const FocusSettings& f, const FocusPreferences& p)
   out << "\nfocus_enabled=" << (p.enabled ? 1 : 0)
       << "\nfocus_diagnostics=" << (p.showTarget ? 1 : 0)
       << "\nfocus_target=" << (p.eyeTracking ? "eyes" : "head")
-      << "\ngaze_correction=" << (p.gazeCorrect ? 1 : 0)
       << "\nuser_ipd_auto=" << (p.autoIpd ? 1 : 0) << "\nuser_ipd_tenth_mm=" << p.ipdTenthMm
       << "\n";
   return out.str();

@@ -16,7 +16,6 @@
 #include "focus_settings.h"
 #include "focus_target.h"
 #include "foveation.h"
-#include "gaze_correction.h"
 #include "gesture_input.h"
 #include "gl_interop.h"
 #include "hints.h"
@@ -162,8 +161,7 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
   focusIn.now = now;
   menuDepth.request(focusIn, autofocus.available());
   focusIn.target = focusTargets.update(
-      settings.focusPrefs.eyeTracking, xr.input().gaze(), headRot, now,
-      settings.focusPrefs.gazeCorrect ? gazeCorrection.fit() : GazeFit{});
+      settings.focusPrefs.eyeTracking, xr.input().gaze(), headRot, now);
   FocusOutput focusOut = autofocus.update(focusIn);
   // Placed after the pointer met the panels: no click where it was.
   if (const std::optional<MenuDepth::Placed> placed = menuDepth.update(focusIn, focusOut)) {

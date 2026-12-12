@@ -34,9 +34,6 @@ struct FocusPreferences {
   bool enabled = true;       // off: every video keeps its own stereo, whatever its mode
   bool showTarget = false;   // a marker in the view where the focus measures, with its distance
   bool eyeTracking = false;  // aim automatic focus with the eyes (else the head direction)
-  // Apply the correction learned from menu clicks to the focus target.
-  // Off uses the runtime's gaze unchanged; learning continues in the background.
-  bool gazeCorrect = false;
   // The viewer's IPD for the correction: the
   // headset's eye separation, or this value (tenths of a mm, 40-90 mm).
   bool autoIpd = true;
@@ -44,7 +41,7 @@ struct FocusPreferences {
 
   bool operator==(const FocusPreferences& o) const {
     return enabled == o.enabled && showTarget == o.showTarget && eyeTracking == o.eyeTracking &&
-           autoIpd == o.autoIpd && ipdTenthMm == o.ipdTenthMm && gazeCorrect == o.gazeCorrect;
+           autoIpd == o.autoIpd && ipdTenthMm == o.ipdTenthMm;
   }
 };
 
@@ -65,10 +62,12 @@ struct FocusView {
   }
 };
 
-// The focus menu's controls (MenuCommand::SetFocus carries one of them).
+// The focus menu's controls (MenuCommand::SetFocus carries one of them, by
+// number from the control socket's scripts: numbers stay). Removed is the
+// app's own gaze correction's, gone: refused (commandInRange()).
 enum class FocusControl { Mode, Distance, Baseline, MakeDefault, UseDefault, MinDistance,
                           MaxDistance, Transition, Sensitivity, Accuracy, Pitch, Yaw,
-                          ShowTarget, Target, AutoIpd, Ipd, GazeCorrect, Enabled };
+                          ShowTarget, Target, AutoIpd, Ipd, Removed, Enabled };
 
 // Carries out a focus control for the running video: changes its own
 // settings (it has them from then on), copies them to the defaults, drops
