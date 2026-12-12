@@ -9,6 +9,7 @@
 #include "shaders/depth_patch_tp10.frag.h"
 #include "shaders/depth_patch_tp10_hdr.frag.h"
 #include "shaders/depth_patch_ycbcr.frag.h"
+#include "shaders/depth_thumb_tp10.frag.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -83,6 +84,7 @@ bool DirectDepth::init(GpuContext& gpu, DirectVideo& direct, int width, int rows
   DirectPipelines::Builds builds;
   builds.planes = {kSpirv_depth_patch_frag, sizeof(kSpirv_depth_patch_frag)};
   builds.tp10 = {kSpirv_depth_patch_tp10_frag, sizeof(kSpirv_depth_patch_tp10_frag)};
+  builds.tp10Thumbnail = {kSpirv_depth_thumb_tp10_frag, sizeof(kSpirv_depth_thumb_tp10_frag)};
   builds.ycbcr = {kSpirv_depth_patch_ycbcr_frag, sizeof(kSpirv_depth_patch_ycbcr_frag)};
   builds.hdr = {kSpirv_depth_patch_hdr_frag, sizeof(kSpirv_depth_patch_hdr_frag)};
   builds.tp10Hdr = {kSpirv_depth_patch_tp10_hdr_frag, sizeof(kSpirv_depth_patch_tp10_hdr_frag)};
@@ -190,6 +192,10 @@ void DirectDepth::submit() {
   p.keyCut = patch.keyCut;
   for (int part = 0; part < tiles + (withThumbnail ? 1 : 0); ++part) {
     const bool thumb = part == tiles;
+    // Only the last draw needs the unrolled TP10 reads. Including them in
+    // the eye patch shader slows even the draws without a thumbnail.
+    if (thumb && frame.tp10() && !frame.hdr() && pipelines_.tp10Thumbnail())
+      vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.tp10Thumbnail());
     const int point = part / 2;
     const int x = thumb ? 0 : point % patch.columns * w;
     const int y = thumb ? patch.eyeRows() : (point / patch.columns * 2 + part % 2) * h;

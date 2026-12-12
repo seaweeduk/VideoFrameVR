@@ -26,6 +26,7 @@ class DirectPipelines {
     // HDR frames' (planes and TP10). Without them HDR frames take the
     // others' pipelines.
     Spirv hdr, tp10Hdr;
+    Spirv tp10Thumbnail;  // optional, same layout as tp10
   };
   // Which optional pipelines could not be made, where direct takes such frames.
   struct Missing {
@@ -46,6 +47,7 @@ class DirectPipelines {
 
   // frame's, or VK_NULL_HANDLE if it was not made.
   VkPipeline pipeline(const DirectFrame& frame) const;
+  VkPipeline tp10Thumbnail() const { return tp10Thumbnail_; }
   VkPipelineLayout layout(const DirectFrame& frame) const;
   // A pipeline for frame was made.
   bool usable(const DirectFrame& frame) const {
@@ -64,6 +66,7 @@ class DirectPipelines {
   VkPipeline pipeline_ = VK_NULL_HANDLE;
   VkPipelineLayout tp10Layout_ = VK_NULL_HANDLE;  // Q10C frames (VK_NULL_HANDLE without)
   VkPipeline tp10Pipeline_ = VK_NULL_HANDLE;
+  VkPipeline tp10Thumbnail_ = VK_NULL_HANDLE;
   // HDR frames, planes and Q10C (VK_NULL_HANDLE without).
   VkPipeline hdrPipeline_ = VK_NULL_HANDLE;
   VkPipeline tp10HdrPipeline_ = VK_NULL_HANDLE;

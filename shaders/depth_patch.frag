@@ -97,8 +97,8 @@ vec3 picture(vec2 p, vec2 dx, vec2 dy, bool lumaOnly) {
   vec2 size = pictureSize();
   int nx = clamp(int(ceil(length(dx * size))), 1, kMaxTaps);
   int ny = clamp(int(ceil(length(dy * size))), 1, kMaxTaps);
-#ifdef YCBCR
-  // A large Q08C picture reaches the tap limit in the scene-cut
+#if defined(YCBCR) || defined(THUMBNAIL)
+  // A large Q08C or SDR TP10 picture reaches the tap limit in the scene-cut
   // thumbnail. Issue a row of luma reads together, in the usual sum order.
   if (lumaOnly && nx == kMaxTaps && ny == kMaxTaps) {
     float l = 0.0;

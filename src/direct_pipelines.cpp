@@ -11,7 +11,8 @@ DirectPipelines::~DirectPipelines() {
   VkSampler sampler = sampler_;
   VkDescriptorSetLayout setLayout = setLayout_;
   std::vector<VkPipelineLayout> layouts{layout_, tp10Layout_};
-  std::vector<VkPipeline> pipelines{pipeline_, tp10Pipeline_, hdrPipeline_, tp10HdrPipeline_};
+  std::vector<VkPipeline> pipelines{pipeline_, tp10Pipeline_, tp10Thumbnail_, hdrPipeline_,
+                                    tp10HdrPipeline_};
   layouts.insert(layouts.end(), std::begin(q08cLayout_), std::end(q08cLayout_));
   pipelines.insert(pipelines.end(), std::begin(q08cPipeline_), std::end(q08cPipeline_));
   gpu_->retire([d, sampler, setLayout, layouts, pipelines] {
@@ -55,6 +56,9 @@ bool DirectPipelines::init(GpuContext& gpu, DirectVideo& direct, VkRenderPass pa
     if (makeLayout(direct.tp10SetLayout(), tp10Layout_))
       tp10Pipeline_ = make(tp10Layout_, builds.tp10, VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT);
     missing.tp10 = !tp10Pipeline_;
+    if (tp10Pipeline_ && builds.tp10Thumbnail.code)
+      tp10Thumbnail_ =
+          make(tp10Layout_, builds.tp10Thumbnail, VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT);
   }
   if (direct.acceptsQ08c()) {
     bool all = true;
