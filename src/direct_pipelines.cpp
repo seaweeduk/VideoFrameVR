@@ -15,6 +15,7 @@ DirectPipelines::~DirectPipelines() {
                                     tp10HdrPipeline_};
   layouts.insert(layouts.end(), std::begin(q08cLayout_), std::end(q08cLayout_));
   pipelines.insert(pipelines.end(), std::begin(q08cPipeline_), std::end(q08cPipeline_));
+  pipelines.insert(pipelines.end(), std::begin(q08cFocus_), std::end(q08cFocus_));
   gpu_->retire([d, sampler, setLayout, layouts, pipelines] {
     for (VkPipeline p : pipelines)
       if (p) vkDestroyPipeline(d, p, nullptr);
@@ -65,6 +66,8 @@ bool DirectPipelines::init(GpuContext& gpu, DirectVideo& direct, VkRenderPass pa
     for (int s = 0; s < kQ08cSitings; ++s) {
       if (makeLayout(direct.q08cSetLayouts()[s], q08cLayout_[s]))
         q08cPipeline_[s] = make(q08cLayout_[s], builds.ycbcr, 0);
+      if (q08cPipeline_[s] && builds.q08cFocus.code)
+        q08cFocus_[s] = make(q08cLayout_[s], builds.q08cFocus, 0);
       all = all && q08cPipeline_[s];
     }
     missing.q08c = !all;

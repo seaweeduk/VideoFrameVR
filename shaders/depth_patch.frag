@@ -63,6 +63,12 @@ layout(push_constant) uniform Push {
 layout(location = 0) out vec4 fragColor;
 
 const int kMaxTaps = 8;
+#ifdef FOCUS
+// Q08C autofocus without a mask or key, including its scene-cut thumbnail.
+const bool kFocus = true;
+#else
+const bool kFocus = false;
+#endif
 
 vec3 yuvTexel(vec2 p) {
   float y = lumaAt(p) * u.yuvRange.x + u.yuvRange.y;
@@ -99,11 +105,19 @@ vec3 picture(vec2 p, vec2 dx, vec2 dy, bool lumaOnly) {
   int ny = clamp(int(ceil(length(dy * size))), 1, kMaxTaps);
 #if defined(YCBCR) || defined(THUMBNAIL)
   // A large Q08C or SDR TP10 picture reaches the tap limit in the scene-cut
-  // thumbnail. Issue a row of luma reads together, in the usual sum order.
+  // thumbnail. In the focus build half a row at a time is faster than a
+  // whole row. Keep the same taps and sum order.
   if (lumaOnly && nx == kMaxTaps && ny == kMaxTaps) {
     float l = 0.0;
+#ifdef FOCUS
+    const int batch = kMaxTaps / 2;
+    [[dont_unroll]] for (int start = 0; start < kMaxTaps * kMaxTaps; start += batch)
+      [[unroll]] for (int k = 0; k < batch; ++k) {
+        int i = (start + k) % kMaxTaps, j = (start + k) / kMaxTaps;
+#else
     [[dont_unroll]] for (int j = 0; j < kMaxTaps; ++j)
       [[unroll]] for (int i = 0; i < kMaxTaps; ++i) {
+#endif
         vec2 q = p + ((float(i) + 0.5) / float(kMaxTaps) - 0.5) * dx +
                  ((float(j) + 0.5) / float(kMaxTaps) - 0.5) * dy;
         l += lumaTexel(q);
@@ -141,7 +155,7 @@ vec3 frameTexel(vec2 p) {
 
 void main() {
   vec2 p = gl_FragCoord.xy - u.rect.xy;
-  if (u.mode == 3) {
+  if (!kFocus && u.mode == 3) {
     // KeyPicker (DepthPatch::keyPick): at x 0..2 channel x of the mean of
     // the 5 x 5 texels around start, kept within the eye's part (eyeOffset,
     // eyeScale), as the frame came, at 3 their spread as the key compares
@@ -164,7 +178,7 @@ void main() {
                                  : max(max(spread.r, spread.g), spread.b));
     return;
   }
-  if (u.mode == 2) {
+  if (!kFocus && u.mode == 2) {
     // MaskProbe (DepthPatch::maskProbe): VideoCheck's blue, at least 0.6 in
     // display values with red and green at most 0.2, in linear values.
     vec2 m = p / u.rect.zw - 0.5;
@@ -221,6 +235,10 @@ void main() {
   vec3 c = picture(u.eyeOffset + clamp(uv, 0.0005, 0.9995) * u.eyeScale, dx * u.eyeScale,
                    dy * u.eyeScale, u.mode == 1);
   float l = pow(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0), 1.0 / 2.2);
+  if (kFocus) {
+    fragColor = vec4(inside ? l : -1.0);
+    return;
+  }
   bool clear = false;
   if (u.mode == 0 && u.alphaPacked != 0) {
     vec2 m = uv - 0.5;

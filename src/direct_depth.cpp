@@ -4,6 +4,7 @@
 
 #include <cstdint>
 // The SPIR-V headers declare bare arrays: <cstdint> first.
+#include "shaders/depth_focus_ycbcr.frag.h"
 #include "shaders/depth_patch.frag.h"
 #include "shaders/depth_patch_hdr.frag.h"
 #include "shaders/depth_patch_tp10.frag.h"
@@ -86,6 +87,7 @@ bool DirectDepth::init(GpuContext& gpu, DirectVideo& direct, int width, int rows
   builds.tp10 = {kSpirv_depth_patch_tp10_frag, sizeof(kSpirv_depth_patch_tp10_frag)};
   builds.tp10Thumbnail = {kSpirv_depth_thumb_tp10_frag, sizeof(kSpirv_depth_thumb_tp10_frag)};
   builds.ycbcr = {kSpirv_depth_patch_ycbcr_frag, sizeof(kSpirv_depth_patch_ycbcr_frag)};
+  builds.q08cFocus = {kSpirv_depth_focus_ycbcr_frag, sizeof(kSpirv_depth_focus_ycbcr_frag)};
   builds.hdr = {kSpirv_depth_patch_hdr_frag, sizeof(kSpirv_depth_patch_hdr_frag)};
   builds.tp10Hdr = {kSpirv_depth_patch_tp10_hdr_frag, sizeof(kSpirv_depth_patch_tp10_hdr_frag)};
   DirectPipelines::Missing missing;
@@ -164,7 +166,12 @@ void DirectDepth::submit() {
   begin.renderArea = {{0, 0}, {static_cast<uint32_t>(patch.imageWidth()), rows}};
   vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
   const VkPipelineLayout layout = pipelines_.layout(frame);
-  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.pipeline(frame));
+  VkPipeline pipeline = pipelines_.pipeline(frame);
+  if (frame.q08c() >= 0 && !patch.keyPick && !patch.maskProbe && !patch.lumaOnly &&
+      !patch.alphaPacked && patch.greenKey <= 0 && patch.keyCut <= 0) {
+    if (VkPipeline focus = pipelines_.q08cFocus(frame.q08c())) pipeline = focus;
+  }
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
   pipelines_.bind(cmd, frame);
   // As DepthEstimator::request's draws: both eyes over the same angles,
   // rows 0.. left, then right (each point's pair, DepthPatch), then the

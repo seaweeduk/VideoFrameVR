@@ -27,6 +27,7 @@ class DirectPipelines {
     // others' pipelines.
     Spirv hdr, tp10Hdr;
     Spirv tp10Thumbnail;  // optional, same layout as tp10
+    Spirv q08cFocus;      // optional, same layouts as ycbcr
   };
   // Which optional pipelines could not be made, where direct takes such frames.
   struct Missing {
@@ -48,6 +49,7 @@ class DirectPipelines {
   // frame's, or VK_NULL_HANDLE if it was not made.
   VkPipeline pipeline(const DirectFrame& frame) const;
   VkPipeline tp10Thumbnail() const { return tp10Thumbnail_; }
+  VkPipeline q08cFocus(int siting) const { return q08cFocus_[siting]; }
   VkPipelineLayout layout(const DirectFrame& frame) const;
   // A pipeline for frame was made.
   bool usable(const DirectFrame& frame) const {
@@ -73,4 +75,5 @@ class DirectPipelines {
   // Q08C frames, for each chroma siting (VK_NULL_HANDLE without).
   VkPipelineLayout q08cLayout_[kQ08cSitings] = {};
   VkPipeline q08cPipeline_[kQ08cSitings] = {};
+  VkPipeline q08cFocus_[kQ08cSitings] = {};
 };
