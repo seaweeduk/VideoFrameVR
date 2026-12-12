@@ -164,11 +164,15 @@ class Pipelines {
   // The same for Q08C decoder frames (DirectVideo), sampled through a Y'CbCr
   // sampler: a set for each chroma siting, whose immutable sampler is in its
   // set layout (setLayouts, kQ08cSitings push sets'; binding 1 unused).
+  // Unlike Q10C these can also be sharpened in place.
   bool initQ08c(const VkDescriptorSetLayout* setLayouts);
   VkPipeline q08c(int siting, bool screen, bool maskFirst, MaskColours colours, bool colourKey,
-                  EyePass pass) const {
+                  bool sharpen, EyePass pass) const {
     const int i = directPipeline(screen, maskFirst, colours, colourKey);
-    return q08c_[siting][i].get(pass);
+    return (sharpen ? q08cSharp_[siting][i] : q08c_[siting][i]).get(pass);
+  }
+  VkPipeline q08cSharpTap(SurroundSource source, bool plain) const {
+    return q08cSharpTap_[source - kYcbcr].get({plain});
   }
   // HDR decoder frames' pipelines (video.glsl, HDR), for their planes; a
   // Q10C frame's are made with the others for it (initTp10()). HDR frames are
@@ -358,6 +362,8 @@ class Pipelines {
   Variants tp10_[kDirectCount];
   VkPipelineLayout q08cLayout_[kQ08cSitings] = {}, q08cKeyLayout_[kQ08cSitings] = {};
   Variants q08c_[kQ08cSitings][kDirectCount];
+  Variants q08cSharp_[kQ08cSitings][kDirectColourKey + 1];
+  Variants q08cSharpTap_[kQ08cSitings];
   Variants hdr_[kHdrCount];
   VkPipeline capture_[2] = {}, captureTp10_[2] = {};  // SDR, HDR
   VkPipeline captureQ08c_[kQ08cSitings] = {};

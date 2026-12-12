@@ -372,6 +372,19 @@ bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
     if (!addDirect(jobs, setLayouts[s], keyMaskSetLayout_, kQ08cRecipes, q08cLayout_[s],
                    q08cKeyLayout_[s], q08c_[s]))
       return false;
+    // Sharpen can change while a frame is held. Cover every general draw
+    // with the same sampler and layout, including the colour key's mask.
+    for (int i = 0; i <= kDirectColourKey; ++i) {
+      const Recipe& recipe = kQ08cRecipes[i];
+      Desc sharp = recipe.desc;
+      if (i == kDirectScreen) sharp.fragment = kSpirv_screen_sharpen_frag;
+      else sharp.constants = sharp.constants.set(kSharpen, true);
+      addVariants(jobs, sharp, recipe.name, q08cSharp_[s][i],
+                  recipe.layout == kKeyMaskLayout ? q08cKeyLayout_[s] : q08cLayout_[s]);
+    }
+    Desc tap = kQ08cRecipes[kDirectSurround].desc;
+    tap.constants = tap.constants.set(kSeeThrough, kUncut).set(kSharpen, true);
+    addVariants(jobs, tap, "surround (Q08C, sharpened, one tap)", q08cSharpTap_[s], q08cLayout_[s]);
     const auto source = static_cast<SurroundSource>(kYcbcr + s);
     addRoomCapture(jobs, kQ08cRecipes[kDirectScreen].desc, captureQ08c_[s], q08cLayout_[s]);
     addSurround(jobs, {source}, kSpirv_surround_frag, q08cLayout_[s]);

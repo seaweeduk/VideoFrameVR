@@ -40,8 +40,7 @@ EyeData roomEye(EyeData eye, const EyeMatrices& pose, const FloorPose& floor) {
 struct VideoSource {
   const DirectFrame* yuv = nullptr;  // a decoded frame, else none
   // A Q10C frame: its TP10 descriptors, for the pipelines for them; a Q08C
-  // one: its image, for those of its chroma siting (no sharpening: with it
-  // on, VideoPlayer::setSharpened has mpv convert frames).
+  // one: its image, for those of its chroma siting.
   bool tp10 = false;
   int q08c = -1;  // its chroma siting; -1 for other frames
   Pipelines::SurroundSource surround = Pipelines::kImage;
@@ -434,7 +433,7 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
   auto general = [&](bool screen, bool maskFirst, bool colourKey) {
     if (src.tp10) return pipelines_.tp10(screen, maskFirst, colours, colourKey, pass);
     if (src.q08c >= 0)
-      return pipelines_.q08c(src.q08c, screen, maskFirst, colours, colourKey, pass);
+      return pipelines_.q08c(src.q08c, screen, maskFirst, colours, colourKey, sharpen > 0.0f, pass);
     return pipelines_.get(
         Pipelines::videoPipeline(screen, maskFirst, colours, colourKey, sharpen > 0.0f), pass);
   };
@@ -500,9 +499,12 @@ VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::Surrou
       return pipelines_.equirectHdr(v.look, plain);
     return pipelines_.surroundHdr(tp10, sharpen > 0.0f, plain);
   }
-  if (source == Pipelines::kPlanes && sharpen > 0.0f && p.mode[2] == 1 && !adjusted &&
-      !(flags & (kKeyGreen | kAlphaOut | kColourKey)))
-    return pipelines_.get(Pipelines::kSurroundPlanesSharpen, {plain});
+  if (sharpen > 0.0f && p.mode[2] == 1 && !adjusted &&
+      !(flags & (kKeyGreen | kAlphaOut | kColourKey))) {
+    if (source >= Pipelines::kYcbcr) return pipelines_.q08cSharpTap(source, plain);
+    if (source == Pipelines::kPlanes)
+      return pipelines_.get(Pipelines::kSurroundPlanesSharpen, {plain});
+  }
   if (flags & kColourKey) {
     if (commonMode && projection < 3 && !(flags & kKeyGreen))
       return pipelines_.keyed(source, plain, v.look, v.key.shrink > 0);
