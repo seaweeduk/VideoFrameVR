@@ -33,10 +33,12 @@
 // 0: 180 or 360, 1: fisheye, 2: either cubemap; 3 (the COLOUR_KEY build): 180,
 // 360 or fisheye. 4: opaque 180 alone, one tap from a Q08C or TP10 frame.
 // 5: as 4, at least 1000 texels per eye along both axes, stereo correction on.
+// 6: as 5 for fisheye.
 layout(constant_id = 0) const int kProjection = -1;
 const bool kCorrectedFront = kProjection == 5;
+const bool kCorrectedFish = kProjection == 6;
 const bool kFront = kProjection == 4 || kCorrectedFront;
-#define TP10_FRONT kFront
+#define TP10_FRONT (kFront || kCorrectedFish)
 #include "surround.glsl"
 #include "projection.glsl"
 
@@ -269,7 +271,7 @@ void main() {
   // distance's radius around this eye's source camera. Both the ray origin
   // and the resulting lookup direction are relative to that camera. A
   // common mode computes it always and selects it rather than branching.
-  bool correct = kCorrectedFront || ((flags & kCorrect) != 0u && e.viewer.w > 0.0);
+  bool correct = kCorrectedFront || kCorrectedFish || ((flags & kCorrect) != 0u && e.viewer.w > 0.0);
   if (kCommon || correct) {
     vec3 viewer = e.viewer.xyz - e.camera.xyz;
     float along = dot(viewer, dir);
@@ -277,23 +279,30 @@ void main() {
     vec3 corrected = normalize(viewer + dir * (sqrt(max(reach, 0.0)) - along));
     dir = correct ? corrected : dir;
   }
-  if (kFront) {
-    // Only the front hemisphere has a picture. There the longitude
-    // needs no quadrant correction. Keep the horizon itself (z = 0).
+  if (kFront || kCorrectedFish) {
+    bool visible;
+    vec2 uv;
+    if (kCorrectedFish) {
+      uv = fisheyeUv(dir, pc.draw.params.x, visible);
+    } else {
+      // Only the front hemisphere has a picture. There the longitude
+      // needs no quadrant correction. Keep the horizon itself (z = 0).
+      visible = dir.z <= 0.0;
+      uv = vec2(0.5 + atan(dir.x / max(-dir.z, 1e-20)) / PI,
+                0.5 - asin(clamp(dir.y, -1.0, 1.0)) / PI);
+    }
 #ifndef TP10
-    if (dir.z > 0.0) {
+    if (!visible) {
       fragColor = vec4(0.0, 0.0, 0.0, 1.0);
       return;
     }
 #endif
-    vec2 uv = vec2(0.5 + atan(dir.x / max(-dir.z, 1e-20)) / PI,
-                   0.5 - asin(clamp(dir.y, -1.0, 1.0)) / PI);
     vec2 margin = vec2(0.0005);
-    if (!kCorrectedFront) margin = max(margin, 0.5 / (videoSize(tex, chromaTex) * eyeScale));
+    if (kProjection == 4) margin = max(margin, 0.5 / (videoSize(tex, chromaTex) * eyeScale));
     vec3 color = tap(eyeOffset + clamp(uv, margin, 1.0 - margin) * eyeScale);
 #ifdef TP10
     // The early return above slows the banded lookup on the Frame.
-    color = dir.z > 0.0 ? vec3(0.0) : color;
+    color = visible ? color : vec3(0.0);
 #endif
     fragColor = vec4(color, 1.0);
     return;

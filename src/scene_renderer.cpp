@@ -526,13 +526,14 @@ VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::Surrou
   const auto finish = v.look  ? Pipelines::kLookBalanced
                       : balance ? Pipelines::kBalanced
                                 : Pipelines::kAsItIs;
-  if (!plain && source >= Pipelines::kTp10 && projection == 0 && cut == Pipelines::kUncut &&
+  if (!plain && source >= Pipelines::kTp10 && (projection == 0 || projection == 2) &&
+      cut == Pipelines::kUncut &&
       finish == Pipelines::kAsItIs && !(flags & (kFlip | kAlphaOut | kKeyGreen))) {
     // At least 1000 texels each way even in half a frame: half a texel
     // never exceeds the shader's minimum margin of 0.0005.
     if ((flags & kCorrect) && v.texture->width >= 2000 && v.texture->height >= 2000)
-      return pipelines_.correctedFront(source);
-    return pipelines_.frontHemisphere(source);
+      return projection == 0 ? pipelines_.correctedFront(source) : pipelines_.correctedFish(source);
+    if (projection == 0) return pipelines_.frontHemisphere(source);
   }
   // The other colours' cuts are made for fisheye alone, and shrink's not
   // for cubemaps or with the look: else the general one.
