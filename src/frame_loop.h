@@ -292,6 +292,7 @@ class FrameLoop : private FrameLoopParts {
   unsigned long long framesBy[FrameReuse::kReasons] = {}, framesReported[FrameReuse::kReasons] = {};
   DrawAhead ahead;  // eye images drawn before the runtime's wait
   EyeCorrection shownCorrection;  // the left eye's stereo correction, as last drawn
+  float distanceAhead = 0;  // findFocus: focus for the next drawFrameAhead
   // What each frame works out, set by the phase named and read by the ones
   // after it.
   // poll: where passthrough shows this frame.
