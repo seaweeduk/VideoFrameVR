@@ -8,6 +8,7 @@
 #include "key_mask.h"
 #include "picture_glow.h"
 #include "pipelines.h"
+#include "room_cache.h"
 #include "scene_geometry.h"
 #include "screen_light.h"
 #include "texture.h"
@@ -28,7 +29,6 @@ class MirrorWindow;
 class Uploader;
 struct EyeFrame;
 struct EyeMatrices;
-struct RoomAsset;
 class XrContext;
 
 // shaders/panel.glsl, PanelDraw.
@@ -112,7 +112,9 @@ class SceneRenderer {
   ~SceneRenderer();
 
   // Makes the pipelines and renders the sky (startup work on the GPU).
-  bool init(GpuContext& gpu, GlInterop& interop, Uploader& uploader, EyeTargets& targets);
+  bool init(GpuContext& gpu, GlInterop& interop, Uploader& uploader, EyeTargets& targets,
+            Environments initial);
+  Environments updateRooms(Environments wanted) { return rooms_.update(wanted); }
   // --xr-test: the eyes are cleared to a slow pulse instead (left reddish,
   // right bluish), whatever the scene.
   void setTestPattern(bool on) { testPattern_ = on; }
@@ -155,15 +157,6 @@ class SceneRenderer {
   void timestamp(GpuContext::FrameSlot& slot, Timestamp t, VkPipelineStageFlagBits stage);
   bool createSky();
   bool createAuroraNoise();
-  struct Room {
-    GpuBuffer mesh;
-    VkDeviceSize indexOffset = 0;
-    uint32_t indexCount = 0;
-    GpuImage image;
-    Texture atlas;
-  };
-  bool createRooms();
-  bool uploadRoom(Room& room, const RoomAsset& asset);
   void drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye, const FrameScene& scene,
                 const VkRect2D& hole);
   // The draws' `plain`: recording a pass without a density map (EyeTargets),
@@ -240,7 +233,7 @@ class SceneRenderer {
   Texture sky_;
   GpuImage auroraNoiseImage_;
   Texture auroraNoise_;
-  Room rooms_[kEnvironmentCount];
+  RoomCache rooms_;
   bool testPattern_ = false;
   float menuLodBias_ = 0.0f;
   MirrorWindow* mirror_ = nullptr;

@@ -107,14 +107,10 @@ SceneRenderer::~SceneRenderer() {
   if (!gpu_) return;
   gpu_->retire(skyImage_);
   gpu_->retire(auroraNoiseImage_);
-  for (Room& room : rooms_) {
-    gpu_->retire(room.mesh);
-    gpu_->retire(room.image);
-  }
 }
 
 bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader,
-                         EyeTargets& targets) {
+                         EyeTargets& targets, Environments initial) {
   gpu_ = &gpu;
   interop_ = &interop;
   participants_[0] = &interop;
@@ -126,7 +122,7 @@ bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader
   return keyMask_.initPasses(gpu) &&
          pipelines_.init(gpu, targets, keyMask_.distancePass(), keyMask_.reachPass()) &&
          keyMask_.init(pipelines_) && controllers_.init(gpu, pipelines_) && createSky() &&
-         createAuroraNoise() && createRooms();
+         createAuroraNoise() && rooms_.init(gpu, initial);
 }
 
 void SceneRenderer::setDirectVideo(DirectVideo* direct) {

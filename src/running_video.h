@@ -59,7 +59,9 @@ class RunningVideo {
   void storeVideoSoon(unsigned parts);
   // Stores what storeVideoSoon() still holds back.
   void saveUnsaved();
-  // The chosen environment even when passthrough temporarily hides it.
+  // The choices ready to draw. Keep the old mount and controls together
+  // until the replacement is ready, even when passthrough hides the room.
+  Environments environments;
   Environment environment(bool pictureOpen) const;
   bool fixedScreen(bool pictureOpen) const;
   // The flat screen's size was changed: for all videos.

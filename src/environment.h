@@ -25,3 +25,18 @@ inline bool parseEnvironment(const std::string& name, Environment& e) {
   }
   return false;
 }
+
+// Mesh environments start at ScreeningRoom. Checking a choice must not
+// unpack its asset on the thread handling input.
+inline bool hasRoom(Environment e) { return e >= Environment::ScreeningRoom; }
+
+// The two looks a session can switch between without a settings change.
+struct Environments {
+  Environment browsing = Environment::None;
+  Environment playback = Environment::None;
+
+  bool contains(Environment e) const { return e == browsing || e == playback; }
+  bool operator==(const Environments& other) const {
+    return browsing == other.browsing && playback == other.playback;
+  }
+};

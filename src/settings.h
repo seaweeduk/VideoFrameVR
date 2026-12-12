@@ -69,6 +69,7 @@ struct Settings {
   Environment environmentFor(bool picture) const {
     return picture ? playbackEnvironment.value_or(environment) : environment;
   }
+  Environments environments() const { return {environment, environmentFor(true)}; }
 };
 
 // The defaults; on the Frame (platform.h) what suits its hardware.
