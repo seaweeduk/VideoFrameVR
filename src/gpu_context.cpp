@@ -1,6 +1,7 @@
 #include "gpu_context.h"
 
 #include "app_dirs.h"
+#include "gpu_deadline.h"
 
 #include <unistd.h>
 
@@ -23,6 +24,7 @@ constexpr size_t kMaxPipelineCacheBytes = 64u << 20;
 GpuContext::~GpuContext() {
   if (device_.device == VK_NULL_HANDLE) return;
   drain();
+  deadline_.reset();
   while (!retired_.empty()) {
     retired_.front().destroy();
     retired_.pop_front();
@@ -301,12 +303,19 @@ GpuContext::FrameSlot* GpuContext::beginFrame() {
   return &slot;
 }
 
-uint64_t GpuContext::submit(FrameSlot& slot, const std::vector<SemaphoreWait>& waits,
-                            const std::vector<VkSemaphore>& signals) {
+uint64_t GpuContext::submit(FrameSlot& slot, GpuDeadline::Timing timing) {
   recording_ = false;
   if (!check(vkEndCommandBuffer(slot.cmd), "ending a frame")) return 0;
-  const uint64_t value = queueSubmit(slot.cmd, waits.data(), waits.size(), signals.data(),
-                                     signals.size(), "submitting a frame");
+  if (!deadline_ && timing != GpuDeadline::Timing::None)
+    deadline_ = std::make_unique<GpuDeadline>(device_.physical, device_.device, getSemaphoreFd);
+  const VkSemaphore due = deadline_ ? deadline_->take(timing) : VK_NULL_HANDLE;
+  if (due) slot.signals.push_back(due);
+  const uint64_t value = queueSubmit(slot.cmd, slot.waits.data(), slot.waits.size(),
+                                     slot.signals.data(), slot.signals.size(), "submitting a frame");
+  if (due) {
+    slot.signals.pop_back();
+    if (value) deadline_->give(due, timing);
+  }
   if (!value) return 0;
   slot.completion = value;
   ++frameSubmissions_;

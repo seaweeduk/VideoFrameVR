@@ -444,7 +444,11 @@ bool FrameLoop::drawEyes(const FrameReuse::Frame& frame) {
   timer.lap(FrameTimer::Record);
   std::vector<VkSemaphore>& signals = slot->signals;
   mirror.addSignals(signals);
-  const uint64_t value = gpu.submit(*slot, waits, signals);
+  auto timing = GpuDeadline::Timing::None;
+  if (platform.eyeDeadlines && pipelineVideo && frameReuse.enabled() && scene.video &&
+      scene.video->texture && scene.video->format.projection == Projection::Flat && session.status().moving)
+    timing = xr.drawingAhead() ? GpuDeadline::Timing::Ahead : GpuDeadline::Timing::AfterWait;
+  const uint64_t value = gpu.submit(*slot, timing);
   const bool drawn = value != 0;
   mirror.submitted(drawn);
   if (drawn) {
