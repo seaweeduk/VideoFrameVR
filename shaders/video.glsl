@@ -237,14 +237,18 @@ vec3 applyLook(vec3 c, EyeData e, uint flags, vec2 fragCoord) {
 // right, up and down: the pixel's brightness moves away from the average of
 // its four neighbours by `strength` times the difference, in display values,
 // limited to ±0.1 so hard edges get no strong halos. The change is the same
-// for R, G and B, so hue stays. Linear colours (0..1) in and out.
-vec3 sharpen(vec3 c, vec3 l, vec3 r, vec3 u, vec3 d, float strength) {
+// for R, G and B, so hue stays. Display values in, linear colour out.
+vec3 sharpenDisplay(vec3 e, vec3 l, vec3 r, vec3 u, vec3 d, float strength) {
   const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
-  vec3 e = linearToSrgb(c);
-  float around = 0.25 * (dot(linearToSrgb(l), kLuma) + dot(linearToSrgb(r), kLuma) +
-                         dot(linearToSrgb(u), kLuma) + dot(linearToSrgb(d), kLuma));
+  float around = 0.25 * (dot(l, kLuma) + dot(r, kLuma) + dot(u, kLuma) + dot(d, kLuma));
   float boost = clamp(strength * (dot(e, kLuma) - around), -0.1, 0.1);
   return srgbToLinear(clamp(e + boost, 0.0, 1.0));
+}
+
+// The same for inputs already in linear colour (0..1).
+vec3 sharpen(vec3 c, vec3 l, vec3 r, vec3 u, vec3 d, float strength) {
+  return sharpenDisplay(linearToSrgb(c), linearToSrgb(l), linearToSrgb(r), linearToSrgb(u),
+                        linearToSrgb(d), strength);
 }
 
 // How much of a pixel stays (1) or is cut (0) by the green screen key

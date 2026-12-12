@@ -501,7 +501,8 @@ VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::Surrou
   }
   if (sharpen > 0.0f && p.mode[2] == 1 && !adjusted &&
       !(flags & (kKeyGreen | kAlphaOut | kColourKey))) {
-    if (source >= Pipelines::kYcbcr) return pipelines_.q08cSharpTap(source, plain);
+    if (source >= Pipelines::kYcbcr)
+      return pipelines_.q08cSharpTap(source, !(flags & (kLook | kTvGamma)), plain);
     if (source == Pipelines::kPlanes)
       return pipelines_.get(Pipelines::kSurroundPlanesSharpen, {plain});
   }
