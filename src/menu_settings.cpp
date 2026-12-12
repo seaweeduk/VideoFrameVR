@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 // Settings: a page in four sections, built from the menu's parts.
 //   General: the menu and its colour, the view, playback, the app lock
@@ -227,6 +228,9 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
           openList_.close();
           return command(type, i)();
         }, i == chosen));
+      // List the indoor cinemas by size without changing command values.
+      std::swap(entries[static_cast<int>(Environment::Cinema) - first],
+                entries[static_cast<int>(Environment::IndependentCinema) - first]);
       addDropdownBelow(opener, std::move(entries));
     };
     environment(t.browsingEnvironment, Dropdown::Environment, view_.environment, MenuCommand::SetEnvironment);

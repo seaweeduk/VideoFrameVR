@@ -118,6 +118,7 @@ Strings spanishStrings(const Strings& english) {
   s.environments[3] = "Crepúsculo";
   s.environments[4] = "Cine en casa";
   s.environments[5] = "Cine";
+  s.environments[6] = "Cine indie";
   s.recenterIn = "Centrando en %d …";
   s.subtitleSize = "Tamaño";
   s.subtitleRaise = "Altura";

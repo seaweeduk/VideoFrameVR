@@ -1,7 +1,8 @@
 # Baked rooms
 
 `screening.room` is a six-seat home cinema. `cinema.room` has ten rows of
-seventeen seats facing a 16 × 9 m screen. The renderer takes one indexed
+seventeen seats facing a 16 × 9 m screen. `independent_cinema.room` has six
+rows of nine seats facing a 10 × 5.625 m screen. The renderer takes one indexed
 mesh and one atlas. The movie is drawn separately. Leave the screen wall dark
 and clear of furniture, including at the edges of a curved screen.
 
