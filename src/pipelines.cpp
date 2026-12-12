@@ -82,6 +82,7 @@ constexpr int32_t kSharpenDisplay = 2;
 constexpr int32_t kColourKeyCut = 4;
 constexpr int32_t kKeyedProjection = 3;
 constexpr int32_t kFrontHemisphere = 4;  // opaque 180, compressed decoder frames
+constexpr int32_t kCorrectedFront = 5;   // large frames with stereo correction
 
 // A common mode's source as the shader's constant (video.glsl's kSource...).
 constexpr int32_t sourceConstant(Pipelines::SurroundSource source) {
@@ -525,6 +526,8 @@ void Pipelines::addSurround(std::vector<Job>& jobs, std::initializer_list<Surrou
                                     .set(kSeeThrough, kUncut);
     add(jobs, {kSurroundVertex, fragment, kTriangles, kOpaque, front}, eyePass_,
         "surround (compressed, 180)", &front_[source], layout);
+    add(jobs, {kSurroundVertex, fragment, kTriangles, kOpaque, front.set(kProjection, kCorrectedFront)},
+        eyePass_, "surround (compressed, corrected 180)", &correctedFront_[source], layout);
   }
 }
 
