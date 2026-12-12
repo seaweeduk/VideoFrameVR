@@ -89,7 +89,10 @@ class FrameReuse {
   // for 56 to 75 ms, which nobody has judged in the headset.
   static constexpr double kFilmInterval = 1.0 / 23.5;
   static constexpr double kFilmMargin = 1.125;
-  static constexpr int kSteadyPictures = 8;
+  // At 120 Hz a 23.976 fps film sometimes takes six refreshes instead of
+  // five. Over eight intervals that makes 41/960 s, above kFilmInterval,
+  // and each of the next pictures gets drawn twice. Over ten, 51/1200 fits.
+  static constexpr int kSteadyPictures = 10;
 
   // What a frame's eye images depend on.
   struct Frame {
