@@ -526,7 +526,7 @@ VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::Surrou
   const auto finish = v.look  ? Pipelines::kLookBalanced
                       : balance ? Pipelines::kBalanced
                                 : Pipelines::kAsItIs;
-  if (!plain && source >= Pipelines::kYcbcr && projection == 0 && cut == Pipelines::kUncut &&
+  if (!plain && source >= Pipelines::kTp10 && projection == 0 && cut == Pipelines::kUncut &&
       finish == Pipelines::kAsItIs && !(flags & (kFlip | kAlphaOut | kKeyGreen)))
     return pipelines_.frontHemisphere(source);
   // The other colours' cuts are made for fisheye alone, and shrink's not

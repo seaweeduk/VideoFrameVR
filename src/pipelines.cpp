@@ -81,7 +81,7 @@ constexpr int32_t kSharpenDisplay = 2;
 // or fisheye).
 constexpr int32_t kColourKeyCut = 4;
 constexpr int32_t kKeyedProjection = 3;
-constexpr int32_t kFrontHemisphere = 4;  // opaque 180, Q08C
+constexpr int32_t kFrontHemisphere = 4;  // opaque 180, compressed decoder frames
 
 // A common mode's source as the shader's constant (video.glsl's kSource...).
 constexpr int32_t sourceConstant(Pipelines::SurroundSource source) {
@@ -519,10 +519,12 @@ void Pipelines::addSurround(std::vector<Job>& jobs, std::initializer_list<Surrou
                 &surround_[finish][plain][p][source][c], layout);
           }
   for (SurroundSource source : sources) {
-    if (source < kYcbcr) continue;
-    const Constants front = kYcbcrGeneral.set(kProjection, kFrontHemisphere).set(kSeeThrough, kUncut);
+    if (source < kTp10) continue;
+    const Constants front = kGeneral.set(kProjection, kFrontHemisphere)
+                                    .set(kSource, sourceConstant(source))
+                                    .set(kSeeThrough, kUncut);
     add(jobs, {kSurroundVertex, fragment, kTriangles, kOpaque, front}, eyePass_,
-        "surround (Q08C, 180)", &front_[source - kYcbcr], layout);
+        "surround (compressed, 180)", &front_[source], layout);
   }
 }
 

@@ -26,16 +26,17 @@
 // packed mask): misses above 0 or many more end-of-wave cycles mean it
 // landed in a slow layout.
 
-#include "surround.glsl"
-#include "projection.glsl"
-
 // The pipeline's mode (Pipelines::surround). A projection of -1 makes a
 // general pipeline, which takes everything else from the draw too (with
 // mipmaps, footprint taps, the tone look, sharpening and the rarer cases);
 // otherwise a common mode, which samples the full-size level with one tap.
 // 0: 180 or 360, 1: fisheye, 2: either cubemap; 3 (the COLOUR_KEY build): 180,
-// 360 or fisheye. 4: opaque 180 alone, one tap from a Q08C frame.
+// 360 or fisheye. 4: opaque 180 alone, one tap from a Q08C or TP10 frame.
 layout(constant_id = 0) const int kProjection = -1;
+#define TP10_FRONT (kProjection == 4)
+#include "surround.glsl"
+#include "projection.glsl"
+
 // What tex holds (video.glsl's kSource...); -1: an image or planes, from the
 // draw (general pipelines only).
 layout(constant_id = 1) const int kSource = -1;
@@ -276,14 +277,21 @@ void main() {
   if (kProjection == 4) {
     // Only the front hemisphere has a picture. There the longitude
     // needs no quadrant correction. Keep the horizon itself (z = 0).
+#ifndef TP10
     if (dir.z > 0.0) {
       fragColor = vec4(0.0, 0.0, 0.0, 1.0);
       return;
     }
+#endif
     vec2 uv = vec2(0.5 + atan(dir.x / max(-dir.z, 1e-20)) / PI,
                    0.5 - asin(clamp(dir.y, -1.0, 1.0)) / PI);
     vec2 margin = max(vec2(0.0005), 0.5 / (videoSize(tex, chromaTex) * eyeScale));
-    fragColor = vec4(tap(eyeOffset + clamp(uv, margin, 1.0 - margin) * eyeScale), 1.0);
+    vec3 color = tap(eyeOffset + clamp(uv, margin, 1.0 - margin) * eyeScale);
+#ifdef TP10
+    // The early return above slows the banded lookup on the Frame.
+    color = dir.z > 0.0 ? vec3(0.0) : color;
+#endif
+    fragColor = vec4(color, 1.0);
     return;
   }
   bool inside;
