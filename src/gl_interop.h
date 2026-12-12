@@ -86,6 +86,9 @@ class GlInterop : public FrameParticipant {
   // An image GL is not done with (a photo half uploaded) stays with GL at
   // publish(), out of the scene, until this is called with false.
   void keepInGl(SharedImage& image, bool keep) { image.keepInGl_ = keep; }
+  // Start work on shared images before the runtime wait. They stay in GL
+  // until publish(), which issues and flushes the signal as usual.
+  void flushPending();
   // Hands every image GL acquired to Vulkan in one glDone signal, then
   // flushes GL. Nothing to signal if GL touched none.
   void publish();
