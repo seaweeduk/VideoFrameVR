@@ -35,6 +35,7 @@ class Pipelines {
     kPreview,
     kSurroundMask,
     kSurroundSharpen,
+    kSurroundPlanesSharpen,  // one tap per sample, without a mask or key
     kSurroundMaskSharpen,
     kScreenSharpen,
     kSurroundMaskRedBlue,
