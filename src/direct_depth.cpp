@@ -173,8 +173,10 @@ void DirectDepth::submit() {
   }
   p.eyeScale[0] = patch.sbs ? 0.5f : 1.0f;
   p.eyeScale[1] = patch.sbs ? 1.0f : 0.5f;
-  p.alphaScale[0] = patch.alphaScale[0];
-  p.alphaScale[1] = patch.alphaScale[1];
+  // Without a packed mask its scale holds the focus search margins.
+  const bool mask = patch.alphaPacked || patch.maskProbe;
+  p.alphaScale[0] = mask ? patch.alphaScale[0] : static_cast<float>(patch.trimColumns);
+  p.alphaScale[1] = mask ? patch.alphaScale[1] : static_cast<float>(patch.trimRows);
   p.step = patch.step;
   p.fisheyeFov = patch.fisheyeFov;
   p.projection = patch.projection;

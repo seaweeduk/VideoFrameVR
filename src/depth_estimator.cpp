@@ -1237,6 +1237,15 @@ bool DepthEstimator::request(const DepthRequest& q) {
   for (int i = 0; i < job.points; ++i)
     patch.starts[i] = {job.angles[i][0] - 0.5f * width * step, job.angles[i][1] - 0.5f * height * step};
   patch.lumaOnly = menu && !masked;
+  if (!menu && !masked) {
+    // Positive disparities move the left window left and the right one
+    // right. In the other direction even an anchored window only travels
+    // -low pixels. Only the right window moves vertically. Keep two
+    // coarse pixels for rounding the centres and disparity out to whole
+    // blocks and for the fine pass's one-pixel neighbours.
+    patch.trimColumns = std::max(0, (width - n) / 2 + low - 2 * f);
+    patch.trimRows = std::max(0, (height - n) / 2 - 2 * f);
+  }
   patch.step = step;
   patch.projection = isFisheye(q.format.projection) ? 2 : 0;
   patch.fisheyeFov = fisheyeDegrees(q.format.projection) * kDegree;
