@@ -23,6 +23,7 @@
       "1:\n"                                        \
       ".popsection\n")
 
+EMBED_ROOM(driveInRoom, "drive_in.room");
 EMBED_ROOM(grandCinemaRoom, "grand_cinema.room");
 EMBED_ROOM(screeningRoom, "screening.room");
 EMBED_ROOM(cinemaRoom, "cinema.room");
@@ -152,6 +153,11 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
 }  // namespace
 
 const RoomAsset* roomAsset(Environment environment) {
+  if (environment == Environment::DriveIn) {
+    constexpr RoomScreen screen{20.0f, 11.25f, 20.0f, 7.25f, 0.0f};
+    static const RoomAsset room = unpack(driveInRoom, driveInRoomSize, screen);
+    return room.seats.empty() ? nullptr : &room;
+  }
   if (environment == Environment::GrandCinema) {
     constexpr RoomScreen screen{27.0f, 18.0f, 18.425f, 5.39f, 0.0f};
     static const RoomAsset room = auditorium(unpack(grandCinemaRoom, grandCinemaRoomSize, screen));

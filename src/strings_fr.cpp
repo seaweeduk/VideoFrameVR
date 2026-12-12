@@ -120,6 +120,7 @@ Strings frenchStrings(const Strings& english) {
   s.environments[5] = "Cinéma";
   s.environments[6] = "Cinéma indé";
   s.environments[7] = "Grand cinéma";
+  s.environments[8] = "Ciné-parc";
   s.recenterIn = "Recentrage dans %d …";
   s.subtitleSize = "Taille";
   s.subtitleRaise = "Hauteur";

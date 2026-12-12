@@ -9,6 +9,11 @@ and clear of furniture, including at the edges of a curved screen.
 Grand cinema (`grand_cinema.room`) has a 27 × 18 m mount. The centre seat
 in row F faces the screen from 18.4 m away. A 16:9 film uses the full width.
 
+`drive_in.room` has seven viewpoints facing a 20 × 11.25 m screen. The
+centre convertible has two seats. Each side convertible has one bench.
+There are also two lawn chairs and a seat in the pickup bed. The sky and
+the desert are part of the same mesh as the vehicles.
+
 ## Export a room
 
 1. Work in metres. Centre the default seat at X = 0. Set each seat's
@@ -70,6 +75,8 @@ in row F faces the screen from 18.4 m away. A 16:9 film uses the full width.
    including via intermediate seats, and repack after moving furniture or
    changing the seat list. The `VRR4` file stores these
    ring positions after the seats, one row per viewer in seat order.
+   Drive-in uses the cushion for the two rings inside the centre car and
+   a higher sightline over the doors when pointing in from outside.
 5. Add the packed file to `room_files` in `CMakeLists.txt`, embed it with
    `EMBED_ROOM` in `src/room_asset.cpp` and register it in `roomAsset`.
    Give it a `RoomScreen`: width, height, distance down -Z,

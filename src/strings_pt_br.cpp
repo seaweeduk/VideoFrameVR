@@ -120,6 +120,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.environments[5] = "Cinema";
   s.environments[6] = "Cinema indie";
   s.environments[7] = "Grande cinema";
+  s.environments[8] = "Cine drive-in";
   s.recenterIn = "Centralizando em %d …";
   s.subtitleSize = "Tamanho";
   s.subtitleRaise = "Altura";
