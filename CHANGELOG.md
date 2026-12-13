@@ -15,6 +15,31 @@ Sections, each only if it has lines, in this order: New, Improved, Fixed,
 Removed. Every line starts "- ", then optionally "[Frame] " or "[Desktop] ".
 -->
 
+## 0.12.0 · 2026-12-13
+### New
+- [Frame] Spatial audio keeps a film's sound at the screen as you turn your head
+- [Desktop] Using headphones? Spatial audio in Video settings → Audio keeps sound at the screen
+- Watch films in five 3D environments, from a home cinema to a desert drive-in
+- The film's colours light up your surroundings, and the house lights dim as it starts
+- Flat films start in Home cinema; choose another in Settings → General → Around the screen
+- Pick your seat with the menu open, or sit higher or lower with grip and a stick
+- Info replaces Scene on the playback strip and shows any video's picture and sound details
+- [Desktop] Turn off Show on monitor in Settings → General → Appearance to keep the PC window black
+### Improved
+- [Frame] Videos use up to 15% less GPU and 7% less CPU, a third less GPU for HDR 180° and 360°
+- [Frame] Flat videos stutter less, and 24 and 30 fps films skip needless redraws
+- [Frame] Sharpen uses up to 55% less GPU and 1.5 W less power
+- Use learned eye tracking is on by default and helps SteamVR's calibration in every app
+- [Frame] 180° and 360° videos redraw less while you lean, turn or refocus
+- Automatic stereo focus uses less CPU, and 360° cubemap videos less GPU
+### Fixed
+- Stash could refuse to connect, saying it wasn't Stash, when a filename had odd characters
+- [Frame] After the headset slept, 8K videos could fail to start until Steam's helper was ended
+- Send to Stash said Stash's existing ratings stay unchanged, but your ratings replace them
+- Scrolling a list slowly made the controller buzz over and over
+### Removed
+- [Frame] Use learned eye tracking under Foveation: the sharp area follows SteamVR's eye tracking
+
 ## 0.11.0 · 2026-12-07
 ### New
 - SteamVR around the screen: light shafts, stars and a tiled floor in your SteamVR colours
