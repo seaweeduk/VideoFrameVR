@@ -443,7 +443,10 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
     }
     const ScreenPush p = screenPush(v, clear, sharpen, flags, yuv);
     const bool hdr = yuv && yuv->hdr();
+    const bool singleTap = (src.tp10 || src.q08c >= 0) && p.mode[2] == 1 && sharpen <= 0.0f &&
+                           v.adjust[0] == 0.0f && v.adjust[1] == 0.0f && v.adjust[2] == 0.0f;
     bind(roomCapture ? pipelines_.roomCapture(src.tp10, src.q08c, hdr)
+         : singleTap ? pipelines_.screenTap(src.q08c, hdr, pass)
          : hdr       ? pipelines_.screenHdr(src.tp10, sharpen > 0.0f, pass)
                      : general(true, false, false));
     pushEye(cmd, eye);

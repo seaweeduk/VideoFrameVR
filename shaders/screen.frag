@@ -16,6 +16,9 @@ layout(constant_id = 0) const bool kRoomCapture = false;
 // What tex holds (video.glsl's kSource...); -1: an image or planes, from the
 // draw. A Y'CbCr image (2) is sampled from its only level.
 layout(constant_id = 1) const int kSource = -1;
+// Direct decoder frames, one tap with picture adjustments already in the
+// conversion. Keep the footprint loops out of these pipelines.
+layout(constant_id = 2) const bool kSingleTap = false;
 int source() {
   if (kSource >= 0) return kSource;
   return (pc.draw.mode.y & kYuv) != 0u ? kSourcePlanes : kSourceImage;
@@ -61,8 +64,10 @@ void main() {
     vec2 offset = roomOffset();
     uv += dx * offset.x + dy * offset.y;
   }
-  vec3 c = applyLook(adjustPicture(picture(uv, m, dx, dy, e, flags), pc.draw.adjust.xyz), e,
-                     flags, gl_FragCoord.xy);
+  vec3 c = kSingleTap ? videoTap(tex, chromaTex, e.stereo.zw + clamp(uv, m, 1.0 - m) * e.stereo.xy,
+                                source(), pc.draw.yuv, pc.draw.yuvMatrix)
+                      : adjustPicture(picture(uv, m, dx, dy, e, flags), pc.draw.adjust.xyz);
+  c = applyLook(c, e, flags, gl_FragCoord.xy);
 #ifdef SHARPEN
   // Only in the pipeline for it, as in surround.frag.
   float strength = pc.draw.adjust.w;
