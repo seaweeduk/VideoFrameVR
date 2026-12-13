@@ -41,7 +41,7 @@ layout(push_constant) uniform Push {
   vec2 eyeScale;
   vec2 eyeOffset;
   vec2 alphaCenter;
-  vec2 alphaScale;
+  vec2 alphaScale;  // without a packed mask: unused columns and rows (DepthPatch)
   float step;
   float fisheyeFov;
   int mode;        // 0: an eye's patch, 1: the whole eye scaled down, 2: MaskProbe's, 3: KeyPicker's,
@@ -183,6 +183,17 @@ void main() {
   }
   if (u.flip != 0) uv.y = 1.0 - uv.y;
   vec2 dx = dFdx(uv), dy = dFdy(uv);
+  // Keep the derivatives at the edge of each search. The two searches
+  // extend in opposite directions; only the right one tries row offsets.
+  if (u.mode == 0 && u.alphaPacked == 0) {
+    vec2 trim = u.alphaScale;
+    bool left = u.eyeOffset == vec2(0.0);
+    if (left ? p.x >= u.rect.z - trim.x || min(p.y, u.rect.w - p.y) < trim.y
+             : p.x < trim.x) {
+      fragColor = vec4(0.0);
+      return;
+    }
+  }
   if (u.mode == 4) {
     // The unmasked menu match only needs local brightness contrast. Read
     // the decoder's luma plane at four points within the sample footprint.

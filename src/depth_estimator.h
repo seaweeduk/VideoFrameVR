@@ -40,6 +40,9 @@ struct DepthPatch {
   // DirectDepth: the patches from the decoder's brightness alone, which is
   // all a match needs (the menu's, with nothing to mask).
   bool lumaOnly = false;
+  // DirectDepth may leave these margins black: columns on the right of
+  // the left patch and left of the right one, rows above and below the left.
+  int trimColumns = 0, trimRows = 0;
   int imageWidth() const { return width * columns; }
   int eyeRows() const { return 2 * height * ((points + columns - 1) / columns); }
   float step = 0;
