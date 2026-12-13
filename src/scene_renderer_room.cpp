@@ -101,14 +101,28 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
   // per eye so every vertex needs just one matrix multiply.
   Mat4 correction = scaling(1.0f, -1.0f, 0.5f);
   correction.m[14] = 0.5f;
-  const Mat4 view = viewFromPose(scene.floor.localToRoom * eye.orientation,
-                                 scene.floor.pointInRoom(eye.position));
-  const Mat4 clipFromRoom = correction * eye.projection * view;
-  static_assert(sizeof(Mat4) == 64 && offsetof(Mat4, m) == 0, "room.vert push constants");
+  const Vec3 position = scene.floor.pointInRoom(eye.position);
+  const Mat4 view = viewFromPose(scene.floor.localToRoom * eye.orientation, position);
+  struct Push {
+    Mat4 clipFromRoom;
+    RoomLightPush light;
+    float eye[4];
+    float screen[4];  // inverse width and height, elevation, distance
+  };
+  static_assert(offsetof(Push, light) == 64 && sizeof(Push) == 256 && sizeof(Push) <= kPushConstantBytes);
+  Push push{correction * eye.projection * view, scene.roomLight, {position.x, position.y, position.z}};
+  if (scene.video && scene.video->texture) {
+    const VideoDraw& video = *scene.video;
+    const ScreenSurface s = shownSurface(video.screen, video.shown);
+    push.screen[0] = 1 / std::max(s.width(), 0.01f);
+    push.screen[1] = 1 / std::max(s.height(), 0.01f);
+    push.screen[2] = video.screen.size.elevation;
+    push.screen[3] = s.distance();
+  }
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kRoom, pass));
   pipelines_.bindTextures(cmd, &room.atlas, Pipelines::kCanvas);
   vkCmdPushConstants(cmd, pipelines_.layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                     0, sizeof(clipFromRoom), &clipFromRoom);
+                     0, sizeof(push), &push);
   const VkDeviceSize start = 0;
   vkCmdBindVertexBuffers(cmd, 0, 1, &room.mesh.buffer, &start);
   vkCmdBindIndexBuffer(cmd, room.mesh.buffer, room.indexOffset, VK_INDEX_TYPE_UINT32);

@@ -23,10 +23,18 @@ def mesh(path):
             continue
         if row[0] == "v":
             xyz = numbers(row[1:4], 3)
-            weights = numbers(row[4:], 3) if len(row) > 4 else (1, .5, .5)
+            weights = numbers(row[4:7], 3) if len(row) > 4 else (1, .5, .5)
             if min(weights) < 0 or weights[0] > 1 or sum(weights[1:]) > 1.00001:
                 raise ValueError("Invalid house or screen lighting weights")
-            positions.append(xyz + tuple(round(w * 255) for w in weights))
+            # Optional horizontal direction of a rounded edge. Zero
+            # in the packed data means matte, including older rooms.
+            edge = 0
+            if len(row) > 7:
+                if row[7] not in ("metal", "leather"):
+                    raise ValueError("Expected metal or leather and an angle")
+                angle, = numbers(row[8:], 1)
+                edge = (128 if row[7] == "metal" else 1) + round((angle % 360) * 126 / 360)
+            positions.append(xyz + tuple(round(w * 255) for w in weights) + (edge,))
         if row[0] == "vt":
             u, v = numbers(row[1:], 2)
             if not (0 <= u <= 1 and 0 <= v <= 1):
@@ -99,7 +107,7 @@ def pack(base):
     with base.with_suffix(".room").open("wb") as out:
         out.write(struct.pack("<4s5I", b"VRR2", len(places), len(vertices), len(indices), w, h))
         out.writelines(places)
-        out.writelines(struct.pack("<5f3Bx", *v) for v in vertices)
+        out.writelines(struct.pack("<5f4B", *v) for v in vertices)
         out.write(struct.pack(f"<{len(indices)}I", *indices))
         out.write(rgba)
     print(f"{len(places)} seats, {len(vertices)} vertices, {len(indices) // 3} triangles, {w}x{h}")

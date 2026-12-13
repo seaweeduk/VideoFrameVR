@@ -8,9 +8,12 @@
 #include "horizon_colour.h"
 #include "image_readback.h"
 #include "room_colour.h"
+#include "room_lights.h"
 #include "screen_light.h"
 #include "steamvr_settings.h"
 #include "theatre_look.h"
+
+#include <optional>
 
 struct FrameScene;
 
@@ -38,6 +41,7 @@ class Surroundings {
     // axis, x and z), and the latest copy of its picture (PictureGlow).
     float screenAhead[2] = {0, -1};
     ImageReadback::Pixels capture;
+    std::optional<RoomLights::Mode> room;  // only while showing a baked room
     // What the person chose for SteamVR's own (SteamvrSettings); none:
     // SteamVR's defaults.
     const SteamvrEnvironment* steamvr = nullptr;
@@ -53,6 +57,7 @@ class Surroundings {
 
   Environment shown_ = Environment::None;
   FloorPose floor_;
+  std::optional<RoomLights> lights_;
   AuroraScene aurora_;
   AfterglowScene afterglow_;
   AfterglowLook afterglowLook_;

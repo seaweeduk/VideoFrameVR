@@ -12,6 +12,7 @@
 layout(set = 0, binding = 0) uniform sampler2D tex;
 #endif
 layout(set = 0, binding = 1) uniform sampler2D chromaTex;  // kYuv
+layout(constant_id = 0) const bool kRoomCapture = false;
 // What tex holds (video.glsl's kSource...); -1: an image or planes, from the
 // draw. A Y'CbCr image (2) is sampled from its only level.
 layout(constant_id = 1) const int kSource = -1;
@@ -22,6 +23,21 @@ int source() {
 
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 fragColor;
+
+// A regular grid can hit only the dark or only the light stripes of a
+// moving pattern. Give each 2 x 2 block a fixed random offset (lowbias32,
+// as in sky.frag). Stagger neighbouring rows and columns by half a cell
+// so the four taps together cover all four quarters of a sample cell.
+vec2 roomOffset() {
+  uvec2 cell = uvec2(gl_FragCoord.xy);
+  uvec2 block = cell >> 1;
+  uint n = block.x * 0x9e3779b9u + block.y * 0x85ebca6bu + 7919u;
+  n = (n ^ (n >> 16)) * 0x7feb352du;
+  n = (n ^ (n >> 15)) * 0x846ca68bu;
+  n ^= n >> 16;
+  uvec2 pair = uvec2(n & 65535u, n >> 16) ^ ((cell.yx & 1u) << 15);
+  return (vec2(pair) + 0.5) / 65536.0 - 0.5;
+}
 
 // The picture at uv (0..1 in this eye's part), kept m inside it, sampled
 // with the gradients dx, dy: through the mipmaps, or without them over the
@@ -40,7 +56,12 @@ void main() {
   // Half a texel inside this eye's part, so the other eye never bleeds in.
   vec2 m = 0.5 / (videoSize(tex, chromaTex) * e.stereo.xy);
   vec2 dx = dFdx(vUV), dy = dFdy(vUV);
-  vec3 c = applyLook(adjustPicture(picture(vUV, m, dx, dy, e, flags), pc.draw.adjust.xyz), e,
+  vec2 uv = vUV;
+  if (kRoomCapture) {
+    vec2 offset = roomOffset();
+    uv += dx * offset.x + dy * offset.y;
+  }
+  vec3 c = applyLook(adjustPicture(picture(uv, m, dx, dy, e, flags), pc.draw.adjust.xyz), e,
                      flags, gl_FragCoord.xy);
 #ifdef SHARPEN
   // Only in the pipeline for it, as in surround.frag.

@@ -47,6 +47,7 @@ class StickSeek {
   bool active() const { return heldSeek.active(); }
   // A hold goes on, or the video isn't yet where it let go.
   bool held() const { return stage == Stage::Holding || stage == Stage::Landing; }
+  bool pausedForSeek() const { return heldSeekPaused; }
   // The playback the strip shows: while held(), where it goes.
   void fill(PlaybackState& shown) const;
   // The strip placed for a hold, the menu closed, still shown.

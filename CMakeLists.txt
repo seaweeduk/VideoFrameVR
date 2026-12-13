@@ -89,6 +89,7 @@ add_executable(videoframevr
   src/aurora.cpp
   src/room_asset.cpp
   src/room_colour.cpp
+  src/room_lights.cpp
   src/picture_glow.cpp
   src/screen_light.cpp
   src/surroundings.cpp

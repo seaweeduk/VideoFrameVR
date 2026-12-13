@@ -3,6 +3,7 @@
 #include "offscreen_pass.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstring>
 
 ImageReadback::~ImageReadback() {
@@ -12,13 +13,20 @@ ImageReadback::~ImageReadback() {
 
 bool ImageReadback::create(GpuContext& gpu, uint32_t size, VkFormat format, const char* what) {
   gpu_ = &gpu;
-  size_ = size;
   for (GpuBuffer& b : buffers_)
     if (!gpu.createBuffer(size * size * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, b, what)) return false;
   bytes_.resize(size * size * 4);
-  pixels_.stride = size * 4;
+  setSize(size);
   pixels_.bgr = format == VK_FORMAT_B8G8R8A8_SRGB;
   return true;
+}
+
+void ImageReadback::setSize(uint32_t size) {
+  assert(size > 0 && size * size * 4 <= bytes_.size());
+  if (size == size_) return;
+  discard();
+  size_ = size;
+  pixels_.stride = size * 4;
 }
 
 void ImageReadback::copy(const GpuContext::FrameSlot& slot, VkImage image, uint32_t level) {
@@ -66,7 +74,7 @@ void ImageReadback::collect() {
     range.size = VK_WHOLE_SIZE;
     if (!gpu_->check(vkInvalidateMappedMemoryRanges(gpu_->device(), 1, &range), "image readback")) return;
   }
-  std::memcpy(bytes_.data(), buffer.mapped, bytes_.size());
+  std::memcpy(bytes_.data(), buffer.mapped, pixels_.stride * size_);
   pixels_.pixels = bytes_.data();
   ++pixels_.serial;
 }
