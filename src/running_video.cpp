@@ -7,7 +7,6 @@
 #include "menu_view.h"
 #include "passthrough.h"
 #include "playback_state.h"
-#include "room_asset.h"
 #include "see_through.h"
 #include "settings.h"
 #include "value_ranges.h"
@@ -29,6 +28,7 @@ void printFormat(const VideoFormat& f, const char* reason) {
 RunningVideo::RunningVideo(VideoPlayer& player, Settings& settings, Library& library)
     : player(player), settings(settings), library(library) {
   screen.size = settings.screen;
+  environments = settings.environments();
 }
 
 void RunningVideo::zoomBy(double percent) {
@@ -67,11 +67,14 @@ void RunningVideo::saveUnsaved() {
 
 Environment RunningVideo::environment(bool pictureOpen) const {
   if (pictureOpen && format.projection != Projection::Flat) return Environment::None;
-  return settings.environmentFor(pictureOpen);
+  return pictureOpen ? environments.playback : environments.browsing;
 }
 
 bool RunningVideo::fixedScreen(bool pictureOpen) const {
-  return roomAsset(environment(pictureOpen)) != nullptr;
+  // Commands can follow a selection before the next draw, including
+  // opening a film. Use the requested mount without loading its mesh.
+  return (!pictureOpen || format.projection == Projection::Flat) &&
+         hasRoom(settings.environmentFor(pictureOpen));
 }
 
 void RunningVideo::keepScreenSize() {

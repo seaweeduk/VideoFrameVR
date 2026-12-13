@@ -251,6 +251,9 @@ bool FrameLoop::startFrame() {
     interop.flushPending();
     timer.lap(FrameTimer::Mpv);
   }
+  // The early draw above can still use last frame's room. Switch before
+  // pointing and drawing, with any upload queued before the runtime wait.
+  running.environments = renderer.updateRooms(settings.environments());
   // Let xrWaitFrame absorb the user-triggered map replacement.
   if (!quality.beforeWaitFrame(eyeTargets)) return false;
   shouldRender = xr.beginFrame();

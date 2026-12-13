@@ -332,7 +332,7 @@ int run(Options opts) {
   EyeTargets eyeTargets;
   if (!eyeTargets.init(gpu, xr)) return 1;
   SceneRenderer renderer;
-  if (!renderer.init(gpu, interop, uploader, eyeTargets)) return 1;
+  if (!renderer.init(gpu, interop, uploader, eyeTargets, settings.environments())) return 1;
   renderer.setTestPattern(opts.xrTest);
   renderer.setMenuLodBias(opts.menuLodBias);
   if (opts.menuLodBias != 0.0f) std::printf("Menu sharpness: mip bias %g\n", opts.menuLodBias);

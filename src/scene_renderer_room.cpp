@@ -3,28 +3,134 @@
 #include "room_asset.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <functional>
 
-bool SceneRenderer::createRooms() {
-  for (int i = 0; i < kEnvironmentCount; ++i) {
-    const RoomAsset* asset = roomAsset(static_cast<Environment>(i));
-    if (asset && !uploadRoom(rooms_[i], *asset)) return false;
+namespace {
+
+// The atlas goes first for copy alignment. The mesh needs only four bytes.
+void copyRoom(void* mapped, const RoomAsset& asset) {
+  auto* bytes = static_cast<uint8_t*>(mapped);
+  const size_t pixels = size_t(asset.width) * asset.height * 4;
+  const size_t vertices = asset.vertices.size() * sizeof(RoomVertex);
+  std::memcpy(bytes, asset.rgba, pixels);
+  std::memcpy(bytes + pixels, asset.vertices.data(), vertices);
+  std::memcpy(bytes + pixels + vertices, asset.indices.data(), asset.indices.size() * sizeof(uint32_t));
+}
+
+}  // namespace
+
+RoomCache::~RoomCache() {
+  if (!gpu_) return;
+  job_ = std::monostate{};  // join the writer before unmapping its destination
+  gpu_->destroyNow(staging_);
+  for (Room& room : rooms_) release(room);
+}
+
+void RoomCache::release(Room& room) {
+  gpu_->retire(room.mesh);
+  gpu_->retire(room.image);
+  room = {};
+}
+
+bool RoomCache::allocateStaging(const RoomAsset& asset) {
+  const VkDeviceSize size = VkDeviceSize(asset.width) * asset.height * 4 +
+                            asset.vertices.size() * sizeof(RoomVertex) +
+                            asset.indices.size() * sizeof(uint32_t);
+  return gpu_->createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging_, "room upload");
+}
+
+bool RoomCache::init(GpuContext& gpu, Environments initial) {
+  gpu_ = &gpu;
+  for (Environment id : {initial.browsing, initial.playback}) {
+    Room& room = rooms_[static_cast<int>(id)];
+    if (room.indexCount) continue;
+    if (!hasRoom(id)) continue;
+    const RoomAsset* asset = roomAsset(id);
+    if (!asset || !allocateStaging(*asset)) return false;
+    copyRoom(staging_.mapped, *asset);
+    if (!upload(room, *asset)) return false;
+  }
+  active_ = initial;
+  return true;
+}
+
+Environments RoomCache::update(Environments wanted) {
+  if (active_ == wanted && std::holds_alternative<std::monostate>(job_)) return active_;
+  if (const auto* failed = std::get_if<Failed>(&job_)) {
+    if (failed->selection == wanted) return active_;
+    job_ = std::monostate{};
+  }
+  // A switch to an available look needn't wait for a discarded worker.
+  useReady(wanted);
+  try {
+    if (advance(wanted)) return active_;
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "Preparing room: %s\n", error.what());
+  }
+  job_ = Failed{wanted};
+  gpu_->destroyNow(staging_);
+  for (int i = 0; i < kEnvironmentCount; ++i)
+    if (!active_.contains(static_cast<Environment>(i))) release(rooms_[i]);
+  return active_;
+}
+
+void RoomCache::useReady(Environments wanted) {
+  const auto ready = [this](Environment id) {
+    return !hasRoom(id) || rooms_[static_cast<int>(id)].indexCount;
+  };
+  if (ready(wanted.browsing)) active_.browsing = wanted.browsing;
+  if (ready(wanted.playback)) active_.playback = wanted.playback;
+  for (int i = 0; i < kEnvironmentCount; ++i)
+    if (rooms_[i].indexCount && !active_.contains(static_cast<Environment>(i))) release(rooms_[i]);
+}
+
+// Unpack the built-in data and fill the mapped buffer off the render
+// thread. All GPU calls and ownership changes stay between frames.
+bool RoomCache::advance(Environments wanted) {
+  using namespace std::chrono_literals;
+  if (auto* read = std::get_if<Reading>(&job_)) {
+    if (read->asset.wait_for(0s) != std::future_status::ready) return true;
+    if (wanted.contains(read->id)) {
+      const RoomAsset* asset = read->asset.get();
+      if (!asset || !allocateStaging(*asset)) return false;
+      job_ = Copying{read->id, asset, std::async(std::launch::async, copyRoom,
+                                                staging_.mapped, std::cref(*asset))};
+      return true;
+    }
+    job_ = std::monostate{};
+  }
+  if (auto* copy = std::get_if<Copying>(&job_)) {
+    if (copy->done.wait_for(0s) != std::future_status::ready) return true;
+    if (wanted.contains(copy->id)) {
+      copy->done.get();
+      if (!upload(rooms_[static_cast<int>(copy->id)], *copy->asset)) return false;
+      useReady(wanted);
+    } else {
+      gpu_->destroyNow(staging_);
+    }
+    job_ = std::monostate{};
+  }
+  for (Environment id : {wanted.browsing, wanted.playback}) {
+    if (active_.contains(id)) continue;
+    job_ = Reading{id, std::async(std::launch::async, roomAsset, id)};
+    return true;
   }
   return true;
 }
 
-// One startup transfer per room. Put the atlas first so its buffer offset
-// meets any copy alignment. The vertices and indices need only four bytes.
-bool SceneRenderer::uploadRoom(Room& room, const RoomAsset& asset) {
+bool RoomCache::upload(Room& room, const RoomAsset& asset) {
   GpuContext& gpu = *gpu_;
+  GpuBuffer& staging = staging_;
   const VkDeviceSize pixels = VkDeviceSize(asset.width) * asset.height * 4;
   const VkDeviceSize vertices = asset.vertices.size() * sizeof(RoomVertex);
   const VkDeviceSize indices = asset.indices.size() * sizeof(uint32_t);
   const VkDeviceSize total = pixels + vertices + indices;
   const uint32_t levels =
       1 + static_cast<uint32_t>(std::floor(std::log2(std::max(asset.width, asset.height))));
-  GpuBuffer staging;
   if (!gpu.createBuffer(vertices + indices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
                                                VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
                                                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -32,13 +138,8 @@ bool SceneRenderer::uploadRoom(Room& room, const RoomAsset& asset) {
       !gpu.createImage(asset.width, asset.height, levels, VK_FORMAT_R8G8B8A8_SRGB,
                        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                       room.image, "room atlas") ||
-      !gpu.createBuffer(total, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging, "room upload"))
+                       room.image, "room atlas"))
     return false;
-  uint8_t* bytes = static_cast<uint8_t*>(staging.mapped);
-  std::memcpy(bytes, asset.rgba, pixels);
-  std::memcpy(bytes + pixels, asset.vertices.data(), vertices);
-  std::memcpy(bytes + pixels + vertices, asset.indices.data(), indices);
   gpu.flush(staging, 0, total);
 
   VkCommandBuffer cmd = gpu.beginOneShot();
@@ -86,7 +187,7 @@ bool SceneRenderer::uploadRoom(Room& room, const RoomAsset& asset) {
 
 void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye,
                              const FrameScene& scene, const VkRect2D& hole) {
-  const Room& room = rooms_[static_cast<int>(scene.environment)];
+  const RoomCache::Room& room = rooms_[static_cast<int>(scene.environment)];
   if (hole.extent.width) {
     // Reject fragments hidden by the opaque screen before they sample the
     // atlas. A scissor per side would draw the whole mesh four times.

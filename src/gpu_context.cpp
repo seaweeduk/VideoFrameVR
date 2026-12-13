@@ -182,7 +182,6 @@ bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, V
 bool GpuContext::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool hostVisible,
                               GpuBuffer& out, const char* what) {
   out = GpuBuffer{};
-  out.size = size;
   VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
   info.size = size;
   info.usage = usage;
