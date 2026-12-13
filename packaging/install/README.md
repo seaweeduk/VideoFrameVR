@@ -35,3 +35,27 @@ Otherwise the installer edits `shortcuts.vdf` for the account that signed in
 last. Steam rewrites that file when it exits, so the installer can only change
 it while Steam is stopped; that's why adding to Steam then restarts it.
 Problems go to `~/.local/state/videoframevr-installer.log`.
+
+## Smaller in-app updates
+
+The full installer is required for every release. When the previous release
+already supports incremental updates, you can also publish a patch per architecture.
+Use its original app archive and the new installer, for example:
+
+```sh
+python3 packaging/install/build_delta.py videoframevr-v1.0.0-aarch64.tar.gz \
+  Install-VideoFrameVR-v1.0.1-aarch64.desktop \
+  --output Update-VideoFrameVR-v1.0.0-to-v1.0.1-aarch64.delta
+```
+
+The builder checks that applying the patch reproduces the new archive's
+uncompressed contents and the new installer helper. Exit status 3 means the
+patch wouldn't save space. Upload successful patches beside the installers
+and include them in `SHA256SUMS`.
+
+The updater looks for one patch from the installed tag to the new tag for
+this architecture. It verifies the download against the release asset's
+SHA-256 digest and reconstructs the new release in a temporary directory.
+If the patch is missing, the files it needs have changed or verification fails,
+the updater downloads the full installer. Neither path carries local changes
+to program files into the new version.
