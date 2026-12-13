@@ -114,7 +114,7 @@ void FrameLoop::findPicture() {
     videoTexture = player.glTexture();
   }
   stillLoading = !running.currentFile.empty() && !videoImage &&
-                 (photo || (loading && player.leadInRemaining() == 0));
+                 (photo || (loading && player.showLoadingNotice()));
 }
 
 // Use the predicted eyes and focus. After the wait FrameReuse still

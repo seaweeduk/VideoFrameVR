@@ -46,9 +46,11 @@ class VideoPlayer {
   void setDirectVideo(DirectVideo* direct);
   // Opens a file, from `start` seconds on (mpv's start option: no visible seek).
   void load(const std::string& path, double start = 0);
-  // A lead-in holds sound and picture together, counting load time towards it.
+  // A lead-in holds sound and picture together from the first room frame.
   void load(const std::string& path, double start, double leadIn);
+  void roomShown();
   double leadInRemaining() const;
+  bool showLoadingNotice() const;
   void skipLeadIn();
   // True once for each load() that delivered its first video frame:
   // a play, in the library's sense.
@@ -195,7 +197,7 @@ class VideoPlayer {
 
   // True until the first picture can be shown. During a lead-in it may
   // already be in texture(); otherwise the texture can hold the last file.
-  bool loading() const { return firstFrame_ != FirstFrame::Shown || (startNotBefore_ && !failed()); }
+  bool loading() const { return firstFrame_ != FirstFrame::Shown || (leadIn_ && !failed()); }
   bool failed() const { return failure_ != Failure::None; }
   // A video that has shown a frame stands still for its data (mpv's
   // paused-for-cache), for longer than a moment: not while it loads, a
@@ -437,7 +439,12 @@ class VideoPlayer {
   Opening opening_;
   // A file opened paused for a lead-in. playback_.paused is the user's
   // choice, applied once this load (not the previous file) reaches Loaded.
-  std::optional<double> startNotBefore_;
+  struct LeadIn {
+    enum class Phase { WaitingForRoom, Running };
+    Phase phase;
+    double since, seconds;
+  };
+  std::optional<LeadIn> leadIn_;
   const Loaded* loaded() const { return std::get_if<Loaded>(&opening_); }
   Loaded* loaded() { return std::get_if<Loaded>(&opening_); }
   bool videoRestarted() const { return loaded() && loaded()->restarted; }

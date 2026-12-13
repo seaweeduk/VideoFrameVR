@@ -397,12 +397,25 @@ void VideoPlayer::load(const std::string& path, double start) {
   load(path, start, 0);
 }
 
+void VideoPlayer::roomShown() {
+  if (leadIn_ && leadIn_->phase == LeadIn::Phase::WaitingForRoom)
+    leadIn_ = LeadIn{LeadIn::Phase::Running, nowSeconds(), leadIn_->seconds};
+}
+
 double VideoPlayer::leadInRemaining() const {
-  return startNotBefore_ && !failed() ? std::max(0.0, *startNotBefore_ - nowSeconds()) : 0;
+  if (!leadIn_ || failed()) return 0;
+  if (leadIn_->phase == LeadIn::Phase::WaitingForRoom) return leadIn_->seconds;
+  return std::max(0.0, leadIn_->since + leadIn_->seconds - nowSeconds());
+}
+
+bool VideoPlayer::showLoadingNotice() const {
+  // A slow open still needs feedback. Keep the screen clear during the cue.
+  return !leadIn_ || failed() ||
+         (leadIn_->phase == LeadIn::Phase::WaitingForRoom && nowSeconds() - leadIn_->since > kWaitShown);
 }
 
 void VideoPlayer::skipLeadIn() {
-  if (startNotBefore_) startNotBefore_ = nowSeconds();
+  if (leadIn_) leadIn_ = LeadIn{LeadIn::Phase::Running, nowSeconds(), 0};
 }
 
 void VideoPlayer::load(const std::string& path, double start, double leadIn) {
@@ -443,7 +456,7 @@ void VideoPlayer::load(const std::string& path, double start, double leadIn) {
   }
   startOpening(Sent{nowSeconds()});
   if (leadIn > 0 && !wasAsleep) {
-    startNotBefore_ = nowSeconds() + leadIn;
+    leadIn_ = LeadIn{LeadIn::Phase::WaitingForRoom, nowSeconds(), leadIn};
     playback_.paused = false;
   }
   cacheWaitSince_.reset();
@@ -461,7 +474,7 @@ void VideoPlayer::load(const std::string& path, double start, double leadIn) {
   const std::string discOptions = bdmv::mpvOptions(path);
   baseViewRight_ = !discOptions.empty();
   std::string startOption = "start=" + std::to_string(start) + ",vid=auto,ab-loop-a=no,ab-loop-b=no,pause=" +
-      (startNotBefore_ || (wasAsleep && sleep_.paused()) ? "yes" : "no") + discOptions;
+      (leadIn_ || (wasAsleep && sleep_.paused()) ? "yes" : "no") + discOptions;
   // A link is titled by its file name, not by its address and query.
   // %n% quotes n bytes as they are.
   if (const std::string title = linkTitle(path); !title.empty())
@@ -474,7 +487,7 @@ void VideoPlayer::load(const std::string& path, double start, double leadIn) {
 }
 
 void VideoPlayer::startOpening(Opening stage) {
-  startNotBefore_.reset();
+  leadIn_.reset();
   opening_ = stage;
   firstFrame_ = std::holds_alternative<Idle>(opening_) ? FirstFrame::Shown : FirstFrame::Waiting;
   opened_ = false;
@@ -577,7 +590,7 @@ void VideoPlayer::stop() {
 }
 
 void VideoPlayer::setPaused(bool paused) {
-  if (startNotBefore_ && !failed()) {
+  if (leadIn_ && !failed()) {
     // A change wins, even before FILE_LOADED. A remote can also send a
     // redundant play alongside the open: keep the lead-in in that case.
     if (paused != playback_.paused) skipLeadIn();
@@ -589,7 +602,7 @@ void VideoPlayer::setPaused(bool paused) {
 }
 
 void VideoPlayer::togglePause() {
-  if (startNotBefore_ && !failed()) return setPaused(!playback_.paused);
+  if (leadIn_ && !failed()) return setPaused(!playback_.paused);
   if (sleep_.togglePause(playback_)) return;
   command("cycle pause");
 }
@@ -1031,8 +1044,13 @@ void VideoPlayer::pollEvents() {
   runDeferred();
   retryVideoTarget();
   stopFailedPlayback();
-  if (startNotBefore_ && loaded() && !failed() && nowSeconds() >= *startNotBefore_) {
-    startNotBefore_.reset();
+  // Once the first picture is ready, a missing room or stalled library
+  // lookup must not leave it paused. A slow decoder still gets the cue.
+  if (leadIn_ && leadIn_->phase == LeadIn::Phase::WaitingForRoom && loaded() &&
+      firstFrame_ == FirstFrame::Shown && nowSeconds() - loaded()->at > kWaitShown)
+    skipLeadIn();
+  if (leadIn_ && loaded() && !failed() && leadInRemaining() == 0) {
+    leadIn_.reset();
     if (!playback_.paused) setPaused(false);
   }
   addSidecarSubtitles();
@@ -1260,7 +1278,7 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
   } else if (prop->format == MPV_FORMAT_FLAG) {
     const bool v = *static_cast<int*>(prop->data) != 0;
     if (name == "pause") {
-      if (!startNotBefore_ || failed()) playback_.paused = sleep_.awake() ? v : sleep_.paused();
+      if (!leadIn_ || failed()) playback_.paused = sleep_.awake() ? v : sleep_.paused();
     } else if (name == "demuxer-cache-idle") playback_.readAhead = v;
     else if (name == "mute") playback_.muted = v;
     else if (name == "eof-reached") playback_.endReached = v;
