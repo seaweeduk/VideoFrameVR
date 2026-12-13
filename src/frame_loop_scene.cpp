@@ -85,8 +85,14 @@ void FrameLoop::chooseRoom() {
   scene.clear = blended || peek ? ClearMode::Transparent
                 : keyPassthrough ? ClearMode::KeyGreen
                                  : ClearMode::Dark;
-  pictureOpen = !appLock.locked() && session.status().open;
-  const Environment chosen = running.environment(pictureOpen);
+  const PlaybackStatus status = session.status();
+  pictureOpen = !appLock.locked() && status.open;
+  Environment chosen = running.environment(pictureOpen);
+  // A flat guess can turn into surround when the size or saved format arrives.
+  // Keep an existing room, but don't enter a new one on that guess. The first
+  // picture needs its screen even if the library is still looking up the file.
+  if (pictureOpen && status.loading && !session.settled() && chosen != surroundings.shown())
+    chosen = Environment::None;
   const bool visible = scene.clear == ClearMode::Dark;
   scene.environment = visible ? chosen : Environment::None;
   const bool wasMounted = roomSeats.active();
