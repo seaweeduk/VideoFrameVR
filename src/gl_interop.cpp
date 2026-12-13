@@ -393,6 +393,12 @@ void GlInterop::acquireForGl(SharedImage& image) {
   signalNeeded_ = true;
 }
 
+void GlInterop::flushPending() {
+  // Direct decoder frames need no GL work. Even an empty flush wakes
+  // driver threads on the Frame.
+  if (signalNeeded_) glFlush();
+}
+
 void GlInterop::publish() {
   if (!signalNeeded_) return;
   textures_.clear();

@@ -248,7 +248,7 @@ bool FrameLoop::startFrame() {
   if (earlyVideo) {
     player.render();
     pictureBars.look();  // the new frame, before the wait (its answer is due next iteration)
-    glFlush();
+    interop.flushPending();
     timer.lap(FrameTimer::Mpv);
   }
   // Let xrWaitFrame absorb the user-triggered map replacement.
