@@ -46,7 +46,7 @@
              .flags = UPDATE_HWDEC},
          {"hwdec-threads", OPT_INT(hwdec_threads), M_RANGE(0, DBL_MAX)},
          {"vd-lavc-software-fallback", OPT_REPLACED("hwdec-software-fallback")},
-+        // Frame: 8-bit HEVC and H.264 in the decoder's compressed layout (Q08C), for an
++        // Frame: 8-bit video in the decoder's compressed layout (Q08C), for an
 +        // app that samples it. Read as each decoder opens: no reinit.
 +        {"hwdec-v4l2-q08c", OPT_BOOL(v4l2_q08c)},
          {0}
