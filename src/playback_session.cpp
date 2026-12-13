@@ -103,7 +103,7 @@ void PlaybackSession::keepResume() {
   videoOpened = false;
 }
 
-bool PlaybackSession::open(const std::string& requested, double startAt) {
+void PlaybackSession::open(const std::string& requested, double startAt) {
   // A video downloaded to this device plays from its copy, however it was
   // chosen. Not for a link: what is behind it may have changed.
   std::string oshash = isLink(requested) ? std::string() : library.oshashOf(requested);
@@ -115,7 +115,7 @@ bool PlaybackSession::open(const std::string& requested, double startAt) {
   if (isStashScene(requested)) {
     if (!stashSceneId(requested) || oshash.empty()) {
       std::printf("Server scene not available\n");
-      return false;
+      return;
     }
     library.locate(requested, oshash);
   }
@@ -132,7 +132,6 @@ bool PlaybackSession::open(const std::string& requested, double startAt) {
   running.currentFile = path;
   running.streamOshash = isStashScene(path) ? oshash : std::string();
   scripts.open(isPhotoFile(path) ? std::string() : path);
-  running.formatChosenByUser = false;
   running.format = guessVideoFormat(path, 0, 0);
   // Its settings from the library, else as kept before it (videos.conf),
   // which the library takes over. A file the library doesn't know yet may
@@ -194,7 +193,6 @@ bool PlaybackSession::open(const std::string& requested, double startAt) {
   // pointed at then comes about 0.4 s sooner over a LAN.
   seekPreview.videoChanged(path, isStream(path));
   nextSlideAt = glfwGetTime() + slideshowSeconds;  // each photo gets its full time
-  return running.video.hasFormat;
 }
 
 void PlaybackSession::close() {
@@ -223,7 +221,6 @@ void PlaybackSession::close() {
 }
 
 void PlaybackSession::rememberFormat() {
-  running.formatChosenByUser = true;
   running.video.hasFormat = true;
   running.video.format = running.format;
   running.storeVideo(VideoSettings::kFormat);
@@ -461,7 +458,6 @@ void PlaybackSession::recordArrived() {
   if (hasSettings && kept != running.video) {
     // Without a format of its own, the file's is detected again.
     if (running.video.hasFormat && !kept.hasFormat) {
-      running.formatChosenByUser = false;
       knownWidth = -1;
       formatDetected = false;
     }
@@ -591,7 +587,7 @@ void PlaybackSession::detectFormat() {
 }
 
 void PlaybackSession::applyGuess() {
-  if (running.formatChosenByUser) return;
+  if (running.video.hasFormat) return;
   const VideoFormat format = running.video.opened(guessed);
   if (!formatDetected || format.projection != running.format.projection ||
       format.stereo != running.format.stereo || format.packing != running.format.packing)
@@ -600,12 +596,10 @@ void PlaybackSession::applyGuess() {
   formatDetected = true;
 }
 
-std::optional<StereoLayout> PlaybackSession::formatToCheck() const {
-  if (!settled() || running.formatChosenByUser || !guessed.bySize ||
-      running.video.formatCheckVersion >= VideoSettings::kFormatCheckVersion ||
-      isPhotoFile(running.currentFile) || isPartialDownload(running.currentFile))
-    return std::nullopt;
-  return guessed.format.stereo;
+bool PlaybackSession::formatToCheck() const {
+  return settled() && !running.video.hasFormat && guessed.bySize &&
+         running.video.formatCheckVersion < VideoSettings::kFormatCheckVersion &&
+         !isPhotoFile(running.currentFile) && !isPartialDownload(running.currentFile);
 }
 
 bool PlaybackSession::formatPending() const {
@@ -616,7 +610,7 @@ void PlaybackSession::photoShown(int photoWidth, int photoHeight) {
   if (!photoSized) {  // the size is known now: guess the format
     photoSized = true;
     std::printf("Photo size: %dx%d\n", photoWidth, photoHeight);
-    if (!running.formatChosenByUser) {
+    if (!running.video.hasFormat) {
       running.format = guessVideoFormat(running.currentFile, photoWidth, photoHeight);
       printFormat(running.format, "detected");
     }
