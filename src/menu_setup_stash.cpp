@@ -51,13 +51,13 @@ std::string hidden(const std::string& text) {
 
 }  // namespace
 
-std::string* Menu::setupText() const {
-  return setup_ ? SetupPages::typed(const_cast<Menu&>(*this)) : nullptr;
+std::string* Menu::Impl::setupText() const {
+  return setup_ ? SetupPages::typed(const_cast<Impl&>(*this)) : nullptr;
 }
 
 // Typing changes what Connect or Sign in would send: one under way stops.
 // A computer's name: Connect waits for one.
-void SetupPages::setText(Menu& m, const std::string& text) {
+void SetupPages::setText(Impl& m, const std::string& text) {
   if (m.setup_->step == Step::Folders) {
     // A computer's name (it may say SMB or SFTP), or an SFTP one's port
     // (digits) or user name: Connect, or the form, may change with it.
@@ -72,7 +72,7 @@ void SetupPages::setText(Menu& m, const std::string& text) {
     const auto blank = [](const std::string& t) { return t.find_first_not_of(' ') == std::string::npos; };
     bool relayout = blank(value) != blank(field);
     if (&field == &f.computer) {
-      const int type = Menu::serverType(value);
+      const int type = Menu::Impl::serverType(value);
       if (type >= 0 && (type == 1) != f.sftp) {
         f.sftp = type == 1;
         relayout = true;
@@ -95,7 +95,7 @@ void SetupPages::setText(Menu& m, const std::string& text) {
   m.typedChanged();
 }
 
-void SetupPages::openStashPage(Menu& m, SetupStash::Page page) {
+void SetupPages::openStashPage(Impl& m, SetupStash::Page page) {
   SetupStash& st = m.setup_->stash;
   stopAsking(m);
   st.page = page;
@@ -108,7 +108,7 @@ void SetupPages::openStashPage(Menu& m, SetupStash::Page page) {
   m.dirty_ = true;
 }
 
-void SetupPages::stopAsking(Menu& m) {
+void SetupPages::stopAsking(Impl& m) {
   SetupStash& st = m.setup_->stash;
   if (st.client) st.client->cancel();
   st.client.reset();
@@ -121,7 +121,7 @@ void SetupPages::stopAsking(Menu& m) {
 // Connect's requests (which kind of server answers at the address), or Sign
 // in to the one found; a server that doesn't answer holds up nothing, and
 // Back drops it.
-void SetupPages::askStash(Menu& m) {
+void SetupPages::askStash(Impl& m) {
   SetupStash& st = m.setup_->stash;
   const std::string url = trimmedAddress(st.text[SetupStash::Address]);
   if (url.empty() || st.asking.running()) return;
@@ -170,7 +170,7 @@ void SetupPages::askStash(Menu& m) {
 
 // Each frame while the step shows: the server's answer. Found, the field
 // shows the address it answered at, and its kind is the one set up.
-void SetupPages::updateStash(Menu& m) {
+void SetupPages::updateStash(Impl& m) {
   SetupStash& st = m.setup_->stash;
   SetupStash::Reply r;
   if (!st.asking.take(r)) return;
@@ -198,7 +198,7 @@ void SetupPages::updateStash(Menu& m) {
 
 // The server is set up as the kind it answered as (MenuCommand::SetupStash)
 // and setup ends; its first sync runs meanwhile.
-MenuCommand SetupPages::stashAccepted(Menu& m, const std::string& apiKey) {
+MenuCommand SetupPages::stashAccepted(Impl& m, const std::string& apiKey) {
   SetupStash& st = m.setup_->stash;
   MenuCommand c;
   c.type = MenuCommand::SetupStash;
@@ -210,8 +210,8 @@ MenuCommand SetupPages::stashAccepted(Menu& m, const std::string& apiKey) {
   return c;
 }
 
-void SetupPages::layoutStash(Menu& m) {
-  using Icon = Menu::Icon;
+void SetupPages::layoutStash(Impl& m) {
+  using Icon = Menu::Impl::Icon;
   SetupStash& st = m.setup_->stash;
   const SetupStrings& t = m.text().setup;
   const NetworkStrings& n = m.text().network;
@@ -227,8 +227,8 @@ void SetupPages::layoutStash(Menu& m) {
       return MenuCommand{};
     };
     auto on = command(MenuCommand::EndSetup, 1);
-    Menu::Action other{connected ? t.change : t.notNow, "", connected ? std::function<MenuCommand()>(open) : on};
-    Menu::Action primary{connected ? t.next : t.connectStash, "",
+    Menu::Impl::Action other{connected ? t.change : t.notNow, "", connected ? std::function<MenuCommand()>(open) : on};
+    Menu::Impl::Action primary{connected ? t.next : t.connectStash, "",
                          connected ? std::function<MenuCommand()>(on) : open};
     primary.primary = true;
     // No Set up later: Not now is it. Back to the folders as they were left.
@@ -244,11 +244,11 @@ void SetupPages::layoutStash(Menu& m) {
   // The address, or the sign-in's fields, in a group (the kit's form): the
   // sign-in's titled with the address; why it failed under them.
   const bool signIn = st.page == SetupStash::Page::SignIn;
-  Menu::PageLayout page(m, Menu::PageLayout::UnderHeader{}, t.stashTitle);
-  Menu::GroupLayout g = page.groupAt(0, setup::kLeft, setup::kTop, kFormW,
+  Menu::Impl::PageLayout page(m, Menu::Impl::PageLayout::UnderHeader{}, t.stashTitle);
+  Menu::Impl::GroupLayout g = page.groupAt(0, setup::kLeft, setup::kTop, kFormW,
                                      signIn ? trimmedAddress(st.text[SetupStash::Address]) : std::string(t.address));
   auto field = [&](int i, const std::string& label) {
-    Menu::Field f;
+    Menu::Impl::Field f;
     f.text = i == SetupStash::Password && !st.showPassword ? hidden(st.text[i]) : st.text[i];
     f.example = i == SetupStash::Address ? m.text().stashSetup.serverHint : "";
     f.typing = st.field == i && m.editing_;
@@ -280,7 +280,7 @@ void SetupPages::layoutStash(Menu& m) {
     g.status(Lamp::Failed, stashPrinted(ts.untrustedTitle, st.untrusted));
     g.note(ts.untrusted, true, 3);
     const int lines = m.wrappedLines(ts.untrustedRisk, g.rowWidth() - 2 * kit::kSpace, kit::kNoteSize, 2, true);
-    const Menu::GroupLayout::Box risk = g.room(lines * kit::kNoteLine);
+    const Menu::Impl::GroupLayout::Box risk = g.room(lines * kit::kNoteLine);
     st.risk = {risk.x, risk.y, risk.w};
   } else if (!st.error.empty()) {
     g.status(Lamp::Failed, st.error);
@@ -293,7 +293,7 @@ void SetupPages::layoutStash(Menu& m) {
                          : untrusted ? m.text().stashSetup.connectUnverified
                          : signIn    ? n.signIn
                                      : t.connect;
-  Menu::Action connect{go, "", [&m] {
+  Menu::Impl::Action connect{go, "", [&m] {
                          SetupStash& st = m.setup_->stash;
                          if (!st.untrusted.empty()) st.unverifiedHost = st.untrusted;
                          askStash(m);
@@ -311,10 +311,10 @@ void SetupPages::layoutStash(Menu& m) {
               return MenuCommand{};
             }),
             Icon::Arrow, {connect});
-  if (m.editing_) m.layoutKeyboard(Menu::kSetup, kW / 2, kH + 34, 90);
+  if (m.editing_) m.layoutKeyboard(kSetup, kW / 2, kH + 34, 90);
 }
 
-void SetupPages::drawStash(Menu& m, cairo_t* cr) {
+void SetupPages::drawStash(Impl& m, cairo_t* cr) {
   SetupStash& st = m.setup_->stash;
   const SetupStrings& t = m.text().setup;
   const Palette pal = m.palette();
@@ -325,8 +325,8 @@ void SetupPages::drawStash(Menu& m, cairo_t* cr) {
     const bool folders = !m.setup_->places.empty();
     const StashIcon stashIcons[6] = {StashIcon::Scenes, StashIcon::None, StashIcon::Performers,
                                      StashIcon::Filters, StashIcon::None, StashIcon::None};
-    const Menu::Icon menuIcons[6] = {Menu::Icon::None, Menu::Icon::Play, Menu::Icon::None,
-                                     Menu::Icon::None, Menu::Icon::Refresh, Menu::Icon::Power};
+    const Menu::Impl::Icon menuIcons[6] = {Menu::Impl::Icon::None, Menu::Impl::Icon::Play, Menu::Impl::Icon::None,
+                                     Menu::Impl::Icon::None, Menu::Impl::Icon::Refresh, Menu::Impl::Icon::Power};
     const double accent[4] = {pal.textAccent.r, pal.textAccent.g, pal.textAccent.b, 1};
     const double columnW = (kInner - 40) / 2;
     for (int k = 0; k < 6; ++k) {
@@ -334,15 +334,15 @@ void SetupPages::drawStash(Menu& m, cairo_t* cr) {
       const double cx = x + 32, cy = y + 36;
       if (stashIcons[k] != StashIcon::None) {
         StashPages::drawIcon(cr, stashIcons[k], cx, cy, 54, accent);
-      } else if (menuIcons[k] == Menu::Icon::Play) {  // in a ring
+      } else if (menuIcons[k] == Menu::Impl::Icon::Play) {  // in a ring
         cairo_new_path(cr);
         cairo_arc(cr, cx, cy, 20, 0, 2 * M_PI);
         cairo_set_source_rgba(cr, accent[0], accent[1], accent[2], 1);
         cairo_set_line_width(cr, 54 * 0.075);
         cairo_stroke(cr);
-        Menu::drawIcon(cr, Menu::Icon::Play, cx + 1, cy, 18, accent[0], accent[1], accent[2]);
+        Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Play, cx + 1, cy, 18, accent[0], accent[1], accent[2]);
       } else {
-        Menu::drawIcon(cr, menuIcons[k], cx, cy, 54, accent[0], accent[1], accent[2]);
+        Menu::Impl::drawIcon(cr, menuIcons[k], cx, cy, 54, accent[0], accent[1], accent[2]);
       }
       const char* line = t.stashFeatures[2 * k + 1];
       if (k == 5) line = !folders ? t.forDownloads : kStandaloneHeadset ? line : t.keptOnComputer;
@@ -352,7 +352,7 @@ void SetupPages::drawStash(Menu& m, cairo_t* cr) {
                  pal.textDim.b);
     }
     if (m.stash_) {
-      Menu::drawIcon(cr, Menu::Icon::Check, kLeft + 14, kEndY + 20, 26, accent[0], accent[1], accent[2]);
+      Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Check, kLeft + 14, kEndY + 20, 26, accent[0], accent[1], accent[2]);
       char line[512];
       std::snprintf(line, sizeof(line), t.stashConnected, m.view_.stash->url.c_str());
       m.drawText(cr, line, kLeft + 40, kEndY, kInner - 40, 40, 24, false, false, pal.text.r,

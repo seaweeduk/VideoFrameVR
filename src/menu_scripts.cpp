@@ -10,7 +10,7 @@
 // section in Settings, Intiface's address being typed, and the strip's label
 // (layoutMain() in menu_player.cpp draws it).
 
-std::string Menu::scriptStatusText() const {
+std::string Menu::Impl::scriptStatusText() const {
   const ScriptStrings& t = text().scripts;
   const ScriptStatus& s = view_.scriptStatus;
   char line[512];
@@ -28,7 +28,7 @@ std::string Menu::scriptStatusText() const {
   return {};
 }
 
-void Menu::showScriptSettings() {
+void Menu::Impl::showScriptSettings() {
   showPage(Page::Settings);
   settingsPages_.section = SettingsSection::Scripts;
 }
@@ -36,7 +36,7 @@ void Menu::showScriptSettings() {
 // Settings' Funscripts section: the switch; while on, where Intiface is and
 // how far the way to a device has got, and beside it the timing and the part
 // of the stroke used.
-void Menu::layoutScriptSettings(PageLayout& page) {
+void Menu::Impl::layoutScriptSettings(PageLayout& page) {
   const ScriptStrings& t = text().scripts;
   const ScriptSettings& s = view_.scripts;
   GroupLayout scripts = page.group(0, t.group);
@@ -91,7 +91,7 @@ void Menu::layoutScriptSettings(PageLayout& page) {
   motion.note(t.rangeHint);
 }
 
-void Menu::openScriptAddress() {
+void Menu::Impl::openScriptAddress() {
   settingsPages_.panel = SettingsPanel::ScriptAddress;
   settingsPages_.scriptAddress = view_.scripts.address;
   openList_.close();
@@ -99,7 +99,7 @@ void Menu::openScriptAddress() {
   dirty_ = true;
 }
 
-MenuCommand Menu::submitScriptAddress() {
+MenuCommand Menu::Impl::submitScriptAddress() {
   MenuCommand c;
   c.type = MenuCommand::SetScriptAddress;
   c.path = settingsPages_.scriptAddress;
@@ -107,7 +107,7 @@ MenuCommand Menu::submitScriptAddress() {
   return c;
 }
 
-void Menu::closeScriptAddress() {
+void Menu::Impl::closeScriptAddress() {
   settingsPages_.panel = SettingsPanel::Sections;
   settingsPages_.scriptAddress.clear();
   editing_ = false;
@@ -116,7 +116,7 @@ void Menu::closeScriptAddress() {
 
 // The address field in a group alone on the page, the keyboard under it:
 // what to type and what Intiface needs set for it, and Save.
-void Menu::layoutScriptAddress() {
+void Menu::Impl::layoutScriptAddress() {
   const ScriptStrings& t = text().scripts;
   PageLayout page(*this, text().settings);
   GroupLayout group = page.group(0, t.group);

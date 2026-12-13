@@ -22,24 +22,24 @@ namespace fs = std::filesystem;
 // one) staying where it is. While Stash is on, its scenes are in it too,
 // once each: one with a file in the pins is that file's row.
 
-bool Menu::noPins() const {
+bool Menu::Impl::noPins() const {
   return navigation_.places.ready() && std::none_of(navigation_.places.places().begin(), navigation_.places.places().end(),
                                          [](const Places::Place& p) { return p.pinned; });
 }
 
-void Menu::showLibrary() {
+void Menu::Impl::showLibrary() {
   loadLibrary();
   showPage(Page::Library);
   scrollToPlace(libraryPage_.place, libraryPaths(), gallery_ ? kGalleryColumns : 1);
 }
 
-std::vector<std::string> Menu::libraryPaths() {
+std::vector<std::string> Menu::Impl::libraryPaths() {
   std::vector<std::string> paths;
   for (const ListItem& item : libraryListItems()) paths.push_back(item.thumbPath);
   return paths;
 }
 
-Menu::LibraryItem Menu::libraryItem(const std::string& path, const LibraryIndex::File& file) const {
+Menu::Impl::LibraryItem Menu::Impl::libraryItem(const std::string& path, const LibraryIndex::File& file) const {
   LibraryItem item;
   item.path = path;
   item.entry.directory = false;
@@ -56,13 +56,13 @@ Menu::LibraryItem Menu::libraryItem(const std::string& path, const LibraryIndex:
   return item;
 }
 
-const std::shared_ptr<const StashCatalog>& Menu::stashCatalog() const {
+const std::shared_ptr<const StashCatalog>& Menu::Impl::stashCatalog() const {
   static const std::shared_ptr<const StashCatalog> none;
   return stashCovers_ ? stashCovers_->stash().catalog() : none;
 }
 
 // Whether the scenes listed are from another catalog than Stash's now.
-bool Menu::libraryCatalogChanged() const {
+bool Menu::Impl::libraryCatalogChanged() const {
   const auto& catalog = stashCatalog();
   return libraryPage_.catalog.owner_before(catalog) || catalog.owner_before(libraryPage_.catalog);
 }
@@ -72,7 +72,7 @@ bool Menu::libraryCatalogChanged() const {
 // file in the pins is a scene's by its path, else by the oshash the library
 // knows for it, else by its name and size (the same file through a mount
 // and SMB or SFTP, or with Stash's folder not mapped to it).
-void Menu::addLibraryScenes() {
+void Menu::Impl::addLibraryScenes() {
   const auto& catalog = stashCatalog();
   libraryPage_.catalog = catalog;
   if (!catalog) return;
@@ -114,7 +114,7 @@ void Menu::addLibraryScenes() {
   }
 }
 
-void Menu::loadLibrary() {
+void Menu::Impl::loadLibrary() {
   libraryPage_.items.clear();
   if (index_)
     for (const auto& [path, file] : index_->files()) libraryPage_.items.push_back(libraryItem(path, file));
@@ -128,7 +128,7 @@ void Menu::loadLibrary() {
 // Stash's scenes again (one may be among them, or the catalog changed).
 // New ones go in their place in the order; the row pointed at, else the top
 // one, stays where it is on the screen.
-void Menu::libraryFilesChanged(const std::vector<std::string>& changed,
+void Menu::Impl::libraryFilesChanged(const std::vector<std::string>& changed,
                                const std::vector<std::string>& removed) {
   // The library's records of new files, and moved ones found by their size.
   if (library_ && !changed.empty()) {
@@ -201,7 +201,7 @@ void Menu::libraryFilesChanged(const std::vector<std::string>& changed,
 
 // Ratings and plays changed: shown at once, in the same order (as in a folder).
 // By id: a path listed may since have become another video's, or none.
-void Menu::refreshLibraryRecords() {
+void Menu::Impl::refreshLibraryRecords() {
   libraryPage_.generation = library_->generation();
   libraryPage_.listStale = true;
   for (LibraryItem& item : libraryPage_.items) {
@@ -214,7 +214,7 @@ void Menu::refreshLibraryRecords() {
 // answer shows its copy on this device instead, if it has one, else Stash's
 // stream if that serves the file (a scene's, pinned or not) and answers,
 // else none. True if that changed anything.
-bool Menu::placeLibraryItems() {
+bool Menu::Impl::placeLibraryItems() {
   libraryPage_.listStale = true;
   bool changed = false;
   auto stream = [this](const LibraryItem& item) {
@@ -246,7 +246,7 @@ bool Menu::placeLibraryItems() {
 // In libraryPage_.sort: by name, or by the field with what has none of it last;
 // ties by name. The name is the one shown: Stash's title, if it replaces
 // the file's.
-bool Menu::libraryBefore(const LibraryItem& a, const LibraryItem& b) const {
+bool Menu::Impl::libraryBefore(const LibraryItem& a, const LibraryItem& b) const {
   const int field = fieldOf(libraryPage_.sort);
   const bool down = libraryPage_.sort == kFieldOrders[field].down;
   if (field != kByName) {
@@ -262,20 +262,20 @@ bool Menu::libraryBefore(const LibraryItem& a, const LibraryItem& b) const {
   return down ? *b.nameKey < *a.nameKey : *a.nameKey < *b.nameKey;
 }
 
-void Menu::nameLibraryItem(LibraryItem& item) {
+void Menu::Impl::nameLibraryItem(LibraryItem& item) {
   std::string title = stashCovers_ ? stashCovers_->title(item.entry.path) : std::string();
   if (title == item.title && item.nameKey) return;
   item.title = std::move(title);
   item.nameKey = libraryNameKey(item.name());
 }
 
-const std::shared_ptr<const std::string>& Menu::libraryNameKey(const std::string& name) {
+const std::shared_ptr<const std::string>& Menu::Impl::libraryNameKey(const std::string& name) {
   auto [it, added] = libraryPage_.nameKeys.try_emplace(name);
   if (added) it->second = std::make_shared<const std::string>(fileNameSortKey(foldFileName(name)));
   return it->second;
 }
 
-void Menu::trimLibraryNameKeys() {
+void Menu::Impl::trimLibraryNameKeys() {
   auto& keys = libraryPage_.nameKeys;
   if (keys.size() <= 2 * libraryPage_.items.size()) return;
   std::remove_reference_t<decltype(keys)> kept;
@@ -286,7 +286,7 @@ void Menu::trimLibraryNameKeys() {
   keys = std::move(kept);
 }
 
-bool Menu::libraryShows(const LibraryItem& item) const {
+bool Menu::Impl::libraryShows(const LibraryItem& item) const {
   switch (libraryPage_.show) {
     case 1: return item.record.playCount == 0;
     case 2: return item.record.playCount > 0;
@@ -295,7 +295,7 @@ bool Menu::libraryShows(const LibraryItem& item) const {
   return true;
 }
 
-void Menu::sortLibrary() {
+void Menu::Impl::sortLibrary() {
   libraryPage_.listStale = true;
   for (LibraryItem& item : libraryPage_.items) {
     nameLibraryItem(item);
@@ -306,14 +306,14 @@ void Menu::sortLibrary() {
                    [this](const LibraryItem& a, const LibraryItem& b) { return libraryBefore(a, b); });
 }
 
-int Menu::libraryMatchCount() const {
+int Menu::Impl::libraryMatchCount() const {
   int n = 0;
   for (const LibraryItem& item : libraryPage_.items)
     n += !item.entry.path.empty() && item.listed && matchesFilter(item.entry, libraryPage_.filter);
   return n;
 }
 
-const std::vector<Menu::ListItem>& Menu::libraryListItems() {
+const std::vector<Menu::Impl::ListItem>& Menu::Impl::libraryListItems() {
   if (!libraryPage_.listStale && libraryPage_.listPlaying == view_.currentFile) return libraryPage_.list;
   libraryPage_.listStale = false;
   libraryPage_.listPlaying = view_.currentFile;
@@ -353,7 +353,7 @@ const std::vector<Menu::ListItem>& Menu::libraryListItems() {
 
 // All · Not played · Played · Rated, each with how many the search finds:
 // a well on the tools row from x, the one shown raised.
-void Menu::layoutLibraryShow(double& x) {
+void Menu::Impl::layoutLibraryShow(double& x) {
   const Strings& t = text();
   libraryListItems();  // the counts
   std::vector<ToolPiece> pieces;
@@ -405,9 +405,9 @@ namespace {
 constexpr double kBannerH = kBrowserRowH, kSyncLineH = kBrowserRowH, kBandGap = kit::kSpace;
 // The page with nothing to list: its icon's centre, the title and the
 // text under it, then its buttons.
-constexpr double kCentreY = Menu::kBrowserHeight * 0.33;
+constexpr double kCentreY = kBrowserHeight * 0.33;
 constexpr double kCentreTextY = kCentreY + 120, kCentreTextLines = 3;
-constexpr double kCentreButtonsY = Menu::kBrowserHeight * 0.58;
+constexpr double kCentreButtonsY = kBrowserHeight * 0.58;
 // A button inside a band, kit::kSpacePiece in from its edges.
 constexpr double kBandButtonH = kBrowserRowH - 2 * kit::kSpacePiece;
 // A band's text, after its icon (kit::kSpace in, 28 wide).
@@ -415,7 +415,7 @@ constexpr double kBandTextX = kit::kSpace + 28 + 12;
 
 }  // namespace
 
-Menu::FirstSync Menu::firstSync() const {
+Menu::Impl::FirstSync Menu::Impl::firstSync() const {
   if (!stash_ || stash_->catalog()) return FirstSync::None;
   const StashStatus& s = stash_->status();
   if (s.syncing()) return FirstSync::Running;
@@ -425,7 +425,7 @@ Menu::FirstSync Menu::firstSync() const {
 // Running: its step, as Settings → Stash words it. Failed: the sync's own
 // error, but plain words for Stash no longer answering; `line` as the line
 // above the pins says it.
-std::string Menu::firstSyncText(bool line) const {
+std::string Menu::Impl::firstSyncText(bool line) const {
   const StashStatus& s = stash_->status();
   const SetupStrings& t = text().setup;
   if (const StashStatus::Syncing* syncing = s.syncing())
@@ -437,7 +437,7 @@ std::string Menu::firstSyncText(bool line) const {
   return stopped ? t.stoppedAnswering : error;
 }
 
-Menu::LibraryBands Menu::libraryBands() const {
+Menu::Impl::LibraryBands Menu::Impl::libraryBands() const {
   LibraryBands b;
   double y = kBrowserToolsY;
   if (view_.setupBanner) {
@@ -455,7 +455,7 @@ Menu::LibraryBands Menu::libraryBands() const {
 
 // The first sync's state and words as drawn: a new state redraws the page,
 // a new step only its line.
-void Menu::updateLibraryFirstSync() {
+void Menu::Impl::updateLibraryFirstSync() {
   const FirstSync state = firstSync();
   std::string words = state == FirstSync::None ? "" : firstSyncText(!libraryPinHelp());
   if (state != libraryPage_.firstSync) {
@@ -473,7 +473,7 @@ void Menu::updateLibraryFirstSync() {
 
 // "You're all set" with the quality preset in effect, a link to Video
 // settings and ×; the first sync's line with Try again once it failed.
-void Menu::layoutLibraryBands(const LibraryBands& bands) {
+void Menu::Impl::layoutLibraryBands(const LibraryBands& bands) {
   const Strings& t = text();
   constexpr double in = kit::kSpacePiece;
   if (bands.banner) {
@@ -515,7 +515,7 @@ void Menu::layoutLibraryBands(const LibraryBands& bands) {
 // Nothing pinned: how to pin a folder; with Stash's first sync under way,
 // that the scenes are coming; once it failed, why, Try again and Stash
 // settings.
-void Menu::layoutLibraryCentre() {
+void Menu::Impl::layoutLibraryCentre() {
   const Strings& t = text();
   list_.count = 0;
   std::vector<Button> row;
@@ -544,7 +544,7 @@ void Menu::layoutLibraryCentre() {
   }
 }
 
-std::string Menu::allSetText() const {
+std::string Menu::Impl::allSetText() const {
   const SetupStrings& t = text().setup;
   const PerformancePreset preset = view_.performancePreset;
   if (preset == PerformancePreset::High && kStandaloneHeadset) return t.allSetFrame;
@@ -556,7 +556,7 @@ std::string Menu::allSetText() const {
 
 // The banner: in the accent's soft colour, its tick in the accent; the
 // first sync's line: a well, its state's icon.
-void Menu::drawLibraryBands(cairo_t* cr, const LibraryBands& bands) {
+void Menu::Impl::drawLibraryBands(cairo_t* cr, const LibraryBands& bands) {
   const Palette& pal = palette();
   const double x = kContentLeft, w = kContentRight - kContentLeft;
   constexpr double icon = 28;
@@ -586,7 +586,7 @@ void Menu::drawLibraryBands(cairo_t* cr, const LibraryBands& bands) {
   }
 }
 
-void Menu::drawLibraryCentre(cairo_t* cr) {
+void Menu::Impl::drawLibraryCentre(cairo_t* cr) {
   const Strings& t = text();
   const Palette& pal = palette();
   const double dim[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
@@ -614,7 +614,7 @@ void Menu::drawLibraryCentre(cairo_t* cr) {
 }
 
 // What the heading says of the looks for new videos.
-std::string Menu::libraryStatus() const {
+std::string Menu::Impl::libraryStatus() const {
   if (!index_) return "";
   const Strings& t = text();
   const LibraryIndex::State s = index_->state();
@@ -627,7 +627,7 @@ std::string Menu::libraryStatus() const {
 // The page: "Library", the count, the looks' status and Look again; list or
 // thumbnails, the order, what to show and the search; then the list with its
 // headings, or the thumbnails. With nothing to list, how to pin a folder.
-void Menu::layoutLibraryPage() {
+void Menu::Impl::layoutLibraryPage() {
   const Strings& t = text();
   contentEdges();
   listShowsFolder_ = false;
@@ -676,7 +676,7 @@ void Menu::layoutLibraryPage() {
   layoutFileTools();
 }
 
-void Menu::drawLibraryHeading(cairo_t* cr) {
+void Menu::Impl::drawLibraryHeading(cairo_t* cr) {
   drawPageHead(cr);
   drawLibraryBands(cr, libraryBands());
   if (libraryPinHelp()) drawLibraryCentre(cr);

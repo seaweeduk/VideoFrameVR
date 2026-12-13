@@ -1,6 +1,6 @@
 #pragma once
 
-#include "menu.h"
+#include "menu_feel.h"
 #include "xr_input.h"
 
 // A short pulse on a controller (0 left, 1 right, -1 both), on events
@@ -16,13 +16,13 @@ class Haptics {
   }
 
   // What the menu felt (Menu::takeFeel()), a single impulse on `hand`.
-  void feel(Menu::Feel feel, int hand) {
+  void feel(Feel feel, int hand) {
     switch (feel) {
-      case Menu::Feel::Tick: pulse(hand, 0.08f, 0, 1); break;
-      case Menu::Feel::Enter: pulse(hand, 0.16f, 0, 1); break;
-      case Menu::Feel::Detent: pulse(hand, 0.2f, 0, 1); break;
-      case Menu::Feel::Edge: pulse(hand, 1.0f, 0, 1); break;
-      case Menu::Feel::None: break;
+      case Feel::Tick: pulse(hand, 0.08f, 0, 1); break;
+      case Feel::Enter: pulse(hand, 0.16f, 0, 1); break;
+      case Feel::Detent: pulse(hand, 0.2f, 0, 1); break;
+      case Feel::Edge: pulse(hand, 1.0f, 0, 1); break;
+      case Feel::None: break;
     }
   }
 

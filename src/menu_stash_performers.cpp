@@ -74,7 +74,7 @@ std::vector<std::string> factsOf(const StashPerformer& p) {
 
 // ---- both pages ----
 
-void StashPages::drawPortrait(const Menu& m, cairo_t* cr, const StashPerformer& p, double x,
+void StashPages::drawPortrait(const Impl& m, cairo_t* cr, const StashPerformer& p, double x,
                               double y, double w, double h, double radius) {
   cairo_surface_t* image = nullptr;
   if (!p.image.empty()) {
@@ -116,7 +116,7 @@ void StashPages::drawPortrait(const Menu& m, cairo_t* cr, const StashPerformer& 
 // A card, as the lists' (Menu::addGallery()'s) with a 2:3 portrait: her
 // scenes played on it, her name and two lines under it. A co-star: a round
 // portrait, the name and the scenes with her; latched while chosen.
-void StashPages::drawPerformerButton(const Menu& m, cairo_t* cr, const Button& b,
+void StashPages::drawPerformerButton(const Impl& m, cairo_t* cr, const Button& b,
                                      const double ink[4]) {
   const Palette& pal = m.palette();
   const double dim[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
@@ -158,14 +158,14 @@ double StashPages::performerCardHeight(double w, int lines) {
 
 // ---- the Performers page ----
 
-void StashPages::showPerformers(Menu& m) {
+void StashPages::showPerformers(Impl& m) {
   StashPerformersState& ps = state(m).performers;
-  m.showPage(Menu::Page::StashPerformers);
+  m.showPage(Menu::Impl::Page::StashPerformers);
   m.list_.setPosition(ps.scroll);
   m.side_.position = ps.railPosition;
 }
 
-void StashPages::leavePerformers(Menu& m) {
+void StashPages::leavePerformers(Impl& m) {
   StashMenu& st = state(m);
   StashPerformersState& ps = st.performers;
   if (!st.full) ps.scroll = m.list_.offset + m.list_.fraction;
@@ -173,7 +173,7 @@ void StashPages::leavePerformers(Menu& m) {
   st.full.reset();  // a look's full list in place of the cards
 }
 
-void StashPages::changePerformers(Menu& m, const std::function<void(StashPerformerChoice&)>& f) {
+void StashPages::changePerformers(Impl& m, const std::function<void(StashPerformerChoice&)>& f) {
   StashMenu& st = state(m);
   StashPerformersState& s = st.performers;
   f(s.choice);
@@ -188,7 +188,7 @@ void StashPages::changePerformers(Menu& m, const std::function<void(StashPerform
 }
 
 // Cards from `top` down: six columns beside the rail.
-void StashPages::layoutPerformerGrid(Menu& m, double x0, double top) {
+void StashPages::layoutPerformerGrid(Impl& m, double x0, double top) {
   StashPerformersState& ps = state(m).performers;
   const StashCatalog& c = *catalog(m);
   const StashStrings& t = strings().stash;
@@ -205,7 +205,7 @@ void StashPages::layoutPerformerGrid(Menu& m, double x0, double top) {
     const StashPerformer& p = c.performers()[index];
     const StashPerformerStats& s = ps.stats[index][static_cast<int>(ps.format)];
     Button b;
-    b.panel = Menu::kBrowser;
+    b.panel = kBrowser;
     b.x = x0 + (cell % kColumns) * (cardW + kTileGap);
     b.y = top + (cell / kColumns - m.list_.fraction) * rowH;
     b.w = cardW;
@@ -246,7 +246,7 @@ void StashPages::layoutPerformerGrid(Menu& m, double x0, double top) {
 
 // The header row (the title and count, Their scenes), the tools row, the
 // letters, then the rail and the cards (or a look's full list).
-void StashPages::layoutPerformers(Menu& m) {
+void StashPages::layoutPerformers(Impl& m) {
   StashMenu& st = state(m);
   StashPerformersState& ps = st.performers;
   const StashStrings& t = strings().stash;
@@ -305,7 +305,7 @@ void StashPages::layoutPerformers(Menu& m) {
     const int letters = static_cast<int>(sizeof(kLetters) - 1);
     const double lw = (right - x0 - in) / letters - in;
     Button well;
-    well.panel = Menu::kBrowser;
+    well.panel = kBrowser;
     well.well = true;
     well.x = x0;
     well.y = kGridTop;
@@ -315,7 +315,7 @@ void StashPages::layoutPerformers(Menu& m) {
     m.buttons_.push_back(well);
     for (int i = 0; i < letters; ++i) {
       const char letter = kLetters[i];
-      Button b = m.textButton(std::string(1, letter), Menu::Icon::None, [&m, letter] {
+      Button b = m.textButton(std::string(1, letter), Menu::Impl::Icon::None, [&m, letter] {
         StashPerformersState& s = state(m).performers;
         if (s.sort != StashPerformerSort::Name || s.descending) {
           s.sort = StashPerformerSort::Name;
@@ -334,7 +334,7 @@ void StashPages::layoutPerformers(Menu& m) {
         return MenuCommand{MenuCommand::SetStashPerformersSort, double(s.descending),
                            stashSortName(s.sort)};
       });
-      b.panel = Menu::kBrowser;
+      b.panel = kBrowser;
       b.piece = true;
       b.x = x0 + in + i * (lw + in);
       b.y = kGridTop + in;
@@ -352,9 +352,9 @@ void StashPages::layoutPerformers(Menu& m) {
 
   // The tools row: All / VR / 2D (the Scenes page's, with the performers
   // each lists), the order, the search, to the top / end.
-  std::vector<Menu::ToolPiece> formats;
+  std::vector<Menu::Impl::ToolPiece> formats;
   for (int f = 0; f < 3; ++f) {
-    Menu::ToolPiece p;
+    Menu::Impl::ToolPiece p;
     p.label = t.formats[f];
     if (c) p.count = stashNumber(ps.formats[f]);
     p.chosen = static_cast<int>(ps.format) == f;
@@ -390,7 +390,7 @@ void StashPages::layoutPerformers(Menu& m) {
 
 // The title and count as a page's (Menu::contentTitle()), and what an
 // empty page means.
-void StashPages::drawPerformersHeading(const Menu& m, cairo_t* cr) {
+void StashPages::drawPerformersHeading(const Impl& m, cairo_t* cr) {
   const StashPerformersState& ps = m.stashMenu_->performers;
   const StashStrings& t = strings().stash;
   const Palette& pal = m.palette();
@@ -412,17 +412,17 @@ void StashPages::drawPerformersHeading(const Menu& m, cairo_t* cr) {
     drawWaiting(m, cr, m.list_.left + kit::kSpace, kCardsTop + 20,
                 kContentRight - m.list_.left - 2 * kit::kSpace);
   else if (ps.shown.empty() && !m.stashMenu_->full)
-    m.drawEmptyPage(cr, Menu::Icon::People, t.noPerformers);
+    m.drawEmptyPage(cr, Menu::Impl::Icon::People, t.noPerformers);
   drawFullHeading(m, cr);
 }
 
 // ---- a performer's page ----
 
-int64_t StashPages::fixedPerformer(const Menu& m) {
-  return m.page_ == Menu::Page::StashPerformer && m.stashMenu_ ? m.stashMenu_->performer : 0;
+int64_t StashPages::fixedPerformer(const Impl& m) {
+  return m.page_ == Menu::Impl::Page::StashPerformer && m.stashMenu_ ? m.stashMenu_->performer : 0;
 }
 
-std::string StashPages::performerTitle(const Menu& m) {
+std::string StashPages::performerTitle(const Impl& m) {
   const StashStrings& t = strings().stash;
   const StashCatalog* c = catalog(m);
   const StashMenu& st = *m.stashMenu_;
@@ -437,10 +437,10 @@ std::string StashPages::performerTitle(const Menu& m) {
   return with.empty() ? name : stashPrinted(t.titleWith, name, stashJoined(with, t.and_));
 }
 
-void StashPages::showPerformer(Menu& m, int64_t id) {
+void StashPages::showPerformer(Impl& m, int64_t id) {
   StashMenu& st = state(m);
-  if (m.page_ == Menu::Page::StashPerformer && st.performer == id) return;
-  m.showPage(Menu::Page::StashPerformer);  // leaves the page before
+  if (m.page_ == Menu::Impl::Page::StashPerformer && st.performer == id) return;
+  m.showPage(Menu::Impl::Page::StashPerformer);  // leaves the page before
   st.performer = id;
   enterPerformer(m);
 }
@@ -448,7 +448,7 @@ void StashPages::showPerformer(Menu& m, int64_t id) {
 // Her scenes in the Scenes page's list: as she was left, if she was the
 // last one shown; else all of them, newest first, in the format chosen (all
 // formats if she has none in it).
-void StashPages::enterPerformer(Menu& m) {
+void StashPages::enterPerformer(Impl& m) {
   StashMenu& st = state(m);
   StashPerformersState& ps = st.performers;
   if (st.scenesAside || enterList(m, ps.her, st.performer)) return;
@@ -461,7 +461,7 @@ void StashPages::enterPerformer(Menu& m) {
 
 // Hers kept for coming back (after playing one of them, say), the Scenes
 // page's put back.
-void StashPages::leavePerformer(Menu& m) {
+void StashPages::leavePerformer(Impl& m) {
   StashMenu& st = state(m);
   leaveList(m, st.performers.her, st.performer);
 }
@@ -470,7 +470,7 @@ void StashPages::leavePerformer(Menu& m) {
 // the app beside it, facts under it, then her co-stars in her scenes as
 // they are filtered (women only unless the male performers setting is on):
 // tapping one keeps her scenes with them too, again takes them away.
-void StashPages::layoutProfile(Menu& m, int index, double x, double top, double bottom) {
+void StashPages::layoutProfile(Impl& m, int index, double x, double top, double bottom) {
   StashMenu& st = state(m);
   StashPerformersState& ps = st.performers;
   const StashStrings& t = strings().stash;
@@ -522,7 +522,7 @@ void StashPages::layoutProfile(Menu& m, int index, double x, double top, double 
     }
     if (y + kCoStarH > bottom) break;
     Button b;
-    b.panel = Menu::kBrowser;
+    b.panel = kBrowser;
     b.x = cx;
     b.y = y;
     b.w = w;
@@ -556,7 +556,7 @@ void StashPages::layoutProfile(Menu& m, int index, double x, double top, double 
   m.stashCovers_->wantFirst(std::move(pictures));
 }
 
-void StashPages::layoutPerformer(Menu& m) {
+void StashPages::layoutPerformer(Impl& m) {
   StashMenu& st = state(m);
   StashPerformersState& ps = st.performers;
   const StashStrings& t = strings().stash;
@@ -586,7 +586,7 @@ void StashPages::layoutPerformer(Menu& m) {
   layoutTools(m);
 }
 
-void StashPages::drawProfile(const Menu& m, cairo_t* cr, const StashPerformer& p) {
+void StashPages::drawProfile(const Impl& m, cairo_t* cr, const StashPerformer& p) {
   const StashPerformersState& ps = m.stashMenu_->performers;
   const StashStrings& t = strings().stash;
   const Palette& pal = m.palette();
@@ -630,7 +630,7 @@ void StashPages::drawProfile(const Menu& m, cairo_t* cr, const StashPerformer& p
                pal.textDim.r, pal.textDim.g, pal.textDim.b);
 }
 
-void StashPages::drawPerformerHeading(const Menu& m, cairo_t* cr) {
+void StashPages::drawPerformerHeading(const Impl& m, cairo_t* cr) {
   drawScenesHeading(m, cr);  // her name (with the co-stars chosen), the count, the notes
   const StashCatalog* c = catalog(m);
   const int index = c ? c->performerById(m.stashMenu_->performer) : -1;

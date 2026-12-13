@@ -36,6 +36,7 @@
 #include "menu_depth.h"
 #include "menu_grab.h"
 #include "menu_opening.h"
+#include "menu_services.h"
 #include "mirror_window.h"
 #include "mpv_gl_context.h"
 #include "notices.h"

@@ -161,9 +161,9 @@ void rebuild(StashMenu& st, StashStudiosPage& p, const StashCatalog& c, uint64_t
 
 }  // namespace
 
-StashFormat StashPages::shownFormat(const Menu& m) { return m.stashMenu_->list.format; }
+StashFormat StashPages::shownFormat(const Impl& m) { return m.stashMenu_->list.format; }
 
-MenuCommand StashPages::setFormat(Menu& m, StashFormat format) {
+MenuCommand StashPages::setFormat(Impl& m, StashFormat format) {
   StashMenu& st = state(m);
   st.list.format = format;
   st.stale = true;
@@ -175,15 +175,15 @@ MenuCommand StashPages::setFormat(Menu& m, StashFormat format) {
   return c;
 }
 
-int64_t StashPages::fixedStudio(const Menu& m) {
-  return m.page_ == Menu::Page::StashStudio && m.stashMenu_ ? m.stashMenu_->studio : 0;
+int64_t StashPages::fixedStudio(const Impl& m) {
+  return m.page_ == Menu::Impl::Page::StashStudio && m.stashMenu_ ? m.stashMenu_->studio : 0;
 }
 
-double StashPages::bandHeight(const Menu& m) {
-  return m.page_ == Menu::Page::StashStudio ? kStudioBandH + kit::kSpace : 0;
+double StashPages::bandHeight(const Impl& m) {
+  return m.page_ == Menu::Impl::Page::StashStudio ? kStudioBandH + kit::kSpace : 0;
 }
 
-StashList StashPages::scopedList(const Menu& m) {
+StashList StashPages::scopedList(const Impl& m) {
   StashList list = m.stashMenu_->list;
   const int64_t fixed = fixedStudio(m);
   if (fixed) {
@@ -193,31 +193,31 @@ StashList StashPages::scopedList(const Menu& m) {
   return list;
 }
 
-void StashPages::staleStudios(Menu& m) {
+void StashPages::staleStudios(Impl& m) {
   if (state(m).studios) state(m).studios->stale = true;
 }
 
-void StashPages::showStudios(Menu& m) {
+void StashPages::showStudios(Impl& m) {
   const double scroll = pageOf(state(m)).scroll;
-  m.showPage(Menu::Page::StashStudios);
+  m.showPage(Menu::Impl::Page::StashStudios);
   m.list_.setPosition(scroll);
 }
 
-void StashPages::leaveStudios(Menu& m) {
+void StashPages::leaveStudios(Impl& m) {
   pageOf(state(m)).scroll = m.list_.offset + m.list_.fraction;
 }
 
-void StashPages::showStudio(Menu& m, int64_t id) {
+void StashPages::showStudio(Impl& m, int64_t id) {
   StashMenu& st = state(m);
-  if (m.page_ == Menu::Page::StashStudio && st.studio == id) return;
-  m.showPage(Menu::Page::StashStudio);  // leaves the page before
+  if (m.page_ == Menu::Impl::Page::StashStudio && st.studio == id) return;
+  m.showPage(Menu::Impl::Page::StashStudio);  // leaves the page before
   st.studio = id;
   enterStudio(m);
 }
 
 // Its scenes in the Scenes page's list: as they were left, if it was the
 // last studio shown; else all of them, newest first, in the format chosen.
-void StashPages::enterStudio(Menu& m) {
+void StashPages::enterStudio(Impl& m) {
   StashMenu& st = state(m);
   StashStudiosPage& p = pageOf(st);
   if (!st.scenesAside) enterList(m, p.studio, st.studio);
@@ -225,7 +225,7 @@ void StashPages::enterStudio(Menu& m) {
 
 // Its list kept for coming back (after playing one of its scenes, say),
 // the Scenes page's put back.
-void StashPages::leaveStudio(Menu& m) {
+void StashPages::leaveStudio(Impl& m) {
   StashMenu& st = state(m);
   StashStudiosPage& p = pageOf(st);
   leaveList(m, p.studio, st.studio);
@@ -233,7 +233,7 @@ void StashPages::leaveStudio(Menu& m) {
 
 // On the texture's pixels, with its soft shadow; while it comes, nothing
 // (a studio's page draws its band again once it is there).
-void StashPages::drawLogo(const Menu& m, cairo_t* cr, const StashStudio& studio, double x,
+void StashPages::drawLogo(const Impl& m, cairo_t* cr, const StashStudio& studio, double x,
                           double y, double w, double h, double alpha) {
   constexpr float scale = menu_geometry::kRasterScale;
   int pad = 0;
@@ -253,7 +253,7 @@ void StashPages::drawLogo(const Menu& m, cairo_t* cr, const StashStudio& studio,
     return;
   }
   if (!none) {
-    if (m.page_ == Menu::Page::StashStudio) m.stashMenu_->bandPending = true;
+    if (m.page_ == Menu::Impl::Page::StashStudio) m.stashMenu_->bandPending = true;
     return;
   }
   const Palette& pal = m.palette();
@@ -263,7 +263,7 @@ void StashPages::drawLogo(const Menu& m, cairo_t* cr, const StashStudio& studio,
 
 // As the lists' cards (Menu::addGallery()'s): its logo on the picture's
 // sunk plate, its name and two lines under it.
-void StashPages::drawStudioCard(const Menu& m, cairo_t* cr, const Button& b, const double ink[4]) {
+void StashPages::drawStudioCard(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]) {
   const StashCatalog* c = catalog(m);
   const int index = c ? c->studioById(b.stashId) : -1;
   double px, py, pw, ph;
@@ -282,7 +282,7 @@ void StashPages::drawStudioCard(const Menu& m, cairo_t* cr, const Button& b, con
 
 // The Studios page: the heading row (its title and count), the tool row
 // (All / VR / 2D, the order, the search, to the top / end), then the cards.
-void StashPages::layoutStudios(Menu& m) {
+void StashPages::layoutStudios(Impl& m) {
   StashMenu& st = state(m);
   StashStudiosPage& p = pageOf(st);
   const StashStrings& t = strings().stash;
@@ -313,7 +313,7 @@ void StashPages::layoutStudios(Menu& m) {
       const StashStudio& studio = c->studios()[k];
       const StashStudiosPage::Stats& s = p.stats[k];
       Button b;
-      b.panel = Menu::kBrowser;
+      b.panel = kBrowser;
       b.x = x0 + (cell % kColumns) * (cardW + kCardGap);
       b.y = kGridTop + (cell / kColumns - m.list_.fraction) * rowH;
       b.w = cardW;
@@ -354,9 +354,9 @@ void StashPages::layoutStudios(Menu& m) {
 
   // The tools row last, its sort fields opening over the cards: All / VR /
   // 2D with the studios each has, the order, the search, to the top / end.
-  std::vector<Menu::ToolPiece> formats;
+  std::vector<Menu::Impl::ToolPiece> formats;
   for (int f = 0; f < 3; ++f) {
-    Menu::ToolPiece piece;
+    Menu::Impl::ToolPiece piece;
     piece.label = t.formats[f];
     if (c) piece.count = stashNumber(p.counts[f]);
     piece.chosen = static_cast<int>(shown) == f;
@@ -391,7 +391,7 @@ void StashPages::layoutStudios(Menu& m) {
 
 // The title and count as a page's (Menu::contentTitle()), and what an
 // empty page means.
-void StashPages::drawStudiosHeading(const Menu& m, cairo_t* cr) {
+void StashPages::drawStudiosHeading(const Impl& m, cairo_t* cr) {
   const StashMenu& st = *m.stashMenu_;
   const StashStrings& t = strings().stash;
   const Palette& pal = m.palette();
@@ -410,7 +410,7 @@ void StashPages::drawStudiosHeading(const Menu& m, cairo_t* cr) {
                kBrowserRowY, 600, kBrowserRowH, 23, false, false, pal.textDim.r, pal.textDim.g,
                pal.textDim.b, pal.textDim.a);
     if (p.cards.empty())
-      m.drawEmptyPage(cr, st.studioSearch.empty() ? Menu::Icon::Building : Menu::Icon::Search,
+      m.drawEmptyPage(cr, st.studioSearch.empty() ? Menu::Impl::Icon::Building : Menu::Impl::Icon::Search,
                       st.studioSearch.empty() ? std::string(t.noStudios)
                                               : stashPrinted(t.noMatches, st.studioSearch));
   }
@@ -419,7 +419,7 @@ void StashPages::drawStudiosHeading(const Menu& m, cairo_t* cr) {
 // A studio's page: Back to the studios and the Scenes heading row; its band
 // (logo, your history with it, the studio it is under); then its scenes as
 // the Scenes page shows them.
-void StashPages::layoutStudio(Menu& m) {
+void StashPages::layoutStudio(Impl& m) {
   StashMenu& st = state(m);
   const StashStrings& t = strings().stash;
   enterStudio(m);
@@ -462,7 +462,7 @@ void StashPages::layoutStudio(Menu& m) {
   layoutTools(m);
 }
 
-void StashPages::drawStudioHeading(const Menu& m, cairo_t* cr) {
+void StashPages::drawStudioHeading(const Impl& m, cairo_t* cr) {
   drawScenesHeading(m, cr);
   const StashCatalog* c = catalog(m);
   const int index = c ? c->studioById(m.stashMenu_->studio) : -1;

@@ -51,33 +51,166 @@ constexpr double kGlideWindow = 0.1, kGlideStart = 120, kGlideTau = 0.15, kGlide
 
 }  // namespace
 
-Menu::Menu() {
+Menu::Menu() : impl_(std::make_unique<Impl>()) {}
+
+Menu::~Menu() = default;
+
+// The interface: each call is Impl's of the same name.
+bool Menu::init(Uploader& uploader) { return impl_->init(uploader); }
+bool Menu::init() { return impl_->init(); }
+void Menu::setThumbnailer(Thumbnailer* thumbnailer) { impl_->setThumbnailer(thumbnailer); }
+void Menu::setFolderMemory(FolderMemory* folders) { impl_->setFolderMemory(folders); }
+void Menu::setServices(const MenuServices& services) { impl_->setServices(services); }
+void Menu::setLibraryIndex(LibraryIndex* index) { impl_->setLibraryIndex(index); }
+void Menu::setStash(Stash* stash) { impl_->setStash(stash); }
+bool Menu::listNeighbor(const std::string& path, int step, std::string& next, const PlayOrder& order) {
+  return impl_->listNeighbor(path, step, next, order);
+}
+void Menu::setStartDirectory(const std::string& dir) { impl_->setStartDirectory(dir); }
+const std::string& Menu::directory() const { return impl_->directory(); }
+void Menu::setGallery(bool gallery) { impl_->setGallery(gallery); }
+bool Menu::gallery() const { return impl_->gallery(); }
+void Menu::setVideoSettingsThisVideo(bool thisVideo) { impl_->setVideoSettingsThisVideo(thisVideo); }
+bool Menu::videoSettingsThisVideo() const { return impl_->videoSettingsThisVideo(); }
+void Menu::update(const MenuView& view) { impl_->update(view); }
+MenuView& Menu::nextView() { return impl_->nextView(); }
+void Menu::setPointer(int panel, float u, float v) { impl_->setPointer(panel, u, v); }
+MenuCommand Menu::click() { return impl_->click(); }
+Feel Menu::takeFeel() { return impl_->takeFeel(); }
+MenuCommand Menu::drag(bool held) { return impl_->drag(held); }
+void Menu::cancelDrag() { impl_->cancelDrag(); }
+MenuCommand::Type Menu::draggingSlider() const { return impl_->draggingSlider(); }
+bool Menu::dragging() const { return impl_->dragging(); }
+void Menu::scroll(double rows) { impl_->scroll(rows); }
+std::optional<ValueRow> Menu::pointedRow() const { return impl_->pointedRow(); }
+MenuCommand Menu::stepValue(int steps) { return impl_->stepValue(steps); }
+bool Menu::seekHover(double& fraction) const { return impl_->seekHover(fraction); }
+void Menu::seekBarPoint(double fraction, float& u, float& v) const { impl_->seekBarPoint(fraction, u, v); }
+bool Menu::clearRatingAtPointer() { return impl_->clearRatingAtPointer(); }
+void Menu::stepRating(const std::string& file, int halves) { impl_->stepRating(file, halves); }
+void Menu::showFileBrowser() { impl_->showFileBrowser(); }
+void Menu::showLibrary() { impl_->showLibrary(); }
+void Menu::showMainPage() { impl_->showMainPage(); }
+void Menu::showSettings() { impl_->showSettings(); }
+void Menu::showUpdate() { impl_->showUpdate(); }
+void Menu::showDecoderBusy() { impl_->showDecoderBusy(); }
+void Menu::closeDecoderBusy() { impl_->closeDecoderBusy(); }
+void Menu::showGpuMemoryWarning() { impl_->showGpuMemoryWarning(); }
+void Menu::closeGpuMemoryWarning() { impl_->closeGpuMemoryWarning(); }
+void Menu::showWhatsNew(std::vector<ReleaseNotes> releases, const std::string& from, const std::string& to) {
+  impl_->showWhatsNew(std::move(releases), from, to);
+}
+bool Menu::whatsNewOpen() const { return impl_->whatsNewOpen(); }
+bool Menu::dialogOpen() const { return impl_->dialogOpen(); }
+void Menu::showOffline() { impl_->showOffline(); }
+void Menu::showPlayedFrom() { impl_->showPlayedFrom(); }
+void Menu::languageChanged() { impl_->languageChanged(); }
+bool Menu::startSetup(bool holdWrites, const std::vector<std::string>& places) {
+  return impl_->startSetup(holdWrites, places);
+}
+void Menu::endSetup(bool finished) { impl_->endSetup(finished); }
+bool Menu::setupRunning() const { return impl_->setupRunning(); }
+bool Menu::pinPageShown() const { return impl_->pinPageShown(); }
+bool Menu::setupShowsControls() const { return impl_->setupShowsControls(); }
+void Menu::setSetupController(bool tracked) { impl_->setSetupController(tracked); }
+void Menu::setSetupControls(const ControllerBindings& bindings) { impl_->setSetupControls(bindings); }
+void Menu::setSetupHeld(uint32_t held) { impl_->setSetupHeld(held); }
+void Menu::setControlsHeld(const uint32_t held[2], uint8_t lost) { impl_->setControlsHeld(held, lost); }
+bool Menu::recordingGesture() const { return impl_->recordingGesture(); }
+void Menu::stopRecordingGesture() { impl_->stopRecordingGesture(); }
+bool Menu::setupTyping() const { return impl_->setupTyping(); }
+bool Menu::setupKeyboardShown() const { return impl_->setupKeyboardShown(); }
+bool Menu::setupScrolls() const { return impl_->setupScrolls(); }
+void Menu::findStashFolders(bool on, std::vector<std::string> places) {
+  impl_->findStashFolders(on, std::move(places));
+}
+void Menu::stashSetUp(const StashSettings& setup) { impl_->stashSetUp(setup); }
+const Texture* Menu::setupCue(SetupCue cue, int& width, int& height) {
+  return impl_->setupCue(cue, width, height);
+}
+void Menu::setHintBindings(const ControllerBindings& bindings) { impl_->setHintBindings(bindings); }
+const Texture* Menu::drawHint(Hint hint, int& width, int& height) {
+  return impl_->drawHint(hint, width, height);
+}
+void Menu::drawNotice(cairo_t* cr, double w, double h, NoticeIcon icon, const std::string& text,
+                      double drawn[4]) {
+  impl_->drawNotice(cr, w, h, icon, text, drawn);
+}
+void Menu::drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& ring, double drawn[4]) {
+  impl_->drawRingNotice(cr, w, h, ring, drawn);
+}
+bool Menu::pointingAtLongList(int& page) const { return impl_->pointingAtLongList(page); }
+bool Menu::pointingAtVolume() const { return impl_->pointingAtVolume(); }
+Menu::IntroPiece Menu::setupIntroPiece(IntroLayer layer) { return impl_->setupIntroPiece(layer); }
+void Menu::dropSetupIntro() { impl_->dropSetupIntro(); }
+void Menu::drivesChanged(const std::vector<std::string>& removed) { impl_->drivesChanged(removed); }
+bool Menu::canRequestDelete(const std::string& file) const { return impl_->canRequestDelete(file); }
+MenuView::Deletable Menu::deletable() const { return impl_->deletable(); }
+MenuCommand Menu::requestDelete() { return impl_->requestDelete(); }
+void Menu::askDelete(const DeleteInfo& info) { impl_->askDelete(info); }
+void Menu::cancelDelete() { impl_->cancelDelete(); }
+void Menu::showDeleteError(const std::string& error) { impl_->showDeleteError(error); }
+void Menu::deleteEnded(const std::string& error, const std::string& note) { impl_->deleteEnded(error, note); }
+void Menu::refreshDirectory() { impl_->refreshDirectory(); }
+bool Menu::listOpen() const { return impl_->listOpen(); }
+bool Menu::textInputActive() const { return impl_->textInputActive(); }
+void Menu::typeText(const std::string& utf8) { impl_->typeText(utf8); }
+void Menu::backspace() { impl_->backspace(); }
+void Menu::moveCursor(int chars) { impl_->moveCursor(chars); }
+MenuCommand Menu::submitText() { return impl_->submitText(); }
+MenuCommand Menu::takeCommand() { return impl_->takeCommand(); }
+void Menu::stopEditing() { impl_->stopEditing(); }
+void Menu::setKeyboardLayout(const std::string& active, const std::string& other) {
+  impl_->setKeyboardLayout(active, other);
+}
+bool Menu::panelShown(PanelId panel) const { return impl_->panelShown(panel); }
+bool Menu::pickingColor() const { return impl_->pickingColor(); }
+bool Menu::browserReady() const { return impl_->browserReady(); }
+void Menu::shownRows(int panel, int& first, int& end) const { impl_->shownRows(panel, first, end); }
+void Menu::shownColumns(int panel, int& first, int& end) const { impl_->shownColumns(panel, first, end); }
+const Texture* Menu::texture(PanelId panel) { return impl_->texture(panel); }
+Vec3 Menu::panelLight() const { return impl_->panelLight(); }
+void Menu::draw(PanelId panel, cairo_t* cr) { impl_->draw(panel, cr); }
+bool Menu::working() const { return impl_->working(); }
+bool Menu::hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const {
+  return impl_->hoverRect(panel, rect, radius, danger, clip);
+}
+bool Menu::pointedButton() const { return impl_->pointedButton(); }
+bool Menu::hoverLook(PanelId panel, PanelHover& look) const { return impl_->hoverLook(panel, look); }
+void Menu::easeHover(double now, double at) { impl_->easeHover(now, at); }
+void Menu::resetHover() { impl_->resetHover(); }
+double Menu::heldFade() const { return impl_->heldFade(); }
+bool Menu::listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Texture*& texture) {
+  return impl_->listFade(edge, on, part, texture);
+}
+
+Menu::Impl::Impl() {
   viewCopies_.point(view_);
 }
 
-Menu::~Menu() {
+Menu::Impl::~Impl() {
   for (Frame* f : {&browserFrame_, &stripFrame_})
     if (f->surface) cairo_surface_destroy(f->surface);
   for (const auto& star : starImages_) cairo_surface_destroy(star.second);
   for (const auto& layout : textLayouts_) g_object_unref(layout.second);
 }
 
-bool Menu::init(Uploader& uploader) {
+bool Menu::Impl::init(Uploader& uploader) {
   uploader_ = &uploader;
   return init();
 }
 
-bool Menu::init() {
+bool Menu::Impl::init() {
   refreshPlaces();
   return initCanvas(canvases_[kMain], kMainWidth, kMainHeight, menu_geometry::kRasterScale) &&
          initCanvas(canvases_[kBrowser], kBrowserWidth, kBrowserHeight, menu_geometry::kRasterScale, true);
 }
 
-bool Menu::initCanvas(CairoCanvas& canvas, int width, int height, float scale, bool scrolls) {
+bool Menu::Impl::initCanvas(CairoCanvas& canvas, int width, int height, float scale, bool scrolls) {
   return uploader_ ? canvas.init(*uploader_, width, height, scale, scrolls) : canvas.init(width, height, scale);
 }
 
-void Menu::draw(PanelId panel, cairo_t* cr) {
+void Menu::Impl::draw(PanelId panel, cairo_t* cr) {
   if (panel == kSetup && !setup_) return;
   if (panel == kSetup)
     SetupPages::draw(*this, cr);
@@ -87,7 +220,7 @@ void Menu::draw(PanelId panel, cairo_t* cr) {
     drawBrowser(cr);
 }
 
-bool Menu::working() const {
+bool Menu::Impl::working() const {
   if (!navigation_.places.ready() || navigation_.places.looking() || files_.listing.reading() || network_.discovery.scanning()) return true;
   if ((controls_ && controls_->loading.running()) || (hints_ && hints_->loading.running())) return true;
   if (!setup_) return false;
@@ -99,7 +232,7 @@ bool Menu::working() const {
   return false;
 }
 
-bool Menu::hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const {
+bool Menu::Impl::hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const {
   if ((panel == kBrowser && bands_) || (panel == kSetup && setup_ && setup_->row >= 0))
     return false;
   if (hovered_ < 0 || hovered_ >= static_cast<int>(buttons_.size())) return false;
@@ -155,7 +288,7 @@ bool Menu::hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, 
   return true;
 }
 
-bool Menu::pointedButton() const {
+bool Menu::Impl::pointedButton() const {
   float rect[4], radius, clip[4];
   bool danger;
   return pointerPanel_ >= 0 &&
@@ -163,7 +296,7 @@ bool Menu::pointedButton() const {
          buttons_[hovered_].ratingPath.empty();
 }
 
-void Menu::languageChanged() {
+void Menu::Impl::languageChanged() {
   dirty_ = true;
   if (setup_) setup_->cuesDrawn = false;
   refreshPlaces();
@@ -177,12 +310,12 @@ void Menu::languageChanged() {
 }
 
 // What update() found changed in the new view, for the steps after it.
-struct Menu::ViewChanges {
+struct Menu::Impl::ViewChanges {
   Accent accent;
   bool ticked, playing, changed;
 };
 
-Menu::ViewChanges Menu::compareView(const MenuView& view) {
+Menu::Impl::ViewChanges Menu::Impl::compareView(const MenuView& view) {
   // A new colour redraws the whole menu; dragging a colour slider does that
   // at most ten times a second (the last value always arrives).
   Accent accent = view.accent;
@@ -224,7 +357,7 @@ Menu::ViewChanges Menu::compareView(const MenuView& view) {
   return {accent, ticked, playing, changed};
 }
 
-void Menu::updateBeforeSwap(const MenuView& view, const Accent& accent, bool changed) {
+void Menu::Impl::updateBeforeSwap(const MenuView& view, const Accent& accent, bool changed) {
   // These values change only their slider rows, not the strip or the page's layout.
   const auto& [brightness, contrast, saturation, balance, matchColour, matchBrightness, zoom,
                viewpoint, opacity, sharpen, audioOffsetMs, screen, subtitleSize, subtitleRaise,
@@ -285,7 +418,7 @@ void Menu::updateBeforeSwap(const MenuView& view, const Accent& accent, bool cha
   }
 }
 
-void Menu::commitView(const MenuView& view, const Accent& accent, bool changed, bool playing, bool ticked) {
+void Menu::Impl::commitView(const MenuView& view, const Accent& accent, bool changed, bool playing, bool ticked) {
   const AppLockView lockWas = view_.appLock;
   if (&view == &nextView_) std::swap(view_, nextView_);
   else view_ = view;
@@ -306,7 +439,7 @@ void Menu::commitView(const MenuView& view, const Accent& accent, bool changed, 
   }
 }
 
-void Menu::advanceBackgroundWork() {
+void Menu::Impl::advanceBackgroundWork() {
   // New thumbnails only matter while the file browser shows them. They are
   // drawn in batches: each redraw of the browser costs a little.
   const bool newThumbnails = thumbnailer_ && thumbnailer_->update();
@@ -345,7 +478,7 @@ void Menu::advanceBackgroundWork() {
   updateStashFolders();
 }
 
-void Menu::pollFoldersAndLibrary() {
+void Menu::Impl::pollFoldersAndLibrary() {
   // A folder read in the background: its entries, later their dates and sizes.
   const bool reading = files_.listing.reading();
   if (files_.listing.poll()) {
@@ -396,7 +529,7 @@ void Menu::pollFoldersAndLibrary() {
   }
 }
 
-void Menu::update(const MenuView& view) {
+void Menu::Impl::update(const MenuView& view) {
   const auto [accent, ticked, playing, changed] = compareView(view);
   updateBeforeSwap(view, accent, changed);
   commitView(view, accent, changed, playing, ticked);
@@ -404,7 +537,7 @@ void Menu::update(const MenuView& view) {
   pollFoldersAndLibrary();
 }
 
-void Menu::updateVideoSettings(const MenuView& view) {
+void Menu::Impl::updateVideoSettings(const MenuView& view) {
   // The eye size can change while playing (a later Auto resolution, or
   // --resolution-cycle, or the Resolution slider, which redraws nothing
   // itself): only the video settings page shows it.
@@ -440,7 +573,7 @@ void Menu::updateVideoSettings(const MenuView& view) {
                    settingsPages_.presetBox[0] + settingsPages_.presetBox[2] + 4);
 }
 
-bool Menu::panelShown(PanelId panel) const {
+bool Menu::Impl::panelShown(PanelId panel) const {
   // Locked: the PIN's page alone, also over setup.
   if (view_.appLock.ask == AppLockView::Ask::Unlock) return panel == kBrowser;
   if (setup_) return panel == kSetup;
@@ -452,7 +585,7 @@ bool Menu::panelShown(PanelId panel) const {
   return false;
 }
 
-void Menu::shownRows(int panel, int& first, int& end) const {
+void Menu::Impl::shownRows(int panel, int& first, int& end) const {
   first = 0;
   if (panel == kBrowser) {
     first = drawnTop_;
@@ -470,12 +603,12 @@ void Menu::shownRows(int panel, int& first, int& end) const {
   }
 }
 
-void Menu::shownColumns(int panel, int& first, int& end) const {
+void Menu::Impl::shownColumns(int panel, int& first, int& end) const {
   first = panel == kBrowser ? browserColumn_ : 0;
   end = panel == kBrowser ? kBrowserWidth : panel == kSetup ? kSetupWidth : kMainWidth;
 }
 
-void Menu::setPointer(int panel, float u, float v) {
+void Menu::Impl::setPointer(int panel, float u, float v) {
   pointerPanel_ = panel;
   if (panel == kMain) {
     pointerX_ = u * kMainWidth;
@@ -491,7 +624,7 @@ void Menu::setPointer(int panel, float u, float v) {
   updateHover();
 }
 
-void Menu::updateHover() {
+void Menu::Impl::updateHover() {
   if (bands_ || (setup_ && setup_->row >= 0)) {  // a new page is being drawn
     hoverQuiet_ = true;
     return;
@@ -523,7 +656,7 @@ void Menu::updateHover() {
   feelHover(hovered);
 }
 
-void Menu::feelHover(int hovered) {
+void Menu::Impl::feelHover(int hovered) {
   HoverSpot spot;
   bool live = false;  // clickable, not greyed out
   double fraction;
@@ -541,26 +674,26 @@ void Menu::feelHover(int hovered) {
   hoverSpot_ = spot;
 }
 
-bool Menu::dragging() const {
+bool Menu::Impl::dragging() const {
   if (holding<std::monostate>()) return false;
   if (const TreePress* t = std::get_if<TreePress>(&press_)) return t->moving;
   if (holding<ListDrag>()) return listDragging();
   return true;  // the seek bar, the volume, a slider or value, a scroll bar, stars
 }
 
-MenuCommand::Type Menu::draggingSlider() const {
+MenuCommand::Type Menu::Impl::draggingSlider() const {
   if (const SliderPress* s = std::get_if<SliderPress>(&press_)) return s->type;
   return holding<ValuePress>() ? adjust_.type : MenuCommand::None;
 }
 
-void Menu::dropListPress() {
+void Menu::Impl::dropListPress() {
   if (holding<ListDrag>())
     press_ = {};
   else if (RatingPress* r = std::get_if<RatingPress>(&press_))
     r->list.reset();
 }
 
-void Menu::letGoOfStars() {
+void Menu::Impl::letGoOfStars() {
   RatingPress* r = std::get_if<RatingPress>(&press_);
   if (!r) return;
   if (!r->list) {
@@ -575,7 +708,7 @@ void Menu::letGoOfStars() {
 // second hand then points): what the first holds ends as letting go would
 // end it, a value or stars let go of, a seek sent where its knob was; a
 // list or setup's tree without its row's click (it wasn't let go on).
-void Menu::beginPress(Press next) {
+void Menu::Impl::beginPress(Press next) {
   if (holding<RatingPress>()) dragRating(false);  // their list's press, if any, ends below
   if (holding<ValuePress>()) {
     releaseValue();
@@ -593,7 +726,7 @@ void Menu::beginPress(Press next) {
 }
 
 // Steam's slider: a tick each 40th of the track, its snap and its end.
-void Menu::feelTrack(double value, double lo, double hi, bool detented, double detent,
+void Menu::Impl::feelTrack(double value, double lo, double hi, bool detented, double detent,
                      const std::function<double(double)>& fraction) {
   constexpr int kTicks = 40;
   const double before = trackValue_;
@@ -612,7 +745,7 @@ void Menu::feelTrack(double value, double lo, double hi, bool detented, double d
   }
 }
 
-void Menu::tooltipChanged(int button) {
+void Menu::Impl::tooltipChanged(int button) {
   const Button& b = buttons_[button];
   if (b.panel == kMain) {
     stripDirty_ = true;
@@ -632,12 +765,12 @@ void Menu::tooltipChanged(int button) {
 // Only its box and what drawButtons() lets it draw out of it, not the
 // whole width of its row: a pointer moving down a list passes a row every
 // few frames.
-void Menu::hoverOnlyChanged(const Button& b) {
+void Menu::Impl::hoverOnlyChanged(const Button& b) {
   const PointedPart p = hoverOnlyPart(b);
   browserChanged(p.y0, p.y1, p.x0, p.x1);
 }
 
-Menu::PointedPart Menu::hoverOnlyPart(const Button& b) const {
+Menu::Impl::PointedPart Menu::Impl::hoverOnlyPart(const Button& b) const {
   Finish finish = Finish::Raised;
   const double shadow = buttonFinish(b, finish) ? MenuFinishes::reach(finish) : 0;
   const double reachX = std::max(kButtonReachX, shadow), reach = std::max(kButtonReach, shadow);
@@ -645,7 +778,7 @@ Menu::PointedPart Menu::hoverOnlyPart(const Button& b) const {
 }
 
 // As drawButtons() and drawRating() show them.
-int Menu::pointedParts(PointedPart parts[3]) const {
+int Menu::Impl::pointedParts(PointedPart parts[3]) const {
   int count = 0;
   for (const int i : {hovered_, hovered_ + 1})
     if (hovered_ >= 0 && i < static_cast<int>(buttons_.size()) && buttons_[i].hoverOnly &&
@@ -662,7 +795,7 @@ int Menu::pointedParts(PointedPart parts[3]) const {
   return count;
 }
 
-void Menu::hideTooltipWhileScrolling() {
+void Menu::Impl::hideTooltipWhileScrolling() {
   hoverStart_ = scrolledAt_ = steadySeconds();
   hoverQuiet_ = true;  // rows passing under a still pointer aren't entered
   if (tooltip_ < 0 || tooltip_ >= static_cast<int>(buttons_.size()) ||
@@ -672,7 +805,7 @@ void Menu::hideTooltipWhileScrolling() {
   tooltip_ = -1;
 }
 
-MenuCommand Menu::click() {
+MenuCommand Menu::Impl::click() {
   if (pointerPanel_ == kBrowser && bands_) return {};
   if (pointerPanel_ == kSetup && setup_ && setup_->row >= 0) return {};
   if (pointerPanel_ < 0) return {};
@@ -766,7 +899,7 @@ MenuCommand Menu::click() {
   return action();
 }
 
-MenuCommand Menu::drag(bool held) {
+MenuCommand Menu::Impl::drag(bool held) {
   triggerHeld_ = held;
   if (!held && pressSpot_.panel >= 0) {
     const HoverSpot spot = pressSpot_;
@@ -815,7 +948,7 @@ MenuCommand Menu::drag(bool held) {
   return {};
 }
 
-MenuCommand Menu::dragSlider(bool held) {
+MenuCommand Menu::Impl::dragSlider(bool held) {
   const SliderPress s = std::get<SliderPress>(press_);
   if (!held) {
     press_ = {};
@@ -833,7 +966,7 @@ MenuCommand Menu::dragSlider(bool held) {
   return {};
 }
 
-MenuCommand Menu::dragSeek(bool held) {
+MenuCommand Menu::Impl::dragSeek(bool held) {
   SeekPress& s = std::get<SeekPress>(press_);
   if (!held) {
     // The held head goes back to its size: the band's box (tickBoxes()).
@@ -862,7 +995,7 @@ MenuCommand Menu::dragSeek(bool held) {
   return {};
 }
 
-MenuCommand Menu::dragVolume(bool held) {
+MenuCommand Menu::Impl::dragVolume(bool held) {
   if (!held) {
     press_ = {};
     return {};
@@ -878,7 +1011,7 @@ MenuCommand Menu::dragVolume(bool held) {
   return {};
 }
 
-void Menu::cancelDrag() {
+void Menu::Impl::cancelDrag() {
   if (pressSpot_.panel >= 0) {
     const HoverSpot spot = pressSpot_;
     pressSpot_ = {};
@@ -897,7 +1030,7 @@ void Menu::cancelDrag() {
   }
 }
 
-void Menu::scroll(double rows) {
+void Menu::Impl::scroll(double rows) {
   if (setupShown()) {  // the browser under it stays as it was
     SetupPages::scroll(*this, rows);
     return;
@@ -918,11 +1051,11 @@ void Menu::scroll(double rows) {
     scrollRows(rows);
 }
 
-void Menu::scrollPixels(double pixels) {
+void Menu::Impl::scrollPixels(double pixels) {
   scrollRows(pixels / (groupedPage() || dialog_ == Dialog::WhatsNew ? kSettingStep : list_.rowHeight));
 }
 
-void Menu::scrollRows(double rows) {
+void Menu::Impl::scrollRows(double rows) {
   if (!listOpen() || rows == 0) return;
   if (dialog_ == Dialog::WhatsNew) {  // its notes, as fast as settings rows
     scrollWhatsNew(rows * kSettingStep);
@@ -950,7 +1083,7 @@ void Menu::scrollRows(double rows) {
   if (position != now) setListPosition(position);
 }
 
-void Menu::setListPosition(double position) {
+void Menu::Impl::setListPosition(double position) {
   stopPreview();
   // To the top and to the end are greyed while there is nowhere to go.
   const double max = std::max(0, list_.count - list_.rows);
@@ -972,7 +1105,7 @@ void Menu::setListPosition(double position) {
 // What scrolls on a list page or a tall grouped page: its rows, cards and
 // their buttons, and the space between them; not its scroll bar, which is
 // a button of its own.
-bool Menu::onListContent(int index) const {
+bool Menu::Impl::onListContent(int index) const {
   if (dialog_ == Dialog::WhatsNew) return listOpen() && index < 0 && overWhatsNewNotes();
   if (!listOpen() || pointerPanel_ != kBrowser || dialog_ != Dialog::None) return false;
   if (index >= 0) return buttons_[index].scrolls || buttons_[index].side;
@@ -982,7 +1115,7 @@ bool Menu::onListContent(int index) const {
          pointerY_ <= list_.bottom;
 }
 
-Menu::ListDrag Menu::listPress(const Button* row) const {
+Menu::Impl::ListDrag Menu::Impl::listPress(const Button* row) const {
   ListDrag d;
   d.side = overSide();
   d.pressY = d.lastY = pointerY_;
@@ -1000,7 +1133,7 @@ Menu::ListDrag Menu::listPress(const Button* row) const {
 // kDragStart along it, the list follows it pixel for pixel (by the stick's
 // whole texture pixels, so the texture's list moves on the GPU). Letting go
 // unmoved, near the row pressed, clicks it; letting go while moving glides.
-MenuCommand Menu::dragList(bool held) {
+MenuCommand Menu::Impl::dragList(bool held) {
   ListDrag& d = std::get<ListDrag>(press_);
   const bool on = pointerPanel_ == kBrowser && listOpen();
   if (!held) {
@@ -1065,7 +1198,7 @@ MenuCommand Menu::dragList(bool held) {
 }
 
 // A list let go while moving slows down to a stop, or stops at its end.
-void Menu::glideList() {
+void Menu::Impl::glideList() {
   ListDrag& d = std::get<ListDrag>(press_);
   const double now = steadySeconds();
   const double dt = std::clamp(now - d.lastTime, 0.0, 0.1);
@@ -1083,36 +1216,36 @@ void Menu::glideList() {
 }
 
 // By Page, in its order: flags, layout, drawHeading, leave, update.
-const Menu::PageKind Menu::kPages[] = {
+const Menu::Impl::PageKind Menu::Impl::kPages[] = {
     {0, nullptr, nullptr, nullptr, nullptr},  // Main: no page in the browser
     {PageKind::kGrouped | PageKind::kKept,  // Settings
-     [](Menu& m) {
+     [](Impl& m) {
        const size_t first = m.buttons_.size();
        m.layoutSettings();
        m.scrollGroups(first);
      },
      nullptr, StashPages::leaveSettings, nullptr},
     {PageKind::kAlone | PageKind::kGrouped,  // VideoSettings
-     [](Menu& m) { m.layoutVideoSettings(); }, nullptr, nullptr,
-     [](Menu& m, const MenuView& view) { m.updateVideoSettings(view); }},
+     [](Impl& m) { m.layoutVideoSettings(); }, nullptr, nullptr,
+     [](Impl& m, const MenuView& view) { m.updateVideoSettings(view); }},
     {PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,  // Files
-     [](Menu& m) { m.layoutFilesPage(); },
-     [](Menu& m, cairo_t* cr) {
+     [](Impl& m) { m.layoutFilesPage(); },
+     [](Impl& m, cairo_t* cr) {
        m.drawFilesHeading(cr);
        m.drawGroups(cr);  // the SMB form's
      },
-     [](Menu& m) { m.saveBrowsing(); }, nullptr},
+     [](Impl& m) { m.saveBrowsing(); }, nullptr},
     {PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,  // Library
-     [](Menu& m) { m.layoutLibraryPage(); },
-     [](Menu& m, cairo_t* cr) { m.drawLibraryHeading(cr); },
-     [](Menu& m) { m.libraryPage_.place = m.listPlace(m.libraryPaths(), m.gallery_ ? kGalleryColumns : 1); },
-     [](Menu& m, const MenuView& view) {
+     [](Impl& m) { m.layoutLibraryPage(); },
+     [](Impl& m, cairo_t* cr) { m.drawLibraryHeading(cr); },
+     [](Impl& m) { m.libraryPage_.place = m.listPlace(m.libraryPaths(), m.gallery_ ? kGalleryColumns : 1); },
+     [](Impl& m, const MenuView& view) {
        // Its banner names the performance preset.
        if (view.setupBanner && view.performancePreset != m.view_.performancePreset) m.dirty_ = true;
      }},
     {PageKind::kAlone | PageKind::kGrouped,  // Focus
-     [](Menu& m) { m.layoutFocus(); }, nullptr, nullptr,
-     [](Menu& m, const MenuView& view) {
+     [](Impl& m) { m.layoutFocus(); }, nullptr, nullptr,
+     [](Impl& m, const MenuView& view) {
        if (!(view.focus == m.view_.focus)) m.focusChanged(view.focus);
        if (view.motionEmulation != m.view_.motionEmulation) m.browserChanged();
        if (view.motionDistance != m.view_.motionDistance) m.sliderChanged(MenuCommand::SetMotionDistance);
@@ -1120,33 +1253,33 @@ const Menu::PageKind Menu::kPages[] = {
     {PageKind::kStash | PageKind::kList | PageKind::kPictures | PageKind::kThumbnails |
          PageKind::kKept,  // StashScenes
      StashPages::layoutScenes,
-     [](Menu& m, cairo_t* cr) { StashPages::drawScenesHeading(m, cr); }, StashPages::leaveScenes,
+     [](Impl& m, cairo_t* cr) { StashPages::drawScenesHeading(m, cr); }, StashPages::leaveScenes,
      nullptr},
     {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashHome
-     StashPages::layoutHome, [](Menu& m, cairo_t* cr) { StashPages::drawHomeHeading(m, cr); },
+     StashPages::layoutHome, [](Impl& m, cairo_t* cr) { StashPages::drawHomeHeading(m, cr); },
      StashPages::leaveHome, nullptr},
     {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashPerformers
      StashPages::layoutPerformers,
-     [](Menu& m, cairo_t* cr) { StashPages::drawPerformersHeading(m, cr); },
+     [](Impl& m, cairo_t* cr) { StashPages::drawPerformersHeading(m, cr); },
      StashPages::leavePerformers, nullptr},
     {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashPerformer
      StashPages::layoutPerformer,
-     [](Menu& m, cairo_t* cr) { StashPages::drawPerformerHeading(m, cr); },
+     [](Impl& m, cairo_t* cr) { StashPages::drawPerformerHeading(m, cr); },
      StashPages::leavePerformer, nullptr},
     {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashStudios
-     StashPages::layoutStudios, [](Menu& m, cairo_t* cr) { StashPages::drawStudiosHeading(m, cr); },
+     StashPages::layoutStudios, [](Impl& m, cairo_t* cr) { StashPages::drawStudiosHeading(m, cr); },
      StashPages::leaveStudios, nullptr},
     {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashStudio
-     StashPages::layoutStudio, [](Menu& m, cairo_t* cr) { StashPages::drawStudioHeading(m, cr); },
+     StashPages::layoutStudio, [](Impl& m, cairo_t* cr) { StashPages::drawStudioHeading(m, cr); },
      StashPages::leaveStudio, nullptr},
     {PageKind::kList | PageKind::kKept,  // Network
-     [](Menu& m) { m.layoutNetworkPage(); }, nullptr, nullptr, nullptr},
+     [](Impl& m) { m.layoutNetworkPage(); }, nullptr, nullptr, nullptr},
     {PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,  // Offline
-     [](Menu& m) { m.layoutOfflinePage(); },
-     [](Menu& m, cairo_t* cr) { m.drawOfflineHeading(cr); },
-     [](Menu& m) { m.downloads_.scroll = m.list_.offset + m.list_.fraction; }, nullptr},
+     [](Impl& m) { m.layoutOfflinePage(); },
+     [](Impl& m, cairo_t* cr) { m.drawOfflineHeading(cr); },
+     [](Impl& m) { m.downloads_.scroll = m.list_.offset + m.list_.fraction; }, nullptr},
     {PageKind::kGrouped,  // Places
-     [](Menu& m) {
+     [](Impl& m) {
        const size_t first = m.buttons_.size();
        m.layoutPlacesPage();
        if (!m.navigation_.placeRename)
@@ -1157,23 +1290,23 @@ const Menu::PageKind Menu::kPages[] = {
      nullptr, nullptr, nullptr},
     {PageKind::kStash | PageKind::kThumbnails,  // StashSceneDetails
      StashPages::layoutSceneDetails,
-     [](Menu& m, cairo_t* cr) { StashPages::drawSceneDetailsHeading(m, cr); },
+     [](Impl& m, cairo_t* cr) { StashPages::drawSceneDetailsHeading(m, cr); },
      StashPages::leaveSceneDetails, nullptr},
     {PageKind::kAlone | PageKind::kGrouped,  // Pin
-     [](Menu& m) { m.layoutPinPage(); }, nullptr,
-     [](Menu& m) {
+     [](Impl& m) { m.layoutPinPage(); }, nullptr,
+     [](Impl& m) {
        // Settings' steps are left with the page; locked, it stays.
        m.pinPad_.typed.clear();
        using Ask = AppLockView::Ask;
        if (m.view_.appLock.ask != Ask::Nothing && m.view_.appLock.ask != Ask::Unlock)
          m.queueCommand({MenuCommand::CancelPin});
      },
-     [](Menu& m, const MenuView& view) {
+     [](Impl& m, const MenuView& view) {
        if (view.appLockWait != m.view_.appLockWait) m.dirty_ = true;  // its countdown, a second at a time
      }},
 };
 
-void Menu::showPage(Page page) {
+void Menu::Impl::showPage(Page page) {
   static_assert(std::size(kPages) == static_cast<size_t>(Page::Pin) + 1);
   // The player page again with nothing over it (the menu opened again):
   // only the strip shows, as drawn, unless Menu::update() saw the view change.
@@ -1217,7 +1350,7 @@ void Menu::showPage(Page page) {
   dirty_ = wasDirty || !same;
 }
 
-void Menu::openDialog(Dialog dialog, const std::string& path, const std::string& error) {
+void Menu::Impl::openDialog(Dialog dialog, const std::string& path, const std::string& error) {
   dialog_ = dialog;
   dialogPath_ = path;
   dialogError_ = error;
@@ -1225,14 +1358,14 @@ void Menu::openDialog(Dialog dialog, const std::string& path, const std::string&
   dirty_ = true;
 }
 
-void Menu::closeDialog() {
+void Menu::Impl::closeDialog() {
   dialog_ = Dialog::None;
   dirty_ = true;
 }
 
 // Searches from the end: later buttons (an open dropdown) are drawn on top.
 // Within the pane drawPopups() puts behind the open dropdown.
-bool Menu::onPopups(int panel, double px, double py) const {
+bool Menu::Impl::onPopups(int panel, double px, double py) const {
   double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const Button& b : buttons_) {
     if (!b.popup || b.panel != panel) continue;
@@ -1244,7 +1377,7 @@ bool Menu::onPopups(int panel, double px, double py) const {
   return px >= x0 - 12 && px <= x1 + 12 && py >= y0 - 12 && py <= y1 + 12;
 }
 
-int Menu::buttonAt(int panel, double px, double py) const {
+int Menu::Impl::buttonAt(int panel, double px, double py) const {
   if ((panel == kBrowser && bands_) || (panel == kSetup && setup_ && setup_->row >= 0))
     return -1;
   for (size_t i = buttons_.size(); i-- > 0;) {
@@ -1262,7 +1395,7 @@ int Menu::buttonAt(int panel, double px, double py) const {
 
 // The dialog box (DialogLayout) is centred on the browser's page, shown for
 // it if closed.
-void Menu::layoutDialog() {
+void Menu::Impl::layoutDialog() {
   const Strings& t = text();
   auto close = [this] {
     closeDialog();
@@ -1340,7 +1473,7 @@ void Menu::layoutDialog() {
   }
 }
 
-bool Menu::covered(int panel, double r[4]) const {
+bool Menu::Impl::covered(int panel, double r[4]) const {
   double box[4], inset = kit::kGroupCorner;
   if (panel == kBrowser && dialog_ != Dialog::None) {
     if (dialog_ == Dialog::WhatsNew || page_ == Page::Main) return false;
@@ -1357,7 +1490,7 @@ bool Menu::covered(int panel, double r[4]) const {
   return r[2] > 0 && r[3] > 0;
 }
 
-void Menu::drawDialog(cairo_t* cr) {
+void Menu::Impl::drawDialog(cairo_t* cr) {
   const Palette& pal = palette();
   // Dim the browser behind (if it is open; not under the box), then the box
   // raised over it.
@@ -1396,7 +1529,7 @@ void Menu::drawDialog(cairo_t* cr) {
   drawButtons(cr, kBrowser, true);
 }
 
-void Menu::layout(bool browser) {
+void Menu::Impl::layout(bool browser) {
   if (browser) pageTop_ = 0;  // a page alone's (layoutBrowser())
   layoutPage(browser);
   openList_.settle(buttons_);
@@ -1407,13 +1540,13 @@ void Menu::layout(bool browser) {
 
 // Over all the buttons there are: a strip-only layout keeps the browser's as
 // they were, its openers with them.
-void Menu::OpenList::settle(const std::vector<Button>& buttons) {
+void Menu::Impl::OpenList::settle(const std::vector<Button>& buttons) {
   if (open_ && std::none_of(buttons.begin(), buttons.end(), [this](const Button& b) { return b.opens == open_; }))
     open_.reset();
 }
 
 // Room above an open list's box and a dialog's, as the page's edge has.
-double Menu::alonePanelTop() const {
+double Menu::Impl::alonePanelTop() const {
   double top = pageTop_, box[4];
   if (dialog_ == Dialog::WhatsNew)
     top = std::min(top, whatsNewBox().y - kit::kSpaceWide);
@@ -1423,7 +1556,7 @@ double Menu::alonePanelTop() const {
   return std::max(0.0, std::floor(top));
 }
 
-void Menu::layoutPage(bool browser) {
+void Menu::Impl::layoutPage(bool browser) {
   std::vector<Button> old;
   if (!browser) old.swap(buttons_);
   buttons_.clear();
@@ -1450,7 +1583,7 @@ void Menu::layoutPage(bool browser) {
 
 // The navigation column, then the page: the file browser, the library, the
 // settings or Stash's pages.
-void Menu::layoutBrowser() {
+void Menu::Impl::layoutBrowser() {
   groups_.clear();
   pageHead_ = {};
   if (pageAlone()) {
@@ -1490,7 +1623,7 @@ void Menu::layoutBrowser() {
 // many), a rule, then Network, the Library and Offline (and Stash's
 // section), and Settings at the bottom. The chosen row is raised, its icon
 // in the accent.
-Menu::Button& Menu::navRow(const std::string& label, Icon icon, bool chosen, double y, bool place,
+Menu::Impl::Button& Menu::Impl::navRow(const std::string& label, Icon icon, bool chosen, double y, bool place,
                            std::function<void()> open) {
   Button b;
   b.label = label;
@@ -1514,7 +1647,7 @@ Menu::Button& Menu::navRow(const std::string& label, Icon icon, bool chosen, dou
   return buttons_.back();
 }
 
-void Menu::layoutNavigation() {
+void Menu::Impl::layoutNavigation() {
   const Strings& t = text();
   const bool folder = page_ == Page::Files;
   constexpr double x = kNavLeft, w = kNavWidth;
@@ -1638,14 +1771,14 @@ void Menu::layoutNavigation() {
 }
 
 // Which of the navigation's places is this folder, -1 if none (or hidden).
-int Menu::placeOf(const std::string& path) const {
+int Menu::Impl::placeOf(const std::string& path) const {
   const auto& places = navigation_.places.places();
   for (int i = 0; i < static_cast<int>(places.size()); ++i)
     if (places[i].path == path && !places[i].hidden) return i;
   return -1;
 }
 
-void Menu::openPlace(const std::string& path) {
+void Menu::Impl::openPlace(const std::string& path) {
   // Returning through the same place resumes its subfolder. Within Files,
   // the shortcut still goes straight to the place itself.
   const fs::path relative = fs::path(directory()).lexically_relative(path);
@@ -1659,13 +1792,13 @@ void Menu::openPlace(const std::string& path) {
 }
 
 // Looks for the navigation's places again (on a worker thread).
-void Menu::refreshPlaces() {
+void Menu::Impl::refreshPlaces() {
   const Strings& t = text();
   navigation_.places.refresh({}, {t.placeHome, t.placeVideos, t.placeFileSystem, t.drives.card,
                        t.drives.usbDrive, t.drives.drive});
 }
 
-void Menu::pinsChanged() {
+void Menu::Impl::pinsChanged() {
   std::vector<std::string> pins;
   for (const Places::Place& place : navigation_.places.places())
     if (place.pinned) pins.push_back(place.path);
@@ -1674,7 +1807,7 @@ void Menu::pinsChanged() {
   index_->setPins(pins);
 }
 
-void Menu::drivesChanged(const std::vector<std::string>& removed) {
+void Menu::Impl::drivesChanged(const std::vector<std::string>& removed) {
   refreshPlaces();
   if (setup_) SetupPages::drivesChanged(*this, removed);
   const std::string& dir = directory();
@@ -1687,7 +1820,7 @@ void Menu::drivesChanged(const std::vector<std::string>& removed) {
 }
 
 // A panel's open list or choices: a backdrop, then the entries on top.
-bool Menu::popupBox(int panel, double box[4]) const {
+bool Menu::Impl::popupBox(int panel, double box[4]) const {
   double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const Button& b : buttons_) {
     if (!b.popup || b.panel != panel) continue;
@@ -1704,7 +1837,7 @@ bool Menu::popupBox(int panel, double box[4]) const {
 
 // Clips what is drawn next to the panel but what an open dialog or list
 // hides (covered()); true if it did (cairo_restore() to end it).
-bool Menu::clipCovered(cairo_t* cr, int panel, double width, double height) const {
+bool Menu::Impl::clipCovered(cairo_t* cr, int panel, double width, double height) const {
   double box[4];
   if (!covered(panel, box)) return false;
   cairo_save(cr);
@@ -1716,7 +1849,7 @@ bool Menu::clipCovered(cairo_t* cr, int panel, double width, double height) cons
   return true;
 }
 
-void Menu::drawPopups(cairo_t* cr, int panel) {
+void Menu::Impl::drawPopups(cairo_t* cr, int panel) {
   double box[4];
   if (!popupBox(panel, box)) return;
   // An open list: raised over the page, its shadow on it.
@@ -1726,7 +1859,7 @@ void Menu::drawPopups(cairo_t* cr, int panel) {
 
 // The hovered button's name (or a long name in full) in a box just above it,
 // below it where there is no room above.
-void Menu::drawTooltip(cairo_t* cr, int panel, double panelWidth) {
+void Menu::Impl::drawTooltip(cairo_t* cr, int panel, double panelWidth) {
   // Not while stars are being chosen: it would cover what they are for.
   if (tooltip_ < 0 || tooltip_ >= static_cast<int>(buttons_.size()) ||
       buttons_[tooltip_].panel != panel || holding<RatingPress>())
@@ -1762,20 +1895,20 @@ void Menu::drawTooltip(cairo_t* cr, int panel, double panelWidth) {
 // and blending): their insides as their gradient, the rest from a cache of
 // their edges and corners. Copying all of it would take as long as drawing
 // a list at kRasterScale 2.
-Palette Menu::palette() const { return paletteFor(accent_); }
+Palette Menu::Impl::palette() const { return paletteFor(accent_); }
 
-const MenuFinishes::Behind* Menu::stripPanel() {
+const MenuFinishes::Behind* Menu::Impl::stripPanel() {
   if (!stripBehind_.paint)
     stripBehind_ = {kStripBodyY + kit::kPanelInset, kStripBodyY + kStripBodyHeight - kit::kPanelInset,
                     [this](cairo_t* cr) { paintStrip(cr); }};
   return &stripBehind_;
 }
 
-void Menu::paintStrip(cairo_t* cr) {
+void Menu::Impl::paintStrip(cairo_t* cr) {
   paintFrame(cr, stripFrame_, kMainWidth, kMainHeight, {{0, kStripBodyY, kMainWidth, kStripBodyHeight}});
 }
 
-void Menu::paintFrame(cairo_t* cr, Frame& frame, int width, int height,
+void Menu::Impl::paintFrame(cairo_t* cr, Frame& frame, int width, int height,
                       const std::vector<FrameBox>& panels) {
   constexpr int inset = static_cast<int>(kit::kPanelInset + kit::kPanelCorner) + 2;
   if (!frame.surface) frame.surface = rasterSurface(width, height);
@@ -1837,14 +1970,14 @@ void Menu::paintFrame(cairo_t* cr, Frame& frame, int width, int height,
   cairo_restore(cr);
 }
 
-void Menu::paintBrowserFrame(cairo_t* cr) {
+void Menu::Impl::paintBrowserFrame(cairo_t* cr) {
   paintFrame(cr, browserFrame_, kBrowserWidth, kBrowserHeight,
              {{0, 0, menu_geometry::kSourcesWidthPx, kBrowserHeight},
               {kPageX, static_cast<int>(panelTop_), kPageWidth,
                kBrowserHeight - static_cast<int>(panelTop_), scrollBand()}});
 }
 
-MenuFinishes::Flat Menu::scrollBand() const {
+MenuFinishes::Flat Menu::Impl::scrollBand() const {
   if (page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
       !stashPage())
     return {};
@@ -1857,7 +1990,7 @@ MenuFinishes::Flat Menu::scrollBand() const {
   return band;
 }
 
-void Menu::pressChanged(const HoverSpot& spot) {
+void Menu::Impl::pressChanged(const HoverSpot& spot) {
   const auto b = std::find_if(buttons_.begin(), buttons_.end(), [&spot](const Button& c) {
     return HoverSpot{c.panel, c.x, c.y, c.w, c.h} == spot;
   });
@@ -1875,7 +2008,7 @@ void Menu::pressChanged(const HoverSpot& spot) {
   stripChanged(x0, y0, x1, y1);
 }
 
-void Menu::stripChanged(double x0, double y0, double x1, double y1) {
+void Menu::Impl::stripChanged(double x0, double y0, double x1, double y1) {
   double box[4] = {x0, y0, x1, y1};
   for (int i = 0; i < stripParts_;) {
     double* p = stripPart_[i];
@@ -1895,7 +2028,7 @@ void Menu::stripChanged(double x0, double y0, double x1, double y1) {
 
 // The time, the fill and head, a stream's downloaded part: only where they
 // changed since drawn. The clock: its box.
-void Menu::tickBoxes(bool band, bool clock) {
+void Menu::Impl::tickBoxes(bool band, bool clock) {
   using namespace strip;
   if (clock)
     stripChanged(kLeft + kInset - 4, kTabsY - 4,
@@ -1930,7 +2063,7 @@ void Menu::tickBoxes(bool band, bool clock) {
   strip_.bandDrawn = now;
 }
 
-size_t Menu::stripLook() const {
+size_t Menu::Impl::stripLook() const {
   size_t h = std::hash<std::string>{}(strip_.infoText);
   const auto mix = [&h](size_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); };
   const std::hash<double> number;
@@ -1954,7 +2087,7 @@ size_t Menu::stripLook() const {
   return h;
 }
 
-size_t Menu::browserLook(double scroll, double page, double side, double notes) const {
+size_t Menu::Impl::browserLook(double scroll, double page, double side, double notes) const {
   size_t h = static_cast<size_t>(page_) << 8 | static_cast<size_t>(dialog_);
   const auto mix = [&h](size_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); };
   const std::hash<double> number;
@@ -1997,7 +2130,7 @@ size_t Menu::browserLook(double scroll, double page, double side, double notes) 
   return h;
 }
 
-bool Menu::browserReady() const {
+bool Menu::Impl::browserReady() const {
   if (!canvases_[kBrowser].texture()) return false;
   if (!bands_) return true;
   const std::optional<size_t> shown = published_.known();
@@ -2005,7 +2138,7 @@ bool Menu::browserReady() const {
 }
 
 // Scrolled as when its drawing began (redraw()).
-size_t Menu::drawingLook() const {
+size_t Menu::Impl::drawingLook() const {
   const BrowserBands& b = *bands_;
   if (!b.look)
     b.look = browserLook(begun_.offset + begun_.fraction, begun_.page, begun_.side, begun_.whatsNew);
@@ -2013,7 +2146,7 @@ size_t Menu::drawingLook() const {
 }
 
 // The playback strip.
-void Menu::drawMain(cairo_t* cr) {
+void Menu::Impl::drawMain(cairo_t* cr) {
   const bool hidden = clipCovered(cr, kMain, kMainWidth, kMainHeight);
   paintStrip(cr);
   drawMainPage(cr);
@@ -2025,7 +2158,7 @@ void Menu::drawMain(cairo_t* cr) {
 
 // The browser: the sources column and the page with its headings, labels
 // and buttons; with nothing open in it, only a dialog.
-void Menu::drawBrowser(cairo_t* cr) {
+void Menu::Impl::drawBrowser(cairo_t* cr) {
   if (page_ == Page::Main) {
     if (dialog_ != Dialog::None) drawDialog(cr);
     return;
@@ -2077,7 +2210,7 @@ void Menu::drawBrowser(cairo_t* cr) {
   drawTooltip(cr, kBrowser, kBrowserWidth);
 }
 
-void Menu::browserChanged(double y0, double y1, double x0, double x1) {
+void Menu::Impl::browserChanged(double y0, double y1, double x0, double x1) {
   if (setupShown()) {  // its keyboard and fields
     if (y0 <= 0 && y1 >= kBrowserHeight && x0 <= 0 && x1 >= kBrowserWidth)
       dirty_ = true;
@@ -2114,7 +2247,7 @@ void Menu::browserChanged(double y0, double y1, double x0, double x1) {
   browserDirty_ = true;
 }
 
-void Menu::sliderChanged(MenuCommand::Type type, double below, int option) {
+void Menu::Impl::sliderChanged(MenuCommand::Type type, double below, int option) {
   for (const Button& b : buttons_)
     if (b.panel == kBrowser && b.slider == type && (option < 0 || b.sliderOption == option)) {
       double left = b.x, right = b.x + b.w;
@@ -2136,7 +2269,7 @@ void Menu::sliderChanged(MenuCommand::Type type, double below, int option) {
     }
 }
 
-void Menu::damagePointedParts(PointedPart (&pointedWas)[3], int pointedWasCount, bool listMoved,
+void Menu::Impl::damagePointedParts(PointedPart (&pointedWas)[3], int pointedWasCount, bool listMoved,
                               bool sideMoved, std::vector<Damage>& pointed) {
   PointedPart now[3];
   const int count = pointedParts(now);
@@ -2162,7 +2295,7 @@ void Menu::damagePointedParts(PointedPart (&pointedWas)[3], int pointedWasCount,
   for (int i = 0; i < count; ++i) add(now[i], pointedWas, pointedWasCount);
 }
 
-void Menu::redrawStrip(bool stripAll, bool onlyTime) {
+void Menu::Impl::redrawStrip(bool stripAll, bool onlyTime) {
   int first = 0, end = 0;
   shownRows(kMain, first, end);
   // What a list or tooltip left above the body shows at the panel's top
@@ -2212,7 +2345,7 @@ void Menu::redrawStrip(bool stripAll, bool onlyTime) {
   }
 }
 
-void Menu::redraw() {
+void Menu::Impl::redraw() {
   if (setupShown()) {
     SetupPages::redraw(*this);
     return;
@@ -2401,7 +2534,7 @@ void Menu::redraw() {
 }
 
 // Draws the browser's rows [y0, y1) and columns [x0, x1) and uploads them.
-void Menu::drawBrowserPart(int y0, int y1, int x0, int x1) {
+void Menu::Impl::drawBrowserPart(int y0, int y1, int x0, int x1) {
   CairoCanvas& canvas = canvases_[kBrowser];
   cairo_t* cr = canvas.cr();
   if (!bands_) published_.drawnInPlace();
@@ -2416,7 +2549,7 @@ void Menu::drawBrowserPart(int y0, int y1, int x0, int x1) {
 }
 
 // Once CairoCanvas::beginUpdate() has given it the spare image.
-void Menu::startBands() {
+void Menu::Impl::startBands() {
   BrowserBands& b = bands_.emplace();
   begun_.view = view_;
   begun_.copies.take(begun_.view);
@@ -2430,7 +2563,7 @@ void Menu::startBands() {
   b.row = std::max(0, b.top - static_cast<int>(kit::kSpace));
 }
 
-void Menu::drawNextBand() {
+void Menu::Impl::drawNextBand() {
   BrowserBands& b = *bands_;
   const int end = std::min(b.row + 128, kBrowserHeight);
   {
@@ -2441,7 +2574,7 @@ void Menu::drawNextBand() {
   if (end == kBrowserHeight) publishBands();
 }
 
-void Menu::publishBands() {
+void Menu::Impl::publishBands() {
   const BrowserBands& b = *bands_;
   canvases_[kBrowser].finishUpdate();
   published_.publish(drawingLook());
@@ -2453,7 +2586,7 @@ void Menu::publishBands() {
   bands_.reset();
 }
 
-void Menu::DrawnAsBegun::swap() {
+void Menu::Impl::DrawnAsBegun::swap() {
   std::swap(menu_.view_, begun_.view);
   std::swap(menu_.list_.offset, begun_.offset);
   std::swap(menu_.list_.fraction, begun_.fraction);
@@ -2467,7 +2600,7 @@ void Menu::DrawnAsBegun::swap() {
 // bar's track are drawn. Drawing and uploading all of it at kRasterScale 2
 // would take most of a frame. False if the list can't be moved: something is
 // over it, or it moved by a part of a pixel or by more than it shows.
-bool Menu::shiftList() {
+bool Menu::Impl::shiftList() {
   if ((page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
        !stashListPage()) ||
       dialog_ != Dialog::None || holding<RatingPress>() || !list_.drawn)
@@ -2522,7 +2655,7 @@ bool Menu::shiftList() {
 
 // The side column, as shiftList(): its texture pixels move up by what it
 // scrolled, and only what comes into view is drawn.
-bool Menu::shiftSide() {
+bool Menu::Impl::shiftSide() {
   if (side_.w <= 0 || dialog_ != Dialog::None || !side_.drawn) return false;
   if (tooltip_ >= 0 && tooltip_ < static_cast<int>(buttons_.size()) &&
       buttons_[tooltip_].panel == kBrowser)
@@ -2545,14 +2678,14 @@ bool Menu::shiftSide() {
   return true;
 }
 
-bool Menu::overSide() const {
+bool Menu::Impl::overSide() const {
   return side_.w > 0 && dialog_ != Dialog::WhatsNew && pointerPanel_ == kBrowser &&
          pointerX_ >= side_.x && pointerX_ <= side_.x + side_.w && pointerY_ >= side_.y &&
          pointerY_ <= side_.y + side_.h;
 }
 
 // By whole texture pixels (the rest is kept for the next time), as scrollRows().
-void Menu::scrollSide(double pixels) {
+void Menu::Impl::scrollSide(double pixels) {
   const double wanted = pixels + side_.remainder;
   constexpr double perPixel = menu_geometry::kRasterScale;
   const double step = std::round(wanted * perPixel) / perPixel;
@@ -2564,7 +2697,7 @@ void Menu::scrollSide(double pixels) {
   side_.moved = true;
 }
 
-Vec3 Menu::panelLight() const {
+Vec3 Menu::Impl::panelLight() const {
   constexpr int kColumns = 12, kRows = 8;  // pixels read from each panel, evenly spread
   Vec3 sum{};
   float area = 0;
@@ -2604,7 +2737,7 @@ Vec3 Menu::panelLight() const {
   return area > 0 ? sum * (1.f / (area * kColumns * kRows * 255 * 255)) : Vec3{};
 }
 
-const Texture* Menu::texture(PanelId panel) {
+const Texture* Menu::Impl::texture(PanelId panel) {
   // Uploads that waited too long for a frame were dropped: all of it again.
   for (CairoCanvas& canvas : canvases_)
     if (canvas.takeLost()) {

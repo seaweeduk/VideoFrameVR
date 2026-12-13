@@ -1,5 +1,6 @@
 #include "menu_list_parts.h"
 
+#include "menu_internal.h"
 #include "menu_style.h"
 
 #include "curved_panel.h"
@@ -9,7 +10,7 @@
 // The navigation column's and the content pages' parts that draw
 // themselves (ListLook).
 
-Menu::Icon Menu::placeIcon(Places::Kind kind) {
+Menu::Impl::Icon Menu::Impl::placeIcon(Places::Kind kind) {
   switch (kind) {
     case Places::Kind::Home: return Icon::Home;
     case Places::Kind::Videos: return Icon::Video;
@@ -33,14 +34,14 @@ double navIconSize(int listLook) {
 
 }  // namespace
 
-double Menu::navLabelWidth(const Button& b) const {
+double Menu::Impl::navLabelWidth(const Button& b) const {
   const double textX = b.x + kit::kSpace + navIconSize(b.look) + kNavIconGap;
   double right = b.x + b.w - (b.inner > 0 ? b.inner : kit::kSpace);
   if (!b.badge.empty()) right -= 30 + kit::kSpace;
   return right - textX;
 }
 
-void Menu::drawListPart(cairo_t* cr, const Button& b, const double ink[4]) const {
+void Menu::Impl::drawListPart(cairo_t* cr, const Button& b, const double ink[4]) const {
   const Palette& pal = palette();
   switch (static_cast<ListLook>(b.look)) {
     case ListLook::NavSection:
@@ -153,12 +154,12 @@ void Menu::drawListPart(cairo_t* cr, const Button& b, const double ink[4]) const
   }
 }
 
-void Menu::contentEdges() {
+void Menu::Impl::contentEdges() {
   list_.left = kContentLeft;
   list_.right = kContentRight + kListRightPad;
 }
 
-Menu::Button& Menu::headerRound(double& right, Icon icon, const std::string& tooltip,
+Menu::Impl::Button& Menu::Impl::headerRound(double& right, Icon icon, const std::string& tooltip,
                                 std::function<MenuCommand()> action) {
   Button& b = addRound(icon, tooltip, std::move(action), right - kBrowserRowH, kBrowserRowY, kBrowserRowH);
   b.panel = kBrowser;
@@ -168,7 +169,7 @@ Menu::Button& Menu::headerRound(double& right, Icon icon, const std::string& too
   return b;
 }
 
-Menu::Button& Menu::headerButton(double& right, const std::string& label,
+Menu::Impl::Button& Menu::Impl::headerButton(double& right, const std::string& label,
                                  std::function<MenuCommand()> action, bool primary) {
   Button b = textButton(label, Icon::None, std::move(action), primary);
   b.panel = kBrowser;
@@ -186,7 +187,7 @@ Menu::Button& Menu::headerButton(double& right, const std::string& label,
 // Bare text, as a page's title (kit::kSpace in from the boxes' edge, 32
 // from the panel's); what it says after it, the state ending kSpaceEdge
 // before the actions.
-void Menu::contentTitle(const std::string& title, const std::string& about, double right,
+void Menu::Impl::contentTitle(const std::string& title, const std::string& about, double right,
                         const std::string& status) {
   PageHead& head = pageHead_;
   head = {};
@@ -203,24 +204,24 @@ void Menu::contentTitle(const std::string& title, const std::string& about, doub
   }
 }
 
-double Menu::toolsWell(double x, double y, const std::vector<ToolPiece>& pieces) {
+double Menu::Impl::toolsWell(double x, double y, const std::vector<ToolPiece>& pieces) {
   return toolsWell(x, y, pieces, kBrowserToolsH);
 }
 
-double Menu::pieceWidth(const ToolPiece& p) const {
+double Menu::Impl::pieceWidth(const ToolPiece& p) const {
   if (p.icon != Icon::None) return kViewPieceW;
   double w = textWidth(p.label, kit::kWellSize, false) + 2 * (p.padX < 0 ? kButtonPadX : p.padX);
   if (!p.count.empty()) w += kit::kSpaceTight + textWidth(p.count, kCountSize, false);
   return w;
 }
 
-double Menu::toolsWellWidth(const std::vector<ToolPiece>& pieces) const {
+double Menu::Impl::toolsWellWidth(const std::vector<ToolPiece>& pieces) const {
   double w = kit::kSpacePiece;
   for (const ToolPiece& p : pieces) w += pieceWidth(p) + kit::kSpacePiece;
   return w;
 }
 
-Menu::Button Menu::cardBadge(const Button& card, const std::string& label) const {
+Menu::Impl::Button Menu::Impl::cardBadge(const Button& card, const std::string& label) const {
   double x, y, w, h;
   listPicture(card, x, y, w, h);
   Button b;
@@ -236,7 +237,7 @@ Menu::Button Menu::cardBadge(const Button& card, const std::string& label) const
   return b;
 }
 
-double Menu::toolsWell(double x, double y, const std::vector<ToolPiece>& pieces, double h) {
+double Menu::Impl::toolsWell(double x, double y, const std::vector<ToolPiece>& pieces, double h) {
   constexpr double in = kit::kSpacePiece;
   std::vector<double> widths;
   double w = in;
@@ -279,7 +280,7 @@ double Menu::toolsWell(double x, double y, const std::vector<ToolPiece>& pieces,
   return x + w;
 }
 
-double Menu::toolsSort(double x, double y, const std::vector<SortField>& fields, int chosen, int up,
+double Menu::Impl::toolsSort(double x, double y, const std::vector<SortField>& fields, int chosen, int up,
                        const std::string& upTip, std::function<MenuCommand()> turn) {
   const Strings& t = text();
   constexpr double h = kBrowserToolsH;
@@ -341,7 +342,7 @@ double Menu::toolsSort(double x, double y, const std::vector<SortField>& fields,
   return x + kColumnGap;
 }
 
-double Menu::toolsJumps(double y, std::function<MenuCommand()> top, std::function<MenuCommand()> end) {
+double Menu::Impl::toolsJumps(double y, std::function<MenuCommand()> top, std::function<MenuCommand()> end) {
   const Strings& t = text();
   constexpr double h = kBrowserToolsH;
   const double position = list_.offset + list_.fraction;
@@ -361,7 +362,7 @@ double Menu::toolsJumps(double y, std::function<MenuCommand()> top, std::functio
   return right - kColumnGap;
 }
 
-void Menu::toolsSearch(double x, double y, double right, const std::string& words,
+void Menu::Impl::toolsSearch(double x, double y, double right, const std::string& words,
                        const std::string& hint, bool typing, std::function<MenuCommand()> type,
                        std::function<MenuCommand()> clear, const std::string& count) {
   const Strings& t = text();
@@ -404,7 +405,7 @@ void Menu::toolsSearch(double x, double y, double right, const std::string& word
   buttons_.push_back(wipe);
 }
 
-void Menu::listHeading(const std::string& label, double x, double w, bool rightAligned, double y,
+void Menu::Impl::listHeading(const std::string& label, double x, double w, bool rightAligned, double y,
                        bool sorted, bool up, const std::string& tooltip,
                        std::function<MenuCommand()> sort) {
   Button b;
@@ -425,7 +426,7 @@ void Menu::listHeading(const std::string& label, double x, double w, bool rightA
   buttons_.push_back(b);
 }
 
-double Menu::headingsApart(const std::string& left, double leftX, bool leftEnds,
+double Menu::Impl::headingsApart(const std::string& left, double leftX, bool leftEnds,
                            const std::string& right, double rightX, bool rightEnds,
                            bool rightSorts) const {
   constexpr double arrow = 8 + 20;  // a sorted heading's, after its label (drawListPart())
@@ -441,7 +442,7 @@ double Menu::headingsApart(const std::string& left, double leftX, bool leftEnds,
 // or what its widest heading needs with its arrow, reaching into the row's
 // end. Rating's heading starts at its column, Plays', Length's and Size's
 // end at theirs, the date's starts at its column (layoutListHeader()).
-const ListFit& Menu::listFit() const {
+const ListFit& Menu::Impl::listFit() const {
   if (listFit_.strings == &text()) return listFit_.fit;
   const Strings& t = text();
   constexpr int size = 24;  // the rows' columns (drawPlainButton())
@@ -466,7 +467,7 @@ const ListFit& Menu::listFit() const {
   return f;
 }
 
-void Menu::drawEmptyPage(cairo_t* cr, Icon icon, const std::string& heading,
+void Menu::Impl::drawEmptyPage(cairo_t* cr, Icon icon, const std::string& heading,
                          const std::string& hint) const {
   // The icon, the heading (two lines at most) and the hint (three), centred
   // together; the hint no wider than a comfortable line, and over more than
@@ -499,7 +500,7 @@ void Menu::drawEmptyPage(cairo_t* cr, Icon icon, const std::string& heading,
   drawTextLines(cr, hint, cx - hintW / 2, y + headingH + kHintGap, hintW, kHintSize, kHintLines, dim, true);
 }
 
-void Menu::listPicture(const Button& b, double& x, double& y, double& w, double& h) const {
+void Menu::Impl::listPicture(const Button& b, double& x, double& y, double& w, double& h) const {
   if (b.card) {
     x = b.x + kCardIn;
     y = b.y + kCardIn;
@@ -513,7 +514,7 @@ void Menu::listPicture(const Button& b, double& x, double& y, double& w, double&
   w = view_.thumbnails || stashCoversShown() ? std::floor(h * 16 / 9) : h;
 }
 
-void Menu::drawPlayMark(cairo_t* cr, double cx, double cy) const {
+void Menu::Impl::drawPlayMark(cairo_t* cr, double cx, double cy) const {
   const Rgba& k = palette().textAccent;
   drawIcon(cr, Icon::Play, cx, cy, kPlayMarkSize * 0.8, k.r, k.g, k.b);
 }
@@ -525,7 +526,7 @@ void Menu::drawPlayMark(cairo_t* cr, double cx, double cy) const {
 // moves the list's pixels on the GPU, shiftList()) draws nothing more. Not
 // where the browser has something over the list (a list, a dialog, a
 // tooltip), which it would fade too.
-bool Menu::listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Texture*& texture) {
+bool Menu::Impl::listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Texture*& texture) {
   // While a page is drawn in bands, the texture shown is the one before it:
   // its fades as they were.
   ListFadePart& shown = listFadeShown_[edge];
@@ -616,7 +617,7 @@ bool Menu::listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Te
 }
 
 // Its part of the panel: across from x0 to x1, its rows from y0 to y1.
-void Menu::placeListFade(int edge, const CurvedPanel& on, const ListFadePart& f, CurvedPanel& part) const {
+void Menu::Impl::placeListFade(int edge, const CurvedPanel& on, const ListFadePart& f, CurvedPanel& part) const {
   const double x0 = f.x0, x1 = f.x1, y0 = f.y0, y1 = f.y1, from = f.from;
   const double v0 = (edge * kFadeRows + y0 - from) / (2 * kFadeRows);
   const double v1 = v0 + (y1 - y0) / (2 * kFadeRows);
@@ -634,7 +635,7 @@ void Menu::placeListFade(int edge, const CurvedPanel& on, const ListFadePart& f,
   part.v1 = static_cast<float>(v1);
 }
 
-void Menu::drawLinesIn(cairo_t* cr, const std::string& text, double x, double y, double w, int size,
+void Menu::Impl::drawLinesIn(cairo_t* cr, const std::string& text, double x, double y, double w, int size,
                        int lines, double lineH, const double rgba[4], bool fileName) const {
   double cx0, cy0, cx1, cy1;
   cairo_clip_extents(cr, &cx0, &cy0, &cx1, &cy1);

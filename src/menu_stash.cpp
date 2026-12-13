@@ -10,12 +10,12 @@
 // What the core menu calls for Stash: setting it, the frame's update, and
 // the text its keyboard types (menu.h's thin hooks).
 
-const StashCatalog* StashPages::catalog(const Menu& m) {
+const StashCatalog* StashPages::catalog(const Impl& m) {
   return m.stash_ ? m.stash_->catalog().get() : nullptr;
 }
 
 // Menu::setStash() (menu_stash_covers.cpp): Stash on, or anew.
-void StashPages::attach(Menu& m) {
+void StashPages::attach(Impl& m) {
   if (!m.stashMenu_) m.stashMenu_ = std::make_unique<StashMenu>();
   // Another kind of server than the last: its ids are its own, so nothing
   // chosen on the last one is kept (lists, positions, its pinned lists).
@@ -23,8 +23,8 @@ void StashPages::attach(Menu& m) {
       kind != m.stashMenu_->kind) {
     std::string foundOther = std::move(m.stashMenu_->foundOther);  // Settings still says so
     *m.stashMenu_ = StashMenu();
-    Menu::SettingsPanel& panel = m.settingsPages_.panel;  // the send panel was the last one's
-    if (panel == Menu::SettingsPanel::SendPanel) panel = Menu::SettingsPanel::Sections;
+    Menu::Impl::SettingsPanel& panel = m.settingsPages_.panel;  // the send panel was the last one's
+    if (panel == Menu::Impl::SettingsPanel::SendPanel) panel = Menu::Impl::SettingsPanel::Sections;
     m.stashMenu_->kind = kind;
     m.stashMenu_->foundOther = std::move(foundOther);
   }
@@ -54,28 +54,28 @@ void StashPages::attach(Menu& m) {
   }
 }
 
-void StashPages::leaveSettings(Menu& m) {
+void StashPages::leaveSettings(Impl& m) {
   if (!m.stashMenu_) return;
   StashMenu& st = state(m);
   st.foundOther.clear();
   st.save.edit();
 }
 
-bool StashPages::showAgain(Menu& m, Menu::Page page) {
+bool StashPages::showAgain(Impl& m, Menu::Impl::Page page) {
   switch (page) {
-    case Menu::Page::StashHome: showHome(m); return true;
-    case Menu::Page::StashScenes: showScenes(m); return true;
-    case Menu::Page::StashPerformers: showPerformers(m); return true;
-    case Menu::Page::StashPerformer: showPerformer(m, state(m).performer); return true;
-    case Menu::Page::StashStudios: showStudios(m); return true;
-    case Menu::Page::StashStudio: showStudio(m, state(m).studio); return true;
+    case Menu::Impl::Page::StashHome: showHome(m); return true;
+    case Menu::Impl::Page::StashScenes: showScenes(m); return true;
+    case Menu::Impl::Page::StashPerformers: showPerformers(m); return true;
+    case Menu::Impl::Page::StashPerformer: showPerformer(m, state(m).performer); return true;
+    case Menu::Impl::Page::StashStudios: showStudios(m); return true;
+    case Menu::Impl::Page::StashStudio: showStudio(m, state(m).studio); return true;
     default: return false;
   }
 }
 
 // Each frame: redraws for a new catalog, a sync's state, changed settings
 // or the library's changed ratings and plays, where they show.
-void StashPages::update(Menu& m) {
+void StashPages::update(Impl& m) {
   StashMenu& st = state(m);
   if (st.pendingPins.valid() &&
       st.pendingPins.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -86,8 +86,8 @@ void StashPages::update(Menu& m) {
     m.dirty_ = true;
   }
   const StashSettings& s = *m.view_.stash;
-  const bool scenes = m.stashListPage(), settings = m.page_ == Menu::Page::Settings;
-  const bool performer = m.page_ == Menu::Page::StashPerformer;
+  const bool scenes = m.stashListPage(), settings = m.page_ == Menu::Impl::Page::Settings;
+  const bool performer = m.page_ == Menu::Impl::Page::StashPerformer;
   if (!st.settingsTaken) {
     st.settingsTaken = true;
     st.list.format = s.format;
@@ -108,7 +108,7 @@ void StashPages::update(Menu& m) {
       s.covers != st.settings.covers) {
     if (scenes) m.dirty_ = true;
   }
-  if (s.writeBack != st.settings.writeBack && m.page_ == Menu::Page::StashSceneDetails)
+  if (s.writeBack != st.settings.writeBack && m.page_ == Menu::Impl::Page::StashSceneDetails)
     m.dirty_ = true;  // Edit tags
   if (st.settings != s) st.settings = s;
   const StashStatus& now = m.stash_->status();
@@ -125,12 +125,12 @@ void StashPages::update(Menu& m) {
   }
   if (m.stash_->generation() != st.shownCatalog) {
     st.shownCatalog = m.stash_->generation();
-    if (scenes || settings || m.page_ == Menu::Page::StashStudio) m.dirty_ = true;
+    if (scenes || settings || m.page_ == Menu::Impl::Page::StashStudio) m.dirty_ = true;
   }
   if (m.library_ && m.library_->generation() != st.shownLibrary) {
     st.shownLibrary = m.library_->generation();
-    if (m.page_ == Menu::Page::StashPerformers || m.page_ == Menu::Page::StashStudios ||
-        m.page_ == Menu::Page::StashStudio)
+    if (m.page_ == Menu::Impl::Page::StashPerformers || m.page_ == Menu::Impl::Page::StashStudios ||
+        m.page_ == Menu::Impl::Page::StashStudio)
       m.dirty_ = true;  // plays and ratings: the cards, their order, a studio's band and the rail
     else if (performer)  // ... and her history beside her scenes
       m.browserChanged(std::min(m.list_.top, st.performers.profileTop) - 4, m.list_.bottom + 4);
@@ -138,8 +138,8 @@ void StashPages::update(Menu& m) {
       m.browserChanged(m.list_.top - 4, m.list_.bottom + 4);  // ratings and plays
   }
   // Write-back's state, shown in the Settings group and the send panel.
-  if (m.settingsPages_.panel == Menu::SettingsPanel::SendPanel && !settings) {
-    m.settingsPages_.panel = Menu::SettingsPanel::Sections;
+  if (m.settingsPages_.panel == Menu::Impl::SettingsPanel::SendPanel && !settings) {
+    m.settingsPages_.panel = Menu::Impl::SettingsPanel::Sections;
     m.stash_->closeSend();
   }
   const StashWriteBack* w = m.stash_->writeBack();
@@ -162,13 +162,13 @@ void StashPages::update(Menu& m) {
   if (performer && st.performers.waiting && m.stash_->imagesArrived())
     m.browserChanged(st.performers.profileTop - 4, st.performers.profileBottom + 4);
   // A studio's logo above its scenes, once it is there.
-  if (m.page_ == Menu::Page::StashStudio && st.bandPending && m.stash_->imagesArrived()) {
+  if (m.page_ == Menu::Impl::Page::StashStudio && st.bandPending && m.stash_->imagesArrived()) {
     st.bandPending = false;
     m.browserChanged(0, m.list_.top);
   }
 }
 
-const std::string& Menu::stashText() const {
+const std::string& Menu::Impl::stashText() const {
   static const std::string none;
   if (!stashMenu_) return none;
   const StashMenu& st = *stashMenu_;
@@ -191,7 +191,7 @@ const std::string& Menu::stashText() const {
   return none;
 }
 
-void StashPages::setText(Menu& m, const std::string& text) {
+void StashPages::setText(Impl& m, const std::string& text) {
   StashMenu& st = state(m);
   switch (st.typing) {
     case StashMenu::Typing::Search:
@@ -245,7 +245,7 @@ void StashPages::setText(Menu& m, const std::string& text) {
 // The server's fields as SetStashServer takes them: the URL and the API key,
 // one per line (not the user name and password), with the kind of server it
 // was found to be; the editor closes.
-MenuCommand StashPages::serverCommand(Menu& m, bool other) {
+MenuCommand StashPages::serverCommand(Impl& m, bool other) {
   StashMenu& st = state(m);
   MenuCommand c;
   c.type = MenuCommand::SetStashServer;
@@ -259,7 +259,7 @@ MenuCommand StashPages::serverCommand(Menu& m, bool other) {
 
 // Save done with (saved, or the editor left): a request dropped, an error
 // gone, and the password typed for it forgotten.
-void StashPages::endSave(Menu& m) {
+void StashPages::endSave(Impl& m) {
   StashMenu& st = state(m);
   st.save.edit();
   st.draft[kStashPassword].clear();
@@ -278,7 +278,7 @@ std::optional<StashSignIn> StashMenu::ServerSave::answer() {
   return r;
 }
 
-bool StashPages::draftUnverified(Menu& m) {
+bool StashPages::draftUnverified(Impl& m) {
   const StashMenu& st = state(m);
   return !st.draftUnverified.empty() && !st.draft[0].empty() &&
          stashHost(st.draft[0]) == st.draftUnverified;
@@ -286,9 +286,9 @@ bool StashPages::draftUnverified(Menu& m) {
 
 // Enter (or Done): the search keeps its words, a pinned list its new name,
 // the server's fields are saved (from the user name, on to the password).
-MenuCommand StashPages::submitText(Menu& m) {
+MenuCommand StashPages::submitText(Impl& m) {
   StashMenu& st = state(m);
-  if (m.page_ == Menu::Page::Settings) {
+  if (m.page_ == Menu::Impl::Page::Settings) {
     if (st.field == kStashUser) {
       st.field = kStashPassword;
       m.dirty_ = true;
@@ -308,7 +308,7 @@ MenuCommand StashPages::submitText(Menu& m) {
 // the rest (updateSignIn()). A certificate that isn't trusted saves
 // nothing: a dialog says so, and offers to connect without verifying it.
 // Verifying it again is looked for the same way.
-MenuCommand StashPages::saveServer(Menu& m) {
+MenuCommand StashPages::saveServer(Impl& m) {
   StashMenu& st = state(m);
   if (st.save.connecting()) return {};
   const StashSettings& now = *m.view_.stash;
@@ -328,7 +328,7 @@ MenuCommand StashPages::saveServer(Menu& m) {
 
 // A sign-in finished: its key is saved with the other fields, or the editor
 // says why not.
-void StashPages::updateSignIn(Menu& m) {
+void StashPages::updateSignIn(Impl& m) {
   StashMenu& st = state(m);
   const std::optional<StashMenu::SignIn> answer = st.save.answer();
   if (!answer) return;
@@ -336,7 +336,7 @@ void StashPages::updateSignIn(Menu& m) {
   m.dirty_ = true;
   if (!r.url.empty()) st.draft[0] = r.url;
   if (r.untrusted) {
-    m.openDialog(Menu::Dialog::StashCertificate, r.host);
+    m.openDialog(Menu::Impl::Dialog::StashCertificate, r.host);
     return;
   }
   if (!r.ok) {
@@ -356,7 +356,7 @@ void StashPages::updateSignIn(Menu& m) {
 }
 
 // Escape (or Hide): the same, but the server's fields are left as they were.
-void StashPages::stopEditing(Menu& m) {
+void StashPages::stopEditing(Impl& m) {
   StashMenu& st = state(m);
   if (st.typing == StashMenu::Typing::Server) endSave(m);
   endRename(m);
@@ -364,14 +364,14 @@ void StashPages::stopEditing(Menu& m) {
 }
 
 // The keyboard goes, and with it the server's editor if open.
-void StashPages::closeServerEditor(Menu& m) {
-  Menu::SettingsPanel& panel = m.settingsPages_.panel;
-  if (panel == Menu::SettingsPanel::ServerEditor) panel = Menu::SettingsPanel::Sections;
+void StashPages::closeServerEditor(Impl& m) {
+  Menu::Impl::SettingsPanel& panel = m.settingsPages_.panel;
+  if (panel == Menu::Impl::SettingsPanel::ServerEditor) panel = Menu::Impl::SettingsPanel::Sections;
   m.editing_ = false;
   m.dirty_ = true;
 }
 
-void StashPages::startRename(Menu& m, int pin) {
+void StashPages::startRename(Impl& m, int pin) {
   StashMenu& st = state(m);
   if (st.renaming == pin) return;  // already: the name typed so far stays
   endRename(m);
@@ -381,7 +381,7 @@ void StashPages::startRename(Menu& m, int pin) {
   m.dirty_ = true;
 }
 
-void StashPages::endRename(Menu& m) {
+void StashPages::endRename(Impl& m) {
   StashMenu& st = state(m);
   if (!st.renaming) return;
   StashPin& pin = st.pins[*st.renaming];

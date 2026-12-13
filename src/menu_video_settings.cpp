@@ -41,14 +41,14 @@ MenuCommand valued(MenuCommand::Type type, int value) {
 
 }  // namespace
 
-Menu::ResolutionStatus Menu::resolutionStatus(const MenuView& view) {
+Menu::Impl::ResolutionStatus Menu::Impl::resolutionStatus(const MenuView& view) {
   if (view.resolutionOverride > 0) return ResolutionStatus::Override;
   if (view.videoResolutionEffective < view.videoResolutionActive) return ResolutionStatus::Limited;
   if (kStandaloneHeadset && view.resolutionNotice) return ResolutionStatus::Changed;
   return ResolutionStatus::None;
 }
 
-std::string Menu::resolutionNote(const MenuView& view) const {
+std::string Menu::Impl::resolutionNote(const MenuView& view) const {
   const Strings& t = text();
   char line[192] = "";
   switch (resolutionStatus(view)) {
@@ -68,12 +68,12 @@ std::string Menu::resolutionNote(const MenuView& view) const {
   return line;
 }
 
-int Menu::resolutionNoteLines(const MenuView& view) const {
+int Menu::Impl::resolutionNoteLines(const MenuView& view) const {
   const std::string note = resolutionNote(view);
   return note.empty() ? 0 : wrappedLines(note, PageLayout::kNoteW, kit::kNoteSize, kResolutionNoteLines);
 }
 
-void Menu::layoutVideoSettings() {
+void Menu::Impl::layoutVideoSettings() {
 #ifndef NDEBUG
   if (settingsPages_.fitChecked != &text()) checkVideoSettingsFit();
 #endif
@@ -86,7 +86,7 @@ void Menu::layoutVideoSettings() {
   layoutVideoSection(settingsPages_.videoSection);
 }
 
-void Menu::layoutVideoSection(VideoSection section) {
+void Menu::Impl::layoutVideoSection(VideoSection section) {
   const Strings& t = text();
   // The player keeps a closed video's title, so the header follows what greys
   // out This video.
@@ -347,7 +347,7 @@ void Menu::layoutVideoSection(VideoSection section) {
 // Foveation (the Frame): its level, and with Advanced settings on how it is
 // made. A choice that would give the same map as the one before it (or as
 // now) is greyed out, its tooltip saying so.
-void Menu::layoutFoveationGroup(PageLayout& page, int column) {
+void Menu::Impl::layoutFoveationGroup(PageLayout& page, int column) {
   const Strings& t = text();
   char hint[192];
   GroupLayout foveation = page.group(column, t.foveation);
@@ -430,7 +430,7 @@ void Menu::layoutFoveationGroup(PageLayout& page, int column) {
 // at a time, and their settings (the key's sliders only while it removes
 // something), then Match the room (the Frame) and how far it goes. Rows
 // that can't apply are left out.
-void Menu::layoutPassthroughGroup(PageLayout& page, int column) {
+void Menu::Impl::layoutPassthroughGroup(PageLayout& page, int column) {
   const Strings& t = text();
   const ColourBalanceStrings& cb = t.colourBalance;
   const bool rows = view_.passthrough || view_.opacityApplies;
@@ -518,7 +518,7 @@ void Menu::layoutPassthroughGroup(PageLayout& page, int column) {
 // removed); while it looks with nothing found yet, an empty ring. The
 // list: Automatic, Green screen, or (surround video, where it can be
 // pointed at) picking a colour (the app takes over until one is).
-void Menu::layoutKeyBackground(GroupLayout& group) {
+void Menu::Impl::layoutKeyBackground(GroupLayout& group) {
   const Strings& t = text();
   const GreenScreen& key = view_.greenScreen;
   const bool checking = !keyRemoves(view_) && !view_.fillChecked && view_.fillChecking;
@@ -558,7 +558,7 @@ void Menu::layoutKeyBackground(GroupLayout& group) {
 
 // Both sections with every row that can show at once (the ones that exclude
 // each other: the longer), laid out and taken away again.
-double Menu::videoSettingsBottom(bool advanced, bool check) {
+double Menu::Impl::videoSettingsBottom(bool advanced, bool check) {
   const MenuView saved = view_;
   const OpenList openList = openList_;
   const PageHead head = pageHead_;
@@ -626,14 +626,14 @@ double Menu::videoSettingsBottom(bool advanced, bool check) {
 #ifndef NDEBUG
 // Says loudly where Video settings with every row doesn't fit (Advanced
 // settings on).
-void Menu::checkVideoSettingsFit() {
+void Menu::Impl::checkVideoSettingsFit() {
   settingsPages_.fitChecked = &text();
   videoSettingsBottom(true, true);
 }
 #endif
 
 // A page alone is laid out from its top down; its bottom stays.
-double Menu::pageAloneTop() {
+double Menu::Impl::pageAloneTop() {
   AloneTop& a = aloneTop_;
   const bool advanced = view_.advancedSettings;
   if (a.strings != &text() || a.page != page_ || a.advanced != advanced) {

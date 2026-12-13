@@ -1,3 +1,4 @@
+#include "menu_internal.h"
 #include "menu_style.h"
 
 #include "menu_stash_covers.h"
@@ -9,7 +10,7 @@ constexpr double kHoverDelay = 0.4;
 
 }  // namespace
 
-void Menu::stopPreview() {
+void Menu::Impl::stopPreview() {
   if (!preview_) return;
   if (stash_) {
     if (stash_->preview().frame()) browserChanged(preview_->y, preview_->y + preview_->h);
@@ -18,7 +19,7 @@ void Menu::stopPreview() {
   preview_.reset();
 }
 
-void Menu::updatePreview() {
+void Menu::Impl::updatePreview() {
   const double now = steadySeconds();
   if (!stash_ || hovered_ < 0 || hovered_ >= static_cast<int>(buttons_.size()) ||
       pointerPanel_ != kBrowser || dialog_ != Dialog::None || openList_.any() ||
@@ -59,14 +60,14 @@ void Menu::updatePreview() {
       scene->id, scene->code, format, static_cast<int>(std::ceil(preview_->w * menu_geometry::kRasterScale)));
 }
 
-cairo_surface_t* Menu::previewFrame(const std::string& path, double x, double y) const {
+cairo_surface_t* Menu::Impl::previewFrame(const std::string& path, double x, double y) const {
   // A scene may occur in several Home shelves. Only this tile animates.
   return stash_ && preview_ && preview_->path == path && preview_->x == x && preview_->y == y
              ? stash_->preview().frame()
              : nullptr;
 }
 
-void Menu::drawPreview() {
+void Menu::Impl::drawPreview() {
   const HoverPreview& p = *preview_;
   const int x0 = static_cast<int>(std::floor(p.x));
   const int x1 = static_cast<int>(std::ceil(p.x + p.w));

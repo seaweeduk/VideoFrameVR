@@ -45,34 +45,34 @@ StashHomePage& pageOf(StashMenu& st) {
 
 }  // namespace
 
-void StashPages::staleHome(Menu& m) {
+void StashPages::staleHome(Impl& m) {
   if (state(m).home) state(m).home->stale = true;
 }
 
-void StashPages::showHome(Menu& m) {
+void StashPages::showHome(Impl& m) {
   StashMenu& st = state(m);
-  m.showPage(Menu::Page::StashHome);
+  m.showPage(Menu::Impl::Page::StashHome);
   StashHomePage& p = pageOf(st);
   p.stale = true;
   p.seed = static_cast<uint64_t>(unixNow()) * 1000 + ++p.visits;  // new random picks
   m.list_.setPosition(p.scroll);
 }
 
-void StashPages::leaveHome(Menu& m) {
+void StashPages::leaveHome(Impl& m) {
   pageOf(state(m)).scroll = m.list_.offset + m.list_.fraction;
 }
 
 // The header row: its title (drawHomeHeading()), then at the right All /
 // VR / 2D with their counts, and Search Stash: the Scenes page, all of
 // the format, typing into its search.
-void StashPages::layoutHomeHeader(Menu& m, const StashHomePage& p, const StashCatalog* c) {
+void StashPages::layoutHomeHeader(Impl& m, const StashHomePage& p, const StashCatalog* c) {
   const StashStrings& t = strings().stash;
   const double right = kContentRight;
   const double y = kBrowserRowY;
   const StashFormat shown = shownFormat(m);
-  std::vector<Menu::ToolPiece> formats;
+  std::vector<Menu::Impl::ToolPiece> formats;
   for (int f = 0; f < 3; ++f) {
-    Menu::ToolPiece piece;
+    Menu::Impl::ToolPiece piece;
     piece.label = t.formats[f];
     if (c) piece.count = stashNumber(p.formats[f]);
     piece.chosen = static_cast<int>(shown) == f;
@@ -96,7 +96,7 @@ void StashPages::layoutHomeHeader(Menu& m, const StashHomePage& p, const StashCa
 
 // The heading row (its title, Search Stash and All / VR / 2D), then the
 // shelves, scrolling under it.
-void StashPages::layoutHome(Menu& m) {
+void StashPages::layoutHome(Impl& m) {
   StashMenu& st = state(m);
   StashHomePage& p = pageOf(st);
   const StashStrings& t = strings().stash;
@@ -180,7 +180,7 @@ void StashPages::layoutHome(Menu& m) {
                      const std::string& more, std::function<void()> open) {
     if (!shows(at, at + kHeadingH)) return;
     Button b;
-    b.panel = Menu::kBrowser;
+    b.panel = kBrowser;
     b.x = x0;
     b.y = top + at;
     b.w = w;
@@ -293,7 +293,7 @@ void StashPages::layoutHome(Menu& m) {
         portraits.push_back(Stash::portraitRequest(performer, stashPixels(cardW - 2 * kCardIn)));
       if (!shows(ty, ty + cardH)) continue;
       Button b;
-      b.panel = Menu::kBrowser;
+      b.panel = kBrowser;
       b.x = x0 + i * (cardW + kTileGap);
       b.y = top + ty;
       b.w = cardW;
@@ -330,7 +330,7 @@ void StashPages::layoutHome(Menu& m) {
   m.addScrollbar();
 }
 
-void StashPages::drawHomeHeading(const Menu& m, cairo_t* cr) {
+void StashPages::drawHomeHeading(const Impl& m, cairo_t* cr) {
   const StashStrings& t = strings().stash;
   const Palette& pal = m.palette();
   const double x = kContentLeft + kit::kSpace;  // as a page's title (Menu::contentTitle())
@@ -341,7 +341,7 @@ void StashPages::drawHomeHeading(const Menu& m, cairo_t* cr) {
 
 // A shelf's title (semibold), a dim note after it, and "See all 2,007 ›" in
 // the accent at the right.
-void StashPages::drawShelf(const Menu& m, cairo_t* cr, const Button& b, const double ink[4]) {
+void StashPages::drawShelf(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]) {
   const Palette& pal = m.palette();
   constexpr int size = kHintSize;
   const double x = b.x + kit::kSpace, right = b.x + b.w - kit::kSpace;

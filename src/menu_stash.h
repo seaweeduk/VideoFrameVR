@@ -7,7 +7,7 @@
 // StashPages, nested in Menu, so the core menu has only a call here and
 // there; its state is a StashMenu, kept for the session.
 
-#include "menu.h"
+#include "menu_internal.h"
 #include "media_server.h"
 #include "menu_stash_browse.h"
 #include "stash_catalog.h"
@@ -363,243 +363,243 @@ struct StashSettingsShown {
   std::string writeBackLine;  // what waits or was sent, and what went wrong
 };
 
-struct Menu::StashPages {
-  using Button = Menu::Button;
-  using ListItem = Menu::ListItem;
+struct Menu::Impl::StashPages {
+  using Button = Menu::Impl::Button;
+  using ListItem = Menu::Impl::ListItem;
 
   // Menu hooks.
-  static void attach(Menu& m);  // setStash(): Stash is on
+  static void attach(Impl& m);  // setStash(): Stash is on
   // ... anew: what the Home and Studios pages made from the last one's
   // catalogs is made again.
-  static void staleHome(Menu& m);
-  static void staleStudios(Menu& m);
-  static void update(Menu& m);  // each frame
-  static void layoutNavigation(Menu& m, double y, double bottom);
-  static void layoutCard(Menu& m, double x, double w, double bottom);  // "Use Stash?"
+  static void staleHome(Impl& m);
+  static void staleStudios(Impl& m);
+  static void update(Impl& m);  // each frame
+  static void layoutNavigation(Impl& m, double y, double bottom);
+  static void layoutCard(Impl& m, double x, double w, double bottom);  // "Use Stash?"
   // Settings' section (menu_stash_settings.cpp): which kind of server is
   // used, then with one its server and its state, its folders, and sending
   // to it.
-  static StashSettingsShown settingsShown(Menu& m);
-  static void layoutSettings(Menu& m, Menu::PageLayout& page, const StashSettingsShown& shown);
+  static StashSettingsShown settingsShown(Impl& m);
+  static void layoutSettings(Impl& m, Menu::Impl::PageLayout& page, const StashSettingsShown& shown);
 #ifndef NDEBUG
   static StashSettingsShown fullestSettings();  // every row it can have, for the fit check
 #endif
   // Its fields over the keyboard, in place of the Settings page
   // (SettingsPanel::ServerEditor, open while the keyboard is).
-  static void layoutServerEditor(Menu& m);
+  static void layoutServerEditor(Impl& m);
   // Its certificate isn't trusted: Don't connect, or Connect without
   // verification (Dialog::StashCertificate, the host in dialogPath_).
-  static void layoutCertificateDialog(Menu& m, std::vector<Menu::Button>& row);
+  static void layoutCertificateDialog(Impl& m, std::vector<Menu::Impl::Button>& row);
   // A kind's server fields, with the keyboard: the one in use, or `kind`.
-  static void editServer(Menu& m, int field);
-  static void editServer(Menu& m, int field, ServerKind kind);
+  static void editServer(Impl& m, int field);
+  static void editServer(Impl& m, int field, ServerKind kind);
   // The section's choice of server: none (-1), or a kind by its place in
   // mediaServers().
-  static MenuCommand chooseServer(Menu& m, int index);
+  static MenuCommand chooseServer(Impl& m, int index);
   // The one-off send in place of the Settings page (SettingsPanel::SendPanel);
   // false while Stash is off or takes no ratings and plays (the sections).
-  static bool layoutSendPanel(Menu& m);
+  static bool layoutSendPanel(Impl& m);
   // Settings' section left, or another server chosen in it: a Save under
   // way saves nothing, and what the last one found is no longer said.
-  static void leaveSettings(Menu& m);
+  static void leaveSettings(Impl& m);
   // Menu::showListPage(): a Stash list page shown again as it was left;
   // false for none of Stash's.
-  static bool showAgain(Menu& m, Menu::Page page);
-  static void drawButton(const Menu& m, cairo_t* cr, const Button& b, const double ink[4]);
-  static void setText(Menu& m, const std::string& text);
-  static MenuCommand submitText(Menu& m);
-  static MenuCommand saveServer(Menu& m);     // Save and sync
+  static bool showAgain(Impl& m, Menu::Impl::Page page);
+  static void drawButton(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
+  static void setText(Impl& m, const std::string& text);
+  static MenuCommand submitText(Impl& m);
+  static MenuCommand saveServer(Impl& m);     // Save and sync
   // ... the fields as SetStashServer takes them; `other`: found to be
   // another kind than they were for.
-  static MenuCommand serverCommand(Menu& m, bool other = false);
-  static void endSave(Menu& m);
+  static MenuCommand serverCommand(Impl& m, bool other = false);
+  static void endSave(Impl& m);
   // Whether the server typed has its certificate accepted unverified.
-  static bool draftUnverified(Menu& m);
-  static void updateSignIn(Menu& m);  // each frame, while Stash is on (set up or not)
-  static void stopEditing(Menu& m);
-  static void closeServerEditor(Menu& m);
+  static bool draftUnverified(Impl& m);
+  static void updateSignIn(Impl& m);  // each frame, while Stash is on (set up or not)
+  static void stopEditing(Impl& m);
+  static void closeServerEditor(Impl& m);
   // Rename: the keyboard types a pinned list's name in the heading. It ends
   // with Done or Hide, another search or list, Unpin, or the page left: the
   // name is saved, its list's own again if left empty.
-  static void startRename(Menu& m, int pin);
-  static void endRename(Menu& m);
+  static void startRename(Impl& m, int pin);
+  static void endRename(Impl& m);
   // Where a page shows a Stash catalog that isn't there yet: what the sync
   // is doing (or that it failed), and while it runs that it runs in the
   // background, from (x, y) across w.
-  static void drawWaiting(const Menu& m, cairo_t* cr, double x, double y, double w);
-  static std::string playingTitle(const Menu& m, const std::string& fallback);
+  static void drawWaiting(const Impl& m, cairo_t* cr, double x, double y, double w);
+  static std::string playingTitle(const Impl& m, const std::string& fallback);
 
   // The strip's Scene tab and its page (menu_stash_scene.cpp).
-  static void layoutSceneTab(Menu& m, Menu::StripLayout& strip);
-  static void showSceneDetails(Menu& m);
-  static void leaveSceneDetails(Menu& m);
-  static void updateSceneDetails(Menu& m);  // each frame, the page shown or not
-  static void followTagSaves(Menu& m);
-  static void layoutSceneDetails(Menu& m);
+  static void layoutSceneTab(Impl& m, Menu::Impl::StripLayout& strip);
+  static void showSceneDetails(Impl& m);
+  static void leaveSceneDetails(Impl& m);
+  static void updateSceneDetails(Impl& m);  // each frame, the page shown or not
+  static void followTagSaves(Impl& m);
+  static void layoutSceneDetails(Impl& m);
   // Edit tags begins; or it ends (Cancel, a save that worked, another
   // video): what was added and struck goes, and Add tags' keyboard.
-  static void startTags(Menu& m);
-  static void stopTags(Menu& m);
+  static void startTags(Impl& m);
+  static void stopTags(Impl& m);
   struct SceneDetails;  // its parts
-  static void drawSceneDetailsHeading(const Menu& m, cairo_t* cr);
-  static void drawSceneButton(const Menu& m, cairo_t* cr, const Button& b, const double ink[4]);
+  static void drawSceneDetailsHeading(const Impl& m, cairo_t* cr);
+  static void drawSceneButton(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
 
   // The Studios page and a studio's (menu_stash_studios.cpp).
-  static void showStudios(Menu& m);
-  static void leaveStudios(Menu& m);
-  static void showStudio(Menu& m, int64_t id);
-  static void layoutStudios(Menu& m);
-  static void layoutStudio(Menu& m);
-  static void drawStudiosHeading(const Menu& m, cairo_t* cr);
-  static void drawStudioHeading(const Menu& m, cairo_t* cr);
-  static void enterStudio(Menu& m);  // its scenes in the Scenes page's place
-  static void leaveStudio(Menu& m);
+  static void showStudios(Impl& m);
+  static void leaveStudios(Impl& m);
+  static void showStudio(Impl& m, int64_t id);
+  static void layoutStudios(Impl& m);
+  static void layoutStudio(Impl& m);
+  static void drawStudiosHeading(const Impl& m, cairo_t* cr);
+  static void drawStudioHeading(const Impl& m, cairo_t* cr);
+  static void enterStudio(Impl& m);  // its scenes in the Scenes page's place
+  static void leaveStudio(Impl& m);
   // The studio whose page shows (its scenes are always within it), else 0.
-  static int64_t fixedStudio(const Menu& m);
+  static int64_t fixedStudio(const Impl& m);
   // How far its band moves the tool row, the rail and the results down.
-  static double bandHeight(const Menu& m);
+  static double bandHeight(const Impl& m);
   // The list shown with its studio: what pinning keeps.
-  static StashList scopedList(const Menu& m);
+  static StashList scopedList(const Impl& m);
   // The format the Scenes page shows, and choosing it on another page.
-  static StashFormat shownFormat(const Menu& m);
-  static MenuCommand setFormat(Menu& m, StashFormat format);
-  static void drawStudioCard(const Menu& m, cairo_t* cr, const Button& b, const double ink[4]);
+  static StashFormat shownFormat(const Impl& m);
+  static MenuCommand setFormat(Impl& m, StashFormat format);
+  static void drawStudioCard(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
   // A studio's logo fitted into the box (its name when it has none).
-  static void drawLogo(const Menu& m, cairo_t* cr, const StashStudio& studio, double x, double y,
+  static void drawLogo(const Impl& m, cairo_t* cr, const StashStudio& studio, double x, double y,
                        double w, double h, double alpha);
 
   // The Home page (menu_stash_home.cpp).
-  static void showHome(Menu& m);
-  static void leaveHome(Menu& m);
-  static void layoutHome(Menu& m);
-  static void layoutHomeHeader(Menu& m, const StashHomePage& p, const StashCatalog* c);
-  static void drawHomeHeading(const Menu& m, cairo_t* cr);
-  static void drawShelf(const Menu& m, cairo_t* cr, const Button& b, const double ink[4]);
+  static void showHome(Impl& m);
+  static void leaveHome(Impl& m);
+  static void layoutHome(Impl& m);
+  static void layoutHomeHeader(Impl& m, const StashHomePage& p, const StashCatalog* c);
+  static void drawHomeHeading(const Impl& m, cairo_t* cr);
+  static void drawShelf(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
 
   // The Performers and performer pages (menu_stash_performers.cpp).
-  static void showPerformers(Menu& m);
-  static void showPerformer(Menu& m, int64_t id);
-  static void layoutPerformers(Menu& m);
-  static void layoutPerformer(Menu& m);
-  static void drawPerformersHeading(const Menu& m, cairo_t* cr);
-  static void drawPerformerHeading(const Menu& m, cairo_t* cr);
-  static void leavePerformers(Menu& m);
-  static void enterPerformer(Menu& m);  // her scenes in the Scenes page's place
-  static void leavePerformer(Menu& m);
+  static void showPerformers(Impl& m);
+  static void showPerformer(Impl& m, int64_t id);
+  static void layoutPerformers(Impl& m);
+  static void layoutPerformer(Impl& m);
+  static void drawPerformersHeading(const Impl& m, cairo_t* cr);
+  static void drawPerformerHeading(const Impl& m, cairo_t* cr);
+  static void leavePerformers(Impl& m);
+  static void enterPerformer(Impl& m);  // her scenes in the Scenes page's place
+  static void leavePerformer(Impl& m);
   // A change of the Performers page's choices.
-  static void changePerformers(Menu& m, const std::function<void(StashPerformerChoice&)>& f);
-  static void layoutPerformerGrid(Menu& m, double x0, double top);
-  static void layoutProfile(Menu& m, int performer, double x, double top, double bottom);
-  static void drawProfile(const Menu& m, cairo_t* cr, const StashPerformer& p);
-  static void drawPerformerButton(const Menu& m, cairo_t* cr, const Button& b, const double ink[4]);
+  static void changePerformers(Impl& m, const std::function<void(StashPerformerChoice&)>& f);
+  static void layoutPerformerGrid(Impl& m, double x0, double top);
+  static void layoutProfile(Impl& m, int performer, double x, double top, double bottom);
+  static void drawProfile(const Impl& m, cairo_t* cr, const StashPerformer& p);
+  static void drawPerformerButton(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
   static double performerCardHeight(double w, int lines = 3);  // a card w wide (StashLook::PerformerCard)
   // Her portrait filling the box (initials while none), top kept.
-  static void drawPortrait(const Menu& m, cairo_t* cr, const StashPerformer& p, double x, double y,
+  static void drawPortrait(const Impl& m, cairo_t* cr, const StashPerformer& p, double x, double y,
                            double w, double h, double radius);
   // The performer whose page shows (her scenes always have her), else 0.
-  static int64_t fixedPerformer(const Menu& m);
+  static int64_t fixedPerformer(const Impl& m);
   // Her name, "with" the co-stars chosen.
-  static std::string performerTitle(const Menu& m);
+  static std::string performerTitle(const Impl& m);
 
   // The Scenes page (menu_stash_scenes.cpp).
-  static StashMenu& state(Menu& m) { return *m.stashMenu_; }
-  static const StashCatalog* catalog(const Menu& m);
+  static StashMenu& state(Impl& m) { return *m.stashMenu_; }
+  static const StashCatalog* catalog(const Impl& m);
   // What the browsing (StashBrowse) is made from, and for which page.
-  static StashBrowse::Sources sources(const Menu& m);
-  static StashBrowse::Page listPage(const Menu& m);
+  static StashBrowse::Sources sources(const Impl& m);
+  static StashBrowse::Page listPage(const Impl& m);
   // What its rows do (attach()).
-  static StashBrowse::Host browseHost(Menu& m);
+  static StashBrowse::Host browseHost(Impl& m);
   // menu_stash_folders.cpp
   // The Folders rows Settings shows (settingsShown()).
-  static void shownFolders(Menu& m, StashSettingsShown& shown);
-  static bool layoutNotHere(Menu& m, double x, double& y, double w);
-  static void showScenes(Menu& m);
+  static void shownFolders(Impl& m, StashSettingsShown& shown);
+  static bool layoutNotHere(Impl& m, double x, double& y, double w);
+  static void showScenes(Impl& m);
   // The Scenes page with its own list, in place of a pinned list's.
-  static void showOwnScenes(Menu& m);
-  static void leaveScenes(Menu& m);
+  static void showOwnScenes(Impl& m);
+  static void leaveScenes(Impl& m);
   // The results' locations, and where they were left.
-  static std::vector<std::string> resultPaths(Menu& m);
-  static ListPlace resultsPlace(Menu& m);
+  static std::vector<std::string> resultPaths(Impl& m);
+  static ListPlace resultsPlace(Impl& m);
   // The Scenes page showing `list` (Undo goes back to the one before), its
   // own list back first if a pinned list showed.
-  static void openScenes(Menu& m, const StashList& list);
-  static void layoutScenes(Menu& m);
-  static void drawScenesHeading(const Menu& m, cairo_t* cr);
+  static void openScenes(Impl& m, const StashList& list);
+  static void layoutScenes(Impl& m);
+  static void drawScenesHeading(const Impl& m, cairo_t* cr);
   // A performer's or a studio's scenes in the Scenes page's place: its list
   // put aside (scenesAside), and `kept` brought back if it is the page's for
   // `id` (else a new list in the format chosen, and false); then put back,
   // the page's kept.
-  static bool enterList(Menu& m, const std::optional<StashKeptList>& kept, int64_t id);
-  static void leaveList(Menu& m, std::optional<StashKeptList>& kept, int64_t id);
+  static bool enterList(Impl& m, const std::optional<StashKeptList>& kept, int64_t id);
+  static void leaveList(Impl& m, std::optional<StashKeptList>& kept, int64_t id);
   // The list as its page shows it (where it was left while a full list or
   // its place still to come shows), or as it was left while another page
   // shows: to be put aside.
-  static StashSavedList listShown(Menu& m);
-  static StashSavedList listParked(Menu& m);
+  static StashSavedList listShown(Impl& m);
+  static StashSavedList listParked(Impl& m);
   // A list put back: shown on its page, or parked while another page shows.
-  static void showList(Menu& m, StashSavedList saved);
-  static void parkList(Menu& m, StashSavedList saved);
-  static void changeList(Menu& m, const std::function<void(StashList&)>& change);
+  static void showList(Impl& m, StashSavedList saved);
+  static void parkList(Impl& m, StashSavedList saved);
+  static void changeList(Impl& m, const std::function<void(StashList&)>& change);
   // The list's filters, search, format or order changed: its results start
   // at the top.
-  static void resultsChanged(Menu& m);
-  static void editSections(Menu& m, bool on);
-  static void layoutHeader(Menu& m, double x);
-  static void layoutTools(Menu& m);
+  static void resultsChanged(Impl& m);
+  static void editSections(Impl& m, bool on);
+  static void layoutHeader(Impl& m, double x);
+  static void layoutTools(Impl& m);
   // The rail, the chips and the results (or a full list) from `top` down,
   // between the page's left and `right`, and the keyboard while typing.
-  static void layoutResults(Menu& m, double top, double right);
+  static void layoutResults(Impl& m, double top, double right);
   // The tool row's parts, for the Performers page too.
-  static double layoutSort(Menu& m, double x, const char* const* fields, int count, int chosen,
+  static double layoutSort(Impl& m, double x, const char* const* fields, int count, int chosen,
                            int descending, std::function<MenuCommand(int)> choose,
                            std::function<MenuCommand()> turn, const int* order = nullptr);
-  static double layoutJumps(Menu& m);
-  static void layoutSearch(Menu& m, double x, double right, const std::string& text,
+  static double layoutJumps(Impl& m);
+  static void layoutSearch(Impl& m, double x, double right, const std::string& text,
                            const char* hint, StashMenu::Typing typing);
-  static double layoutChips(Menu& m, double x, double right, double y);
+  static double layoutChips(Impl& m, double x, double right, double y);
   // The full list's title, over the page's heading.
-  static void drawFullHeading(const Menu& m, cairo_t* cr);
-  static void layoutRail(Menu& m, const std::vector<StashRailLine>& rail, double height,
+  static void drawFullHeading(const Impl& m, cairo_t* cr);
+  static void layoutRail(Impl& m, const std::vector<StashRailLine>& rail, double height,
                          double top, double bottom);
-  static void layoutGrid(Menu& m, double x0, double top);
-  static void layoutList(Menu& m, double x0, double top);
-  static void layoutFull(Menu& m, double x0, double top);
-  static void wantThumbnails(Menu& m, int first, int end, int page, double pictureW);
-  static MenuCommand open(Menu& m, const std::string& path, bool shuffled);
+  static void layoutGrid(Impl& m, double x0, double top);
+  static void layoutList(Impl& m, double x0, double top);
+  static void layoutFull(Impl& m, double x0, double top);
+  static void wantThumbnails(Impl& m, int first, int end, int page, double pictureW);
+  static MenuCommand open(Impl& m, const std::string& path, bool shuffled);
   // Plays a scene's file with `scenes` as the list Previous and Next go through.
-  static MenuCommand play(Menu& m, const std::vector<int>& scenes, const std::string& path,
+  static MenuCommand play(Impl& m, const std::vector<int>& scenes, const std::string& path,
                           bool shuffled);
-  static int pinOfList(Menu& m);
+  static int pinOfList(Impl& m);
   // The pinned list the Scenes page shows in place of its own, else -1.
-  static int shownPin(Menu& m);
-  static void openPin(Menu& m, int pin);
+  static int shownPin(Impl& m);
+  static void openPin(Impl& m, int pin);
   // The Scenes page's own list back where it was left (the page shows).
-  static void leavePin(Menu& m);
-  static void showFull(Menu& m, StashFull kind, StashLookKind look = StashLookKind::Hair);
+  static void leavePin(Impl& m);
+  static void showFull(Impl& m, StashFull kind, StashLookKind look = StashLookKind::Hair);
   // Back: the page's results (or cards) again, where they were.
-  static void leaveFull(Menu& m);
-  static Button facetButton(Menu& m, const std::string& label, const std::string& count, int state,
+  static void leaveFull(Impl& m);
+  static Button facetButton(Impl& m, const std::string& label, const std::string& count, int state,
                             std::function<void()> include, double x, double y, double w, double h);
-  static Button excludeButton(Menu& m, int state, std::function<void()> exclude, double x, double y,
+  static Button excludeButton(Impl& m, int state, std::function<void()> exclude, double x, double y,
                               double w, double h);
-  static Button actionButton(Menu& m, const std::string& label, StashIcon icon,
+  static Button actionButton(Impl& m, const std::string& label, StashIcon icon,
                              std::function<MenuCommand()> action, double x, double y, double h);
   // A scene's card, the lists' own (Menu::addGallery()'s): its picture with
   // `plays` and `rating` on it, its title, performers, then studio · date ·
   // length (no studio where its mark is on the picture); w wide and
   // cardHeight(w) high, its action still to be set.
-  static Button sceneCard(const Menu& m, const StashCatalog& c, const StashScene& s, int plays,
+  static Button sceneCard(const Impl& m, const StashCatalog& c, const StashScene& s, int plays,
                           float rating, double x, double y, double w);
   static double cardHeight(double w);
   // The card and what goes on it: its download, its badge ("VR · 8K") and
   // its stars.
-  static void addSceneCard(Menu& m, const Button& card, const StashScene& s);
+  static void addSceneCard(Impl& m, const Button& card, const StashScene& s);
   // Where the scene list's columns start, for a row ending at x1.
   struct SceneColumns {
     double status, rating, plays, released, length;
   };
-  static SceneColumns sceneColumns(const Menu& m, double x1);
-  static const std::array<double, 3>& sceneApart(const Menu& m);
+  static SceneColumns sceneColumns(const Impl& m, double x1);
+  static const std::array<double, 3>& sceneApart(const Impl& m);
   static constexpr double kReleasedColumnW = 130, kLengthColumnW = 90;
   // A button with an icon before its label (StashLook::Action), by its
   // height: its ends, its icon and the gap after it.
@@ -611,13 +611,13 @@ struct Menu::StashPages {
   }
   // A scene's lines: its title (Stash's with the titles setting), its shown
   // performers, "studio · date", and its resolution badge.
-  static std::string title(const Menu& m, const StashScene& s);
-  static std::string performers(const Menu& m, const StashScene& s);
+  static std::string title(const Impl& m, const StashScene& s);
+  static std::string performers(const Impl& m, const StashScene& s);
   static std::string badge(const StashScene& s);
   static void drawIcon(cairo_t* cr, StashIcon icon, double cx, double cy, double s,
                        const double rgba[4]);
 };
-using StashPages = Menu::StashPages;  // as its own files name it
+using StashPages = Menu::Impl::StashPages;  // as its own files name it
 
 // "2 min ago", "3 h ago", "4 days ago".
 std::string stashAgo(int64_t when);

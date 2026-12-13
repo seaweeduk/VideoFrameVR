@@ -39,13 +39,13 @@ const StashFolderMap* mappingOf(const StashSettings& s, const std::string& folde
 
 }  // namespace
 
-void Menu::findStashFolders(bool on, std::vector<std::string> places) {
+void Menu::Impl::findStashFolders(bool on, std::vector<std::string> places) {
   StashFolders& f = stashFolders_;
   f.automatic = on;
   f.places = std::move(places);
 }
 
-void Menu::updateStashFolders() {
+void Menu::Impl::updateStashFolders() {
   using Pick = StashFolders::Pick;
   StashFolders& f = stashFolders_;
   if (!stash_) return;
@@ -79,13 +79,13 @@ void Menu::updateStashFolders() {
   dirty_ = true;
 }
 
-void Menu::queueStashFolders(const std::vector<StashFolderMap>& folders) {
+void Menu::Impl::queueStashFolders(const std::vector<StashFolderMap>& folders) {
   stashFolders_.kind = stash_->settings().kind;
   stashFolders_.server = StashAddress(stash_->settings().url).server;
   queueCommand(stashFolders(folders));
 }
 
-void Menu::stashSetUp(const StashSettings& setup) {
+void Menu::Impl::stashSetUp(const StashSettings& setup) {
   const StashFolders& f = stashFolders_;
   if (setup.kind == f.kind && StashAddress(setup.url).server == f.server) return;
   commands_.erase(std::remove_if(commands_.begin(), commands_.end(),
@@ -93,7 +93,7 @@ void Menu::stashSetUp(const StashSettings& setup) {
                   commands_.end());
 }
 
-MenuCommand Menu::stashFolders(const std::vector<StashFolderMap>& folders) const {
+MenuCommand Menu::Impl::stashFolders(const std::vector<StashFolderMap>& folders) const {
   MenuCommand c;
   c.type = MenuCommand::SetStashFolders;
   for (const StashFolderMap& m : folders) c.path += m.from + "\n" + m.to + "\n";
@@ -101,7 +101,7 @@ MenuCommand Menu::stashFolders(const std::vector<StashFolderMap>& folders) const
 }
 
 // The browser, where Stash's folder is meant to be, else where it was.
-void Menu::chooseStashFolder(const std::string& folder) {
+void Menu::Impl::chooseStashFolder(const std::string& folder) {
   stashFolders_.automatic = false;  // chosen by hand from here on
   stashFolders_.pick = StashFolders::Pick::Choosing;
   stashFolders_.folder = folder;
@@ -119,12 +119,12 @@ void Menu::chooseStashFolder(const std::string& folder) {
   showPage(Page::Files);
 }
 
-void Menu::stopChoosingStashFolder() { stashFolders_.pick = StashFolders::Pick::Off; }
+void Menu::Impl::stopChoosingStashFolder() { stashFolders_.pick = StashFolders::Pick::Off; }
 
 // The browser's heading while choosing: Cancel, Play from Stash (while the
 // folder has a place here: no more) and Use this folder where the pin is;
 // `right` is where the location must end.
-double Menu::layoutStashFolderChoice() {
+double Menu::Impl::layoutStashFolderChoice() {
   const StashFoldersStrings& t = text().stashFolders;
   double right = kPageX + kPageWidth - kPagePad;
   auto add = [&](const char* label, bool primary, std::function<MenuCommand()> action) {
@@ -167,7 +167,7 @@ double Menu::layoutStashFolderChoice() {
 // field says where its videos play from here, or that they play from Stash,
 // with Change… or Choose…; under it what isn't as chosen, and the other
 // places its videos were found in, with Use.
-void StashPages::shownFolders(Menu& m, StashSettingsShown& shown) {
+void StashPages::shownFolders(Impl& m, StashSettingsShown& shown) {
   const StashFoldersStrings& tf = strings().stashFolders;
   const StashSettings& s = *m.view_.stash;
   const StashCatalog* c = catalog(m);
@@ -175,7 +175,7 @@ void StashPages::shownFolders(Menu& m, StashSettingsShown& shown) {
   const std::vector<StashCatalogFolder>& rows = c->folders();
   const bool several = rows.size() > 1;
   const StashFolderFinder& finder = m.stash_->folderFinder();
-  const bool looking = finder.running() && m.stashFolders_.pick != Menu::StashFolders::Pick::Checking;
+  const bool looking = finder.running() && m.stashFolders_.pick != Menu::Impl::StashFolders::Pick::Checking;
   for (const StashCatalogFolder& row : rows) {
     const std::string& folder = row.folder;
     const StashFolderMap* map = mappingOf(s, folder, row.samples);
@@ -241,22 +241,22 @@ void StashPages::shownFolders(Menu& m, StashSettingsShown& shown) {
 // Stash's scenes are there but none is listed (none here, none its stream
 // can play): why, and Choose… for the
 // first folder; true if shown, `y` then below it.
-bool StashPages::layoutNotHere(Menu& m, double x, double& y, double w) {
+bool StashPages::layoutNotHere(Impl& m, double x, double& y, double w) {
   const StashCatalog* c = catalog(m);
   if (!c || c->stats().stashScenes == 0 || !c->scenes().empty()) return false;
   const StashFoldersStrings& tf = strings().stashFolders;
   const std::string folder = c->folders().empty() ? std::string() : c->folders().front().folder;
   m.addLabel(x, y, w, 0, tf.notFound, 27, true, 2);
   y += 2 * 40 + 8;
-  Button choose = m.textButton(tf.choose, Menu::Icon::None, [&m, folder] {
+  Button choose = m.textButton(tf.choose, Menu::Impl::Icon::None, [&m, folder] {
     m.chooseStashFolder(folder);
     return MenuCommand{};
   }, true);
-  choose.panel = Menu::kBrowser;
+  choose.panel = kBrowser;
   choose.x = x;
   choose.y = y;
   choose.h = 56;
-  choose.fontSize = Menu::kTextSize;
+  choose.fontSize = Menu::Impl::kTextSize;
   choose.tooltip = tf.tipChoose;
   m.buttons_.push_back(choose);
   y += 56 + 16;

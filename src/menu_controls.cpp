@@ -31,11 +31,11 @@ using Step = Editor::Step;
 using JobNotice = ControlsPage::JobNotice;
 using GestureNotice = ControlsPage::GestureNotice;
 
-constexpr double kPageL = Menu::kPageX + kit::kPanelInset + kit::kSpace;
-constexpr double kPageR = Menu::kPageX + Menu::kPageWidth - kit::kPanelInset - kit::kSpace;
+constexpr double kPageL = kPageX + kit::kPanelInset + kit::kSpace;
+constexpr double kPageR = kPageX + kPageWidth - kit::kPanelInset - kit::kSpace;
 // Settings' pages end a margin above the panel's bottom, or they scroll.
 constexpr double kTop = kit::kPanelInset + kit::kSpace + kit::kPageHeaderH + kit::kSpace;
-constexpr double kBottom = Menu::kBrowserHeight - kPagePad;
+constexpr double kBottom = kBrowserHeight - kPagePad;
 constexpr double kRow = kit::kRowH, kPitch = kit::kRowStep;
 // Under the controllers, the skips: a row.
 constexpr double kUnderH = kit::kGroupTitle + kPitch, kUnderY = kBottom - kUnderH;
@@ -267,16 +267,16 @@ void startRecording(Editor& e, const uint32_t held[2]);
 
 }  // namespace
 
-bool Menu::recordingGesture() const {
+bool Menu::Impl::recordingGesture() const {
   return dialog_ == Dialog::EditGesture && controls_ && controls_->editor.step == Step::Buttons && controlsShown();
 }
 
-void Menu::stopRecordingGesture() {
+void Menu::Impl::stopRecordingGesture() {
   if (dialog_ != Dialog::EditGesture || !controls_ || controls_->editor.step != Step::Buttons) return;
   closeDialog();
 }
 
-void Menu::setControlsHeld(const uint32_t held[2], uint8_t lost) {
+void Menu::Impl::setControlsHeld(const uint32_t held[2], uint8_t lost) {
   if (!controls_) return;
   ControlsPage& c = *controls_;
   if (dialog_ == Dialog::EditGesture && c.editor.step == Step::Buttons &&
@@ -301,7 +301,7 @@ void Menu::setControlsHeld(const uint32_t held[2], uint8_t lost) {
       browserChanged(l.y - kRingReach, l.y + kRingReach, l.x - kRingReach, l.x + kRingReach);
 }
 
-void Menu::updateControls(const MenuView& view) {
+void Menu::Impl::updateControls(const MenuView& view) {
   if (!controls_) return;
   ControlsPage& c = *controls_;
   std::shared_ptr<const ControllerArt> art;
@@ -492,7 +492,7 @@ std::string noticeLine(ControlsPage& c, const LayoutControl* changed, Controller
 
 }  // namespace
 
-void Menu::layoutControls(PageLayout& page) {
+void Menu::Impl::layoutControls(PageLayout& page) {
   if (!controls_) controls_ = std::make_unique<ControlsPage>();
   ControlsPage& c = *controls_;
   const Strings& t = text();
@@ -584,7 +584,7 @@ void Menu::layoutControls(PageLayout& page) {
 
 // The controls' labels: beside the drawings, each with a line to its
 // control, else as a list.
-void Menu::layoutControlLabels(double y0, double bottom) {
+void Menu::Impl::layoutControlLabels(double y0, double bottom) {
   ControlsPage& c = *controls_;
   const Strings& t = text();
   const ControlsPageStrings& cp = t.controlsPage;
@@ -719,7 +719,7 @@ void Menu::layoutControlLabels(double y0, double bottom) {
 // took a gesture away: as low as it goes across the middle without
 // covering a label or a row (between the drawings' handles; under a list,
 // else in its middle column).
-void Menu::layoutControlsNotice(bool laid, double y0, double bottom, size_t firstButton) {
+void Menu::Impl::layoutControlsNotice(bool laid, double y0, double bottom, size_t firstButton) {
   ControlsPage& c = *controls_;
   const Strings& t = text();
   const ControlsPageStrings& cp = t.controlsPage;
@@ -831,7 +831,7 @@ void Menu::layoutControlsNotice(bool laid, double y0, double bottom, size_t firs
 }
 
 // Under the drawings: the buttons' jobs alone, with grip held, or the gestures.
-void Menu::layoutControlsWell(bool combos, bool gestures, double areaBottom) {
+void Menu::Impl::layoutControlsWell(bool combos, bool gestures, double areaBottom) {
   ControlsPage& c = *controls_;
   const ControlsPageStrings& cp = text().controlsPage;
   constexpr double in = kit::kSpacePiece;
@@ -879,7 +879,7 @@ void Menu::layoutControlsWell(bool combos, bool gestures, double areaBottom) {
 // can't be changed (flush, dim), then the user's for either controller, and
 // ends with Add gesture; the side columns have the user's for that hand.
 // Each user's row is raised, an × at its end removes it.
-void Menu::layoutGestureList(double y0) {
+void Menu::Impl::layoutGestureList(double y0) {
   ControlsPage& c = *controls_;
   const Strings& t = text();
   const GesturePageStrings& gp = t.gesturePage;
@@ -1015,7 +1015,7 @@ void Menu::layoutGestureList(double y0) {
   placeGestureRows(first, -1);
 }
 
-Menu::GestureWidths Menu::gestureWidths(int index, int glyphs) const {
+Menu::Impl::GestureWidths Menu::Impl::gestureWidths(int index, int glyphs) const {
   const ControlsPage& c = *controls_;
   const Part& p = c.parts[static_cast<size_t>(index)];
   const ControlsPageStrings& cp = text().controlsPage;
@@ -1043,7 +1043,7 @@ Menu::GestureWidths Menu::gestureWidths(int index, int glyphs) const {
 // name and where still fit. Where a name doesn't fit otherwise, the arrows
 // go each after its own movement, and then the rows don't line up at all,
 // if that fits every name.
-void Menu::placeGestureRows(size_t first, int glyphs) {
+void Menu::Impl::placeGestureRows(size_t first, int glyphs) {
   std::vector<Part>& parts = controls_->parts;
   const double arrowW = textWidth("→", kMoveSize, false);
   std::vector<std::pair<double, bool>> groups;  // a column's, fixed or not
@@ -1086,7 +1086,7 @@ void Menu::placeGestureRows(size_t first, int glyphs) {
 // word after them, the movement, → what it does and where (faint). Without
 // SteamVR's glyphs, the controls' names. Where it works gives way to what it
 // does, and that is shortened at its end only if it still doesn't fit.
-void Menu::gestureRow(cairo_t* cr, int index, const double ink[4]) const {
+void Menu::Impl::gestureRow(cairo_t* cr, int index, const double ink[4]) const {
   const ControlsPage& c = *controls_;
   const Part& p = c.parts[static_cast<size_t>(index)];
   const Palette pal = palette();
@@ -1146,7 +1146,7 @@ void Menu::gestureRow(cairo_t* cr, int index, const double ink[4]) const {
 
 // The drawings, the lines to their controls, the flush labels, the
 // gestures and the notice's pill; the buttons go over them.
-void Menu::drawControls(cairo_t* cr) {
+void Menu::Impl::drawControls(cairo_t* cr) {
   if (!controls_) return;
   const ControlsPage& c = *controls_;
   const Palette pal = palette();
@@ -1306,7 +1306,7 @@ void Menu::drawControls(cairo_t* cr) {
 
 // A button's label (its glyph and job), and a job in the chooser (its label
 // and the glyphs of the buttons that do it).
-void Menu::drawControlPart(cairo_t* cr, const Button& b, const double ink[4]) const {
+void Menu::Impl::drawControlPart(cairo_t* cr, const Button& b, const double ink[4]) const {
   if (!controls_ || b.look < 0 || b.look >= static_cast<int>(controls_->parts.size())) return;
   const ControlsPage& c = *controls_;
   const Part& p = c.parts[static_cast<size_t>(b.look)];
@@ -1432,7 +1432,7 @@ void Menu::drawControlPart(cairo_t* cr, const Button& b, const double ink[4]) co
 }
 
 // The chooser for a button's job, Reset's question, and the gestures' editor.
-void Menu::layoutControlsDialog() {
+void Menu::Impl::layoutControlsDialog() {
   if (!controls_) controls_ = std::make_unique<ControlsPage>();
   ControlsPage& c = *controls_;
   const Strings& t = text();
@@ -1639,7 +1639,7 @@ constexpr int kValueRows = 5;
 // controller's column filled first (the longest a column gets), then
 // Either's and the right one's up to kMaxGestures; or Either's first (its
 // user's beside the fixed ones).
-GestureMap Menu::fullestGestures(ControllerType type, bool eitherFirst) const {
+GestureMap Menu::Impl::fullestGestures(ControllerType type, bool eitherFirst) const {
   const Strings& t = text();
   GestureValue longest = GestureValue::Volume;
   double widest = 0;
@@ -1687,7 +1687,7 @@ GestureMap Menu::fullestGestures(ControllerType type, bool eitherFirst) const {
 }
 #endif
 
-void Menu::openGestureEditor(std::optional<size_t> edit) {
+void Menu::Impl::openGestureEditor(std::optional<size_t> edit) {
   ControlsPage& c = *controls_;
   const ControlsView& v = view_.controls;
   const std::vector<Gesture>& list = v.gestures->list(v.type);
@@ -1710,7 +1710,7 @@ void Menu::openGestureEditor(std::optional<size_t> edit) {
 // The first step: a control held as it began counts once let go; those held
 // since the first press are the gesture's. All let go: on to the value, or
 // the step again saying what was wrong, those held shown in red.
-void Menu::recordGesture() {
+void Menu::Impl::recordGesture() {
   ControlsPage& c = *controls_;
   Editor& e = c.editor;
   const ControlsView& v = view_.controls;
@@ -1764,7 +1764,7 @@ void Menu::recordGesture() {
     dirty_ = true;
 }
 
-void Menu::layoutGestureEditor() {
+void Menu::Impl::layoutGestureEditor() {
   ControlsPage& c = *controls_;
   Editor& e = c.editor;
   const Strings& t = text();
@@ -1847,7 +1847,7 @@ void Menu::layoutGestureEditor() {
 
 // The first step: what to hold, or what was wrong; the drawings, and what
 // is held between them (drawGestureEditor()).
-void Menu::layoutGestureRecording(DialogLayout& dialog) {
+void Menu::Impl::layoutGestureRecording(DialogLayout& dialog) {
   const Editor& e = controls_->editor;
   const GesturePageStrings& gp = text().gesturePage;
   dialog.line(e.mistake != Mistake::None ? mistakeText(e.mistake, gp) : gp.hold,
@@ -1861,7 +1861,7 @@ void Menu::layoutGestureRecording(DialogLayout& dialog) {
 
 // The second step: which controller, where both have its buttons; the
 // sections; the section's values, each with the gestures doing it now.
-void Menu::layoutGestureValues(DialogLayout& dialog) {
+void Menu::Impl::layoutGestureValues(DialogLayout& dialog) {
   ControlsPage& c = *controls_;
   Editor& e = c.editor;
   const Strings& t = text();
@@ -2051,7 +2051,7 @@ void Menu::layoutGestureValues(DialogLayout& dialog) {
               });
 }
 
-void Menu::drawGestureEditor(cairo_t* cr) {
+void Menu::Impl::drawGestureEditor(cairo_t* cr) {
   const ControlsPage& c = *controls_;
   const Editor& e = c.editor;
   const Strings& t = text();
@@ -2281,7 +2281,7 @@ void Menu::drawGestureEditor(cairo_t* cr) {
              pal.textDim.g, pal.textDim.b);
 }
 
-void Menu::drawControlsDialog(cairo_t* cr) {
+void Menu::Impl::drawControlsDialog(cairo_t* cr) {
   if (controls_ && dialog_ == Dialog::EditGesture) drawGestureEditor(cr);
   if (!controls_ || dialog_ != Dialog::ChooseJob) return;
   const ControlsPage& c = *controls_;

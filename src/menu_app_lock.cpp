@@ -17,7 +17,7 @@ constexpr int kDigitSize = 32, kFnSize = 23;  // as the keyboard's letters and o
 
 }  // namespace
 
-void Menu::layoutAppLockGroup(PageLayout& page) {
+void Menu::Impl::layoutAppLockGroup(PageLayout& page) {
   const AppLockStrings& t = text().appLock;
   GroupLayout lock = page.group(1, t.group);
   if (view_.appLock.pinSet)
@@ -27,7 +27,7 @@ void Menu::layoutAppLockGroup(PageLayout& page) {
     lock.buttons({{t.set, "", command(MenuCommand::SetPin)}}).tip(t.hint);
 }
 
-void Menu::layoutPinPage() {
+void Menu::Impl::layoutPinPage() {
   using Ask = AppLockView::Ask;
   using Said = AppLockView::Said;
   const Strings& s = text();
@@ -109,7 +109,7 @@ void Menu::layoutPinPage() {
 // The page shown for what the app lock asks (update(), the view just
 // taken): locked, the PIN's page and nothing over it; Settings' steps
 // begun, the page; ended, Settings again, or unlocked, the strip.
-void Menu::followAppLock(const AppLockView& was) {
+void Menu::Impl::followAppLock(const AppLockView& was) {
   using Ask = AppLockView::Ask;
   const Ask ask = view_.appLock.ask;
   if (ask != was.ask) pinPad_.typed.clear();
@@ -123,7 +123,7 @@ void Menu::followAppLock(const AppLockView& was) {
 
 // How low the page reaches, laid out at the top and taken away again
 // (pageAloneTop()).
-double Menu::pinPageBottom() {
+double Menu::Impl::pinPageBottom() {
   const PageHead head = pageHead_;
   const double top = pageTop_;
   const size_t buttons = buttons_.size(), groups = groups_.size();

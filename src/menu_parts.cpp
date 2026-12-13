@@ -9,39 +9,39 @@
 
 namespace {
 
-constexpr double kPageL = Menu::kPageX + kit::kPanelInset + kit::kSpace;
-constexpr double kPageR = Menu::kPageX + Menu::kPageWidth - kit::kPanelInset - kit::kSpace;
+constexpr double kPageL = kPageX + kit::kPanelInset + kit::kSpace;
+constexpr double kPageR = kPageX + kPageWidth - kit::kPanelInset - kit::kSpace;
 constexpr double kPageT = kit::kPanelInset + kit::kSpace;
 
 }  // namespace
 
 // ---------------------------------------------------------------- a row
 
-Menu::Row& Menu::Row::tip(const std::string& text) {
+Menu::Impl::Row& Menu::Impl::Row::tip(const std::string& text) {
   for (size_t i = first_; i < end_; ++i)
     if (menu_->buttons_[i].action) menu_->buttons_[i].tooltip = text;
   return *this;
 }
 
-Menu::Row& Menu::Row::disable(bool disabled) {
+Menu::Impl::Row& Menu::Impl::Row::disable(bool disabled) {
   if (!disabled) return *this;
   for (size_t i = first_; i < end_; ++i) menu_->buttons_[i].disabled = true;
   return *this;
 }
 
-Menu::Row& Menu::Row::mark(int value) {
+Menu::Impl::Row& Menu::Impl::Row::mark(int value) {
   for (size_t i = first_; i < end_; ++i)
     if (menu_->buttons_[i].slider != MenuCommand::None) menu_->buttons_[i].sliderDefault = value;
   return *this;
 }
 
-Menu::Row& Menu::Row::format(std::function<std::string(int value, bool tick)> text) {
+Menu::Impl::Row& Menu::Impl::Row::format(std::function<std::string(int value, bool tick)> text) {
   for (size_t i = first_; i < end_; ++i)
     if (menu_->buttons_[i].magnify) menu_->buttons_[i].sliderFormat = text;
   return *this;
 }
 
-Menu::Row& Menu::Row::inner(Icon icon, const std::string& tooltip,
+Menu::Impl::Row& Menu::Impl::Row::inner(Icon icon, const std::string& tooltip,
                             std::function<MenuCommand()> action, bool disabled) {
   for (size_t i = first_; i < end_; ++i) {
     Button& row = menu_->buttons_[i];
@@ -63,15 +63,15 @@ Menu::Row& Menu::Row::inner(Icon icon, const std::string& tooltip,
   return *this;
 }
 
-Menu::Row& Menu::Row::endButton(const std::string& label, std::function<MenuCommand()> action,
+Menu::Impl::Row& Menu::Impl::Row::endButton(const std::string& label, std::function<MenuCommand()> action,
                                 bool list, bool open) {
   if (first_ == end_) return *this;
   const double right = right_, top = menu_->buttons_[first_].y;
   Button b = menu_->textButton(label, Icon::None, std::move(action));
   b.panel = kBrowser;
   b.h = kit::kRowH;
-  b.fontSize = Menu::kTextSize;
-  b.w = menu_->textWidth(label, Menu::kTextSize, false) + 2 * 20 + (list ? 24 + 12 : 0);
+  b.fontSize = Menu::Impl::kTextSize;
+  b.w = menu_->textWidth(label, Menu::Impl::kTextSize, false) + 2 * 20 + (list ? 24 + 12 : 0);
   b.x = right - b.w;
   b.y = top;
   b.radius = kit::kCorner;
@@ -91,7 +91,7 @@ Menu::Row& Menu::Row::endButton(const std::string& label, std::function<MenuComm
   return *this;
 }
 
-Menu::Row& Menu::Row::endButton(const Action& action) {
+Menu::Impl::Row& Menu::Impl::Row::endButton(const Action& action) {
   endButton(action.label, action.action);
   Button& b = control();
   b.tooltip = action.tooltip;
@@ -100,34 +100,34 @@ Menu::Row& Menu::Row::endButton(const Action& action) {
   return *this;
 }
 
-Menu::Row& Menu::Row::option(int option) {
+Menu::Impl::Row& Menu::Impl::Row::option(int option) {
   for (size_t i = first_; i < end_; ++i)
     if (menu_->buttons_[i].slider != MenuCommand::None) menu_->buttons_[i].sliderOption = option;
   return *this;
 }
 
-Menu::Row& Menu::Row::logarithmic() {
+Menu::Impl::Row& Menu::Impl::Row::logarithmic() {
   for (size_t i = first_; i < end_; ++i)
     if (menu_->buttons_[i].slider != MenuCommand::None) menu_->buttons_[i].sliderLog = true;
   return *this;
 }
 
-Menu::Button& Menu::Row::piece(int i) {
+Menu::Impl::Button& Menu::Impl::Row::piece(int i) {
   for (size_t j = first_; j < end_; ++j)
     if (menu_->buttons_[j].piece && i-- == 0) return menu_->buttons_[j];
   assert(false && "no such piece");
   return menu_->buttons_[end_ - 1];
 }
 
-Menu::Button& Menu::Row::control() { return menu_->buttons_[end_ - 1]; }
+Menu::Impl::Button& Menu::Impl::Row::control() { return menu_->buttons_[end_ - 1]; }
 
 // ---------------------------------------------------------------- a group's rows
 
-Menu& Menu::GroupLayout::menu() const { return page_->menu_; }
-double Menu::GroupLayout::x() const { return menu().groups_[group_].x + kit::kGroupPadX; }
-double Menu::GroupLayout::w() const { return menu().groups_[group_].w - 2 * kit::kGroupPadX; }
+Menu::Impl& Menu::Impl::GroupLayout::menu() const { return page_->menu_; }
+double Menu::Impl::GroupLayout::x() const { return menu().groups_[group_].x + kit::kGroupPadX; }
+double Menu::Impl::GroupLayout::w() const { return menu().groups_[group_].w - 2 * kit::kGroupPadX; }
 
-Menu::GroupLayout& Menu::GroupLayout::labelsFor(const std::vector<std::string>& labels) {
+Menu::Impl::GroupLayout& Menu::Impl::GroupLayout::labelsFor(const std::vector<std::string>& labels) {
   double widest = 0;
   for (const std::string& label : labels)
     widest = std::max(widest, menu().textWidth(label, kit::kRowSize, false));
@@ -136,7 +136,7 @@ Menu::GroupLayout& Menu::GroupLayout::labelsFor(const std::vector<std::string>& 
   return *this;
 }
 
-double Menu::GroupLayout::take(double h) {
+double Menu::Impl::GroupLayout::take(double h) {
   assert(page_->last_[column_] == group_ && "rows go into the last group of a column");
   if (!labelled_.empty() && labelled_.back().second == kOpen) labelled_.back().second = menu().buttons_.size();
   Group& g = menu().groups_[group_];
@@ -146,8 +146,8 @@ double Menu::GroupLayout::take(double h) {
   return y;
 }
 
-double Menu::GroupLayout::labelled(const std::string& label) {
-  Menu& m = menu();
+double Menu::Impl::GroupLayout::labelled(const std::string& label) {
+  Impl& m = menu();
   constexpr int size = kit::kRowSize;
   const double textW = m.textWidth(label, size, false);
   // 16 from the row's box to its text; widened, 16 more to the control.
@@ -175,8 +175,8 @@ double Menu::GroupLayout::labelled(const std::string& label) {
 // The parts after each labelled row's label, from where its control
 // started: the − moves, the field, well, list button or text field gives up
 // the room from its left; what is at the row's right end stays.
-void Menu::GroupLayout::widen(double split) {
-  Menu& m = menu();
+void Menu::Impl::GroupLayout::widen(double split) {
+  Impl& m = menu();
   const double d = split - labelW_, from = x() + labelW_;
   for (const auto& [first, last] : labelled_) {
     const size_t end = last == kOpen ? m.buttons_.size() : last;
@@ -197,9 +197,9 @@ void Menu::GroupLayout::widen(double split) {
   labelW_ = split;
 }
 
-Menu::Row Menu::GroupLayout::toggle(const std::string& label, bool on,
+Menu::Impl::Row Menu::Impl::GroupLayout::toggle(const std::string& label, bool on,
                                     std::function<MenuCommand()> action) {
-  Menu& m = menu();
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   // Its label before the switch (drawButtonContent()); over two lines in a
   // taller row where one isn't enough.
@@ -218,7 +218,7 @@ Menu::Row Menu::GroupLayout::toggle(const std::string& label, bool on,
   return Row(m, first, x() + w());
 }
 
-Menu::Button& Menu::addSwitch(double x, double y, double w, double h, const std::string& label,
+Menu::Impl::Button& Menu::Impl::addSwitch(double x, double y, double w, double h, const std::string& label,
                               bool on, std::function<MenuCommand()> action) {
   Button b;
   b.panel = kBrowser;
@@ -236,15 +236,15 @@ Menu::Button& Menu::addSwitch(double x, double y, double w, double h, const std:
   return buttons_.back();
 }
 
-double Menu::switchWidth(const std::string& label) const {
+double Menu::Impl::switchWidth(const std::string& label) const {
   return (label.empty() ? 0 : textWidth(label, kit::kRowSize, false) + kit::kSpace) + kit::kSwitchW +
          2 * kit::kSpace;
 }
 
-Menu::Row Menu::GroupLayout::choice(const std::string& label,
+Menu::Impl::Row Menu::Impl::GroupLayout::choice(const std::string& label,
                                     const std::vector<std::string>& options, int chosen,
                                     std::function<MenuCommand(int)> choose) {
-  Menu& m = menu();
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   const double y = label.empty() ? take(kit::kRowH) : labelled(label);
   m.addChoice(x(), y, w(), label.empty() ? 0 : labelW_, kit::kRowH, {}, options, chosen,
@@ -252,7 +252,7 @@ Menu::Row Menu::GroupLayout::choice(const std::string& label,
   return Row(m, first, x() + w());
 }
 
-void Menu::addChoice(double x, double y, double w, double labelW, double h, const std::string& label,
+void Menu::Impl::addChoice(double x, double y, double w, double labelW, double h, const std::string& label,
                      const std::vector<std::string>& options, int chosen,
                      std::function<MenuCommand(int)> choose) {
   if (labelW > 0 && !label.empty())
@@ -283,7 +283,7 @@ void Menu::addChoice(double x, double y, double w, double labelW, double h, cons
   placePieces(at);
 }
 
-double Menu::pieceNeed(const Button& piece) const {
+double Menu::Impl::pieceNeed(const Button& piece) const {
   // Its label, kSpaceTight from its ends as drawn (drawButtonContent()).
   return std::ceil(textWidth(piece.label, piece.fontSize, false)) + 2 * kit::kSpaceTight + 2;
 }
@@ -291,7 +291,7 @@ double Menu::pieceNeed(const Button& piece) const {
 // Equal pieces where every label fits one; else each as wide as its label
 // needs and the rest of the well shared out evenly. Where even that doesn't
 // fit, equal ones (their labels shortened, said in debug builds).
-void Menu::placePieces(size_t well) {
+void Menu::Impl::placePieces(size_t well) {
   constexpr double in = kit::kSpacePiece;
   const Button& w = buttons_[well];
   size_t end = well + 1;
@@ -323,17 +323,17 @@ void Menu::placePieces(size_t well) {
   }
 }
 
-Menu::Row Menu::GroupLayout::value(const std::string& label, MenuCommand::Type type, int now,
+Menu::Impl::Row Menu::Impl::GroupLayout::value(const std::string& label, MenuCommand::Type type, int now,
                                    int lo, int hi, const std::string& text, int step) {
   return value(label, type, now, lo, hi, text, step, command(type, std::max(lo, now - step)),
                command(type, std::min(hi, now + step)));
 }
 
-Menu::Row Menu::GroupLayout::value(const std::string& label, MenuCommand::Type type, int now,
+Menu::Impl::Row Menu::Impl::GroupLayout::value(const std::string& label, MenuCommand::Type type, int now,
                                    int lo, int hi, const std::string& text, int step,
                                    std::function<MenuCommand()> less,
                                    std::function<MenuCommand()> more) {
-  Menu& m = menu();
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   const double y = label.empty() ? take(kit::kRowH) : labelled(label);
   m.addValue(x(), y, w(), labelW_, kit::kRowH, {}, type, now, lo, hi, text, step, std::move(less),
@@ -341,7 +341,7 @@ Menu::Row Menu::GroupLayout::value(const std::string& label, MenuCommand::Type t
   return Row(m, first, x() + w());
 }
 
-void Menu::addValue(double x, double y, double w, double labelW, double h, const std::string& label,
+void Menu::Impl::addValue(double x, double y, double w, double labelW, double h, const std::string& label,
                     MenuCommand::Type type, int now, int lo, int hi, const std::string& text, int step,
                     std::function<MenuCommand()> less, std::function<MenuCommand()> more) {
   if (!label.empty()) addLabel(x + kit::kSpace, y, labelW - kit::kSpace, h, label, kit::kRowSize);
@@ -382,8 +382,8 @@ void Menu::addValue(double x, double y, double w, double labelW, double h, const
   buttons_.push_back(field);
 }
 
-Menu::Row Menu::GroupLayout::tiles(int columns, double height, const std::vector<Tile>& tiles) {
-  Menu& m = menu();
+Menu::Impl::Row Menu::Impl::GroupLayout::tiles(int columns, double height, const std::vector<Tile>& tiles) {
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   constexpr double in = kit::kSpacePiece;
   const int rows = (static_cast<int>(tiles.size()) + columns - 1) / columns;
@@ -420,9 +420,9 @@ Menu::Row Menu::GroupLayout::tiles(int columns, double height, const std::vector
   return Row(m, first, x() + w());
 }
 
-Menu::Row Menu::GroupLayout::select(const std::string& label, const std::string& value,
+Menu::Impl::Row Menu::Impl::GroupLayout::select(const std::string& label, const std::string& value,
                                     std::function<MenuCommand()> action, bool open) {
-  Menu& m = menu();
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   const double y = labelled(label);
   Button b = m.textButton(value, Icon::None, std::move(action));
@@ -440,8 +440,8 @@ Menu::Row Menu::GroupLayout::select(const std::string& label, const std::string&
   return Row(m, first, x() + w());
 }
 
-Menu::Row Menu::GroupLayout::note(const std::string& text, bool said, int lines) {
-  Menu& m = menu();
+Menu::Impl::Row Menu::Impl::GroupLayout::note(const std::string& text, bool said, int lines) {
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   const double textW = w() - 2 * kit::kSpace;
   const int count = m.wrappedLines(text, textW, kit::kNoteSize, lines);
@@ -451,23 +451,23 @@ Menu::Row Menu::GroupLayout::note(const std::string& text, bool said, int lines)
   return Row(m, first, x() + w());
 }
 
-Menu::Row Menu::GroupLayout::button(const std::string& label, std::function<MenuCommand()> action) {
-  Menu& m = menu();
+Menu::Impl::Row Menu::Impl::GroupLayout::button(const std::string& label, std::function<MenuCommand()> action) {
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   Button b = m.textButton(label, Icon::None, std::move(action));
   b.panel = kBrowser;
   b.x = x() + kit::kSpace;  // its edge under the rows' labels
   b.y = take(kit::kRowH);
   b.h = kit::kRowH;
-  b.w = m.textWidth(label, Menu::kTextSize, false) + 2 * 20;
+  b.w = m.textWidth(label, Menu::Impl::kTextSize, false) + 2 * 20;
   b.radius = kit::kCorner;
-  b.fontSize = Menu::kTextSize;
+  b.fontSize = Menu::Impl::kTextSize;
   m.buttons_.push_back(b);
   return Row(m, first, x() + w());
 }
 
-Menu::Row Menu::GroupLayout::buttons(const std::vector<Action>& actions) {
-  Menu& m = menu();
+Menu::Impl::Row Menu::Impl::GroupLayout::buttons(const std::vector<Action>& actions) {
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   double y = take(kit::kRowH);
   // The first one's edge under the rows' labels; one that doesn't fit after
@@ -476,7 +476,7 @@ Menu::Row Menu::GroupLayout::buttons(const std::vector<Action>& actions) {
   double bx = left;
   for (const Action& a : actions) {
     Button b = m.textButton(a.label, Icon::None, a.action, a.primary);
-    b.w = m.textWidth(a.label, Menu::kTextSize, false) + 2 * 20;
+    b.w = m.textWidth(a.label, Menu::Impl::kTextSize, false) + 2 * 20;
     if (bx > left && bx + b.w > x() + w()) {
       y = take(kit::kRowH);
       bx = left;
@@ -486,7 +486,7 @@ Menu::Row Menu::GroupLayout::buttons(const std::vector<Action>& actions) {
     b.y = y;
     b.h = kit::kRowH;
     b.radius = kit::kCorner;
-    b.fontSize = Menu::kTextSize;
+    b.fontSize = Menu::Impl::kTextSize;
     b.tooltip = a.tooltip;
     b.disabled = a.disabled;
     m.buttons_.push_back(b);
@@ -495,9 +495,9 @@ Menu::Row Menu::GroupLayout::buttons(const std::vector<Action>& actions) {
   return Row(m, first, x() + w());
 }
 
-Menu::Row Menu::GroupLayout::field(const std::string& label, const std::string& text,
+Menu::Impl::Row Menu::Impl::GroupLayout::field(const std::string& label, const std::string& text,
                                    std::function<MenuCommand()> action, bool placeholder) {
-  Menu& m = menu();
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   const double y = label.empty() ? take(kit::kRowH) : labelled(label);
   const double labelW = label.empty() ? 0 : labelW_;
@@ -515,16 +515,16 @@ Menu::Row Menu::GroupLayout::field(const std::string& label, const std::string& 
   return Row(m, first, x() + w());
 }
 
-Menu::Row Menu::GroupLayout::status(Lamp lamp, const std::string& text,
+Menu::Impl::Row Menu::Impl::GroupLayout::status(Lamp lamp, const std::string& text,
                                     const std::vector<Action>& actions) {
-  Menu& m = menu();
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   constexpr int size = 23;
   constexpr double lampW = 24, line = kit::kNoteLine;
   // The actions' room at the right; what it says wraps in the rest.
   double right = x() + w();
   for (const Action& a : actions)
-    right -= m.textWidth(a.label, Menu::kTextSize, false) + 2 * 20 + kit::kSpaceTight;
+    right -= m.textWidth(a.label, Menu::Impl::kTextSize, false) + 2 * 20 + kit::kSpaceTight;
   if (!actions.empty()) right -= kit::kSpace - kit::kSpaceTight;
   const double textX = x() + kit::kSpace, textW = right - textX;
   const double wrapW = textW - (lamp != Lamp::None ? lampW : 0);
@@ -540,10 +540,10 @@ Menu::Row Menu::GroupLayout::status(Lamp lamp, const std::string& text,
   return row;
 }
 
-Menu::Row Menu::GroupLayout::swatches(const std::string& label, const std::vector<std::string>& names,
+Menu::Impl::Row Menu::Impl::GroupLayout::swatches(const std::string& label, const std::vector<std::string>& names,
                                       int chosen, std::function<MenuCommand(int)> choose,
                                       const std::vector<int>& colours) {
-  Menu& m = menu();
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   constexpr double in = kit::kSpacePiece;
   const double labelW = label.empty() ? 0 : labelW_;
@@ -579,13 +579,13 @@ Menu::Row Menu::GroupLayout::swatches(const std::string& label, const std::vecto
 
 // ---------------------------------------------------------------- the page
 
-Menu::PageLayout::PageLayout(Menu& menu, const std::string& title, const std::string& about)
+Menu::Impl::PageLayout::PageLayout(Impl& menu, const std::string& title, const std::string& about)
     : menu_(menu), title_(title), about_(about) {
   menu_.pageHead_ = {};
   for (double& next : next_) next += menu.pageTop_;
 }
 
-Menu::PageLayout::~PageLayout() {
+Menu::Impl::PageLayout::~PageLayout() {
   if (!headed_) header();
 #ifndef NDEBUG
   // A settings page never scrolls: its groups end above the page's bottom.
@@ -601,27 +601,27 @@ Menu::PageLayout::~PageLayout() {
 #endif
 }
 
-double Menu::PageLayout::columnX(int column) { return kPageL + column * (kColumnW + kit::kSpace); }
+double Menu::Impl::PageLayout::columnX(int column) { return kPageL + column * (kColumnW + kit::kSpace); }
 
-void Menu::PageLayout::sections(const std::vector<std::string>& names, int chosen,
+void Menu::Impl::PageLayout::sections(const std::vector<std::string>& names, int chosen,
                                 std::function<void(int)> pick) {
   sections_ = Sections{names, std::vector<std::string>(names.size()), chosen, std::move(pick)};
 }
 
-void Menu::PageLayout::disableSection(int index, const std::string& tooltip) {
+void Menu::Impl::PageLayout::disableSection(int index, const std::string& tooltip) {
   sections_.value().off.at(static_cast<size_t>(index)) = tooltip;
 }
 
-void Menu::PageLayout::pageSwitch(const std::string& label, bool on,
+void Menu::Impl::PageLayout::pageSwitch(const std::string& label, bool on,
                                   std::function<MenuCommand()> action, const std::string& tooltip) {
   switches_.push_back({label, tooltip, on, std::move(action)});
 }
 
 // The header row: the title, the sections' well, what the page is about,
 // and its switches from the right end.
-void Menu::PageLayout::header() {
+void Menu::Impl::PageLayout::header() {
   headed_ = true;
-  Menu& m = menu_;
+  Impl& m = menu_;
   constexpr double h = kit::kPageHeaderH, gap = kit::kSpaceEdge, in = kit::kSpacePiece;
   PageHead& head = m.pageHead_;
   const double top = m.pageTop_ + kPageT;
@@ -693,10 +693,10 @@ void Menu::PageLayout::header() {
   }
 }
 
-Menu::GroupLayout Menu::PageLayout::group(int column, const std::string& title,
+Menu::Impl::GroupLayout Menu::Impl::PageLayout::group(int column, const std::string& title,
                                           const Action& action) {
   if (!headed_) header();
-  Menu& m = menu_;
+  Impl& m = menu_;
   Group g{columnX(column), next_[column], kColumnW, kit::kGroupTitle, title};
   g.titleH = kit::kGroupTitle;
   m.groups_.push_back(g);
@@ -707,7 +707,7 @@ Menu::GroupLayout Menu::PageLayout::group(int column, const std::string& title,
   return GroupLayout(*this, column, index);
 }
 
-Menu::GroupLayout Menu::PageLayout::groupAt(int column, double x, double y, double w,
+Menu::Impl::GroupLayout Menu::Impl::PageLayout::groupAt(int column, double x, double y, double w,
                                             const std::string& title, const Action& action) {
   if (!headed_) header();
   Group g{x, y, w, kit::kGroupTitle, title};
@@ -721,9 +721,9 @@ Menu::GroupLayout Menu::PageLayout::groupAt(int column, double x, double y, doub
 }
 
 // A small bare button at the title row's right end.
-void Menu::PageLayout::titleAction(const Group& g, const Action& action) {
+void Menu::Impl::PageLayout::titleAction(const Group& g, const Action& action) {
   if (!action.action) return;
-  Menu& m = menu_;
+  Impl& m = menu_;
   constexpr int size = kit::kGroupTitleSize;
   Button b = m.textButton(action.label, Icon::None, action.action);
   b.panel = kBrowser;
@@ -741,18 +741,18 @@ void Menu::PageLayout::titleAction(const Group& g, const Action& action) {
 
 // ---------------------------------------------------------------- the strip's parts
 
-void Menu::StripLayout::beginTabs(double x) {
+void Menu::Impl::StripLayout::beginTabs(double x) {
   firstTab_ = menu_.buttons_.size();
   tabsX_ = x;
   tabsEnd_ = x + kit::kSpacePiece;
 }
 
-double Menu::StripLayout::tabWidth(const std::string& label) const {
+double Menu::Impl::StripLayout::tabWidth(const std::string& label) const {
   return kit::kSpace + strip::kTabIcon + strip::kTabIconGap +
          menu_.textWidth(label, strip::kTabSize, false) + kit::kSpace;
 }
 
-Menu::Button& Menu::StripLayout::tab(const std::string& label, Icon icon, bool open,
+Menu::Impl::Button& Menu::Impl::StripLayout::tab(const std::string& label, Icon icon, bool open,
                                      std::function<MenuCommand()> action) {
   Button b = menu_.textButton(label, icon, std::move(action), open);
   b.part = PartKind::Tab;
@@ -768,7 +768,7 @@ Menu::Button& Menu::StripLayout::tab(const std::string& label, Icon icon, bool o
   return menu_.buttons_.back();
 }
 
-double Menu::StripLayout::endTabs() {
+double Menu::Impl::StripLayout::endTabs() {
   Button well;
   well.well = true;
   well.x = tabsX_;
@@ -780,7 +780,7 @@ double Menu::StripLayout::endTabs() {
   return tabsEnd_;
 }
 
-Menu::Button& Menu::StripLayout::quit(double right, const std::string& label,
+Menu::Impl::Button& Menu::Impl::StripLayout::quit(double right, const std::string& label,
                                       std::function<MenuCommand()> action) {
   Button b = menu_.textButton(label, Icon::Power, std::move(action));
   b.part = PartKind::Tab;
@@ -795,11 +795,11 @@ Menu::Button& Menu::StripLayout::quit(double right, const std::string& label,
   return menu_.buttons_.back();
 }
 
-double Menu::StripLayout::chipWidth(const std::string& text) const {
+double Menu::Impl::StripLayout::chipWidth(const std::string& text) const {
   return menu_.textWidth(text, strip::kChipSize, false) + 2 * strip::kChipPad;
 }
 
-Menu::Button& Menu::StripLayout::chip(double x, const std::string& text, bool bad,
+Menu::Impl::Button& Menu::Impl::StripLayout::chip(double x, const std::string& text, bool bad,
                                       std::function<MenuCommand()> action) {
   Button b;
   b.label = text;
@@ -815,7 +815,7 @@ Menu::Button& Menu::StripLayout::chip(double x, const std::string& text, bool ba
   return menu_.buttons_.back();
 }
 
-Menu::Button& Menu::StripLayout::round(double x, Icon icon, const std::string& tooltip,
+Menu::Impl::Button& Menu::Impl::StripLayout::round(double x, Icon icon, const std::string& tooltip,
                                        std::function<MenuCommand()> action, bool on) {
   Button& b = menu_.addRound(icon, tooltip, std::move(action), x, strip::kRowY, strip::kButton);
   b.bare = true;
@@ -824,7 +824,7 @@ Menu::Button& Menu::StripLayout::round(double x, Icon icon, const std::string& t
   return b;
 }
 
-Menu::Button& Menu::StripLayout::play(double x, Icon icon, const std::string& tooltip,
+Menu::Impl::Button& Menu::Impl::StripLayout::play(double x, Icon icon, const std::string& tooltip,
                                       std::function<MenuCommand()> action) {
   Button& b = menu_.addRound(icon, tooltip, std::move(action), x, strip::kRowY, strip::kButton);
   b.w = kPlayW;
@@ -834,13 +834,13 @@ Menu::Button& Menu::StripLayout::play(double x, Icon icon, const std::string& to
   return b;
 }
 
-Menu::Button& Menu::StripLayout::stars(double x, const std::string& path, float rating) {
+Menu::Impl::Button& Menu::Impl::StripLayout::stars(double x, const std::string& path, float rating) {
   menu_.buttons_.push_back(
       menu_.ratingButton(path, rating, kMain, x, strip::kRowY, strip::kStarCell, strip::kButton));
   return menu_.buttons_.back();
 }
 
-Menu::Button& Menu::StripLayout::volume(double x, const std::string& tooltip) {
+Menu::Impl::Button& Menu::Impl::StripLayout::volume(double x, const std::string& tooltip) {
   Button b;
   b.x = x;
   b.y = strip::kRowY;
@@ -853,7 +853,7 @@ Menu::Button& Menu::StripLayout::volume(double x, const std::string& tooltip) {
   return menu_.buttons_.back();
 }
 
-void Menu::StripLayout::list(const Button& opener, const std::vector<Item>& items) {
+void Menu::Impl::StripLayout::list(const Button& opener, const std::vector<Item>& items) {
   const int count = static_cast<int>(items.size());
   if (count == 0) return;
   constexpr double pad = kit::kPopPad, gap = kit::kSpacePiece, h = strip::kListItemH;
@@ -895,7 +895,7 @@ void Menu::StripLayout::list(const Button& opener, const std::vector<Item>& item
 
 // ---------------------------------------------------------------- fields
 
-size_t Menu::addField(double x, double y, double w, const Field& f) {
+size_t Menu::Impl::addField(double x, double y, double w, const Field& f) {
   Button b;
   b.panel = kBrowser;
   b.label = f.text;
@@ -935,8 +935,8 @@ size_t Menu::addField(double x, double y, double w, const Field& f) {
   return at;
 }
 
-Menu::Row Menu::GroupLayout::field(const std::string& label, const Field& f) {
-  Menu& m = menu();
+Menu::Impl::Row Menu::Impl::GroupLayout::field(const std::string& label, const Field& f) {
+  Impl& m = menu();
   const size_t first = m.buttons_.size();
   const double y = label.empty() ? take(kit::kRowH) : labelled(label);
   const double labelW = label.empty() ? 0 : labelW_;
@@ -944,12 +944,12 @@ Menu::Row Menu::GroupLayout::field(const std::string& label, const Field& f) {
   return Row(m, first, x() + w());
 }
 
-Menu::GroupLayout::Box Menu::GroupLayout::room(double h) {
+Menu::Impl::GroupLayout::Box Menu::Impl::GroupLayout::room(double h) {
   const double y = take(h);
   return {x(), y, w(), h};
 }
 
-Menu::PageLayout::PageLayout(Menu& menu, UnderHeader, const std::string& name)
+Menu::Impl::PageLayout::PageLayout(Impl& menu, UnderHeader, const std::string& name)
     : menu_(menu), title_(name) {
   headed_ = true;
   for (double& next : next_) next += menu.pageTop_;
@@ -957,9 +957,9 @@ Menu::PageLayout::PageLayout(Menu& menu, UnderHeader, const std::string& name)
 
 // ---------------------------------------------------------------- dialogs
 
-Menu::DialogLayout::DialogLayout(Menu& menu, double width) : menu_(menu), w_(width) {}
+Menu::Impl::DialogLayout::DialogLayout(Impl& menu, double width) : menu_(menu), w_(width) {}
 
-void Menu::DialogLayout::title(const std::string& text, Icon icon) {
+void Menu::Impl::DialogLayout::title(const std::string& text, Icon icon) {
   const Palette& pal = menu_.palette();
   const Rgba warn = hexColour(0xff8a85);
   DialogShown::Text t{text, kPad, y_, w_ - 2 * kPad, kTitleH, kTitleSize, true,
@@ -971,7 +971,7 @@ void Menu::DialogLayout::title(const std::string& text, Icon icon) {
   y_ += kTitleH + kTitleGap;
 }
 
-void Menu::DialogLayout::line(const std::string& text, Ink ink, int lines, bool bold) {
+void Menu::Impl::DialogLayout::line(const std::string& text, Ink ink, int lines, bool bold) {
   if (text.empty()) return;
   const Palette& pal = menu_.palette();
   const Rgba k = ink == Ink::Warn ? hexColour(0xff8a85) : ink == Ink::Strong ? pal.text : pal.textDim;
@@ -983,7 +983,7 @@ void Menu::DialogLayout::line(const std::string& text, Ink ink, int lines, bool 
   y_ += count * kLineH + kLineGap;
 }
 
-void Menu::DialogLayout::key(const std::string& label, double labelW, const std::string& key) {
+void Menu::Impl::DialogLayout::key(const std::string& label, double labelW, const std::string& key) {
   const Palette& pal = menu_.palette();
   const double w = w_ - 2 * kPad - labelW;
   const double ink[4] = {pal.text.r, pal.text.g, pal.text.b, 1};
@@ -995,16 +995,16 @@ void Menu::DialogLayout::key(const std::string& label, double labelW, const std:
   y_ += h + kLineGap;
 }
 
-void Menu::DialogLayout::room(double h, std::function<void(double, double, double)> place) {
+void Menu::Impl::DialogLayout::room(double h, std::function<void(double, double, double)> place) {
   rooms_.emplace_back(y_, std::move(place));
   y_ += h + kLineGap;
 }
 
-void Menu::DialogLayout::button(Button b) { buttons_.push_back(std::move(b)); }
+void Menu::Impl::DialogLayout::button(Button b) { buttons_.push_back(std::move(b)); }
 
-void Menu::DialogLayout::beside(Button b) { beside_.push_back(std::move(b)); }
+void Menu::Impl::DialogLayout::beside(Button b) { beside_.push_back(std::move(b)); }
 
-Menu::Button Menu::DialogLayout::besideButton(const char* label, std::function<MenuCommand()> action,
+Menu::Impl::Button Menu::Impl::DialogLayout::besideButton(const char* label, std::function<MenuCommand()> action,
                                               double x) const {
   Button b = menu_.textButton(label, Icon::None, std::move(action));
   b.raised = true;
@@ -1017,8 +1017,8 @@ Menu::Button Menu::DialogLayout::besideButton(const char* label, std::function<M
   return b;
 }
 
-Menu::DialogLayout::~DialogLayout() {
-  Menu& m = menu_;
+Menu::Impl::DialogLayout::~DialogLayout() {
+  Impl& m = menu_;
   const double h = y_ - kLineGap + kButtonsGap + kButtonH + kEdge;
   // Centred on the page's panel (a page alone's is shorter); where it is
   // too short, the dialog sits as far from its bottom as from its top, the

@@ -70,7 +70,7 @@ struct MenuPanels {
   void fit(Vec3 headPosition, bool keepDepth);
   // Puts the front at `point`, facing `headPosition` with no roll about `up`.
   void moveFront(Vec3 point, Vec3 headPosition, Vec3 up);
-  // Where a menu panel (Menu::PanelId) is, with the rows it shows now.
+  // Where a menu panel (PanelId) is, with the rows it shows now.
   CurvedPanel panel(const Menu& menu, int id) const;
 
  private:
@@ -79,7 +79,7 @@ struct MenuPanels {
   float placedLookedAt = 0, placedNearest = 0, placedDistance = 0;
 };
 
-// The menu panel (Menu::PanelId) a ray hits first, -1 if none; u/v in its
+// The menu panel (PanelId) a ray hits first, -1 if none; u/v in its
 // texture (v = 0 at the top) and the distance along the ray.
 int menuHitTest(const MenuPanels& panel, const Menu& menu, Vec3 origin, Vec3 dir, float& u,
                 float& v, float& distance);

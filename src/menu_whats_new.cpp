@@ -57,7 +57,7 @@ void drawNote(cairo_t* cr, PangoLayout* layout, double x, double y) {
 
 }  // namespace
 
-void Menu::showWhatsNew(std::vector<ReleaseNotes> releases, const std::string& from,
+void Menu::Impl::showWhatsNew(std::vector<ReleaseNotes> releases, const std::string& from,
                         const std::string& to) {
   whatsNew_ = {};
   whatsNew_.releases = std::move(releases);
@@ -68,7 +68,7 @@ void Menu::showWhatsNew(std::vector<ReleaseNotes> releases, const std::string& f
 
 // The notes from their top, `width` wide, measured as drawWhatsNew() draws
 // them.
-void Menu::layoutWhatsNewNotes(double width) {
+void Menu::Impl::layoutWhatsNewNotes(double width) {
   using Piece = WhatsNewPiece;
   WhatsNewDialog& d = whatsNew_;
   WhatsNewNotes notes;
@@ -114,13 +114,13 @@ void Menu::layoutWhatsNewNotes(double width) {
   d.notes = std::move(notes);
 }
 
-Menu::WhatsNewBox Menu::whatsNewBox() const {
+Menu::Impl::WhatsNewBox Menu::Impl::whatsNewBox() const {
   const double notesH = std::min(whatsNew_.notes ? whatsNew_.notes->height : 0.0, kMaxNotesH);
   const double h = kNotesY + notesH + kFooter;
   return {kPageCenterX - kW / 2, std::round((kBrowserHeight - h) / 2), h, notesH};
 }
 
-void Menu::layoutWhatsNew() {
+void Menu::Impl::layoutWhatsNew() {
   const WhatsNewStrings& t = text().whatsNew;
   // The notes at the full width while they fit; narrower, beside their
   // scroll bar, once they don't.
@@ -166,7 +166,7 @@ void Menu::layoutWhatsNew() {
   buttons_.push_back(bar);
 }
 
-void Menu::drawWhatsNew(cairo_t* cr) {
+void Menu::Impl::drawWhatsNew(cairo_t* cr) {
   using Piece = WhatsNewPiece;
   const WhatsNewStrings& t = text().whatsNew;
   const Palette& pal = palette();
@@ -255,7 +255,7 @@ void Menu::drawWhatsNew(cairo_t* cr) {
 }
 
 // By whole texture pixels, keeping the rest for the next frame as lists do.
-void Menu::scrollWhatsNew(double pixels) {
+void Menu::Impl::scrollWhatsNew(double pixels) {
   WhatsNewDialog& d = whatsNew_;
   const double wanted = pixels + d.remainder;
   const double step = onPixel(wanted);
@@ -271,7 +271,7 @@ void Menu::scrollWhatsNew(double pixels) {
 // Like shiftList(), but the bottom fade stays fixed. Never copy faded text
 // into the clear area: move only the unfaded part and repaint the fade and
 // the newly exposed edge. The title, footer and page behind it do not move.
-bool Menu::shiftWhatsNew() {
+bool Menu::Impl::shiftWhatsNew() {
   WhatsNewDialog& d = whatsNew_;
   const WhatsNewBox box = whatsNewBox();
   const int x0 = static_cast<int>(box.x + kPad), x1 = x0 + static_cast<int>(d.notes->width);
@@ -301,7 +301,7 @@ bool Menu::shiftWhatsNew() {
   return true;
 }
 
-bool Menu::overWhatsNewNotes() const {
+bool Menu::Impl::overWhatsNewNotes() const {
   if (dialog_ != Dialog::WhatsNew || pointerPanel_ != kBrowser || !whatsNew_.notes) return false;
   const WhatsNewBox box = whatsNewBox();
   const double x = box.x + kPad, y = box.y + kNotesY;

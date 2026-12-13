@@ -3,8 +3,8 @@
 #include "file_util.h"
 #include "frame_grabber.h"
 #include "keyframe_grabber.h"
-#include "menu.h"
 #include "menu_command.h"
+#include "menu_geometry.h"
 #include "menu_style.h"
 #include "settings.h"
 #include "strings.h"
@@ -109,10 +109,10 @@ void SeekPreview::place(double fraction, float aspect, const CurvedPanel& strip)
   const float stripW = strip.right - strip.left;
   const float margin = w / 2 / stripW;
   const float u = std::clamp(
-      (40.0f + static_cast<float>(fraction) * (Menu::kMainWidth - 80.0f)) / Menu::kMainWidth,
+      (40.0f + static_cast<float>(fraction) * (kMainWidth - 80.0f)) / kMainWidth,
       margin, 1 - margin);
   const float angle = (strip.left + u * stripW) / strip.radius;
-  const float y = strip.top - static_cast<float>(Menu::kStripBodyY) / Menu::kMainHeight *
+  const float y = strip.top - static_cast<float>(kStripBodyY) / kMainHeight *
                                   (strip.top - strip.bottom) + 0.02f + h / 2;
   const float r = strip.radius - 0.03f;
   const Mat4 base = strip.model() * rotationY(-angle);

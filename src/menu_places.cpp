@@ -3,7 +3,7 @@
 // Edit places: the navigation's places in a group across the page, a row
 // each: its name in a field (to rename it), where it is, whether it shows
 // and its moves; Reset at the group's title, Done under it.
-void Menu::layoutPlacesPage() {
+void Menu::Impl::layoutPlacesPage() {
   if (navigation_.placeRename) {
     layoutPlaceRename();
     return;
@@ -88,7 +88,7 @@ void Menu::layoutPlacesPage() {
 // One place's name in its field, in a group alone on the page over the
 // keyboard: Enter or Save keeps it, empty gives the place its own name back
 // (faint in the field while it is empty).
-void Menu::layoutPlaceRename() {
+void Menu::Impl::layoutPlaceRename() {
   const PlacesStrings& t = text().places;
   char title[256];
   const PlaceRename& rename = *navigation_.placeRename;
@@ -119,7 +119,7 @@ void Menu::layoutPlaceRename() {
   if (editing_) layoutKeyboard();
 }
 
-void Menu::savePlaceName() {
+void Menu::Impl::savePlaceName() {
   // Enter and a press of Save in one frame: the second finds it saved.
   if (!navigation_.placeRename) return;
   navigation_.places.rename(navigation_.placeRename->path, navigation_.placeRename->text);

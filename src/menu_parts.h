@@ -15,6 +15,7 @@
 //
 // Groups stack down their column and close themselves as rows are added.
 
+#include "menu_internal.h"
 #include "menu_style.h"
 
 #include <optional>
@@ -23,10 +24,10 @@
 
 // A row's parts as laid out (a range of Menu::buttons_), to finish them: a
 // tooltip on its controls, greyed out.
-class Menu::Row {
+class Menu::Impl::Row {
  public:
   // Its parts are buttons_[first..] (to the end), its box ends at `right`.
-  Row(Menu& menu, size_t first, double right)
+  Row(Impl& menu, size_t first, double right)
       : menu_(&menu), first_(first), end_(menu.buttons_.size()), right_(right) {}
   // The tooltip of each of its controls (what can be pointed at).
   Row& tip(const std::string& text);
@@ -56,13 +57,13 @@ class Menu::Row {
   Button& control();
 
  private:
-  Menu* menu_;
+  Impl* menu_;
   size_t first_, end_;
   double right_;
 };
 
 // A picture tile in a tiles row: its icon, caption and second line.
-struct Menu::Tile {
+struct Menu::Impl::Tile {
   Icon icon = Icon::None;
   std::string caption, sub, tooltip;
   bool chosen = false;
@@ -73,7 +74,7 @@ struct Menu::Tile {
 // An action's button: a group's at the right of its title row (Reset), a
 // row's at its end (Sync now), a row of buttons. `primary`: filled in the
 // accent, the one to take.
-struct Menu::Action {
+struct Menu::Impl::Action {
   std::string label, tooltip;
   std::function<MenuCommand()> action;
   bool disabled = false;
@@ -83,7 +84,7 @@ struct Menu::Action {
 // A text field (the kit's): a sunk well with its text, or a faint example
 // while it is empty; typed into, an accent ring and the caret. Its own
 // button (Show) sits inside its right end.
-struct Menu::Field {
+struct Menu::Impl::Field {
   std::string text;     // what it shows (a password: its dots)
   std::string example;  // faint, while it is empty
   bool typing = false;  // typed into: the ring, the caret (Menu::caret())
@@ -110,7 +111,7 @@ inline std::function<std::string(int, bool)> signedWithUnit(const char* unit) {
   };
 }
 
-class Menu::GroupLayout {
+class Menu::Impl::GroupLayout {
  public:
   // The rows' labels (value, choice, list button, field) as wide as the
   // widest of these needs, so their controls line up; else 200. A label
@@ -172,7 +173,7 @@ class Menu::GroupLayout {
                std::function<MenuCommand(int)> choose, const std::vector<int>& colours = {});
 
  private:
-  friend class Menu::PageLayout;
+  friend class Menu::Impl::PageLayout;
   GroupLayout(PageLayout& page, int column, size_t group)
       : page_(&page), column_(column), group_(group), labelW_(kLabelW) {}
   static constexpr double kLabelW = 200;  // a row's label, before its control
@@ -186,7 +187,7 @@ class Menu::GroupLayout {
   double labelled(const std::string& label);
   // The labelled rows so far laid out again for a wider split.
   void widen(double split);
-  Menu& menu() const;
+  Impl& menu() const;
   double x() const;
   double w() const;
   PageLayout* page_;
@@ -199,15 +200,15 @@ class Menu::GroupLayout {
   std::vector<std::pair<size_t, size_t>> labelled_;
 };
 
-class Menu::PageLayout {
+class Menu::Impl::PageLayout {
  public:
   // A page alone on the browser's page: its title and what it is about
   // (dim, after the sections; may be empty).
-  PageLayout(Menu& menu, const std::string& title, const std::string& about = "");
+  PageLayout(Impl& menu, const std::string& title, const std::string& about = "");
   // Groups under a header the page lays out itself (a content page's,
   // Menu::contentTitle()); `name` only says which page in the fit check.
   struct UnderHeader {};
-  PageLayout(Menu& menu, UnderHeader, const std::string& name);
+  PageLayout(Impl& menu, UnderHeader, const std::string& name);
   ~PageLayout();
   PageLayout(const PageLayout&) = delete;
   PageLayout& operator=(const PageLayout&) = delete;
@@ -232,17 +233,17 @@ class Menu::PageLayout {
   // never scrolls: kit guide, "Pages").
   static double columnX(int column);
   static constexpr double kTop = kit::kPanelInset + kit::kSpace + kit::kPageHeaderH + kit::kSpace;
-  static constexpr double kBottom = Menu::kBrowserHeight - kit::kPanelInset - kit::kSpace;
+  static constexpr double kBottom = kBrowserHeight - kit::kPanelInset - kit::kSpace;
   static constexpr double kColumnW =
-      (Menu::kPageWidth - 2 * (kit::kPanelInset + kit::kSpace) - 2 * kit::kSpace) / 3;
+      (kPageWidth - 2 * (kit::kPanelInset + kit::kSpace) - 2 * kit::kSpace) / 3;
   // A note's lines, as wide as they wrap (GroupLayout::note()).
   static constexpr double kNoteW = kColumnW - 2 * kit::kGroupPadX - 2 * kit::kSpace;
 
  private:
-  friend class Menu::GroupLayout;
+  friend class Menu::Impl::GroupLayout;
   void header();
   void titleAction(const Group& g, const Action& action);
-  Menu& menu_;
+  Impl& menu_;
   std::string title_, about_;
   // The header's sections, if it has them (sections()).
   struct Sections {
@@ -263,7 +264,7 @@ class Menu::PageLayout {
   size_t last_[3] = {~size_t{0}, ~size_t{0}, ~size_t{0}};  // its last group (Menu::groups_)
 };
 
-// The playback strip's parts (on Menu::kMain, rows and sizes in menu_style.h,
+// The playback strip's parts (on kMain, rows and sizes in menu_style.h,
 // namespace strip). Each is placed at x on its row; the strip's code says
 // which it has, left to right:
 //
@@ -273,9 +274,9 @@ class Menu::PageLayout {
 //   x = strip.endTabs() + kit::kSpace;
 //   strip.round(x, Icon::Recenter, t.recenter, command(MenuCommand::Recenter));
 //   strip.list(opener, items);
-class Menu::StripLayout {
+class Menu::Impl::StripLayout {
  public:
-  explicit StripLayout(Menu& menu) : menu_(menu) {}
+  explicit StripLayout(Impl& menu) : menu_(menu) {}
 
   // The tabs' well from x on the top row: tab() adds each, its icon and
   // label, the open one raised; endTabs() closes the well and returns its
@@ -316,7 +317,7 @@ class Menu::StripLayout {
   void list(const Button& opener, const std::vector<Item>& items);
 
  private:
-  Menu& menu_;
+  Impl& menu_;
   size_t firstTab_ = 0;
   double tabsX_ = 0, tabsEnd_ = 0;
 };
@@ -334,7 +335,7 @@ class Menu::StripLayout {
 //   dialog.button(quit);  // danger
 //
 // It is placed as it goes out of scope (Menu::dialogShown_, drawDialog()).
-class Menu::DialogLayout {
+class Menu::Impl::DialogLayout {
  public:
   static constexpr double kWide = 1000, kNarrow = 760;  // a short question's
   static constexpr double kPad = kit::kDialogPad, kEdge = kit::kDialogEdge;
@@ -346,7 +347,7 @@ class Menu::DialogLayout {
   // about), a warning (red, bold).
   enum class Ink { Dim, Strong, Warn };
 
-  explicit DialogLayout(Menu& menu, double width = kWide);
+  explicit DialogLayout(Impl& menu, double width = kWide);
   ~DialogLayout();
   DialogLayout(const DialogLayout&) = delete;
   DialogLayout& operator=(const DialogLayout&) = delete;
@@ -371,7 +372,7 @@ class Menu::DialogLayout {
                       double x = kEdge) const;
 
  private:
-  Menu& menu_;
+  Impl& menu_;
   double w_, y_ = kPad;
   std::vector<DialogShown::Text> texts_;
   std::vector<std::pair<double, std::function<void(double, double, double)>>> rooms_;

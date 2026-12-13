@@ -25,6 +25,9 @@ struct MenuFeel {
 // The values in use: the defaults, or in a development build feel.conf's.
 const MenuFeel& menuFeel();
 
+// What the pointing hand feels (Menu::takeFeel()), a pulse in its controller (haptics.h).
+enum class Feel { None, Tick, Enter, Detent, Edge };  // weakest first
+
 #ifdef VIDEOFRAMEVR_DEV_BUILD
 // Development builds: feel.conf in `dir`, "key = value" a line with
 // MenuFeel's names as keys (others are ignored), is read again if it
