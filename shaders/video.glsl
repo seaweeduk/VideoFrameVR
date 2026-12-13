@@ -96,7 +96,17 @@ float tp10Luma(sampler2D chroma, vec2 p) {
   float row = p.y * h;
   int k = clamp(int(floor(row / step - 0.5)), 0, last);
   float row0 = float(k) * step;
-  return textureLod(tp10Bands[nonuniformEXT(k)], vec2(p.x, (row - row0) / min(full, h - row0)), 0.0).r;
+  vec2 at = vec2(p.x, (row - row0) / min(full, h - row0));
+#ifdef TP10_FRONT
+  // Fixed sampler indices are faster for 180° playback. Three cover
+  // 7680 x 3840. Keep the same band choice and handle taller frames below.
+  if (TP10_FRONT) {
+    if (k == 0) return textureLod(tp10Bands[0], at, 0.0).r;
+    if (k == 1) return textureLod(tp10Bands[1], at, 0.0).r;
+    if (k == 2) return textureLod(tp10Bands[2], at, 0.0).r;
+  }
+#endif
+  return textureLod(tp10Bands[nonuniformEXT(k)], at, 0.0).r;
 }
 #endif
 
