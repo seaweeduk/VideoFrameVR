@@ -76,13 +76,13 @@ Holds holds(const fs::path& process, dev_t device) {
 // Chromium (Steam's web helper) decodes on V4L2 devices with a thread of
 // this name ("V4L2DevicePoller", cut to 15 characters) per session; thread
 // names can be read where open files can't.
-bool decodesInChromium(const fs::path& process) {
-  bool decodes = false;
+int chromiumSessions(const fs::path& process) {
+  int sessions = 0;
   eachEntry(process / "task", [&](const fs::directory_entry& task) {
-    decodes = firstLine(task.path() / "comm").rfind("V4L2DevicePoll", 0) == 0;
-    return !decodes;
+    sessions += firstLine(task.path() / "comm").rfind("V4L2DevicePoll", 0) == 0;
+    return true;
   });
-  return decodes;
+  return sessions;
 }
 
 }  // namespace
@@ -103,9 +103,9 @@ std::vector<Holder> find() {
     h.pid = pid;
     h.name = firstLine(entry.path() / "comm");
     h.steam = h.name == "steamwebhelper";
+    if (h.steam) h.sessions = chromiumSessions(entry.path());
     const Holds open = holds(entry.path(), device);
-    if (open == Holds::Yes || (open == Holds::Unknown && h.steam && decodesInChromium(entry.path())))
-      holders.push_back(h);
+    if (open == Holds::Yes || (open == Holds::Unknown && h.sessions > 0)) holders.push_back(h);
     return true;
   });
   return holders;

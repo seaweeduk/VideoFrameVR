@@ -54,6 +54,7 @@ add_executable(videoframevr
   src/download_edge.cpp
   src/decoder_holders.cpp
   src/decoder_rescue.cpp
+  src/steam_players.cpp
   src/deletion.cpp
   src/passthrough.cpp
   src/picture_bars.cpp
