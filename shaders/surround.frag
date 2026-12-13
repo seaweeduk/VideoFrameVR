@@ -408,25 +408,29 @@ void main() {
     alpha = colourAlpha(min(sqrt(keyDistance2(s, keyRgb)), keyAt.x * keyAt.x), chroma);
 #else
     alpha = chromaAlpha(linearToSrgb(c), chroma);
-    if (kShrink && alpha > 0.0) {
-      // Shrink in its common mode: as below, a tap at a time (a loop: four
-      // taps live at once took twice the registers). A decoded frame's taps
-      // are its display values as they came, not taken to linear colour and
-      // back (the same but for rounding), except with TV gamma (main()).
+    const bool directShrink = kSource == kSourceYcbcr && kSeeThrough < 0;
+    if ((kShrink || (directShrink && chroma.w > 0.0)) && alpha > 0.0) {
+      // Common modes and Q08C: as below, a tap at a time (a loop: four
+      // taps live at once took twice the registers).
       vec2 texel = chroma.w / videoSize(tex, chromaTex);
       [[dont_unroll]] for (int i = 0; i < 4; ++i) {
         vec2 o = texel * vec2(i == 0 ? 1.0 : i == 1 ? -1.0 : 0.0, i == 2 ? 1.0 : i == 3 ? -1.0 : 0.0);
         vec3 s;
         if (isYuv()) {
           s = display(eyeUv + o);
-          if ((flags & kTvGamma) != 0u) s = linearToSrgb(clamp(displayLinear(s), 0.0, 1.0));
+          // A tap where green is not strongest cannot cut the picture.
+          // Both transfer curves preserve the order of the channels.
+          if (directShrink && s.g <= max(s.r, s.b)) continue;
+          // Keep the general pipeline's rounding at the cut. Common modes
+          // use the display values directly except with TV gamma.
+          if (directShrink || (flags & kTvGamma) != 0u) s = linearToSrgb(clamp(displayLinear(s), 0.0, 1.0));
         } else {
           s = linearToSrgb(clamp(tap(eyeUv + o), 0.0, 1.0));
         }
         alpha = min(alpha, chromaAlpha(s, chroma));
       }
     }
-    if (!kCommon && chroma.w > 0.0 && alpha > 0.0) {
+    if (!kCommon && !directShrink && chroma.w > 0.0 && alpha > 0.0) {
       // Shrink (general pipelines): cut where any neighbour that far away is
       // cut.
       vec2 texel = chroma.w / videoSize(tex, chromaTex);
