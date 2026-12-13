@@ -1,5 +1,9 @@
 # Screenshot credits
 
+The Drive-in screen shows a crop of the James Webb Space Telescope’s
+[“Cosmic Cliffs” in the Carina Nebula](https://science.nasa.gov/asset/webb/cosmic-cliffs-in-the-carina-nebula-nircam-image/).
+Image: NASA, ESA, CSA, STScI.
+
 The Stash screenshot shows these posters from the Blender open movies, cropped
 and resized, from Wikimedia Commons:
 
