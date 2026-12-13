@@ -569,6 +569,65 @@ void Menu::Impl::redrawStrip(bool stripAll, bool onlyTime) {
   }
 }
 
+void Menu::Impl::shiftSideOrDraw() {
+  if (!shiftSide()) {  // its columns alone
+    drawBrowserPart(static_cast<int>(side_.y) - 4, static_cast<int>(side_.y + side_.h) + 4,
+                    static_cast<int>(side_.x) - 4, static_cast<int>(side_.x + side_.w) + 4);
+    side_.drawn = side_.position;
+  }
+}
+
+bool Menu::Impl::shiftContent() {
+  return dialog_ == Dialog::WhatsNew ? shiftWhatsNew() : shiftList();
+}
+
+void Menu::Impl::drawBrowserParts(const std::vector<Damage>& parts) {
+  for (const Damage& d : parts) drawBrowserPart(d.y0, d.y1, d.x0, d.x1);
+}
+
+bool Menu::Impl::shiftAndDrawChanges(const std::vector<Damage>& damage, const std::vector<Damage>& pointed,
+                                     bool listMoved, bool sideMoved) {
+  const std::optional<double> drawn = dialog_ == Dialog::WhatsNew ? whatsNew_.drawn : list_.drawn;
+  const double listUp = !drawn                         ? 0
+                        : dialog_ == Dialog::WhatsNew ? whatsNew_.scroll - *drawn
+                                                      : (list_.offset + list_.fraction - *drawn) * list_.rowHeight;
+  const double sideUp = side_.drawn ? side_.position - *side_.drawn : 0;
+  if (sideMoved) shiftSideOrDraw();
+  if (!listMoved || shiftContent()) {
+    const int reach = static_cast<int>(std::ceil(std::max(std::abs(listUp), std::abs(sideUp))));
+    for (const Damage& d : damage)
+      drawBrowserPart(std::max(0, d.y0 - reach), std::min(kBrowserHeight, d.y1 + reach), d.x0,
+                      d.x1);
+    drawBrowserParts(pointed);
+    return true;
+  }
+  return false;
+}
+
+void Menu::Impl::replaceBrowser(bool asked) {
+  if (asked) published_.forget();  // not drawn into the texture shown meanwhile
+  if (!canvases_[kBrowser].beginUpdate()) {
+    dirty_ = true;
+    return;
+  }
+  drawnBand_ = scrollBand();
+  // All of it drawn anew, a band at a time: what its pictures and logos
+  // show is what the bands paint (pictureOf(), drawStudioMark()).
+  shownPictures_.clear();
+  logosComing_.clear();
+  BrowserBands& b = bands_.emplace();
+  begun_.view = view_;
+  begun_.copies.take(begun_.view);
+  begun_.offset = list_.offset;
+  begun_.fraction = list_.fraction;
+  begun_.side = side_.position;
+  begun_.page = pageScroll_;
+  begun_.whatsNew = whatsNew_.scroll;
+  // From the panel's top (a little above, the edge's margin clear).
+  b.top = static_cast<int>(panelTop_);
+  b.row = std::max(0, b.top - static_cast<int>(kit::kSpace));
+}
+
 void Menu::Impl::redraw() {
   if (setupShown()) {
     SetupPages::redraw(*this);
@@ -689,20 +748,10 @@ void Menu::Impl::redraw() {
   }
   browserHidden_ = false;
   if (!browser) return;
-  const auto shiftContent = [this] {
-    return dialog_ == Dialog::WhatsNew ? shiftWhatsNew() : shiftList();
-  };
-  const auto drawPointed = [&] {
-    for (const Damage& d : pointed) drawBrowserPart(d.y0, d.y1, d.x0, d.x1);
-  };
   if (movedOnly && !whole) {
-    if (sideMoved && !shiftSide()) {  // its columns alone
-      drawBrowserPart(static_cast<int>(side_.y) - 4, static_cast<int>(side_.y + side_.h) + 4,
-                      static_cast<int>(side_.x) - 4, static_cast<int>(side_.x + side_.w) + 4);
-      side_.drawn = side_.position;
-    }
+    if (sideMoved) shiftSideOrDraw();
     if (!listMoved || shiftContent()) {
-      drawPointed();
+      drawBrowserParts(pointed);
       return;
     }
   }
@@ -713,45 +762,18 @@ void Menu::Impl::redraw() {
   // where they were and where it took them.
   if (!whole && !movedOnly && (listMoved || sideMoved) &&
       area <= kBrowserWidth * kBrowserHeight / 4) {
-    const std::optional<double> drawn = dialog_ == Dialog::WhatsNew ? whatsNew_.drawn : list_.drawn;
-    const double listUp = !drawn                         ? 0
-                          : dialog_ == Dialog::WhatsNew ? whatsNew_.scroll - *drawn
-                                                        : (list_.offset + list_.fraction - *drawn) * list_.rowHeight;
-    const double sideUp = side_.drawn ? side_.position - *side_.drawn : 0;
-    if (sideMoved && !shiftSide()) {
-      drawBrowserPart(static_cast<int>(side_.y) - 4, static_cast<int>(side_.y + side_.h) + 4,
-                      static_cast<int>(side_.x) - 4, static_cast<int>(side_.x + side_.w) + 4);
-      side_.drawn = side_.position;
-    }
-    if (!listMoved || shiftContent()) {
-      const int reach = static_cast<int>(std::ceil(std::max(std::abs(listUp), std::abs(sideUp))));
-      for (const Damage& d : damage)
-        drawBrowserPart(std::max(0, d.y0 - reach), std::min(kBrowserHeight, d.y1 + reach), d.x0,
-                        d.x1);
-      drawPointed();
-      return;
-    }
+    if (shiftAndDrawChanges(damage, pointed, listMoved, sideMoved)) return;
   }
   if (whole || (!listMoved && !sideMoved && area > kBrowserWidth * kBrowserHeight / 4)) {
-    if (asked) published_.forget();  // not drawn into the texture shown meanwhile
-    if (!canvases_[kBrowser].beginUpdate()) {
-      dirty_ = true;
-      return;
-    }
-    drawnBand_ = scrollBand();
-    // All of it drawn anew, a band at a time: what its pictures and logos
-    // show is what the bands paint (pictureOf(), drawStudioMark()).
-    shownPictures_.clear();
-    logosComing_.clear();
-    startBands();
+    replaceBrowser(asked);
     return;
   }
   if (!fullWidth) {
-    for (const Damage& d : damage) drawBrowserPart(d.y0, d.y1, d.x0, d.x1);
+    drawBrowserParts(damage);
   } else {
     drawBrowserPart(first, end, left, right);
   }
-  drawPointed();
+  drawBrowserParts(pointed);
   if (first <= list_.top - 2 && end >= list_.bottom) list_.drawn = list_.offset + list_.fraction;
   if (side_.w > 0 && first <= side_.y - 2 && end >= side_.y + side_.h) side_.drawn = side_.position;
   if (dialog_ == Dialog::WhatsNew && fullWidth) whatsNew_.drawn = whatsNew_.scroll;
@@ -770,21 +792,6 @@ void Menu::Impl::drawBrowserPart(int y0, int y1, int x0, int x1) {
   drawBrowser(cr);
   cairo_restore(cr);
   canvas.upload(y0, y1, x0, x1);
-}
-
-// Once CairoCanvas::beginUpdate() has given it the spare image.
-void Menu::Impl::startBands() {
-  BrowserBands& b = bands_.emplace();
-  begun_.view = view_;
-  begun_.copies.take(begun_.view);
-  begun_.offset = list_.offset;
-  begun_.fraction = list_.fraction;
-  begun_.side = side_.position;
-  begun_.page = pageScroll_;
-  begun_.whatsNew = whatsNew_.scroll;
-  // From the panel's top (a little above, the edge's margin clear).
-  b.top = static_cast<int>(panelTop_);
-  b.row = std::max(0, b.top - static_cast<int>(kit::kSpace));
 }
 
 void Menu::Impl::drawNextBand() {
