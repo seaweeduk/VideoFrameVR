@@ -1640,7 +1640,6 @@ void VideoPlayer::setDirectVideo(DirectVideo* direct) {
 
 void VideoPlayer::setSharpened(bool sharpened) {
   sharpened_ = sharpened;
-  updateCapture();
 }
 
 void VideoPlayer::setFrameRead(bool read) {
@@ -1662,12 +1661,12 @@ void VideoPlayer::updateKeyedHdr() {
   if (directCurrent_ || directPending_) framePending_ = true;
 }
 
-// Q08C frames only pay where the eyes sample them: those mpv draws (mipmaps,
-// sharpening) each go through the converter first. A change applies from the
+// Q08C frames only pay where the eyes sample them: those mpv draws for
+// mipmaps go through the converter first. A change applies from the
 // next decoder (another file, a seek that reopens it); until then the video
 // keeps its capture, and frames the eyes cannot sample take the converter.
 void VideoPlayer::updateCapture() {
-  const bool q08c = direct_ && direct_->acceptsQ08c() && !mipmaps_ && !sharpened_;
+  const bool q08c = direct_ && direct_->acceptsQ08c() && !mipmaps_;
   if (q08c == q08cCapture_ || !mpv_) return;
   q08cCapture_ = q08c;
   setProperty(mpv_, "hwdec-v4l2-q08c", q08c ? "yes" : "no");
@@ -1847,7 +1846,7 @@ void VideoPlayer::render() {
     // below, from mpv's current frame. It only checks the target's size.
     export_.request = 1;
     export_.accept_q10c = direct_->acceptsQ10c() && !sharpened_ && !compressedRefused_;
-    export_.accept_q08c = direct_->acceptsQ08c() && !sharpened_ && !compressedRefused_;
+    export_.accept_q08c = direct_->acceptsQ08c() && !compressedRefused_;
     export_.exported = 0;
     mpv_opengl_fbo fbo{static_cast<int>(video_.backFramebuffer()), width_, height_, GL_SRGB8_ALPHA8};
     mpv_render_param params[] = {{MPV_RENDER_PARAM_OPENGL_FBO, &fbo},

@@ -59,7 +59,7 @@ layout(constant_id = 6) const bool kKeyFirst = false;
 const bool kCommon = kProjection >= 0;
 // Sharpen on uncut decoder planes, with anti-shimmer off. Keep the general
 // ray and neighbour positions, but each of the five samples is one tap.
-const bool kSharpPlanes = kSharpen && kSource == kSourcePlanes && kSeeThrough == 0;
+const bool kSharpPlanes = kSharpen && kSource >= kSourcePlanes && kSeeThrough == 0;
 const bool kMaskRedBlue = kSeeThrough == 3;
 const bool kMaskFirst = kSeeThrough == 1 || kMaskRedBlue;
 const bool kShrink = kSeeThrough == 5;

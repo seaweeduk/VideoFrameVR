@@ -133,8 +133,7 @@ class VideoPlayer {
   // from its full-size level only (bilinear); they are
   // made for each new frame only while on.
   void setMipmaps(bool enabled);
-  // Sharpening on: the scene has no pipelines for it with frames as the
-  // decoder wrote them (Q10C, Q08C: DirectVideo), so mpv converts them.
+  // Sharpening on: mpv converts Q10C frames to P010 for the eye shaders.
   void setSharpened(bool sharpened);
   // A mask or key reads the running video's frames (SeeThrough::readsFrame):
   // the scene reads no HDR frames handed out (DirectVideo), so mpv draws HDR
