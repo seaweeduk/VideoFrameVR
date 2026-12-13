@@ -34,7 +34,7 @@
 // mipmaps, footprint taps, the tone look, sharpening and the rarer cases);
 // otherwise a common mode, which samples the full-size level with one tap.
 // 0: 180 or 360, 1: fisheye, 2: either cubemap; 3 (the COLOUR_KEY build): 180,
-// 360 or fisheye.
+// 360 or fisheye. 4: opaque 180 alone, one tap from a Q08C frame.
 layout(constant_id = 0) const int kProjection = -1;
 // What tex holds (video.glsl's kSource...); -1: an image or planes, from the
 // draw (general pipelines only).
@@ -272,6 +272,19 @@ void main() {
     float reach = along * along - dot(viewer, viewer) + e.viewer.w * e.viewer.w;
     vec3 corrected = normalize(viewer + dir * (sqrt(max(reach, 0.0)) - along));
     dir = correct ? corrected : dir;
+  }
+  if (kProjection == 4) {
+    // Only the front hemisphere has a picture. There the longitude
+    // needs no quadrant correction. Keep the horizon itself (z = 0).
+    if (dir.z > 0.0) {
+      fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
+    vec2 uv = vec2(0.5 + atan(dir.x / max(-dir.z, 1e-20)) / PI,
+                   0.5 - asin(clamp(dir.y, -1.0, 1.0)) / PI);
+    vec2 margin = max(vec2(0.0005), 0.5 / (videoSize(tex, chromaTex) * eyeScale));
+    fragColor = vec4(tap(eyeOffset + clamp(uv, margin, 1.0 - margin) * eyeScale), 1.0);
+    return;
   }
   bool inside;
   vec2 uv = surroundUv(dir, projection, inside);

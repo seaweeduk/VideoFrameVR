@@ -211,6 +211,8 @@ class Pipelines {
   // Binds the colour key's mask (KeyMask::set) as set 1 for a colour-keyed
   // pipeline of the scene's layout, or of a Q08C siting's (-1: the scene's).
   void bindKeyMask(VkCommandBuffer cmd, int q08cSiting, VkDescriptorSet set) const;
+  // Q08C, opaque 180 with the density map, no flip or picture effects.
+  VkPipeline frontHemisphere(SurroundSource source) const { return front_[source - kYcbcr]; }
   // A common mode's pipeline, with this finish.
   VkPipeline surround(SurroundProjection projection, SurroundSource source, SurroundCut cut,
                       bool plain, SurroundFinish finish) const {
@@ -371,6 +373,7 @@ class Pipelines {
   VkPipeline captureQ08c_[kQ08cSitings] = {};
   // Per finish; for the eye pass and the plain one.
   VkPipeline surround_[kFinishCount][2][kProjectionCount][kSourceCount][kCutCount] = {};
+  VkPipeline front_[kQ08cSitings] = {};
   // Mask read after or before the picture; without and with the tone look.
   VkPipeline keyed_[2][2][kSourceCount] = {};
   VkPipeline keyDistance_[kSourceCount] = {}, keyReach_ = VK_NULL_HANDLE;
