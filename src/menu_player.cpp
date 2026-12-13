@@ -117,7 +117,7 @@ void Menu::Impl::layoutStripTop(StripLayout& strip) {
   const PlaybackState& p = view_.playback;
   using namespace strip;
   strip.beginTabs(kLeft + kInset + textWidth("00:00", kClockSize, false) + kit::kSpace);
-  auto tab = [&](Icon icon, const char* label, bool open, std::function<void()> show) {
+  auto tab = [&](Icon icon, const char* label, bool open, std::function<void()> show) -> Button& {
     return strip.tab(label, icon, open, [this, open, show] {
       if (open)
         showPage(Page::Main);
@@ -126,8 +126,7 @@ void Menu::Impl::layoutStripTop(StripLayout& strip) {
       return MenuCommand{};
     });
   };
-  // Any of the main menu's own pages (Stash's Scene tab, Video settings and
-  // Stereo focus have tabs of their own).
+  // Any of the main menu's own pages.
   const bool browsing = page_ == Page::Files || page_ == Page::Library || page_ == Page::Settings ||
                         page_ == Page::Network || page_ == Page::Offline ||
                         page_ == Page::Places || stashListPage();
@@ -135,7 +134,11 @@ void Menu::Impl::layoutStripTop(StripLayout& strip) {
   tab(Icon::FormatDome, t.videoSettings, page_ == Page::VideoSettings,
       [this] { showPage(Page::VideoSettings); });
   tab(Icon::Focus, t.stereoFocus, page_ == Page::Focus, [this] { showPage(Page::Focus); });
-  if (stash_) StashPages::layoutSceneTab(*this, strip);  // Stash's Scene tab, while it is on
+  const bool info = page_ == Page::Info;
+  tab(Icon::Info, t.info.tab, info, [this] {
+    showPage(Page::Info);
+    if (stashMenu_) StashPages::enterSceneDetails(*this);
+  }).disabled = !info && (view_.currentFile.empty() || view_.photo);
   strip_.infoX = strip.endTabs() + kit::kSpace;
   const Button& quit = strip.quit(kRight, t.quitApp, [this] {
     openDialog(Dialog::ConfirmQuit, "");
@@ -421,11 +424,7 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
     if (track.selected && track.type == "sub") subtitle = &track;
   }
   if (audioTracks > 1 && !view_.photo) {
-    std::string label = audio ? upper(audio->codec) : std::string(t.noAudio);
-    if (audio && p.audioChannels == 1) label += " Mono";
-    else if (audio && p.audioChannels == 2) label += " Stereo";
-    else if (audio && p.audioChannels == 6) label += " 5.1";
-    else if (audio && p.audioChannels == 8) label += " 7.1";
+    std::string label = audio ? audioFormat(p, *audio, t) : t.noAudio;
     if (audio) label += " (" + std::string(t.track) + " " + std::to_string(audio->id) + ")";
     listTool(Icon::Audio, label, Dropdown::Audio);
   }

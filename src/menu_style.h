@@ -142,6 +142,12 @@ constexpr int kListSize = 25, kListSubSize = 22;
 // The browser, in its texture's pixels: the navigation column on the left,
 // then the central page from kPageX.
 constexpr double kPagePad = 24;
+namespace info {
+constexpr double kLeft = kPageX + kPagePad, kCoverWidth = 620;
+constexpr double kRightX = kLeft + kCoverWidth + kit::kSpaceWide;
+constexpr double kRight = kPageX + kPageWidth - kPagePad;
+constexpr double kOfflineH = 124, kOfflineY = kBrowserHeight - kPagePad - kOfflineH;
+}  // namespace info
 constexpr double kNavRowH = 56, kPlaceRowH = 48;  // section rows, and places under them
 constexpr int kNavPlaces = 11;                     // at most so many places
 // The navigation column's rows (the kit's): kit::kSpace inside its panel,
@@ -199,7 +205,7 @@ constexpr double kCardStarsX = 14, kCardStarsUp = 46;
 // The strip itself: a fade to dark over the picture's bottom, under the
 // stars and the plays.
 constexpr double kCoverStripH = 52;
-// The space before the strip's and the Scene tab's stars (not theirs).
+// The space before the strip's and the Info tab's stars (not theirs).
 constexpr double kRatingLeadW = 30;
 // The fields lists are sorted by (Strings::sortFields), each ascending and
 // descending.

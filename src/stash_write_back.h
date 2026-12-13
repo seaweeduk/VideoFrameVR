@@ -45,7 +45,7 @@ struct StashSendPlan {
   std::string error;                   // Failed
 };
 
-// Tags edited on the Scene tab, saved to one scene: how the last save went.
+// Tags edited on the Info tab, saved to one scene: how the last save went.
 // Not kept anywhere: the page keeps the edits until a save works.
 struct StashTagSave {
   enum class State { None, Saving, Saved, Failed } state = State::None;

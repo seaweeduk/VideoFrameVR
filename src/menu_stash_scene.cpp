@@ -12,27 +12,20 @@
 #include <pango/pangocairo.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 
-// The strip's Scene tab (docs/stash.md): the playing video's Stash details
-// on the page, beside the navigation. On the left its cover, the app's
-// rating and plays, and the file; on the right a column that scrolls on its
+// Info's right column for a matched video. It scrolls on its
 // own (Menu::SideColumn): the title, studio and date, the shown performers
 // as portraits, the details and the tags as chips to choose, or in their
-// place the similar scenes; under it where to go next. A video Stash
-// doesn't know gets a short note why. Nothing here reads files or waits:
+// place the similar scenes; under it where to go next. Nothing here reads files or waits:
 // the catalog and the images are in memory, and the similar scenes are
 // scored once per scene; tag statistics are built on the catalog worker.
 
 namespace {
 
 constexpr double kTop = kPagePad;
-constexpr double kLeftW = 620;  // the cover and the file
-constexpr double kCoverH = kLeftW * 9 / 16;
-constexpr double kLeftX = kPageX + kPagePad;
-constexpr double kRightX = kLeftX + kLeftW + 32;
-constexpr double kRight = kPageX + kPageWidth - kPagePad;
+using info::kRight;
+using info::kRightX;
 constexpr double kTextW = kRight - kRightX - 20;  // the column's content, clear of its scroll mark
 constexpr double kActionH = 64;
 constexpr double kActionY = kBrowserHeight - kPagePad - kActionH;
@@ -47,11 +40,6 @@ constexpr int kDetailLines = 3, kAllDetailLines = 40;
 constexpr size_t kSimilarCount = 12;
 constexpr double kTileGap = kGalleryGap;
 constexpr double kLogoShare = 0.36;  // of a tile's picture, as menu_stash_covers.cpp draws it
-
-std::string upper(std::string s) {
-  for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-  return s;
-}
 
 // How many lines `text` wraps to in w at `size`, and how high at most
 // `lines` of them are, as drawTextLines() draws them.
@@ -102,27 +90,9 @@ std::vector<std::pair<int, std::string>> similarScenes(const StashCatalog& c, in
 
 }  // namespace
 
-// The tab between Stereo focus and Quit, there while Stash is on whatever
-// plays, so the strip never shifts; greyed while nothing local plays.
-void StashPages::layoutSceneTab(Impl& m, Menu::Impl::StripLayout& strip) {
-  const bool open = m.page_ == Menu::Impl::Page::StashSceneDetails;
-  Button& b = strip.tab(strings().stashScene.tab, Menu::Impl::Icon::None,
-                        open, [&m, open] {
-                          if (open)
-                            m.showPage(Menu::Impl::Page::Main);
-                          else
-                            showSceneDetails(m);
-                          return MenuCommand{};
-                        });
-  b.part = PartKind::Stash, b.look = static_cast<int>(StashLook::Tab);
-  b.stashIcon = static_cast<int>(StashIcon::Stash);
-  b.disabled = !open && (m.view_.currentFile.empty() || m.view_.streaming || m.view_.photo);
-}
-
-// The page has the side column to itself: the rail's place is kept for it.
-void StashPages::showSceneDetails(Impl& m) {
+// Keep the list rail's scroll position while Info uses the side column.
+void StashPages::enterSceneDetails(Impl& m) {
   StashSceneTab& d = state(m).sceneTab;
-  m.showPage(Menu::Impl::Page::StashSceneDetails);
   d.otherSide = m.side_.position;
   m.side_.position = d.video.path == m.view_.currentFile ? d.video.scroll : 0;
 }
@@ -133,18 +103,15 @@ void StashPages::leaveSceneDetails(Impl& m) {
   m.side_.position = d.otherSide;
 }
 
-// Each frame while it shows: a new catalog, the library's ratings and
-// plays, a sync started or done (the note on a video Stash doesn't know),
-// or a tag save's progress.
+// A new catalog, a sync starting or finishing, or a tag save's progress.
 void StashPages::updateSceneDetails(Impl& m) {
   followTagSaves(m);
-  if (m.page_ != Menu::Impl::Page::StashSceneDetails) return;
+  if (m.page_ != Menu::Impl::Page::Info) return;
   StashSceneTab& d = state(m).sceneTab;
   const StashStatus& status = m.stash_->status();
   const StashWriteBack* w = m.stash_->writeBack();
   StashSceneTab::Shown now;
   now.catalog = m.stash_->generation();
-  now.library = m.library_ ? m.library_->generation() : 0;
   if (!status.syncing()) now.lastSync = status.lastSync;
   if (w) now.save = w->tagSave().state;
   if (d.shown == now) return;
@@ -202,7 +169,7 @@ void StashPages::stopTags(Impl& m) {
   d.editing.reset();
   if (d.video.column == StashSceneTab::Column::AddTags) d.video.column = StashSceneTab::Column::About;
   // Add tags' keyboard (a save that worked ends the edit on any page).
-  if (st.typing == StashMenu::Typing::Tags && m.page_ == Menu::Impl::Page::StashSceneDetails)
+  if (st.typing == StashMenu::Typing::Tags && m.page_ == Menu::Impl::Page::Info)
     m.editing_ = false;
 }
 
@@ -213,12 +180,9 @@ struct StashPages::SceneDetails {
   Impl& m;
   StashMenu& st;
   StashSceneTab& d;
-  const StashStrings& ts;
   const StashSceneStrings& t;
   const Strings& base;
   const StashCatalog* c;
-  const std::string& path;
-  const bool local;
   const int index;
   const StashScene* s;
   const bool male, canEdit, typing;
@@ -240,8 +204,6 @@ struct StashPages::SceneDetails {
   std::string summary;  // "2 added, 1 removed"
   bool busy = false, failed = false;
 
-  void leftColumn();
-  void notInStash();
   void tagChanges();
   void addTags();
   void about();
@@ -251,7 +213,6 @@ struct StashPages::SceneDetails {
   void similar();
   void showColumn();
   void actions();
-  void finish();
 
   void text(double x, double ty, double w, double h, const std::string& label, int size, bool dim,
             int lines);
@@ -266,16 +227,15 @@ struct StashPages::SceneDetails {
   static bool saving(Impl& m);
 };
 
-void StashPages::layoutSceneDetails(Impl& m) {
+bool StashPages::layoutSceneDetails(Impl& m) {
   StashMenu& st = state(m);
   StashSceneTab& d = st.sceneTab;
-  const StashStrings& ts = strings().stash;
   const StashSceneStrings& t = strings().stashScene;
   const Strings& base = strings();
   const StashCatalog* c = catalog(m);
   if (c) st.takeChanges(sources(m));  // the scenes hidden away from home
   const std::string& path = m.view_.currentFile;
-  const bool local = !path.empty() && !m.view_.streaming;
+  const bool local = !path.empty() && !m.view_.streaming && !m.view_.photo;
   // A copy on this device: its video's scene.
   const int index = c && local && m.stashCovers_ ? m.stashCovers_->sceneIndex(path) : -1;
   const StashScene* s = index >= 0 ? &c->scenes()[index] : nullptr;
@@ -293,19 +253,16 @@ void StashPages::layoutSceneDetails(Impl& m) {
     m.side_.position = 0;
   }
   const bool typing = d.adding() && m.editing_ && st.typing == StashMenu::Typing::Tags;
-  // Pictures arriving redraw all of the page.
-  m.list_.top = kTop;
-  m.list_.bottom = kListBottom;
-  d.dividerY = d.boxY = d.boxH = 0;
-  cairo_t* measure = m.canvases_[kMain].cr();
-  SceneDetails p{m, st, d, ts, t, base, c, path, local, index, s, male, canEdit, typing, measure};
-  p.leftColumn();
-  // A video Stash doesn't know, nothing playing, or no catalog yet.
   if (!s) {
-    p.notInStash();
-    p.finish();
-    return;
+    m.stash_->images().want({});
+    if (local && c && !isStashScene(path)) syncUnmatched(m, *c, path);
+    return false;
   }
+  cairo_t* measure = m.canvases_[kMain].cr();
+  SceneDetails p{m, st, d, t, base, c, index, s, male, canEdit, typing, measure};
+  if (m.stashCoversShown() && !s->cover.empty())
+    p.wanted.push_back(Stash::coverRequest(*s, stashPixels(info::kCoverWidth)));
+  if (m.view_.thumbnails && !m.stashCovers_->coverComing(path)) p.frames.push_back(path);
   p.tagChanges();
   switch (d.video.column) {
     case StashSceneTab::Column::About:
@@ -322,126 +279,44 @@ void StashPages::layoutSceneDetails(Impl& m) {
   p.showColumn();
   p.actions();
   if (typing) m.layoutKeyboard();
-  p.finish();
+  m.stash_->images().want(p.wanted);
+  if (m.thumbnailer_) m.thumbnailer_->want(p.frames, stashPixels(info::kCoverWidth));
+  return true;
 }
 
-// The left column: the cover (drawn by the heading), the rating and plays, the file.
-void StashPages::SceneDetails::leftColumn() {
-  if (local && s && m.stashCoversShown() && !s->cover.empty())
-    wanted.push_back(Stash::coverRequest(*s, stashPixels(kLeftW)));
-  if (local && m.view_.thumbnails && !m.stashCovers_->coverComing(path)) frames.push_back(path);
-  double y = kTop + kCoverH + 18;
-  if (local && !m.view_.photo && m.library_ && m.library_->available()) {
-    m.addLabel(kLeftX, y, 140, 56, t.yourRating, kHintSize, true);
-    m.buttons_.push_back(m.ratingButton(path, m.current_.rating, kBrowser,
-                                        kLeftX + 140 + kRatingLeadW, y, 50, 56));
-    y += 62;
-    const VideoRecord& r = m.current_;
-    std::string plays = t.notPlayed;
-    if (r.playCount > 0) {
-      plays = stashPrinted(t.played, r.playCount);
-      if (r.lastPlayedAt > 0)
-        plays += "  ·  " + stashPrinted(t.lastPlayed, stashAgo(r.lastPlayedAt));
-    }
-    m.addLabel(kLeftX, y, kLeftW, 34, plays, kit::kWellSize, false);
-    y += 36;
-  }
-  if (local) {
-    d.dividerY = y + 8;
-    y += 22;
-    const int w = s && s->width > 0 ? s->width : m.view_.videoWidth;
-    const int h = s && s->height > 0 ? s->height : m.view_.videoHeight;
-    const double fps = s && s->fps > 0 ? s->fps : m.view_.playback.fps;
-    const std::string codec = s && !s->codec.empty() ? s->codec : m.view_.playback.videoCodec;
-    std::vector<std::string> first;
-    if (w > 0 && h > 0) first.push_back(std::to_string(w) + " × " + std::to_string(h));
-    if (!m.view_.photo) {
-      first.push_back(upper(codec));
-      if (fps > 0) first.push_back(stashPrinted("%.4g fps", fps));
-    }
-    // The format it plays in.
-    const VideoFormat& f = m.view_.format;
-    std::string format = ts.flat;
-    if (f.projection != Projection::Flat || f.stereo != StereoLayout::Mono) {
-      format = std::string(f.projection != Projection::Flat ? ts.vr : ts.flat) + " · " +
-               base.projections[static_cast<int>(f.projection)];
-      if (f.stereo != StereoLayout::Mono) format += std::string(" · ") + base.stereo[static_cast<int>(f.stereo)];
-    }
-    const double duration = s && s->duration > 0 ? s->duration : m.view_.playback.duration;
-    const std::string second =
-        stashJoined({format, duration > 0 && !m.view_.photo ? formatTime(duration) : "",
-                     s ? sizeText(s->size) : ""});
-    for (const std::string& line : {stashJoined(first), second}) {
-      m.addLabel(kLeftX, y, kLeftW, 34, line, kit::kWellSize, false);
-      y += 34;
-    }
-    m.addLabel(kLeftX, y + 6, kLeftW, 0, isStashScene(path) ? t.fromStash : path, kHintSize, true, 2);
-    // Offline: Download, or how its download is doing (menu_offline.cpp).
-    if (!m.view_.photo && !typing)  // the keyboard is there
-      m.addOfflineBox(path, kLeftX, kActionY + kActionH - 124, kLeftW, 124);
-  }
-}
-
-void StashPages::SceneDetails::finish() {
-  m.stash_->images().want(wanted);
-  if (m.thumbnailer_) m.thumbnailer_->want(frames, stashPixels(kLeftW));
-}
-
-// A video Stash doesn't know, nothing playing, or no catalog yet.
-void StashPages::SceneDetails::notInStash() {
-  if (path.empty()) {
-    m.addLabel(kRightX, kTop - 4, kRight - kRightX, 48, t.nothingPlaying, kit::kRowSize, true);
-  } else if (!c && local) {
-    const StashStatus::Failed* failed = m.stash_->status().failed();
-    m.addLabel(kRightX, kTop - 4, kRight - kRightX, 48,
-               !failed                                   ? std::string(ts.loading)
-               : failed->problem == StashProblem::TooOld ? failed->error
-                                                         : std::string(ts.noCatalog),
-               kit::kRowSize, true);
-  } else {
-    m.addLabel(kRightX, kTop - 4, kRight - kRightX, 48,
-               local ? path.substr(path.find_last_of('/') + 1) : m.view_.playback.title, kit::kTitleSize, false);
-    d.boxY = kTop + 64;
-    d.boxH = local ? 300 : 180;
-    const double bx = kRightX + 28, bw = kRight - kRightX - 56;
-    m.addLabel(bx + 46, d.boxY + 22, bw - 46, 40, t.notInStash, kit::kRowSize, false);
-    // Where Stash's folders are here: its library folders mapped, else
-    // the mappings' folders.
-    std::vector<std::string> folders;
-    if (c)
-      for (const StashCatalogFolder& f : c->folders())
-        if (!f.folder.empty())
-          if (std::string here = m.view_.stash->localPath(f.folder); !here.empty())
-            folders.push_back(std::move(here));
-    if (folders.empty())
-      for (const StashFolderMap& f : m.view_.stash->folders) folders.push_back(f.to);
-    const bool inside = std::any_of(folders.begin(), folders.end(), [&](const std::string& f) {
-      return !f.empty() && stashUnder(path, f);
-    });
-    std::string shown;
-    for (const std::string& f : folders) shown += (shown.empty() ? "" : ", ") + f;
-    const std::string why = !local   ? t.notLocal
-                            : inside ? t.notScanned
-                                     : stashPrinted(t.outsideFolders, shown);
-    m.addLabel(bx, d.boxY + 76, bw, 0, why, kit::kWellSize, true, 3);
-    if (local) {
-      const StashStatus& status = m.stash_->status();
-      Button sync = m.textButton(ts.syncNow, Menu::Impl::Icon::None, command(MenuCommand::SyncStash));
-      sync.tooltip = ts.tipSync;
-      sync.panel = kBrowser;
-      sync.x = bx;
-      sync.y = d.boxY + d.boxH - 28 - 56;
-      sync.h = 56;
-      sync.disabled = status.syncing();
-      m.buttons_.push_back(sync);
-      const std::string state =
-          status.syncing() ? ts.syncing
-          : status.lastSync > 0
-              ? stashPrinted(t.lastSync, stashAgo(status.lastSync), stashScenes(status.scenes))
-              : ts.notSynced;
-      m.addLabel(sync.x + sync.w + 24, sync.y, bw - sync.w - 24, 56, state, kHintSize, true);
+// A missing match is only interesting inside the server's library. Keep
+// its remedy below the file, clear of both track information and downloads.
+void StashPages::syncUnmatched(Impl& m, const StashCatalog& c, const std::string& path) {
+  const StashSettings& settings = *m.view_.stash;
+  bool mapped = false, inside = false;
+  for (const auto& folder : c.folders()) {
+    if (folder.folder.empty()) continue;
+    const std::string here = settings.localPath(folder.folder);
+    if (here.empty()) continue;
+    mapped = true;
+    if (stashUnder(path, here)) {
+      inside = true;
+      break;
     }
   }
+  if (!mapped)
+    for (const auto& folder : settings.folders)
+      if (!folder.to.empty() && stashUnder(path, folder.to)) inside = true;
+  if (!inside) return;
+  const StashStrings& t = strings().stash;
+  const bool syncing = m.stash_->status().syncing();
+  const double y = info::kOfflineY - kit::kSpace - kit::kRowH;
+  m.addLabel(info::kLeft, y - hintHeight(3) - kit::kSpace, info::kCoverWidth, 0,
+             strings().stashScene.notScanned, kHintSize, true, 3);
+  Button sync = m.textButton(syncing ? t.syncing : t.syncNow, Menu::Impl::Icon::Refresh,
+                             command(MenuCommand::SyncStash));
+  sync.tooltip = t.tipSync;
+  sync.panel = kBrowser;
+  sync.x = info::kLeft;
+  sync.y = y;
+  sync.h = kit::kRowH;
+  sync.disabled = syncing;
+  m.buttons_.push_back(sync);
 }
 
 void StashPages::SceneDetails::text(double x, double ty, double w, double h,
@@ -1206,46 +1081,11 @@ void StashPages::SceneDetails::actions() {
 }
 
 
-// Under the buttons: the cover (or the app's own frame), the line over the
-// file, and the box of a video Stash doesn't know.
-void StashPages::drawSceneDetailsHeading(const Impl& m, cairo_t* cr) {
-  const StashSceneTab& d = m.stashMenu_->sceneTab;
-  const Palette& pal = m.palette();
-  const std::string& path = m.view_.currentFile;
-  if (!path.empty() && !m.view_.streaming) {
-    m.drawThumbnail(cr, path, kLeftX, kTop, kLeftW, kCoverH, 14);
-  } else {
-    roundedRect(cr, kLeftX, kTop, kLeftW, kCoverH, 14);
-    cairo_set_source_rgba(cr, 1, 1, 1, 0.06);
-    cairo_fill(cr);
-  }
-  if (d.dividerY > 0) {
-    cairo_rectangle(cr, kLeftX, d.dividerY, kLeftW, 1.5);
-    setColor(cr, pal.rule);
-    cairo_fill(cr);
-  }
-  if (d.boxH > 0) {
-    m.drawFinish(cr, Finish::Sunk, kRightX, d.boxY, kRight - kRightX, d.boxH, kit::kGroupCorner);
-    const double dim[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
-    drawIcon(cr, StashIcon::Stash, kRightX + 28 + 16, d.boxY + 22 + 20, 32, dim);
-  }
-}
-
 void StashPages::drawSceneButton(const Impl& m, cairo_t* cr, const Button& b,
                                  const double ink[4]) {
   const Palette& pal = m.palette();
   const double dim[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
   switch (static_cast<StashLook>(b.look)) {
-    case StashLook::Tab: {  // as the strip's other tabs, with Stash's mark
-      double icon[4];
-      m.iconInk(b, ink, icon);
-      const double iconX = b.x + kit::kSpace, textX = iconX + strip::kTabIcon + strip::kTabIconGap;
-      drawIcon(cr, StashIcon::Stash, iconX + strip::kTabIcon / 2, b.y + b.h / 2, strip::kTabIcon,
-               icon);
-      m.drawText(cr, b.label, textX, b.y, b.x + b.w - textX - kit::kSpace + 4, b.h, b.fontSize,
-                 false, false, ink[0], ink[1], ink[2]);
-      return;
-    }
     case StashLook::TagChip: {
       // Its label and count on the chip's own finish (raised, latched while
       // chosen); More and "+N more" in the accent, as links. Editing:

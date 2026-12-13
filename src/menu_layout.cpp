@@ -100,9 +100,11 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
          m.pageScrollMax_ = 0;  // over the keyboard, it fits
      },
      nullptr, nullptr, nullptr, nullptr, nullptr},
-    {Page::StashSceneDetails, PageKind::kStash | PageKind::kThumbnails, StashPages::layoutSceneDetails,
-     [](Impl& m, cairo_t* cr) { StashPages::drawSceneDetailsHeading(m, cr); },
-     StashPages::leaveSceneDetails, nullptr, nullptr, nullptr},
+    {Page::Info, PageKind::kThumbnails,
+     [](Impl& m) { m.layoutInfo(); },
+     [](Impl& m, cairo_t* cr) { m.drawInfo(cr); },
+     [](Impl& m) { if (m.stashMenu_) StashPages::leaveSceneDetails(m); },
+     [](Impl& m, const MenuView& view) { m.updateInfo(view); }, nullptr, nullptr},
     {Page::Pin, PageKind::kGrouped, [](Impl& m) { m.layoutPinPage(); }, nullptr,
      [](Impl& m) {
        // Settings' steps are left with the page; locked, it stays.

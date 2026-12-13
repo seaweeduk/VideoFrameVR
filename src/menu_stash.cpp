@@ -100,7 +100,7 @@ void StashPages::update(Impl& m) {
       s.covers != st.settings.covers) {
     if (scenes) m.dirty_ = true;
   }
-  if (s.writeBack != st.settings.writeBack && m.page_ == Menu::Impl::Page::StashSceneDetails)
+  if (s.writeBack != st.settings.writeBack && m.page_ == Menu::Impl::Page::Info)
     m.dirty_ = true;  // Edit tags
   if (st.settings != s) st.settings = s;
   const StashStatus& now = m.stash_->status();

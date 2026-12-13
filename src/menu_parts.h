@@ -97,6 +97,9 @@ struct Menu::Impl::Field {
 // A connection's state on a status row: its lamp.
 enum class Lamp { None, Ok, Busy, Failed };
 
+// The selected track's source format, shared by Info and the audio picker.
+std::string audioFormat(const PlaybackState& p, const Track& track, const Strings& t);
+
 // A value row's text (Row::format()): the number and its unit; on
 // Magnify's scale, the number.
 inline std::function<std::string(int, bool)> withUnit(const char* unit) {

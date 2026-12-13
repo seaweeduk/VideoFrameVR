@@ -162,6 +162,7 @@ class VideoPlayer {
   // on top of what pipelining delays it by.
   void setAudioOffset(int milliseconds);
   bool spatialAvailable() const { return spatial_.available(); }
+  bool spatialActive() const { return spatial_.active(); }
   bool spatialUnsupportedTrack() const { return spatial_.unsupportedTrack(); }
   void setSpatialAudio(bool enabled) { spatial_.setEnabled(enabled); }
   SpatialScene& spatialScene() { return spatial_.scene(); }

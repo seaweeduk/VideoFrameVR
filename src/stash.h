@@ -80,7 +80,7 @@ class Stash {
   void planSend();
   void sendPlanned();
   void closeSend();
-  // The Scene tab's Edit tags: adds and removes these Stash tag ids on a
+  // The Info tab's Edit tags: adds and removes these Stash tag ids on a
   // scene (writeBack()->tagSave() says how it went), only while write-back
   // is on. Once saved, a sync brings the catalog up to date.
   void saveTags(int64_t scene, std::vector<int64_t> add, std::vector<int64_t> remove);

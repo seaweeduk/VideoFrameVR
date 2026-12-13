@@ -596,7 +596,21 @@ Strings japaneseStrings(const Strings& english) {
   s.stash.yearOrder[0] = "新しい順";
   s.stash.yearOrder[1] = "古い順";
 
-  s.stashScene.tab = "シーン";
+  s.info.tab = "情報";
+  s.info.video = "映像";
+  s.info.file = "ファイル";
+  s.info.bitrate = "平均ビットレート";
+  s.info.totalBitrate = "総ビットレート";
+  s.info.projection = "投影方式";
+  s.info.decoding = "デコード";
+  s.info.hardware = "ハードウェア";
+  s.info.software = "ソフトウェア";
+  s.info.mono = "モノラル";
+  s.info.stereo = "ステレオ";
+  s.info.spatialVr = "VR 動画ではオフ";
+  s.info.unavailable = "利用不可";
+  s.info.active = "有効";
+  s.info.channels = "%d チャンネル";
   s.stashScene.yourRating = "評価";
   s.stashScene.played = "再生%d回";
   s.stashScene.lastPlayed = "前回：%s";
@@ -625,12 +639,7 @@ Strings japaneseStrings(const Strings& english) {
   s.stashScene.with = "出演：%s";
   s.stashScene.tagsInCommon = "共通タグ%d件";
   s.stashScene.oneTagInCommon = "共通タグ1件";
-  s.stashScene.notInStash = "この動画はStashにありません";
-  s.stashScene.outsideFolders = "Stashの対象フォルダ (%s) 外です。出演者・スタジオ・タグは表示できません。";
   s.stashScene.notScanned = "このファイルのシーンがありません。Stashでスキャン後に同期してください。";
-  s.stashScene.notLocal = "Stash連携はこのPC上の動画のみ対応。";
-  s.stashScene.lastSync = "最終同期：%s · %s";
-  s.stashScene.nothingPlaying = "再生中の動画はありません";
   s.stashScene.fromStash = "Stashから再生";
   s.stashScene.tipTagOrders[0] = "多くのシーンに付いているタグから表示。";
   s.stashScene.tipTagOrders[1] = "珍しいタグから表示。4シーン未満のタグは最後。";

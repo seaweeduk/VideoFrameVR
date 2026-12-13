@@ -185,6 +185,7 @@ add_executable(videoframevr
   src/menu_parts.cpp
   src/menu_places.cpp
   src/menu_player.cpp
+  src/menu_info.cpp
   src/menu_presets.cpp
   src/menu_rating.cpp
   src/menu_redraw.cpp

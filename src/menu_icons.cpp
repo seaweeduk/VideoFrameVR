@@ -725,6 +725,16 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
       cairo_stroke(cr);
       cairo_restore(cr);
       break;
+    case Icon::Info:
+      beginIcon24(cr, x, y, s);
+      cairo_arc(cr, 12, 12, 9.5, 0, 2 * M_PI);
+      cairo_move_to(cr, 12, 11.5);
+      cairo_line_to(cr, 12, 16.5);
+      cairo_stroke(cr);
+      cairo_arc(cr, 12, 7.7, 1.2, 0, 2 * M_PI);
+      cairo_fill(cr);
+      cairo_restore(cr);
+      break;
     case Icon::Warning:
       // A triangle with "!" in it.
       beginIcon24(cr, x, y, s);
@@ -994,6 +1004,7 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Caret:
     case Icon::Controller:
     case Icon::Warning:
+    case Icon::Info:
     case Icon::Headset:
     case Icon::Computer:
     case Icon::StopAtEnd:

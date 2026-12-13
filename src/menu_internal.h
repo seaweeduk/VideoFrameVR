@@ -180,7 +180,7 @@ struct Menu::Impl {
     if (view_.keyPicking) return false;  // the page is hidden
     if (dialog_ == Dialog::WhatsNew) return whatsNew_.max > 0;  // its notes, over the page
     return pageIs(PageKind::kList) || (groupedPage() && pageScrollMax_ > 0) ||
-           (page_ == Page::StashSceneDetails && side_.w > 0 && side_.max > 0);
+           (page_ == Page::Info && side_.w > 0 && side_.max > 0);
   }
 
   bool textInputActive() const { return editingFilter(); }
@@ -230,7 +230,7 @@ struct Menu::Impl {
 
   enum class Page { Main, Settings, VideoSettings, Files, Library, Focus, StashScenes, StashHome, StashPerformers, StashPerformer,
                     StashStudios, StashStudio, Network, Offline, Places,
-                    StashSceneDetails,  // the strip's Scene tab (menu_stash_scene.cpp)
+                    Info,  // the playing video, with its scene when matched
                     Pin,  // the app lock's PIN asked for (menu_app_lock.cpp)
                     Count };  // kPages' size, not a page
   // What each page is and does, by Page (kPages, menu_layout.cpp).
@@ -268,7 +268,7 @@ struct Menu::Impl {
                     Globe, FormatDome, ProjFlat, Proj180, Proj360,
                     Fisheye180, Fisheye190, Fisheye200, Cube, StereoMono, StereoSbs, StereoTb,
                     Slideshow, JumpTop, JumpBottom, Grid, MenuLines, Focus, Audio, Subtitles, Chapters,
-                    LoopPart, List, Star,
+                    LoopPart, List, Star, Info,
                     StarFilled, Search, Library, Video, Pin, MoveUp, MoveDown,
                     Download, Check, Card, Storage, Close, Pencil, Plus,
                     Refresh, Arrow, ArrowRight, Chevron, Caret, Trigger, Controller, Warning,
@@ -736,6 +736,10 @@ struct Menu::Impl {
   void drawPopups(cairo_t* cr, int panel);
   // The strip's rows (menu_player.cpp): the top one, the tools and the transport.
   void layoutStripTop(StripLayout& strip);
+  struct InfoLayout;
+  void layoutInfo();
+  void drawInfo(cairo_t* cr);
+  void updateInfo(const MenuView& view);
   void layoutTools(StripLayout& strip);
   void layoutTransport(StripLayout& strip);
   // Offline downloads (menu_offline.cpp).
@@ -843,7 +847,7 @@ struct Menu::Impl {
   void scrollWhatsNew(double pixels);
   bool shiftWhatsNew();
   bool overWhatsNewNotes() const;
-  // The Scene tab's box (menu_stash_scene.cpp): Download, or the state.
+  // Info's offline box: Download, or the state.
   void addOfflineBox(const std::string& path, double x, double y, double w, double h);
   // The tab "Main menu": the browser where it was last.
   void showBrowser();
@@ -971,6 +975,7 @@ struct Menu::Impl {
     double x, y, w, h;
     std::string title;
     double titleH = 42;  // its title row (kGroupTitleH; the menu kit's: kit::kGroupTitle)
+    Icon icon = Icon::None;
   };
   std::vector<Group> groups_;  // on the browser
   void addGroup(double x, double y, double w, double h, const std::string& title);
@@ -2153,13 +2158,13 @@ struct Menu::Impl {
   Stash* stash_ = nullptr;
   std::unique_ptr<StashMenu> stashMenu_;
   // Stash's text fields: the scenes' and its lists' searches, a pinned
-  // list's name, the server's settings, the Scene tab's tag search.
+  // list's name, the server's settings, the Info tab's tag search.
   bool stashTextPage() const {
     return stashMenu_ && (stashPage() || page_ == Page::Settings);
   }
   // Stash's pages with a scrolling list or grid (and a side column).
   bool stashListPage() const { return pageIs(PageKind::kStash | PageKind::kList); }
-  bool stashPage() const { return pageIs(PageKind::kStash); }
+  bool stashPage() const { return pageIs(PageKind::kStash) || (page_ == Page::Info && stash_); }
   const std::string& stashText() const;
 
   // First-run setup's pages, laid out and drawn by SetupPages (menu_setup.h)

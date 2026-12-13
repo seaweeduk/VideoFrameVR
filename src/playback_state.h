@@ -15,6 +15,15 @@ struct Track {
   std::string codec;
   bool selected = false;
   int64_t sourceId = -1;  // the container's ID for it (a transport stream's PID), -1 if none
+  int64_t bitrate = 0;  // average bits/s reported by the container
+  std::string profile;
+};
+
+// Source properties for Info. The decoded audio layout precedes any headphone mix.
+struct MediaInfo {
+  int64_t bytes = 0;
+  int sampleRate = 0;
+  std::string container, channels, transfer;
 };
 
 struct Chapter {
@@ -40,6 +49,7 @@ struct PlaybackState {
   double fps = 0;
   std::string audioCodec;   // e.g. "opus"
   int audioChannels = 0;
+  MediaInfo media;
   std::vector<Chapter> chapters;
   int chapter = -1;  // the current one, -1 = before the first / none
   unsigned chaptersRevision = 0;  // counts the times chapters changed

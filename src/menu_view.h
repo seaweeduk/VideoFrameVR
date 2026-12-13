@@ -281,6 +281,8 @@ struct MenuViewRows {
 // update): Video settings' Display, Focus, the Library's banner, and the
 // PIN's page.
 struct MenuViewPage {
+  std::string decoder, hwPixelFormat;  // Info: decoder and its underlying picture format
+  bool spatialActive = false;  // the mixer has accepted audio
   // Global eye size: the choice (pixels with stops, otherwise percent),
   // and the requested and allowed scales in percent.
   int videoResolution = 100, videoResolutionActive = 100, videoResolutionEffective = 100;

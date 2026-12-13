@@ -17,6 +17,7 @@
 #include <mpv/render_gl.h>
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <clocale>
 #include <cmath>
@@ -169,6 +170,22 @@ std::vector<Chapter> parseChapters(const mpv_node& list) {
   return chapters;
 }
 
+// Matroska often carries the average in a track tag rather than demux-bitrate.
+int64_t taggedBitrate(const mpv_node& tags) {
+  if (tags.format != MPV_FORMAT_NODE_MAP) return 0;
+  for (int i = 0; i < tags.u.list->num; ++i) {
+    const std::string_view key = tags.u.list->keys[i];
+    const mpv_node& v = tags.u.list->values[i];
+    if ((key != "BPS" && key != "BPS-eng") || v.format != MPV_FORMAT_STRING) continue;
+    const std::string_view value = v.u.string;
+    int64_t rate = 0;
+    const auto end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, rate);
+    if (parsed.ec == std::errc() && parsed.ptr == end && rate > 0) return rate;
+  }
+  return 0;
+}
+
 // Reads mpv's "track-list" property: an array of maps, one per track.
 std::vector<Track> parseTracks(const mpv_node& list) {
   std::vector<Track> tracks;
@@ -185,6 +202,10 @@ std::vector<Track> parseTracks(const mpv_node& list) {
       else if (key == "title" && v.format == MPV_FORMAT_STRING) t.title = v.u.string;
       else if (key == "lang" && v.format == MPV_FORMAT_STRING) t.lang = v.u.string;
       else if (key == "codec" && v.format == MPV_FORMAT_STRING) t.codec = v.u.string;
+      else if (key == "codec-profile" && v.format == MPV_FORMAT_STRING) t.profile = v.u.string;
+      else if (key == "demux-bitrate" && v.format == MPV_FORMAT_INT64 && v.u.int64 > 0)
+        t.bitrate = v.u.int64;
+      else if (key == "metadata" && !t.bitrate) t.bitrate = taggedBitrate(v);
       else if (key == "selected" && v.format == MPV_FORMAT_FLAG) t.selected = v.u.flag != 0;
       else if (key == "src-id" && v.format == MPV_FORMAT_INT64) t.sourceId = v.u.int64;
     }
@@ -341,6 +362,8 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_observe_property(mpv_, 0, "volume", MPV_FORMAT_DOUBLE);
   mpv_observe_property(mpv_, 0, "mute", MPV_FORMAT_FLAG);
   mpv_observe_property(mpv_, 0, "media-title", MPV_FORMAT_STRING);
+  mpv_observe_property(mpv_, 0, "file-size", MPV_FORMAT_INT64);
+  mpv_observe_property(mpv_, 0, "file-format", MPV_FORMAT_STRING);
   mpv_observe_property(mpv_, 0, "track-list", MPV_FORMAT_NODE);
   // Available even while mpv itself does not draw the subtitles.
   mpv_observe_property(mpv_, 0, "sub-text", MPV_FORMAT_STRING);
@@ -355,6 +378,8 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_observe_property(mpv_, 0, "container-fps", MPV_FORMAT_DOUBLE);
   mpv_observe_property(mpv_, 0, "audio-codec-name", MPV_FORMAT_STRING);
   mpv_observe_property(mpv_, 0, "audio-params/channel-count", MPV_FORMAT_INT64);
+  mpv_observe_property(mpv_, 0, "audio-params/channels", MPV_FORMAT_STRING);
+  mpv_observe_property(mpv_, 0, "audio-params/samplerate", MPV_FORMAT_INT64);
   mpv_observe_property(mpv_, 0, "chapter-list", MPV_FORMAT_NODE);
   mpv_observe_property(mpv_, 0, "chapter", MPV_FORMAT_INT64);
   mpv_observe_property(mpv_, 0, "ab-loop-a", MPV_FORMAT_DOUBLE);  // "no" comes as none
@@ -363,6 +388,7 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   // Always: the strip warns of software decoding. It changes only as a
   // decoder starts.
   mpv_observe_property(mpv_, 1, "hwdec-current", MPV_FORMAT_STRING);
+  mpv_observe_property(mpv_, 1, "video-params/hw-pixelformat", MPV_FORMAT_STRING);
   if (timing_) {
     setCounting(true);
     // Separate userdata keeps diagnostic events out of the playback/UI state.
@@ -386,7 +412,6 @@ void VideoPlayer::setCounting(bool on) {
   countsObserved_ = true;
   mpv_observe_property(mpv_, 1, "frame-drop-count", MPV_FORMAT_INT64);
   mpv_observe_property(mpv_, 1, "decoder-frame-drop-count", MPV_FORMAT_INT64);
-  mpv_observe_property(mpv_, 1, "video-params/hw-pixelformat", MPV_FORMAT_STRING);
 }
 
 static double nowSeconds() {
@@ -510,6 +535,7 @@ void VideoPlayer::forgetLastFile() {
   PlaybackState& p = playback_;
   p.position = p.duration = p.bufferedUntil = p.fps = 0;
   p.audioChannels = 0;
+  p.media = {};
   p.endReached = false;
   p.tracks.clear();
   p.subtitleText.clear();
@@ -1269,11 +1295,13 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
     else if (name == "ab-loop-a") playback_.loopStart = v;
     else if (name == "ab-loop-b") playback_.loopEnd = v;
   } else if (prop->format == MPV_FORMAT_INT64) {
-    const int v = static_cast<int>(*static_cast<int64_t*>(prop->data));
-    if (name == "audio-params/channel-count") playback_.audioChannels = v;
+    const int64_t v = *static_cast<int64_t*>(prop->data);
+    if (name == "file-size") playback_.media.bytes = v;
+    else if (name == "audio-params/samplerate") playback_.media.sampleRate = static_cast<int>(v);
+    else if (name == "audio-params/channel-count") playback_.audioChannels = static_cast<int>(v);
     else if (name == "chapter") {
-      mpvChapter_ = v;
-      if (!discChapters_) playback_.chapter = v;
+      mpvChapter_ = static_cast<int>(v);
+      if (!discChapters_) playback_.chapter = mpvChapter_;
     }
   } else if (prop->format == MPV_FORMAT_FLAG) {
     const bool v = *static_cast<int*>(prop->data) != 0;
@@ -1290,11 +1318,14 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
   } else if (prop->format == MPV_FORMAT_STRING) {
     const char* s = *static_cast<char**>(prop->data);
     if (name == "media-title") playback_.title = s;
+    else if (name == "file-format") playback_.media.container = s;
+    else if (name == "audio-params/channels") playback_.media.channels = s;
     else if (name == "sub-text") playback_.subtitleText = s;
     else if (name == "video-format") playback_.videoCodec = s;
     else if (name == "video-params/pixelformat") playback_.pixelFormat = s;
     else if (name == "video-params/gamma") {
       sourceTrc_ = s;
+      if (!lastFileOnly()) playback_.media.transfer = s;
       applyTargetTrc();
     } else if (name == "video-params/primaries") {
       sourcePrimaries_ = s;
@@ -1344,11 +1375,18 @@ void VideoPlayer::onPropertyGone(const std::string& name) {
   else if (name == "seeking") edge_.seeking(false, 0);
   else if (name == "video-format") playback_.videoCodec.clear();
   else if (name == "video-params/pixelformat") playback_.pixelFormat.clear();
-  else if (name == "video-params/gamma") sourceTrc_.clear();
+  else if (name == "video-params/gamma") {
+    sourceTrc_.clear();
+    playback_.media.transfer.clear();
+  }
   else if (name == "video-params/primaries") sourcePrimaries_.clear();
   else if (name == "container-fps") playback_.fps = 0;
   else if (name == "audio-codec-name") playback_.audioCodec.clear();
   else if (name == "audio-params/channel-count") playback_.audioChannels = 0;
+  else if (name == "audio-params/channels") playback_.media.channels.clear();
+  else if (name == "audio-params/samplerate") playback_.media.sampleRate = 0;
+  else if (name == "file-size") playback_.media.bytes = 0;
+  else if (name == "file-format") playback_.media.container.clear();
   else if (name == "ab-loop-a") playback_.loopStart.reset();
   else if (name == "ab-loop-b") playback_.loopEnd.reset();
   // Not while the video sleeps: the file's views stay what they are.

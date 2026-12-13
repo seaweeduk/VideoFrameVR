@@ -853,7 +853,7 @@ void Menu::Impl::drawOfflineButton(cairo_t* cr, const Button& b, const double in
       drawText(cr, free, b.x + pad, b.y + 140, b.w - 2 * pad, 36, 24, false, false, 1, 1, 1);
       return;
     }
-    case OfflineLook::Box: {  // the Scene tab's: "Offline", then Download or the state
+    case OfflineLook::Box: {  // the Info tab's: "Offline", then Download or the state
       const Offline::Download* own = downloadOf(b.offlinePath);
       drawFinish(cr, Finish::Sunk, b.x, b.y, b.w, b.h, b.radius);
       const double pad = 20;
