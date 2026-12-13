@@ -153,8 +153,18 @@ YUV_P vec3 videoDisplay(sampler2D tex, sampler2D chroma, vec2 p, int source, vec
   float y;
   vec2 c;
 #ifdef TP10
-  y = tp10Luma(chroma, p);
-  c = textureLod(chroma, p + matrix.zw, 0.0).rg;
+#ifdef TP10_FRONT
+  // Start the independent chroma read before choosing a luma band. On the
+  // Frame this hides part of the texture latency in the band lookup.
+  if (TP10_FRONT) {
+    c = textureLod(chroma, p + matrix.zw, 0.0).rg;
+    y = tp10Luma(chroma, p);
+  } else
+#endif
+  {
+    y = tp10Luma(chroma, p);
+    c = textureLod(chroma, p + matrix.zw, 0.0).rg;
+  }
 #else
   if (source == kSourceYcbcr) {
     vec3 s = textureLod(tex, p, 0.0).rgb;
