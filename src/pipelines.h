@@ -171,8 +171,9 @@ class Pipelines {
     const int i = directPipeline(screen, maskFirst, colours, colourKey);
     return (sharpen ? q08cSharp_[siting][i] : q08c_[siting][i]).get(pass);
   }
-  VkPipeline q08cSharpTap(SurroundSource source, bool plain) const {
-    return q08cSharpTap_[source - kYcbcr].get({plain});
+  VkPipeline q08cSharpTap(SurroundSource source, bool display, bool plain) const {
+    const int s = source - kYcbcr;
+    return (display ? q08cSharpDisplay_[s] : q08cSharpTap_[s]).get({plain});
   }
   // HDR decoder frames' pipelines (video.glsl, HDR), for their planes; a
   // Q10C frame's are made with the others for it (initTp10()). HDR frames are
@@ -364,6 +365,7 @@ class Pipelines {
   Variants q08c_[kQ08cSitings][kDirectCount];
   Variants q08cSharp_[kQ08cSitings][kDirectColourKey + 1];
   Variants q08cSharpTap_[kQ08cSitings];
+  Variants q08cSharpDisplay_[kQ08cSitings];
   Variants hdr_[kHdrCount];
   VkPipeline capture_[2] = {}, captureTp10_[2] = {};  // SDR, HDR
   VkPipeline captureQ08c_[kQ08cSitings] = {};

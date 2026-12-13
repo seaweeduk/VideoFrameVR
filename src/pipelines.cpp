@@ -75,6 +75,8 @@ enum PanelLook : int32_t { kPointed = 1, kFaded = 2, kStars = 3, kOcclusion = 4 
 
 // A general pipeline's projection, source or cut: the draw's.
 constexpr int32_t kFromDraw = -1;
+// kSharpen also accepts a third mode for uncut sRGB decoder frames.
+constexpr int32_t kSharpenDisplay = 2;
 // The COLOUR_KEY build's own cut and its common modes' projection (180, 360
 // or fisheye).
 constexpr int32_t kColourKeyCut = 4;
@@ -385,6 +387,8 @@ bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
     Desc tap = kQ08cRecipes[kDirectSurround].desc;
     tap.constants = tap.constants.set(kSeeThrough, kUncut).set(kSharpen, true);
     addVariants(jobs, tap, "surround (Q08C, sharpened, one tap)", q08cSharpTap_[s], q08cLayout_[s]);
+    tap.constants = tap.constants.set(kSharpen, kSharpenDisplay);
+    addVariants(jobs, tap, "surround (Q08C, sharpened in sRGB)", q08cSharpDisplay_[s], q08cLayout_[s]);
     const auto source = static_cast<SurroundSource>(kYcbcr + s);
     addRoomCapture(jobs, kQ08cRecipes[kDirectScreen].desc, captureQ08c_[s], q08cLayout_[s]);
     addSurround(jobs, {source}, kSpirv_surround_frag, q08cLayout_[s]);

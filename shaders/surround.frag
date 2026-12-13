@@ -45,7 +45,11 @@ layout(constant_id = 1) const int kSource = -1;
 // flat background's colour key (the COLOUR_KEY build alone: no other
 // pipeline's shader has its code), 5: as 2 with shrink (common modes only).
 layout(constant_id = 2) const int kSeeThrough = -1;
-layout(constant_id = 3) const bool kSharpen = false;  // general pipelines: sharpening, for a strength above 0
+// General pipelines: 0 off, 1 sharpen from linear light, 2 directly from
+// the five sRGB samples (Q08C, one tap, no cut, look or TV gamma).
+layout(constant_id = 3) const int kSharpenMode = 0;
+const bool kSharpen = kSharpenMode != 0;
+const bool kSharpDisplay = kSharpenMode == 2;
 // Common modes: the colour balance (general pipelines always apply it).
 layout(constant_id = 4) const bool kBalance = false;
 // Common modes: the tone look, always with kBalance (general pipelines take
@@ -115,6 +119,7 @@ layout(location = 0) out vec4 fragColor;
 // them over the pixel's footprint. A mask or key reads it so; shown()
 // finishes it.
 vec3 picture(vec2 uv, vec2 lo, vec2 hi, vec2 dx, vec2 dy, EyeData e, uint flags) {
+  if (kSharpDisplay) return display(e.stereo.zw + clamp(uv, lo, hi) * e.stereo.xy);
   vec3 c;
   if (kCommon || kSharpPlanes || kSource == kSourceYcbcr || baseLevel(flags)) {
     c = footprintSample(tex, chromaTex, source(), pc.draw.yuv, yuvMatrix(), uv, dx, dy, e.stereo, lo,
@@ -383,8 +388,14 @@ void main() {
     // No packed mask or green screen: the picture where there is one, else
     // what the passthrough mode shows the room with.
     vec4 outside = alphaOut ? vec4(0.0) : keyGreen ? vec4(kKeyColor, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
-    show(c, n, sharpened, e, flags);
-    if (sharpened) c = sharpen(c, n[0], n[1], n[2], n[3], strength);
+    // Sharpen uses sRGB. Without the look or TV gamma the decoder values
+    // already have that curve: convert only the result to linear light.
+    if (kSharpDisplay) {
+      if (sharpened) c = sharpenDisplay(c, n[0], n[1], n[2], n[3], strength);
+    } else {
+      show(c, n, sharpened, e, flags);
+      if (sharpened) c = sharpen(c, n[0], n[1], n[2], n[3], strength);
+    }
     if (kBalanced) c = balanced(c);
 #ifdef HDR
     c = hdrDither(c, gl_FragCoord.xy);
