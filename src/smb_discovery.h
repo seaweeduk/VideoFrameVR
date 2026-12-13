@@ -1,5 +1,8 @@
 #pragma once
 
+#include "async.h"
+
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,10 +25,10 @@ class SmbDiscovery {
   bool poll();
   const std::vector<Server>& servers() const { return servers_; }
   // True until poll() takes the finished result.
-  bool scanning() const { return bool(pending_); }
+  bool scanning() const { return scan_.running(); }
 
  private:
-  struct Pending;
-  std::shared_ptr<Pending> pending_;
+  Async<std::vector<Server>> scan_;
+  std::shared_ptr<std::atomic<bool>> cancelled_;  // the last scan's
   std::vector<Server> servers_;
 };

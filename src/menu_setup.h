@@ -5,6 +5,7 @@
 // of view. Laid out and drawn by SetupPages, nested in Menu; its state is a
 // SetupMenu, from Menu::startSetup() to Menu::endSetup().
 
+#include "async.h"
 #include "cairo_canvas.h"
 #include "menu_internal.h"
 #include "menu_parts.h"
@@ -68,12 +69,12 @@ struct SetupFolders {
   bool sftp = false;
   std::string port = "22", user;
   int field = 0;
-  setup_places::Async<std::vector<RemovableDrives::Drive>> finding;
+  Async<std::vector<RemovableDrives::Drive>> finding;
   std::vector<RemovableDrives::Drive> drives;
   // A folder's read: on its thread, its subfolders and videos, or why it
   // couldn't be read. By path; one not there isn't read yet.
   struct Reading {
-    setup_places::Async<setup_places::Folder> job;
+    Async<setup_places::Folder> job;
   };
   struct Listed {
     std::vector<setup_places::Folder::Sub> folders;
@@ -132,7 +133,7 @@ struct SetupStash {
     std::string apiKey, error;
     bool untrusted = false;  // failed on a certificate that isn't trusted
   };
-  setup_places::Async<Reply> asking;
+  Async<Reply> asking;
   // The kind of server Connect found at the address: the one signed in to,
   // and set up.
   ServerKind kind = ServerKind::Stash;
@@ -152,7 +153,7 @@ struct SetupStash {
 struct SetupControls {
   ControllerBindings bindings;
   std::shared_ptr<const ControllerArt> art;
-  setup_places::Async<std::shared_ptr<const ControllerArt>> loading;
+  Async<std::shared_ptr<const ControllerArt>> loading;
   uint32_t held = 0;  // heldBit()s
   struct Point {
     int hand;
@@ -221,7 +222,7 @@ struct SetupMenu {
 struct MenuHints {
   ControllerBindings bindings;
   std::shared_ptr<const ControllerArt> art;
-  setup_places::Async<std::shared_ptr<const ControllerArt>> loading;
+  Async<std::shared_ptr<const ControllerArt>> loading;
   CairoCanvas canvas;
   bool ready = false;  // the canvas
 };
