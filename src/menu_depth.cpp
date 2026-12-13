@@ -38,14 +38,14 @@ void MenuDepth::request(FocusInput& in, bool estimator) {
 std::optional<MenuDepth::Placed> MenuDepth::update(const FocusInput& in, const FocusOutput& out) {
   panel_.distance = settings_.menuDistance / 100.0f;
   panel_.nearest = settings_.menuNearest / 100.0f;
-  panel_.lookedAt = !settings_.menuDepth || !in.shown  ? 0.0f
-                    : out.nearestBehindMenu > 0        ? out.nearestBehindMenu
-                                                       : out.markerDistance;
+  panel_.lookedAt = !settings_.menuDepth || !in.shown           ? 0.0f
+                    : out.behindMenu && out.behindMenu->nearest ? *out.behindMenu->nearest
+                                                                : out.markerDistance;
   if (!waiting_) return std::nullopt;
   const Waiting w = *waiting_;
   const double waited = in.now - w.ask.now;
   const bool measuring = in.opening == w.id;
-  if (measuring && !out.menuReady && waited < (in.drawer ? kDirectWait : kGlWait)) return std::nullopt;
+  if (measuring && !out.behindMenu && waited < (in.drawer ? kDirectWait : kGlWait)) return std::nullopt;
   waiting_.reset();
   if (w.ask.move) panel_.placeInFrontOf(w.ask.head, w.ask.orientation);
   panel_.open = true;

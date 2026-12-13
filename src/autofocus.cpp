@@ -202,9 +202,10 @@ FocusOutput Autofocus::update(const FocusInput& in) {
   }
 
   if (in.opening && supported && ready_) {
-    if (forMenu && polled.tag == (kMenuTag | in.opening)) {
-      out.menuReady = true;
-      out.nearestBehindMenu = polled.distance;
+    if (forMenu && polled.tag == (kMenuTag | *in.opening)) {
+      // The estimator's distance stays 0 when no point matched.
+      out.behindMenu = FocusOutput::BehindMenu{};
+      if (polled.distance > 0) out.behindMenu->nearest = polled.distance;
     } else if (requestedOpening_ != in.opening) {
       measureMenu(in, toVideo);
     }
@@ -244,7 +245,7 @@ void Autofocus::measureMenu(const FocusInput& in, const std::function<Vec3(Vec3)
   q.useFocusAlignment = in.settings.mode == FocusMode::Automatic;
   q.seeThrough = in.seeThrough;
   q.thumbnail = false;
-  q.tag = kMenuTag | in.opening;
+  q.tag = kMenuTag | *in.opening;
   if (estimator_.request(q)) requestedOpening_ = in.opening;
 }
 

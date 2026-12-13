@@ -508,6 +508,4 @@ inline void drawBrand(cairo_t* cr, double x, double y, double size, int parts = 
   cairo_restore(cr);
 }
 
-constexpr double kDialogH = 400;
-
 }  // namespace
