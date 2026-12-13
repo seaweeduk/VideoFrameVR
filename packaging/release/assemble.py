@@ -166,6 +166,10 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
                    "MIT; portions of the Steam client helper, shortcut-details subscription and artwork "
                    "integration adapted for VideoFrameVR. License and provenance: share/licenses/frame-control/.")
     patterns = {
+        "steam-audio": ["LICENSE.md", "core/THIRDPARTY.md"],
+        "flatbuffers": ["LICENSE.txt"],
+        "pffft": ["LICENSE.txt"],
+        "libmysofa": ["LICENSE"],
         "libsmb2": ["COPYING", "LICENCE-LGPL-2.1.txt"],
         "libssh": ["COPYING", "BSD"],
         "libudfread": ["COPYING"],
@@ -179,6 +183,10 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "nv-codec-headers": ["README", "include/ffnvcodec/*.h"],
     }
     descriptions = {
+        "steam-audio": "Apache-2.0; binaural rendering with the built-in CIPIC HRTF; see THIRDPARTY.md. No IPP, Embree or GPU backends.",
+        "flatbuffers": "Apache-2.0; schema compiler and headers for Steam Audio",
+        "pffft": "BSD-like FFTPACK licence; compiled into Steam Audio",
+        "libmysofa": "BSD-3-Clause; compiled into Steam Audio",
         "libsmb2": "LGPL-2.1-or-later with per-file public-domain/RSA notices; shared, replaceable; Kerberos/GSSAPI/examples disabled; local patches, if any, recorded in BUILD-INFO.json",
         "libssh": "LGPL-2.1-or-later with BSD-2-Clause parts (BSD); shared, replaceable; unmodified; server, GSSAPI, zlib and examples disabled; OpenSSL from the Steam Linux Runtime",
         "libudfread": "LGPL-2.1-or-later; shared, replaceable; unmodified; examples disabled",
@@ -190,7 +198,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "json": "MIT; compiled-in header library, unmodified",
         "cgltf": "MIT, Copyright (c) 2018-2021 Johannes Kuhlmann; compiled-in header library, unmodified",
         "mpv": ("upstream GPL-2.0-or-later, combined under GPLv3; both builds modified by mpv-mvc.patch and the "
-                "packaging/mpv/mvc sources (3D Blu-ray, GPL-3.0) and by mpv-subtitle-export.patch; Frame build also by mpv-v4l2-reset.patch, "
+                "packaging/mpv/mvc sources (3D Blu-ray, GPL-3.0), mpv-spatial.patch and mpv-subtitle-export.patch; Frame build also by mpv-v4l2-reset.patch, "
                 "mpv-v4l2-hardware-only.patch, mpv-v4l2-interrupt.patch, mpv-export-release.patch, mpv-v4l2-av1.patch and dmabuf_ubwc sources"),
         "ffmpeg": ("upstream LGPL-2.1-or-later. Desktop build: unmodified, LGPL-2.1-or-later. "
                    "Frame build: its V4L2 decoder replaced by the packaging/frame/ffmpeg sources, which are FFmpeg's "

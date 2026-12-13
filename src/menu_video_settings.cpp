@@ -9,11 +9,12 @@
 #include <cmath>
 #include <iterator>
 
-// Video settings: a page in two sections, built from the menu's parts.
+// Video settings: a page in three sections, built from the menu's parts.
 //   Display: the presets, the flat screen, the image, performance and
 //   (on the Frame) foveation, for all videos.
 //   This video: its format, its picture and passthrough, saved with it;
 //   greyed out while no video is open.
+//   Audio: output and spatial mix defaults, with corrections for one film.
 // Rows that can't apply are greyed out, or left out where they would only
 // say so; the page never scrolls (the debug fit check says where it would).
 
@@ -92,13 +93,14 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
   // out This video.
   const bool open = !view_.currentFile.empty();
   PageLayout page(*this, t.videoSettings, open ? view_.playback.title : std::string());
-  page.sections({t.display, t.thisVideo}, static_cast<int>(section), [this](int i) {
+  page.sections({t.display, t.thisVideo, t.sound.group}, static_cast<int>(section), [this](int i) {
     settingsPages_.videoSection = settingsPages_.videoSectionPicked = static_cast<VideoSection>(i);
     openList_.close();
     dirty_ = true;
   });
   if (!open)
     page.disableSection(static_cast<int>(VideoSection::ThisVideo), t.thisVideoClosed);
+  if (section == VideoSection::Audio) return layoutAudio(page);
   // On the Frame Display's advanced rows can be hidden (desktop: nothing here
   // is, nor in This video).
   if (kStandaloneHeadset && section == VideoSection::Display)
@@ -265,31 +267,6 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
         .disable(view_.photo);
   }
 
-  // Sound: how loud the volume goes, and the sound's timing against the
-  // picture (headphones that are late).
-  {
-    const SoundStrings& st = t.sound;
-    GroupLayout sound = page.group(1, st.group);
-    sound.labelsFor({st.maxVolume, st.audioOffset});
-    std::vector<std::string> volumes;
-    int chosen = 0;
-    for (const int v : kMaxVolumes) {
-      if (v == view_.maxVolume) chosen = static_cast<int>(volumes.size());
-      volumes.push_back(std::to_string(v) + " %");
-    }
-    sound
-        .choice(st.maxVolume, volumes, chosen,
-                [](int i) { return valued(MenuCommand::SetMaxVolume, kMaxVolumes[i]); })
-        .tip(st.maxVolumeHint);
-    const auto ms = signedWithUnit(" ms");
-    sound
-        .value(st.audioOffset, MenuCommand::SetAudioOffset, view_.audioOffsetMs, kAudioOffset.least,
-               kAudioOffset.most, ms(view_.audioOffsetMs, false), kAudioOffset.step)
-        .format(ms)
-        .mark(0)
-        .tip(st.audioOffsetHint);
-  }
-
   // Performance: the eye images' size (video and menus) as a factor with its
   // pixels across, switched to once the choice settles (main.cpp), and what
   // it says about it; the refresh rate; on the Frame, repeated frames.
@@ -346,6 +323,90 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
   }
 
   if (kStandaloneHeadset && view_.foveationAvailable) layoutFoveationGroup(page, 2);
+}
+
+void Menu::Impl::layoutAudio(PageLayout& page) {
+  const auto& t = text();
+  const auto& s = t.sound;
+  const bool open = !view_.currentFile.empty() && !view_.photo;
+  const bool flat = !open || view_.format.projection == Projection::Flat;
+  const bool spatial = view_.spatialAudio.value_or(false);
+  const bool bypassed = open && view_.spatialBypassed;
+  const bool showMix = spatial && flat && !bypassed;
+  const auto ms = signedWithUnit(" ms");
+  const auto percent = withUnit(" %");
+  const auto db = signedWithUnit(" dB");
+  if (showMix)
+    page.pageSwitch(t.advancedSettings, view_.advancedSettings,
+                    command(MenuCommand::ToggleAdvancedSettings), t.tipAdvanced);
+  auto all = page.group(0, s.all);
+  all.labelsFor({s.maxVolume, s.audioOffset});
+  std::vector<std::string> volumes;
+  int chosen = 0;
+  for (int v : kMaxVolumes) {
+    if (v == view_.maxVolume) chosen = static_cast<int>(volumes.size());
+    volumes.push_back(percent(v, false));
+  }
+  all.choice(s.maxVolume, volumes, chosen,
+             [](int i) { return valued(MenuCommand::SetMaxVolume, kMaxVolumes[i]); }).tip(s.maxVolumeHint);
+  all.value(s.audioOffset, MenuCommand::SetAudioOffset, view_.audioOffsetMs, kAudioOffset.least,
+            kAudioOffset.most, ms(view_.audioOffsetMs, false), kAudioOffset.step)
+      .format(ms).mark(0).tip(s.audioOffsetHint);
+
+  if (view_.spatialAudio)
+    all.toggle(s.spatialAudio, spatial, command(MenuCommand::ToggleSpatialAudio)).tip(s.spatialAudioHint);
+  if (view_.spatialAudio || bypassed)
+    all.note(!flat ? s.vrBypass : bypassed ? s.audioBypass : s.spatialAudioHint);
+  std::vector<std::string> levels{t.off};
+  for (int i = 1; i <= kDialogueBoost.most; ++i) levels.push_back(db(i * kDialogueStepDb, false));
+  auto film = page.group(showMix ? 2 : 1, t.thisVideo,
+                         {t.reset, showMix ? s.resetHint : s.trimHint,
+                          command(showMix ? MenuCommand::ResetVideoAudio : MenuCommand::SetVideoAudioTrim), !open});
+  if (!open) film.note(t.thisVideoClosed);
+  film.labelsFor({s.trim, s.dialogue, s.reduce});
+  film.value(s.trim, MenuCommand::SetVideoAudioTrim, view_.audioTrimMs, kAudioOffset.least,
+             kAudioOffset.most, ms(view_.audioTrimMs, false), kAudioOffset.step)
+      .format(ms).mark(0).tip(s.trimHint).disable(!open);
+  if (!showMix) {
+    if (open) film.note(s.trimHint);
+    return;
+  }
+  auto overrides = levels;
+  overrides.insert(overrides.begin(), s.follow);
+  film.choice(s.dialogue, overrides, view_.videoDialogueBoost.value_or(-1) + 1,
+              [](int i) { return valued(MenuCommand::SetVideoDialogueBoost, i - 1); })
+      .tip(s.dialogueHint).disable(!open);
+  const int reduction = view_.videoReduceLoud ? (*view_.videoReduceLoud ? 2 : 1) : 0;
+  film.choice(s.reduce, {s.follow, t.off, t.on}, reduction,
+              [](int i) { return valued(MenuCommand::SetVideoReduceLoud, i - 1); })
+      .tip(s.reduceHint).disable(!open);
+  if (open) film.note(s.followHint);
+
+  auto room = page.group(0, s.room);
+  room.toggle(s.reflections, view_.roomReflections, command(MenuCommand::ToggleRoomReflections))
+      .tip(s.reflectionsHint);
+  if (view_.roomReflections)
+    room.value(s.roomEffect, MenuCommand::SetRoomEffect, view_.roomEffect, kReflectionStrength.least,
+               kReflectionStrength.most, percent(view_.roomEffect, false), kReflectionStrength.step)
+        .format(percent).mark(50).tip(s.roomEffectHint);
+  room.value(s.soundstageWidth, MenuCommand::SetSoundstageWidth, view_.soundstageWidth,
+             kSoundstageWidth.least, kSoundstageWidth.most, percent(view_.soundstageWidth, false),
+             kSoundstageWidth.step).format(percent).mark(100).tip(s.soundstageWidthHint);
+
+  auto mix = page.group(1, s.mix);
+  mix.choice(s.dialogue, levels, view_.dialogueBoost,
+             [](int i) { return valued(MenuCommand::SetDialogueBoost, i); }).tip(s.dialogueHint);
+  mix.note(s.dialogueHint);
+  mix.toggle(s.reduce, view_.reduceLoud, command(MenuCommand::ToggleReduceLoud)).tip(s.reduceHint);
+  mix.note(s.reduceHint);
+  if (view_.advancedSettings) {
+    mix.value(s.surround, MenuCommand::SetSurroundLevel, view_.surroundDb, kChannelLevel.least,
+              kChannelLevel.most, db(view_.surroundDb, false), kChannelLevel.step)
+        .format(db).mark(0).tip(s.surroundHint);
+    mix.value(s.lfe, MenuCommand::SetLfeLevel, view_.lfeDb, kChannelLevel.least,
+              kChannelLevel.most, db(view_.lfeDb, false), kChannelLevel.step)
+        .format(db).mark(0).tip(s.lfeHint);
+  }
 }
 
 // Foveation (the Frame): its level, and with Advanced settings on how it is
@@ -555,7 +616,7 @@ void Menu::Impl::layoutKeyBackground(GroupLayout& group) {
   addDropdownBelow(below, std::move(entries), true);
 }
 
-// Both sections with every row that can show at once (the ones that exclude
+// All sections with every row that can show at once (the ones that exclude
 // each other: the longer), laid out and taken away again.
 double Menu::Impl::videoSettingsBottom(bool advanced, bool check) {
   const MenuView saved = view_;
@@ -584,6 +645,8 @@ double Menu::Impl::videoSettingsBottom(bool advanced, bool check) {
   // where it doesn't fit beside it), the longest resolution note, every
   // rate, foveation in Custom.
   v.performancePreset = PerformancePreset::Custom;
+  v.spatialAudio = true;
+  v.roomReflections = true;
   v.userPresets = &one;
   v.userPresetsListed = 1;
   v.userPresetShown = -1;
@@ -606,6 +669,10 @@ double Menu::Impl::videoSettingsBottom(bool advanced, bool check) {
   if (check) fitCase_ = " (Display, every row)";
 #endif
   layoutVideoSection(VideoSection::Display);
+#ifndef NDEBUG
+  if (check) fitCase_ = " (Audio, every row)";
+#endif
+  layoutVideoSection(VideoSection::Audio);
 #ifndef NDEBUG
   fitCase_ = nullptr;
 #endif

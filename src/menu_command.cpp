@@ -36,6 +36,18 @@ const char* commandName(MenuCommand::Type type) {
     case C::StepVolume: return "StepVolume";
     case C::SetMaxVolume: return "SetMaxVolume";
     case C::SetAudioOffset: return "SetAudioOffset";
+    case C::ToggleSpatialAudio: return "ToggleSpatialAudio";
+    case C::SetSoundstageWidth: return "SetSoundstageWidth";
+    case C::SetRoomEffect: return "SetRoomEffect";
+    case C::ToggleRoomReflections: return "ToggleRoomReflections";
+    case C::ToggleReduceLoud: return "ToggleReduceLoud";
+    case C::SetDialogueBoost: return "SetDialogueBoost";
+    case C::SetSurroundLevel: return "SetSurroundLevel";
+    case C::SetLfeLevel: return "SetLfeLevel";
+    case C::SetVideoAudioTrim: return "SetVideoAudioTrim";
+    case C::SetVideoDialogueBoost: return "SetVideoDialogueBoost";
+    case C::SetVideoReduceLoud: return "SetVideoReduceLoud";
+    case C::ResetVideoAudio: return "ResetVideoAudio";
     case C::RequestDelete: return "RequestDelete";
     case C::DeleteFile: return "DeleteFile";
     case C::CancelDelete: return "CancelDelete";
@@ -231,8 +243,19 @@ bool commandInRange(const MenuCommand& c) {
       return v == -1 || v == 1;
     case C::SetMaxVolume:
       return v == value_range::maxVolumeChoice(static_cast<int>(v));
-    case C::SetAudioOffset:
+    case C::SetAudioOffset: case C::SetVideoAudioTrim:
       return within(v, value_range::kAudioOffset);
+    case C::SetSurroundLevel: case C::SetLfeLevel:
+      return within(v, value_range::kChannelLevel);
+    case C::SetDialogueBoost: case C::SetVideoDialogueBoost:
+      return within(v, c.type == C::SetDialogueBoost ? value_range::kDialogueBoost.least : -1,
+                    value_range::kDialogueBoost.most) && v == static_cast<int>(v);
+    case C::SetVideoReduceLoud:
+      return v == -1 || v == 0 || v == 1;
+    case C::SetSoundstageWidth:
+      return within(v, value_range::kSoundstageWidth);
+    case C::SetRoomEffect:
+      return within(v, value_range::kPercent);
     case C::DeleteFile:
       return v == 0 || v == 1;
     case C::SetBrightness: case C::SetContrast: case C::SetSaturation:
@@ -289,6 +312,8 @@ bool commandInRange(const MenuCommand& c) {
     // Any value: none, or one its handler keeps in range itself.
     case C::None: case C::TogglePause: case C::Seek: case C::SeekTo: case C::CycleLoop:
     case C::ToggleMute:
+    case C::ToggleSpatialAudio:
+    case C::ToggleRoomReflections: case C::ToggleReduceLoud: case C::ResetVideoAudio:
     case C::PreviousVideo: case C::NextVideo: case C::Recenter: case C::OpenFile:
     case C::SelectAudio: case C::SelectSubtitle: case C::LoadSubtitle:
     case C::ToggleFloatingSubtitles: case C::RequestDelete: case C::CancelDelete: case C::Quit:

@@ -126,7 +126,8 @@ void accentLines(std::ostream& out, const Settings& s) {
 }
 
 void videoSettingsSectionLine(std::ostream& out, const Settings& s) {
-  out << "video_settings_section=" << (s.videoSettingsThisVideo ? "this_video" : "display") << "\n";
+  out << "video_settings_section=" << (s.videoSection == VideoSection::ThisVideo ? "this_video" :
+                                       s.videoSection == VideoSection::Audio ? "audio" : "display") << "\n";
 }
 
 void resolutionAndFoveationLines(std::ostream& out, const Settings& s) {
@@ -360,7 +361,9 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "passthrough") continue;  // old global value is not carried into videos
     else if (key == "gaze_correction_learned") continue;  // earlier sittings' eye tracker error: not used
     else if (key == "foveation_learned") continue;  // the app's own gaze correction, removed
-    else if (key == "video_settings_section") s.videoSettingsThisVideo = value == "this_video";
+    else if (key == "video_settings_section")
+      s.videoSection = value == "this_video" ? VideoSection::ThisVideo :
+                       value == "audio" ? VideoSection::Audio : VideoSection::Display;
     else if (key == "render_scale")
       s.legacyRenderScale = std::clamp(std::atoi(value.c_str()), kRenderScale.least, kRenderScale.most);
     else if (key == "video_resolution")

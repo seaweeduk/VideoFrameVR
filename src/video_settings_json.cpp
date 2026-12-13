@@ -1,6 +1,7 @@
 #include "video_settings_json.h"
 
 #include "server_json.h"
+#include "value_ranges.h"
 #include "video_memory.h"
 
 #include <algorithm>
@@ -75,6 +76,9 @@ std::string settingsJson(const VideoSettings& s) {
   if (s.opacity != 100) j["opacity"] = s.opacity;
   if (s.legacyTvGamma.has_value()) j["tv_gamma"] = *s.legacyTvGamma;
   if (s.volume >= 0) j["volume"] = s.volume;
+  if (s.audioTrimMs) j["audio_trim_ms"] = s.audioTrimMs;
+  if (s.dialogueBoost) j["dialogue_boost"] = *s.dialogueBoost;
+  if (s.reduceLoud) j["reduce_loud"] = *s.reduceLoud;
   if (s.greenScreen != GreenScreen()) {
     const GreenScreen& g = s.greenScreen;
     const KeySliders& k = g.green;
@@ -169,6 +173,13 @@ bool parseSettings(const std::string& text, VideoSettings& s) {
   if (const auto tv = j.find("tv_gamma"); tv != j.end() && tv->is_boolean())
     s.legacyTvGamma = tv->get<bool>();
   s.volume = number(j, "volume", -1);
+  const auto timing = value_range::kAudioOffset;
+  s.audioTrimMs = std::clamp(number(j, "audio_trim_ms", 0), timing.least, timing.most);
+  const int boost = number(j, "dialogue_boost", -1);
+  if (boost >= value_range::kDialogueBoost.least && boost <= value_range::kDialogueBoost.most)
+    s.dialogueBoost = boost;
+  if (const auto r = j.find("reduce_loud"); r != j.end() && r->is_boolean())
+    s.reduceLoud = r->get<bool>();
   if (const auto key = j.find("green_screen"); key != j.end() && key->is_object()) {
     GreenScreen& g = s.greenScreen;
     g.on = flag(*key, "on");

@@ -81,6 +81,7 @@ for item in lock['sources']:
     with tarfile.open('/downloads/' + item['file']) as archive:
         archive.extractall('/work/source', filter='data')
 PY
+bash /src/packaging/release/steam-audio.sh /work/source /work/spatial-build "$prefix" "$jobs" "${cmake_cross[@]}"
 for smb2_patch in /src/packaging/libsmb2/*.patch; do
   [[ -f "$smb2_patch" ]] || continue
   patch -d "$smb2_source" -p1 < "$smb2_patch"
@@ -139,6 +140,7 @@ patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-mvc.patch
 # Both: picture subtitles handed to the app (src/subtitle_export.h).
 cp /src/src/subtitle_export.h "$mpv_source/video/out/"
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-subtitle-export.patch
+patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-spatial.patch
 if [[ $arch == aarch64 ]]; then
   patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-v4l2-reset.patch
   patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-v4l2-hardware-only.patch
@@ -217,6 +219,7 @@ cp /work/mpv-build/meson-info/intro-buildoptions.json /work/config/mpv-options.j
 touch /work/.dependencies-complete
 fi
 cmake -S /src -B /work/app-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DVIDEOFRAMEVR_SPATIAL_AUDIO=ON \
   -DCMAKE_PREFIX_PATH="$prefix" "${cmake_cross[@]}" \
   '-DCMAKE_INSTALL_RPATH=$ORIGIN/../lib' -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=OFF
 cmake --build /work/app-build --target videoframevr -j"$jobs"

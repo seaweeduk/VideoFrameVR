@@ -1,11 +1,19 @@
 #pragma once
 
+#include "environment.h"
+#include "xmath.h"
+
 #include <optional>
 
 class VideoPlayer;
 struct MenuCommand;
 struct MenuView;
 struct Settings;
+struct ScreenPlacement;
+struct ShownPart;
+struct RoomSeat;
+struct AcousticSeat;
+struct VideoSettings;
 
 // The sound: the volume and mute, which mpv applies, up to the highest the
 // user chose; and how much earlier it plays than the picture, for
@@ -25,12 +33,21 @@ class Sound {
   int audioOffsetMs() const { return offsetMs_; }
   // Where Volume up (direction 1) or down (-1) takes it: by 5, up to most().
   int stepped(int direction) const;
-  // SetVolume, StepVolume, ToggleMute, SetMaxVolume and SetAudioOffset;
-  // false for any other command.
+  // Global output, speaker and mix controls.
   bool handle(const MenuCommand& c);
   // Each frame: the volume and the timing are kept a second after they
   // changed, so at most once a second while they keep changing.
   void update(double now);
+  struct Listener {
+    bool flatVideo, tracked;
+    Vec3 head;
+    Quat orientation;
+    const ScreenPlacement& screen;
+    const ShownPart& picture;
+    Environment environment;
+    const RoomSeat* seat;
+  };
+  void listen(const Listener& listener, const VideoSettings& video);
   // At the end: keeps what is still to be kept.
   void save();
   void fill(MenuView& view) const;
@@ -42,5 +59,12 @@ class Sound {
   Settings& settings;
   int volume_ = 100;
   int offsetMs_ = 0;
+  int appliedMs_ = 0;
+  int width_ = 100, effect_ = 50;
+  int surroundDb_ = 0, lfeDb_ = 0;
+  enum class Output { Ordinary, Spatial } output_ = Output::Ordinary;
+  Environment environment_ = Environment::None;
+  const RoomSeat* seat_ = nullptr;
+  const AcousticSeat* acoustics_ = nullptr;
   std::optional<double> saveAt;
 };

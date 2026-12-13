@@ -126,6 +126,16 @@ SETTING(int, volume, "volume", 100, Clamped{kVolume})
 SETTING_LINES(maxVolumeLine)
 // the sound plays this much earlier (later if negative)
 SETTING(int, audioOffsetMs, "audio_offset_ms", 0, Clamped{kAudioOffset})
+FRAME_SETTING(bool, spatialAudio, "spatial_audio", false,
+              true,  // heard through the headset's own speakers; reflections stay off
+              TrueIfOne{})
+SETTING(int, soundstageWidth, "soundstage_width", 100, Clamped{kSoundstageWidth})
+SETTING(int, roomEffect, "room_effect", 50, Clamped{kPercent})
+SETTING(bool, roomReflections, "room_reflections", false, TrueIfOne{})
+SETTING(int, dialogueBoost, "dialogue_boost", 0, Clamped{kDialogueBoost})
+SETTING(bool, reduceLoud, "reduce_loud", false, TrueIfOne{})
+SETTING(int, surroundDb, "surround_db", 0, Clamped{kChannelLevel})
+SETTING(int, lfeDb, "lfe_db", 0, Clamped{kChannelLevel})
 // Where offline downloads go (offline.h): a drive's root, the home folder
 // for internal storage; empty until chosen (internal storage meanwhile).
 SETTING(std::string, downloadsTo, "downloads_to", "", Text{})

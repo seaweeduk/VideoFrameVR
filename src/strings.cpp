@@ -1298,10 +1298,37 @@ constexpr Strings englishStrings() {
   s.colourBalance.warmth = "Warmth";
   s.colourBalance.tint = "Tint";
   s.colourBalance.exposure = "Exposure";
-  s.sound.group = "Sound";
+  s.sound.group = "Audio";
+  s.sound.all = "All videos";
+  s.sound.mix = "Spatial mix defaults";
+  s.sound.room = "Virtual speakers";
+  s.sound.trim = "Timing correction";
+  s.sound.trimHint = "Add to audio timing for this video only. Positive values play sound earlier.";
+  s.sound.resetHint = "Clear this video’s timing correction and use the default mix.";
+  s.sound.follow = "Default";
+  s.sound.followHint = "Default follows the spatial mix. Timing correction adds to audio timing for this video only.";
+  s.sound.vrBypass = "VR videos use their original sound. Spatial audio applies to flat screens only.";
+  s.sound.audioBypass = "Spatial audio is unavailable. This video uses its original sound.";
+  s.sound.reflections = "Room reflections";
+  s.sound.reflectionsHint = "Turn off to save processing power. Sound still follows the screen.";
+  s.sound.dialogue = "Dialogue boost";
+  s.sound.dialogueHint = "Raises the centre channel, where most films put voices. No effect on stereo or mono tracks.";
+  s.sound.reduce = "Reduce loud sounds";
+  s.sound.reduceHint = "Soften loud scenes without turning down quiet dialogue.";
+  s.sound.surround = "Surround level";
+  s.sound.surroundHint = "Adjust the side and rear speakers on surround tracks.";
+  s.sound.lfe = "Subwoofer level";
+  s.sound.lfeHint = "Adjust only the low-frequency effects channel, if present.";
   s.sound.maxVolume = "Maximum volume";
   s.sound.maxVolumeHint = "Above 100 %, quiet videos can play louder. Loud parts may distort.";
   s.sound.audioOffset = "Audio timing";
+  s.sound.spatialAudio = "Spatial audio";
+  s.sound.spatialAudioHint =
+      "Keep sound at the screen as you turn your head. Use with headset speakers or headphones. Off for VR videos.";
+  s.sound.soundstageWidth = "Soundstage width";
+  s.sound.soundstageWidthHint = "Move the virtual front speakers closer together or farther apart.";
+  s.sound.roomEffect = "Reflection strength";
+  s.sound.roomEffectHint = "Adjust reflected sound. Open spaces reflect less. Dark space and passthrough have no reflections.";
   s.sound.audioOffsetHint =
       "Above 0 the sound plays earlier, below 0 later. With Bluetooth headphones, raise it until "
       "voices match lips.";

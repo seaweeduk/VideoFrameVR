@@ -1269,9 +1269,35 @@ Strings japaneseStrings(const Strings& english) {
   s.afterVideo.tips[2] = "この動画を開いたフォルダまたはリストの次の動画を続けて再生します。";
   s.afterVideo.tips[3] = "フォルダまたはリストをランダムな順番で続けて再生します。「前の動画」と「次の動画」もその順番に従います。プレーヤーを終了すると解除されます。";
   s.sound.group = "音声";
+  s.sound.all = "すべての動画";
+  s.sound.mix = "空間オーディオの標準設定";
+  s.sound.room = "仮想スピーカー";
+  s.sound.trim = "同期の補正";
+  s.sound.trimHint = "この動画だけ音ずれ補正に加算します。正の値で音が早くなります。";
+  s.sound.resetHint = "この動画の同期の補正を解除し、標準のミックスに戻します。";
+  s.sound.follow = "標準";
+  s.sound.followHint = "「標準」は標準設定に従います。同期の補正はこの動画だけ音ずれ補正に加算されます。";
+  s.sound.vrBypass = "VR動画では元の音声を再生します。空間オーディオは平面スクリーン専用です。";
+  s.sound.audioBypass = "空間オーディオを利用できないため、元の音声を再生します。";
+  s.sound.reflections = "室内の反射音";
+  s.sound.reflectionsHint = "オフにすると処理負荷が下がります。音は引き続き画面から聞こえます。";
+  s.sound.dialogue = "セリフの強調";
+  s.sound.dialogueHint = "主に声が入っているセンターチャンネルの音量を上げます。ステレオとモノラルには効果がありません。";
+  s.sound.reduce = "大きな音を抑える";
+  s.sound.reduceHint = "小さな声の音量はそのままで、大きな音を抑えます。";
+  s.sound.surround = "サラウンド音量";
+  s.sound.surroundHint = "サラウンド音声の側面と後方のスピーカーを調整します。";
+  s.sound.lfe = "サブウーファー";
+  s.sound.lfeHint = "低音効果チャンネルがある場合、その音量だけを調整します。";
   s.sound.maxVolume = "最大音量";
   s.sound.maxVolumeHint = "100%を超えると、音の小さい動画の音量をさらに上げられます。大きな音はひずむことがあります。";
   s.sound.audioOffset = "音ずれ補正";
+  s.sound.spatialAudio = "空間オーディオ";
+  s.sound.spatialAudioHint = "頭を動かしても画面の方向から音が聞こえます。ヘッドセットのスピーカーやヘッドホン用です。VR 動画では無効です。";
+  s.sound.soundstageWidth = "音場の幅";
+  s.sound.soundstageWidthHint = "前方の仮想スピーカーの間隔を調整します。";
+  s.sound.roomEffect = "反響の強さ";
+  s.sound.roomEffectHint = "屋外では反射音が弱く、暗闇とパススルーでは反射音はありません。";
   s.sound.audioOffsetHint =
       "0より大きいと音声のタイミングが早まり、小さいと遅くなります。"
       "Bluetoothヘッドホンでは、声と口の動きが合うまで値を上げてください。";

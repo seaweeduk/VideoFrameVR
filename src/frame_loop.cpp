@@ -107,6 +107,8 @@ bool FrameLoop::runFrame() {
     // A command may have closed or replaced the picture chosen above (Stop
     // frees the video's images, a new file is loading): choose it again.
     choosePicture();
+    sound.listen({session.flatVideo(), headValid, headPos, headRot, roomSeats.screen(), shownPart,
+                  scene.environment, roomSeats.seat()}, running.video);
     haptics.send(xr.input(), settings.vibration);
     showHints(input);
     buildScene(hand, focusIn, focusOut);
@@ -229,8 +231,8 @@ bool FrameLoop::poll() {
     settings.gallery = menu.gallery();
     saveSettings(settings);
   }
-  if (menu.videoSettingsThisVideo() != settings.videoSettingsThisVideo) {
-    settings.videoSettingsThisVideo = menu.videoSettingsThisVideo();
+  if (menu.videoSection() != settings.videoSection) {
+    settings.videoSection = menu.videoSection();
     saveSettings(settings);
   }
   return true;

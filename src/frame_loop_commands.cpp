@@ -252,6 +252,11 @@ void FrameLoop::execute(const MenuCommand& c) {
     // Sound
     case MenuCommand::SetVolume: case MenuCommand::StepVolume: case MenuCommand::ToggleMute:
     case MenuCommand::SetMaxVolume: case MenuCommand::SetAudioOffset:
+    case MenuCommand::ToggleSpatialAudio: case MenuCommand::SetSoundstageWidth:
+    case MenuCommand::SetRoomEffect:
+    case MenuCommand::ToggleRoomReflections: case MenuCommand::ToggleReduceLoud:
+    case MenuCommand::SetDialogueBoost: case MenuCommand::SetSurroundLevel:
+    case MenuCommand::SetLfeLevel:
     // PlaybackSession
     case MenuCommand::TogglePause: case MenuCommand::SetPaused: case MenuCommand::Stop:
     case MenuCommand::Seek: case MenuCommand::FrameStep: case MenuCommand::StepRating:
@@ -262,6 +267,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SelectSubtitle: case MenuCommand::LoadSubtitle:
     case MenuCommand::RequestDelete: case MenuCommand::CancelDelete: case MenuCommand::DeleteFile:
     // RunningVideo
+    case MenuCommand::SetVideoAudioTrim: case MenuCommand::SetVideoDialogueBoost:
+    case MenuCommand::SetVideoReduceLoud: case MenuCommand::ResetVideoAudio:
     case MenuCommand::SetBrightness: case MenuCommand::SetContrast:
     case MenuCommand::SetSaturation: case MenuCommand::SetWarmth: case MenuCommand::SetTint:
     case MenuCommand::SetExposure: case MenuCommand::SetOpacity: case MenuCommand::SetZoom:

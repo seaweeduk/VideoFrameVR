@@ -133,6 +133,8 @@ class PlaybackSession {
   void pollRecord(bool libraryChanged);
   void poll(bool locked);
   void detectFormat();
+  // The current picture can be displayed before its library record arrives.
+  bool flatVideo() const;
   // The video's size (so its format) and its settings are known.
   bool settled() const { return knownWidth > 0 && !awaitingRecord; }
   // Whether the format check is to compare the eyes of a format guessed from

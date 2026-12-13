@@ -162,6 +162,12 @@ struct MenuViewLayout {
   bool toneLook = false;     // global: tone curve and vignette
   bool hideBars = true;      // global: Hide black bars (picture_bars.h)
   int maxVolume = 100;       // the highest the volume goes, percent (the strip's slider's end)
+  std::optional<bool> spatialAudio;  // absent without the spatial output path
+  bool spatialBypassed = false;
+  bool roomReflections = false, reduceLoud = false;
+  int dialogueBoost = 0;
+  std::optional<int> videoDialogueBoost;
+  std::optional<bool> videoReduceLoud;
   int pointerColour = kPointerDefault;  // Settings::pointer's preset
   // The Frame's foveation (FoveationLevel), where the eye images have it.
   bool foveationAvailable = false;
@@ -216,7 +222,8 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                  decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
                  playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                 roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, pointerColour,
+                 roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
+                 spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                  foveationAvailable, foveation,
                  showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
@@ -231,7 +238,8 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                     decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
                     playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                    roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, pointerColour,
+                    roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
+                    spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                     foveationAvailable, foveation,
                     showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
@@ -258,6 +266,8 @@ struct MenuViewRows {
   int opacity = 100;            // of the running video, percent
   int sharpen = 0;           // global: video sharpening in percent, 0 = off
   int audioOffsetMs = 0;     // global: the sound plays this much earlier (Settings::audioOffsetMs)
+  int soundstageWidth = 100, roomEffect = 50;
+  int surroundDb = 0, lfeDb = 0, audioTrimMs = 0;
   ScreenView screen;
   int subtitleSize = 100, subtitleRaise = 0, subtitleDistance = 150;  // see Settings
   int menuNearest = 30;         // Settings::menuNearest, cm

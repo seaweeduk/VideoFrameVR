@@ -1,0 +1,664 @@
+# Optional libmpv audio callback (src/spatial_output.cpp), both architectures.
+--- a/common/global.h
++++ b/common/global.h
+@@ -1,6 +1,12 @@
+ #ifndef MPV_MPV_H
+ #define MPV_MPV_H
+
++// Registered once by the embedding client, called on the playback core.
++typedef int mp_spatial_accept(void *, const unsigned char *speakers, int channels);
++typedef int mp_spatial_render(void *, const float *const *planes,
++                             const unsigned char *speakers, int channels,
++                             float *left, float *right, int reset);
++
+ // This should be accessed by glue code only, never normal code.
+ // The only purpose of this is to make mpv library-safe.
+ // Think hard before adding new members.
+@@ -12,6 +18,10 @@
+     struct stats_base *stats;
+     struct demux_packet_pool *packet_pool;
+     struct curl_ctx *curl;
++    void *spatial_ctx;
++    int spatial_headset;
++    mp_spatial_accept *spatial_accept;
++    mp_spatial_render *spatial_render;
+ };
+
+ #endif
+--- a/player/client.c
++++ b/player/client.c
+@@ -679,6 +679,26 @@
+     return mpv_initialize_opts(ctx, NULL);
+ }
+
++// Private ABI: 48 kHz, planar float, 256 samples, mp_speaker_id order.
++// No filter argument, option or IPC command can supply a callback.
++MPV_EXPORT int mpv_set_spatial_audio_v2(mpv_handle *, void *, int,
++                                        mp_spatial_accept *, mp_spatial_render *);
++int mpv_set_spatial_audio_v2(mpv_handle *ctx, void *opaque, int headset,
++                             mp_spatial_accept *accept, mp_spatial_render *render)
++{
++    lock_core(ctx);
++    struct mpv_global *g = ctx->mpctx->global;
++    bool ok = !ctx->mpctx->initialized && !g->spatial_accept && accept && render;
++    if (ok) {
++        g->spatial_ctx = opaque;
++        g->spatial_headset = headset;
++        g->spatial_accept = accept;
++        g->spatial_render = render;
++    }
++    unlock_core(ctx);
++    return ok;
++}
++
+ // set ev->data to a new copy of the original data
+ // (done only for message types that are broadcast)
+ static void dup_event_data(struct mpv_event *ev)
+--- a/audio/out/ao.h
++++ b/audio/out/ao.h
+@@ -103,6 +103,11 @@
+ bool ao_is_playing(struct ao *ao);
+ struct mp_async_queue;
+ struct mp_async_queue *ao_get_queue(struct ao *ao);
++void ao_set_spatial_buffer(struct ao *ao, bool active);
++struct mp_aframe;
++void ao_spatial_transition(struct ao *ao, struct mp_aframe *frame);
++void ao_spatial_underrun(struct ao *ao);
++void ao_queue_timing(struct ao *ao, char *buf, size_t size);
+ int ao_query_and_reset_events(struct ao *ao, int events);
+ void ao_request_reload(struct ao *ao);
+ void ao_hotplug_event(struct ao *ao);
+--- a/audio/out/internal.h
++++ b/audio/out/internal.h
+@@ -141,6 +141,7 @@
+     // device doesn't accept these parameters, you can attempt to negotiate
+     // fallback parameters, and set the ao format fields accordingly.
+     int (*init)(struct ao *ao);
++    void (*spatial_latency)(struct ao *ao, bool active);
+     // Optional. See ao_control() etc. in ao.c
+     int (*control)(struct ao *ao, enum aocontrol cmd, void *arg);
+     void (*uninit)(struct ao *ao);
+--- a/audio/out/ao_pipewire.c
++++ b/audio/out/ao_pipewire.c
+@@ -73,6 +73,7 @@
+     enum init_state init_state;
+
+     bool muted;
++    bool requested_latency;
+     float volume;
+
+     struct {
+@@ -692,6 +693,27 @@
+     pw_thread_loop_unlock(p->loop);
+ }
+
++// A hint for this stream, not a forced graph quantum. Respect an explicit
++// buffer setting or a latency already supplied by PipeWire policy.
++static void spatial_latency(struct ao *ao, bool active)
++{
++    struct priv *p = ao->priv;
++    pw_thread_loop_lock(p->loop);
++    const struct pw_properties *props = pw_stream_get_properties(p->stream);
++    if (p->requested_latency ||
++        (active && !pw_properties_get(props, PW_KEY_NODE_LATENCY) &&
++         !pw_properties_get(props, PW_KEY_NODE_MAX_LATENCY)))
++    {
++        // Removing the property alone leaves the server's old quantum in
++        // place. Lift the ceiling above the graph's maximum on bypass.
++        struct spa_dict_item item = SPA_DICT_ITEM_INIT(PW_KEY_NODE_MAX_LATENCY,
++                                                      active ? "256/48000" : "1/1");
++        if (pw_stream_update_properties(p->stream, &SPA_DICT_INIT(&item, 1)) >= 0)
++            p->requested_latency = true;
++    }
++    pw_thread_loop_unlock(p->loop);
++}
++
+ static void start(struct ao *ao)
+ {
+     struct priv *p = ao->priv;
+@@ -897,6 +919,7 @@
+     .name        = "pipewire",
+
+     .init        = init,
++    .spatial_latency = spatial_latency,
+     .uninit      = uninit,
+     .reset       = reset,
+     .start       = start,
+--- a/audio/out/buffer.c
++++ b/audio/out/buffer.c
+@@ -27,6 +27,7 @@
+ #include "audio/format.h"
+
+ #include "common/msg.h"
++#include "common/global.h"
+ #include "common/common.h"
+
+ #include "filters/f_async_queue.h"
+@@ -50,6 +51,15 @@
+     // Immutable.
+     struct mp_async_queue *queue;
+
++    // Playback core only, except for the pull size published by the AO.
++    atomic_int pull_samples;
++    bool spatial;
++    int queue_limit;
++    int spatial_underruns;
++    bool have_last;
++    int fade_left;
++    uint8_t last[MP_NUM_CHANNELS * 8], start[MP_NUM_CHANNELS * 8];
++
+     // --- protected by lock
+
+     struct mp_filter *filter_root;
+@@ -115,6 +125,122 @@
+     return p->queue;
+ }
+
++static void set_queue_limit(struct ao *ao, int samples)
++{
++    struct buffer_state *p = ao->buffer_state;
++    if (p->queue_limit == samples)
++        return;
++    p->queue_limit = samples;
++    mp_async_queue_set_config(ao_get_queue(ao), (struct mp_async_queue_config){
++        .sample_unit = AQUEUE_UNIT_SAMPLES,
++        .max_samples = samples,
++        .max_bytes = INT64_MAX,
++    });
++}
++
++// Native PipeWire can have device_buffer == 0. Prime normally until the
++// first real pull, then keep at least two periods and the device minimum.
++// The headset targets two mixer blocks. Desktop keeps at least 40 ms.
++void ao_set_spatial_buffer(struct ao *ao, bool active)
++{
++    struct buffer_state *p = ao->buffer_state;
++    if (!active && !p->spatial)
++        return;
++    bool pipewire = ao->driver->spatial_latency != NULL;
++    bool headset = ao->global->spatial_headset && !ao->device && !ao->device_buffer;
++    int samples = ao->buffer;
++    if (active && pipewire) {
++        int rate = ao->samplerate;
++        int pull = atomic_load_explicit(&p->pull_samples, memory_order_relaxed);
++        if (pull > 0 && pull <= ao->buffer / 2) {
++            int target_ms = headset ? 10 : 40;
++            samples = MPMAX(ao->device_buffer, MPMAX(2 * pull, rate * target_ms / 1000));
++            samples += MPMIN(p->spatial_underruns, 6) * (rate / 200);
++            samples = MPMIN(samples, ao->buffer);
++        }
++    }
++    set_queue_limit(ao, samples);
++    if (p->spatial != active && pipewire && headset)
++        ao->driver->spatial_latency(ao, active);
++    p->spatial = active;
++}
++
++// Join the two routes in the negotiated device format, after the final
++// resampler has drained. Smooth from the last sample over 2 ms without
++// buffering another block or changing timestamps. Runs on the playback core.
++static void fade_sample(int format, uint8_t *dst, uint8_t *prev, double k)
++{
++#define BLEND(type) do {                                    \
++        type a, b;                                          \
++        memcpy(&a, prev, sizeof(a));                        \
++        memcpy(&b, dst, sizeof(b));                         \
++        b = a * (1.0 - k) + b * k;                          \
++        memcpy(dst, &b, sizeof(b));                         \
++    } while (0)
++    switch (format) {
++    case AF_FORMAT_U8:     BLEND(uint8_t); break;
++    case AF_FORMAT_S16:    BLEND(int16_t); break;
++    case AF_FORMAT_S32:    BLEND(int32_t); break;
++    case AF_FORMAT_FLOAT:  BLEND(float); break;
++    case AF_FORMAT_DOUBLE: BLEND(double); break;
++    case AF_FORMAT_S64: {
++        int64_t a, b;
++        memcpy(&a, prev, sizeof(a));
++        memcpy(&b, dst, sizeof(b));
++        double v = a * (1.0 - k) + b * k;
++        b = v >= (double)INT64_MAX ? INT64_MAX : v <= (double)INT64_MIN ? INT64_MIN : (int64_t)v;
++        memcpy(dst, &b, sizeof(b));
++        break;
++    }
++    }
++#undef BLEND
++}
++
++void ao_spatial_transition(struct ao *ao, struct mp_aframe *frame)
++{
++    struct buffer_state *p = ao->buffer_state;
++    bool active = mp_aframe_spatial(frame);
++    int length = MPMAX(1, ao->samplerate / 500);
++    if (active != p->spatial && p->have_last) {
++        memcpy(p->start, p->last, sizeof(p->start));
++        p->fade_left = length;
++    }
++    ao_set_spatial_buffer(ao, active);
++    if (!af_fmt_is_pcm(ao->format) || ao->format == AF_FORMAT_DSD)
++        return;
++    int count = mp_aframe_get_size(frame);
++    int n = MPMIN(count, p->fade_left);
++    uint8_t **data = n ? mp_aframe_get_data_rw(frame) : mp_aframe_get_data_ro(frame);
++    if (!data) {
++        p->fade_left = 0;
++        p->have_last = false;
++        return;
++    }
++    int bytes = af_fmt_to_bytes(ao->format);
++    int format = af_fmt_from_planar(ao->format);
++    for (int plane = 0; plane < ao->num_planes; plane++) {
++        int base = plane * ao->sstride;
++        for (int i = 0; i < n; i++) {
++            double t = 1.0 - (p->fade_left - i) / (double)length;
++            double k = t * t * (3.0 - 2.0 * t);
++            for (int j = 0; j < ao->sstride; j += bytes)
++                fade_sample(format, data[plane] + i * ao->sstride + j, p->start + base + j, k);
++        }
++        memcpy(p->last + base, data[plane] + (count - 1) * ao->sstride, ao->sstride);
++    }
++    p->have_last = true;
++    p->fade_left -= n;
++}
++
++void ao_spatial_underrun(struct ao *ao)
++{
++    struct buffer_state *p = ao->buffer_state;
++    if (p->spatial) {
++        p->spatial_underruns++;
++        ao_set_spatial_buffer(ao, true);
++    }
++}
++
+ // Special behavior with data==NULL: caller uses p->pending.
+ static int read_buffer(struct ao *ao, void **data, int samples, bool *eof,
+                        bool pad_silence)
+@@ -181,6 +307,7 @@
+     struct buffer_state *p = ao->buffer_state;
+     mp_assert(!ao->driver->write);
+
++    atomic_store_explicit(&p->pull_samples, samples, memory_order_relaxed);
+     int pos = read_buffer(ao, data, samples, eof, pad_silence);
+
+     if (pos > 0)
+@@ -292,7 +419,7 @@
+     return r;
+ }
+
+-double ao_get_delay(struct ao *ao)
++static double output_delay(struct ao *ao, double *soft)
+ {
+     struct buffer_state *p = ao->buffer_state;
+
+@@ -314,13 +441,35 @@
+         pending += mp_aframe_get_size(p->pending);
+
+     mp_mutex_unlock(&p->lock);
+-    return driver_delay + pending / (double)ao->samplerate;
++    *soft = pending / (double)ao->samplerate;
++    return driver_delay + *soft;
++}
++
++double ao_get_delay(struct ao *ao)
++{
++    double soft;
++    return output_delay(ao, &soft);
++}
++
++void ao_queue_timing(struct ao *ao, char *buf, size_t size)
++{
++    struct buffer_state *p = ao->buffer_state;
++    double soft;
++    double total = output_delay(ao, &soft);
++    double ms = 1000.0 / ao->samplerate;
++    int pull = atomic_load_explicit(&p->pull_samples, memory_order_relaxed);
++    snprintf(buf, size, "ao=%s spatial=%d pull_ms=%.2f limit_ms=%.2f "
++             "queue_ms=%.2f device_ms=%.2f total_ms=%.2f spatial_underruns=%d",
++             ao_get_name(ao), p->spatial, pull * ms, p->queue_limit * ms,
++             soft * 1000, (total - soft) * 1000, total * 1000, p->spatial_underruns);
+ }
+
+ // Fully stop playback; clear buffers, including queue.
+ void ao_reset(struct ao *ao)
+ {
+     struct buffer_state *p = ao->buffer_state;
++    p->have_last = false;
++    p->fade_left = 0;
+     bool wakeup = false;
+     bool do_reset = false;
+
+@@ -573,12 +722,7 @@
+
+     mp_async_queue_resume_reading(p->queue);
+
+-    struct mp_async_queue_config cfg = {
+-        .sample_unit = AQUEUE_UNIT_SAMPLES,
+-        .max_samples = ao->buffer,
+-        .max_bytes = INT64_MAX,
+-    };
+-    mp_async_queue_set_config(p->queue, cfg);
++    set_queue_limit(ao, ao->buffer);
+
+     if (ao->driver->write) {
+         mp_filter_graph_set_wakeup_cb(p->filter_root, wakeup_filters, ao);
+--- a/player/audio.c
++++ b/player/audio.c
+@@ -25,6 +25,7 @@
+ #include "mpv_talloc.h"
+
+ #include "common/msg.h"
++#include "common/global.h"
+ #include "common/encode.h"
+ #include "options/options.h"
+ #include "common/common.h"
+@@ -266,6 +267,10 @@
+
+ static void ao_chain_uninit(struct ao_chain *ao_c)
+ {
++    // The AO can outlive its chain during gapless playback.
++    if (ao_c->ao)
++        ao_set_spatial_buffer(ao_c->ao, false);
++
+     struct track *track = ao_c->track;
+     if (track) {
+         mp_assert(track->ao_c == ao_c);
+@@ -387,7 +392,19 @@
+     // Weak gapless audio: if the filter output format is the same as the
+     // previous one, keep the AO and don't reinit anything.
+     // Strong gapless: always keep the AO
+-    if ((mpctx->ao_filter_fmt && mpctx->ao && opts->gapless_audio < 0 &&
++    // A live spatial toggle changes the mix, not the device. Reopening it
++    // drains the old queue and stalls video. Let the final converter route
++    // the ears to FL/FR, keeping the original format for a return to bypass.
++    bool keep_spatial = false;
++    if (ao_c->ao && ao_c->filter->spatial_active) {
++        int rate, format;
++        struct mp_chmap channels, stereo = MP_CHMAP_INIT_STEREO;
++        ao_get_format(ao_c->ao, &rate, &format, &channels);
++        keep_spatial = af_fmt_is_pcm(format) && format != AF_FORMAT_DSD &&
++                       !mp_chmap_diffn(&stereo, &channels);
++    }
++    if (keep_spatial ||
++        (mpctx->ao_filter_fmt && mpctx->ao && opts->gapless_audio < 0 &&
+          keep_weak_gapless_format(mpctx->ao_filter_fmt, out_fmt)) ||
+         (mpctx->ao && opts->gapless_audio > 0))
+     {
+@@ -770,6 +787,9 @@
+             MP_VERBOSE(mpctx, "previous audio still playing; continuing\n");
+         }
+
++        // Only this end of the chain owns the live AO during a format change.
++        if (f->global->spatial_accept)
++            ao_spatial_transition(ao_c->ao, af);
+         mp_pin_in_write(ao_c->queue_filter->pins[0], frame);
+     } else if (frame.type == MP_FRAME_EOF) {
+         MP_VERBOSE(mpctx, "audio filter EOF\n");
+@@ -968,6 +988,7 @@
+         } else {
+             if (!ao_c->ao_underrun) {
+                 MP_WARN(mpctx, "Audio device underrun detected.\n");
++                ao_spatial_underrun(ao_c->ao);
+                 ao_c->ao_underrun = true;
+                 mp_wakeup_core(mpctx);
+                 ao_c->underrun = true;
+--- a/player/command.c
++++ b/player/command.c
+@@ -1956,6 +1956,17 @@
+     return m_property_strdup_ro(action, arg, mpctx->ao ? ao_get_name(mpctx->ao) : NULL);
+ }
+
++static int mp_property_ao_queue(void *ctx, struct m_property *p, int action, void *arg)
++{
++    MPContext *mpctx = ctx;
++    if (!mpctx->ao)
++        return M_PROPERTY_UNAVAILABLE;
++    char buf[256] = {0};
++    if (action == M_PROPERTY_GET)
++        ao_queue_timing(mpctx->ao, buf, sizeof(buf));
++    return m_property_strdup_ro(action, arg, buf);
++}
++
+ /// Audio delay (RW)
+ static int mp_property_audio_delay(void *ctx, struct m_property *prop,
+                                    int action, void *arg)
+@@ -4784,6 +4795,7 @@
+     {"audio-device", mp_property_audio_device},
+     {"audio-device-list", mp_property_audio_devices},
+     {"current-ao", mp_property_ao},
++    {"ao-queue-timing", mp_property_ao_queue},
+
+     // Video
+     {"video-target-params", mp_property_tgt_imgparams},
+--- a/filters/f_output_chain.h
++++ b/filters/f_output_chain.h
+@@ -37,6 +37,7 @@
+     // --- for type==MP_OUTPUT_CHAIN_AUDIO
+     struct mp_aframe *input_aformat;
+     struct mp_aframe *output_aformat;
++    bool spatial_active;
+     // If true, there was a format change. output_aformat might have changed,
+     // and the implementation drained the filter chain and unset the internal ao
+     // reference. The API user needs to call mp_output_chain_set_ao() again.
+--- a/filters/f_output_chain.c
++++ b/filters/f_output_chain.c
+@@ -1,4 +1,5 @@
+ #include "audio/aframe.h"
++#include "audio/format.h"
+ #include "audio/out/ao.h"
+ #include "common/global.h"
+ #include "common/msg.h"
+@@ -726,6 +727,129 @@
+     MP_TARRAY_APPEND(p, p->post_filters, p->num_post_filters, f);
+ }
+
++enum { SPATIAL_BLOCK = 256 };
++
++struct spatial_mix {
++    struct mp_pin *input;
++    struct mp_aframe_pool *pool;
++    struct mp_chmap last;
++};
++
++static void mix_reset(struct mp_filter *f)
++{
++    struct spatial_mix *m = f->priv;
++    m->last = (struct mp_chmap){0};
++}
++
++static void mix_process(struct mp_filter *f)
++{
++    struct spatial_mix *m = f->priv;
++    if (!mp_pin_can_transfer_data(f->ppins[1], m->input))
++        return;
++    struct mp_frame frame = mp_pin_out_read(m->input);
++    if (frame.type != MP_FRAME_AUDIO) {
++        mix_reset(f);
++        mp_pin_in_write(f->ppins[1], frame);
++        return;
++    }
++
++    struct mp_aframe *in = frame.data;
++    struct mp_aframe *out = mp_aframe_create();
++    struct mp_chmap map, stereo = MP_CHMAP_INIT_STEREO;
++    mp_aframe_config_copy(out, in); // includes PTS and playback speed
++    if (mp_aframe_get_format(in) != AF_FORMAT_FLOATP ||
++        mp_aframe_get_rate(in) != 48000 || !mp_aframe_get_chmap(in, &map) ||
++        !mp_aframe_set_chmap(out, &stereo) ||
++        mp_aframe_pool_allocate(m->pool, out, SPATIAL_BLOCK) < 0)
++        goto fail;
++
++    uint8_t **src = mp_aframe_get_data_ro(in);
++    uint8_t **dst = mp_aframe_get_data_rw(out);
++    if (!src || !dst)
++        goto fail;
++    const float *planes[MP_NUM_CHANNELS];
++    for (int n = 0; n < map.num; n++)
++        planes[n] = (const float *)src[n];
++    if (!f->global->spatial_render(f->global->spatial_ctx, planes, map.speaker,
++                                   map.num, (float *)dst[0], (float *)dst[1],
++                                   !mp_chmap_equals(&map, &m->last)))
++        goto fail;
++    m->last = map;
++    mp_aframe_set_spatial(out, true);
++    // fixed_aframe_size zero-fills the last partial block. Don't lengthen it.
++    mp_aframe_set_size(out, mp_aframe_get_size(in));
++    mp_frame_unref(&frame);
++    mp_pin_in_write(f->ppins[1], MAKE_FRAME(MP_FRAME_AUDIO, out));
++    return;
++
++fail:
++    talloc_free(out);
++    mix_reset(f);
++    mp_pin_in_write(f->ppins[1], frame);
++}
++
++static const struct mp_filter_info mix_filter = {
++    .name = "spatial_mix",
++    .priv_size = sizeof(struct spatial_mix),
++    .process = mix_process,
++    .reset = mix_reset,
++};
++
++struct spatial_switch {
++    struct chain *chain;
++    struct mp_subfilter sub;
++};
++
++static void spatial_process(struct mp_filter *f)
++{
++    struct spatial_switch *s = f->priv;
++    struct mp_subfilter *sub = &s->sub;
++    if (!mp_subfilter_read(sub))
++        return;
++
++    struct mp_chmap map;
++    struct mp_aframe *in = sub->frame.data;
++    bool active = sub->frame.type == MP_FRAME_AUDIO &&
++        af_fmt_is_pcm(mp_aframe_get_format(in)) && mp_aframe_get_format(in) != AF_FORMAT_DSD &&
++        mp_aframe_get_chmap(in, &map) &&
++        f->global->spatial_accept(f->global->spatial_ctx, map.speaker, map.num);
++
++    // Drain on bypass, including any partial block and resampler tail.
++    if (!active && !mp_subfilter_drain_destroy(sub))
++        return;
++    if (active && !sub->filter) {
++        sub->filter = mp_filter_create(f, &mix_filter);
++        struct mp_filter *mix = sub->filter;
++        struct spatial_mix *m = mix->priv;
++        struct mp_pin *pin = mp_filter_add_pin(mix, MP_PIN_IN, "in");
++        mp_filter_add_pin(mix, MP_PIN_OUT, "out");
++        struct mp_autoconvert *conv = mp_autoconvert_create(mix);
++        mp_autoconvert_add_afmt(conv, AF_FORMAT_FLOATP);
++        mp_autoconvert_add_srate(conv, 48000);
++        struct mp_filter *blocks = mp_fixed_aframe_size_create(mix, SPATIAL_BLOCK, false);
++        mp_pin_connect(conv->f->pins[0], pin);
++        mp_pin_connect(blocks->pins[0], conv->f->pins[1]);
++        m->input = blocks->pins[1];
++        m->pool = mp_aframe_pool_create(m);
++    }
++    s->chain->public.spatial_active = active;
++    mp_subfilter_continue(sub);
++}
++
++static void spatial_reset(struct mp_filter *f)
++{
++    struct spatial_switch *s = f->priv;
++    mp_subfilter_reset(&s->sub);
++}
++
++static const struct mp_filter_info spatial_filter = {
++    .name = "spatial",
++    .priv_size = sizeof(struct spatial_switch),
++    .process = spatial_process,
++    .reset = spatial_reset,
++    .destroy = spatial_reset,
++};
++
+ static void create_audio_things(struct chain *p)
+ {
+     p->frame_type = MP_FRAME_AUDIO;
+@@ -736,6 +860,18 @@
+     if (!f->f)
+         abort();
+     MP_TARRAY_APPEND(p, p->post_filters, p->num_post_filters, f);
++
++    // After tempo correction, before the final conversion to the AO format.
++    if (p->f->global->spatial_accept) {
++        f = create_wrapper_filter(p);
++        f->name = "spatial";
++        f->f = mp_filter_create(f->wrapper, &spatial_filter);
++        struct spatial_switch *s = f->f->priv;
++        s->chain = p;
++        s->sub.in = mp_filter_add_pin(f->f, MP_PIN_IN, "in");
++        s->sub.out = mp_filter_add_pin(f->f, MP_PIN_OUT, "out");
++        MP_TARRAY_APPEND(p, p->post_filters, p->num_post_filters, f);
++    }
+ }
+
+ struct mp_output_chain *mp_output_chain_create(struct mp_filter *parent,
+--- a/audio/aframe.c
++++ b/audio/aframe.c
+@@ -37,6 +37,7 @@
+     int format;
+     double pts;
+     double speed;
++    bool spatial;
+ };
+
+ struct avframe_opaque {
+@@ -70,6 +71,7 @@
+     dst->format = frame->format;
+     dst->pts = frame->pts;
+     dst->speed = frame->speed;
++    dst->spatial = frame->spatial;
+
+     if (mp_aframe_is_allocated(frame)) {
+         if (av_frame_ref(dst->av_frame, frame->av_frame) < 0)
+@@ -90,6 +92,17 @@
+     frame->format = 0;
+     frame->pts = MP_NOPTS_VALUE;
+     frame->speed = 1.0;
++    frame->spatial = false;
++}
++
++bool mp_aframe_spatial(struct mp_aframe *frame)
++{
++    return frame->spatial;
++}
++
++void mp_aframe_set_spatial(struct mp_aframe *frame, bool active)
++{
++    frame->spatial = active;
+ }
+
+ // Remove all actual audio data and leave only the metadata.
+@@ -222,6 +235,7 @@
+ {
+     dst->pts = src->pts;
+     dst->speed = src->speed;
++    dst->spatial = src->spatial;
+
+     int rate = dst->av_frame->sample_rate;
+
+--- a/audio/aframe.h
++++ b/audio/aframe.h
+@@ -27,6 +27,8 @@
+ bool mp_aframe_config_is_valid(struct mp_aframe *frame);
+
+ void mp_aframe_copy_attributes(struct mp_aframe *dst, struct mp_aframe *src);
++bool mp_aframe_spatial(struct mp_aframe *frame);
++void mp_aframe_set_spatial(struct mp_aframe *frame, bool active);
+
+ uint8_t **mp_aframe_get_data_ro(struct mp_aframe *frame);
+ uint8_t **mp_aframe_get_data_rw(struct mp_aframe *frame);
+--- a/filters/f_swresample.c
++++ b/filters/f_swresample.c
+@@ -394,6 +394,8 @@
+
+     if (in) {
+         mp_aframe_copy_attributes(out, in);
++        // The drain after a route change still belongs to the old mix.
++        mp_aframe_set_spatial(p->out_fmt, mp_aframe_spatial(in));
+         p->current_pts = mp_aframe_end_pts(in);
+         mp_aframe_skip_samples(in, consume_in);
+     }

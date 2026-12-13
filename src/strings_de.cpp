@@ -1269,9 +1269,35 @@ Strings germanStrings(const Strings& english) {
   s.afterVideo.tips[2] = "Spielt danach das nächste Video des Ordners oder der Liste ab, aus der dieses geöffnet wurde.";
   s.afterVideo.tips[3] = "Spielt den Ordner oder die Liste in zufälliger Reihenfolge weiter ab. „Voriges Video“ und „Nächstes Video“ folgen ihr ebenfalls. Gilt nur, bis du den Player beendest.";
   s.sound.group = "Ton";
+  s.sound.all = "Alle Videos";
+  s.sound.mix = "Standard für Raumklang";
+  s.sound.room = "Virtuelle Lautsprecher";
+  s.sound.trim = "Zeitkorrektur";
+  s.sound.trimHint = "Gilt zusätzlich zum Tonversatz nur für dieses Video. Positive Werte spielen den Ton früher ab.";
+  s.sound.resetHint = "Zeitkorrektur dieses Videos löschen und die Standardmischung verwenden.";
+  s.sound.follow = "Auto";
+  s.sound.followHint = "Auto übernimmt die Standardmischung. Die Zeitkorrektur kommt für dieses Video zum Tonversatz hinzu.";
+  s.sound.vrBypass = "VR-Videos behalten den Originalton. Raumklang gilt nur für die Leinwand.";
+  s.sound.audioBypass = "Raumklang ist nicht verfügbar. Dieses Video verwendet den Originalton.";
+  s.sound.reflections = "Raumreflexionen";
+  s.sound.reflectionsHint = "Ausschalten spart Rechenleistung. Der Ton bleibt an der Leinwand.";
+  s.sound.dialogue = "Dialoge";
+  s.sound.dialogueHint = "Hebt den mittleren Kanal an, über den meist die Stimmen kommen. Ohne Wirkung bei Stereo und Mono.";
+  s.sound.reduce = "Laute Töne dämpfen";
+  s.sound.reduceHint = "Dämpft laute Szenen, ohne leise Dialoge abzusenken.";
+  s.sound.surround = "Surround-Pegel";
+  s.sound.surroundHint = "Lautstärke der seitlichen und hinteren Lautsprecher bei Surround-Ton.";
+  s.sound.lfe = "Subwoofer";
+  s.sound.lfeHint = "Nur für den Tieftoneffektkanal, falls vorhanden.";
   s.sound.maxVolume = "Max. Lautstärke";
   s.sound.maxVolumeHint = "Über 100 % lassen sich leise Videos lauter abspielen. Laute Stellen können verzerrt klingen.";
   s.sound.audioOffset = "Tonversatz";
+  s.sound.spatialAudio = "Raumklang";
+  s.sound.spatialAudioHint = "Beim Drehen des Kopfes bleibt der Ton an der Leinwand. Für das Headset oder Kopfhörer. Bei VR-Videos aus.";
+  s.sound.soundstageWidth = "Klangbreite";
+  s.sound.soundstageWidthHint = "Ändert den Abstand zwischen den vorderen Lautsprechern.";
+  s.sound.roomEffect = "Stärke";
+  s.sound.roomEffectHint = "Im Freien gibt es weniger Reflexionen, im Dunkeln und bei Passthrough keine.";
   s.sound.audioOffsetHint =
       "Über 0 kommt der Ton früher, unter 0 später. Bei Bluetooth-Kopfhörern den Wert erhöhen, "
       "bis die Stimmen zu den Lippenbewegungen passen.";

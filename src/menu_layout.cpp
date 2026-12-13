@@ -139,10 +139,11 @@ void Menu::Impl::showPage(Page page) {
   }
   pageScroll_ = 0;
   dropListPress();
-  // Video settings opens on Display, or while a video is open on the
-  // section picked last.
-  if (page == Page::VideoSettings && page_ != page)
-    settingsPages_.videoSection = view_.currentFile.empty() ? VideoSection::Display : settingsPages_.videoSectionPicked;
+  if (page == Page::VideoSettings && page_ != page) {
+    const auto picked = settingsPages_.videoSectionPicked;
+    settingsPages_.videoSection = view_.currentFile.empty() && picked == VideoSection::ThisVideo
+                                      ? VideoSection::Display : picked;
+  }
   // Settings opens on General (showStashSettings(): on Stash).
   if (page == Page::Settings && page_ != page) settingsPages_.section = SettingsSection::General;
   // A change's notice on the Controls page is for the visit it was made in.

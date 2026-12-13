@@ -97,10 +97,8 @@ struct Menu::Impl {
   const std::string& directory() const { return files_.listing.directory(); }
   void setGallery(bool gallery) { gallery_ = gallery; }
   bool gallery() const { return gallery_; }
-  void setVideoSettingsThisVideo(bool thisVideo) {
-    settingsPages_.videoSectionPicked = thisVideo ? VideoSection::ThisVideo : VideoSection::Display;
-  }
-  bool videoSettingsThisVideo() const { return settingsPages_.videoSectionPicked == VideoSection::ThisVideo; }
+  void setVideoSection(VideoSection section) { settingsPages_.videoSectionPicked = section; }
+  VideoSection videoSection() const { return settingsPages_.videoSectionPicked; }
 
   void update(const MenuView& view);
   MenuView& nextView() { return nextView_; }
@@ -529,11 +527,8 @@ struct Menu::Impl {
   // is: said with the columns that don't (PageLayout).
   const char* fitCase_ = nullptr;
 #endif
-  // Video settings' sections: Display, and This video while a video is
-  // open. The one picked last (kept in the settings) is where the page opens
-  // while one is.
-  enum class VideoSection { Display, ThisVideo };
   void layoutVideoSection(VideoSection section);
+  void layoutAudio(PageLayout& page);
   void layoutPassthroughGroup(PageLayout& page, int column);
   void layoutFoveationGroup(PageLayout& page, int column);
 #ifndef NDEBUG

@@ -27,6 +27,7 @@ class RoomSeats {
   // At startup and each recenter, including outside a room.
   void anchor(Vec3 head, float yaw);
   bool active() const { return seat_ != nullptr; }
+  const RoomSeat* seat() const { return seat_; }
   const ScreenPlacement& screen() const { return active() ? mounted_ : ordinary_; }
   FloorPose floor(FloorPose ordinary) const { return active() ? pose_ : ordinary; }
 
