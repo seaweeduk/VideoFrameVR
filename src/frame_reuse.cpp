@@ -1,6 +1,7 @@
 #include "frame_reuse.h"
 
 #include "controller_bounds.h"
+#include "texture.h"
 
 #include <algorithm>
 #include <cmath>

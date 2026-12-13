@@ -1,7 +1,9 @@
 #include "controller_view.h"
 
+#include "controller_pass.h"
+#include "frame_scene.h"
 #include "menu.h"
-#include "scene_renderer.h"
+#include "view_light.h"
 #include "vr_space.h"
 #include "xr_controller_models.h"
 

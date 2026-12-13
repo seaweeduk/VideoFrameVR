@@ -1,7 +1,7 @@
 #pragma once
 
 #include "cairo_canvas.h"
-#include "scene_renderer.h"
+#include "frame_scene.h"
 #include "video_player.h"
 #include "xmath.h"
 

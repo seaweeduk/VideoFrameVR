@@ -2,10 +2,10 @@
 
 #include "draw_ahead.h"
 #include "frame_reuse.h"
+#include "frame_scene.h"
 #include "frame_timer.h"
 #include "gesture_input.h"
 #include "gl_util.h"
-#include "scene_renderer.h"
 #include "stereo_correction.h"
 #include "xmath.h"
 

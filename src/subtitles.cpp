@@ -1,10 +1,10 @@
 #include "subtitles.h"
 
 #include "flat_screen.h"
+#include "frame_scene.h"
 #include "menu_command.h"
 #include "playback_state.h"
 #include "running_video.h"
-#include "scene_renderer.h"
 #include "settings.h"
 #include "video_format.h"
 #include "video_player.h"

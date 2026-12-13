@@ -1,7 +1,7 @@
 #include "surroundings.h"
 
 #include "aurora_palettes.h"
-#include "scene_renderer.h"
+#include "frame_scene.h"
 
 #include <algorithm>
 #include <cmath>
