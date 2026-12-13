@@ -40,7 +40,12 @@ bool RoomCache::allocateStaging(const RoomAsset& asset) {
   const VkDeviceSize size = VkDeviceSize(asset.width) * asset.height * 4 +
                             asset.vertices.size() * sizeof(RoomVertex) +
                             asset.indices.size() * sizeof(uint32_t);
-  return gpu_->createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging_, "room upload");
+  // During a switch, pinning and freeing system pages on NVIDIA can
+  // each take longer than a refresh. Only the worker writes this buffer.
+  const bool preferLocal = std::holds_alternative<Reading>(job_) &&
+                           gpu_->caps().driverId == VK_DRIVER_ID_NVIDIA_PROPRIETARY;
+  return gpu_->createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging_, "room upload",
+                            preferLocal);
 }
 
 bool RoomCache::init(GpuContext& gpu, Environments initial) {
