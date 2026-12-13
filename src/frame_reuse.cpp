@@ -51,9 +51,13 @@ float magnification(const VideoDraw& v) {
 // follows the eyes' positions and the focus distance, which never hold
 // still. The shader (surround.frag) shows the picture on a sphere of the
 // focus distance around the camera, seen from the viewer's place: only that
-// place in the sphere's radii counts. Moving it by d radii moves what is
-// seen on the sphere by at most d / (1 - r), r radii from the centre (the
-// nearest of the sphere is 1 - r away), times the zoom.
+// place in the sphere's radii counts. For a point p on the unit sphere,
+// moving the eye x at velocity d turns the sightline at |d cross u|, with
+// u = (p - x) / |p - x|². Since |p| = 1, |(1 - |x|²) u - x| = 1.
+// So the rate is at most (|d| + |d cross x|) / (1 - |x|²). Along the
+// straight segment the cross product is constant and the farthest eye
+// from the centre is an endpoint. This counts less shift for motion
+// towards the nearest point: that point doesn't turn at all.
 float shift(const EyeCorrection& a, const EyeCorrection& b, float magnified) {
   constexpr float kUnknown = 2 * kMaxShift;
   if (a.on != b.on) return kUnknown;
@@ -61,8 +65,10 @@ float shift(const EyeCorrection& a, const EyeCorrection& b, float magnified) {
   if (!(a.distance > 0 && b.distance > 0)) return kUnknown;
   const Vec3 from = (a.viewer - a.camera) * (1.0f / a.distance);
   const Vec3 to = (b.viewer - b.camera) * (1.0f / b.distance);
-  const float off = std::max(length(from), length(to));
-  return off < 0.95f ? length(to - from) * magnified / (1.0f - off) : kUnknown;
+  const float r2 = std::max(dot(from, from), dot(to, to));
+  if (!(r2 < 0.95f * 0.95f)) return kUnknown;
+  const Vec3 d = to - from;
+  return (length(d) + length(cross(d, from))) * magnified / (1.0f - r2);
 }
 
 // The nearest the flat screen can be to an eye (meters): the screen's plane,
