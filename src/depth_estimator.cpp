@@ -215,20 +215,25 @@ bool hasExcluded(const Image& im, int x0, int width, int y0, int height) {
   return any;
 }
 
+// The part the coarse search reads, in reduced pixels (ends exclusive).
+struct SearchArea {
+  int x0, x1, y0, y1;
+};
+
 // The patch reduced F times (F×F averages of what is not clear; outside if
 // any is, clear if all are). A row of the result at a time, each of its
 // pixels adding up its F×F values in the same order as one on its own would,
 // which lets the compiler work on several pixels with one instruction.
 template <int F>
-void shrinkBy(const Image& im, std::vector<float>& out, std::vector<float>& sums,
+void shrinkBy(const Image& im, SearchArea a, std::vector<float>& out, std::vector<float>& sums,
               std::vector<int>& counts, std::vector<int>& outside) {
   const int w = im.width / F, h = im.height / F;
   out.resize(static_cast<size_t>(w) * h);
   // Usually every block has all F×F pixels. Average them directly without
   // keeping a count and an outside flag for each one.
-  if (!hasExcluded(im, 0, w * F, 0, h * F)) {
-    for (int y = 0; y < h; ++y)
-      for (int x = 0; x < w; ++x) {
+  if (!hasExcluded(im, a.x0 * F, (a.x1 - a.x0) * F, a.y0 * F, (a.y1 - a.y0) * F)) {
+    for (int y = a.y0; y < a.y1; ++y)
+      for (int x = a.x0; x < a.x1; ++x) {
         float value = 0;
         for (int j = 0; j < F; ++j)
           for (int i = 0; i < F; ++i) value += im.at(F * x + i, F * y + j);
@@ -242,21 +247,22 @@ void shrinkBy(const Image& im, std::vector<float>& out, std::vector<float>& sums
   float* sum = sums.data();
   int* count = counts.data();
   int* any = outside.data();
-  for (int y = 0; y < h; ++y) {
+  for (int y = a.y0; y < a.y1; ++y) {
     std::fill(sums.begin(), sums.end(), 0.0f);
     std::fill(counts.begin(), counts.end(), 0);
     std::fill(outside.begin(), outside.end(), 0);
     for (int j = 0; j < F; ++j)
       for (int i = 0; i < F; ++i) {
         const float* v = im.data + (F * y + j) * im.stride + i;
-        for (int x = 0; x < w; ++x) {
+        for (int x = a.x0; x < a.x1; ++x) {
           sum[x] += v[F * x] >= 0 ? v[F * x] : 0.0f;
           count[x] += v[F * x] >= 0;
           any[x] |= v[F * x] == kOutside;
         }
       }
     float* to = out.data() + static_cast<size_t>(y) * w;
-    for (int x = 0; x < w; ++x) to[x] = any[x] ? kOutside : count[x] ? sum[x] / count[x] : kClear;
+    for (int x = a.x0; x < a.x1; ++x)
+      to[x] = any[x] ? kOutside : count[x] ? sum[x] / count[x] : kClear;
   }
 }
 
@@ -351,9 +357,9 @@ struct Scratch {
 };
 
 // f is coarseFactor()'s.
-Image shrink(const Image& im, int f, std::vector<float>& out, Scratch& s) {
-  if (f == 4) shrinkBy<4>(im, out, s.rowSums, s.rowCounts, s.rowOutside);
-  else shrinkBy<2>(im, out, s.rowSums, s.rowCounts, s.rowOutside);
+Image shrink(const Image& im, int f, SearchArea a, std::vector<float>& out, Scratch& s) {
+  if (f == 4) shrinkBy<4>(im, a, out, s.rowSums, s.rowCounts, s.rowOutside);
+  else shrinkBy<2>(im, a, out, s.rowSums, s.rowCounts, s.rowOutside);
   return {out.data(), im.width / f, im.width / f, im.height / f};
 }
 
@@ -736,10 +742,18 @@ DepthEstimate match(const Image& l, const Image& r, int window, int low, int hig
   }
   // Coarse: every disparity and vertical offset, at half resolution or, for
   // fine patches, a quarter (the vertical search would cost too much there).
-  const Image cl = shrink(l, f, s.left, s), cr = shrink(r, f, s.right, s);
-  const int cn = window / f, cy = (cl.height - cn) / 2 + sy / f, csx = sx / f;
+  const int cw = l.width / f, ch = l.height / f;
+  const int cn = window / f, cy = (ch - cn) / 2 + sy / f, csx = sx / f;
   const int slack = ((l.height - 2 * reach - window) / 2 - f) / f;
   const int cLow = low >= 0 ? low / f : -((-low + f - 1) / f), cHigh = (high + f - 1) / f;
+  // Keep the patch coordinates, but reduce only where a window can go.
+  // Only the right eye moves vertically. Positive disparity moves the left
+  // window left and the right one right. In the other direction the anchor
+  // check can move either window by the full negative disparity.
+  const int cCentre = cw / 2 - cn / 2 + csx, back = std::max(0, -cLow);
+  const Image cl = shrink(l, f, {0, std::min(cw, cCentre + cn + back), cy, cy + cn}, s.left, s);
+  const Image cr = shrink(r, f, {std::max(0, cCentre - back), cw, cy - slack, cy + cn + slack},
+                          s.right, s);
   const int disparities = cHigh - cLow + 1, rows = 2 * slack + 1;
   const std::vector<float>& table = s.scores;
   correlateAll(cl, cr, {cn, cy, csx, cLow, cHigh, -slack, slack}, s, s.scores, nullptr);
@@ -781,7 +795,6 @@ DepthEstimate match(const Image& l, const Image& r, int window, int low, int hig
   auto above = [&](int a, int b) { return curve[a] > curve[b] || (curve[a] == curve[b] && a < b); };
   std::sort(order.begin(), order.end(), above);
   int best = -1;
-  const int cCentre = cl.width / 2 - cn / 2 + csx;
   for (int i : order) {
     if (best >= 0 && curve[i] < curve[best] - kNoMatter) break;
     const int d = i + cLow;
