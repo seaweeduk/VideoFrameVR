@@ -180,6 +180,7 @@ add_executable(videoframevr
   src/menu_setup_controls.cpp
   src/menu_setup_stash.cpp
   src/menu_setup_folders.cpp
+  src/menu_setup_network.cpp
   src/menu_stash_covers.cpp
   src/menu_video_settings.cpp
   src/menu_widgets.cpp
