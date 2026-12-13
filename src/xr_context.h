@@ -164,6 +164,7 @@ class XrContext {
   // after the last one, to draw its eye images before it begins. Returns
   // that display time in seconds, or none if they cannot be drawn ahead.
   std::optional<double> locateAhead();
+  bool drawingAhead() const { return frame_ == Frame::Ahead; }
   // After locateAhead(): gives the images back to the runtime, as the ones
   // the next frame can show (canShowAgain()) if `drawn` (submitted).
   void finishAhead(bool drawn);

@@ -2,11 +2,14 @@
 
 #include <vulkan/vulkan.h>
 
+#include "gpu_deadline.h"
+
 #include <atomic>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <initializer_list>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -168,11 +171,10 @@ class GpuContext {
   // by the caller). Its timestamps are those of that submission, unread.
   // nullptr on failure.
   FrameSlot* beginFrame();
-  // Ends the slot's command buffer and submits it, waiting for `waits` and
-  // signalling the frame timeline (and `signals`, binary semaphores). The
+  // Ends the slot's command buffer and submits it, waiting for slot.waits and
+  // signalling the frame timeline (and slot.signals, binary semaphores). The
   // new submission's value, 0 on failure (nothing was submitted).
-  uint64_t submit(FrameSlot& slot, const std::vector<SemaphoreWait>& waits,
-                  const std::vector<VkSemaphore>& signals = {});
+  uint64_t submit(FrameSlot& slot, GpuDeadline::Timing timing);
   // A frame that was begun but is not submitted (the eye images could not
   // be had): its command buffer is dropped.
   void abandonFrame(FrameSlot& slot);
@@ -228,6 +230,7 @@ class GpuContext {
   VkPhysicalDeviceMemoryProperties memory_{};
   VkSemaphore frameTimeline_ = VK_NULL_HANDLE;
   VkSemaphore glTimeline_ = VK_NULL_HANDLE;
+  std::unique_ptr<GpuDeadline> deadline_;
   uint64_t submitted_ = 0;
   uint64_t frameSubmissions_ = 0;  // of frames (beginFrame()), choosing the next slot
   bool recording_ = false;

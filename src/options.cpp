@@ -69,6 +69,7 @@ PlatformPolicy platformPolicy(const Options& opts) {
   policy.pipelineByDefault = v4l2;
   policy.earlyRender = v4l2;
   policy.followVisibility = kStandaloneHeadset && v4l2;
+  policy.eyeDeadlines = kStandaloneHeadset && v4l2;
   return policy;
 }
 

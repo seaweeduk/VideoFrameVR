@@ -136,6 +136,7 @@ add_executable(videoframevr
   src/funscript.cpp
   src/gl_interop.cpp
   src/gpu_context.cpp
+  src/gpu_deadline.cpp
   src/hdr_peak.cpp
   src/headset_battery.cpp
   src/hints.cpp

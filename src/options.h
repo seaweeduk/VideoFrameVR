@@ -62,6 +62,7 @@ struct PlatformPolicy {
   bool pipelineByDefault = false;  // --video-pipeline's default
   bool earlyRender = false;        // mpv renders before xrWaitFrame
   bool followVisibility = false;   // the player and stick seek follow session visibility
+  bool eyeDeadlines = false;       // hint when a film's eye images need to finish
 };
 PlatformPolicy platformPolicy(const Options& opts);
 
