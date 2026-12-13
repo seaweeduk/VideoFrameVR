@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.20)
 project(videoframevr VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -329,25 +329,8 @@ endif()
 set(SHADER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
 set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/generated/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})
-# Included by the stages; every stage is rebuilt when one changes.
-set(SHADER_INCLUDES
-  ${SHADER_DIR}/common.glsl
-  ${SHADER_DIR}/video.glsl
-  ${SHADER_DIR}/hdr.glsl
-  ${SHADER_DIR}/key_mask.glsl
-  ${SHADER_DIR}/projection.glsl
-  ${SHADER_DIR}/screen.glsl
-  ${SHADER_DIR}/surround.glsl
-  ${SHADER_DIR}/panel.glsl
-  ${SHADER_DIR}/pointer.glsl
-  ${SHADER_DIR}/preview.glsl
-  ${SHADER_DIR}/controller.glsl
-  ${SHADER_DIR}/aurora.glsl
-  ${SHADER_DIR}/floor_tiles.glsl
-  ${SHADER_DIR}/screen_light.glsl
-  ${SHADER_DIR}/afterglow.glsl
-  ${SHADER_DIR}/afterglow_light.glsl
-)
+# Each command writes a depfile naming the .glsl files it included (with its
+# defines), so a change to one rebuilds only the stages that use it.
 set(SHADER_HEADERS)
 foreach(shader IN ITEMS
     fullscreen.vert
@@ -390,8 +373,9 @@ foreach(shader IN ITEMS
   add_custom_command(
     OUTPUT ${header}
     COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.2 --vn kSpirv_${symbol}
-            -o ${header} ${SHADER_DIR}/${shader}
-    DEPENDS ${SHADER_DIR}/${shader} ${SHADER_INCLUDES}
+            -o ${header} --depfile ${header}.d ${SHADER_DIR}/${shader}
+    DEPENDS ${SHADER_DIR}/${shader}
+    DEPFILE ${header}.d
     COMMENT "Compiling shader ${shader}"
     VERBATIM)
   list(APPEND SHADER_HEADERS ${header})
@@ -436,8 +420,9 @@ foreach(variant
   add_custom_command(
     OUTPUT ${header}
     COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.2 ${define_args} --vn kSpirv_${name}_frag
-            -o ${header} ${SHADER_DIR}/${shader}
-    DEPENDS ${SHADER_DIR}/${shader} ${SHADER_INCLUDES}
+            -o ${header} --depfile ${header}.d ${SHADER_DIR}/${shader}
+    DEPENDS ${SHADER_DIR}/${shader}
+    DEPFILE ${header}.d
     COMMENT "Compiling shader ${shader} as ${name}"
     VERBATIM)
   list(APPEND SHADER_HEADERS ${header})
