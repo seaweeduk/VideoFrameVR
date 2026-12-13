@@ -432,6 +432,7 @@ foreach(variant
     depth_patch_tp10:depth_patch.frag:TP10
     depth_thumb_tp10:depth_patch.frag:TP10+THUMBNAIL
     depth_patch_ycbcr:depth_patch.frag:YCBCR
+    depth_focus_ycbcr:depth_patch.frag:YCBCR+FOCUS
     depth_patch_hdr:depth_patch.frag:HDR
     depth_patch_tp10_hdr:depth_patch.frag:TP10+HDR
     bars_probe_tp10:bars_probe.frag:TP10
