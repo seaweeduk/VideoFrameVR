@@ -302,7 +302,7 @@ StashClient::StashClient(const std::string& url, std::string apiKey, bool unveri
     : MediaClient(stashServer(), url, std::move(apiKey), unverified) {}
 
 bool StashClient::post(const std::string& query, std::string& body, std::string& error,
-                       StashProblem& problem, const std::string& variables, bool slow) {
+                       StashProblem& problem, const json& variables, bool slow) {
   reached_ = false;
   problem = StashProblem::Other;
   const bool deleting = query == kDeleteScene || query == kForgetScene ||
@@ -314,13 +314,7 @@ bool StashClient::post(const std::string& query, std::string& body, std::string&
     return false;
   }
   json payload{{"query", query}};
-  if (!variables.empty()) {
-    payload["variables"] = json::parse(variables, nullptr, false);
-    if (!payload["variables"].is_object()) {
-      error = "Stash: bad variables";
-      return false;
-    }
-  }
+  if (!variables.is_null()) payload["variables"] = variables;
   // Deleting's go only where Stash answered, never on to the fallback port
   // after a failed try.
   Call call{"/graphql", payload.dump(), true, slow, deleting};
@@ -353,7 +347,7 @@ bool StashClient::fetch(StashData& data, Timings& timings) {
   // The version first: an older Stash gets nothing else asked.
   std::string versionBody;
   json versionData;
-  if (!post(kQueryVersion, versionBody, error_, problem_) ||
+  if (!post(kQueryVersion, versionBody, error_, problem_, json()) ||
       !parseResponse(versionBody, versionData, error_, said())) {
     if (problem_ == StashProblem::None) problem_ = StashProblem::Other;
     return false;
@@ -369,11 +363,11 @@ bool StashClient::fetch(StashData& data, Timings& timings) {
   std::string restBody, restError;
   StashProblem restProblem = StashProblem::None;
   auto rest = std::async(std::launch::async, [&] {
-    return post(kQueryRest, restBody, restError, restProblem, std::string(), true);
+    return post(kQueryRest, restBody, restError, restProblem, json(), true);
   });
   std::string scenesBody, scenesError;
   StashProblem scenesProblem = StashProblem::None;
-  const bool scenesOk = post(kQueryScenes, scenesBody, scenesError, scenesProblem, std::string(), true);
+  const bool scenesOk = post(kQueryScenes, scenesBody, scenesError, scenesProblem, json(), true);
   const bool restOk = rest.get();
   timings.fetchMs = msSince(start);
   timings.bytes = restBody.size() + scenesBody.size();
@@ -410,7 +404,7 @@ MediaClient::Answer StashClient::identify() {
   const StashSetupStrings& t = said();
   std::string body;
   json data;
-  if (post(kQueryVersion, body, error_, problem_)) {
+  if (post(kQueryVersion, body, error_, problem_, json())) {
     if (parseResponse(body, data, error_, said())) {
       const long release = releaseNumber(text(member(data, "version"), "version"));
       if (release < 0 || release >= kMinimumRelease) return Answer::Open;
@@ -426,34 +420,29 @@ MediaClient::Answer StashClient::identify() {
   return Answer::Unreached;
 }
 
-bool StashClient::request(const char* query, const std::string& variables, std::string& data,
-                          bool slow) {
+bool StashClient::request(const char* query, const json& variables, json& data, bool slow) {
   error_.clear();
   std::string body;
-  json d;
   if (!post(query, body, error_, problem_, variables, slow)) return false;
-  if (!parseResponse(body, d, error_, said())) {
+  if (!parseResponse(body, data, error_, said())) {
     problem_ = StashProblem::Other;
     return false;
   }
-  data = d.dump();
   return true;
 }
 
 bool StashClient::fetchActivity(std::unordered_map<int64_t, Activity>& activity) {
-  std::string text;
-  if (!request(kQueryActivity, std::string(), text, true)) return false;
+  json d;
+  if (!request(kQueryActivity, json(), d, true)) return false;
   activity.clear();
-  const json d = json::parse(text);
   for (const json& s : array(member(d, "findScenes"), "scenes"))
     if (const int64_t scene = id(s)) activity[scene] = activityOf(s);
   return true;
 }
 
 bool StashClient::fetchActivity(int64_t scene, Activity& activity, bool& exists) {
-  std::string text;
-  if (!request(kQuerySceneActivity, json{{"id", std::to_string(scene)}}.dump(), text)) return false;
-  const json d = json::parse(text);
+  json d;
+  if (!request(kQuerySceneActivity, json{{"id", std::to_string(scene)}}, d)) return false;
   const json& s = member(d, "findScene");
   exists = id(s) == scene;
   activity = exists ? activityOf(s) : Activity{};
@@ -462,9 +451,8 @@ bool StashClient::fetchActivity(int64_t scene, Activity& activity, bool& exists)
 
 bool StashClient::sceneFiles(int64_t scene, std::vector<SceneFile>& files, std::string& trash,
                              bool& exists) {
-  std::string data;
-  if (!request(kQuerySceneFiles, json{{"id", std::to_string(scene)}}.dump(), data)) return false;
-  const json d = json::parse(data);
+  json d;
+  if (!request(kQuerySceneFiles, json{{"id", std::to_string(scene)}}, d)) return false;
   const json& s = member(d, "findScene");
   exists = id(s) == scene;
   files.clear();
@@ -484,29 +472,28 @@ bool took(const json& d, const char* key, int64_t scene = 0) {
 }  // namespace
 
 bool StashClient::destroyScene(int64_t scene, bool fromDisk) {
-  std::string text;
-  if (!request(fromDisk ? kDeleteScene : kForgetScene, json{{"id", std::to_string(scene)}}.dump(),
-               text))
+  json d;
+  if (!request(fromDisk ? kDeleteScene : kForgetScene, json{{"id", std::to_string(scene)}}, d))
     return false;
-  if (took(json::parse(text), "sceneDestroy")) return true;
+  if (took(d, "sceneDestroy")) return true;
   error_ = "Stash did not delete the scene";
   return false;
 }
 
 bool StashClient::setPrimaryFile(int64_t scene, int64_t file) {
-  std::string text;
+  json d;
   const json variables{{"id", std::to_string(scene)}, {"file", std::to_string(file)}};
-  if (!request(kSetPrimaryFile, variables.dump(), text)) return false;
-  if (took(json::parse(text), "sceneUpdate", scene)) return true;
+  if (!request(kSetPrimaryFile, variables, d)) return false;
+  if (took(d, "sceneUpdate", scene)) return true;
   error_ = "Stash did not change the scene's file";
   return false;
 }
 
 bool StashClient::destroyFile(int64_t file, bool fromDisk) {
-  std::string text;
-  if (!request(fromDisk ? kDeleteFile : kForgetFile, json{{"id", std::to_string(file)}}.dump(), text))
+  json d;
+  if (!request(fromDisk ? kDeleteFile : kForgetFile, json{{"id", std::to_string(file)}}, d))
     return false;
-  if (took(json::parse(text), fromDisk ? "deleteFiles" : "destroyFiles")) return true;
+  if (took(d, fromDisk ? "deleteFiles" : "destroyFiles")) return true;
   error_ = "Stash did not delete the file";
   return false;
 }
@@ -617,9 +604,8 @@ bool StashClient::signIn(const std::string& user, const std::string& password, s
 bool StashClient::setRating(int64_t scene, int rating100) {
   json variables{{"id", std::to_string(scene)}, {"rating100", nullptr}};
   if (rating100 > 0) variables["rating100"] = rating100;
-  std::string text;
-  if (!request(kSetRating, variables.dump(), text)) return false;
-  const json d = json::parse(text);
+  json d;
+  if (!request(kSetRating, variables, d)) return false;
   if (id(member(d, "sceneUpdate")) != scene) {
     error_ = "Stash did not take the rating";
     return false;
@@ -631,10 +617,8 @@ bool StashClient::addPlays(int64_t scene, const std::vector<int64_t>& times) {
   if (times.empty()) return true;  // Stash would count one play now
   json list = json::array();
   for (const int64_t t : times) list.push_back(rfc3339(t));
-  std::string text;
-  if (!request(kAddPlays, json{{"id", std::to_string(scene)}, {"times", list}}.dump(), text))
-    return false;
-  const json d = json::parse(text);
+  json d;
+  if (!request(kAddPlays, json{{"id", std::to_string(scene)}, {"times", list}}, d)) return false;
   if (!member(d, "sceneAddPlay").contains("count")) {
     error_ = "Stash did not take the plays";
     return false;
@@ -652,9 +636,8 @@ bool StashClient::editTags(int64_t scene, const std::vector<int64_t>& add,
   };
   const json variables{{"ids", ids({scene})}, {"add", ids(add)}, {"remove", ids(remove)},
                        {"adding", !add.empty()}, {"removing", !remove.empty()}};
-  std::string text;
-  if (!request(kEditTags, variables.dump(), text)) return false;
-  const json d = json::parse(text);
+  json d;
+  if (!request(kEditTags, variables, d)) return false;
   // Each part sent answers with the scene.
   auto took = [&](const char* key) {
     for (const json& s : array(d, key))

@@ -2,6 +2,8 @@
 
 #include "media_client.h"
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -70,16 +72,15 @@ class StashClient : public MediaClient {
               bool& refused) override;
 
  private:
-  // POSTs one query (with its variables, a JSON object or empty); the
-  // response's body, or false with `error` and `problem` set. Refuses any
-  // mutation but the write-back's three and, with setWriteBack(true),
+  // POSTs one query (with its variables, a JSON object or null for none);
+  // the response's body, or false with `error` and `problem` set. Refuses
+  // any mutation but the write-back's three and, with setWriteBack(true),
   // deleting's. `slow`: one that answers with every scene, which may take
   // minutes to start.
   bool post(const std::string& query, std::string& body, std::string& error,
-            StashProblem& problem, const std::string& variables = std::string(),
-            bool slow = false);
-  // post() and parse; the response's data as JSON text in `data`.
-  bool request(const char* query, const std::string& variables, std::string& data,
+            StashProblem& problem, const nlohmann::json& variables, bool slow = false);
+  // post() and parse; the response's data in `data`.
+  bool request(const char* query, const nlohmann::json& variables, nlohmann::json& data,
                bool slow = false);
 
   // check()'s try: Stash's version, asked without a key.
