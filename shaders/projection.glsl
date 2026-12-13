@@ -3,15 +3,22 @@
 //
 // Needs PI (common.glsl).
 
-// YouTube's equi-angular cubemap, laid out like ffmpeg's v360 "eac" input:
-// a 3x2 grid with left, front, right on top and down, back, up below, the
-// bottom row turned by 270, 90 and 270 degrees.
-vec2 eacUv(vec3 dir) {
-  vec3 v = vec3(dir.x, -dir.y, -dir.z);  // v360 axes: x right, y down, z forward
+// The ray reaches the face of its largest absolute component first. Within
+// 0.002 on the unit sphere keep the angular test: rounding near a tie can
+// put the sample across a seam. The margin only selects the calculation.
+// Grid positions: 0 left, 1 front, 2 right, 3 down, 4 back, 5 up.
+int eacFace(vec3 v) {
+  vec3 a = abs(v);
+  float side = max(a.x, a.z);
+  const float margin = 0.002;
+  if (a.y > side + margin) return v.y > 0.0 ? 3 : 5;
+  if (side > a.y + margin && abs(a.x - a.z) > margin)
+    return a.x > a.z ? (v.x > 0.0 ? 2 : 0) : (v.z > 0.0 ? 1 : 4);
+
   float phi = atan(v.x, v.z);
   float theta = asin(clamp(v.y, -1.0, 1.0));
   const float Q = PI / 4.0;
-  int face;  // grid position: 0 left, 1 front, 2 right, 3 down, 4 back, 5 up
+  int face;
   float phiNorm;
   if (phi >= -Q && phi < Q) {
     face = 1;
@@ -29,6 +36,15 @@ vec2 eacUv(vec3 dir) {
   float threshold = atan(cos(phiNorm));
   if (theta > threshold) face = 3;
   else if (theta < -threshold) face = 5;
+  return face;
+}
+
+// YouTube's equi-angular cubemap, laid out like ffmpeg's v360 "eac" input:
+// a 3x2 grid with left, front, right on top and down, back, up below, the
+// bottom row turned by 270, 90 and 270 degrees.
+vec2 eacUv(vec3 dir) {
+  vec3 v = vec3(dir.x, -dir.y, -dir.z);  // v360 axes: x right, y down, z forward
+  int face = eacFace(v);
 
   vec2 f;
   if (face == 0)      f = vec2(-v.z / v.x, -v.y / v.x);
