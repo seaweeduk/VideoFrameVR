@@ -501,7 +501,8 @@ struct Menu::Impl::StashPages {
   // Her name, "with" the co-stars chosen.
   static std::string performerTitle(const Impl& m);
 
-  // The Scenes page (menu_stash_scenes.cpp).
+  // The Scenes page (menu_stash_scenes.cpp; its rail, chips and full lists in
+  // menu_stash_filters.cpp, its grid and list in menu_stash_results.cpp).
   static StashMenu& state(Impl& m) { return *m.stashMenu_; }
   static const StashCatalog* catalog(const Impl& m);
   // What the browsing (StashBrowse) is made from, and for which page.
