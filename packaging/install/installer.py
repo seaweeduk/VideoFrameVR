@@ -1,14 +1,15 @@
 """Install, update and uninstall VideoFrameVR for one user. Python standard library only.
 
-build_installer.py packs this file, steam_client.py, install_steam_shortcut.py and
-config.json into helper.pyz and embeds it, with one release archive, in a single
-.desktop file.
+build_installer.py packs this file, delta.py, steam_client.py, install_steam_shortcut.py
+and config.json into helper.pyz and embeds it, with one release archive, in a
+single .desktop file.
 """
 
 import argparse
 import base64
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import errno
 import fcntl
 import hashlib
 import json
@@ -16,6 +17,7 @@ import os
 from pathlib import Path, PurePosixPath
 import pkgutil
 import platform
+import re
 import shlex
 import shutil
 import signal
@@ -86,6 +88,10 @@ class InstallError(Exception):
     """A message for the person installing, without technical detail."""
 
 
+class NotEnoughSpace(InstallError):
+    """Downloading a full installer won't help."""
+
+
 def log(*lines):
     LOG.parent.mkdir(parents=True, exist_ok=True)
     if LOG.exists() and LOG.stat().st_size > 1024 ** 2:
@@ -150,9 +156,9 @@ def locked():
         yield
 
 
-def safe_extract(archive, staging, progress):
+def safe_extract(archive, staging, progress, *, compressed=True):
     """Extract regular files first, then symlinks that stay inside the release. Never extractall."""
-    with tarfile.open(archive, "r:gz") as tar:
+    with tarfile.open(archive, "r:gz" if compressed else "r:") as tar:
         members = tar.getmembers()
         top = PurePosixPath(members[0].name).parts[0] if members else None
         total = sum(member.size for member in members) or 1
@@ -166,7 +172,7 @@ def safe_extract(archive, staging, progress):
                 if PurePosixPath(member.linkname).is_absolute() or not os.path.normpath(target).startswith(str(staging / top) + "/"):
                     raise InstallError("The installer file is damaged. Download it again.")
         if shutil.disk_usage(staging).free < total + 64 * 1024 ** 2:
-            raise InstallError("There is not enough free space. Free some storage and try again.")
+            raise NotEnoughSpace("There is not enough free space. Free some storage and try again.")
         done = 0
         for member in members:
             destination = staging / member.name
@@ -215,53 +221,64 @@ def installed():
 
 def install(path, progress=lambda fraction: None):
     """Install the release inside an installer file and make it current."""
+    with locked():
+        return install_file(path, progress)
+
+
+def install_file(path, progress, *, target=None):
     metadata = read_metadata(path)
-    if metadata.get("app_id") != APP_ID or metadata.get("schema") != 1:
+    if (metadata.get("app_id") != APP_ID or metadata.get("schema") != 1
+            or (target is not None and metadata.get("version") != target)):
         raise InstallError("This file is not a VideoFrameVR installer. Download it again.")
     if metadata["architecture"] != machine():
         kind = {"aarch64": "the Steam Frame", "x86_64": "desktop PCs"}.get(metadata["architecture"],
                                                                          metadata["architecture"] + " computers")
         raise InstallError("This installer is for " + kind + ". It can't install on this computer.")
     log("Installing " + metadata["version"] + " from " + str(path))
-    with locked():
-        releases = ROOT / "releases"
-        releases.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".stage-", dir=ROOT) as temporary:
-            staging = Path(temporary)
-            helper = staging / "helper.pyz"
-            with helper.open("wb") as output:
-                decode(path, "#H", output, metadata["helper_sha256"])
-            archive = staging / "release.tar.gz"
-            with archive.open("wb") as output:
-                decode(path, "#A", output, metadata["archive_sha256"],
-                       lambda f: progress(0.3 * f), metadata["archive_size"])
-            extracted = safe_extract(archive, staging, lambda f: progress(0.3 + 0.65 * f))
-            release_info(extracted, metadata)
-            destination = releases / (metadata["version"] + "-" + metadata["archive_sha256"][:16])
-            if destination.exists():
-                # Reinstalling the same release repairs it, unless it is running.
-                if in_use(destination):
-                    destination = destination.with_name(destination.name + "-" + uuid.uuid4().hex[:8])
-                else:
-                    shutil.rmtree(destination)
-            extracted.rename(destination)
-            helper.chmod(0o755)
-            os.replace(helper, HELPER)
-        # Resolve current once, so an update never mixes two releases in one run.
-        atomic_write(LAUNCHER, ('#!/bin/sh\nrelease=$(readlink -f -- ' + shlex.quote(str(ROOT / "current")) + ')\n'
+    with tempfile.TemporaryDirectory(prefix=".stage-", dir=ROOT) as temporary:
+        staging = Path(temporary)
+        helper = staging / "helper.pyz"
+        with helper.open("wb") as output:
+            decode(path, "#H", output, metadata["helper_sha256"])
+        archive = staging / "release.tar.gz"
+        with archive.open("wb") as output:
+            decode(path, "#A", output, metadata["archive_sha256"],
+                   lambda f: progress(0.3 * f), metadata["archive_size"])
+        extracted = safe_extract(archive, staging, lambda f: progress(0.3 + 0.65 * f))
+        release_info(extracted, metadata)
+        version = activate(extracted, helper, metadata)
+    progress(1)
+    return version
+
+
+def activate(extracted, helper, metadata):
+    """Publish a verified, staged release while holding the install lock."""
+    releases = ROOT / "releases"
+    releases.mkdir(exist_ok=True)
+    destination = releases / (metadata["version"] + "-" + metadata["archive_sha256"][:16])
+    if destination.exists():
+        # Reinstalling the same release repairs it, unless it is running.
+        if in_use(destination):
+            destination = destination.with_name(destination.name + "-" + uuid.uuid4().hex[:8])
+        else:
+            shutil.rmtree(destination)
+    extracted.rename(destination)
+    helper.chmod(0o755)
+    os.replace(helper, HELPER)
+    # Resolve current once, so an update never mixes two releases in one run.
+    atomic_write(LAUNCHER, ('#!/bin/sh\nrelease=$(readlink -f -- ' + shlex.quote(str(ROOT / "current")) + ')\n'
                                 'export VIDEOFRAMEVR_UPDATE_HELPER=' + shlex.quote(str(HELPER)) + '\n'
                                 'export VIDEOFRAMEVR_LAUNCHER=' + shlex.quote(str(LAUNCHER)) + '\n'
                                 'exec "$release/launch.sh" "$@"\n').encode(), 0o755)
-        link = ROOT / (".current-" + uuid.uuid4().hex)
-        link.symlink_to("releases/" + destination.name)
-        os.replace(link, ROOT / "current")
-        atomic_write(ROOT / "install.json", json.dumps(
-            {"version": metadata["version"], "built_at": metadata["built_at"]}).encode())
-        for old in releases.iterdir():
-            if old != destination and not in_use(old):
-                shutil.rmtree(old)
-        write_menu_entry()
-        progress(1)
+    link = ROOT / (".current-" + uuid.uuid4().hex)
+    link.symlink_to("releases/" + destination.name)
+    os.replace(link, ROOT / "current")
+    atomic_write(ROOT / "install.json", json.dumps(
+        {"version": metadata["version"], "built_at": metadata["built_at"]}).encode())
+    for old in releases.iterdir():
+        if old != destination and not in_use(old):
+            shutil.rmtree(old)
+    write_menu_entry()
     log("Installed " + metadata["version"])
     return metadata["version"]
 
@@ -499,6 +516,63 @@ def newest_release():
     raise InstallError("No published release was found.")
 
 
+def stage_delta(asset, staging, base, target):
+    import delta
+
+    digest = asset.get("digest")
+    if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
+        raise ValueError("Missing or invalid delta digest")
+    current = (ROOT / "current").resolve(strict=True)
+    if current.parent != (ROOT / "releases").resolve():
+        raise ValueError("Unexpected installed release path")
+    patch = staging / "update.delta"
+    with patch.open("wb") as output:
+        github(asset["browser_download_url"], output)
+    sha = hashlib.sha256()
+    with patch.open("rb") as source:
+        for block in iter(lambda: source.read(1024 ** 2), b""):
+            sha.update(block)
+    if "sha256:" + sha.hexdigest() != digest.lower():
+        raise ValueError("Delta digest mismatch")
+
+    archive = staging / "release.tar"
+    helper = staging / "helper.pyz"
+    metadata = delta.apply(patch, current, archive, helper, app_id=APP_ID, architecture=machine(),
+                           base=base, target=target)
+    patch.unlink()
+    extracted = safe_extract(archive, staging, lambda f: None, compressed=False)
+    release_info(extracted, metadata)
+    return extracted, helper, metadata
+
+
+def update(current, release, url):
+    base, target = current["version"], release["tag_name"]
+    name = f"Update-{APP_NAME}-{base}-to-{target}-{machine()}.delta"
+    asset = next((a for a in release.get("assets", []) if a.get("name") == name), None)
+    with locked():
+        if installed() != current:
+            raise InstallError("The installed version changed. Check for updates again.")
+        if asset:
+            with tempfile.TemporaryDirectory(prefix=".stage-", dir=ROOT) as temporary:
+                log("Installing " + name)
+                try:
+                    extracted, helper, metadata = stage_delta(asset, Path(temporary), base, target)
+                except NotEnoughSpace:
+                    raise
+                except Exception as error:
+                    if isinstance(error, OSError) and error.errno in (errno.ENOSPC, errno.EDQUOT):
+                        raise
+                    log("Delta failed, downloading the full installer: " + str(error))
+                else:
+                    # Once activation starts, never retry with the full installer.
+                    return activate(extracted, helper, metadata)
+        with tempfile.TemporaryDirectory(prefix=".download-", dir=ROOT) as temporary:
+            download = Path(temporary) / "installer.desktop"
+            with download.open("wb") as output:
+                github(url, output)
+            return install_file(download, lambda f: None, target=target)
+
+
 def helper_command(args):
     # The app stops a running helper with SIGTERM; exit through the cleanup path.
     signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(1))
@@ -515,11 +589,7 @@ def helper_command(args):
             version = release["tag_name"] if newer else version
         else:
             if newer:
-                with tempfile.TemporaryDirectory(prefix=".download-", dir=ROOT) as temporary:
-                    download = Path(temporary) / "installer.desktop"
-                    with download.open("wb") as output:
-                        github(url, output)
-                    version = install(download)
+                version = update(current, release, url)
             status = "ready"
         print(json.dumps({"status": status, "version": version, "message": ""}))
     except Exception as error:

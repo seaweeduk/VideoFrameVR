@@ -60,6 +60,7 @@ def main():
     with zipfile.ZipFile(helper, "w", zipfile.ZIP_DEFLATED) as package:
         package.writestr("__main__.py", "import installer\ninstaller.main()\n")
         package.write(HERE / "installer.py", "installer.py")
+        package.write(HERE / "delta.py", "delta.py")
         package.write(HERE / "config.json", "config.json")
         package.write(HERE / "steam_client.py", "steam_client.py")
         for name in ["LICENSE", "README.md"]:
