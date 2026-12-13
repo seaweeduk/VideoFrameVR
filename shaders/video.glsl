@@ -92,20 +92,26 @@ float tp10Luma(sampler2D chroma, vec2 p) {
   if (kSingleBand) return textureLod(tp10Bands[0], vec2(p.x, (p.y * h) / h), 0.0).r;
 #endif
   float step = floor(full / 128.0) * 64.0;
-  int last = full < h ? int(ceil((h - full) / step)) : 0;
   float row = p.y * h;
+#ifdef TP10_FRONT
+  // Stop at the nearest band or the last one, whichever comes first.
+  // importTp10 needs h/2 <= full for chroma. With multiple bands, full
+  // is 2*step or 2*step+64 and step >= 64, so full+3*step covers h.
+  if (TP10_FRONT) {
+    float band = row / step - 0.5;
+    if (h <= full || band < 1.0)
+      return textureLod(tp10Bands[0], vec2(p.x, row / full), 0.0).r;
+    if (h <= full + step || band < 2.0)
+      return textureLod(tp10Bands[1], vec2(p.x, (row - step) / min(full, h - step)), 0.0).r;
+    if (h <= full + 2.0 * step || band < 3.0)
+      return textureLod(tp10Bands[2], vec2(p.x, (row - 2.0 * step) / min(full, h - 2.0 * step)), 0.0).r;
+    return textureLod(tp10Bands[3], vec2(p.x, (row - 3.0 * step) / (h - 3.0 * step)), 0.0).r;
+  }
+#endif
+  int last = full < h ? int(ceil((h - full) / step)) : 0;
   int k = clamp(int(floor(row / step - 0.5)), 0, last);
   float row0 = float(k) * step;
   vec2 at = vec2(p.x, (row - row0) / min(full, h - row0));
-#ifdef TP10_FRONT
-  // Fixed sampler indices are faster for 180° playback. Three cover
-  // 7680 x 3840. Keep the same band choice and handle taller frames below.
-  if (TP10_FRONT) {
-    if (k == 0) return textureLod(tp10Bands[0], at, 0.0).r;
-    if (k == 1) return textureLod(tp10Bands[1], at, 0.0).r;
-    if (k == 2) return textureLod(tp10Bands[2], at, 0.0).r;
-  }
-#endif
   return textureLod(tp10Bands[nonuniformEXT(k)], at, 0.0).r;
 }
 #endif
