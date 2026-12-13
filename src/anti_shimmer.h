@@ -3,8 +3,9 @@
 #include <string>
 
 // With Video mipmaps off, how each eye pixel samples the video's full-size
-// level (shaders/video.glsl, footprintSample): Off one bilinear tap, On up to
-// two taps along each side of its footprint, Strong up to four. Strong costs
+// level (shaders/video.glsl, footprintSample): Off one bilinear tap (mounted
+// screens also smooth letterbox edges), On up to two taps along each side
+// of its footprint, Strong up to four. Strong costs
 // more than the Frame can spare where pixels span many texels (an 8K flat
 // screen, foveation's coarse pixels). The video draws push the limit, so a
 // change applies from the next frame. Persisted by name (settings.cpp).

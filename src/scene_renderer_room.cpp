@@ -106,19 +106,13 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
   struct Push {
     Mat4 clipFromRoom;
     RoomLightPush light;
+    Vec3 centre;
     float eye[4];
-    float screen[4];  // inverse width and height, elevation, distance
   };
-  static_assert(offsetof(Push, light) == 64 && sizeof(Push) == 256 && sizeof(Push) <= kPushConstantBytes);
-  Push push{correction * eye.projection * view, scene.roomLight, {position.x, position.y, position.z}};
-  if (scene.video && scene.video->texture) {
-    const VideoDraw& video = *scene.video;
-    const ScreenSurface s = shownSurface(video.screen, video.shown);
-    push.screen[0] = 1 / std::max(s.width(), 0.01f);
-    push.screen[1] = 1 / std::max(s.height(), 0.01f);
-    push.screen[2] = video.screen.size.elevation;
-    push.screen[3] = s.distance();
-  }
+  static_assert(offsetof(Push, light) == 64 && offsetof(Push, eye) == 208 && sizeof(Push) <= kPushConstantBytes);
+  const RoomScreen& mount = roomAsset(scene.environment)->screen;
+  Push push{correction * eye.projection * view, scene.roomLight, {0, mount.elevation, -mount.distance},
+            {position.x, position.y, position.z}};
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kRoom, pass));
   pipelines_.bindTextures(cmd, &room.atlas, Pipelines::kCanvas);
   vkCmdPushConstants(cmd, pipelines_.layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,

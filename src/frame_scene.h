@@ -53,6 +53,7 @@ struct VideoDraw {
   SeeThrough seeThrough;        // with passthrough on: the packed mask or a keyed green screen
   KeySliders key;               // ... its key's softness, spill and shrink
   StereoCorrection correction;
+  uint32_t letterboxRow = 0;  // RoomLights' hint for filtering the edges inside a video
 
   // A packed mask or a key is read from the frame (the surround, with
   // passthrough shown), or the key's colour is picked from it: it reads the frame as it came, and the picture

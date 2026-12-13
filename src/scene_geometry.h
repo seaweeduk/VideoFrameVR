@@ -66,7 +66,7 @@ struct ScreenPush {
   float size[4];     // width, height, distance, radius
   float color[4];    // rgb: without a picture its colour, with one VideoDraw::balance; a: opacity
   float adjust[4];  // w: sharpening strength
-  uint32_t mode[4];  // y flags, z footprint taps (antiShimmerTaps)
+  uint32_t mode[4];  // x letterbox row, y flags, z footprint taps, w capture height
   float yuv[4];      // kYuv: YuvColor
   float yuvMatrix[4];
 };

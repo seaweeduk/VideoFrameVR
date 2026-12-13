@@ -45,6 +45,10 @@ class VideoPlayer {
   void setDirectVideo(DirectVideo* direct);
   // Opens a file, from `start` seconds on (mpv's start option: no visible seek).
   void load(const std::string& path, double start = 0);
+  // A lead-in holds sound and picture together, counting load time towards it.
+  void load(const std::string& path, double start, double leadIn);
+  double leadInRemaining() const;
+  void skipLeadIn();
   // True once for each load() that delivered its first video frame:
   // a play, in the library's sense.
   bool takeOpened();
@@ -185,9 +189,9 @@ class VideoPlayer {
   // ... acquires it for GL alone, to be read at its full size (MaskProbe).
   bool prepareFullSizeRead();
 
-  // True from load() until the new file's first frame is in texture(); the
-  // texture still holds the previous video meanwhile.
-  bool loading() const { return firstFrame_ != FirstFrame::Shown; }
+  // True until the first picture can be shown. During a lead-in it may
+  // already be in texture(); otherwise the texture can hold the last file.
+  bool loading() const { return firstFrame_ != FirstFrame::Shown || (startNotBefore_ && !failed()); }
   bool failed() const { return failure_ != Failure::None; }
   // A video that has shown a frame stands still for its data (mpv's
   // paused-for-cache), for longer than a moment: not while it loads, a
@@ -426,6 +430,9 @@ class VideoPlayer {
   };
   using Opening = std::variant<Idle, Postponed, Sent, Answered, Started, Loaded>;
   Opening opening_;
+  // A file opened paused for a lead-in. playback_.paused is the user's
+  // choice, applied once this load (not the previous file) reaches Loaded.
+  std::optional<double> startNotBefore_;
   const Loaded* loaded() const { return std::get_if<Loaded>(&opening_); }
   Loaded* loaded() { return std::get_if<Loaded>(&opening_); }
   bool videoRestarted() const { return loaded() && loaded()->restarted; }
@@ -447,7 +454,7 @@ class VideoPlayer {
   FirstFrame firstFrame_ = FirstFrame::Shown;
   // Its first frame can be drawn, and is waited for.
   bool firstFrameReady() const { return videoRestarted() && videoSized(); }
-  bool firstFrameDue() const { return loading() && firstFrameReady(); }
+  bool firstFrameDue() const { return firstFrame_ != FirstFrame::Shown && firstFrameReady(); }
   // Another opening, at `stage`: its first frame waited for (none at Idle),
   // nothing of it opened yet, and nothing of the last one's failure, title,
   // views or read-ahead kept; at Idle and Postponed, nothing of the last

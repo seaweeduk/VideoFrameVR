@@ -74,7 +74,8 @@ float screenDistance(const ScreenPlacement& s, Vec3 eye) {
   return std::abs(radius - std::hypot(o.x, o.z - (radius - s.size.distance)));
 }
 
-// Every field of VideoDraw but the correction: a new one is compared here too.
+// Every field but the correction and letterboxRow: like the room lighting,
+// a new sampling hint takes effect at the next draw without forcing one.
 bool same(const VideoDraw& a, const VideoDraw& b) {
   return a.texture == b.texture && a.format.projection == b.format.projection &&
          a.format.stereo == b.format.stereo && a.format.packing == b.format.packing &&

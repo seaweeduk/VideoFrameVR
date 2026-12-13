@@ -6,10 +6,10 @@
 #include <cstdint>
 #include <vector>
 
-// Metres, +Y up, looking down -Z. The first seat's eyes are at the origin.
+// Metres, +Y up, looking down -Z. The first seat is centred at X = 0.
 struct RoomSeat {
   const char* id;
-  Vec3 eye;
+  Vec3 eye;                   // 75 cm above the cushion at the hips
   Vec3 target;                // ring centre just above the cushion
   Vec3 halfExtent;            // selection ellipsoid radii along the room axes
   float radius;               // empty sphere about the eyes, for frame reuse
@@ -19,11 +19,13 @@ struct RoomSeat {
 
 struct RoomVertex {
   Vec3 position;
-  float u, v;
-  uint8_t weights[4];  // house, left and right spill, rounded edge (0: matte)
+  uint16_t uv[2];
+  uint8_t weights[4];  // house, accents, total spill, rounded edge (0: matte)
+  uint8_t zones[2][4];  // share of spill from each screen region, top row first
+  uint8_t tint[4];  // diffuse RGB and strength of the moving highlight
 };
 
-// Centred on the room's -Z axis. Metres from the first seat's eyes,
+// Centred on the room's -Z axis. Metres from the room origin,
 // with the same bend as ScreenSize (0 flat, 1 around the seat).
 struct RoomScreen {
   float width, height, distance, elevation, curve;

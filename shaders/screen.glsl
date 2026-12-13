@@ -11,7 +11,7 @@ struct ScreenDraw {
   // balance's gains minus 1; a: opacity
   vec4 color;
   vec4 adjust;  // brightness, contrast, saturation (-1..1), w sharpening strength (0 = off)
-  uvec4 mode;  // y flags (video.glsl), z footprint taps per side at most (footprintSample)
+  uvec4 mode;  // x letterbox row, y flags, z footprint taps per side, w capture height
   vec4 yuv;    // kYuv: the planes' range and matrix (videoTap)
   vec4 yuvMatrix;
 };

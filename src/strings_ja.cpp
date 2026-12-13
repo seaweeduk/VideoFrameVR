@@ -116,7 +116,7 @@ Strings japaneseStrings(const Strings& english) {
   s.environments[1] = "星空";
   s.environments[2] = "SteamVR";
   s.environments[3] = "残照";
-  s.environments[4] = "上映室";
+  s.environments[4] = "ホームシアター";
   s.recenterIn = "%d秒後に正面を設定…";
   s.subtitleSize = "サイズ";
   s.subtitleRaise = "高さ";

@@ -13,6 +13,7 @@
 #include "passthrough.h"
 #include "photo_preloader.h"
 #include "remote.h"
+#include "room_lights.h"
 #include "running_video.h"
 #include "script_player.h"
 #include "seek_preview.h"
@@ -121,6 +122,7 @@ void PlaybackSession::open(const std::string& requested, double startAt) {
   }
   const std::string copy = offline.copyOf(requested, oshash);
   const std::string path = copy.empty() ? requested : copy;
+  const double leadIn = roomLeadIn();
   openedAs = requested;
   openedAt = startAt;
   neighbor.reset();
@@ -184,7 +186,7 @@ void PlaybackSession::open(const std::string& requested, double startAt) {
     }
     player.setPaused(false);
     applyAfterVideo();
-    player.load(path, std::max(0.0, start));
+    player.load(path, std::max(0.0, start), inCinema() ? leadIn : 0);
     if (startAt >= 0) std::printf("Starting at %s\n", clockTime(start).c_str());
     else if (start > 0) std::printf("Resuming at %s\n", clockTime(start).c_str());
   }
@@ -193,6 +195,18 @@ void PlaybackSession::open(const std::string& requested, double startAt) {
   // pointed at then comes about 0.4 s sooner over a LAN.
   seekPreview.videoChanged(path, isStream(path));
   nextSlideAt = glfwGetTime() + slideshowSeconds;  // each photo gets its full time
+}
+
+bool PlaybackSession::inCinema() const {
+  return running.fixedScreen(true) && !running.video.passthrough && !passthrough.roomShown();
+}
+
+double PlaybackSession::roomLeadIn() const {
+  const auto previous = status();
+  if (!previous.video || previous.failed || !inCinema()) return RoomLights::kLeadIn;
+  if (previous.ended && (afterVideo() == AfterVideo::Stop || menuAtEnd)) return RoomLights::kLeadIn;
+  // Changing films while the lights are down, or already going down.
+  return player.leadInRemaining();
 }
 
 void PlaybackSession::close() {
@@ -490,6 +504,8 @@ void PlaybackSession::pollRecord(bool libraryChanged) {
 }
 
 void PlaybackSession::poll(bool locked) {
+  // The detected projection or an environment change can unmount the screen.
+  if (player.leadInRemaining() > 0 && !inCinema()) player.skipLeadIn();
   pollFormatCheck();
   if (nextPhoto.valid() &&
       nextPhoto.wait_for(std::chrono::seconds(0)) == std::future_status::ready)

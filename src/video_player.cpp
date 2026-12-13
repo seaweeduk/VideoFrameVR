@@ -392,6 +392,18 @@ static double nowSeconds() {
 }
 
 void VideoPlayer::load(const std::string& path, double start) {
+  load(path, start, 0);
+}
+
+double VideoPlayer::leadInRemaining() const {
+  return startNotBefore_ && !failed() ? std::max(0.0, *startNotBefore_ - nowSeconds()) : 0;
+}
+
+void VideoPlayer::skipLeadIn() {
+  if (startNotBefore_) startNotBefore_ = nowSeconds();
+}
+
+void VideoPlayer::load(const std::string& path, double start, double leadIn) {
   if (sleep_.closeUnsent())
     closeVideoForSleep(false);
   if (export_.close_pending && !videoReleaseComplete()) {
@@ -428,6 +440,10 @@ void VideoPlayer::load(const std::string& path, double start) {
     std::thread(std::move(find)).detach();
   }
   startOpening(Sent{nowSeconds()});
+  if (leadIn > 0 && !wasAsleep) {
+    startNotBefore_ = nowSeconds() + leadIn;
+    playback_.paused = false;
+  }
   cacheWaitSince_.reset();
   edge_.load(path);
   exportRefused_ = compressedRefused_ = keyedHdr_ = false;
@@ -443,7 +459,7 @@ void VideoPlayer::load(const std::string& path, double start) {
   const std::string discOptions = bdmv::mpvOptions(path);
   baseViewRight_ = !discOptions.empty();
   std::string startOption = "start=" + std::to_string(start) + ",vid=auto,ab-loop-a=no,ab-loop-b=no,pause=" +
-      (wasAsleep && sleep_.paused() ? "yes" : "no") + discOptions;
+      (startNotBefore_ || (wasAsleep && sleep_.paused()) ? "yes" : "no") + discOptions;
   // A link is titled by its file name, not by its address and query.
   // %n% quotes n bytes as they are.
   if (const std::string title = linkTitle(path); !title.empty())
@@ -456,6 +472,7 @@ void VideoPlayer::load(const std::string& path, double start) {
 }
 
 void VideoPlayer::startOpening(Opening stage) {
+  startNotBefore_.reset();
   opening_ = stage;
   firstFrame_ = std::holds_alternative<Idle>(opening_) ? FirstFrame::Shown : FirstFrame::Waiting;
   opened_ = false;
@@ -558,11 +575,19 @@ void VideoPlayer::stop() {
 }
 
 void VideoPlayer::setPaused(bool paused) {
+  if (startNotBefore_ && !failed()) {
+    // A change wins, even before FILE_LOADED. A remote can also send a
+    // redundant play alongside the open: keep the lead-in in that case.
+    if (paused != playback_.paused) skipLeadIn();
+    playback_.paused = paused;
+    return;
+  }
   if (sleep_.setPaused(paused, playback_)) return;
   command(paused ? "set pause yes" : "set pause no");
 }
 
 void VideoPlayer::togglePause() {
+  if (startNotBefore_ && !failed()) return setPaused(!playback_.paused);
   if (sleep_.togglePause(playback_)) return;
   command("cycle pause");
 }
@@ -794,7 +819,8 @@ void VideoPlayer::requestSeek(const SeekQueue::SeekRequest& request) {
 }
 
 void VideoPlayer::sendSeek() {
-  if (!seeks_.send(!loading() && loaded(), playback_.position, playback_.duration,
+  // A lead-in can hide the first decoded frame while a seek lands.
+  if (!seeks_.send(firstFrame_ == FirstFrame::Shown && loaded(), playback_.position, playback_.duration,
                    edge_.dropBeforeSeek(playback_.endReached)))
     return;
   ++counts_.restarts;
@@ -1003,6 +1029,10 @@ void VideoPlayer::pollEvents() {
   runDeferred();
   retryVideoTarget();
   stopFailedPlayback();
+  if (startNotBefore_ && loaded() && !failed() && nowSeconds() >= *startNotBefore_) {
+    startNotBefore_.reset();
+    if (!playback_.paused) setPaused(false);
+  }
   addSidecarSubtitles();
   sendSeek();
 }
@@ -1221,8 +1251,9 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
     }
   } else if (prop->format == MPV_FORMAT_FLAG) {
     const bool v = *static_cast<int*>(prop->data) != 0;
-    if (name == "pause") playback_.paused = sleep_.awake() ? v : sleep_.paused();
-    else if (name == "demuxer-cache-idle") playback_.readAhead = v;
+    if (name == "pause") {
+      if (!startNotBefore_ || failed()) playback_.paused = sleep_.awake() ? v : sleep_.paused();
+    } else if (name == "demuxer-cache-idle") playback_.readAhead = v;
     else if (name == "mute") playback_.muted = v;
     else if (name == "eof-reached") playback_.endReached = v;
     else if (name == "paused-for-cache") {
