@@ -69,6 +69,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetPlaybackEnvironment: return "SetPlaybackEnvironment";
     case C::SetEnvironment: return "SetEnvironment";
     case C::UseRecommendedSeat: return "UseRecommendedSeat";
+    case C::SetSeatedEyeHeight: return "SetSeatedEyeHeight";
     case C::SetSubtitleSize: return "SetSubtitleSize";
     case C::SetSubtitleRaise: return "SetSubtitleRaise";
     case C::SetSubtitleDistance: return "SetSubtitleDistance";
@@ -282,6 +283,8 @@ bool commandInRange(const MenuCommand& c) {
       return v == -1 || indexBelow(v, kEnvironmentCount);
     case C::SetEnvironment:
       return indexBelow(v, kEnvironmentCount);
+    case C::SetSeatedEyeHeight:
+      return within(v, value_range::kSeatedEyeHeight);
     case C::SetRefreshRate:
       return std::find(std::begin(kRefreshRates), std::end(kRefreshRates), v) != std::end(kRefreshRates);
     case C::SetFocus:

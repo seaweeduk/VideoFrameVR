@@ -7,6 +7,7 @@
 #include "menu_view.h"
 #include "room_asset.h"
 #include "settings.h"
+#include "value_ranges.h"
 
 #include <algorithm>
 #include <cmath>
@@ -104,7 +105,9 @@ void RoomSeats::place() {
   // Map the recentered head to the seat's eyes. The wall and its screen
   // share the inverse transform, independent of the movable screen.
   mounted_.anchorRotation = rotation(conjugate(pose_.localToRoom));
-  pose_.origin = head_ - transformDir(mounted_.anchorRotation, seat_->eye);
+  Vec3 eye = seat_->eye;
+  eye.y += settings_.seatedEyeHeight * 0.01f;
+  pose_.origin = head_ - transformDir(mounted_.anchorRotation, eye);
   mounted_.anchorPosition = pose_.origin;
   const RoomScreen& s = room_->screen;
   mounted_.size = {s.distance, s.height, s.elevation, s.curve};
@@ -122,11 +125,22 @@ const RoomSeat* RoomSeats::recommendedSeat() const {
 
 void RoomSeats::fill(MenuView& view) const {
   view.fixedScreen = active();
+  view.seatedEyeHeight = settings_.seatedEyeHeight;
   view.inRecommendedSeat.reset();
   if (const auto* seat = recommendedSeat()) view.inRecommendedSeat = seat_ == seat;
 }
 
 bool RoomSeats::handle(const MenuCommand& command, double now) {
+  if (command.type == MenuCommand::SetSeatedEyeHeight) {
+    constexpr auto range = value_range::kSeatedEyeHeight;
+    const int height = std::clamp(static_cast<int>(command.value), range.least, range.most);
+    if (height != settings_.seatedEyeHeight) {
+      settings_.seatedEyeHeight = height;
+      place();
+      saveSettings(settings_);
+    }
+    return true;
+  }
   if (command.type != MenuCommand::UseRecommendedSeat) return false;
   const RoomSeat* seat = recommendedSeat();
   if (seat && seat != seat_ && !moving()) moveTo(*seat, now);

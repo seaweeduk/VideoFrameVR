@@ -212,6 +212,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     // handled nowhere.
     // RoomSeats
     case MenuCommand::UseRecommendedSeat:
+    case MenuCommand::SetSeatedEyeHeight:
     // applySettingCommand
     case MenuCommand::SetAccent: case MenuCommand::SetAccentHue:
     case MenuCommand::SetAccentBrightness: case MenuCommand::SetAccentSaturation:

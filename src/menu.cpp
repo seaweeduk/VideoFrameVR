@@ -278,7 +278,8 @@ void Menu::Impl::updateBeforeSwap(const MenuView& view, const Accent& accent, bo
   const auto& [brightness, contrast, saturation, balance, matchColour, matchBrightness, zoom,
                viewpoint, opacity, sharpen, audioOffsetMs, soundstageWidth, roomEffect, surroundDb, lfeDb,
                audioTrimMs, screen, subtitleSize, subtitleRaise,
-               subtitleDistance, menuNearest, menuDistance, pointerHue, appFps] = static_cast<const MenuViewRows&>(view);
+               subtitleDistance, menuNearest, menuDistance, seatedEyeHeight, pointerHue, appFps] =
+      static_cast<const MenuViewRows&>(view);
   if (brightness != view_.brightness) sliderChanged(MenuCommand::SetBrightness);
   if (contrast != view_.contrast) sliderChanged(MenuCommand::SetContrast);
   if (saturation != view_.saturation) sliderChanged(MenuCommand::SetSaturation);
@@ -313,6 +314,7 @@ void Menu::Impl::updateBeforeSwap(const MenuView& view, const Accent& accent, bo
   if (subtitleDistance != view_.subtitleDistance) sliderChanged(MenuCommand::SetSubtitleDistance);
   if (menuNearest != view_.menuNearest) sliderChanged(MenuCommand::SetMenuNearest);
   if (menuDistance != view_.menuDistance) sliderChanged(MenuCommand::SetMenuDistance);
+  if (seatedEyeHeight != view_.seatedEyeHeight) sliderChanged(MenuCommand::SetSeatedEyeHeight);
   if (pointerHue != view_.pointerHue) sliderChanged(MenuCommand::SetPointerHue);
   if (view.scripts.offsetMs != view_.scripts.offsetMs) sliderChanged(MenuCommand::SetScriptOffset);
   // One pushes the other along to keep their gap.

@@ -210,9 +210,18 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
           .tip(at.desktopPreviewHint);
   }
 
-  // Around the screen: browsing and playback, then passthrough.
+  // With a seat, a downloads drive and the extra platform row (decoder
+  // or key green), use the smaller gaps to keep App lock on the page.
+  const bool drives = offline_ && !offline_->drives().empty();
+  const bool seating = view_.inRecommendedSeat.has_value();
+  const bool tight = seating && (drives || checking) && (kStandaloneHeadset || !view_.opacityApplies);
+
+  // Around the screen: browsing and playback, seating, then passthrough.
   {
-    GroupLayout view = page.group(1, t.environment);
+    Action resetHeight;
+    if (seating)
+      resetHeight = {t.resetSeatHeight, t.seatedEyeHeightHint, command(MenuCommand::SetSeatedEyeHeight, 0)};
+    GroupLayout view = page.group(1, t.environment, resetHeight);
     view.labelsFor({t.browsingEnvironment, t.playbackEnvironment});
     auto environment = [&](const char* label, Dropdown list, int chosen, MenuCommand::Type type) {
       auto name = [&](int i) { return i < 0 ? t.sameAsBrowsing : t.environments[i]; };
@@ -239,13 +248,20 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
     environment(t.browsingEnvironment, Dropdown::Environment, view_.environment, MenuCommand::SetEnvironment);
     environment(t.playbackEnvironment, Dropdown::PlaybackEnvironment, view_.playbackEnvironment,
                 MenuCommand::SetPlaybackEnvironment);
-    if (view_.inRecommendedSeat.has_value()) {
+    if (seating) {
       const bool seated = *view_.inRecommendedSeat;
       Button& seat = view.button(seated ? t.inRecommendedSeat : t.useRecommendedSeat,
                                  command(MenuCommand::UseRecommendedSeat)).control();
       seat.icon = Icon::StarFilled;
       seat.w = view.rowWidth() - kit::kSpace;
       seat.bare = seat.disabled = seated;
+      constexpr auto range = value_range::kSeatedEyeHeight;
+      const auto cm = signedWithUnit(" cm");
+      view.value(t.seatedEyeHeight, MenuCommand::SetSeatedEyeHeight, view_.seatedEyeHeight,
+                 range.least, range.most, cm(view_.seatedEyeHeight, false), range.step)
+          .format(cm)
+          .mark(0)
+          .tip(t.seatedEyeHeightHint);
     }
     const AutoPassthroughStrings& pt = t.autoPassthrough;
     // Only where the room can show: the runtime blends the eye images over
@@ -264,6 +280,7 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
   // Playback: resuming where videos were left, the performance readout,
   // and the drive offline downloads go to (menu_offline.cpp), from a list.
   {
+    if (tight) page.tightGap(1);
     GroupLayout playback = page.group(1, t.groupPlayback);
     playback.toggle(t.resume, view_.resume, command(MenuCommand::ToggleResume)).tip(t.resumeHint);
     if (kStandaloneHeadset)
@@ -274,7 +291,6 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
         .toggle(t.showPerformance, view_.showPerformance,
                 command(MenuCommand::ToggleShowPerformance))
         .tip(t.showPerformanceHint);
-    const bool drives = offline_ && !offline_->drives().empty();
     if (drives || checking) {
       playback.labelsFor({t.offline.setting});
       const bool open = drives && openList_.is(Dropdown::DownloadsTo);
@@ -306,6 +322,7 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
 
   // The controllers: their vibration, and their models beside the menu.
   {
+    if (tight) page.tightGap(1);
     GroupLayout controllers = page.group(1, t.groupControllers);
     controllers.toggle(t.vibration, view_.vibration, command(MenuCommand::ToggleVibration))
         .tip(t.vibrationHint);
@@ -314,6 +331,7 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
                 command(MenuCommand::ToggleControllerModels))
         .tip(t.showControllerModelsHint);
   }
+  if (tight) page.tightGap(1);
   layoutAppLockGroup(page);
 
   // The timeline's preview, and 3D videos' in 3D; on the Frame, what it

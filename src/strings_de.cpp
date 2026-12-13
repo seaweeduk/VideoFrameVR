@@ -305,6 +305,9 @@ Strings germanStrings(const Strings& english) {
   s.fixedScreen = "In diesem Raum ist die Leinwand fest montiert.";
   s.useRecommendedSeat = "Empfohlenen Platz wählen";
   s.inRecommendedSeat = "Auf dem empfohlenen Platz";
+  s.seatedEyeHeight = "Augenhöhe im Sitzen";
+  s.seatedEyeHeightHint = "In allen Kinos höher oder tiefer sitzen. Halte die Grifftaste und bewege einen Stick nach oben oder unten. Die Einstellung bleibt beim Zentrieren erhalten.";
+  s.resetSeatHeight = "Höhe zurücksetzen";
   s.screenElevation = "Höhenlage";
   s.screenCurve = "Krümmung";
   s.hideBars = "Schwarze Balken ausblenden";
@@ -1501,7 +1504,7 @@ Strings germanStrings(const Strings& english) {
   s.controlsPage.volume = "Lautstärke";
   s.controlsPage.twist = "drehen";
   s.controlsPage.heightHow = "flache Leinwand";
-  s.controlsPage.heightTip = "Grifftaste und Stick nach oben oder unten: Höhe der flachen Leinwand; die Breite folgt. 180°/360°: bewegt dich im Bild nach oben oder unten (Blickpunkt-Höhe).";
+  s.controlsPage.heightTip = "Grifftaste halten und einen Stick nach oben oder unten bewegen: Im Kino sitzt du höher oder tiefer. Sonst änderst du die Größe der flachen Leinwand oder deine Blickhöhe im 180°/360°-Video.";
   s.controlsPage.sizeHow = "Leinwandecke";
   s.controlsPage.sizeTip = "Bei geöffnetem Menü den Trigger an einer Ecke der flachen Leinwand halten, um ihre Größe zu ändern.";
   s.controlsPage.horizon = "Horizont";

@@ -1680,6 +1680,9 @@ struct Strings {
   const char* fixedScreen;
   const char* useRecommendedSeat;
   const char* inRecommendedSeat;
+  const char* seatedEyeHeight;
+  const char* seatedEyeHeightHint;
+  const char* resetSeatHeight;
   const char* screenResetHint;
   StashStrings stash;
   StashSceneStrings stashScene;
