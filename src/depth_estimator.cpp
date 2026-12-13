@@ -595,41 +595,64 @@ void correlateAll(const Image& l, const Image& r, const Pass& p, Scratch& s,
     }
 }
 
+// Counts for a row of n×n windows. Add each row to the column totals
+// (several columns at once), then slide a sum across them. Keep just those
+// columns from one row of windows to the next: most searches stop at the
+// centre, without ever needing the rest of the patch.
+class CoverageRow {
+ public:
+  CoverageRow(const Image& im, int n) : im_(im), n_(n) {}
+
+  bool mark(int y, int limit, std::vector<char>& ok) {
+    if (columns_.empty() || y < top_ || y >= top_ + n_) {
+      columns_.assign(im_.width, 0);
+      for (int j = y; j < y + n_; ++j) add(j, 1);
+    } else {
+      for (int j = top_; j < y; ++j) {
+        add(j, -1);
+        add(j + n_, 1);
+      }
+    }
+    top_ = y;
+    int sum = 0;
+    for (int x = 0; x < n_; ++x) sum += columns_[x];
+    ok[0] = sum <= limit;
+    bool any = ok[0];
+    for (int x = 1; x + n_ <= im_.width; ++x) {
+      sum += columns_[x + n_ - 1] - columns_[x - 1];
+      any |= ok[x] = sum <= limit;
+    }
+    return any;
+  }
+
+ private:
+  void add(int y, int sign) {
+    const float* v = im_.data + y * im_.stride;
+    const int outside = n_ * n_ + 1;  // one outside pixel rules out the window
+    for (int x = 0; x < im_.width; ++x)
+      columns_[x] += sign * ((v[x] == kClear) + (v[x] == kOutside) * outside);
+  }
+
+  Image im_;
+  int n_, top_ = 0;
+  std::vector<int> columns_;
+};
+
 // Passthrough: where the match sees video. A near object is seen half its
 // disparity to either side, so a spot shows video if at some disparity both
 // eyes' n×n windows are inside the picture and mostly not clear: the centre
 // (at most half clear), or else the nearest offset (sx, sy) within `reach`
-// pixels, in steps of f (at most kReachClear clear). Summed counts over the
-// rows within reach make each window four lookups; rows without a window of
-// video in either eye are skipped.
+// pixels, in steps of f (at most kReachClear clear). Skip rows without a
+// window of video in either eye.
 enum class Spot { Centre, Moved, None };
 Spot findVideo(const Image& l, const Image& r, int n, int low, int high, int reach, int f,
                int& sx, int& sy) {
-  const int rows = n + 2 * reach, y0 = (l.height - n) / 2 - reach, row = l.width + 1;
-  const int outside = n * n + 1;  // one outside pixel is too many
-  auto sums = [&](const Image& im) {
-    std::vector<int> s(static_cast<size_t>(rows + 1) * row, 0);
-    for (int y = 0; y < rows; ++y)
-      for (int x = 0; x < im.width; ++x) {
-        const float v = im.at(x, y0 + y);
-        const size_t i = static_cast<size_t>(y + 1) * row + x + 1;
-        s[i] = (v == kClear) + (v == kOutside) * outside + s[i - 1] + s[i - row] - s[i - row - 1];
-      }
-    return s;
-  };
-  const std::vector<int> ls = sums(l), rs = sums(r);
-  auto count = [&](const std::vector<int>& s, int x, int y) {
-    return s[(y + n) * row + x + n] - s[y * row + x + n] - s[(y + n) * row + x] + s[y * row + x];
-  };
+  const int centre = (l.height - n) / 2;
+  CoverageRow left(l, n), right(r, n);
   // Which windows of the row offset dy are video in each eye, by left corner.
   std::vector<char> lok(l.width), rok(l.width);
   auto rowHasVideo = [&](int dy, int limit) {
-    bool left = false, right = false;
-    for (int x = 0; x + n <= l.width; ++x) {
-      left |= lok[x] = count(ls, x, reach + dy) <= limit;
-      right |= rok[x] = count(rs, x, reach + dy) <= limit;
-    }
-    return left && right;
+    return left.mark(centre + dy, limit, lok) && right.mark(centre + dy, limit, rok);
   };
   auto video = [&](int dx, int every) {
     for (int d = low; d <= high; d += every) {
@@ -640,6 +663,7 @@ Spot findVideo(const Image& l, const Image& r, int n, int low, int high, int rea
     return false;
   };
   if (rowHasVideo(0, n * n / 2) && video(0, 1)) return Spot::Centre;
+  if (!reach) return Spot::None;
   const int limit = static_cast<int>(kReachClear * n * n), start = reach / f * f;
   int best = reach * reach + 1;
   for (int dy = -start; dy <= start; dy += f) {
@@ -649,7 +673,7 @@ Spot findVideo(const Image& l, const Image& r, int n, int low, int high, int rea
       if (d2 < best && video(dx, f)) best = d2, sx = dx, sy = dy;
     }
   }
-  return reach > 0 && best <= reach * reach ? Spot::Moved : Spot::None;
+  return best <= reach * reach ? Spot::Moved : Spot::None;
 }
 
 // The best score per disparity over a range of vertical offsets, its peak and
