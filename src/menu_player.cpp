@@ -528,15 +528,9 @@ MenuCommand Menu::Impl::openShuffled(std::vector<std::string> videos) {
 }
 
 bool Menu::Impl::showListPage(Page page) {
-  switch (page) {
-    case Page::Files: showFileBrowser(); return true;
-    case Page::Library: showLibrary(); return true;
-    case Page::Offline:
-      if (!offline_) return false;
-      showOffline();
-      return true;
-    default: return stash_ && stashMenu_ && StashPages::showAgain(*this, page);
-  }
+  const PageKind& kind = kPages[static_cast<int>(page)];
+  if (!kind.showAgain || ((kind.is & PageKind::kStash) && !(stash_ && stashMenu_))) return false;
+  return kind.showAgain(*this);
 }
 
 std::string trackName(const Track& track, const Strings& t) {

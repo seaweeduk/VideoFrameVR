@@ -637,9 +637,7 @@ double Menu::Impl::pageAloneTop() {
   AloneTop& a = aloneTop_;
   const bool advanced = view_.advancedSettings;
   if (a.strings != &text() || a.page != page_ || a.advanced != advanced) {
-    const double bottom = page_ == Page::Pin     ? pinPageBottom()
-                          : page_ == Page::Focus ? focusBottom(advanced, false)
-                                                 : videoSettingsBottom(advanced, false);
+    const double bottom = pageKind().aloneBottom(*this, advanced);
     a = {&text(), page_, advanced, std::max(0.0, std::floor(PageLayout::kBottom - bottom))};
   }
   return a.top;

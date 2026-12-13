@@ -13,70 +13,84 @@
 
 namespace fs = std::filesystem;
 
-// By Page, in its order: flags, layout, drawHeading, leave, update.
-const Menu::Impl::PageKind Menu::Impl::kPages[] = {
-    {0, nullptr, nullptr, nullptr, nullptr},  // Main: no page in the browser
-    {PageKind::kGrouped | PageKind::kKept,  // Settings
+// By Page, in its order: page, flags, layout, drawHeading, leave, update,
+// showAgain, aloneBottom.
+constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
+    {Page::Main, 0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},  // no page in the browser
+    {Page::Settings, PageKind::kGrouped | PageKind::kKept,
      [](Impl& m) {
        const size_t first = m.buttons_.size();
        m.layoutSettings();
        m.scrollGroups(first);
      },
-     nullptr, StashPages::leaveSettings, nullptr},
-    {PageKind::kAlone | PageKind::kGrouped,  // VideoSettings
-     [](Impl& m) { m.layoutVideoSettings(); }, nullptr, nullptr,
-     [](Impl& m, const MenuView& view) { m.updateVideoSettings(view); }},
-    {PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,  // Files
+     nullptr, StashPages::leaveSettings, nullptr, nullptr, nullptr},
+    {Page::VideoSettings, PageKind::kGrouped, [](Impl& m) { m.layoutVideoSettings(); }, nullptr, nullptr,
+     [](Impl& m, const MenuView& view) { m.updateVideoSettings(view); }, nullptr,
+     [](Impl& m, bool advanced) { return m.videoSettingsBottom(advanced, false); }},
+    {Page::Files, PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,
      [](Impl& m) { m.layoutFilesPage(); },
      [](Impl& m, cairo_t* cr) {
        m.drawFilesHeading(cr);
        m.drawGroups(cr);  // the SMB form's
      },
-     [](Impl& m) { m.saveBrowsing(); }, nullptr},
-    {PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,  // Library
+     [](Impl& m) { m.saveBrowsing(); }, nullptr,
+     [](Impl& m) { m.showFileBrowser(); return true; }, nullptr},
+    {Page::Library, PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,
      [](Impl& m) { m.layoutLibraryPage(); },
      [](Impl& m, cairo_t* cr) { m.drawLibraryHeading(cr); },
      [](Impl& m) { m.libraryPage_.place = m.listPlace(m.libraryPaths(), m.gallery_ ? kGalleryColumns : 1); },
      [](Impl& m, const MenuView& view) {
        // Its banner names the performance preset.
        if (view.setupBanner && view.performancePreset != m.view_.performancePreset) m.dirty_ = true;
-     }},
-    {PageKind::kAlone | PageKind::kGrouped,  // Focus
-     [](Impl& m) { m.layoutFocus(); }, nullptr, nullptr,
+     },
+     [](Impl& m) { m.showLibrary(); return true; }, nullptr},
+    {Page::Focus, PageKind::kGrouped, [](Impl& m) { m.layoutFocus(); }, nullptr, nullptr,
      [](Impl& m, const MenuView& view) {
        if (!(view.focus == m.view_.focus)) m.focusChanged(view.focus);
        if (view.motionEmulation != m.view_.motionEmulation) m.browserChanged();
        if (view.motionDistance != m.view_.motionDistance) m.sliderChanged(MenuCommand::SetMotionDistance);
-     }},
-    {PageKind::kStash | PageKind::kList | PageKind::kPictures | PageKind::kThumbnails |
-         PageKind::kKept,  // StashScenes
+     },
+     nullptr, [](Impl& m, bool advanced) { return m.focusBottom(advanced, false); }},
+    {Page::StashScenes,
+     PageKind::kStash | PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutScenes,
      [](Impl& m, cairo_t* cr) { StashPages::drawScenesHeading(m, cr); }, StashPages::leaveScenes,
-     nullptr},
-    {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashHome
+     nullptr, [](Impl& m) { StashPages::showScenes(m); return true; }, nullptr},
+    {Page::StashHome, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutHome, [](Impl& m, cairo_t* cr) { StashPages::drawHomeHeading(m, cr); },
-     StashPages::leaveHome, nullptr},
-    {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashPerformers
+     StashPages::leaveHome, nullptr,
+     [](Impl& m) { StashPages::showHome(m); return true; }, nullptr},
+    {Page::StashPerformers, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutPerformers,
      [](Impl& m, cairo_t* cr) { StashPages::drawPerformersHeading(m, cr); },
-     StashPages::leavePerformers, nullptr},
-    {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashPerformer
+     StashPages::leavePerformers, nullptr,
+     [](Impl& m) { StashPages::showPerformers(m); return true; }, nullptr},
+    {Page::StashPerformer, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutPerformer,
      [](Impl& m, cairo_t* cr) { StashPages::drawPerformerHeading(m, cr); },
-     StashPages::leavePerformer, nullptr},
-    {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashStudios
+     StashPages::leavePerformer, nullptr,
+     [](Impl& m) { StashPages::showPerformerAgain(m); return true; }, nullptr},
+    {Page::StashStudios, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutStudios, [](Impl& m, cairo_t* cr) { StashPages::drawStudiosHeading(m, cr); },
-     StashPages::leaveStudios, nullptr},
-    {PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,  // StashStudio
+     StashPages::leaveStudios, nullptr,
+     [](Impl& m) { StashPages::showStudios(m); return true; }, nullptr},
+    {Page::StashStudio, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutStudio, [](Impl& m, cairo_t* cr) { StashPages::drawStudioHeading(m, cr); },
-     StashPages::leaveStudio, nullptr},
-    {PageKind::kList | PageKind::kKept,  // Network
-     [](Impl& m) { m.layoutNetworkPage(); }, nullptr, nullptr, nullptr},
-    {PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,  // Offline
+     StashPages::leaveStudio, nullptr,
+     [](Impl& m) { StashPages::showStudioAgain(m); return true; }, nullptr},
+    {Page::Network, PageKind::kList | PageKind::kKept, [](Impl& m) { m.layoutNetworkPage(); }, nullptr,
+     nullptr, nullptr, nullptr, nullptr},
+    {Page::Offline, PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,
      [](Impl& m) { m.layoutOfflinePage(); },
      [](Impl& m, cairo_t* cr) { m.drawOfflineHeading(cr); },
-     [](Impl& m) { m.downloads_.scroll = m.list_.offset + m.list_.fraction; }, nullptr},
-    {PageKind::kGrouped,  // Places
+     [](Impl& m) { m.downloads_.scroll = m.list_.offset + m.list_.fraction; }, nullptr,
+     [](Impl& m) {
+       if (!m.offline_) return false;
+       m.showOffline();
+       return true;
+     },
+     nullptr},
+    {Page::Places, PageKind::kGrouped,
      [](Impl& m) {
        const size_t first = m.buttons_.size();
        m.layoutPlacesPage();
@@ -85,13 +99,11 @@ const Menu::Impl::PageKind Menu::Impl::kPages[] = {
        else
          m.pageScrollMax_ = 0;  // over the keyboard, it fits
      },
-     nullptr, nullptr, nullptr},
-    {PageKind::kStash | PageKind::kThumbnails,  // StashSceneDetails
-     StashPages::layoutSceneDetails,
+     nullptr, nullptr, nullptr, nullptr, nullptr},
+    {Page::StashSceneDetails, PageKind::kStash | PageKind::kThumbnails, StashPages::layoutSceneDetails,
      [](Impl& m, cairo_t* cr) { StashPages::drawSceneDetailsHeading(m, cr); },
-     StashPages::leaveSceneDetails, nullptr},
-    {PageKind::kAlone | PageKind::kGrouped,  // Pin
-     [](Impl& m) { m.layoutPinPage(); }, nullptr,
+     StashPages::leaveSceneDetails, nullptr, nullptr, nullptr},
+    {Page::Pin, PageKind::kGrouped, [](Impl& m) { m.layoutPinPage(); }, nullptr,
      [](Impl& m) {
        // Settings' steps are left with the page; locked, it stays.
        m.pinPad_.typed.clear();
@@ -101,11 +113,16 @@ const Menu::Impl::PageKind Menu::Impl::kPages[] = {
      },
      [](Impl& m, const MenuView& view) {
        if (view.appLockWait != m.view_.appLockWait) m.dirty_ = true;  // its countdown, a second at a time
-     }},
+     },
+     nullptr, [](Impl& m, bool) { return m.pinPageBottom(); }},
 };
 
 void Menu::Impl::showPage(Page page) {
-  static_assert(std::size(kPages) == static_cast<size_t>(Page::Pin) + 1);
+  static_assert(std::size(kPages) == static_cast<size_t>(Page::Count) && [] {
+    for (size_t i = 0; i < std::size(kPages); ++i)
+      if (kPages[i].page != static_cast<Page>(i)) return false;
+    return true;
+  }(), "kPages holds every Page once, in its order");
   // The player page again with nothing over it (the menu opened again):
   // only the strip shows, as drawn, unless Menu::update() saw the view change.
   const bool same = page == Page::Main && page_ == Page::Main && dialog_ == Dialog::None &&
