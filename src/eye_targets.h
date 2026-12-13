@@ -15,8 +15,7 @@ struct EyePass {
   bool depth = false;
 };
 
-// The eye render passes (render pass 2: the swapchain image cleared and
-// stored, one subpass) and a framebuffer for every eye swapchain
+// The eye render passes (render pass 2, one subpass) and a framebuffer for every eye swapchain
 // image (at the eye size in use). Foveated eye images have two: with their density map, and without
 // one for foveation Off, so that full rate costs no more than unfoveated.
 // Each eye is drawn in one pass, begun and ended here
@@ -42,19 +41,20 @@ class EyeTargets {
     return foveated_ ? sets_[depth].plain : sets_[depth].main;
   }
 
-  // Begins eye `eye`'s pass on its acquired image, cleared to `clear`, with
-  // viewport and scissor on the image's render area; with the image's
-  // density map if it has one. If depth allocation failed the caller
-  // gets a colour-only pass and must skip the mesh.
+  enum class Background { Clear, Mesh, Surround };
+  // Begins the pass with viewport and scissor on the image's render area.
+  // Surround must overwrite that whole area: the pass can skip the clear.
+  // If depth allocation failed the caller gets a colour-only pass and
+  // must skip the mesh.
   EyePass beginEye(VkCommandBuffer cmd, int eye, const EyeImage& image, const VkClearColorValue& clear,
-                   bool depth);
+                   Background background);
   // Ends it, with the image's density map offset if it has a map.
   void endEye(VkCommandBuffer cmd, const EyeImage& image);
   bool foveated() const { return foveated_; }
   VkFormat format() const;
 
  private:
-  VkRenderPass createPass(GpuContext& gpu, VkFormat format, bool density, bool depth);
+  VkRenderPass createPass(GpuContext& gpu, VkFormat format, bool density, Background background);
   bool prepareDepth();
   bool makeFramebuffers(bool depth);
   void retireFramebuffers();
@@ -69,6 +69,7 @@ class EyeTargets {
     std::vector<VkFramebuffer> framebuffers[2];  // per eye, by swapchain image
     std::vector<VkFramebuffer> plainFramebuffers[2];
   } sets_[2];  // without and with depth
+  VkRenderPass surround_ = VK_NULL_HANDLE;  // compatible with the foveated colour-only pass
   GpuImage depth_;  // transient, shared by both eyes and all frame slots
   enum class Depth { Unused, Ready, Failed };
   Depth depthState_ = Depth::Unused;
