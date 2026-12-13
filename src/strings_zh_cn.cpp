@@ -702,7 +702,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.focus.showTarget = "显示对焦目标";
   s.focus.showTargetHint = "显示对焦目标及测量距离。";
   s.focus.gazeCorrect = "使用学习的眼动追踪";
-  s.focus.gazeCorrectHint = "将从菜单点击中学到的校正用于立体对焦。关闭时使用运行时的视线数据。学习会在后台继续。";
+  s.focus.gazeCorrectHint = "快速点击此菜单中的按钮会告诉 SteamVR 你当时注视的位置，以便它为所有应用校正眼动追踪。";
   s.focus.baseline = "相机间距";
   s.focus.baselineHint = "拍摄此视频时两台相机的间距。";
   s.focus.autoIpd = "自动瞳距";
@@ -1282,7 +1282,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.whatsNew.close = "关闭";
   s.whatsNew.showAfterUpdates = "更新后显示";
   s.whatsNew.updatedFrom = "已从 %s 更新到 %s";
-  s.foveationLearnedHint = "使用从菜单点击中学到的校正移动清晰区域。关闭时使用运行时的视线数据。此设置独立于立体对焦。";
   s.scripts.group = "Funscript";
   s.scripts.use = "在设备上播放 Funscript";
   s.scripts.offHint = "视频旁或 Stash 中有 Funscript 时，让设备随视频同步运动。需要 Intiface Central。";

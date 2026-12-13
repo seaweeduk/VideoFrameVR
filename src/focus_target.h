@@ -2,7 +2,6 @@
 
 #include "autofocus.h"
 #include "eye_state.h"
-#include "gaze_correction.h"
 #include "xmath.h"
 
 // What the automatic focus is aimed by, as the menu tells it.
@@ -19,18 +18,13 @@ enum class TargetStatus {
 // eye gaze converted into head axes. Through a short gaze loss the last gaze
 // direction is kept and no depth is measured, so a blink changes nothing;
 // after that the target glides to the head direction, and back to the gaze
-// once it has been tracked steadily again. The gaze is turned by `fit`
-// (what the menu's clicks say the eye tracker is off by, gaze_correction.h)
-// and smoothed with a One Euro filter; only the target is smoothed, never
-// the rendering pose. The chosen mode itself is never changed here.
+// once it has been tracked steadily again. The gaze is smoothed with a One
+// Euro filter; only the target is smoothed, never the rendering pose. The
+// chosen mode itself is never changed here.
 class FocusTargetSelector {
  public:
-  FocusTarget update(bool eyeTracking, const GazeState& gaze, Quat head, double now,
-                     const GazeFit& fit);
+  FocusTarget update(bool eyeTracking, const GazeState& gaze, Quat head, double now);
   TargetStatus status() const { return status_; }
-  // This frame's gaze as the tracker gives it, head axes, if it has one.
-  bool trackerGazeGood() const { return trackerGood_; }
-  Vec3 trackerGaze() const { return trackerGaze_; }
 
  private:
   void smooth(Vec3 g, double time);
@@ -41,8 +35,6 @@ class FocusTargetSelector {
   Vec3 gaze_ = {0.0f, 0.0f, -1.0f};    // smoothed gaze, head axes
   Vec3 raw_, velocity_;                // the last sample, and the filtered rate (per second)
   double sampleAt_ = -1;               // the last sample's time
-  bool trackerGood_ = false;
-  Vec3 trackerGaze_ = {0.0f, 0.0f, -1.0f};
   Vec3 target_ = {0.0f, 0.0f, -1.0f};  // what was handed out last
   Vec3 blendFrom_ = {0.0f, 0.0f, -1.0f};
   double since_ = 0;  // when the current phase began

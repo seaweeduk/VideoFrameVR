@@ -702,7 +702,7 @@ Strings japaneseStrings(const Strings& english) {
   s.focus.showTarget = "フォーカスの照準を表示";
   s.focus.showTargetHint = "フォーカスの照準と測定距離を表示。";
   s.focus.gazeCorrect = "学習した視線追跡を使用";
-  s.focus.gazeCorrectHint = "メニューのクリックから学習した補正をステレオフォーカスに使用。オフではランタイムの視線を使用します。学習はバックグラウンドで継続します。";
+  s.focus.gazeCorrectHint = "このメニューのボタンを素早くクリックすると、見ていた位置がSteamVRに伝わり、すべてのアプリで視線追跡が補正されます。";
   s.focus.baseline = "カメラ間隔";
   s.focus.baselineHint = "撮影時の左右カメラの距離。";
   s.focus.autoIpd = "自動IPD";
@@ -1284,7 +1284,6 @@ Strings japaneseStrings(const Strings& english) {
   s.whatsNew.close = "閉じる";
   s.whatsNew.showAfterUpdates = "アップデート後に表示";
   s.whatsNew.updatedFrom = "%s から %s にアップデートしました";
-  s.foveationLearnedHint = "メニューのクリックから学習した補正で高精細領域を移動。オフではランタイムの視線を使用します。ステレオフォーカスとは独立した設定です。";
   s.scripts.group = "Funscript";
   s.scripts.use = "Funscriptをデバイスで再生";
   s.scripts.offHint = "動画と同じ場所またはStashにFunscriptがあると、動画に合わせてデバイスを動かします。Intiface Centralが必要です。";

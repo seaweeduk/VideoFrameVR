@@ -1700,7 +1700,6 @@ struct Strings {
   ColourBalanceStrings colourBalance;
   SoundStrings sound;
   WhatsNewStrings whatsNew;
-  const char* foveationLearnedHint;
   ScriptStrings scripts;
   RemoteControlStrings remoteControl;
   AppLockStrings appLock;

@@ -243,11 +243,6 @@ bool Quality::handle(const MenuCommand& c, VideoPlayer& player) {
       settings.showFoveation = showFoveation = !showFoveation;
       saveSettings(settings);
       break;
-    case MenuCommand::ToggleFoveationLearned:
-      if (!foveation.active()) break;
-      settings.foveationLearned = !settings.foveationLearned;
-      saveSettings(settings);
-      break;
     case MenuCommand::SetSharpBins: {
       const int bins = c.value == 1 ? 1 : 3;
       if (bins == sharpBins) break;
@@ -340,7 +335,6 @@ void Quality::fill(MenuView& view) const {
   view.foveationAvailable = foveation.active();
   view.foveation = foveation.level();
   view.showFoveation = showFoveation;
-  view.foveationLearned = settings.foveationLearned;
   view.sharpBins = sharpBins;
   view.foveationRing = foveationRing;
   view.foveationOutside = foveationOutside;

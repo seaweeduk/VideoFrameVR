@@ -58,7 +58,7 @@ void Menu::Impl::focusChanged(const FocusView& view) {
       view.supported != old.supported || view.unavailable != old.unavailable ||
       view.targetNotice != old.targetNotice || p.enabled != q.enabled ||
       p.showTarget != q.showTarget || p.eyeTracking != q.eyeTracking ||
-      p.gazeCorrect != q.gazeCorrect || p.autoIpd != q.autoIpd) {
+      p.autoIpd != q.autoIpd) {
     browserChanged();
     return;
   }
@@ -114,8 +114,8 @@ void Menu::Impl::layoutFocus() {
   page.pageSwitch(strings.advancedSettings, advanced,
                   command(MenuCommand::ToggleAdvancedSettings), strings.tipAdvanced);
 
-  // For all videos: stereo focus on or off, what aims it, its marker, the
-  // gaze correction, and (advanced) the viewer's IPD: the headset's, or a
+  // For all videos: stereo focus on or off, what aims it, its marker,
+  // menu clicks for the eye tracking, and (advanced) the viewer's IPD: the headset's, or a
   // value of its own.
   {
     GroupLayout all = page.group(0, t.allTitle);
@@ -130,7 +130,8 @@ void Menu::Impl::layoutFocus() {
     all.toggle(t.showTarget, p.showTarget, toggle(FocusControl::ShowTarget, p.showTarget))
         .tip(t.showTargetHint)
         .disable(!on);
-    all.toggle(t.gazeCorrect, p.gazeCorrect, toggle(FocusControl::GazeCorrect, p.gazeCorrect))
+    all.toggle(t.gazeCorrect, view_.eyeTrackingClicks,
+               command(MenuCommand::ToggleEyeTrackingClicks))
         .tip(t.gazeCorrectHint);
     if (advanced) {
       all.toggle(t.autoIpd, p.autoIpd, toggle(FocusControl::AutoIpd, p.autoIpd))

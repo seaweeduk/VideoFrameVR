@@ -104,6 +104,8 @@ add_executable(videoframevr
   src/bars_probe.cpp
   src/direct_video.cpp
   src/eye_resolution.cpp
+  src/eye_evidence.cpp
+  src/eye_server.cpp
   src/eye_targets.cpp
   src/file_ops.cpp
   src/file_util.cpp
@@ -113,7 +115,7 @@ add_executable(videoframevr
   src/focus_controller.cpp
   src/focus_marker.cpp
   src/focus_target.cpp
-  src/gaze_correction.cpp
+  src/gaze_guard.cpp
   src/foveation.cpp
   src/frame_reuse.cpp
   src/frame_grabber.cpp
@@ -488,6 +490,7 @@ target_link_libraries(videoframevr PRIVATE
   PkgConfig::BLURAY
   nlohmann_json::nlohmann_json
   Threads::Threads
+  ${CMAKE_DL_LIBS}
   OpenGL::OpenGL
   OpenGL::EGL
   Vulkan::Vulkan

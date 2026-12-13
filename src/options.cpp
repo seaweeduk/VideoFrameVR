@@ -1,6 +1,7 @@
 #include "options.h"
 
 #include "diagnostics.h"
+#include "eye_server.h"
 #include "platform.h"
 #include "strings.h"
 #include "value_ranges.h"
@@ -230,6 +231,11 @@ std::optional<int> parseOptions(int argc, char** argv, Options& opts) {
       }
       std::printf("%s\n", path.c_str());
       return 0;
+    } else if (arg == "--eye-server-handlers") {
+      // Check what the eye tracker accepts after a SteamVR update.
+      return printEyeServerHandlers();
+    } else if (arg == "--eye-server-evidence") {
+      return sendEyeEvidence();
     } else if (arg == "--version") {
       std::printf("%s %s\n", kAppTitle, VIDEOFRAMEVR_VERSION);
       return 0;

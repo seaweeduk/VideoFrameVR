@@ -8,8 +8,6 @@
 #include <string>
 
 class XrContext;
-struct GazeFit;
-struct Quat;
 
 // Where the sharp area goes: where SteamVR's eye tracking puts it, straight
 // ahead, or a fixed point (NDC, +y down) for repeatable headset runs
@@ -52,9 +50,8 @@ class Foveation {
   void prepare();
   // Once per drawn frame, after XrContext::beginFrame and before
   // acquireEyes(): asks SteamVR for the latest pattern, reads the foveation
-  // centres and sets each eye's density map offset. An optional head-space
-  // learned correction moves the centres without filtering the gaze itself.
-  void update(const GazeFit& correction, Quat head);
+  // centres and sets each eye's density map offset.
+  void update();
 
   // For --timing, since the last call: "level=high map=app grid=... sharp=...
   // gaze_valid=100% ..." with the calls' CPU time and failures.

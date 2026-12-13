@@ -10,9 +10,10 @@
 #include "decoder_rescue.h"
 #include "deo_remote.h"
 #include "diagnostics.h"
+#include "eye_evidence.h"
 #include "focus_settings.h"
 #include "focus_target.h"
-#include "gaze_correction.h"
+#include "gaze_guard.h"
 #include "haptics.h"
 #include "headset_battery.h"
 #include "hints.h"
@@ -44,7 +45,6 @@
 #include "stereo_correction.h"
 #include "stick_seek.h"
 #include "strings.h"
-#include "user_presence.h"
 #include "video_player.h"
 #include "vr_space.h"
 #include "whats_new.h"
@@ -62,14 +62,6 @@ std::string serverNameNow(const Settings& settings, bool inSetup) {
   return inSetup || !settings.stash.enabled
              ? mediaServerNames(stashOwnStrings().stashSetup.orKind)
              : std::string(mediaServer(settings.stash.kind).name());
-}
-
-// The headset came off or the input focus went: what the clicks said is
-// forgotten.
-void FrameLoop::endGazeSitting() {
-  if (!gazeSitting) return;
-  gazeSitting = false;
-  gazeCorrection.endSitting();
 }
 
 void FrameLoop::menuDialogs() {
@@ -192,25 +184,37 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   const bool clicked = panel.open && hand.selectPressed && !openedNow && hitPanel &&
                        !panelFades.returningDepth();
   {
-    // The eye tracker's error, learned from where the eyes are at a
-    // click; before the click, which may change the page.
-    GazeCorrection::Input gaze;
-    gaze.now = now;
-    gaze.gazeGood = focusTargets.trackerGazeGood();
-    gaze.gaze = focusTargets.trackerGaze();
-    gaze.pointing = hitPanel && headValid;
-    gaze.held = hand.select;
-    gaze.dragged = menu.dragging();
-    if (gaze.pointing) {
+    // What the menu shows SteamVR's eye tracking of where the eyes are;
+    // before the click, which may change the page.
+    EyeEvidence::Input seen;
+    seen.now = now;
+    seen.enabled = settings.eyeTrackingClicks && xr.input().gaze().available;
+    seen.trackerLooks = gazeGuard.panelLooks();
+    seen.pointing = hitPanel && headValid && input.focused;
+    seen.held = hand.select;
+    seen.dragged = menu.dragging();
+    if (seen.pointing) {
       const Mat4 toHead = rotation(conjugate(headRot));
-      gaze.dot = normalize(transformDir(toHead, hitPoint - headPos));
-      gaze.pressed = clicked && menu.pointedButton();
+      seen.dot = transformDir(toHead, hitPoint - headPos);
+      seen.onButton = panel.open && !panelFades.returningDepth() && menu.pointedButton();
+      seen.pressed = clicked && seen.onButton;
+      // The browser's and setup's panels are solid as far as they are
+      // shown. Not the strip, which lies in front of the page (a smaller
+      // radius): the room above its body is see-through, and its body too
+      // low to count.
+      const CurvedPanel on = panel.panel(menu, hitPanelId);
+      if (seen.onButton && on.radius >= menu_geometry::kRadius && menu.heldFade() <= 0) {
+        const float across = on.right - on.left, down = on.top - on.bottom;
+        const float metres = std::min({(hitU - on.u0) * across, (on.u1 - hitU) * across,
+                                       (hitV - on.v0) * down, (on.v1 - hitV) * down}) * on.scale;
+        seen.inside = std::atan2(std::max(metres, 0.0f), length(seen.dot)) * 180 / kPi;
+      }
+      const GazeState& gaze = xr.input().gaze();
+      seen.gazeTracked = gaze.valid && gaze.tracked;
+      seen.gazeOrigin = transformDir(toHead, gaze.origin - headPos);
+      seen.gazeDirection = transformDir(toHead, transformDir(rotation(gaze.orientation), Vec3{0, 0, -1}));
     }
-    if (input.focused && xr.userPresence() != Presence::TakenOff)
-      gazeSitting = true;
-    else
-      endGazeSitting();
-    gazeCorrection.update(gaze);  // learn also while the correction is not applied
+    eyeEvidence.update(seen);
   }
   if (clicked) execute(menu.click());
   // Sliders and lists follow the pointer while the trigger stays down; a

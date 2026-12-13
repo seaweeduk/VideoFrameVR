@@ -702,7 +702,7 @@ Strings germanStrings(const Strings& english) {
   s.focus.showTarget = "Fokusziel anzeigen";
   s.focus.showTargetHint = "Fokusziel und gemessenen Abstand anzeigen.";
   s.focus.gazeCorrect = "Erlerntes Eye Tracking verwenden";
-  s.focus.gazeCorrectHint = "Aus Menüklicks erlernte Korrekturen für den Stereofokus verwenden. Aus nutzt den Blick der Laufzeit. Das Lernen läuft im Hintergrund weiter.";
+  s.focus.gazeCorrectHint = "Schnelle Klicks auf Schaltflächen dieses Menüs teilen SteamVR mit, wohin du geschaut hast, damit es sein Eye Tracking für alle Apps korrigieren kann.";
   s.focus.baseline = "Kameraabstand";
   s.focus.baselineHint = "Abstand zwischen den Aufnahmekameras dieses Videos.";
   s.focus.autoIpd = "Automatische IPD";
@@ -1284,7 +1284,6 @@ Strings germanStrings(const Strings& english) {
   s.whatsNew.close = "Schließen";
   s.whatsNew.showAfterUpdates = "Nach Updates anzeigen";
   s.whatsNew.updatedFrom = "Aktualisiert von %s auf %s";
-  s.foveationLearnedHint = "Den scharfen Bereich mit der aus Menüklicks erlernten Korrektur bewegen. Aus nutzt den Blick der Laufzeit. Unabhängig vom Stereofokus.";
   s.scripts.group = "Funscripts";
   s.scripts.use = "Funscripts auf einem Gerät abspielen";
   s.scripts.offHint = "Bewegt ein Gerät im Takt von Videos, neben denen oder zu denen in Stash ein Funscript liegt. Benötigt Intiface Central.";

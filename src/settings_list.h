@@ -48,8 +48,9 @@ SETTING(bool, toneLook, "tone_look", false, TrueIfOne{})
 // flat mono video: black bars around the picture aren't drawn (picture_bars.h)
 SETTING(bool, hideBars, "hide_black_bars", true, FalseIfZero{})
 SETTING_LINES(resolutionAndFoveationLines)
-// apply the learned gaze correction, independent of stereo focus
-SETTING(bool, foveationLearned, "foveation_learned", false, TrueIfOne{})
+// quick clicks on the menu and looks at it go to SteamVR's eye tracking,
+// which fits its own calibration to them (eye_evidence.h)
+SETTING(bool, eyeTrackingClicks, "eye_tracking_clicks", true, FalseIfZero{})
 SETTING_LINES(foveationShapeLines)
 // Frame: a frame that would look like the last one drawn is not drawn
 // (frame_reuse.h); elsewhere only --frame-reuse=on turns it on.

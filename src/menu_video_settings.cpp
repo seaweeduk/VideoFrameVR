@@ -417,11 +417,6 @@ void Menu::Impl::layoutFoveationGroup(PageLayout& page, int column) {
             t.foveationRates[outside]);
   foveation.toggle(t.showFoveation, view_.showFoveation, command(MenuCommand::ToggleShowFoveation))
       .tip(t.showFoveationHint);
-  foveation
-      .toggle(t.focus.gazeCorrect, view_.foveationLearned,
-              command(MenuCommand::ToggleFoveationLearned))
-      .tip(t.foveationLearnedHint)
-      .disable(off);
 }
 
 // Passthrough: its switch, and while it is on (or the headset blends the

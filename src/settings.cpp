@@ -345,6 +345,7 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
       s.pointer.hue = std::clamp(std::atoi(value.c_str()), kAccentHue.least, kAccentHue.most);
     else if (key == "passthrough") continue;  // old global value is not carried into videos
     else if (key == "gaze_correction_learned") continue;  // earlier sittings' eye tracker error: not used
+    else if (key == "foveation_learned") continue;  // the app's own gaze correction, removed
     else if (key == "video_settings_section") s.videoSettingsThisVideo = value == "this_video";
     else if (key == "render_scale")
       s.legacyRenderScale = std::clamp(std::atoi(value.c_str()), kRenderScale.least, kRenderScale.most);

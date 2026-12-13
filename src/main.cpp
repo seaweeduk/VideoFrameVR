@@ -8,13 +8,14 @@
 #include "deo_remote.h"
 #include "direct_depth.h"
 #include "direct_video.h"
+#include "eye_evidence.h"
 #include "eye_targets.h"
 #include "file_util.h"
 #include "first_run.h"
 #include "focus_marker.h"
 #include "focus_target.h"
 #include "frame_loop.h"
-#include "gaze_correction.h"
+#include "gaze_guard.h"
 #include "gesture_input.h"
 #include "foveation.h"
 #include "floor_centre.h"
@@ -409,7 +410,9 @@ int run(Options opts) {
                     .count());
   }
   FocusTargetSelector focusTargets;  // head direction or eye gaze
-  GazeCorrection gazeCorrection;     // what the eye tracker is off by, from the menu's clicks
+  EyeEvidence eyeEvidence;           // the menu's clicks and looks sent to SteamVR's eye tracking (its setting)
+  GazeGuard gazeGuard;               // hold clicks until the tracker has enough panel observations
+  if (xr.input().gaze().available) gazeGuard.start();
   FocusMarker focusMarker;
   if (!focusMarker.init(uploader)) return 1;
   Thumbnailer thumbnailer;
@@ -543,7 +546,7 @@ int run(Options opts) {
                   input, player, sound, directDepth, direct, menu, releaseUpdate, launchDialogs,
                   diagnostics, subtitles, loadingText, seekPreview, notices, drives, readout,
                   autofocus, maskProbe, maskProbeReady, maskProbeDirect, maskProbeDirectReady,
-                  keyPick, focusTargets, gazeCorrection, focusMarker, thumbnailer, photoPreloader,
+                  keyPick, focusTargets, eyeEvidence, gazeGuard, focusMarker, thumbnailer, photoPreloader,
                   library, libraryIndex, offline, stash, scripts, stashCommands, pipelineVideo,
                   running, inbox, control, deoRemote, appLock, keys, deletion, passthrough,
                   menuGrab, screenControl, gestureInput, gestureHost, turnDrag, viewpointStick,

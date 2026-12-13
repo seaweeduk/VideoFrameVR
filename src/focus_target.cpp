@@ -42,7 +42,7 @@ void FocusTargetSelector::smooth(Vec3 g, double time) {
 }
 
 FocusTarget FocusTargetSelector::update(bool eyeTracking, const GazeState& gaze, Quat head,
-                                        double now, const GazeFit& fit) {
+                                        double now) {
   const float dt = last_ < 0 ? 0.0f : static_cast<float>(std::clamp(now - last_, 0.0, 0.1));
   last_ = now;
   FocusTarget t;
@@ -53,12 +53,8 @@ FocusTarget FocusTargetSelector::update(bool eyeTracking, const GazeState& gaze,
     const Vec3 world = transformDir(rotation(gaze.orientation), kForward);
     const Vec3 local = normalize(transformDir(rotation(conjugate(head)), world));
     good = local.z < -kMinForward;
-    if (good) {
-      trackerGaze_ = local;
-      smooth(applyGazeFit(local, fit), gaze.ageKnown ? gaze.sampleSeconds : now);
-    }
+    if (good) smooth(local, gaze.ageKnown ? gaze.sampleSeconds : now);
   }
-  trackerGood_ = good;
   if (!eyeTracking || !gaze.available) {
     phase_ = Phase::Head;
     status_ = eyeTracking ? TargetStatus::EyesUnsupported : TargetStatus::Head;

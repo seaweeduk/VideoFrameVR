@@ -217,6 +217,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::StashCard: case MenuCommand::SetKeyboardLayout:
     case MenuCommand::ToggleMotion: case MenuCommand::SetMotionDistance:
     case MenuCommand::ToggleResume: case MenuCommand::SetDownloadsTo:
+    case MenuCommand::ToggleEyeTrackingClicks:
     case MenuCommand::ToggleThumbnails: case MenuCommand::SetSkipSeconds:
     case MenuCommand::SetBigSkipSeconds: case MenuCommand::ToggleVibration:
     case MenuCommand::ToggleControllerModels: case MenuCommand::ToggleMenuDepth:
@@ -241,7 +242,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SaveUserPreset: case MenuCommand::ApplyUserPreset:
     case MenuCommand::RenameUserPreset: case MenuCommand::DeleteUserPreset:
     case MenuCommand::MoveUserPreset: case MenuCommand::ToggleShowFoveation:
-    case MenuCommand::ToggleFoveationLearned: case MenuCommand::SetSharpBins:
+    case MenuCommand::SetSharpBins:
     case MenuCommand::ToggleFoveationRing: case MenuCommand::SetFoveationOutside:
     case MenuCommand::ToggleToneLook: case MenuCommand::ToggleFrameReuse:
     // Sound
