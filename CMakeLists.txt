@@ -153,6 +153,7 @@ add_executable(videoframevr
   src/menu_depth.cpp
   src/menu_grab.cpp
   src/menu_controls.cpp
+  src/menu_gestures.cpp
   src/menu_delete.cpp
   src/menu_feel.cpp
   src/menu_finish.cpp

@@ -281,7 +281,7 @@ struct Menu::Impl {
                       WhatsNew,  // the release notes (menu_whats_new.cpp)
                       // Settings' Controls (menu_controls.cpp): a button's
                       // job to choose, Reset's question, and a gesture's
-                      // buttons and value.
+                      // buttons and value (menu_gestures.cpp).
                       ChooseJob, ResetButtons, EditGesture,
                       // Stash's certificate isn't trusted: connect without
                       // verifying it? (menu_stash_settings.cpp)
@@ -2172,8 +2172,9 @@ struct Menu::Impl {
   void drawControlsDialog(cairo_t* cr);
   void drawControlPart(cairo_t* cr, const Button& b, const double ink[4]) const;
   void updateControls(const MenuView& view);
-  // Its Gestures view: the list from `top` (headings, then rows); the editor
-  // (both steps), and while it waits for buttons, what the hands hold.
+  // Its Gestures view (menu_gestures.cpp): the list from `top` (headings, then
+  // rows); the editor (both steps), and while it waits for buttons, what the
+  // hands hold.
   void layoutGestureList(double top);
   void layoutGestureEditor();
   void layoutGestureRecording(DialogLayout& dialog);  // its first step
