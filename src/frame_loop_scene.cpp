@@ -26,6 +26,7 @@
 #include "menu_view.h"
 #include "motion.h"
 #include "notices.h"
+#include "options.h"
 #include "panel_fades.h"
 #include "passthrough.h"
 #include "picture_bars.h"
@@ -108,6 +109,25 @@ void FrameLoop::findPicture() {
   }
   stillLoading = !running.currentFile.empty() && !videoImage &&
                  (photo || (loading && player.leadInRemaining() == 0));
+}
+
+// Draw the picture with the same eyes for parallax as for the view. Keep
+// the last focus distance: after the wait FrameReuse still checks the
+// result against the new pose and the new focus measurement.
+void FrameLoop::predictCorrection(VideoDraw& video) const {
+  StereoCorrection& correction = video.correction;
+  if (!correction.eyes[0].on || xr.eyeCount() != 2 || opts.fixedView) return;
+  const Vec3 left = xr.eye(0).position, right = xr.eye(1).position;
+  const Mat4 picture = video.screen.rotation();
+  Vec3 motion = emulatedMotion(settings.motionEmulation, settings.motionDistance,
+                               (left + right) * 0.5f, video.screen.anchorPosition);
+  motion = motion + transformDir(picture, running.video.viewpoint.offset());
+  // Motion alone has both cameras at the origin.
+  const float baseline = correction.eyes[1].camera.x - correction.eyes[0].camera.x;
+  const float ipd = settings.focusPrefs.autoIpd ? 0 : settings.focusPrefs.ipdTenthMm / 1e4f;
+  correction = baseline > 0
+                   ? stereoCorrection(correction.eyes[0].distance, baseline, left, right, picture, ipd, motion)
+                   : motionCorrection(motion, picture);
 }
 
 // Fills this frame's `focusIn`, which later phases read too.
