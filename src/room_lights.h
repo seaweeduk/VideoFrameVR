@@ -18,8 +18,10 @@ static_assert(sizeof(RoomLightPush) == 132, "room.vert");
 class RoomLights {
  public:
   enum class Mode { House, Playing, Paused };
-  // Overlap loading with the first part of the house fade.
-  static constexpr double kLeadIn = 0.55;
+  // Give the audience a moment to see the room, then let the lights
+  // settle before the first picture and sound.
+  static constexpr double kHold = 0.5, kFade = 1.5, kDark = 0.1;
+  static constexpr double kLeadIn = kHold + kFade + kDark;
 
   void update(Mode mode, double now, const ImageReadback::Pixels& capture, float relativeAspect,
               double leadInRemaining);

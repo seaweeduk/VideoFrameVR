@@ -37,9 +37,9 @@ void RoomLights::change(Mode mode, double now) {
       break;
     case Mode::Playing:
       target_.house = 0.008f;
-      // Most of the light is gone by the first picture. A pause keeps
-      // its gentler transition and never holds the movie back.
-      duration_ = mode_ == Mode::House ? kLeadIn + 0.22 : 1.0 + 3.0 * from_;
+      // Entering a room mid-film has no opening cue. Resume keeps its
+      // gentler transition, with the film already moving.
+      duration_ = mode_ == Mode::House ? 0 : 1.0 + 3.0 * from_;
       break;
     case Mode::Paused:
       // Pausing early in the fade shouldn't turn the lights down further.
@@ -94,14 +94,17 @@ void RoomLights::sample(const ImageReadback::Pixels& capture, float relativeAspe
 
 void RoomLights::update(Mode mode, double now, const ImageReadback::Pixels& capture, float relativeAspect,
                         double leadInRemaining) {
-  if (mode != mode_) {
-    // On launch the film can start opening before the first room draw.
-    const bool dimming = mode_ == Mode::House && mode == Mode::Playing;
-    change(mode, dimming ? now - (kLeadIn - leadInRemaining) : now);
-  }
-  if (light_.house != target_.house) {
-    const float t = static_cast<float>(std::clamp((now - changed_) / duration_, 0.0, 1.0));
-    const float f = t * t * (3 - 2 * t);
+  if (mode != mode_) change(mode, now);
+  const bool opening = mode == Mode::Playing && leadInRemaining > 0;
+  if (opening || light_.house != target_.house) {
+    // Use the player's clock through the opening, including while it's
+    // waiting for the first room frame. Ease the dimmer in brightness
+    // rather than power so the last bit of light doesn't drop abruptly.
+    const double progress = opening ? (kLeadIn - leadInRemaining - kHold) / kFade
+                            : duration_ > 0 ? (now - changed_) / duration_ : 1;
+    const float t = static_cast<float>(std::clamp(progress, 0.0, 1.0));
+    float f = t * t * (3 - 2 * t);
+    if (opening) f = 1 - (1 - f) * (1 - f);
     light_.house = from_ * (1 - f) + target_.house * f;
   }
   if (mode == Mode::House && light_.house == 1) {

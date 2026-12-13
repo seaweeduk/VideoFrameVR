@@ -401,6 +401,9 @@ bool FrameLoop::submitFrame() {
   xr.releaseEyes();
   if (shownAgain) xr.endFrameShownAgain();
   else xr.endFrame(drawn);
+  if (drawn && loading && pictureOpen && scene.environment != Environment::None &&
+      roomSeats.active() && xr.isVisible())
+    player.roomShown();
   directDepth.submit();  // after the frame's work, which it never delays
   directVideo.submitMeasurement();  // the same for an HDR frame's brightness
   autofocus.depthSubmitted(directDepth);  // a menu measurement's readback goes to its worker
