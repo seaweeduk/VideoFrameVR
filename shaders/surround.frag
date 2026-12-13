@@ -32,8 +32,11 @@
 // otherwise a common mode, which samples the full-size level with one tap.
 // 0: 180 or 360, 1: fisheye, 2: either cubemap; 3 (the COLOUR_KEY build): 180,
 // 360 or fisheye. 4: opaque 180 alone, one tap from a Q08C or TP10 frame.
+// 5: as 4, at least 1000 texels per eye along both axes, stereo correction on.
 layout(constant_id = 0) const int kProjection = -1;
-#define TP10_FRONT (kProjection == 4)
+const bool kCorrectedFront = kProjection == 5;
+const bool kFront = kProjection == 4 || kCorrectedFront;
+#define TP10_FRONT kFront
 #include "surround.glsl"
 #include "projection.glsl"
 
@@ -266,7 +269,7 @@ void main() {
   // distance's radius around this eye's source camera. Both the ray origin
   // and the resulting lookup direction are relative to that camera. A
   // common mode computes it always and selects it rather than branching.
-  bool correct = (flags & kCorrect) != 0u && e.viewer.w > 0.0;
+  bool correct = kCorrectedFront || ((flags & kCorrect) != 0u && e.viewer.w > 0.0);
   if (kCommon || correct) {
     vec3 viewer = e.viewer.xyz - e.camera.xyz;
     float along = dot(viewer, dir);
@@ -274,7 +277,7 @@ void main() {
     vec3 corrected = normalize(viewer + dir * (sqrt(max(reach, 0.0)) - along));
     dir = correct ? corrected : dir;
   }
-  if (kProjection == 4) {
+  if (kFront) {
     // Only the front hemisphere has a picture. There the longitude
     // needs no quadrant correction. Keep the horizon itself (z = 0).
 #ifndef TP10
@@ -285,7 +288,8 @@ void main() {
 #endif
     vec2 uv = vec2(0.5 + atan(dir.x / max(-dir.z, 1e-20)) / PI,
                    0.5 - asin(clamp(dir.y, -1.0, 1.0)) / PI);
-    vec2 margin = max(vec2(0.0005), 0.5 / (videoSize(tex, chromaTex) * eyeScale));
+    vec2 margin = vec2(0.0005);
+    if (!kCorrectedFront) margin = max(margin, 0.5 / (videoSize(tex, chromaTex) * eyeScale));
     vec3 color = tap(eyeOffset + clamp(uv, margin, 1.0 - margin) * eyeScale);
 #ifdef TP10
     // The early return above slows the banded lookup on the Frame.
