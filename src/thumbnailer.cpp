@@ -6,7 +6,7 @@
 #include "platform.h"
 #include "thread_priority.h"
 #include "app_dirs.h"
-#include "remote_avio.h"
+#include "remote.h"
 #include "stash_images.h"  // encodeJpeg, decodeJpeg
 #include "stash_stream.h"
 #include "video_format.h"
@@ -59,8 +59,8 @@ AVPixelFormat pickCuda(AVCodecContext*, const AVPixelFormat* formats) {
 bool decodeFrame(const std::string& path, AVBufferRef* gpu, Size size,
                  std::vector<uint32_t>& pixels, Interrupt& interrupt) {
   if (Interrupt::check(&interrupt)) return false;
-  RemoteAvio remote;
-  AVFormatContext* format = openMedia(path, remote, interrupt);
+  MediaInput input(path, interrupt);
+  AVFormatContext* format = input.format();
   if (!format) return false;
   AVCodecContext* codec = nullptr;
   AVPacket* packet = av_packet_alloc();
@@ -119,7 +119,6 @@ bool decodeFrame(const std::string& path, AVBufferRef* gpu, Size size,
   av_frame_free(&downloaded);
   av_packet_free(&packet);
   avcodec_free_context(&codec);
-  avformat_close_input(&format);
   return ok;
 }
 

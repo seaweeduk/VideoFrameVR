@@ -1,16 +1,14 @@
 #pragma once
 
-#include "remote_avio.h"
+#include "media_decode.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
 struct AVCodecContext;
-struct AVFormatContext;
 struct AVFrame;
 struct SwsContext;
-class Interrupt;
 
 // One sample, 8 bits: YUV 4:4:4 planes (the decoder's range), or luma alone
 // (full range) in plane 0.
@@ -42,8 +40,7 @@ class Keyframes {
 
  private:
   Interrupt& interrupt_;
-  RemoteAvio remote_;  // outlives format_ (destroyed after it)
-  AVFormatContext* format_ = nullptr;
+  MediaInput input_;
   AVCodecContext* codec_ = nullptr;
   SwsContext* sws_ = nullptr;
   AVFrame* frame_ = nullptr;  // the last keyframe decoded

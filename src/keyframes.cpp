@@ -12,10 +12,11 @@ extern "C" {
 #include <algorithm>
 #include <cmath>
 
-Keyframes::Keyframes(const std::string& path, Interrupt& interrupt) : interrupt_(interrupt) {
-  format_ = openMedia(path, remote_, interrupt_);
-  if (!format_ || format_->duration <= 0) return;
-  codec_ = openVideoDecoder(format_, stream_, [](AVCodecContext* c) {
+Keyframes::Keyframes(const std::string& path, Interrupt& interrupt)
+    : interrupt_(interrupt), input_(path, interrupt_) {
+  AVFormatContext* format = input_.format();
+  if (!format || format->duration <= 0) return;
+  codec_ = openVideoDecoder(format, stream_, [](AVCodecContext* c) {
     c->thread_count = 2;
     c->skip_frame = AVDISCARD_NONKEY;
     c->skip_loop_filter = AVDISCARD_ALL;
@@ -23,24 +24,24 @@ Keyframes::Keyframes(const std::string& path, Interrupt& interrupt) : interrupt_
   });
   if (!codec_) return;
   // Nothing of the sound, the subtitles or other renditions is read.
-  for (unsigned i = 0; i < format_->nb_streams; ++i)
-    if (static_cast<int>(i) != stream_) format_->streams[i]->discard = AVDISCARD_ALL;
-  duration_ = double(format_->duration) / AV_TIME_BASE;
+  for (unsigned i = 0; i < format->nb_streams; ++i)
+    if (static_cast<int>(i) != stream_) format->streams[i]->discard = AVDISCARD_ALL;
+  duration_ = double(format->duration) / AV_TIME_BASE;
 }
 
 Keyframes::~Keyframes() {
   av_frame_free(&frame_);
   sws_freeContext(sws_);
   avcodec_free_context(&codec_);
-  avformat_close_input(&format_);
 }
 
 const AVFrame* Keyframes::at(double fraction, bool after) {
+  AVFormatContext* format = input_.format();
   auto time = static_cast<int64_t>(duration_ * fraction * AV_TIME_BASE);
   // From the video's first timestamp (hours in, in some MPEG-TS files).
-  if (after && format_->start_time != AV_NOPTS_VALUE) time += format_->start_time;
-  if ((after ? avformat_seek_file(format_, -1, time, time, INT64_MAX, 0)
-             : av_seek_frame(format_, -1, time, AVSEEK_FLAG_BACKWARD)) < 0)
+  if (after && format->start_time != AV_NOPTS_VALUE) time += format->start_time;
+  if ((after ? avformat_seek_file(format, -1, time, time, INT64_MAX, 0)
+             : av_seek_frame(format, -1, time, AVSEEK_FLAG_BACKWARD)) < 0)
     return nullptr;
   avcodec_flush_buffers(codec_);
   if (!frame_ && !(frame_ = av_frame_alloc())) return nullptr;
@@ -51,7 +52,7 @@ const AVFrame* Keyframes::at(double fraction, bool after) {
   AVPacket* packet = av_packet_alloc();
   bool got = false;
   for (int reads = 0; packet && reads < 2000 && !Interrupt::check(&interrupt_); ++reads) {
-    if (av_read_frame(format_, packet) < 0) break;
+    if (av_read_frame(format, packet) < 0) break;
     const bool key = packet->stream_index == stream_ && (packet->flags & AV_PKT_FLAG_KEY);
     if (key) {
       keyDts_ = packet->dts;

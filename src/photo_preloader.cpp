@@ -2,7 +2,6 @@
 
 #include "frame_scaler.h"
 #include "media_decode.h"
-#include "remote_avio.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -29,8 +28,8 @@ constexpr size_t kUploadBytes = 8u << 20;  // per frame
 bool decodePhoto(const std::string& path, int maxSize, std::vector<uint32_t>& pixels, int& width,
                  int& height, Interrupt& interrupt) {
   if (Interrupt::check(&interrupt)) return false;
-  RemoteAvio remote;
-  AVFormatContext* format = openMedia(path, remote, interrupt);
+  MediaInput input(path, interrupt);
+  AVFormatContext* format = input.format();
   if (!format) return false;
   AVCodecContext* codec = nullptr;
   AVPacket* packet = av_packet_alloc();
@@ -58,7 +57,6 @@ bool decodePhoto(const std::string& path, int maxSize, std::vector<uint32_t>& pi
   av_frame_free(&frame);
   av_packet_free(&packet);
   avcodec_free_context(&codec);
-  avformat_close_input(&format);
   return ok;
 }
 

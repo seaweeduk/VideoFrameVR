@@ -1,5 +1,7 @@
 #pragma once
 
+#include "remote_avio.h"
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -10,7 +12,6 @@ struct AVCodecContext;
 struct AVFormatContext;
 struct AVFrame;
 struct AVPacket;
-class RemoteAvio;
 
 // FFmpeg's interrupt callback for decoding off the frame loop: a blocking
 // open, read or seek stops once its deadline (from construction) passes or
@@ -41,10 +42,23 @@ class Interrupt {
   Clock::time_point deadline_;
 };
 
-// Opens `path` (local, or through `remote`, which outlives the result) with
-// `interrupt`, and reads its streams' parameters. Null on failure; else the
-// caller closes it (avformat_close_input()).
-AVFormatContext* openMedia(const std::string& path, RemoteAvio& remote, Interrupt& interrupt);
+// `path` opened (local, or through custom IO: remote_avio.h) with
+// `interrupt`, which outlives it, and its streams' parameters read. Closes
+// the input before it frees the IO the input reads through.
+class MediaInput {
+ public:
+  MediaInput(const std::string& path, Interrupt& interrupt);
+  ~MediaInput();
+  MediaInput(const MediaInput&) = delete;
+  MediaInput& operator=(const MediaInput&) = delete;
+
+  // Null if it couldn't be opened; else lent for the input's lifetime.
+  AVFormatContext* format() const { return format_; }
+
+ private:
+  RemoteAvio remote_;  // made before format_ opens through it
+  AVFormatContext* format_ = nullptr;
+};
 
 // The decoder for `format`'s best video stream (`stream`), set up by
 // `configure` before it opens. Null on failure; else the caller frees it.
