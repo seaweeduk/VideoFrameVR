@@ -657,7 +657,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashWriteBack.ready = "待发送 %s，涉及 %s。";
   s.stashWriteBack.found = "跳过 Stash 已有的 %s 次播放。";
   s.stashWriteBack.waitingToo = "同时发送未连接 Stash 期间产生的 %s 项更改。";
-  s.stashWriteBack.rules = "保留 Stash 已有评分。历史播放统一使用最后一次播放时间，因为本地仅保存此时间。本地媒体库不变。";
+  s.stashWriteBack.rules = "用你的评分替换 Stash 中的评分；未评分的场景保留原评分。历史播放统一使用最后一次播放时间，因为本地仅保存此时间。本地媒体库不变。";
   s.stashWriteBack.nothing = "Stash 已有全部评分和播放记录，无需发送。";
   s.stashWriteBack.sending = "正在发送…";
   s.stashWriteBack.done = "已发送 %s。";
@@ -679,7 +679,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashWriteBack.tipDryRun = "预览待发送内容，不实际发送。";
   s.stashWriteBack.toggleBasic = "向 Stash 发送评分和播放记录";
   s.stashWriteBack.hintBasic = "播放过的场景会标记为已观看。请先备份 Stash。";
-  s.stashWriteBack.rulesBasic = "保留 Stash 已有评分。播放过的场景会在 Stash 中标记为已观看，Stash 不保存播放时间。本地媒体库不变。";
+  s.stashWriteBack.rulesBasic = "用你的评分替换 Stash 中的评分；未评分的场景保留原评分。播放过的场景会在 Stash 中标记为已观看，Stash 不保存播放时间。本地媒体库不变。";
   s.stashWriteBack.tipToggleBasic = "向 Stash 发送新增评分，并在 Stash 中将播放过的场景标记为已观看。请先备份 Stash。";
 
   s.focus.allTitle = "对焦（所有视频）";

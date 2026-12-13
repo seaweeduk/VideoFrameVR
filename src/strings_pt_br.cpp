@@ -657,7 +657,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashWriteBack.ready = "%s para enviar em %s.";
   s.stashWriteBack.found = "%s reproduções já presentes no Stash serão ignoradas.";
   s.stashWriteBack.waitingToo = "%s alterações feitas sem conexão com Stash também serão enviadas.";
-  s.stashWriteBack.rules = "Mantém as notas já no Stash. Reproduções antigas usam a data da última, a única salva localmente. A biblioteca local não muda.";
+  s.stashWriteBack.rules = "Suas notas substituem as do Stash; cenas que você não avaliou mantêm a delas. Reproduções antigas usam a data da última, a única salva localmente. A biblioteca local não muda.";
   s.stashWriteBack.nothing = "O Stash já tem todas as notas e reproduções. Nada a enviar.";
   s.stashWriteBack.sending = "Enviando …";
   s.stashWriteBack.done = "Enviado: %s.";
@@ -679,7 +679,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashWriteBack.tipDryRun = "Prévia da transferência sem enviar nada.";
   s.stashWriteBack.toggleBasic = "Enviar notas e histórico ao Stash";
   s.stashWriteBack.hintBasic = "Reproduzir uma cena a marca como assistida. Faça backup do Stash antes.";
-  s.stashWriteBack.rulesBasic = "Mantém as notas já no Stash. As cenas reproduzidas são marcadas como assistidas no Stash, que não guarda a data de cada reprodução. A biblioteca local não muda.";
+  s.stashWriteBack.rulesBasic = "Suas notas substituem as do Stash; cenas que você não avaliou mantêm a delas. As cenas reproduzidas são marcadas como assistidas no Stash, que não guarda a data de cada reprodução. A biblioteca local não muda.";
   s.stashWriteBack.tipToggleBasic = "Enviar novas notas ao Stash e marcar lá como assistidas as cenas que você reproduzir. Faça backup antes.";
 
   s.focus.allTitle = "Foco (todos os vídeos)";

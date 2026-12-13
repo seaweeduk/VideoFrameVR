@@ -657,7 +657,7 @@ Strings spanishStrings(const Strings& english) {
   s.stashWriteBack.ready = "%s de %s por enviar.";
   s.stashWriteBack.found = "Se omitirán %s vistas que ya están en Stash.";
   s.stashWriteBack.waitingToo = "También se enviarán %s cambios hechos sin conexión a Stash.";
-  s.stashWriteBack.rules = "Se conservan las valoraciones de Stash. Las vistas antiguas tendrán la fecha de la última, la única guardada localmente. La biblioteca local no cambia.";
+  s.stashWriteBack.rules = "Tus valoraciones reemplazan a las de Stash; las escenas sin valorar conservan la suya. Las vistas antiguas tendrán la fecha de la última, la única guardada localmente. La biblioteca local no cambia.";
   s.stashWriteBack.nothing = "Stash ya tiene todas las valoraciones y vistas. Nada que enviar.";
   s.stashWriteBack.sending = "Enviando …";
   s.stashWriteBack.done = "Enviado: %s.";
@@ -679,7 +679,7 @@ Strings spanishStrings(const Strings& english) {
   s.stashWriteBack.tipDryRun = "Previsualizar el envío sin enviar nada.";
   s.stashWriteBack.toggleBasic = "Enviar valoraciones e historial a Stash";
   s.stashWriteBack.hintBasic = "Reproducir una escena la marca como vista. Haz antes una copia de seguridad de Stash.";
-  s.stashWriteBack.rulesBasic = "Se conservan las valoraciones de Stash. Las escenas reproducidas se marcan como vistas en Stash, que no guarda la fecha de cada vista. La biblioteca local no cambia.";
+  s.stashWriteBack.rulesBasic = "Tus valoraciones reemplazan a las de Stash; las escenas sin valorar conservan la suya. Las escenas reproducidas se marcan como vistas en Stash, que no guarda la fecha de cada vista. La biblioteca local no cambia.";
   s.stashWriteBack.tipToggleBasic = "Enviar nuevas valoraciones a Stash y marcar allí como vistas las escenas que reproduzcas. Haz antes una copia de seguridad.";
 
   s.focus.allTitle = "Enfoque (todos los vídeos)";
