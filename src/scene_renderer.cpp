@@ -456,18 +456,15 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
   }
 
   const SurroundPush p = surroundPush(eye, index, v, clear, sharpen, flags, yuv);
-  // An HDR frame's surround is its general pipeline, unkeyed: mpv draws HDR
-  // video a mask or key reads (VideoPlayer::setFrameRead), from its next frame.
+  // mpv draws HDR video a mask or key reads (VideoPlayer::setFrameRead),
+  // from its next frame.
   const bool hdr = yuv && yuv->hdr();
   // A colour key never has a packed mask (surroundPush()).
   const bool colourKey = (p.mode[1] & kColourKey) && !hdr;
   const bool maskFirst = (p.mode[1] & kPackedAlpha) && (p.mode[1] & (kKeyGreen | kAlphaOut));
   const VkPipeline own =
-      hdr ? VK_NULL_HANDLE : surroundPipeline(v, src.surround, p, sharpen, maskFirst, pass.plain);
-  bind(hdr   ? pipelines_.surroundHdr(src.tp10, sharpen > 0.0f, pass.plain)
-       : own ? own
-             : general(false, maskFirst, colourKey),
-       colourKey);
+      surroundPipeline(v, src.surround, p, sharpen, maskFirst, pass.plain, hdr);
+  bind(own ? own : general(false, maskFirst, colourKey), colourKey);
   pushEye(cmd, eye);
   pushDraw(cmd, p);
   vkCmdDraw(cmd, 3, 1, 0, 0);
@@ -475,7 +472,7 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
 
 VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::SurroundSource source,
                                            const SurroundPush& p, float sharpen,
-                                           bool maskFirst, bool plain) const {
+                                           bool maskFirst, bool plain, bool hdr) const {
   const uint32_t flags = p.mode[1];
   const int projection = static_cast<int>(p.mode[0]);
   // A common mode has a pipeline of its own: the full-size level with one
@@ -491,6 +488,12 @@ VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::Surrou
   const bool balance = v.balance[0] != 0.0f || v.balance[1] != 0.0f || v.balance[2] != 0.0f;
   const bool commonMode =
       (flags & kBaseLevel) && p.mode[2] == 1 && !adjusted && sharpen <= 0.0f;
+  if (hdr) {
+    const bool tp10 = source == Pipelines::kTp10;
+    if (tp10 && commonMode && projection < 2 && !(flags & (kKeyGreen | kAlphaOut)))
+      return pipelines_.equirectHdr(v.look, plain);
+    return pipelines_.surroundHdr(tp10, sharpen > 0.0f, plain);
+  }
   if (flags & kColourKey) {
     if (commonMode && projection < 3 && !(flags & kKeyGreen))
       return pipelines_.keyed(source, plain, v.look, v.key.shrink > 0);

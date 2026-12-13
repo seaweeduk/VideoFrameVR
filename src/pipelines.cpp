@@ -190,6 +190,13 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
     {kRoom, "room", {kSpirv_room_vert, kSpirv_room_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
 };
 
+// The one-tap HDR pipelines always apply the colour balance, as the
+// general HDR shader does.
+constexpr Constants kHdrEquirect = kGeneral.set(kProjection, Pipelines::kEquirect)
+                                       .set(kSource, sourceConstant(Pipelines::kTp10))
+                                       .set(kSeeThrough, Pipelines::kUncut)
+                                       .set(kBalance, true);
+
 // Decoder frames' general pipelines (tp10(), q08c()).
 constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
     {kDirectSurround, "surround (TP10)",
@@ -218,6 +225,11 @@ constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
      {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque, {}, Target::Both}},
     {kDirectSurroundHdr, "surround (TP10, HDR)",
      {kSurroundVertex, kSpirv_surround_tp10_hdr_frag, kTriangles, kOpaque, kGeneral}},
+    {kDirectEquirectHdr, "surround (TP10, HDR, 180 or 360)",
+     {kSurroundVertex, kSpirv_surround_tp10_hdr_frag, kTriangles, kOpaque, kHdrEquirect}},
+    {kDirectEquirectHdrLook, "surround (TP10, HDR, 180 or 360, tone look)",
+     {kSurroundVertex, kSpirv_surround_tp10_hdr_frag, kTriangles, kOpaque,
+      kHdrEquirect.set(kToneLook, true)}},
 };
 
 // ... for Q08C frames: the ordinary shaders, with their source.

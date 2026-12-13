@@ -246,7 +246,12 @@ void main() {
 
   // The general pipelines work the ray out here: taken from the vertex
   // stage they ran slower on the Frame.
+#ifdef HDR
+  // Retain the general pipeline's sample positions on bright HDR edges.
+  vec3 dir = normalize(viewRay(e, vNdc));
+#else
   vec3 dir = normalize(kCommon ? vRay : viewRay(e, vNdc));
+#endif
   // Stereo correction (stereo_correction.h): intersect a sphere of the focus
   // distance's radius around this eye's source camera. Both the ray origin
   // and the resulting lookup direction are relative to that camera. A

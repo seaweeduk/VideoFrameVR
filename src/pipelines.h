@@ -196,6 +196,10 @@ class Pipelines {
     if (tp10) return tp10_[kDirectSurroundHdr].get({plain});
     return hdr_[sharpen ? kHdrSurroundSharpen : kHdrSurround].get({plain});
   }
+  // One tap from an HDR Q10C frame, 180 or 360, without a mask or key.
+  VkPipeline equirectHdr(bool look, bool plain) const {
+    return tp10_[look ? kDirectEquirectHdrLook : kDirectEquirectHdr].get({plain});
+  }
   // Pushes a Q08C frame's image for the pipelines of its siting.
   void bindQ08c(VkCommandBuffer cmd, int siting, const Texture& frame) const;
   // Binds the colour key's mask (KeyMask::set) as set 1 for a colour-keyed
@@ -276,6 +280,8 @@ class Pipelines {
     kDirectScreenBandHdr,
     kDirectScreenHdr,
     kDirectSurroundHdr,
+    kDirectEquirectHdr,
+    kDirectEquirectHdrLook,
     kDirectCount,
     kQ08cCount = kDirectScreenTapHdr
   };
