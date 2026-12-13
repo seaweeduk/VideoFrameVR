@@ -162,6 +162,7 @@ struct DirectBuffer {
   uint32_t format = 0;
   uint64_t modifier = 0;
   bool tp10 = false;
+  bool singleTp10Band = false;
   int q08c = -1;  // a Q08C buffer: the chroma siting its view's Y'CbCr conversion is for
   int slot = -1;
   int width = 0, height = 0;
@@ -175,6 +176,8 @@ struct DirectBuffer {
   int users = 0;  // frames
   double lastSeen = 0;
 };
+
+bool DirectFrame::singleTp10Band() const { return buffer_ && buffer_->singleTp10Band; }
 
 DirectVideo::DirectVideo() = default;
 
@@ -830,6 +833,7 @@ bool DirectVideo::importTp10(DirectBuffer& b, int fd) {
                 descriptor.data(), tp10DescriptorSize_);
   }
   *free = true;
+  b.singleTp10Band = bands == 1;
   b.slot = static_cast<int>(free - tp10Slots_.begin());
   return true;
 }

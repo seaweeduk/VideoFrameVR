@@ -174,8 +174,9 @@ class Pipelines {
   // 10-bit, never Q08C, and a colour key on them is left to mpv.
   bool initHdr();
   // A Q08C or Q10C frame with anti-shimmer off. Only Q10C can be HDR.
-  VkPipeline screenTap(int q08c, bool hdr, EyePass pass) const {
+  VkPipeline screenTap(int q08c, bool hdr, bool singleBand, EyePass pass) const {
     if (q08c >= 0) return q08c_[q08c][kDirectScreenTap].get(pass);
+    if (singleBand) return tp10_[hdr ? kDirectScreenBandHdr : kDirectScreenBand].get(pass);
     return tp10_[hdr ? kDirectScreenTapHdr : kDirectScreenTap].get(pass);
   }
   // The screen for an HDR decoder frame: a Q10C one's or the planes' (only
@@ -270,7 +271,9 @@ class Pipelines {
     kDirectMaskRedBlue,
     kDirectColourKey,
     kDirectScreenTap,
-    kDirectScreenTapHdr,  // HDR: Q10C frames alone (initTp10())
+    kDirectScreenTapHdr,  // Q10C frames alone from here (initTp10())
+    kDirectScreenBand,
+    kDirectScreenBandHdr,
     kDirectScreenHdr,
     kDirectSurroundHdr,
     kDirectCount,

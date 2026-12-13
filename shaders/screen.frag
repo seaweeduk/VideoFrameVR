@@ -2,6 +2,8 @@
 #extension GL_GOOGLE_include_directive : require
 #ifdef TP10
 #extension GL_EXT_nonuniform_qualifier : require
+layout(constant_id = 3) const bool kSingleBand = false;
+#define TP10_SCREEN
 #endif
 
 #include "screen.glsl"
