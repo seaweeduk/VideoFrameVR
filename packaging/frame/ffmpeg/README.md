@@ -41,11 +41,14 @@ All of it works around the Frame's `iris_driver` or fits the decoder to this app
   instead of Q08C when an SPS crop would change the compressed layout.
 - **Capture pool.** `capture_spare` sizes the pool as the driver's own minimum
   plus the caller's spare frames, instead of a fixed count.
-- **Seeks.** For HEVC a seek keeps the session. It stops the decoder, discards
+- **Seeks.** For H.264 and HEVC a seek keeps the session. It stops the decoder, discards
   old pictures up to the last one and starts it again, without restarting either
-  queue. If the new position starts at a clean random access picture, the
+  queue. If an HEVC seek starts at a clean random access picture, the
   decoder skips its RASL slices: they can reference pictures before the seek.
-  Later groups of pictures play normally. `drain_seek_status` tells the caller
+  With H.264 the decoder still needs the packets in decode order, but pictures
+  with timestamps before the initial keyframe are discarded. This also applies
+  when a fresh decoder starts at an open GOP. Later groups of pictures play
+  normally. `drain_seek_status` tells the caller
   whether the restart worked or the decoder must be reopened.
 - **Staged start.** When Iris refuses a new session for a large stream, the
   decoder programs the full-size compressed capture format first and

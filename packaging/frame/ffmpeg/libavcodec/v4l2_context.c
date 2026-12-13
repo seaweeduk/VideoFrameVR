@@ -1254,8 +1254,16 @@ int ff_v4l2_context_dequeue_frame(V4L2Context* ctx, AVFrame* frame, int timeout)
             return rv;
         if ((rv = ff_v4l2_buffer_buf_to_avframe(frame, avbuf)) != 0)
             return rv;
-        if (xlat_pts_frame_out(avctx, &s->xlat, frame) == 0)
-            return 0;
+        if (xlat_pts_frame_out(avctx, &s->xlat, frame) == 0) {
+            // Iris returns pictures in display order. Only the pictures
+            // before the initial H.264 keyframe lack their references.
+            if (s->iris_seek_pictures != IRIS_SEEK_H264_LEADING)
+                return 0;
+            if (frame->pts == AV_NOPTS_VALUE || frame->pts >= s->iris_h264_key_pts) {
+                s->iris_seek_pictures = IRIS_SEEK_NORMAL;
+                return 0;
+            }
+        }
         av_frame_unref(frame);
     } while (1);
 
