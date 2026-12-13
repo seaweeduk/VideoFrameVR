@@ -277,7 +277,8 @@ std::unique_ptr<Source> openLocalSource(const std::string& path) {
 const char* statusName(Disc::Status status) {
   switch (status) {
     case Disc::Status::Ok: return "ok";
-    case Disc::Status::Unreadable: return "unreadable";
+    case Disc::Status::Unreadable:
+    case Disc::Status::ReadFailed: return "unreadable";
     case Disc::Status::NotBluray: return "not a Blu-ray disc image";
     case Disc::Status::NoTitle: return "no playable title";
     case Disc::Status::Encrypted: return "encrypted (AACS)";
@@ -306,7 +307,6 @@ class Watched : public Source {
 
 Disc readImage(Source& source) {
   Disc disc;
-  disc.imageSize = source.size();
   BlockInput input;
   input.input.read = BlockInput::read;
   input.input.size = BlockInput::size;
@@ -382,8 +382,6 @@ Disc readImage(Source& source) {
   }
 
   Title& title = disc.title;
-  title.playlist = chosen->playlist;
-  title.seconds = chosen->duration / 90000.0;
   title.stereo = stereo;
   title.baseViewRight = chosen->mvc_base_view_r_flag != 0;
   for (uint32_t i = 0; i < chosen->clip_count; ++i) {
@@ -392,7 +390,6 @@ Disc readImage(Source& source) {
     clip.id.assign(c.clip_id, strnlen(c.clip_id, sizeof(c.clip_id)));
     clip.in = c.in_time / 90000.0;
     clip.out = c.out_time / 90000.0;
-    clip.start = c.start_time / 90000.0;
     title.clips.push_back(clip);
   }
   if (title.clips.size() == 1) title.clips[0].trimmed = cutsClip(bd, chosenIndex, chosen->clips[0]);
@@ -437,8 +434,7 @@ Disc readDisc(Source& source) {
   if (watched.failed()) {
     // Nothing of it stands: the reads that failed might have shown more.
     disc = Disc{};
-    disc.imageSize = source.size();
-    disc.readFailed = true;
+    disc.status = Disc::Status::ReadFailed;
   }
   return disc;
 }

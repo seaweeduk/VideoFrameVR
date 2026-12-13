@@ -46,15 +46,12 @@ struct Clip {
   std::string id;       // "00000": STREAM/00000.m2ts, SSIF/00000.ssif
   double in = 0;        // its timestamps (seconds, 90 kHz / 90000) ...
   double out = 0;       // ... it plays between
-  double start = 0;     // where it starts in the title (seconds)
   // A title's only play item that plays less than its whole clip (more
   // than a few frames cut at either end).
   bool trimmed = false;
 };
 
 struct Title {
-  uint32_t playlist = 0;  // NNNNN.mpls
-  double seconds = 0;
   std::vector<Clip> clips;
   std::vector<double> chapters;  // where each starts in the title (seconds)
   std::vector<Track> tracks;     // the first clip's (STN table)
@@ -67,15 +64,12 @@ struct Title {
 struct Disc {
   enum class Status {
     Ok,
-    Unreadable,  // the image (or a file in it) couldn't be read
+    Unreadable,  // what the image holds couldn't be read
+    ReadFailed,  // reading the image failed: worth another try later
     NotBluray,   // no UDF file system with BDMV/ in it
     NoTitle,     // no playlist that plays
     Encrypted,   // AACS: the clips aren't plain transport streams
   } status = Status::Unreadable;
-  // Unreadable because reading the image failed (worth another try later),
-  // not because of what it holds.
-  bool readFailed = false;
-  uint64_t imageSize = 0;
   Title title;  // the main title
   // The title's clips' files: "STREAM/00000.m2ts" and "SSIF/00000.ssif"
   // (when the disc has it), by their path under BDMV/.
@@ -83,7 +77,7 @@ struct Disc {
 };
 
 // Reads the disc in `source`: its main title and where its clip files are.
-// Any failed read of the source makes it Unreadable, with readFailed set.
+// Any failed read of the source makes it ReadFailed.
 Disc readDisc(Source& source);
 
 const char* statusName(Disc::Status status);
