@@ -167,9 +167,10 @@ bool Stash::poll() {
       std::unordered_map<int64_t, FileFingerprint> files;
       files.reserve(polledCatalog_->scenes().size());
       for (const StashScene& s : polledCatalog_->scenes()) {
-        const std::string stream = stashStreamOf(s, s.oshash);
-        library_.locate(stream, s.oshash);
-        if (!stream.empty()) files[s.id] = {s.oshash, s.size, s.modified};
+        if (const std::string stream = stashStreamOf(s, s.oshash); !stream.empty()) {
+          library_.locate(stream, s.oshash);
+          files[s.id] = {s.oshash, s.size, s.modified};
+        }
       }
       stashKnowFiles(std::move(files));
     }
@@ -408,20 +409,17 @@ void Stash::setVideoOpen(bool open) {
 }
 
 std::string stashSceneLocation(const StashScene& scene, const Offline* offline) {
-  if (scene.path.empty()) return stashStream(scene);
+  if (scene.path.empty()) return stashStreamOf(scene, scene.oshash);
   if (offline && offline->serverDown(scene.path))
     if (std::string stream = stashStreamOf(scene, scene.oshash); !stream.empty()) return stream;
   return scene.path;
 }
 
-std::string stashStream(const StashScene& scene) {
+std::string stashStreamOf(const StashScene& scene, const std::string& oshash) {
+  if (oshash.empty() || scene.streamOshash != oshash) return {};
   return stashSceneLocator(scene.id,
                            scene.stashPath.substr(scene.stashPath.find_last_of("/\\") + 1),
                            scene.streamFile);
-}
-
-std::string stashStreamOf(const StashScene& scene, const std::string& oshash) {
-  return !scene.oshashes.empty() && scene.oshashes.front() == oshash ? stashStream(scene) : std::string();
 }
 
 int stashSceneAt(const StashCatalog& catalog, const std::string& location) {

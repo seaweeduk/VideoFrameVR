@@ -185,11 +185,9 @@ class Stash {
 // server that doesn't answer (`offline`), if it serves that file. A
 // copy on this device goes before either however a video is opened
 // (openVideo in main.cpp), and a server's file that doesn't open plays from the
-// stream instead (stashStream()). Empty while Stash is off.
+// stream instead (stashStreamOf()). Empty while Stash is off.
 std::string stashSceneLocation(const StashScene& scene, const Offline* offline = nullptr);
-// Its stream's locator (stash_stream.h), which serves Stash's first file.
-std::string stashStream(const StashScene& scene);
-// ... if that is the file of `oshash`, else empty.
+// Its stream's locator if the primary serves the file of `oshash`, else empty.
 std::string stashStreamOf(const StashScene& scene, const std::string& oshash);
 // The catalog's scene at a location: a file of it here, or its stream's
 // locator; -1 if none.
