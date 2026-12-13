@@ -227,7 +227,9 @@ add_executable(videoframevr
   src/room_light.cpp
   src/run_log.cpp
   src/running_video.cpp
+  src/scene_geometry.cpp
   src/scene_renderer.cpp
+  src/scene_renderer_bg.cpp
   src/screen_control.cpp
   src/script_player.cpp
   src/see_through.cpp

@@ -8,6 +8,7 @@
 #include "key_mask.h"
 #include "picture_glow.h"
 #include "pipelines.h"
+#include "scene_geometry.h"
 #include "screen_light.h"
 #include "texture.h"
 #include "video_format.h"
@@ -28,68 +29,6 @@ class Uploader;
 struct EyeFrame;
 struct EyeMatrices;
 class XrContext;
-
-// The eye's part of every draw's push constants (shaders/common.glsl, EyeData).
-struct EyeData {
-  float orientation[4];  // quaternion x, y, z, w
-  float position[4];     // w = the eye's index
-  float tangents[4];     // left, right, down, up
-  float area[4];         // render area in pixels: x, y, width, height
-  float stereo[4];       // this eye's part of a stereo frame: scale xy, offset xy
-  float viewer[4];       // stereo correction: eye from head centre, w = focus distance
-  float camera[4];       // ... its camera from the rig centre
-};
-static_assert(sizeof(EyeData) == 112, "EyeData must match shaders/common.glsl");
-// Where the draw's block starts in the push constants, and their size.
-constexpr uint32_t kDrawPushOffset = sizeof(EyeData);
-constexpr uint32_t kPushConstantBytes = 256;
-
-// Draw flags (shaders/video.glsl).
-enum VideoFlag : uint32_t {
-  kFlip = 1,
-  kBaseLevel = 2,
-  kLook = 4,
-  kKeyGreen = 8,
-  kAlphaOut = 16,
-  kPackedAlpha = 32,
-  kChromaKey = 64,
-  kCorrect = 128,
-  kYuv = 512,
-  kTvGamma = 1024,
-  kPhoto = 2048,
-  kColourKey = 4096,
-  kHlg = 8192,  // HDR: HLG signals, not PQ (video.glsl)
-};
-
-// shaders/surround.glsl, SurroundDraw.
-struct SurroundPush {
-  // xyz: columns of the rotation from local space into the picture's axes;
-  // w: VideoDraw::balance
-  float toPicture[3][4];
-  float params[4];        // x fisheye field of view (radians), y zoom; zw Kr, Kb (kYuv)
-  float adjust[4];  // w: sharpening strength
-  float chroma[4];
-  float alpha[4];    // zw: kYuv, the chroma lookup's offset
-  uint32_t mode[4];  // x projection, y flags, z footprint taps (antiShimmerTaps), w opacity percent
-  float yuv[4];      // kYuv: YuvColor::range, neutralRange while a mask or key is read
-};
-static_assert(sizeof(SurroundPush) == 144 && offsetof(SurroundPush, mode) == 112,
-              "SurroundPush must match shaders/surround.glsl");
-static_assert(kDrawPushOffset + sizeof(SurroundPush) <= kPushConstantBytes, "push constants");
-
-// shaders/screen.glsl, ScreenDraw.
-struct ScreenPush {
-  float pose[3][4];  // rows of the screen's pose
-  float size[4];     // width, height, distance, radius
-  float color[4];    // rgb: without a picture its colour, with one VideoDraw::balance; a: opacity
-  float adjust[4];  // w: sharpening strength
-  uint32_t mode[4];  // y flags, z footprint taps (antiShimmerTaps)
-  float yuv[4];      // kYuv: YuvColor
-  float yuvMatrix[4];
-};
-static_assert(sizeof(ScreenPush) == 144 && offsetof(ScreenPush, mode) == 96,
-              "ScreenPush must match shaders/screen.glsl");
-static_assert(kDrawPushOffset + sizeof(ScreenPush) <= kPushConstantBytes, "push constants");
 
 // shaders/panel.glsl, PanelDraw.
 enum PanelFlag : uint32_t {
@@ -212,9 +151,12 @@ class SceneRenderer {
   void timestamp(GpuContext::FrameSlot& slot, Timestamp t, VkPipelineStageFlagBits stage);
   bool createSky();
   bool createAuroraNoise();
+  // The draws' `plain`: recording a pass without a density map (EyeTargets),
+  // which takes the pipelines made for it (Pipelines::get).
   // Both in `area` except `hole` (drawn over by an opaque screen).
-  void drawSky(VkCommandBuffer cmd, EyeData eye, const VkRect2D& area, const VkRect2D& hole);
-  void drawAurora(VkCommandBuffer cmd, const EyeData& eye, const AuroraScene& aurora,
+  void drawSky(VkCommandBuffer cmd, bool plain, EyeData eye, const VkRect2D& area,
+               const VkRect2D& hole);
+  void drawAurora(VkCommandBuffer cmd, bool plain, const EyeData& eye, const AuroraScene& aurora,
                   const VkRect2D& area, const VkRect2D& hole);
   // Before the eye passes: the flat screen's light on SteamVR's look's floor
   // (ScreenLight), while it lights it.
@@ -224,9 +166,10 @@ class SceneRenderer {
   void recordPictureGlow(const GpuContext::FrameSlot& slot, const FrameScene& scene, const VideoDraw* video);
   // Afterglow's sky, floor and stars in eye `index` of this frame's, and
   // then the picture's light, while there is any.
-  void drawAfterglow(VkCommandBuffer cmd, const EyeData& eye, const FrameScene& scene, const EyeFrame& eyes,
-                     const EyeMatrices* matrices, int index, const VkRect2D& area, const VkRect2D& hole);
-  void drawAfterglowLight(VkCommandBuffer cmd, const EyeData& eye, const FrameScene& scene,
+  void drawAfterglow(VkCommandBuffer cmd, bool plain, const EyeData& eye, const FrameScene& scene,
+                     const EyeFrame& eyes, const EyeMatrices* matrices, int index, const VkRect2D& area,
+                     const VkRect2D& hole);
+  void drawAfterglowLight(VkCommandBuffer cmd, bool plain, const EyeData& eye, const FrameScene& scene,
                           const VideoDraw& video);
   // The colour key's mask (KeyMask) for the video's frame, if it has a
   // colour key and the mask does not hold this frame's yet where these
@@ -234,15 +177,17 @@ class SceneRenderer {
   void drawKeyMask(VkCommandBuffer cmd, const VideoDraw& video, ClearMode clear,
                    const EyeFrame& eyes, const EyeMatrices* matrices);
   // sharpen: the strength (VideoDraw::sharpen), 0 off.
-  void drawVideo(VkCommandBuffer cmd, EyeData eye, int index, const VideoDraw& video,
+  void drawVideo(VkCommandBuffer cmd, bool plain, EyeData eye, int index, const VideoDraw& video,
                  ClearMode clear, float sharpen);
   // A surround draw's own pipeline (a common mode's or the colour key's), if
   // it has one; else VK_NULL_HANDLE, for a general one. p: its push constants.
   VkPipeline surroundPipeline(const VideoDraw& video, Pipelines::SurroundSource source,
-                              const SurroundPush& p, float sharpen, bool maskFirst) const;
+                              const SurroundPush& p, float sharpen, bool maskFirst,
+                              bool plain) const;
   // pointer: FrameScene::pointer.
-  void drawOverlays(VkCommandBuffer cmd, const EyeData& eye, const EyeMatrices& matrices,
-                    const std::vector<OverlayDraw>& items, const float pointer[4]);
+  void drawOverlays(VkCommandBuffer cmd, bool plain, const EyeData& eye,
+                    const EyeMatrices& matrices, const std::vector<OverlayDraw>& items,
+                    const float pointer[4]);
   void drawPanel(VkCommandBuffer cmd, const PanelItem& panel);
   // Before the eye passes: the controllers' image (ControllerPass), in the
   // menu's light and the picture's (ViewLight). `video`: the picture, if any.
@@ -254,8 +199,7 @@ class SceneRenderer {
   void drawViewLight(VkCommandBuffer cmd, const EyeMatrices& matrices, const FrameScene& scene,
                      const VideoDraw& video);
   // What ControllerPass drew for eye `index`, over its image.
-  void drawControllers(VkCommandBuffer cmd, const EyeData& eye, int index);
-  VkPipeline pipeline(Pipelines::Id id) const { return pipelines_.get(id, plainEye_); }
+  void drawControllers(VkCommandBuffer cmd, bool plain, const EyeData& eye, int index);
   // color: premultiplied, linear (FrameScene::pointer).
   void drawPointer(VkCommandBuffer cmd, const Quad& corners, uint32_t flags, const float color[4]);
   void drawPreview(VkCommandBuffer cmd, int eye, const PreviewItem& preview);
@@ -284,13 +228,10 @@ class SceneRenderer {
   bool testPattern_ = false;
   float menuLodBias_ = 0.0f;
   MirrorWindow* mirror_ = nullptr;
-  bool plainEye_ = false;   // recording an eye pass without a density map (EyeTargets)
 };
 
-// An eye's push-constant data for this frame (the whole frame as its part).
-EyeData eyeData(const EyeMatrices& eye, const VkRect2D& area, int index);
-// This eye's part of a stereo frame (left: left or top half), as EyeData::stereo.
-void stereoRect(StereoLayout stereo, int eye, float* rect);
-// surround.frag's projection number for a surround format, and a fisheye's
-// field of view. eyeAspect: one eye's picture, width / height.
-int surroundProjection(const VideoFormat& format, float eyeAspect, float& fisheyeFov);
+template <typename T>
+void SceneRenderer::pushDraw(VkCommandBuffer cmd, const T& draw) {
+  vkCmdPushConstants(cmd, pipelines_.layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                     kDrawPushOffset, sizeof(T), &draw);
+}

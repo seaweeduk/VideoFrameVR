@@ -2,7 +2,7 @@
 
 #include "controller_bounds.h"
 #include "pipelines.h"
-#include "scene_renderer.h"
+#include "scene_geometry.h"
 #include "xr_context.h"
 
 #include <cstdint>
