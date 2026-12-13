@@ -159,6 +159,8 @@ add_executable(videoframevr
   src/menu_focus.cpp
   src/menu_hints.cpp
   src/menu_icons.cpp
+  src/menu_input.cpp
+  src/menu_layout.cpp
   src/menu_library.cpp
   src/menu_list_parts.cpp
   src/menu_network.cpp
@@ -168,6 +170,7 @@ add_executable(videoframevr
   src/menu_player.cpp
   src/menu_presets.cpp
   src/menu_rating.cpp
+  src/menu_redraw.cpp
   src/menu_services.cpp
   src/menu_scripts.cpp
   src/menu_search.cpp

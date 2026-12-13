@@ -234,7 +234,7 @@ struct Menu::Impl {
                     StashStudios, StashStudio, Network, Offline, Places,
                     StashSceneDetails,  // the strip's Scene tab (menu_stash_scene.cpp)
                     Pin };  // the app lock's PIN asked for (menu_app_lock.cpp)
-  // What each page is and does, by Page (kPages, menu.cpp).
+  // What each page is and does, by Page (kPages, menu_layout.cpp).
   struct PageKind {
     enum : unsigned {
       kAlone = 1,         // pageAlone()
@@ -1015,7 +1015,7 @@ struct Menu::Impl {
     x = bar.x + (bar.w - w) / 2;
   }
   // Dragging a list or a tall grouped page by its content, as on a touch
-  // screen (menu.cpp): a press on it is a click only when let go before the
+  // screen (menu_input.cpp): a press on it is a click only when let go before the
   // pointer moved kDragStart along it; beyond that the content follows the
   // pointer, and letting go while moving lets it glide on for a moment.
   struct ListDrag {
@@ -1383,7 +1383,7 @@ struct Menu::Impl {
   static bool magnifies(const Button& field);
   MenuCommand pressValue(int field);
   MenuCommand dragValue(bool held);
-  // A slider, the seek bar and the volume held (menu.cpp).
+  // A slider, the seek bar and the volume held (menu_input.cpp).
   MenuCommand dragSlider(bool held);
   MenuCommand dragSeek(bool held);
   MenuCommand dragVolume(bool held);
@@ -1507,7 +1507,7 @@ struct Menu::Impl {
     Impl& menu_;
     BrowserSnapshot& begun_;
   };
-  // redraw()'s steps, in the order it calls them (menu.cpp).
+  // redraw()'s steps, in the order it calls them (menu_redraw.cpp).
   void damagePointedParts(PointedPart (&pointedWas)[3], int pointedWasCount, bool listMoved, bool sideMoved,
                           std::vector<Damage>& pointed);
   void redrawStrip(bool stripAll, bool onlyTime);
