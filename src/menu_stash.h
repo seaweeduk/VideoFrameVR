@@ -2,7 +2,7 @@
 
 // The menu's Stash pages (docs/stash.md): the navigation's Stash section,
 // Home, the Scenes page with its filter rail, chips and full lists, the
-// Performers and Studios pages and a page for each, the strip's Scene tab,
+// Performers and Studios pages and a page for each, the strip's Info tab,
 // and the Settings group with the server's editor. Laid out and drawn by
 // StashPages, nested in Menu, so the core menu has only a call here and
 // there; its state is a StashMenu, kept for the session.
@@ -41,11 +41,10 @@ enum class StashLook {
   Link,     // "All tags …": text in the accent on a row
   Action,   // a button with an icon before its label (or only a label), its padding by its height
   Field,    // a text field (a search's icon first), its text from the left; ringed while typed into (on)
-  // The Scene tab (menu_stash_scene.cpp): the strip's tab with Stash's mark;
+  // Scene details on Info (menu_stash_scene.cpp):
   // a tag chip (label and size the count; latched chosen, dim a link such
   // as "+N more"); a wide button with an icon, its label and size a count
   // on the right.
-  Tab,
   TagChip,
   Go,
   PerformerCard,  // a performer's card: portrait (2:3), name, then two lines; played count on it
@@ -57,7 +56,7 @@ enum class StashLook {
 enum class StashIcon { None, Stash, Scenes, Performers, Studios, Pin, Shuffle, Filters, Ban,
                        Undo, Back };
 
-// The Scene tab's page (menu_stash_scene.cpp): what it shows of the playing
+// The Info tab's page (menu_stash_scene.cpp): what it shows of the playing
 // video, kept while the same video plays.
 struct StashSceneTab {
   // What the right column shows: the scene's details and tags, similar
@@ -160,20 +159,18 @@ struct StashSceneTab {
     return nullptr;
   }
   // What the page last showed, to redraw it when that changes: the
-  // catalog's and the library's generations, the last sync (none while one
+  // catalog's generation, the last sync (none while one
   // runs) and how a tag save goes (none without write-back).
   struct Shown {
-    uint64_t catalog = 0, library = 0;
+    uint64_t catalog = 0;
     std::optional<int64_t> lastSync;
     std::optional<StashTagSave::State> save;
     bool operator==(const Shown& o) const {
-      return catalog == o.catalog && library == o.library && lastSync == o.lastSync && save == o.save;
+      return catalog == o.catalog && lastSync == o.lastSync && save == o.save;
     }
     bool operator!=(const Shown& o) const { return !(*this == o); }
   };
   std::optional<Shown> shown;
-  // Where the last layout put what its heading draws.
-  double dividerY = 0, boxY = 0, boxH = 0;
 };
 
 // A performer's or a studio's page shows its scenes with the Scenes page's
@@ -429,19 +426,18 @@ struct Menu::Impl::StashPages {
   static void drawWaiting(const Impl& m, cairo_t* cr, double x, double y, double w);
   static std::string playingTitle(const Impl& m, const std::string& fallback);
 
-  // The strip's Scene tab and its page (menu_stash_scene.cpp).
-  static void layoutSceneTab(Impl& m, Menu::Impl::StripLayout& strip);
-  static void showSceneDetails(Impl& m);
+  // Info's optional scene column (menu_stash_scene.cpp).
+  static void enterSceneDetails(Impl& m);
   static void leaveSceneDetails(Impl& m);
   static void updateSceneDetails(Impl& m);  // each frame, the page shown or not
   static void followTagSaves(Impl& m);
-  static void layoutSceneDetails(Impl& m);
+  static bool layoutSceneDetails(Impl& m);
+  static void syncUnmatched(Impl& m, const StashCatalog& c, const std::string& path);
   // Edit tags begins; or it ends (Cancel, a save that worked, another
   // video): what was added and struck goes, and Add tags' keyboard.
   static void startTags(Impl& m);
   static void stopTags(Impl& m);
   struct SceneDetails;  // its parts
-  static void drawSceneDetailsHeading(const Impl& m, cairo_t* cr);
   static void drawSceneButton(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
 
   // The Studios page and a studio's (menu_stash_studios.cpp).

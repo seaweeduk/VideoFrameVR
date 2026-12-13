@@ -494,7 +494,7 @@ void Menu::Impl::setStash(Stash* stash) {
     StashPages::attach(*this);
   else if (stashListPage())
     showStashSettings();
-  else if (page_ == Page::StashSceneDetails)
+  else if (page_ == Page::Info)
     showPage(Page::Main);
   dirty_ = true;
 }

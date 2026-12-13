@@ -596,7 +596,21 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stash.yearOrder[0] = "从新到旧";
   s.stash.yearOrder[1] = "从旧到新";
 
-  s.stashScene.tab = "场景";
+  s.info.tab = "信息";
+  s.info.video = "视频";
+  s.info.file = "文件";
+  s.info.bitrate = "平均码率";
+  s.info.totalBitrate = "总码率";
+  s.info.projection = "投影方式";
+  s.info.decoding = "解码";
+  s.info.hardware = "硬件";
+  s.info.software = "软件";
+  s.info.mono = "单声道";
+  s.info.stereo = "立体声";
+  s.info.spatialVr = "VR 视频不启用";
+  s.info.unavailable = "不可用";
+  s.info.active = "已启用";
+  s.info.channels = "%d 声道";
   s.stashScene.yourRating = "我的评分";
   s.stashScene.played = "已播放 %d 次";
   s.stashScene.lastPlayed = "上次：%s";
@@ -625,12 +639,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashScene.with = "演员：%s";
   s.stashScene.tagsInCommon = "%d 个共同标签";
   s.stashScene.oneTagInCommon = "1 个共同标签";
-  s.stashScene.notInStash = "Stash 中没有此视频";
-  s.stashScene.outsideFolders = "不在 Stash 文件夹内 (%s)，无法获取演员、片商和标签。";
   s.stashScene.notScanned = "此文件没有对应的 Stash 场景。请先在 Stash 中扫描，再同步。";
-  s.stashScene.notLocal = "只有本机视频才能关联 Stash。";
-  s.stashScene.lastSync = "上次同步：%s · %s";
-  s.stashScene.nothingPlaying = "未在播放";
   s.stashScene.fromStash = "从 Stash 播放";
   s.stashScene.tipTagOrders[0] = "优先显示场景中最常见的标签。";
   s.stashScene.tipTagOrders[1] = "优先显示稀有标签；少于四个场景使用的标签放最后。";

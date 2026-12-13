@@ -1383,9 +1383,15 @@ void Menu::Impl::drawGroups(cairo_t* cr) {
     } else {
       groupFrame(cr, g.x, g.y, g.w, g.h);
     }
-    if (shown(g.x, g.y, g.w, g.titleH))
-      drawText(cr, g.title, g.x + kit::kTextInset, g.y, g.w - 2 * kit::kTextInset, g.titleH,
+    if (shown(g.x, g.y, g.w, g.titleH)) {
+      const double lead = g.icon == Icon::None ? 0 : kit::kSpaceWide;
+      if (lead) {
+        const Rgba& c = pal.textAccent;
+        drawIcon(cr, g.icon, g.x + kit::kTextInset + 11, g.y + g.titleH / 2, 22, c.r, c.g, c.b);
+      }
+      drawText(cr, g.title, g.x + kit::kTextInset + lead, g.y, g.w - 2 * kit::kTextInset - lead, g.titleH,
                kit::kGroupTitleSize, true, false, pal.textDim.r, pal.textDim.g, pal.textDim.b);
+    }
   }
   cairo_restore(cr);
   drawPageHead(cr);

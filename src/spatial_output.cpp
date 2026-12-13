@@ -105,10 +105,10 @@ int SpatialOutput::accept(void* ctx, const unsigned char* speakers, int channels
   auto& output = *static_cast<SpatialOutput*>(ctx);
   if (!output.enabled_) return 0;
   const State state = output.state_;
-  if (state != State::Ready && state != State::UnsupportedTrack) return 0;
+  if (state != State::Ready && state != State::Active && state != State::UnsupportedTrack) return 0;
   SpatialChannel layout[kSpatialPlanes];
   const bool supported = mapSpeakers(speakers, channels, layout);
-  const State next = supported ? State::Ready : State::UnsupportedTrack;
+  const State next = supported ? State::Active : State::UnsupportedTrack;
   if (state != next) output.state_ = next;
   return supported;
 }

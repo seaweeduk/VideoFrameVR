@@ -18,7 +18,7 @@ namespace {
 bool sameTracks(const std::vector<Track>& a, const std::vector<Track>& b) {
   return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const Track& x, const Track& y) {
     return x.id == y.id && x.type == y.type && x.selected == y.selected && x.title == y.title &&
-           x.lang == y.lang;
+           x.lang == y.lang && x.codec == y.codec && x.profile == y.profile && x.bitrate == y.bitrate;
   });
 }
 
@@ -264,7 +264,8 @@ Menu::Impl::ViewChanges Menu::Impl::compareView(const MenuView& view) {
       accent != view_.accent ||
       a.videoCodec != b.videoCodec ||
       a.pixelFormat != b.pixelFormat || a.fps != b.fps || a.audioCodec != b.audioCodec ||
-      a.audioChannels != b.audioChannels ||
+      a.audioChannels != b.audioChannels || a.media.channels != b.media.channels ||
+      a.media.sampleRate != b.media.sampleRate ||
       view.greenScreen.on != view_.greenScreen.on ||
       view.greenScreen.source != view_.greenScreen.source ||
       stashShown(*view.stash) != stashShown(*view_.stash) ||

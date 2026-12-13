@@ -596,7 +596,21 @@ Strings frenchStrings(const Strings& english) {
   s.stash.yearOrder[0] = "Plus récentes d'abord";
   s.stash.yearOrder[1] = "Plus anciennes d'abord";
 
-  s.stashScene.tab = "Scène";
+  s.info.tab = "Infos";
+  s.info.video = "Vidéo";
+  s.info.file = "Fichier";
+  s.info.bitrate = "Débit moyen";
+  s.info.totalBitrate = "Débit total";
+  s.info.projection = "Projection";
+  s.info.decoding = "Décodage";
+  s.info.hardware = "Matériel";
+  s.info.software = "Logiciel";
+  s.info.mono = "Mono";
+  s.info.stereo = "Stéréo";
+  s.info.spatialVr = "Désactivé pour les vidéos VR";
+  s.info.unavailable = "Indisponible";
+  s.info.active = "Actif";
+  s.info.channels = "%d canaux";
   s.stashScene.yourRating = "Votre note";
   s.stashScene.played = "Lu %d×";
   s.stashScene.lastPlayed = "dernière fois %s";
@@ -625,12 +639,7 @@ Strings frenchStrings(const Strings& english) {
   s.stashScene.with = "Avec %s";
   s.stashScene.tagsInCommon = "%d tags en commun";
   s.stashScene.oneTagInCommon = "1 tag en commun";
-  s.stashScene.notInStash = "Stash ne connaît pas cette vidéo";
-  s.stashScene.outsideFolders = "Hors des dossiers Stash (%s). Artistes, studios et tags indisponibles.";
   s.stashScene.notScanned = "Aucune scène Stash pour ce fichier. L'analyser dans Stash, puis synchroniser.";
-  s.stashScene.notLocal = "Seules les vidéos sur cet ordinateur peuvent être dans Stash.";
-  s.stashScene.lastSync = "Dernière synchro : %s · %s";
-  s.stashScene.nothingPlaying = "Aucune lecture en cours";
   s.stashScene.fromStash = "Depuis Stash";
   s.stashScene.tipTagOrders[0] = "Afficher d'abord les tags partagés par le plus de scènes.";
   s.stashScene.tipTagOrders[1] = "Tags rares d'abord ; ceux de moins de quatre scènes en dernier.";

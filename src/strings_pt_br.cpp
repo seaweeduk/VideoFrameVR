@@ -596,7 +596,21 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stash.yearOrder[0] = "Mais recentes primeiro";
   s.stash.yearOrder[1] = "Mais antigos primeiro";
 
-  s.stashScene.tab = "Cena";
+  s.info.tab = "Info";
+  s.info.video = "Vídeo";
+  s.info.file = "Arquivo";
+  s.info.bitrate = "Taxa de bits média";
+  s.info.totalBitrate = "Taxa de bits total";
+  s.info.projection = "Projeção";
+  s.info.decoding = "Decodificação";
+  s.info.hardware = "Hardware";
+  s.info.software = "Software";
+  s.info.mono = "Mono";
+  s.info.stereo = "Estéreo";
+  s.info.spatialVr = "Desativado para vídeos de RV";
+  s.info.unavailable = "Indisponível";
+  s.info.active = "Ativo";
+  s.info.channels = "%d canais";
   s.stashScene.yourRating = "Sua nota";
   s.stashScene.played = "Reproduzida %d×";
   s.stashScene.lastPlayed = "última vez %s";
@@ -625,12 +639,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashScene.with = "Com %s";
   s.stashScene.tagsInCommon = "%d tags em comum";
   s.stashScene.oneTagInCommon = "1 tag em comum";
-  s.stashScene.notInStash = "O Stash não conhece este vídeo";
-  s.stashScene.outsideFolders = "Fora das pastas do Stash (%s). Sem artistas, estúdios ou tags.";
   s.stashScene.notScanned = "O Stash não tem cena para este arquivo. Escaneie no Stash e sincronize.";
-  s.stashScene.notLocal = "Só vídeos deste computador podem estar no Stash.";
-  s.stashScene.lastSync = "Última sincronização: %s · %s";
-  s.stashScene.nothingPlaying = "Nada em reprodução";
   s.stashScene.fromStash = "Do Stash";
   s.stashScene.tipTagOrders[0] = "Mostrar primeiro as tags presentes em mais cenas.";
   s.stashScene.tipTagOrders[1] = "Tags raras primeiro; tags com menos de quatro cenas por último.";

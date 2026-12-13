@@ -204,7 +204,6 @@ void StashPages::drawButton(const Impl& m, cairo_t* cr, const Button& b, const d
       }
       m.drawFieldText(cr, b, ink);
       return;
-    case StashLook::Tab:
     case StashLook::TagChip:
     case StashLook::Go:
       drawSceneButton(m, cr, b, ink);  // menu_stash_scene.cpp

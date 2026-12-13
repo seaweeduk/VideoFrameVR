@@ -121,6 +121,9 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.crashedLastRun =
       previousRunCrashed() && diagnostics.state() != DiagnosticsExport::State::Saved;
   view.playback = player.playback();
+  const bool sized = player.sized();
+  view.decoder = sized ? player.counts().decoder : "";
+  view.hwPixelFormat = sized ? player.counts().hwPixelFormat : "";
   view.hardwareAv1 = player.hardwareAv1();
   stickSeek.fill(view.playback);
   view.softwareDecoding = softwareSince && now - *softwareSince >= 1.0;
@@ -130,8 +133,8 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.playbackFailed = player.failed();
   view.discEncrypted = player.failed() && bdmv::isEncrypted(running.currentFile);
   decoderRescue.fill(view);
-  view.videoWidth = photo ? photoWidth : player.width();
-  view.videoHeight = photo ? photoHeight : player.height();
+  view.videoWidth = photo ? photoWidth : sized ? player.width() : 0;
+  view.videoHeight = photo ? photoHeight : sized ? player.height() : 0;
   if (photo)
     view.playback.title = isLink(running.currentFile)
                               ? linkTitle(running.currentFile)

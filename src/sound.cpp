@@ -153,6 +153,7 @@ void Sound::save() {
 void Sound::fill(MenuView& view) const {
   view.maxVolume = most();
   view.audioOffsetMs = offsetMs_;
+  view.spatialActive = player.spatialActive();
   view.spatialAudio = player.spatialAvailable() ? std::optional{settings.spatialAudio} : std::nullopt;
   view.spatialBypassed = settings.spatialAudio && (!view.spatialAudio || player.spatialUnsupportedTrack());
   view.soundstageWidth = width_;

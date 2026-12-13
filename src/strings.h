@@ -254,9 +254,25 @@ struct StashWriteBackStrings {
   const char* tipToggleBasic;
 };
 
-// The strip's Scene tab (docs/stash.md): the playing video's Stash details.
-struct StashSceneStrings {
+struct InfoStrings {
   const char* tab;
+  const char* video;
+  const char* file;
+  const char* bitrate;
+  const char* totalBitrate;
+  const char* projection;
+  const char* decoding;
+  const char* hardware;
+  const char* software;
+  const char* mono;
+  const char* stereo;
+  const char* spatialVr;
+  const char* unavailable;
+  const char* active;
+  const char* channels;  // printf: channel count, if no layout is known
+};
+
+struct StashSceneStrings {
   const char* yourRating;
   const char* played;      // printf: plays
   const char* lastPlayed;  // printf: how long ago
@@ -283,12 +299,7 @@ struct StashSceneStrings {
   const char* with;           // printf: performers
   const char* tagsInCommon;   // printf: how many
   const char* oneTagInCommon;
-  const char* notInStash;
-  const char* outsideFolders;  // printf: Stash's folder here
   const char* notScanned;
-  const char* notLocal;
-  const char* lastSync;  // printf: when, how many scenes ("1 scene")
-  const char* nothingPlaying;
   const char* fromStash;  // in place of the path, for a scene played from Stash's stream
   const char* tipTagOrders[3];
   // Edit tags (with Send to Stash on).
@@ -624,7 +635,7 @@ struct OfflineStrings {
   const char* removeWarning;  // printf: the server
   const char* removeWarningLocal;
   const char* remove;
-  const char* download;       // the Scene tab's box
+  const char* download;       // the Info tab's box
   const char* downloaded;     // printf: the drive
   const char* setting;
   const char* settingHint;
@@ -1685,6 +1696,7 @@ struct Strings {
   const char* resetSeatHeight;
   const char* screenResetHint;
   StashStrings stash;
+  InfoStrings info;
   StashSceneStrings stashScene;
   StashWriteBackStrings stashWriteBack;
   FocusStrings focus;
