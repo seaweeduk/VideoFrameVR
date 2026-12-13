@@ -1,11 +1,6 @@
 <h1 align="center">
-  <img src=".github/readme/logo-light.png#gh-light-mode-only" alt="VideoFrameVR" width="520">
-  <img src=".github/readme/logo-dark.png#gh-dark-mode-only" alt="VideoFrameVR" width="520">
+  <img src=".github/readme/hero.jpg" alt="VideoFrameVR. Video player for Steam Frame and Linux. The app’s logo lights up the screen in Grand cinema.">
 </h1>
-
-<p align="center">
-  <b>A native VR video player for the Steam Frame: 8K 180° and 360° video at 120 Hz.</b>
-</p>
 
 <p align="center">
   <a href="https://github.com/seaweeduk/VideoFrameVR/releases/latest"><b>Download</b></a> ·
@@ -20,21 +15,27 @@
   </a>
 </p>
 
-<p align="center">
-  <img src=".github/readme/hero.jpg" alt="An 8K 180° video of Shanghai's Bund at night playing in VideoFrameVR, with the player bar open and the controller pointing at the seek bar's preview">
-</p>
+**VideoFrameVR runs natively on the Steam Frame**. Watch 8K video at 120 Hz
+without a PC, or use a **Linux PC** with SteamVR and any headset. PC hardware
+decoding supports NVIDIA, with experimental AMD support on Mesa 26.1+.
 
-**Runs natively on the Steam Frame and on Linux PCs** with SteamVR and any headset.
-PC hardware decoding supports NVIDIA, with experimental AMD support on Mesa 26.1+.
-
+- **180°, 360°, fisheye and flat video** in 2D or 3D. Play local files, use
+  microSD or USB, or browse SMB and SFTP shares without mounting them.
+- **Five 3D cinemas** for flat films. Try the six-seat home cinema, the 27-metre
+  screen in Grand cinema or a convertible at the desert drive-in.
+  The lights dim when you press play and colours from the film spill across the room.
+- **Pick your seat** in any cinema, and adjust your seated height.
+- **Spatial audio** plays films through virtual speakers around the screen, so
+  dialogue stays at the screen as you turn your head. **Room reflections** let
+  you hear how each cinema sounds from your seat.
 - **Hardware decoding** on the Steam Frame: 8K 60 fps HEVC (8-bit and 10-bit)
   and H.264 without dropped frames, tested up to 150 Mbit/s over SMB. AV1
   (8-bit) needs SteamOS 0.5.10+.
-- **Tuned for the Steam Frame**: video goes straight from the hardware decoder
-  to the GPU without being copied through the CPU, leaving the GPU headroom to
-  spare and keeping power, heat and fan noise down.
-- **Eye-tracked foveated rendering**: 3780 × 3780 pixels per eye at 120 Hz out
-  of the box, and you can push it up to 4608 if you want more.
+  Video goes straight from the decoder to the GPU without a copy through the CPU.
+- **Eye-tracked foveated rendering** keeps the picture sharp where you look.
+  The Steam Frame defaults to 3780 × 3780 pixels per eye at 120 Hz, with settings
+  up to 4608 × 4608. With **Use learned eye tracking** on in **Stereo focus**,
+  quick clicks on menu buttons help SteamVR refine eye tracking for all your apps.
 - **Presets and per-video settings**: Low, Balanced and High, or save your own.
   Advanced settings open up every rendering option, and each video remembers
   its own format, picture, stereo focus and passthrough.
@@ -43,8 +44,6 @@ PC hardware decoding supports NVIDIA, with experimental AMD support on Mesa 26.1
   Steam Frame it follows your gaze.
 - **Passthrough**: videos with their own alpha mask (DeoVR) or a green screen
   put the people in them into your room.
-- **180°, 360°, fisheye and flat video**, 2D or 3D, from the headset, microSD,
-  USB, SMB or SFTP shares (built-in client, no mounting).
 - **Offline downloads** copy videos from SMB, SFTP or Stash to the headset, a microSD
   card or a USB drive, to watch without a network.
 - **[Stash](https://stashapp.cc) and [XBVR](https://github.com/xbapps/xbvr) integration** (optional): browse and filter
@@ -61,11 +60,19 @@ and Pango for the menus.
 <table>
   <tr>
     <td width="50%"><img src=".github/readme/stash.webp" alt="Stash scenes with official covers, and filters by performer, tag and cast down the side"></td>
-    <td width="50%"><img src=".github/readme/video-settings.webp" alt="Steam Frame video settings, Display section with Advanced settings on: the High preset at 3780 pixels per eye and 120 Hz, screen and image options, and High foveation"></td>
+    <td width="50%"><img src=".github/readme/video-settings.webp" alt="Video settings with Display, This video and Audio tabs. Display shows the High preset at 3780 pixels per eye and 120 Hz, with controls for screen position, image and foveation."></td>
   </tr>
   <tr>
     <td align="center">Stash, filtered by tag, performer or cast</td>
     <td align="center">Steam Frame video settings</td>
+  </tr>
+  <tr>
+    <td><img src=".github/readme/home-cinema.webp" alt="Leather recliners with cup holders beside softly lit wall panels in the six-seat Home cinema"></td>
+    <td><img src=".github/readme/drive-in.webp" alt="The Carina Nebula on an outdoor screen beyond parked convertibles in the desert at dusk"></td>
+  </tr>
+  <tr>
+    <td align="center">Home cinema</td>
+    <td align="center">Drive-in</td>
   </tr>
 </table>
 
