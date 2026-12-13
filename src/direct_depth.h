@@ -42,6 +42,7 @@ class DirectDepth : public DepthPatchDrawer {
   bool draw(const DepthPatch& patch) override;
   bool ready() override;
   const float* values() override;
+  const float* borrowFocus() override;
   std::function<const float*()> workerRead() override;
 
  private:
@@ -54,6 +55,7 @@ class DirectDepth : public DepthPatchDrawer {
   VkBuffer buffer_ = VK_NULL_HANDLE;
   VkDeviceMemory memory_ = VK_NULL_HANDLE;
   bool coherent_ = false;
+  bool cached_ = false;
   float* mapped_ = nullptr;
   DirectFrame* source_ = nullptr;  // the frame source() was last asked for
   uint32_t width_ = 0, rows_ = 0;  // the image's
@@ -67,6 +69,7 @@ class DirectDepth : public DepthPatchDrawer {
   };
   struct InFlight {
     uint64_t value = 0;
+    uint32_t offset = 0;  // floats into mapped_
   };
   struct Failed {};
   std::variant<Idle, Queued, InFlight, Failed> draw_;
