@@ -240,6 +240,7 @@ add_executable(videoframevr
   src/remote_connection.cpp
   src/removable_drives.cpp
   src/room_light.cpp
+  src/room_seats.cpp
   src/run_log.cpp
   src/running_video.cpp
   src/scene_geometry.cpp

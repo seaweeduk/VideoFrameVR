@@ -298,6 +298,7 @@ Strings japaneseStrings(const Strings& english) {
   s.openFileExplorer = "ファイル一覧を開く";
   s.screenDistance = "距離";
   s.screenSize = "サイズ";
+  s.fixedScreen = "この部屋ではスクリーンが固定されています。";
   s.screenElevation = "上下位置";
   s.screenCurve = "湾曲度";
   s.hideBars = "黒帯を隠す";

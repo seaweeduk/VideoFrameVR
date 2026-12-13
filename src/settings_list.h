@@ -125,6 +125,7 @@ SETTING(int, audioOffsetMs, "audio_offset_ms", 0, Clamped{kAudioOffset})
 // Where offline downloads go (offline.h): a drive's root, the home folder
 // for internal storage; empty until chosen (internal storage meanwhile).
 SETTING(std::string, downloadsTo, "downloads_to", "", Text{})
+SETTING_LINES(roomSeatLines)
 SETTING_LINES(screenServerAndScriptLines)
 // How far Skip and Big skip go, in seconds; a tap of the stick sideways
 // goes Skip's.

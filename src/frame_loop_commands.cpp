@@ -139,8 +139,8 @@ void FrameLoop::execute(const MenuCommand& c) {
   if (c.type == MenuCommand::None) return;
   if (applySettingCommand(c, settings) || paired.handle(c, settings) ||
       quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
-      running.handle(c, passthrough) || passthrough.handle(c) || stashCommands.handle(c) ||
-      keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
+      running.handle(c, passthrough, session.status().open) || passthrough.handle(c) ||
+      stashCommands.handle(c) || keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
       seekPreview.handle(c, settings) || pictureBars.handle(c))
     return;
   switch (c.type) {
@@ -323,6 +323,7 @@ void FrameLoop::installGestureHost() {
       case GestureWhere::Flat:
         if (!status.open) return said.nothingOpen;
         if (running.format.projection != Projection::Flat) return said.flatOnly;
+        if (running.fixedScreen(status.open)) return strings().fixedScreen;
         break;
     }
     switch (v) {

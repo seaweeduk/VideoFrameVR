@@ -29,7 +29,7 @@ bool same(const float* a, const float* b, int count) { return std::equal(a, a + 
 
 bool same(const ScreenPlacement& a, const ScreenPlacement& b) {
   return same(a.anchorPosition, b.anchorPosition) && same(a.anchorRotation.m, b.anchorRotation.m, 16) &&
-         a.turn == b.turn && a.size == b.size && a.zoom == b.zoom;
+         a.turn == b.turn && a.size == b.size && a.zoom == b.zoom && a.mountWidth == b.mountWidth;
 }
 
 bool same(const SeeThrough& a, const SeeThrough& b) {
@@ -264,14 +264,20 @@ FrameReuse::Reason comparePanel(const Eyes& eyes, const PanelItem& a, const Pane
   return placed(eyes, moved, quadDistance(eyes, a.model), FrameReuse::Menu);
 }
 
+FrameReuse::Reason compareQuad(const Eyes& eyes, const Quad& a, const Quad& d) {
+  for (size_t i = 0; i < a.size(); ++i) {
+    const FrameReuse::Reason reason = placed(eyes, d[i], a[i], FrameReuse::Menu);
+    if (reason != FrameReuse::Same) return reason;
+  }
+  return FrameReuse::Same;
+}
+
 FrameReuse::Reason compareQuads(const Eyes& eyes, const QuadsItem& a, const QuadsItem& d) {
   if (a.quads.size() != d.quads.size()) return FrameReuse::Menu;
-  for (size_t i = 0; i < a.quads.size(); ++i)
-    for (size_t corner = 0; corner < a.quads[i].size(); ++corner) {
-      const FrameReuse::Reason reason =
-          placed(eyes, d.quads[i][corner], a.quads[i][corner], FrameReuse::Menu);
-      if (reason != FrameReuse::Same) return reason;
-    }
+  for (size_t i = 0; i < a.quads.size(); ++i) {
+    const FrameReuse::Reason reason = compareQuad(eyes, a.quads[i], d.quads[i]);
+    if (reason != FrameReuse::Same) return reason;
+  }
   return FrameReuse::Same;
 }
 
@@ -388,6 +394,9 @@ FrameReuse::Reason FrameReuse::compareOverlays(const Frame& f) const {
       reason = comparePanel(eyes, *panel, std::get<PanelItem>(b), d.images[i]);
     } else if (const QuadsItem* quads = std::get_if<QuadsItem>(&a)) {
       reason = compareQuads(eyes, *quads, std::get<QuadsItem>(b));
+      coloured = true;
+    } else if (const RingItem* ring = std::get_if<RingItem>(&a)) {
+      reason = compareQuad(eyes, ring->corners, std::get<RingItem>(b).corners);
       coloured = true;
     } else if (const LaserItem* laser = std::get_if<LaserItem>(&a)) {
       reason = compareLaser(eyes, *laser, std::get<LaserItem>(b));

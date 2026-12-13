@@ -60,6 +60,7 @@ static_assert(kDrawPushOffset + sizeof(PanelPush) <= kPushConstantBytes, "push c
 enum PointerFlag : uint32_t {
   kPointerDot = 1,
   kPointerBeam = 2,
+  kPointerRing = 4,
 };
 struct PointerPush {
   using vec4 = float[4];

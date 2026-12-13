@@ -217,13 +217,15 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
   }
 }
 
-void PanelFades::addCover(std::vector<OverlayDraw>& overlays, Vec3 headPosition, Quat headRotation) const {
-  if (!(dip.value() > 0) || !black.texture()) return;
+void PanelFades::addCover(std::vector<OverlayDraw>& overlays, Vec3 headPosition, Quat headRotation,
+                          float seatDip) const {
+  const float opacity = std::max(dip.value(), seatDip);
+  if (!(opacity > 0) || !black.texture()) return;
   // Wide enough to fill any headset's view, half a metre away (as setup's).
   const Mat4 gaze = rotation(headRotation);
   PanelItem item;
   item.texture = black.texture();
   item.model = translation(headPosition + transformDir(gaze, {0.0f, 0.0f, -0.5f})) * gaze * scaling(20, 20, 1);
-  item.opacity = dip.value();
+  item.opacity = opacity;
   overlays.push_back(item);
 }

@@ -298,6 +298,7 @@ Strings frenchStrings(const Strings& english) {
   s.openFileExplorer = "Ouvrir l'Explorateur";
   s.screenDistance = "Distance";
   s.screenSize = "Taille";
+  s.fixedScreen = "L’écran est fixe dans cette salle.";
   s.screenElevation = "Élévation";
   s.screenCurve = "Courbure";
   s.hideBars = "Masquer les bandes noires";

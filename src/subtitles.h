@@ -7,12 +7,12 @@
 
 #include <cstdint>
 
-class RunningVideo;
 class Uploader;
 class VideoPlayer;
 struct FrameScene;
 struct MenuCommand;
 struct Settings;
+struct VideoDraw;
 struct VideoFormat;
 
 // The subtitles: mpv's in the frame, or floating ones (text drawn here, in
@@ -37,13 +37,12 @@ class Subtitles {
 
   // What drawing them needs this frame (buildScene).
   struct Frame {
-    const RunningVideo* running = nullptr;
+    bool open = false;
     bool headValid = false;
     Vec3 headPos;
     Quat headRot;
     bool loading = false;
     bool picture = false;  // a video's picture is drawn (scene.video), not a photo's
-    ShownPart shown;
   };
   // Floating text into the scene's overlays; picture subtitles into its
   // onPicture on a flat screen, else into its overlays.
@@ -52,8 +51,7 @@ class Subtitles {
   uint64_t pictureVersion() const { return pictures_.version(); }
 
  private:
-  Mat4 textPlace(const RunningVideo& running, const ShownPart& shown, Vec3 headPos,
-                 float headYaw) const;
+  Mat4 textPlace(const VideoDraw& video, Vec3 headPos, float headYaw) const;
   Mat4 canvasAhead(Vec3 headPos, float headYaw, float eyeAspect) const;
 
   VideoPlayer& player_;

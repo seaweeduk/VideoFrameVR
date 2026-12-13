@@ -79,6 +79,7 @@ class Quality;
 class Recentering;
 class ReleaseUpdate;
 class RemovableDrives;
+class RoomSeats;
 class RunningVideo;
 class SceneRenderer;
 class ScreenControl;
@@ -183,6 +184,7 @@ struct FrameLoopParts {
   ViewpointStick& viewpointStick;
   Recentering& recentering;
   FloorCentre& floorCentre;
+  RoomSeats& roomSeats;
   double& lastFrameTime;
   SettledLine& samplingLog;
   MenuPanels& panel;
@@ -249,6 +251,7 @@ class FrameLoop : private FrameLoopParts {
   bool roomKeyed();
   void execute(const MenuCommand& c);
   void choosePicture();
+  void chooseRoom();
   void findPicture();
   bool poll();
   bool startFrame();
@@ -304,6 +307,7 @@ class FrameLoop : private FrameLoopParts {
   ShownPart shownPart;
   int photoWidth = 0, photoHeight = 0;
   bool stillLoading = false;
+  bool pictureOpen = false;  // the environment behind playback or the menu alone
   // trackHead
   double now = 0;
   Vec3 headPos;

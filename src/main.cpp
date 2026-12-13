@@ -62,6 +62,7 @@
 #include "deletion.h"
 #include "diagnostics.h"
 #include "release_update.h"
+#include "room_seats.h"
 #include "run_log.h"
 #include "running_video.h"
 #include "scene_renderer.h"
@@ -494,6 +495,7 @@ int run(Options opts) {
   ViewpointStick viewpointStick;
   Recentering recentering;
   FloorCentre floorCentre;  // SteamVR's look's floor, which Recenter centres too
+  RoomSeats roomSeats{settings, running.screen};
   double lastFrameTime = glfwGetTime();
   SettledLine samplingLog;  // the pixel path per eye, for the console
 
@@ -552,7 +554,7 @@ int run(Options opts) {
                   library, libraryIndex, offline, stash, scripts, stashCommands, pipelineVideo,
                   running, inbox, control, deoRemote, appLock, keys, deletion, passthrough,
                   menuGrab, screenControl, gestureInput, gestureHost, turnDrag, viewpointStick,
-                  recentering, floorCentre, lastFrameTime, samplingLog, panel, menuDepth, startPage,
+                  recentering, floorCentre, roomSeats, lastFrameTime, samplingLog, panel, menuDepth, startPage,
                   setupPlacement, setupIntro, hints, setupBanner, panelFades, controllerView,
                   stickSeek, headsetBattery, surroundings, steamvrSettings, decoderRescue, buttonJobs, turnLeft, turnRight,
                   controlInput, setupInput, paired, cursorLeft, cursorRight, valueStick, haptics,

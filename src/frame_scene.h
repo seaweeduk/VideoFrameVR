@@ -79,6 +79,10 @@ constexpr float kPointerOrange[4] = {1.0f, 0.25f, 0.0f, 1.0f};
 struct QuadsItem {
   std::vector<Quad> quads;
 };
+// A pointer-coloured target anchored in the room, behind the panels.
+struct RingItem {
+  Quad corners;
+};
 // The pointer's beam, facing each eye, and optional dot at the target.
 struct LaserItem {
   Vec3 from, to, dot;
@@ -100,7 +104,7 @@ struct PreviewItem {
   bool flip = false;
   float opacity = 1;  // faded out toward 0
 };
-using OverlayDraw = std::variant<PanelItem, QuadsItem, LaserItem, PreviewItem>;
+using OverlayDraw = std::variant<PanelItem, QuadsItem, RingItem, LaserItem, PreviewItem>;
 
 // Everything one frame draws, built by main.cpp, recorded by SceneRenderer.
 struct FrameScene {

@@ -97,30 +97,24 @@ void KeyboardInput::onKey(GLFWwindow* window, int key, int action, int mods) {
       break;
     case GLFW_KEY_T: inbox.post({MenuCommand::TogglePassthrough}); break;
     case GLFW_KEY_R: inbox.post({MenuCommand::Recenter, 1}); break;
-    default: break;
-  }
-  // What changes the picture at once: not while locked (AppLock refuses the
-  // commands above).
-  if (lock.locked()) return;
-  ScreenPlacement& screen = running.screen;
-  switch (key) {
     case GLFW_KEY_C:
-      screen.size.curve = screen.size.curve > 0 ? 0.0f : ScreenSize::kMaxCurve;
-      running.screenChanged = true;
+      inbox.post({MenuCommand::SetScreenCurve,
+                  running.screen.size.curve > 0 ? 0.0 : ScreenSize::kMaxCurve * 100.0});
       break;
     case GLFW_KEY_F:
+      if (lock.locked()) return;
       running.flipVideo = !running.flipVideo;
       std::printf("Video flip: %s\n", running.flipVideo ? "on" : "off");
       break;
     case GLFW_KEY_W:
     case GLFW_KEY_S:
-      screen.size.distance += key == GLFW_KEY_W ? -0.25f : 0.25f;
-      running.screenChanged = true;
+      inbox.post({MenuCommand::SetScreenDistance, running.screen.size.distance * 100.0 +
+                                                      (key == GLFW_KEY_W ? -25 : 25)});
       break;
     case GLFW_KEY_Q:
     case GLFW_KEY_E:
-      screen.size.height *= key == GLFW_KEY_Q ? 1 / 1.1f : 1.1f;
-      running.screenChanged = true;
+      inbox.post({MenuCommand::SetScreenHeight, running.screen.size.height * 100.0 *
+                                                    (key == GLFW_KEY_Q ? 1 / 1.1 : 1.1)});
       break;
     default: break;
   }

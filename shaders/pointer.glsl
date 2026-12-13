@@ -4,6 +4,7 @@
 
 const uint kPointerDot = 1u;
 const uint kPointerBeam = 2u;
+const uint kPointerRing = 4u;
 
 struct PointerDraw {
 #include "abi/pointer_draw.inc"

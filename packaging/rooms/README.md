@@ -36,5 +36,8 @@ and clear of furniture, including at the edges of a curved screen.
    top left and bounds the space around each seat for frame reuse. Split
    large diagonal faces if their bounding boxes reach the eyes.
 5. Build in the packed file alongside `screening.room` and register it in
-   `roomAsset`. Append its stable name to `environment.h` and its display
+   `roomAsset`. Give it a `RoomScreen`: width, height, distance down -Z,
+   elevation and curve. The screen is centred on X = 0. Size the backing
+   to cover the full mount and check both bottom corners from every seat.
+   Append its stable name to `environment.h` and its display
    name to the environment strings. The build needs only the packed asset.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "environment.h"
 #include "flat_screen.h"
 #include "video_format.h"
 #include "video_memory.h"
@@ -27,7 +28,7 @@ class RunningVideo {
 
   std::string currentFile;
   std::string streamOshash;  // a Stash stream playing: its file's oshash as opened
-  ScreenPlacement screen;
+  ScreenPlacement screen;  // movable screen, kept while a room supplies its own
   VideoFormat format;
   VideoSettings video;  // what is remembered about the running video
   // Settings (VideoSettings::Part) of the running video changed in a run of
@@ -35,7 +36,6 @@ class RunningVideo {
   // saveAt; none while none wait.
   unsigned unsavedParts = 0;
   std::optional<double> saveAt;
-  bool screenChanged = false;  // by key: keep the flat screen's new size
   bool togglePassthrough = false;  // asked for: applyPassthroughToggle() does it
   bool flipVideo = false;
 
@@ -59,6 +59,9 @@ class RunningVideo {
   void storeVideoSoon(unsigned parts);
   // Stores what storeVideoSoon() still holds back.
   void saveUnsaved();
+  // The chosen environment even when passthrough temporarily hides it.
+  Environment environment(bool pictureOpen) const;
+  bool fixedScreen(bool pictureOpen) const;
   // The flat screen's size was changed: for all videos.
   void keepScreenSize();
   // The flat screen raised by `meters` (lowered if negative), within its
@@ -80,7 +83,7 @@ class RunningVideo {
   void applyPassthroughToggle(bool available, Passthrough& passthrough);
   // The command, if it changes the running video's settings, Sharpen or
   // the flat screen's size; false for any other.
-  bool handle(const MenuCommand& c, Passthrough& passthrough);
+  bool handle(const MenuCommand& c, Passthrough& passthrough, bool pictureOpen);
   void fill(MenuView& view) const;
 
  private:

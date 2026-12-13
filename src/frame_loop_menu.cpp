@@ -35,6 +35,7 @@
 #include "playback_session.h"
 #include "quality.h"
 #include "release_update.h"
+#include "room_seats.h"
 #include "run_log.h"
 #include "running_video.h"
 #include "script_player.h"
@@ -140,6 +141,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.opacityApplies = canBlend;
   fillSettings(view, settings);
   running.fill(view);
+  view.fixedScreen = roomSeats.active();
   sound.fill(view);
   session.fill(view);
   passthrough.fill(view, blended, roomMatching, now);
@@ -180,9 +182,9 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   keys.typed.clear();
   keys.submit = false;
   keys.stopTyping = false;
-  // Trigger on the panel clicks it (anywhere else it drags the picture).
-  const bool clicked = panel.open && hand.selectPressed && !openedNow && hitPanel &&
-                       !panelFades.returningDepth();
+  // Trigger on the panel clicks it, except while the view dips to black.
+  const bool moving = panelFades.returningDepth() || roomSeats.moving();
+  const bool clicked = panel.open && hand.selectPressed && !openedNow && hitPanel && !moving;
   {
     // What the menu shows SteamVR's eye tracking of where the eyes are;
     // before the click, which may change the page.
@@ -219,7 +221,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   if (clicked) execute(menu.click());
   // Sliders and lists follow the pointer while the trigger stays down; a
   // list's row is clicked on letting go, if the list was not dragged.
-  if (panelFades.returningDepth()) {
+  if (moving) {
     menu.cancelDrag();
   } else {
     if (!input.focused) menu.cancelDrag();
@@ -261,9 +263,10 @@ void FrameLoop::showHints(const ControllerState& input) {
     if (videoImage && !photo && !player.playback().paused && !panel.open && headValid) {
       const Vec3 ahead = transformDir(rotation(headRot), {0.0f, 0.0f, -1.0f});
       // Toward the flat screen's centre, raised or not; surround video's front.
-      const ScreenPlacement& s = running.screen;
+      const ScreenPlacement& s = roomSeats.screen();
       const float raised = running.format.projection == Projection::Flat ? s.size.elevation : 0.0f;
-      const Vec3 centre = transformDir(s.rotation(), normalize(Vec3{0.0f, raised, -s.size.distance}));
+      const Vec3 offset = roomSeats.active() ? s.anchorPosition - headPos : Vec3{};
+      const Vec3 centre = normalize(offset + transformDir(s.rotation(), {0.0f, raised, -s.size.distance}));
       // Only where something recenters (a hint names it).
       const int recenter = static_cast<int>(ControlAction::Recenter);
       f.videoAway = dot(ahead, centre) < std::cos(70.0f * kPi / 180) &&

@@ -11,9 +11,8 @@ class RunningVideo;
 std::string clipboardText(GLFWwindow* window);
 
 // The desktop window's keys, from GLFW's callbacks (on the GL thread, inside
-// glfwPollEvents): what a command does, they post; the flat screen's and
-// the flip's change it at once, unless the app is locked; the keys held and
-// what is typed wait for the frame loop.
+// glfwPollEvents): what a command does, they post; flip changes at once
+// unless the app is locked; held keys and typed text wait for the frame loop.
 struct KeyboardInput {
   CommandInbox& inbox;
   RunningVideo& running;

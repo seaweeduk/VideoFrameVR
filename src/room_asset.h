@@ -10,9 +10,11 @@
 struct RoomSeat {
   const char* id;
   Vec3 eye;
-  Vec3 target, halfExtent;  // selectable part of the chair
-  float radius;             // empty sphere about the eyes, for frame reuse
-  float forwardRadius;      // when the headrest is out of view
+  Vec3 target;                // ring centre just above the cushion
+  Vec3 halfExtent;            // selection ellipsoid radii along the room axes
+  float radius;               // empty sphere about the eyes, for frame reuse
+  float forwardRadius;        // when the headrest is out of view
+  std::vector<Vec3> markers;  // ring centres as seen from here, in seat order
 };
 
 struct RoomVertex {
@@ -21,7 +23,14 @@ struct RoomVertex {
   uint8_t weights[4];  // house lights, left and right screen spill, padding
 };
 
+// Centred on the room's -Z axis. Metres from the first seat's eyes,
+// with the same bend as ScreenSize (0 flat, 1 around the seat).
+struct RoomScreen {
+  float width, height, distance, elevation, curve;
+};
+
 struct RoomAsset {
+  RoomScreen screen;
   std::vector<RoomSeat> seats;
   std::vector<RoomVertex> vertices;
   std::vector<uint32_t> indices;

@@ -165,6 +165,12 @@ void maxVolumeLine(std::ostream& out, const Settings& s) {
   out << "max_volume=" << s.maxVolume << "\n";
 }
 
+void roomSeatLines(std::ostream& out, const Settings& s) {
+  for (int i = 0; i < kEnvironmentCount; ++i)
+    if (!s.roomSeat[i].empty())
+      out << "room_seat_" << environmentName(static_cast<Environment>(i)) << "=" << s.roomSeat[i] << "\n";
+}
+
 void screenServerAndScriptLines(std::ostream& out, const Settings& s) {
   out << "screen_distance_cm=" << s.screen.distance * 100 << "\n";
   out << "screen_height_cm=" << s.screen.height * 100 << "\n";
@@ -375,6 +381,10 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     else if (key == "after_video") s.afterVideo = value == "stop" ? AfterVideo::Stop : AfterVideo::Next;
     else if (key == "app_lock_wrong_tries") s.appLockWrongTries = std::max(0, std::atoi(value.c_str()));
     else if (key == "max_volume") s.maxVolume = maxVolumeChoice(std::atoi(value.c_str()));
+    else if (key.rfind("room_seat_", 0) == 0) {
+      Environment room;
+      if (parseEnvironment(key.substr(10), room)) s.roomSeat[static_cast<int>(room)] = value;
+    }
     else if (key == "screen_distance_cm") s.screen.distance = std::atof(value.c_str()) / 100;
     else if (key == "screen_height_cm") s.screen.height = std::atof(value.c_str()) / 100;
     else if (key == "screen_elevation_cm") s.screen.elevation = std::atof(value.c_str()) / 100;
