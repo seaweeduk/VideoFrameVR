@@ -430,6 +430,7 @@ foreach(variant
     surround_hdr:surround.frag:HDR
     surround_tp10_hdr:surround.frag:TP10+HDR
     depth_patch_tp10:depth_patch.frag:TP10
+    depth_thumb_tp10:depth_patch.frag:TP10+THUMBNAIL
     depth_patch_ycbcr:depth_patch.frag:YCBCR
     depth_patch_hdr:depth_patch.frag:HDR
     depth_patch_tp10_hdr:depth_patch.frag:TP10+HDR
