@@ -5,10 +5,12 @@
 #include "flat_screen.h"
 #include "menu_feel.h"
 
-#include <optional>
 #include <variant>
 
+struct FrameScene;
 struct HandState;
+struct MenuCommand;
+struct MenuView;
 struct RoomAsset;
 struct RoomSeat;
 struct Settings;
@@ -34,16 +36,21 @@ class RoomSeats {
     const ShownPart* picture;  // null with the menu alone
   };
   void update(const Frame& frame);
+  void fill(MenuView& view) const;
+  bool handle(const MenuCommand& command, double now);
   void cancel();  // lock, tracking loss or leaving the room
   bool moving() const { return !std::holds_alternative<Seated>(state_); }
   float black() const { return dip_.value(); }
-  std::optional<Quad> marker(Vec3 viewer) const;
+  void addMarkers(FrameScene& scene, Vec3 viewer) const;
 
  private:
   struct Seated { const RoomSeat* hovered = nullptr; };
   struct Hiding { const RoomSeat* destination; };
   struct Showing {};
   void place();
+  const RoomSeat* recommendedSeat() const;
+  void moveTo(const RoomSeat& destination, double now);
+  Quad marker(Vec3 viewer, const RoomSeat& destination) const;
 
   Settings& settings_;
   const ScreenPlacement& ordinary_;

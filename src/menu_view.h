@@ -123,6 +123,7 @@ struct MenuViewLayout {
   bool gpuMemoryFailed = false;  // the video image could not fit in GPU memory
   bool halfPacked = false;  // flat 3D shown with half-squeezed eyes (chosen by hand)
   bool fixedScreen = false;  // the room sets the screen's size and position
+  std::optional<bool> inRecommendedSeat;  // absent unless the visible room offers a choice
   bool passthrough = false;
   bool colourKey = false;    // the running video's key is a colour key (VideoSettings::colourKeyed()) ...
   KeyColour keyColour;       // ... on this colour
@@ -209,8 +210,9 @@ struct MenuViewLayout {
 // doesn't compile.
 inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
   const auto fields = [](const MenuViewLayout& v) {
-    const auto& [gpuMemoryFailed, halfPacked, fixedScreen, passthrough, colourKey, keyColour, fillChecked, fillChecking,
-                 greenScreenFound, keyPicking, keyPickNote, packedAlpha, maskFormat, maskLayers,
+    const auto& [gpuMemoryFailed, halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey,
+                 keyColour, fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
+                 packedAlpha, maskFormat, maskLayers,
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                  decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
                  playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
@@ -223,8 +225,9 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
                  downloadsTo, deletable] = v;
-    return std::tie(halfPacked, fixedScreen, passthrough, colourKey, keyColour, fillChecked, fillChecking,
-                    greenScreenFound, keyPicking, keyPickNote, gpuMemoryFailed, packedAlpha, maskFormat, maskLayers,
+    return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
+                    fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote, gpuMemoryFailed,
+                    packedAlpha, maskFormat, maskLayers,
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
                     decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
                     playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,

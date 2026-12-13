@@ -2,6 +2,9 @@
 
 #include "controller_state.h"
 #include "flat_screen.h"
+#include "frame_scene.h"
+#include "menu_command.h"
+#include "menu_view.h"
 #include "room_asset.h"
 #include "settings.h"
 
@@ -24,6 +27,13 @@ bool aimedAt(Vec3 to, Vec3 dir, Vec3 half) {
   return dot(miss, miss) <= 1;
 }
 
+// A backrest can hide its own cushion. Allow the full cushion depth for
+// the sloping back, but never mark a nearer chair as the destination.
+bool markerOnSeat(const RoomSeat& seat, Vec3 marker) {
+  const Vec3 offset = marker - seat.target;
+  return std::abs(offset.x) <= seat.halfExtent.x && std::abs(offset.z) <= 2 * seat.halfExtent.z;
+}
+
 // Looking along a row, the nearer chair's edge can cover the farther
 // one's centre. Prefer the centre closest in angle, nearer on a tie.
 const RoomSeat* pointedSeat(const RoomAsset& room, const RoomSeat& current,
@@ -33,12 +43,8 @@ const RoomSeat* pointedSeat(const RoomAsset& room, const RoomSeat& current,
   for (const RoomSeat& seat : room.seats) {
     const Vec3 to = seat.target - origin;
     if (&seat == &current || dot(to, dir) <= 0 || !aimedAt(to, dir, seat.halfExtent)) continue;
-    // A backrest can hide its own cushion. Keep that seat reachable, but
-    // don't offer one whose ring would land on a different chair. Allow
-    // the full cushion depth for the sloping back, half its width sideways.
     const Vec3 marker = current.markers[&seat - room.seats.data()];
-    const Vec3 offset = marker - seat.target;
-    if (std::abs(offset.x) > seat.halfExtent.x || std::abs(offset.z) > 2 * seat.halfExtent.z) continue;
+    if (!markerOnSeat(seat, marker)) continue;
     const float range = length(to);
     // Sine of the angle. Give a held aim one degree of slack at a
     // boundary so a small movement pulling the trigger keeps the ring.
@@ -110,20 +116,52 @@ void RoomSeats::cancel() {
   dip_.set(0);
 }
 
-std::optional<Quad> RoomSeats::marker(Vec3 viewer) const {
-  const auto* seated = std::get_if<Seated>(&state_);
-  const auto* hiding = std::get_if<Hiding>(&state_);
-  const RoomSeat* seat = seated ? seated->hovered : hiding ? hiding->destination : nullptr;
-  if (!seat) return {};
+const RoomSeat* RoomSeats::recommendedSeat() const {
+  return visible_ && seat_ && room_->seats.size() > 1 ? &room_->seats.front() : nullptr;
+}
 
+void RoomSeats::fill(MenuView& view) const {
+  view.fixedScreen = active();
+  view.inRecommendedSeat.reset();
+  if (const auto* seat = recommendedSeat()) view.inRecommendedSeat = seat_ == seat;
+}
+
+bool RoomSeats::handle(const MenuCommand& command, double now) {
+  if (command.type != MenuCommand::UseRecommendedSeat) return false;
+  const RoomSeat* seat = recommendedSeat();
+  if (seat && seat != seat_ && !moving()) moveTo(*seat, now);
+  return true;
+}
+
+void RoomSeats::moveTo(const RoomSeat& destination, double now) {
+  state_ = Hiding{&destination};
+  dip_.to(1, kToBlack, now);
+}
+
+void RoomSeats::addMarkers(FrameScene& scene, Vec3 viewer) const {
+  const auto* seated = std::get_if<Seated>(&state_);
+  if (!seated || !seated->hovered) return;
+  const RoomSeat* target = seated->hovered;
+  const RoomSeat* best = recommendedSeat();
+  using Style = SeatMarker::Style;
+  const Quad ring = marker(viewer, *target);
+  if (best && best != seat_ && markerOnSeat(*best, seat_->markers.front()))
+    scene.overlays.push_back(SeatMarker{target == best ? ring : marker(viewer, *best), Style::Star});
+  scene.overlays.push_back(SeatMarker{ring, target == best ? Style::GoldRing : Style::Ring});
+}
+
+Quad RoomSeats::marker(Vec3 viewer, const RoomSeat& destination) const {
   // One plane for both eyes. Face the viewer even across level rows,
   // where a circle lying flat on the cushion would vanish edge-on.
-  const Vec3 marker = seat_->markers[seat - room_->seats.data()];
-  const Vec3 centre = pose_.origin + transformDir(mounted_.anchorRotation, marker);
+  const Vec3 marker = seat_->markers[&destination - room_->seats.data()];
+  Vec3 centre = pose_.origin + transformDir(mounted_.anchorRotation, marker);
   const Vec3 normal = normalize(viewer - centre);
   const Vec3 up = std::abs(normal.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0};
   // About four degrees across, capped to fit the cushion at a distance.
   const float radius = std::min(length(viewer - centre) * 0.044f, 0.13f);
+  // The baked point can lie on the backrest. Lift the star and its ring
+  // just clear of that surface, still behind any intervening chairs.
+  if (&destination == recommendedSeat()) centre = centre + normal * radius;
   const Vec3 a = normalize(cross(up, normal)) * radius, b = cross(normal, a);
   return Quad{centre - a - b, centre + a - b, centre - a + b, centre + a + b};
 }
@@ -156,10 +194,6 @@ void RoomSeats::update(const Frame& frame) {
   const Vec3 origin = pose_.pointInRoom(hand.aimPosition), dir = pose_.directionInRoom(hand.pointDir);
   const RoomSeat* target = pointedSeat(*room_, *seat_, previous, origin, dir);
   if (!target || (frame.picture && onPicture(hand, mounted_, *frame.picture))) return;
-  if (hand.selectPressed) {
-    state_ = Hiding{target};
-    dip_.to(1, kToBlack, frame.now);
-  } else {
-    seated.hovered = target;
-  }
+  if (hand.selectPressed) moveTo(*target, frame.now);
+  else seated.hovered = target;
 }

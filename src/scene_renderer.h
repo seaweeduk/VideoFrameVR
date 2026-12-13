@@ -61,6 +61,7 @@ enum PointerFlag : uint32_t {
   kPointerDot = 1,
   kPointerBeam = 2,
   kPointerRing = 4,
+  kPointerStar = 8,
 };
 struct PointerPush {
   using vec4 = float[4];

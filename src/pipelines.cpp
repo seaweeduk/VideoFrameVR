@@ -143,6 +143,8 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
     {kScreen, "screen", {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kBlended, {}, Target::Both}},
     {kPanel, "panel", {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended, {}, Target::Both}},
     {kPointer, "pointer", {kSpirv_pointer_vert, kSpirv_pointer_frag, kStrip, kBlended, {}, Target::Both}},
+    {kSeatStar, "seat star",
+     {kSpirv_pointer_vert, kSpirv_pointer_frag, kStrip, kBlended, {}, Target::RoomReadOnly}},
     {kPreview, "preview", {kSpirv_preview_vert, kSpirv_preview_frag, kStrip, kBlended, {}, Target::Both}},
     {kSurroundMask, "surround (mask first)",
      {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
@@ -418,7 +420,8 @@ void Pipelines::addRoomCapture(std::vector<Job>& jobs, Desc screen, VkPipeline& 
 void Pipelines::addVariants(std::vector<Job>& jobs, const Desc& desc, const char* name,
                             Variants& variants, VkPipelineLayout layout) {
   for (bool depth : {false, true}) {
-    if (depth ? desc.target == Target::Scene : desc.target == Target::RoomMesh) continue;
+    if (depth && desc.target == Target::Scene) continue;
+    if (!depth && (desc.target == Target::RoomMesh || desc.target == Target::RoomReadOnly)) continue;
     const VkRenderPass main = depth ? roomPass_ : eyePass_;
     const VkRenderPass plain = depth ? plainRoomPass_ : plainEyePass_;
     Desc variant = desc;
@@ -668,8 +671,10 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
       VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
   multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
   VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-  depth.depthTestEnable = depth.depthWriteEnable = mesh;
-  depth.depthCompareOp = VK_COMPARE_OP_LESS;
+  const bool readOnly = desc.target == Target::RoomReadOnly;
+  depth.depthTestEnable = mesh || readOnly;
+  depth.depthWriteEnable = mesh;
+  depth.depthCompareOp = readOnly ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_LESS;
   VkPipelineColorBlendAttachmentState attachment{};
   attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                               VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;

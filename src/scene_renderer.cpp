@@ -567,9 +567,17 @@ void SceneRenderer::drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeDat
     } else if (const QuadsItem* quads = std::get_if<QuadsItem>(&item)) {
       bind(Pipelines::kPointer);
       for (const Quad& q : quads->quads) drawPointer(cmd, q, 0, pointer);
-    } else if (const RingItem* ring = std::get_if<RingItem>(&item)) {
-      bind(Pipelines::kPointer);
-      drawPointer(cmd, ring->corners, kPointerRing, pointer);
+    } else if (const auto* marker = std::get_if<SeatMarker>(&item)) {
+      // Other chairs can hide the star as the viewer leans. Keep the
+      // pointer's target ring visible whenever the trigger would move.
+      using Style = SeatMarker::Style;
+      const bool star = marker->style == Style::Star;
+      if (star && !pass.depth) continue;
+      bind(star ? Pipelines::kSeatStar : Pipelines::kPointer);
+      const float gold[4] = {1.0f, 0.62f, 0.095f, 1.0f};
+      uint32_t flags = star ? kPointerStar : kPointerRing;
+      if (marker->style == Style::GoldRing) flags |= kPointerStar;
+      drawPointer(cmd, marker->corners, flags, marker->style == Style::Ring ? pointer : gold);
     } else if (const LaserItem* laser = std::get_if<LaserItem>(&item)) {
       bind(Pipelines::kPointer);
       const Vec3 from = laser->from, to = laser->to;

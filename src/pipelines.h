@@ -32,6 +32,7 @@ class Pipelines {
     kScreen,
     kPanel,
     kPointer,
+    kSeatStar,
     kPreview,
     kSurroundMask,
     kSurroundSharpen,
@@ -124,9 +125,8 @@ class Pipelines {
    private:
     static void gap() { assert(false && "set every lower constant id first"); }
   };
-  // A room uses a different render pass. Only the flat screen and what
-  // goes over it need pipelines compatible with both kinds of pass.
-  enum class Target { Scene, Both, RoomMesh };
+  // The room mesh writes depth. The recommended seat star only tests it.
+  enum class Target { Scene, Both, RoomMesh, RoomReadOnly };
   // A pipeline's shaders and fixed state.
   struct Desc {
     Shader vertex;

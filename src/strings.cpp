@@ -339,6 +339,8 @@ constexpr Strings englishStrings() {
   s.hideBars = "Hide black bars";
   s.screenHint = "Stick: distance; grip+stick: size. Trigger on a corner: resize.";
   s.fixedScreen = "The screen is fixed in this room.";
+  s.useRecommendedSeat = "Use recommended seat";
+  s.inRecommendedSeat = "In recommended seat";
   s.screenResetHint = "Defaults: 300 cm high, 300 cm away, not raised, curve 1";
   s.stash.group = "Stash";
   s.stash.offHint = "Browse Stash by performer, tag or studio. Off: nothing sent or stored.";

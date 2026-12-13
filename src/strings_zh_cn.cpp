@@ -303,6 +303,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.screenDistance = "距离";
   s.screenSize = "大小";
   s.fixedScreen = "此房间的屏幕是固定的。";
+  s.useRecommendedSeat = "移至推荐座位";
+  s.inRecommendedSeat = "已在推荐座位";
   s.screenElevation = "垂直位置";
   s.screenCurve = "曲率";
   s.hideBars = "隐藏黑边";

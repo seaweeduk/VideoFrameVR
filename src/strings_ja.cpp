@@ -303,6 +303,8 @@ Strings japaneseStrings(const Strings& english) {
   s.screenDistance = "距離";
   s.screenSize = "サイズ";
   s.fixedScreen = "この部屋ではスクリーンが固定されています。";
+  s.useRecommendedSeat = "おすすめの席に移動";
+  s.inRecommendedSeat = "おすすめの席に着席中";
   s.screenElevation = "上下位置";
   s.screenCurve = "湾曲度";
   s.hideBars = "黒帯を隠す";

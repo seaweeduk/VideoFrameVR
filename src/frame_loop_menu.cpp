@@ -142,7 +142,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.opacityApplies = canBlend;
   fillSettings(view, settings);
   running.fill(view);
-  view.fixedScreen = roomSeats.active();
+  roomSeats.fill(view);
   sound.fill(view);
   session.fill(view);
   passthrough.fill(view, blended, roomMatching, now);

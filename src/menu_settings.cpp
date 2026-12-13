@@ -239,6 +239,14 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
     environment(t.browsingEnvironment, Dropdown::Environment, view_.environment, MenuCommand::SetEnvironment);
     environment(t.playbackEnvironment, Dropdown::PlaybackEnvironment, view_.playbackEnvironment,
                 MenuCommand::SetPlaybackEnvironment);
+    if (view_.inRecommendedSeat.has_value()) {
+      const bool seated = *view_.inRecommendedSeat;
+      Button& seat = view.button(seated ? t.inRecommendedSeat : t.useRecommendedSeat,
+                                 command(MenuCommand::UseRecommendedSeat)).control();
+      seat.icon = Icon::StarFilled;
+      seat.w = view.rowWidth() - kit::kSpace;
+      seat.bare = seat.disabled = seated;
+    }
     const AutoPassthroughStrings& pt = t.autoPassthrough;
     // Only where the room can show: the runtime blends the eye images over
     // it, or on a PC whose runtime doesn't, the room is drawn in key green
@@ -413,6 +421,7 @@ void Menu::Impl::checkSettingsFit() {
   v.pointerColour = kAccentCustom;
   v.accent.preset = kAccentCustom;
   v.menuDepth = true;
+  v.inRecommendedSeat = false;
   v.diagnostics = DiagnosticsExport::State::Saved;
   v.diagnosticsFile = "videoframevr-diagnostics-20261116-214032.zip";
   v.remoteControl = true;
