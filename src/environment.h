@@ -7,12 +7,12 @@
 // light shafts over a horizon and a tiled floor, or Afterglow, our own
 // (shaders/afterglow.frag): a calm sky over a dark floor, lit by the
 // picture. Persisted by name (settings.cpp); new ones go at the end.
-enum class Environment { None, NightSky, SteamVr, Afterglow, ScreeningRoom };
-constexpr int kEnvironmentCount = 5;
+enum class Environment { None, NightSky, SteamVr, Afterglow, ScreeningRoom, Cinema };
+constexpr int kEnvironmentCount = 6;
 
 inline const char* environmentName(Environment e) {
   static const char* const names[kEnvironmentCount] = {
-      "none", "night_sky", "steamvr", "afterglow", "screening_room"};
+      "none", "night_sky", "steamvr", "afterglow", "screening_room", "cinema"};
   return names[static_cast<int>(e)];
 }
 

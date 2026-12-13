@@ -1,6 +1,7 @@
 # Baked rooms
 
-`screening.room` is a six-seat home cinema. The renderer takes one indexed
+`screening.room` is a six-seat home cinema. `cinema.room` has ten rows of
+seventeen seats facing a 16 × 9 m screen. The renderer takes one indexed
 mesh and one atlas. The movie is drawn separately. Leave the screen wall dark
 and clear of furniture, including at the edges of a curved screen.
 
@@ -59,11 +60,15 @@ and clear of furniture, including at the edges of a curved screen.
    large diagonal faces if their bounding boxes reach the eyes.
    The packer also traces each seat's sightline to every other target.
    If a chair back hides the cushion, the ring appears on the first visible
-   surface along that line. Check the view from each seat and repack after
-   moving furniture or changing the seat list. The `VRR4` file stores these
+   surface along that line. A ring more than half a cushion width to the side
+   or a full cushion depth away is too far from its chair, so the pointer
+   skips that destination. Check that every seat can be reached and left,
+   including via intermediate seats, and repack after moving furniture or
+   changing the seat list. The `VRR4` file stores these
    ring positions after the seats, one row per viewer in seat order.
-5. Build in the packed file alongside `screening.room` and register it in
-   `roomAsset`. Give it a `RoomScreen`: width, height, distance down -Z,
+5. Add the packed file to `room_files` in `CMakeLists.txt`, embed it with
+   `EMBED_ROOM` in `src/room_asset.cpp` and register it in `roomAsset`.
+   Give it a `RoomScreen`: width, height, distance down -Z,
    elevation and curve. The screen is centred on X = 0. Size the backing
    to cover the full mount and check both bottom corners from every seat.
    Append its stable name to `environment.h` and its display

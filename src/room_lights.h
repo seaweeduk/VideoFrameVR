@@ -8,6 +8,8 @@
 struct RoomLightPush {
   float zones[2][4][4] = {};
   float house = 1;
+
+  void boostBrightScenes();
 };
 static_assert(sizeof(RoomLightPush) == 132, "room.vert");
 
