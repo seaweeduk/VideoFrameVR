@@ -214,6 +214,7 @@ class Pipelines {
   // Q08C or TP10, opaque 180 with the density map, no flip or picture effects.
   VkPipeline frontHemisphere(SurroundSource source) const { return front_[source]; }
   VkPipeline correctedFront(SurroundSource source) const { return correctedFront_[source]; }
+  VkPipeline correctedFish(SurroundSource source) const { return correctedFish_[source]; }
   // A common mode's pipeline, with this finish.
   VkPipeline surround(SurroundProjection projection, SurroundSource source, SurroundCut cut,
                       bool plain, SurroundFinish finish) const {
@@ -376,6 +377,7 @@ class Pipelines {
   VkPipeline surround_[kFinishCount][2][kProjectionCount][kSourceCount][kCutCount] = {};
   VkPipeline front_[kSourceCount] = {};
   VkPipeline correctedFront_[kSourceCount] = {};
+  VkPipeline correctedFish_[kSourceCount] = {};
   // Mask read after or before the picture; without and with the tone look.
   VkPipeline keyed_[2][2][kSourceCount] = {};
   VkPipeline keyDistance_[kSourceCount] = {}, keyReach_ = VK_NULL_HANDLE;
