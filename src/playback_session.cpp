@@ -219,6 +219,7 @@ void PlaybackSession::close() {
   stickSeek.cancel(StickSeek::Resume::No);
   seekPreview.close();
   running.currentFile.clear();
+  running.video.take(VideoSettings{}, VideoSettings::kAudio);
   running.streamOshash.clear();
   // The scene as at start: the night sky (if on), not the last video's.
   running.format = VideoFormat{};
@@ -600,6 +601,10 @@ void PlaybackSession::detectFormat() {
     guessed = guessFormat(running.currentFile, knownWidth, knownHeight, views);
     applyGuess();
   }
+}
+
+bool PlaybackSession::flatVideo() const {
+  return knownWidth > 0 && status().video && running.format.projection == Projection::Flat;
 }
 
 void PlaybackSession::applyGuess() {

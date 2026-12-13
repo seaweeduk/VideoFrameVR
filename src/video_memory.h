@@ -135,6 +135,11 @@ struct VideoSettings {
   // A volume stored by older versions for this video (-1 none): kept as it
   // is, no longer applied (the volume is a setting for all videos).
   int volume = -1;
+  // Add the file's sync correction to the device offset. Each mix choice
+  // follows the user's current default until changed for this video.
+  int audioTrimMs = 0;
+  std::optional<int> dialogueBoost;
+  std::optional<bool> reduceLoud;
   GreenScreen greenScreen;
   bool hasFocus = false;  // stereo focus set for this video, else the defaults apply
   FocusSettings focus;
@@ -178,7 +183,7 @@ struct VideoSettings {
            greenCheckVersion == 0 && fillCheckVersion == 0 && !packedMask && opacity == 100 &&
            maskLayersVersion == 0 &&
            !maskLayersFound && !secondLayerHidden && formatCheckVersion == 0 &&
-           barsCheck.version == 0;
+           barsCheck.version == 0 && !audioTrimMs && !dialogueBoost && !reduceLoud;
   }
 
   // The parts the user changes one at a time.
@@ -188,7 +193,9 @@ struct VideoSettings {
                          kOpacity = 8192, kWarmth = 16384, kTint = 32768, kExposure = 65536,
                          kMaskLayers = 131072, kSecondLayer = 262144, kFillCheck = 524288,
                          kFormatCheck = 1048576, kOriginUp = 2097152, kOriginRight = 4194304,
-                         kBarsCheck = 8388608, kAll = 16777215,
+                         kBarsCheck = 8388608, kAudioTrim = 1u << 24, kDialogue = 1u << 25,
+                         kReduceLoud = 1u << 26, kAll = (1u << 27) - 1,
+                         kAudio = kAudioTrim | kDialogue | kReduceLoud,
                          kBalance = kWarmth | kTint | kExposure,
                          kPicture = kBrightness | kContrast | kSaturation | kBalance | kZoom,
                          kViewpoint = kOriginForward | kOriginUp | kOriginRight };
@@ -244,6 +251,9 @@ struct VideoSettings {
     if (parts & kBarsCheck) barsCheck = other.barsCheck;
     if (parts & kOpacity) opacity = other.opacity;
     if (parts & kVolume) volume = other.volume;
+    if (parts & kAudioTrim) audioTrimMs = other.audioTrimMs;
+    if (parts & kDialogue) dialogueBoost = other.dialogueBoost;
+    if (parts & kReduceLoud) reduceLoud = other.reduceLoud;
     if (parts & kGreenScreen) greenScreen = other.greenScreen;
     if (parts & kFocus) {
       hasFocus = other.hasFocus;
@@ -269,7 +279,8 @@ struct VideoSettings {
            opacity == o.opacity && maskLayersVersion == o.maskLayersVersion &&
            maskLayersFound == o.maskLayersFound && secondLayerHidden == o.secondLayerHidden &&
            formatCheckVersion == o.formatCheckVersion && eyesAlike == o.eyesAlike &&
-           barsCheck == o.barsCheck;
+           barsCheck == o.barsCheck && audioTrimMs == o.audioTrimMs &&
+           dialogueBoost == o.dialogueBoost && reduceLoud == o.reduceLoud;
   }
   bool operator!=(const VideoSettings& o) const { return !(*this == o); }
 };

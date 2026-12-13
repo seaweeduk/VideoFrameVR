@@ -64,9 +64,14 @@ constexpr int maxVolumeChoice(int v) {
 }
 // Milliseconds the sound plays earlier (later if negative): what the headphones take.
 constexpr ValueRange kAudioOffset{-1000, 1000, 10};
+constexpr ValueRange kSoundstageWidth{50, 150, 1};
+constexpr ValueRange kChannelLevel{-12, 6, 1};  // dB relative to the film mix
+constexpr ValueRange kDialogueBoost{0, 2, 1};  // steps of 3 dB
+constexpr int kDialogueStepDb = 3;
 // Opacity, Match the room's strengths, the key's sliders, the menu colour's
 // brightness and saturation.
 constexpr ValueRange kPercent{0, 100, 1};
+constexpr ValueRange kReflectionStrength{1, kPercent.most, kPercent.step};
 constexpr ValueRange kAccentHue{0, 359, 1};  // the menu's and the pointer's own colour, degrees
 // Brightness, contrast, saturation (mpv's), warmth, tint and exposure.
 constexpr ValueRange kPicture{-100, 100, 1};

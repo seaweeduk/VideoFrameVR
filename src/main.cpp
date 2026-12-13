@@ -463,7 +463,7 @@ int run(Options opts) {
   menu.setFolderMemory(&folders);
   menu.setStartDirectory(settings.lastFolder);
   menu.setGallery(settings.gallery);
-  menu.setVideoSettingsThisVideo(settings.videoSettingsThisVideo);
+  menu.setVideoSection(settings.videoSection);
   menu.setKeyboardLayout(settings.keyboardLayout, settings.keyboardOther);
 
   RunningVideo running{player, settings, library};

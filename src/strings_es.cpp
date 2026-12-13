@@ -1268,10 +1268,36 @@ Strings spanishStrings(const Strings& english) {
   s.afterVideo.tips[1] = "El vídeo vuelve a empezar cada vez que termina. No se conserva al salir del reproductor.";
   s.afterVideo.tips[2] = "Continúa con el vídeo siguiente de la carpeta o lista desde la que se abrió este.";
   s.afterVideo.tips[3] = "Continúa por la carpeta o lista en orden aleatorio. «Vídeo anterior» y «Vídeo siguiente» también lo siguen. No se conserva al salir del reproductor.";
-  s.sound.group = "Sonido";
+  s.sound.group = "Audio";
+  s.sound.all = "Todos los vídeos";
+  s.sound.mix = "Mezcla espacial predeterminada";
+  s.sound.room = "Altavoces virtuales";
+  s.sound.trim = "Corrección";
+  s.sound.trimHint = "Se suma al desfase solo en este vídeo. Los valores positivos adelantan el sonido.";
+  s.sound.resetHint = "Quita la corrección de este vídeo y usa la mezcla predeterminada.";
+  s.sound.follow = "Auto";
+  s.sound.followHint = "Auto usa la mezcla predeterminada. La corrección se suma al desfase solo en este vídeo.";
+  s.sound.vrBypass = "Los vídeos de RV conservan su sonido original. El audio espacial solo se aplica a la pantalla plana.";
+  s.sound.audioBypass = "El audio espacial no está disponible. Este vídeo usa su sonido original.";
+  s.sound.reflections = "Reflexiones de la sala";
+  s.sound.reflectionsHint = "Desactívalas para ahorrar recursos. El sonido seguirá en la pantalla.";
+  s.sound.dialogue = "Diálogos";
+  s.sound.dialogueHint = "Realza el canal central, que suele llevar las voces. No afecta a las pistas estéreo ni mono.";
+  s.sound.reduce = "Suavizar sonidos fuertes";
+  s.sound.reduceHint = "Reduce el volumen de las escenas ruidosas sin bajar las voces suaves.";
+  s.sound.surround = "Envolvente";
+  s.sound.surroundHint = "Ajusta los altavoces laterales y traseros en pistas envolventes.";
+  s.sound.lfe = "Subwoofer";
+  s.sound.lfeHint = "Ajusta solo el canal de efectos de baja frecuencia, si lo hay.";
   s.sound.maxVolume = "Volumen máx.";
   s.sound.maxVolumeHint = "Si el vídeo se oye bajo, puedes subir el volumen por encima del 100 %. Los sonidos fuertes pueden distorsionarse.";
   s.sound.audioOffset = "Desfase";
+  s.sound.spatialAudio = "Audio espacial";
+  s.sound.spatialAudioHint = "Al girar la cabeza, el sonido sigue en la pantalla. Para los altavoces del visor o auriculares. Se desactiva en vídeos de RV.";
+  s.sound.soundstageWidth = "Amplitud";
+  s.sound.soundstageWidthHint = "Acerca o separa los altavoces frontales virtuales.";
+  s.sound.roomEffect = "Intensidad";
+  s.sound.roomEffectHint = "Hay menos reflexiones al aire libre y ninguna en la oscuridad o con vista del entorno real.";
   s.sound.audioOffsetHint =
       "Por encima de 0 el sonido se adelanta; por debajo, se retrasa. Con auriculares Bluetooth, "
       "sube el valor hasta que las voces coincidan con el movimiento de los labios.";

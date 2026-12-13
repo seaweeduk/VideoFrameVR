@@ -1268,10 +1268,36 @@ Strings frenchStrings(const Strings& english) {
   s.afterVideo.tips[1] = "La vidéo recommence chaque fois qu'elle se termine. N'est pas conservé quand vous quittez le lecteur.";
   s.afterVideo.tips[2] = "Continue avec la vidéo suivante du dossier ou de la liste d'où celle-ci a été ouverte.";
   s.afterVideo.tips[3] = "Continue dans le dossier ou la liste dans un ordre aléatoire. « Vidéo précédente » et « Vidéo suivante » le suivent aussi. N'est pas conservé quand vous quittez le lecteur.";
-  s.sound.group = "Son";
+  s.sound.group = "Audio";
+  s.sound.all = "Toutes les vidéos";
+  s.sound.mix = "Mixage spatial par défaut";
+  s.sound.room = "Enceintes virtuelles";
+  s.sound.trim = "Correction";
+  s.sound.trimHint = "S’ajoute au décalage audio pour cette vidéo. Une valeur positive avance le son.";
+  s.sound.resetHint = "Supprimer la correction de cette vidéo et rétablir le mixage par défaut.";
+  s.sound.follow = "Auto";
+  s.sound.followHint = "Auto suit le mixage par défaut. La correction s’ajoute au décalage audio pour cette vidéo uniquement.";
+  s.sound.vrBypass = "Les vidéos VR gardent le son d’origine. Le son spatial ne s’applique qu’à l’écran plat.";
+  s.sound.audioBypass = "Le son spatial est indisponible. Cette vidéo conserve le son d’origine.";
+  s.sound.reflections = "Réflexions de la salle";
+  s.sound.reflectionsHint = "Les désactiver réduit les calculs. Le son reste à l’écran.";
+  s.sound.dialogue = "Dialogues";
+  s.sound.dialogueHint = "Renforce le canal central, qui porte souvent les voix. Sans effet sur les pistes stéréo ou mono.";
+  s.sound.reduce = "Atténuer les sons forts";
+  s.sound.reduceHint = "Atténue les scènes bruyantes sans baisser les voix discrètes.";
+  s.sound.surround = "Surround";
+  s.sound.surroundHint = "Règle les enceintes latérales et arrière des pistes surround.";
+  s.sound.lfe = "Caisson de graves";
+  s.sound.lfeHint = "Règle uniquement le canal des effets graves, s’il existe.";
   s.sound.maxVolume = "Volume max.";
   s.sound.maxVolumeHint = "Au-delà de 100 %, vous pouvez amplifier le son des vidéos peu audibles. Les passages forts risquent de saturer.";
   s.sound.audioOffset = "Synchro audio";
+  s.sound.spatialAudio = "Son spatial";
+  s.sound.spatialAudioHint = "Le son reste à l’écran quand vous tournez la tête. Pour les haut-parleurs du casque ou les écouteurs. Désactivé en vidéo VR.";
+  s.sound.soundstageWidth = "Largeur sonore";
+  s.sound.soundstageWidthHint = "Rapproche ou écarte les enceintes virtuelles avant.";
+  s.sound.roomEffect = "Intensité";
+  s.sound.roomEffectHint = "Les réflexions sont plus faibles dehors et absentes dans le noir ou en transparence.";
   s.sound.audioOffsetHint =
       "Au-dessus de 0, le son arrive plus tôt ; en dessous, plus tard. Avec un casque Bluetooth, "
       "augmentez la valeur jusqu’à ce que les voix suivent le mouvement des lèvres.";

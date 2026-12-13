@@ -1234,13 +1234,39 @@ struct AfterVideoStrings {
 
 // Video settings' colour balance (colour_balance.h) in the Picture group, and
 // Match the room (room_light.h) in the Passthrough group.
-// Video settings' Sound group: for all videos.
+// Video settings' Audio tab.
 struct SoundStrings {
   const char* group;
+  const char* all;
+  const char* mix;
+  const char* room;
+  const char* trim;
+  const char* trimHint;
+  const char* resetHint;
+  const char* follow;
+  const char* followHint;
+  const char* vrBypass;
+  const char* audioBypass;
+  const char* reflections;
+  const char* reflectionsHint;
+  const char* dialogue;
+  const char* dialogueHint;
+  const char* reduce;
+  const char* reduceHint;
+  const char* surround;
+  const char* surroundHint;
+  const char* lfe;
+  const char* lfeHint;
   const char* maxVolume;  // choice: the highest the volume goes, percent
   const char* maxVolumeHint;
   const char* audioOffset;  // the sound earlier or later than the picture, milliseconds
   const char* audioOffsetHint;
+  const char* spatialAudio;
+  const char* spatialAudioHint;
+  const char* soundstageWidth;
+  const char* soundstageWidthHint;
+  const char* roomEffect;
+  const char* roomEffectHint;
 };
 
 struct ColourBalanceStrings {

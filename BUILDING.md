@@ -4,6 +4,13 @@ These steps build the app for development on a desktop. Releases are built with
 [packaging/release](packaging/release/README.md) instead, which pins and builds
 every dependency itself.
 
+The packaged builds include head-tracked audio. For a desktop development build
+with that option, use the release recipe's libmpv (including
+`packaging/mpv/mpv-spatial.patch`) and Steam Audio 4.8.1, then configure CMake with
+`-DVIDEOFRAMEVR_SPATIAL_AUDIO=ON -DCMAKE_PREFIX_PATH=/path/to/prefix`.
+Python 3 bakes the room acoustics during the build. The sound controls for this
+feature are hidden when using stock libmpv.
+
 ## Dependencies (Ubuntu 26.04)
 
 ```sh

@@ -49,6 +49,7 @@ constexpr uint64_t kLoadReply = uint64_t(1) << 37;
 constexpr uint64_t kViewsReply = uint64_t(1) << 38;
 constexpr uint64_t kTitleReply = uint64_t(1) << 39;
 constexpr uint64_t kDurationReply = uint64_t(1) << 40;
+constexpr uint64_t kAudioTimingReply = uint64_t(1) << 41;
 constexpr uint64_t kPixelPathReply = 2;
 constexpr uint64_t kCommandReply = 3;
 // How long the last file may take to close before a switch counts as failed.
@@ -317,6 +318,7 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
     }
   }
 
+  spatial_.attach(mpv_);
   if (mpv_initialize(mpv_) < 0) {
     std::fprintf(stderr, "mpv_initialize failed\n");
     return false;
@@ -1122,6 +1124,12 @@ void VideoPlayer::onVideoReconfig() {
 
 void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
   if (lastFileOnly()) return;  // the last file's
+  if (ev->reply_userdata == kAudioTimingReply + loadRequest_ && ev->error >= 0) {
+    const auto* prop = static_cast<mpv_event_property*>(ev->data);
+    if (prop->format == MPV_FORMAT_STRING)
+      std::printf("[audio-timing] file=%llu %s\n", static_cast<unsigned long long>(timingState_.file),
+                  *static_cast<char**>(prop->data));
+  }
   if (ev->reply_userdata == kTracksReply + loadRequest_ && current_ && ev->error >= 0 &&
       sleep_.awake()) {
     const auto* prop = static_cast<mpv_event_property*>(ev->data);
@@ -1967,6 +1975,8 @@ void VideoPlayer::logTiming(bool controlsVisible, bool previewBusy, bool xrRende
   t.xrFocused += xrFocused;
   const double elapsed = now - t.since;
   if (elapsed < 2) return;
+  if (spatialAvailable() && current_ && !playback_.paused)
+    mpv_get_property_async(mpv_, kAudioTimingReply + loadRequest_, "ao-queue-timing", MPV_FORMAT_STRING);
   const auto delta = [](int64_t value, int64_t previous) -> long long {
     // mpv can reset counters. Do not turn a reset/unavailable value into a
     // negative drop count or mix the previous file into the new interval.

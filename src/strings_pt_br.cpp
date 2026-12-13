@@ -1268,10 +1268,36 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.afterVideo.tips[1] = "O vídeo recomeça sempre que termina. Não é mantido ao sair do player.";
   s.afterVideo.tips[2] = "Continua com o próximo vídeo da pasta ou lista de onde este foi aberto.";
   s.afterVideo.tips[3] = "Continua pela pasta ou lista em ordem aleatória. “Vídeo anterior” e “Próximo vídeo” também a seguem. Não é mantido ao sair do player.";
-  s.sound.group = "Som";
+  s.sound.group = "Áudio";
+  s.sound.all = "Todos os vídeos";
+  s.sound.mix = "Mixagem espacial padrão";
+  s.sound.room = "Alto-falantes virtuais";
+  s.sound.trim = "Correção";
+  s.sound.trimHint = "Soma à sincronia só neste vídeo. Valores positivos adiantam o som.";
+  s.sound.resetHint = "Limpa a correção deste vídeo e usa a mixagem padrão.";
+  s.sound.follow = "Auto";
+  s.sound.followHint = "Auto usa a mixagem padrão. A correção se soma à sincronia só neste vídeo.";
+  s.sound.vrBypass = "Vídeos em RV mantêm o som original. O áudio espacial só se aplica à tela plana.";
+  s.sound.audioBypass = "O áudio espacial não está disponível. Este vídeo usa o som original.";
+  s.sound.reflections = "Reflexões da sala";
+  s.sound.reflectionsHint = "Desative para economizar processamento. O som continua na tela.";
+  s.sound.dialogue = "Diálogos";
+  s.sound.dialogueHint = "Realça o canal central, que costuma trazer as vozes. Não afeta faixas estéreo ou mono.";
+  s.sound.reduce = "Reduzir sons altos";
+  s.sound.reduceHint = "Suaviza cenas barulhentas sem baixar as vozes mais discretas.";
+  s.sound.surround = "Surround";
+  s.sound.surroundHint = "Ajuste os alto-falantes laterais e traseiros nas faixas surround.";
+  s.sound.lfe = "Subwoofer";
+  s.sound.lfeHint = "Ajuste só o canal de efeitos de baixa frequência, se houver.";
   s.sound.maxVolume = "Volume máx.";
   s.sound.maxVolumeHint = "Acima de 100 %, dá para aumentar mais o volume de vídeos com som baixo. O som pode distorcer nos trechos mais altos.";
   s.sound.audioOffset = "Sincronia";
+  s.sound.spatialAudio = "Áudio espacial";
+  s.sound.spatialAudioHint = "O som fica na tela quando você vira a cabeça. Para os alto-falantes do headset ou fones de ouvido. Desativado em vídeos de RV.";
+  s.sound.soundstageWidth = "Largura do som";
+  s.sound.soundstageWidthHint = "Aproxime ou afaste os alto-falantes virtuais da frente.";
+  s.sound.roomEffect = "Intensidade";
+  s.sound.roomEffectHint = "Há menos reflexões ao ar livre e nenhuma no escuro ou com a visão do ambiente real.";
   s.sound.audioOffsetHint =
       "Acima de 0 o som se adianta; abaixo, se atrasa. Com fones Bluetooth, aumente o valor "
       "até as vozes coincidirem com o movimento dos lábios.";

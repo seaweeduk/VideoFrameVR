@@ -156,6 +156,29 @@ void RunningVideo::applyPassthroughToggle(bool available, Passthrough& passthrou
 
 bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough, bool pictureOpen) {
   switch (c.type) {
+    case MenuCommand::SetVideoAudioTrim:
+    case MenuCommand::SetVideoDialogueBoost:
+    case MenuCommand::SetVideoReduceLoud:
+    case MenuCommand::ResetVideoAudio:
+      if (!pictureOpen || currentFile.empty() || isPhotoFile(currentFile)) break;
+      if (c.type == MenuCommand::SetVideoAudioTrim) {
+        const auto range = value_range::kAudioOffset;
+        video.audioTrimMs = std::clamp(static_cast<int>(c.value), range.least, range.most);
+        storeVideoSoon(VideoSettings::kAudioTrim);
+      } else if (c.type == MenuCommand::SetVideoDialogueBoost) {
+        const auto range = value_range::kDialogueBoost;
+        if (c.value < 0) video.dialogueBoost.reset();
+        else video.dialogueBoost = std::clamp(static_cast<int>(c.value), range.least, range.most);
+        storeVideo(VideoSettings::kDialogue);
+      } else if (c.type == MenuCommand::SetVideoReduceLoud) {
+        if (c.value < 0) video.reduceLoud.reset();
+        else video.reduceLoud = c.value != 0;
+        storeVideo(VideoSettings::kReduceLoud);
+      } else {
+        video.take(VideoSettings{}, VideoSettings::kAudio);
+        storeVideo(VideoSettings::kAudio);
+      }
+      break;
     case MenuCommand::SetBrightness:
       video.brightness = static_cast<int>(c.value);
       applyPicture(VideoSettings::kBrightness);
@@ -287,6 +310,9 @@ bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough, bool p
 }
 
 void RunningVideo::fill(MenuView& view) const {
+  view.audioTrimMs = video.audioTrimMs;
+  view.videoDialogueBoost = video.dialogueBoost;
+  view.videoReduceLoud = video.reduceLoud;
   view.format = format;
   view.halfPacked = isHalfPacked(format);
   view.screen = ScreenView::of(screen.size);

@@ -268,6 +268,10 @@ add_executable(videoframevr
   src/sftp.cpp
   src/smb.cpp
   src/sound.cpp
+  src/spatial_acoustics.cpp
+  src/spatial_output.cpp
+  src/spatial_renderer.cpp
+  src/spatial_room.cpp
   src/sqlite_util.cpp
   src/stash_commands.cpp
   src/stash.cpp
@@ -320,6 +324,22 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LIBRARY_SCHEMA_
 file(READ ${LIBRARY_SCHEMA_SQL} LIBRARY_SCHEMA)
 configure_file(src/library_schema.h.in generated/library_schema.h @ONLY)
 target_include_directories(videoframevr PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+option(VIDEOFRAMEVR_SPATIAL_AUDIO "Build with Steam Audio and the spatial libmpv callback" OFF)
+if(VIDEOFRAMEVR_SPATIAL_AUDIO)
+  find_path(STEAM_AUDIO_INCLUDE_DIR phonon.h REQUIRED)
+  find_library(STEAM_AUDIO_LIBRARY phonon REQUIRED)
+  find_program(PYTHON_PROGRAM python3 REQUIRED)
+  target_compile_definitions(videoframevr PRIVATE HAVE_STEAM_AUDIO)
+  target_include_directories(videoframevr SYSTEM PRIVATE "${STEAM_AUDIO_INCLUDE_DIR}")
+  target_link_libraries(videoframevr PRIVATE "${STEAM_AUDIO_LIBRARY}")
+  set(acoustic_bake "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms/acoustics.py")
+  set(acoustic_data "${CMAKE_CURRENT_BINARY_DIR}/generated/acoustic_seats.inc")
+  file(GLOB acoustic_rooms CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms/*.room")
+  add_custom_command(OUTPUT "${acoustic_data}"
+    COMMAND "${PYTHON_PROGRAM}" "${acoustic_bake}" "${acoustic_data}" ${acoustic_rooms}
+    DEPENDS "${acoustic_bake}" ${acoustic_rooms} VERBATIM)
+  set_source_files_properties(src/spatial_acoustics.cpp PROPERTIES OBJECT_DEPENDS "${acoustic_data}")
+endif()
 target_include_directories(videoframevr SYSTEM PRIVATE ${CGLTF_INCLUDE_DIR})
 
 # The LTC lookup tables (packaging/ltc/README.md), checked and built in:

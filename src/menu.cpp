@@ -50,8 +50,8 @@ void Menu::setStartDirectory(const std::string& dir) { impl_->setStartDirectory(
 const std::string& Menu::directory() const { return impl_->directory(); }
 void Menu::setGallery(bool gallery) { impl_->setGallery(gallery); }
 bool Menu::gallery() const { return impl_->gallery(); }
-void Menu::setVideoSettingsThisVideo(bool thisVideo) { impl_->setVideoSettingsThisVideo(thisVideo); }
-bool Menu::videoSettingsThisVideo() const { return impl_->videoSettingsThisVideo(); }
+void Menu::setVideoSection(VideoSection section) { impl_->setVideoSection(section); }
+VideoSection Menu::videoSection() const { return impl_->videoSection(); }
 void Menu::update(const MenuView& view) { impl_->update(view); }
 MenuView& Menu::nextView() { return impl_->nextView(); }
 void Menu::setPointer(int panel, float u, float v) { impl_->setPointer(panel, u, v); }
@@ -276,7 +276,8 @@ Menu::Impl::ViewChanges Menu::Impl::compareView(const MenuView& view) {
 void Menu::Impl::updateBeforeSwap(const MenuView& view, const Accent& accent, bool changed) {
   // These values change only their slider rows, not the strip or the page's layout.
   const auto& [brightness, contrast, saturation, balance, matchColour, matchBrightness, zoom,
-               viewpoint, opacity, sharpen, audioOffsetMs, screen, subtitleSize, subtitleRaise,
+               viewpoint, opacity, sharpen, audioOffsetMs, soundstageWidth, roomEffect, surroundDb, lfeDb,
+               audioTrimMs, screen, subtitleSize, subtitleRaise,
                subtitleDistance, menuNearest, menuDistance, pointerHue, appFps] = static_cast<const MenuViewRows&>(view);
   if (brightness != view_.brightness) sliderChanged(MenuCommand::SetBrightness);
   if (contrast != view_.contrast) sliderChanged(MenuCommand::SetContrast);
@@ -292,6 +293,11 @@ void Menu::Impl::updateBeforeSwap(const MenuView& view, const Accent& accent, bo
   if (opacity != view_.opacity) sliderChanged(MenuCommand::SetOpacity);
   if (sharpen != view_.sharpen) sliderChanged(MenuCommand::SetSharpen);
   if (audioOffsetMs != view_.audioOffsetMs) sliderChanged(MenuCommand::SetAudioOffset);
+  if (soundstageWidth != view_.soundstageWidth) sliderChanged(MenuCommand::SetSoundstageWidth);
+  if (roomEffect != view_.roomEffect) sliderChanged(MenuCommand::SetRoomEffect);
+  if (surroundDb != view_.surroundDb) sliderChanged(MenuCommand::SetSurroundLevel);
+  if (lfeDb != view_.lfeDb) sliderChanged(MenuCommand::SetLfeLevel);
+  if (audioTrimMs != view_.audioTrimMs) sliderChanged(MenuCommand::SetVideoAudioTrim);
   if (screen.distanceCm != view_.screen.distanceCm) sliderChanged(MenuCommand::SetScreenDistance);
   if (screen.heightCm != view_.screen.heightCm) sliderChanged(MenuCommand::SetScreenHeight);
   if (screen.elevationCm != view_.screen.elevationCm) sliderChanged(MenuCommand::SetScreenElevation);

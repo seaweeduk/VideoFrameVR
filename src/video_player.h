@@ -5,6 +5,7 @@
 #include "player_sleep.h"
 #include "download_edge.h"
 #include "seek_queue.h"
+#include "spatial_output.h"
 #include "subtitle_picture.h"
 #include "video_format.h"
 #include "video_export.h"
@@ -158,6 +159,10 @@ class VideoPlayer {
   // The sound plays this much earlier than the picture (later if negative),
   // on top of what pipelining delays it by.
   void setAudioOffset(int milliseconds);
+  bool spatialAvailable() const { return spatial_.available(); }
+  bool spatialUnsupportedTrack() const { return spatial_.unsupportedTrack(); }
+  void setSpatialAudio(bool enabled) { spatial_.setEnabled(enabled); }
+  SpatialScene& spatialScene() { return spatial_.scene(); }
   // Pipelined: the frame render() drew last is texture() from now on.
   void showRendered();
   // --timing: video submissions/drops, separate from the XR-loop frame rate.
@@ -327,6 +332,7 @@ class VideoPlayer {
   void setViews(const char* mode);
 
   mpv_handle* mpv_ = nullptr;
+  SpatialOutput spatial_;
   mpv_render_context* render_ = nullptr;
   GlInterop* interop_ = nullptr;
   DirectVideo* direct_ = nullptr;

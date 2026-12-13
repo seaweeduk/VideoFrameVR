@@ -14,6 +14,14 @@ struct MenuCommand {
               StepVolume,  // the volume a step up (value 1) or down (-1), as + and - do
               SetMaxVolume,    // the highest the volume goes: one of kMaxVolumes, percent
               SetAudioOffset,  // milliseconds the sound plays earlier (later if negative)
+              ToggleSpatialAudio,  // head-tracked speakers on the flat projection
+              SetSoundstageWidth, SetRoomEffect,  // value: front spacing or reflected sound, percent
+              ToggleRoomReflections, ToggleReduceLoud,
+              SetDialogueBoost,  // value: 0, 1 or 2 steps of 3 dB
+              SetSurroundLevel, SetLfeLevel,  // value: dB
+              SetVideoAudioTrim,  // value: milliseconds in addition to the device offset
+              SetVideoDialogueBoost, SetVideoReduceLoud,  // value: boost steps or 0/1; -1 follows default
+              ResetVideoAudio,
               RequestDelete,
               DeleteFile, CancelDelete, Quit, SetBrightness,
               SetContrast, SetSaturation, SetZoom, ResetPicture, Paste,

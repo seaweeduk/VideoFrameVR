@@ -4,6 +4,7 @@
 #include "menu_feel.h"
 #include "menu_geometry.h"
 #include "menu_view.h"
+#include "video_section.h"
 
 #include <cstdint>
 #include <memory>
@@ -74,10 +75,8 @@ class Menu {
   // Videos as a grid of large thumbnails instead of a list (all folders).
   void setGallery(bool gallery);
   bool gallery() const;
-  // Video settings opens on This video (else Display) while a video is open:
-  // the section picked last.
-  void setVideoSettingsThisVideo(bool thisVideo);
-  bool videoSettingsThisVideo() const;
+  void setVideoSection(VideoSection section);
+  VideoSection videoSection() const;
 
   void update(const MenuView& view);
   // The view for the next update(), filled in place: the one shown before
