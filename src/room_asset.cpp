@@ -24,6 +24,7 @@
 
 EMBED_ROOM(screeningRoom, "screening.room");
 EMBED_ROOM(cinemaRoom, "cinema.room");
+EMBED_ROOM(independentCinemaRoom, "independent_cinema.room");
 #undef EMBED_ROOM
 
 namespace {
@@ -107,6 +108,11 @@ const RoomAsset* roomAsset(Environment environment) {
   if (environment == Environment::Cinema) {
     constexpr RoomScreen screen{16.0f, 9.0f, 13.4f, 1.94f, 0.0f};
     static const RoomAsset room = unpack(cinemaRoom, cinemaRoomSize, screen);
+    return room.seats.empty() ? nullptr : &room;
+  }
+  if (environment == Environment::IndependentCinema) {
+    constexpr RoomScreen screen{10.0f, 5.625f, 11.25f, 1.2225f, 0.0f};
+    static const RoomAsset room = unpack(independentCinemaRoom, independentCinemaRoomSize, screen);
     return room.seats.empty() ? nullptr : &room;
   }
   return nullptr;

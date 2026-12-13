@@ -35,7 +35,8 @@ find_package(Vulkan REQUIRED)
 set(room_dir "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms")
 set(room_files
   "${room_dir}/screening.room"
-  "${room_dir}/cinema.room")
+  "${room_dir}/cinema.room"
+  "${room_dir}/independent_cinema.room")
 set_source_files_properties(src/room_asset.cpp PROPERTIES
   OBJECT_DEPENDS "${room_files}"
   COMPILE_DEFINITIONS "ROOM_DIR=\"${room_dir}\"")
