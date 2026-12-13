@@ -57,6 +57,9 @@ layout(constant_id = 5) const bool kToneLook = false;
 layout(constant_id = 6) const bool kKeyFirst = false;
 #endif
 const bool kCommon = kProjection >= 0;
+// Sharpen on uncut decoder planes, with anti-shimmer off. Keep the general
+// ray and neighbour positions, but each of the five samples is one tap.
+const bool kSharpPlanes = kSharpen && kSource == kSourcePlanes && kSeeThrough == 0;
 const bool kMaskRedBlue = kSeeThrough == 3;
 const bool kMaskFirst = kSeeThrough == 1 || kMaskRedBlue;
 const bool kShrink = kSeeThrough == 5;
@@ -113,9 +116,9 @@ layout(location = 0) out vec4 fragColor;
 // finishes it.
 vec3 picture(vec2 uv, vec2 lo, vec2 hi, vec2 dx, vec2 dy, EyeData e, uint flags) {
   vec3 c;
-  if (kCommon || kSource == kSourceYcbcr || baseLevel(flags)) {
+  if (kCommon || kSharpPlanes || kSource == kSourceYcbcr || baseLevel(flags)) {
     c = footprintSample(tex, chromaTex, source(), pc.draw.yuv, yuvMatrix(), uv, dx, dy, e.stereo, lo,
-                        hi, kCommon ? 1 : int(pc.draw.mode.z));
+                        hi, kCommon || kSharpPlanes ? 1 : int(pc.draw.mode.z));
   } else {
     vec2 eyeUv = e.stereo.zw + clamp(uv, lo, hi) * e.stereo.xy;
     c = textureGrad(tex, eyeUv, dx * e.stereo.xy, dy * e.stereo.xy).rgb;
@@ -142,6 +145,7 @@ vec3 adjustVideo(vec3 c, vec3 adjust, vec2 k, bool tv) {
 // settings, and the look only in its pipeline for it (kToneLook).
 vec3 shown(vec3 c, EyeData e, uint flags, vec2 fragCoord) {
   if (kCommon) return kToneLook ? clamp(toneLook(c, vNdc), 0.0, 1.0) : c;
+  if (kSharpPlanes) return clamp(applyLook(c, e, flags, fragCoord), 0.0, 1.0);
   vec3 a = pc.draw.adjust.xyz;
   if ((flags & kPhoto) != 0u) c = adjustPicture(c, a);
   else if (a != vec3(0.0)) c = adjustVideo(c, a, pc.draw.params.zw, (flags & kTvGamma) != 0u);

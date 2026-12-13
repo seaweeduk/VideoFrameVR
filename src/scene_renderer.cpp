@@ -494,6 +494,9 @@ VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::Surrou
       return pipelines_.equirectHdr(v.look, plain);
     return pipelines_.surroundHdr(tp10, sharpen > 0.0f, plain);
   }
+  if (source == Pipelines::kPlanes && sharpen > 0.0f && p.mode[2] == 1 && !adjusted &&
+      !(flags & (kKeyGreen | kAlphaOut | kColourKey)))
+    return pipelines_.get(Pipelines::kSurroundPlanesSharpen, {plain});
   if (flags & kColourKey) {
     if (commonMode && projection < 3 && !(flags & kKeyGreen))
       return pipelines_.keyed(source, plain, v.look, v.key.shrink > 0);
