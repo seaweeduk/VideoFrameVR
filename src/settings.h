@@ -13,6 +13,7 @@
 #include "stash_settings.h"
 
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,10 @@ struct Settings {
   // The controller type last in use: Settings' Controls shows it while
   // none is on (Count: none yet).
   ControllerType controllersSeen = ControllerType::Count;
+
+  Environment environmentFor(bool picture) const {
+    return picture ? playbackEnvironment.value_or(environment) : environment;
+  }
 };
 
 // The defaults; on the Frame (platform.h) what suits its hardware.

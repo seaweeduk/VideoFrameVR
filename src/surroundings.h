@@ -23,7 +23,7 @@ struct FrameScene;
 class Surroundings {
  public:
   struct Input {
-    Environment chosen = Environment::None;  // Settings::environment
+    Environment chosen = Environment::None;  // Settings::environmentFor(picture)
     // A flat screen (or the menu alone) in the dark scene: not passthrough,
     // not a surround video, which fill the view themselves.
     bool shown = false;

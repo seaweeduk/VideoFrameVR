@@ -98,6 +98,14 @@ struct ByName {
   void read(const std::string& value, AntiShimmer& a) const { parseAntiShimmer(value, a); }
   void write(std::ostream& out, Environment e) const { out << environmentName(e); }
   void read(const std::string& value, Environment& e) const { parseEnvironment(value, e); }
+  void write(std::ostream& out, std::optional<Environment> e) const {
+    out << (e ? environmentName(*e) : "same");
+  }
+  void read(const std::string& value, std::optional<Environment>& e) const {
+    Environment chosen;
+    if (value == "same") e.reset();
+    else if (parseEnvironment(value, chosen)) e = chosen;
+  }
 };
 
 template <class Codec, class T>

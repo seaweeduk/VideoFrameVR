@@ -518,7 +518,9 @@ int run(Options opts) {
   HeadsetBattery headsetBattery;
   Surroundings surroundings;
   SteamvrSettings steamvrSettings;  // for SteamVR's look (Environment::SteamVr)
-  if (settings.environment == Environment::SteamVr) steamvrSettings.start();  // else once it's chosen
+  if (settings.environment == Environment::SteamVr ||
+      settings.environmentFor(true) == Environment::SteamVr)
+    steamvrSettings.start();  // else once it's chosen
   DecoderRescue decoderRescue{player, menu, panel, settings, running};
   ButtonJobs buttonJobs{player, sound, running, settings, library};
   HoldRepeat turnLeft(0.5, 0.35), turnRight(0.5, 0.35);  // A and D

@@ -108,6 +108,9 @@ Strings japaneseStrings(const Strings& english) {
   s.folderUnavailable = "フォルダにアクセスできません";
   s.previousPlaces = "前の場所";
   s.morePlaces = "他の場所";
+  s.browsingEnvironment = "閲覧時";
+  s.playbackEnvironment = "再生時";
+  s.sameAsBrowsing = "閲覧時と同じ";
   s.environment = "スクリーンの周囲";
   s.environments[0] = "オフ";
   s.environments[1] = "星空";
@@ -203,7 +206,6 @@ Strings japaneseStrings(const Strings& english) {
   s.done = "完了";
   s.readingFolder = "フォルダを読み込み中…";
   s.groupMenu = "メニュー";
-  s.groupView = "表示";
   s.general = "一般";
   s.stereoFocus = "立体フォーカス";
   s.groupScreen = "スクリーン";

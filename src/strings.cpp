@@ -133,6 +133,9 @@ constexpr Strings englishStrings() {
   s.folderUnavailable = "Folder unavailable";
   s.previousPlaces = "Previous places";
   s.morePlaces = "More places";
+  s.browsingEnvironment = "Browsing";
+  s.playbackEnvironment = "Playback";
+  s.sameAsBrowsing = "Same as browsing";
   s.environment = "Around the screen";
   s.environments[0] = "Off";
   s.environments[1] = "Night sky";
@@ -235,7 +238,6 @@ constexpr Strings englishStrings() {
   s.done = "Done";
   s.readingFolder = "Reading this folder …";
   s.groupMenu = "Menu";
-  s.groupView = "View";
   s.general = "General";
   s.stereoFocus = "Stereo focus";
   s.groupScreen = "Screen";
