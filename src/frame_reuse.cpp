@@ -108,15 +108,17 @@ float turn(const EyeMatrices& a, const EyeMatrices& b) {
   return 2 * std::sqrt(dx * dx + dy * dy + dz * dz + dw * dw);
 }
 
-// A frame of this can be shown again: not the foveation view, a seek
-// preview, or a photo before its image is all uploaded. A preview's image
-// is drawn by GL without a version to tell one state from the next; a
-// photo's has one once uploaded (SharedImage::content(), Frame::picture).
+// The Frame's seek preview and its placeholder are canvases: their uploads
+// ask for a frame like the menu's. A preview drawn by GL has no such signal.
 bool comparable(const FrameScene& scene) {
-  return !scene.showFoveation &&
-         !(scene.video && scene.video->photo && !(scene.video->texture && scene.video->texture->shared)) &&
-         std::none_of(scene.overlays.begin(), scene.overlays.end(),
-                      [](const OverlayDraw& o) { return std::holds_alternative<PreviewItem>(o); });
+  if (scene.showFoveation) return false;
+  if (scene.video && scene.video->photo && !(scene.video->texture && scene.video->texture->shared))
+    return false;
+  for (const OverlayDraw& item : scene.overlays) {
+    const auto* p = std::get_if<PreviewItem>(&item);
+    if (p && (!p->texture || p->texture->shared)) return false;
+  }
+  return true;
 }
 
 // --- What is over the picture ---
@@ -243,6 +245,23 @@ float lineDistance(const Eyes& eyes, Vec3 a, Vec3 b) {
     nearest = std::min(nearest, length(from - line * t));
   }
   return nearest;
+}
+
+FrameReuse::Reason comparePreview(const Eyes& eyes, const PreviewItem& a, const PreviewItem& d,
+                                 VkImage image) {
+  if (a.texture != d.texture || a.texture->image != image || a.opacity != d.opacity ||
+      a.stereo != d.stereo || a.flip != d.flip || a.format.projection != d.format.projection ||
+      a.format.stereo != d.format.stereo || a.format.packing != d.format.packing ||
+      a.radius != d.radius || a.halfAngle != d.halfAngle || !same(a.model.m, d.model.m, 16))
+    return FrameReuse::Menu;
+  // Even the ends of the curved preview are at least this far forward
+  // (preview.vert). The strip's model also scales the radius.
+  const Vec3 forward = normalize(transformDir(a.model, {0, 0, -1}));
+  const Vec3 edge = transformPoint(a.model, {0, 0, -a.radius * std::cos(a.halfAngle)});
+  float nearest = 1e9f;
+  for (int i = 0; i < eyes.count; ++i)
+    nearest = std::min(nearest, dot(edge - eyes.now[i].position, forward));
+  return placed(eyes, 0, nearest, FrameReuse::Menu);
 }
 
 // `image`: the drawn panel's canvas's, as it was then.
@@ -393,6 +412,8 @@ FrameReuse::Reason FrameReuse::compareOverlays(const Frame& f) const {
     Reason reason = Overlays;
     if (const PanelItem* panel = std::get_if<PanelItem>(&a)) {
       reason = comparePanel(eyes, *panel, std::get<PanelItem>(b), d.images[i]);
+    } else if (const auto* preview = std::get_if<PreviewItem>(&a)) {
+      reason = comparePreview(eyes, *preview, std::get<PreviewItem>(b), d.images[i]);
     } else if (const QuadsItem* quads = std::get_if<QuadsItem>(&a)) {
       reason = compareQuads(eyes, *quads, std::get<QuadsItem>(b));
       coloured = true;
@@ -525,8 +546,10 @@ void FrameReuse::drawn(const Frame& f) {
   d.overlays = f.scene->overlays;
   d.images.clear();
   for (const OverlayDraw& item : d.overlays) {
-    const PanelItem* panel = std::get_if<PanelItem>(&item);
-    d.images.push_back(panel && panel->texture ? panel->texture->image : VK_NULL_HANDLE);
+    const Texture* texture = nullptr;
+    if (const auto* panel = std::get_if<PanelItem>(&item)) texture = panel->texture;
+    if (const auto* preview = std::get_if<PreviewItem>(&item)) texture = preview->texture;
+    d.images.push_back(texture ? texture->image : VK_NULL_HANDLE);
   }
   std::copy(std::begin(f.scene->controllers), std::end(f.scene->controllers), d.controllers);
   d.light = f.scene->controllerLight;
