@@ -1,6 +1,7 @@
 #include "room_asset.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 
@@ -22,6 +23,7 @@
       "1:\n"                                        \
       ".popsection\n")
 
+EMBED_ROOM(grandCinemaRoom, "grand_cinema.room");
 EMBED_ROOM(screeningRoom, "screening.room");
 EMBED_ROOM(cinemaRoom, "cinema.room");
 EMBED_ROOM(independentCinemaRoom, "independent_cinema.room");
@@ -43,6 +45,56 @@ struct Seat {
 };
 
 static_assert(sizeof(Header) == 24 && sizeof(Seat) == 76 && sizeof(Vec3) == 12 && sizeof(RoomVertex) == 32);
+
+constexpr uint32_t kBatch = 64 * 3;
+
+// A plane below the view of a seated viewer looking at the screen. Its
+// slope is just an optimisation: a lower gaze falls back to forwardRadius.
+constexpr Vec3 kScreenNormal{0, 1, -1.95f};
+constexpr float kScreenBase = -0.02f;
+
+RoomAsset::Bounds bounds(const RoomAsset& room, size_t first, size_t end) {
+  const Vec3 p = room.vertices[room.indices[first]].position;
+  RoomAsset::Bounds box{p, p};
+  for (size_t i = first + 1; i < end; ++i) {
+    const Vec3 v = room.vertices[room.indices[i]].position;
+    box.low = {std::min(box.low.x, v.x), std::min(box.low.y, v.y), std::min(box.low.z, v.z)};
+    box.high = {std::max(box.high.x, v.x), std::max(box.high.y, v.y), std::max(box.high.z, v.z)};
+  }
+  return box;
+}
+
+float distanceSquared(const RoomAsset::Bounds& box, Vec3 p) {
+  const Vec3 delta{p.x - std::clamp(p.x, box.low.x, box.high.x),
+                   p.y - std::clamp(p.y, box.low.y, box.high.y),
+                   p.z - std::clamp(p.z, box.low.z, box.high.z)};
+  return dot(delta, delta);
+}
+
+RoomAsset auditorium(RoomAsset room) {
+  // Use the same boxes to find triangles near each seat at load time.
+  // Only exclude a triangle if its entire box is below the plane. Keep
+  // the packer's millimetre of clearance at both boundaries.
+  for (size_t i = 0; i < room.indices.size(); i += kBatch) {
+    const size_t end = std::min(i + kBatch, room.indices.size());
+    room.batches.push_back(bounds(room, i, end));
+  }
+  for (RoomSeat& seat : room.seats) {
+    float nearest = 4.0f;  // No need to search beyond two metres.
+    for (size_t i = 0; i < room.batches.size(); ++i) {
+      if (distanceSquared(room.batches[i], seat.eye) >= nearest) continue;
+      const size_t end = std::min((i + 1) * kBatch, room.indices.size());
+      for (size_t j = i * kBatch; j < end; j += 3) {
+        const auto box = bounds(room, j, j + 3);
+        const Vec3 top{0, box.high.y, box.low.z};
+        if (dot(kScreenNormal, top - seat.eye) >= kScreenBase - 0.001f)
+          nearest = std::min(nearest, distanceSquared(box, seat.eye));
+      }
+    }
+    seat.screenRadius = std::sqrt(nearest) - 0.001f;
+  }
+  return room;
+}
 
 RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
   Header h;
@@ -100,6 +152,11 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
 }  // namespace
 
 const RoomAsset* roomAsset(Environment environment) {
+  if (environment == Environment::GrandCinema) {
+    constexpr RoomScreen screen{27.0f, 18.0f, 18.425f, 5.39f, 0.0f};
+    static const RoomAsset room = auditorium(unpack(grandCinemaRoom, grandCinemaRoomSize, screen));
+    return room.seats.empty() ? nullptr : &room;
+  }
   if (environment == Environment::ScreeningRoom) {
     constexpr RoomScreen screen{4.98f, 2.80125f, 5.10f, 0.40f, 0.0f};
     static const RoomAsset room = unpack(screeningRoom, screeningRoomSize, screen);
@@ -118,6 +175,26 @@ const RoomAsset* roomAsset(Environment environment) {
   return nullptr;
 }
 
+uint32_t RoomAsset::firstIndex(const Mat4& clip) const {
+  if (batches.empty()) return 0;
+  // Each side of the frustum is w +/- x or w +/- y in clip space.
+  // Reject only if even the most favourable corner is outside one plane.
+  const auto plane = [&](int row, float sign) {
+    const auto value = [&](int c) { return clip.m[c + 3] + sign * clip.m[c + row]; };
+    return std::array<float, 4>{value(0), value(4), value(8), value(12)};
+  };
+  const auto sides = {plane(0, 1), plane(0, -1), plane(1, 1), plane(1, -1)};
+  for (size_t i = 0; i < batches.size(); ++i) {
+    const auto outside = [&](const auto& p) {
+      const auto& [lo, hi] = batches[i];
+      return p[0] * (p[0] < 0 ? lo.x : hi.x) + p[1] * (p[1] < 0 ? lo.y : hi.y) +
+                 p[2] * (p[2] < 0 ? lo.z : hi.z) + p[3] < -0.001f;
+    };
+    if (std::none_of(sides.begin(), sides.end(), outside)) return i * kBatch;
+  }
+  return indices.size();
+}
+
 float RoomAsset::clearance(Vec3 eye) const {
   float distance = 0;
   for (const RoomSeat& seat : seats)
@@ -134,10 +211,18 @@ float RoomAsset::clearance(const FloorPose& room, const EyeMatrices& eye) const 
                      std::max(axes.m[6] * eye.tanDown, axes.m[6] * eye.tanUp) - axes.m[10];
   const Vec3 position = room.pointInRoom(eye.position);
   if (back >= 0) return clearance(position);
+  // The whole view must stay on the screen side of the plane, including
+  // its lowest corner after pitch and roll, and the eye itself.
+  const Vec3 n = transformDir(transposedRotation(axes), kScreenNormal);
+  const bool above = !batches.empty() &&
+                     std::min(n.x * eye.tanLeft, n.x * eye.tanRight) +
+                         std::min(n.y * eye.tanDown, n.y * eye.tanUp) - n.z > 0.001f;
   float distance = 0;
   for (const RoomSeat& seat : seats) {
     const Vec3 offset = position - seat.eye;
-    const float radius = offset.z <= 0.15f ? seat.forwardRadius : seat.radius;
+    float radius = offset.z <= 0.15f ? seat.forwardRadius : seat.radius;
+    if (above && dot(kScreenNormal, offset) >= kScreenBase)
+      radius = std::max(radius, seat.screenRadius);
     distance = std::max(distance, radius - length(offset));
   }
   return distance;

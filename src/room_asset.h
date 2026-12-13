@@ -15,6 +15,7 @@ struct RoomSeat {
   float radius;               // empty sphere about the eyes, for frame reuse
   float forwardRadius;        // when the headrest is out of view
   std::vector<Vec3> markers;  // ring centres as seen from here, in seat order
+  float screenRadius = 0;     // when the viewer's own chair is below the view
 };
 
 struct RoomVertex {
@@ -38,6 +39,14 @@ struct RoomAsset {
   std::vector<uint32_t> indices;
   uint32_t width, height;
   const uint8_t* rgba;  // baked sRGB, linear screen response in alpha, in the packed file
+
+  // Large rooms put the outer and rear seats first. Skip an invisible
+  // prefix of the index buffer, still drawing the room in one call.
+  struct Bounds {
+    Vec3 low, high;
+  };
+  std::vector<Bounds> batches;
+  uint32_t firstIndex(const Mat4& clipFromRoom) const;
 
   // A lower bound on the distance to any surface, including behind the head.
   float clearance(Vec3 eyeInRoom) const;

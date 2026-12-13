@@ -143,7 +143,7 @@ void Surroundings::addTo(FrameScene& scene) const {
   scene.afterglow = afterglow_;
   if (lights_) {
     scene.roomLight = lights_->light();
-    if (shown_ == Environment::Cinema)
+    if (shown_ == Environment::Cinema || shown_ == Environment::GrandCinema)
       scene.roomLight.boostBrightScenes();
   }
 }
