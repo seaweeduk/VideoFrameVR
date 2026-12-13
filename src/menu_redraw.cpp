@@ -709,6 +709,15 @@ void Menu::Impl::redraw() {
   if (!bands_ || all) {
     hovered_ = pointerPanel_ >= 0 && !listDragging() ? buttonAt(pointerPanel_, pointerX_, pointerY_)
                                                      : -1;
+    // What moved under a still pointer (a list scrolled) isn't entered
+    // (feelHover()), as on setup's pages.
+    if (browser && pointerPanel_ == kBrowser) {
+      hoverSpot_ = {};
+      if (hovered_ >= 0) {
+        const Button& b = buttons_[hovered_];
+        hoverSpot_ = {b.panel, b.x, b.y, b.w, b.h};
+      }
+    }
     if (tooltip_ != hovered_) {
       // Its box goes too: drawn above a list's first row it is over the tools
       // row, which a list moved on the GPU doesn't redraw.
