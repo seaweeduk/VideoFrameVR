@@ -24,142 +24,112 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       else if (c.type == MenuCommand::SetAccentBrightness)
         accent.brightness = std::clamp(value, value_range::kPercent.least, value_range::kPercent.most);
       else accent.saturation = std::clamp(value, value_range::kPercent.least, value_range::kPercent.most);
-      saveSettings(settings);
       break;
     }
     case MenuCommand::SetPointerColour:
       settings.pointer.preset = std::clamp(static_cast<int>(c.value), 0, kAccentCustom);
-      saveSettings(settings);
       break;
     case MenuCommand::SetPointerHue:
       settings.pointer.hue = (static_cast<int>(c.value) % 360 + 360) % 360;
-      saveSettings(settings);
       break;
     case MenuCommand::SetEnvironment:
       settings.environment = static_cast<Environment>(
           std::clamp(static_cast<int>(c.value), 0, kEnvironmentCount - 1));
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleAdvancedSettings:
       settings.advancedSettings = !settings.advancedSettings;
-      saveSettings(settings);
       break;
     case MenuCommand::StashCard:
       // The menu's "Use Stash?" card, gone for good: dismissed, or used
       // (Settings open where a server is chosen).
       settings.stash.card = false;
-      saveSettings(settings);
       break;
     case MenuCommand::SetKeyboardLayout: {
       const size_t line = c.path.find('\n');
       settings.keyboardLayout = c.path.substr(0, line);
       settings.keyboardOther = line == std::string::npos ? "" : c.path.substr(line + 1);
-      saveSettings(settings);
       break;
     }
     case MenuCommand::ToggleMotion:
       settings.motionEmulation = !settings.motionEmulation;
-      saveSettings(settings);
       break;
     case MenuCommand::SetMotionDistance:
       settings.motionDistance = clampMotionDistance(static_cast<int>(c.value));
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleResume:
       settings.resume = !settings.resume;
-      saveSettings(settings);
       break;
     case MenuCommand::SetDownloadsTo:
       settings.downloadsTo = c.path;
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleSeekPreview3d:
       settings.seekPreview3d = !settings.seekPreview3d;
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleThumbnails:
       settings.thumbnails = !settings.thumbnails;
-      saveSettings(settings);
       break;
     case MenuCommand::SetSkipSeconds:
       settings.skipSeconds = kSkipRange.snap(c.value);
-      saveSettings(settings);
       break;
     case MenuCommand::SetBigSkipSeconds:
       settings.bigSkipSeconds = kBigSkipRange.snap(c.value);
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleVibration:
       settings.vibration = !settings.vibration;
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleControllerModels:
       settings.showControllerModels = !settings.showControllerModels;
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleMenuDepth:
       settings.menuDepth = !settings.menuDepth;
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleMenuTilt:
       settings.menuTilt = !settings.menuTilt;
-      saveSettings(settings);
       break;
     case MenuCommand::SetMenuDistance:
       settings.menuDistance = std::clamp(static_cast<int>(c.value), value_range::kMenuDistance.least,
                                          value_range::kMenuDistance.most);
-      saveSettings(settings);
       break;
     case MenuCommand::SetMenuNearest:
       settings.menuNearest = std::clamp(static_cast<int>(c.value), value_range::kMenuNearest.least,
                                         value_range::kMenuNearest.most);
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleShowWhatsNew:
       settings.showWhatsNew = !settings.showWhatsNew;
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleHeadsetBattery:
       settings.headsetBattery = !settings.headsetBattery;
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleRemoteControl:  // DeoRemote starts or stops in its update()
       settings.remoteControl = !settings.remoteControl;
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleFloatingSubtitles:
       settings.floatingSubtitles = !settings.floatingSubtitles;
-      saveSettings(settings);
       break;
     case MenuCommand::SetStashSections:
       readServerSetting("filters", c.path, settings.stash);
-      saveSettings(settings);
       break;
     case MenuCommand::SetStashFormat:
       settings.stash.format = static_cast<StashFormat>(static_cast<int>(c.value));
-      saveSettings(settings);
       break;
     case MenuCommand::SetStashScenesSort:
       readServerSetting("scenes_sort", c.path, settings.stash);
       settings.stash.scenesDescending = c.value != 0;
-      saveSettings(settings);
       break;
     case MenuCommand::SetStashPerformersSort:
       readServerSetting("performers_sort", c.path, settings.stash);
       settings.stash.performersDescending = c.value != 0;
-      saveSettings(settings);
       break;
     case MenuCommand::SetStashStudiosSort:
       readServerSetting("studios_sort", c.path, settings.stash);
       settings.stash.studiosDescending = c.value != 0;
-      saveSettings(settings);
       break;
     case MenuCommand::ToggleFreeDecoder:
       settings.freeDecoder = !settings.freeDecoder;
-      saveSettings(settings);
       break;
     default: return false;
   }
+  saveSettings(settings);
   return true;
 }
 
