@@ -111,9 +111,8 @@ void FrameLoop::findPicture() {
                  (photo || (loading && player.leadInRemaining() == 0));
 }
 
-// Draw the picture with the same eyes for parallax as for the view. Keep
-// the last focus distance: after the wait FrameReuse still checks the
-// result against the new pose and the new focus measurement.
+// Use the predicted eyes and focus. After the wait FrameReuse still
+// checks the result against the new pose and focus measurement.
 void FrameLoop::predictCorrection(VideoDraw& video) const {
   StereoCorrection& correction = video.correction;
   if (!correction.eyes[0].on || xr.eyeCount() != 2 || opts.fixedView) return;
@@ -126,7 +125,7 @@ void FrameLoop::predictCorrection(VideoDraw& video) const {
   const float baseline = correction.eyes[1].camera.x - correction.eyes[0].camera.x;
   const float ipd = settings.focusPrefs.autoIpd ? 0 : settings.focusPrefs.ipdTenthMm / 1e4f;
   correction = baseline > 0
-                   ? stereoCorrection(correction.eyes[0].distance, baseline, left, right, picture, ipd, motion)
+                   ? stereoCorrection(distanceAhead, baseline, left, right, picture, ipd, motion)
                    : motionCorrection(motion, picture);
 }
 
@@ -202,6 +201,9 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
   focusIn.target = focusTargets.update(
       settings.focusPrefs.eyeTracking, xr.input().gaze(), headRot, now);
   FocusOutput focusOut = autofocus.update(focusIn);
+  distanceAhead = pipelineVideo && focusOut.automatic
+                      ? autofocus.distanceAhead(focusIn, xr.displayPeriod())
+                      : focusOut.correction.eyes[0].distance;
   // Placed after the pointer met the panels: no click where it was.
   if (const std::optional<MenuDepth::Placed> placed = menuDepth.update(focusIn, focusOut)) {
     openedNow = true;

@@ -79,6 +79,11 @@ void Autofocus::startOver(bool newContent, const char* why) {
   if (!newContent) std::printf("Autofocus: new probes (%s)\n", why);
 }
 
+float Autofocus::distanceAhead(const FocusInput& in, double seconds) const {
+  FocusController next = controller_;
+  return next.advance(in.settings, in.now + seconds, in.target.eyes);
+}
+
 FocusOutput Autofocus::update(const FocusInput& in) {
   FocusOutput out;
   const FocusSettings& s = in.settings;

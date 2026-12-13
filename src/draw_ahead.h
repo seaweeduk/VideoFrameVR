@@ -21,8 +21,9 @@
 // while what is over the picture (subtitles, messages, a menu at rest, the
 // controllers) is drawn as it was, and frame reuse could show the frame
 // before. The view and parallax use the eyes the runtime predicts for the
-// next frame, with the previous focus distance and overlays. That frame then
-// shows them as it would show any frame again (FrameReuse::compare), or
+// next frame, with one more step of the focus glide and the previous
+// overlays. That frame shows them as it would show any frame again
+// (FrameReuse::compare), or
 // draws its own if the head or the gaze moved too far meanwhile, or anything
 // else changed. Also for a frame the head's predicted turn or move, or the
 // gaze as it is now, would draw anyway, unless the picture's stereo

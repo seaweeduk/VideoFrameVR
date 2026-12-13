@@ -470,8 +470,8 @@ void FrameLoop::updateFoveation() {
 
 // Before the runtime's wait, the next frame's eye images, while only the
 // video's picture, the frame's age, the head or the gaze asks for them
-// (draw_ahead.h). Keep the previous scene and focus distance, but update
-// the picture and its parallax for the predicted eyes.
+// (draw_ahead.h). Keep the previous scene, but update the picture and
+// its parallax for the predicted eyes and focus distance.
 void FrameLoop::drawFrameAhead() {
   // Not pipelined, the picture due is only known after the wait (render()).
   if (!pipelineVideo) return;

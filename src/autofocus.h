@@ -80,6 +80,9 @@ class Autofocus {
   // Whether automatic focus can measure (the depth estimator started).
   bool available() const { return ready_; }
   FocusOutput update(const FocusInput& in);
+  // After an automatic update: where the glide will be in `seconds` if
+  // no new measurement comes in. Does not move the focus.
+  float distanceAhead(const FocusInput& in, double seconds) const;
   // After the frame's depth draw went to the GPU (DepthEstimator::submitted).
   void depthSubmitted(DepthPatchDrawer& drawer) { estimator_.submitted(drawer); }
 
