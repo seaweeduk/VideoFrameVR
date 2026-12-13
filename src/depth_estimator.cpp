@@ -500,39 +500,9 @@ void windowStats(const Image& im, int n, int x0, int count, int y0, int rows, Sc
   }
 }
 
-// correlate() for every pair of a pass: its score in `scores` (-2: no valid
-// window) and, if asked, its spread in `spreads` (-1: no valid window), at
-// (d - dLow) * (dyHigh - dyLow + 1) + dy - dyLow. The same values, because
-// each sum is either added up in the same order or cannot round. A pair with
-// nothing left out, as nearly all are, needs only the sum of its products: its
-// windows' means and variances are shared with the other pairs they are part
-// of. One with clear pixels is left to correlate().
-void correlateAll(const Image& l, const Image& r, const Pass& p, Scratch& s,
-                  std::vector<float>& scores, std::vector<float>* spreads) {
-  const int n = p.n, rows = p.dyHigh - p.dyLow + 1;
-  scores.assign(static_cast<size_t>(std::max(0, p.dHigh - p.dLow + 1)) * std::max(0, rows), -2.0f);
-  if (spreads) spreads->assign(scores.size(), -1.0f);
-  // The pairs inside the patch: disparities dA..dB at row offsets dyA..dyB.
-  auto inside = [&](int d) {
-    const int lx = leftCorner(l.width, d, n, p.sx), rx = rightCorner(l.width, d, n, p.sx);
-    return lx >= 0 && rx >= 0 && lx + n <= l.width && rx + n <= r.width;
-  };
-  int dA = p.dLow, dB = p.dHigh;
-  while (dA <= dB && !inside(dA)) ++dA;
-  while (dB >= dA && !inside(dB)) --dB;
-  const int dyA = std::max(p.dyLow, -p.y0), dyB = std::min(p.dyHigh, r.height - n - p.y0);
-  if (dA > dB || dyA > dyB || p.y0 < 0 || p.y0 + n > l.height) return;
-  const int count = dB - dA + 1, ry0 = p.y0 + dyA, ryCount = dyB - dyA + 1;
-  // The left windows move left as the disparity grows, the right ones right.
-  const int lx0 = leftCorner(l.width, dB, n, p.sx),
-            lxCount = leftCorner(l.width, dA, n, p.sx) - lx0 + 1;
-  const int rx0 = rightCorner(l.width, dA, n, p.sx),
-            rxCount = rightCorner(l.width, dB, n, p.sx) - rx0 + 1;
-  excluded(l, n, lx0, lxCount, p.y0, 1, s.summed, s.leftExcluded);
-  excluded(r, n, rx0, rxCount, ry0, ryCount, s.summed, s.rightExcluded);
-  windowStats(l, n, lx0, lxCount, p.y0, 1, s, s.leftMean, s.leftVariance);
-  windowStats(r, n, rx0, rxCount, ry0, ryCount, s, s.rightMean, s.rightVariance);
-
+void windowProducts(const Image& l, const Image& r, const Pass& p, int dA, int count, int ry0,
+                    int ryCount, Scratch& s) {
+  const int n = p.n;
   // The sums of products. Every row is laid out by disparity first, each of
   // its pixels twice: pixel x of disparity (dA + i)'s window is element
   // i - 2x of the left window's row (from its end) and i + 2x of the right
@@ -565,6 +535,48 @@ void correlateAll(const Image& l, const Image& r, const Pass& p, Scratch& s,
       for (; x < n; ++x)
         for (int i = 0; i < count; ++i) sum[i] += a[i - 2 * x] * b[i + 2 * x];
     }
+  }
+}
+
+// correlate() for every pair of a pass: its score in `scores` (-2: no valid
+// window) and, if asked, its spread in `spreads` (-1: no valid window), at
+// (d - dLow) * (dyHigh - dyLow + 1) + dy - dyLow. The same values, because
+// each sum is either added up in the same order or cannot round. A pair with
+// nothing left out, as nearly all are, needs only the sum of its products: its
+// windows' means and variances are shared with the other pairs they are part
+// of. One with clear pixels is left to correlate().
+void correlateAll(const Image& l, const Image& r, const Pass& p, Scratch& s,
+                  std::vector<float>& scores, std::vector<float>* spreads) {
+  const int n = p.n, rows = p.dyHigh - p.dyLow + 1;
+  scores.assign(static_cast<size_t>(std::max(0, p.dHigh - p.dLow + 1)) * std::max(0, rows), -2.0f);
+  if (spreads) spreads->assign(scores.size(), -1.0f);
+  // The pairs inside the patch: disparities dA..dB at row offsets dyA..dyB.
+  auto inside = [&](int d) {
+    const int lx = leftCorner(l.width, d, n, p.sx), rx = rightCorner(l.width, d, n, p.sx);
+    return lx >= 0 && rx >= 0 && lx + n <= l.width && rx + n <= r.width;
+  };
+  int dA = p.dLow, dB = p.dHigh;
+  while (dA <= dB && !inside(dA)) ++dA;
+  while (dB >= dA && !inside(dB)) --dB;
+  const int dyA = std::max(p.dyLow, -p.y0), dyB = std::min(p.dyHigh, r.height - n - p.y0);
+  if (dA > dB || dyA > dyB || p.y0 < 0 || p.y0 + n > l.height) return;
+  const int count = dB - dA + 1, ry0 = p.y0 + dyA, ryCount = dyB - dyA + 1;
+  // The left windows move left as the disparity grows, the right ones right.
+  const int lx0 = leftCorner(l.width, dB, n, p.sx),
+            lxCount = leftCorner(l.width, dA, n, p.sx) - lx0 + 1;
+  const int rx0 = rightCorner(l.width, dA, n, p.sx),
+            rxCount = rightCorner(l.width, dB, n, p.sx) - rx0 + 1;
+  excluded(l, n, lx0, lxCount, p.y0, 1, s.summed, s.leftExcluded);
+  excluded(r, n, rx0, rxCount, ry0, ryCount, s.summed, s.rightExcluded);
+  // If either eye has no complete window, no pair below can use these
+  // sums. Near a mask edge this often saves the entire fine pass's batch.
+  auto hasFull = [](const std::vector<int>& counts) {
+    return std::find(counts.begin(), counts.end(), 0) != counts.end();
+  };
+  if (hasFull(s.leftExcluded) && hasFull(s.rightExcluded)) {
+    windowStats(l, n, lx0, lxCount, p.y0, 1, s, s.leftMean, s.leftVariance);
+    windowStats(r, n, rx0, rxCount, ry0, ryCount, s, s.rightMean, s.rightVariance);
+    windowProducts(l, r, p, dA, count, ry0, ryCount, s);
   }
 
   const double pixels = static_cast<double>(n) * n;
