@@ -57,6 +57,8 @@
 // screen's distance or beyond, which the screen's own test covers, and the
 // screen's light on the floor before it is nearer but has nothing sharp in
 // it, so that a shift that test allows does not show.
+// A mesh has sharp detail in any direction: compare the eye's movement
+// against its clearance from the room, even with no picture open.
 //
 // On by default on the Steam Frame, where the setting Skip repeated frames
 // (Settings::frameReuse) turns it off; elsewhere off unless --frame-reuse=on
@@ -150,7 +152,7 @@ class FrameReuse {
   struct Drawn {
     ClearMode clear = ClearMode::Dark;
     Environment environment = Environment::None;
-    FloorPose floor;  // SteamVR's look's floor, which head movement shifts
+    FloorPose floor;  // origin and heading of the room
     std::optional<VideoDraw> video;
     uint64_t picture = 0;
     uint64_t onPicture = 0;

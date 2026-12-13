@@ -19,6 +19,7 @@ struct TileGrid {
 };
 
 // The bins of EyeTargets' foveated pass (one 4-byte colour attachment at
-// one sample, no depth, a density map with offsets) at width × height on
+// one sample, optional D16, a density map with offsets) at width × height on
 // this GPU; unknown on a GPU without an entry.
-TileGrid eyePassTileGrid(const GpuCapabilities& caps, uint32_t width, uint32_t height);
+TileGrid eyePassTileGrid(const GpuCapabilities& caps, uint32_t width, uint32_t height,
+                         bool depth = false);

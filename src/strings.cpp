@@ -141,6 +141,7 @@ constexpr Strings englishStrings() {
   s.environments[1] = "Night sky";
   s.environments[2] = "SteamVR";
   s.environments[3] = "Afterglow";
+  s.environments[4] = "Screening room";
   s.recenterIn = "Recentering in %d …";
   s.subtitleSize = "Size";
   s.subtitleRaise = "Height";

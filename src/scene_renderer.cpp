@@ -108,6 +108,10 @@ SceneRenderer::~SceneRenderer() {
   if (!gpu_) return;
   gpu_->retire(skyImage_);
   gpu_->retire(auroraNoiseImage_);
+  for (Room& room : rooms_) {
+    gpu_->retire(room.mesh);
+    gpu_->retire(room.image);
+  }
 }
 
 bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader,
@@ -121,10 +125,9 @@ bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader
   screenLight_.init(gpu, pipelines_, targets.plainRenderPass(), targets.format());
   glow_.init(gpu, pipelines_, targets.plainRenderPass(), targets.format());
   return keyMask_.initPasses(gpu) &&
-         pipelines_.init(gpu, targets.renderPass(), targets.plainRenderPass(),
-                         keyMask_.distancePass(), keyMask_.reachPass()) &&
+         pipelines_.init(gpu, targets, keyMask_.distancePass(), keyMask_.reachPass()) &&
          keyMask_.init(pipelines_) && controllers_.init(gpu, pipelines_) && createSky() &&
-         createAuroraNoise();
+         createAuroraNoise() && createRooms();
 }
 
 void SceneRenderer::setDirectVideo(DirectVideo* direct) {
@@ -194,6 +197,9 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
   timestamp(slot, kLightDone, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
   recordControllers(slot, eyes, matrices, scene, video ? &*video : nullptr, time);
 
+  const bool mesh = !testPattern_ && scene.clear == ClearMode::Dark &&
+                    (!video || !video->texture || video->format.projection == Projection::Flat) &&
+                    rooms_[static_cast<int>(scene.environment)].indexCount != 0;
   for (int i = 0; i < eyes.count; ++i) {
     const EyeImage& image = eyes.eyes[i];
     VkClearColorValue clear = clearColor(scene.clear);
@@ -207,8 +213,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
       clear = i == 0 ? VkClearColorValue{{0.25f + 0.5f * pulse, 0.05f, 0.05f, 1.0f}}
                      : VkClearColorValue{{0.05f, 0.05f, 0.25f + 0.5f * pulse, 1.0f}};
     }
-    targets_->beginEye(cmd, i, image, clear);
-    const bool plain = !image.densityMap;
+    const EyePass pass = targets_->beginEye(cmd, i, image, clear, mesh);
     if (!testPattern_) {
       const EyeData eye = eyeData(matrices[i], image.area, i);
       // Not drawn where the opaque screen will cover it.
@@ -218,7 +223,10 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
       const VkRect2D hole = opaqueScreen && scene.environment != Environment::None
                                 ? insideScreen(*video, matrices[i], image.area)
                                 : VkRect2D{};
-      if (scene.environment != Environment::None) {
+      if (pass.depth) {
+        drawRoom(cmd, pass, matrices[i], scene, hole);
+      } else if (scene.environment != Environment::None) {
+        const bool plain = pass.plain;
         const EyeData room = roomEye(eye, matrices[i], scene.floor);
         if (scene.environment == Environment::NightSky) drawSky(cmd, plain, room, image.area, hole);
         else if (scene.environment == Environment::SteamVr)
@@ -228,15 +236,15 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
           if (video) drawAfterglowLight(cmd, plain, eye, scene, *video);
         }
       }
-      if (video) drawVideo(cmd, plain, eye, i, *video, scene.clear, video->sharpen);
+      if (video) drawVideo(cmd, pass, eye, i, *video, scene.clear, video->sharpen);
       if (video && video->texture && !scene.onPicture.empty())
-        drawOverlays(cmd, plain, eye, matrices[i], scene.onPicture, scene.pointer);
+        drawOverlays(cmd, pass, eye, matrices[i], scene.onPicture, scene.pointer);
       if (!scene.overlays.empty())
-        drawOverlays(cmd, plain, eye, matrices[i], scene.overlays, scene.pointer);
-      drawControllers(cmd, plain, eye, i);
+        drawOverlays(cmd, pass, eye, matrices[i], scene.overlays, scene.pointer);
+      drawControllers(cmd, pass, eye, i);
     }
     if (scene.showFoveation) {
-      vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.foveation(plain));
+      vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.foveation(pass));
       pushDraw(cmd, scene.foveation[i]);
       vkCmdDraw(cmd, 3, 1, 0, 0);
     }
@@ -272,7 +280,7 @@ void SceneRenderer::recordControllers(const GpuContext::FrameSlot& slot, const E
 void SceneRenderer::drawViewLight(VkCommandBuffer cmd, const EyeMatrices& matrices,
                                   const FrameScene& scene, const VideoDraw& video) {
   const EyeData eye = eyeData(matrices, ViewLight::area, 0);
-  const bool plain = true;
+  const EyePass plain{true};
   VideoDraw sample = video;
   sample.antiShimmer = AntiShimmer::Off;
   // Transparent over black: a keyed-out background contributes no light.
@@ -386,7 +394,7 @@ void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMo
   }
 }
 
-void SceneRenderer::drawVideo(VkCommandBuffer cmd, bool plain, EyeData eye, int index,
+void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, int index,
                               const VideoDraw& v, ClearMode clear, float sharpen) {
   stereoRect(v.format.stereo, index, eye.stereo);
   uint32_t flags = 0;
@@ -418,11 +426,11 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, bool plain, EyeData eye, int 
   // The general pipelines.
   const MaskColours colours = v.seeThrough.maskColours;
   auto general = [&](bool screen, bool maskFirst, bool colourKey) {
-    if (src.tp10) return pipelines_.tp10(screen, maskFirst, colours, colourKey, plain);
+    if (src.tp10) return pipelines_.tp10(screen, maskFirst, colours, colourKey, pass);
     if (src.q08c >= 0)
-      return pipelines_.q08c(src.q08c, screen, maskFirst, colours, colourKey, plain);
+      return pipelines_.q08c(src.q08c, screen, maskFirst, colours, colourKey, pass);
     return pipelines_.get(
-        Pipelines::videoPipeline(screen, maskFirst, colours, colourKey, sharpen > 0.0f), plain);
+        Pipelines::videoPipeline(screen, maskFirst, colours, colourKey, sharpen > 0.0f), pass);
   };
 
   if (!v.texture) return;  // no picture yet, or none at all: nothing in its place
@@ -434,7 +442,7 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, bool plain, EyeData eye, int 
       eye.stereo[k] *= 1.0f - 2.0f * hidden[k];
     }
     const ScreenPush p = screenPush(v, clear, sharpen, flags, yuv);
-    bind(yuv && yuv->hdr() ? pipelines_.screenHdr(src.tp10, sharpen > 0.0f, plain)
+    bind(yuv && yuv->hdr() ? pipelines_.screenHdr(src.tp10, sharpen > 0.0f, pass)
                            : general(true, false, false));
     pushEye(cmd, eye);
     pushDraw(cmd, p);
@@ -450,8 +458,8 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, bool plain, EyeData eye, int 
   const bool colourKey = (p.mode[1] & kColourKey) && !hdr;
   const bool maskFirst = (p.mode[1] & kPackedAlpha) && (p.mode[1] & (kKeyGreen | kAlphaOut));
   const VkPipeline own =
-      hdr ? VK_NULL_HANDLE : surroundPipeline(v, src.surround, p, sharpen, maskFirst, plain);
-  bind(hdr   ? pipelines_.surroundHdr(src.tp10, sharpen > 0.0f, plain)
+      hdr ? VK_NULL_HANDLE : surroundPipeline(v, src.surround, p, sharpen, maskFirst, pass.plain);
+  bind(hdr   ? pipelines_.surroundHdr(src.tp10, sharpen > 0.0f, pass.plain)
        : own ? own
              : general(false, maskFirst, colourKey),
        colourKey);
@@ -503,15 +511,15 @@ VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::Surrou
   return pipelines_.surround(family, source, cut, plain, finish);
 }
 
-void SceneRenderer::drawOverlays(VkCommandBuffer cmd, bool plain, const EyeData& eye,
+void SceneRenderer::drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeData& eye,
                                  const EyeMatrices& matrices, const std::vector<OverlayDraw>& items,
                                  const float pointer[4]) {
   // Pushed once: the pipelines share the layout, so it stays for every draw.
   pushEye(cmd, eye);
   VkPipeline bound = VK_NULL_HANDLE;
   auto bind = [&](Pipelines::Id id) {
-    if (bound == pipelines_.get(id, plain)) return;
-    bound = pipelines_.get(id, plain);
+    if (bound == pipelines_.get(id, pass)) return;
+    bound = pipelines_.get(id, pass);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound);
   };
   for (size_t k = 0; k < items.size(); ++k) {
@@ -617,13 +625,13 @@ void SceneRenderer::drawPanel(VkCommandBuffer cmd, const PanelItem& panel) {
   vkCmdDraw(cmd, panel.curved ? 2 * 65 : 4, 1, 0, 0);
 }
 
-void SceneRenderer::drawControllers(VkCommandBuffer cmd, bool plain, const EyeData& eye,
+void SceneRenderer::drawControllers(VkCommandBuffer cmd, EyePass pass, const EyeData& eye,
                                     int index) {
   ControllerPass::Quad quads[ControllerPass::kControllers];
   const int count = controllers_.quads(index, quads);
   if (count == 0) return;
   pushEye(cmd, eye);
-  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kPanel, plain));
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kPanel, pass));
   for (int i = 0; i < count; ++i) {
     PanelItem item;
     item.texture = &controllers_.texture();

@@ -110,6 +110,11 @@ class XrContext {
   // or if false, with the runtime's.
   void preferAppDensityMaps(bool prefer) { preferAppMaps_ = prefer; }
   bool appDensityMaps() const { return appMaps_; }
+  // Between frames. A change of attachment footprint needs new app maps.
+  bool setEyeDepth(bool depth);
+  TileGrid tileGrid(VkExtent2D size) const {
+    return eyePassTileGrid(gpu_.caps, size.width, size.height, eyeDepth_);
+  }
   // The bins of eye 0's pass, where known.
   const TileGrid& tileGrid() const { return tileGrid_; }
   // The views drawn with, by swapchain image.
@@ -343,6 +348,7 @@ class XrContext {
   bool useDensityMaps_ = true;
   bool preferAppMaps_ = false, appMaps_ = false;
   TileGrid tileGrid_;
+  bool eyeDepth_ = false;
   PFN_xrCreateFoveationProfileFB createFoveationProfile_ = nullptr;
   PFN_xrDestroyFoveationProfileFB destroyFoveationProfile_ = nullptr;
   PFN_xrUpdateSwapchainFB updateSwapchain_ = nullptr;

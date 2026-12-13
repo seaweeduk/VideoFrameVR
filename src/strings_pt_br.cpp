@@ -116,6 +116,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.environments[1] = "Céu noturno";
   s.environments[2] = "SteamVR";
   s.environments[3] = "Crepúsculo";
+  s.environments[4] = "Sala de cinema";
   s.recenterIn = "Centralizando em %d …";
   s.subtitleSize = "Tamanho";
   s.subtitleRaise = "Altura";

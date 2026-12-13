@@ -117,7 +117,7 @@ bool SceneRenderer::createSky() {
   if (!gpu.createImage(kSkySize, kSkySize, levels, VK_FORMAT_R8G8B8A8_SRGB,
                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                       skyImage_, "sky", VK_SAMPLE_COUNT_1_BIT, true))
+                       skyImage_, "sky", VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT))
     return false;
 
   VkAttachmentDescription2 color{VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2};
@@ -285,7 +285,7 @@ bool SceneRenderer::createAuroraNoise() {
 void SceneRenderer::drawSky(VkCommandBuffer cmd, bool plain, EyeData eye, const VkRect2D& area,
                             const VkRect2D& hole) {
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    pipelines_.get(Pipelines::kBackground, plain));
+                    pipelines_.get(Pipelines::kBackground, {plain}));
   pipelines_.bindTextures(cmd, &sky_, Pipelines::kSky);
   pushEye(cmd, eye);
   drawAround(cmd, area, hole);
@@ -295,7 +295,7 @@ void SceneRenderer::drawAurora(VkCommandBuffer cmd, bool plain, const EyeData& e
                                const AuroraScene& aurora, const VkRect2D& area,
                                const VkRect2D& hole) {
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    pipelines_.get(Pipelines::kAurora, plain));
+                    pipelines_.get(Pipelines::kAurora, {plain}));
   const Texture* light = screenLight_.maps();
   pipelines_.bindTextures(cmd, &auroraNoise_, Pipelines::kRepeat, light);
   pushEye(cmd, eye);
@@ -315,7 +315,7 @@ void SceneRenderer::recordScreenLight(const GpuContext::FrameSlot& slot, const E
   const FlatPicture flat = flatPicture(*video);
   if (screenLight_.beginCapture(slot, &flat.look, sizeof flat.look)) {
     const VkRect2D area{{0, 0}, {ScreenLight::kSize, ScreenLight::kSize}};
-    const bool plain = true;
+    const EyePass plain{true};
     drawVideo(slot.cmd, plain, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f);
     screenLight_.endCapture(slot);
   }
@@ -351,7 +351,7 @@ void SceneRenderer::recordPictureGlow(const GpuContext::FrameSlot& slot, const F
   const FlatPicture flat = flatPicture(*video);
   if (glow_.beginCapture(slot, &flat.look, sizeof flat.look)) {
     const VkRect2D area{{0, 0}, {PictureGlow::kCaptureSize, PictureGlow::kCaptureSize}};
-    const bool plain = true;
+    const EyePass plain{true};
     drawVideo(slot.cmd, plain, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f);
     glow_.endCapture(slot, scene.afterglow.seconds);
   }
@@ -382,7 +382,7 @@ void SceneRenderer::drawAfterglow(VkCommandBuffer cmd, bool plain, const EyeData
       const VkRect2D part{{area.offset.x + left, area.offset.y + top},
                           {static_cast<uint32_t>(right - left), static_cast<uint32_t>(bottom - top)}};
       vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        pipelines_.get(Pipelines::kAfterglowHorizon, plain));
+                        pipelines_.get(Pipelines::kAfterglowHorizon, {plain}));
       pushEye(cmd, eye);
       pushDraw(cmd, sky);
       vkCmdSetScissor(cmd, 0, 1, &part);
@@ -391,7 +391,7 @@ void SceneRenderer::drawAfterglow(VkCommandBuffer cmd, bool plain, const EyeData
     }
   } else {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                      pipelines_.get(Pipelines::kAfterglow, plain));
+                      pipelines_.get(Pipelines::kAfterglow, {plain}));
     pushEye(cmd, eye);
     pushDraw(cmd, sky);
     // All of it, also under the screen: a pixel there costs less than its
@@ -402,7 +402,7 @@ void SceneRenderer::drawAfterglow(VkCommandBuffer cmd, bool plain, const EyeData
   const AfterglowStarsPush starsPush = afterglowStarsPush(scene.afterglow, stars);
   if (!stars) return;
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    pipelines_.get(Pipelines::kAfterglowStars, plain));
+                    pipelines_.get(Pipelines::kAfterglowStars, {plain}));
   pushEye(cmd, eye);
   pushDraw(cmd, starsPush);
   vkCmdDraw(cmd, kAfterglowStars * 6, 1, 0, 0);
@@ -416,7 +416,7 @@ void SceneRenderer::drawAfterglowLight(VkCommandBuffer cmd, bool plain, const Ey
   const ScreenSurface screen = shownSurface(video.screen, video.shown);
   const float opacity = scene.clear == ClearMode::Transparent ? video.opacity / 100.0f : 1.0f;
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    pipelines_.get(Pipelines::kAfterglowLight, plain));
+                    pipelines_.get(Pipelines::kAfterglowLight, {plain}));
   pipelines_.bindTextures(cmd, glow, Pipelines::kSky);
   pushEye(cmd, eye);
   pushDraw(cmd, afterglowLightPush(scene.floor.origin.y, screen, light * opacity));

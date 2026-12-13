@@ -117,7 +117,7 @@ bool Foveation::apply(FoveationLevel level) {
   const bool ok = xr_->drawDensityMaps([&](int eye, const DensityMapPixels& map) {
     const VkExtent2D size{static_cast<uint32_t>(xr_->eyeWidth(eye)), static_cast<uint32_t>(xr_->eyeHeight(eye))};
     const DensityMapLayout layout =
-        drawDensityMap(level, eyePassTileGrid(xr_->gpuDevice().caps, size.width, size.height), size,
+        drawDensityMap(level, xr_->tileGrid(size), size,
                        sharpBins_, ring_, outside_, map);
     if (eye < 2) {
       anchor_[eye] = layout.anchor;
@@ -145,7 +145,7 @@ bool Foveation::apply(FoveationLevel level) {
 void Foveation::compareMaps() {
   if (!xr_->appDensityMaps()) return;
   const VkExtent2D size{static_cast<uint32_t>(xr_->eyeWidth(0)), static_cast<uint32_t>(xr_->eyeHeight(0))};
-  const auto grid = eyePassTileGrid(xr_->gpuDevice().caps, size.width, size.height);
+  const auto grid = xr_->tileGrid(size);
   std::array<std::vector<uint8_t>, 9> rates;
   for (int i = 0; i < 9; ++i) {
     const int shape = std::max(0, i - 1);

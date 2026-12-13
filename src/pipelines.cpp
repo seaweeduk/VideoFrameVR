@@ -1,5 +1,6 @@
 #include "pipelines.h"
 
+#include "room_asset.h"
 #include "scene_geometry.h"
 
 #include <cstdint>
@@ -26,6 +27,8 @@
 #include "shaders/pointer.vert.h"
 #include "shaders/preview.frag.h"
 #include "shaders/preview.vert.h"
+#include "shaders/room.frag.h"
+#include "shaders/room.vert.h"
 #include "shaders/screen.frag.h"
 #include "shaders/screen.vert.h"
 #include "shaders/screen_sharpen.frag.h"
@@ -107,7 +110,7 @@ constexpr bool kOpaque = false, kBlended = true;
 constexpr Pipelines::Desc kKeyReach{kSpirv_fullscreen_vert, kSpirv_key_reach_frag, kTriangles,
                                     kOpaque};
 constexpr Pipelines::Desc kFoveationView{kSpirv_fullscreen_vert, kSpirv_foveation_frag, kTriangles,
-                                         kBlended};
+                                         kBlended, {}, Pipelines::Target::Both};
 
 // Whether a table has a recipe for each id, in their order.
 template <typename Recipe, size_t N>
@@ -122,10 +125,10 @@ constexpr bool inIdOrder(const Recipe (&recipes)[N]) {
 // The scene's pipelines (get(), videoPipeline()).
 constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
     {kSurround, "surround", {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque}},
-    {kScreen, "screen", {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kBlended}},
-    {kPanel, "panel", {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended}},
-    {kPointer, "pointer", {kSpirv_pointer_vert, kSpirv_pointer_frag, kStrip, kBlended}},
-    {kPreview, "preview", {kSpirv_preview_vert, kSpirv_preview_frag, kStrip, kBlended}},
+    {kScreen, "screen", {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kBlended, {}, Target::Both}},
+    {kPanel, "panel", {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended, {}, Target::Both}},
+    {kPointer, "pointer", {kSpirv_pointer_vert, kSpirv_pointer_frag, kStrip, kBlended, {}, Target::Both}},
+    {kPreview, "preview", {kSpirv_preview_vert, kSpirv_preview_frag, kStrip, kBlended, {}, Target::Both}},
     {kSurroundMask, "surround (mask first)",
      {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
       kGeneral.set(kSeeThrough, kPackedMask)}},
@@ -135,7 +138,7 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
      {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
       kGeneral.set(kSeeThrough, kPackedMask).set(kSharpen, true)}},
     {kScreenSharpen, "screen (sharpened)",
-     {kSpirv_screen_vert, kSpirv_screen_sharpen_frag, kStrip, kBlended}},
+     {kSpirv_screen_vert, kSpirv_screen_sharpen_frag, kStrip, kBlended, {}, Target::Both}},
     {kSurroundMaskRedBlue, "surround (mask first, red and blue)",
      {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
       kGeneral.set(kSeeThrough, kPackedRedBlue)}},
@@ -152,13 +155,13 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
      kKeyMaskLayout},
     {kPanelPointed, "panel (pointed)",
      {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended,
-      Constants{}.set(kPanelLook, kPointed)}},
+      Constants{}.set(kPanelLook, kPointed), Target::Both}},
     {kPanelFaded, "panel (value held)",
      {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended,
-      Constants{}.set(kPanelLook, kFaded)}},
+      Constants{}.set(kPanelLook, kFaded), Target::Both}},
     {kPanelStars, "panel (pointed, stars)",
      {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended,
-      Constants{}.set(kPanelLook, kStars)}},
+      Constants{}.set(kPanelLook, kStars), Target::Both}},
     {kPanelOcclusion, "panel (video light occlusion)",
      {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended,
       Constants{}.set(kPanelLook, kOcclusion)}},
@@ -174,6 +177,7 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
      {kSpirv_afterglow_light_vert, kSpirv_afterglow_light_frag, kTriangles, kBlended}},
     {kAfterglowHorizon, "afterglow horizon",
      {kSpirv_background_vert, kSpirv_afterglow_horizon_frag, kTriangles, kOpaque}},
+    {kRoom, "room", {kSpirv_room_vert, kSpirv_room_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
 };
 
 // Decoder frames' general pipelines (tp10(), q08c()).
@@ -184,7 +188,7 @@ constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
      {kSurroundVertex, kSpirv_surround_tp10_frag, kTriangles, kOpaque,
       kGeneral.set(kSeeThrough, kPackedMask)}},
     {kDirectScreen, "screen (TP10)",
-     {kSpirv_screen_vert, kSpirv_screen_tp10_frag, kStrip, kBlended}},
+     {kSpirv_screen_vert, kSpirv_screen_tp10_frag, kStrip, kBlended, {}, Target::Both}},
     {kDirectMaskRedBlue, "surround (mask first, red and blue, TP10)",
      {kSurroundVertex, kSpirv_surround_tp10_frag, kTriangles, kOpaque,
       kGeneral.set(kSeeThrough, kPackedRedBlue)}},
@@ -193,7 +197,7 @@ constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
       kGeneral.set(kSeeThrough, kColourKeyCut)},
      kKeyMaskLayout},
     {kDirectScreenHdr, "screen (TP10, HDR)",
-     {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque}},
+     {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque, {}, Target::Both}},
     {kDirectSurroundHdr, "surround (TP10, HDR)",
      {kSurroundVertex, kSpirv_surround_tp10_hdr_frag, kTriangles, kOpaque, kGeneral}},
 };
@@ -206,7 +210,7 @@ constexpr Pipelines::Recipe Pipelines::kQ08cRecipes[kQ08cCount] = {
      {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
       kYcbcrGeneral.set(kSeeThrough, kPackedMask)}},
     {kDirectScreen, "screen (Q08C)",
-     {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kBlended, kYcbcrGeneral}},
+     {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kBlended, kYcbcrGeneral, Target::Both}},
     {kDirectMaskRedBlue, "surround (mask first, red and blue, Q08C)",
      {kSurroundVertex, kSpirv_surround_frag, kTriangles, kOpaque,
       kYcbcrGeneral.set(kSeeThrough, kPackedRedBlue)}},
@@ -218,9 +222,10 @@ constexpr Pipelines::Recipe Pipelines::kQ08cRecipes[kQ08cCount] = {
 
 // HDR frames' planes' pipelines (screenHdr(), surroundHdr()).
 constexpr Pipelines::Recipe Pipelines::kHdrRecipes[kHdrCount] = {
-    {kHdrScreen, "screen (HDR)", {kSpirv_screen_vert, kSpirv_screen_hdr_frag, kStrip, kOpaque}},
+    {kHdrScreen, "screen (HDR)",
+     {kSpirv_screen_vert, kSpirv_screen_hdr_frag, kStrip, kOpaque, {}, Target::Both}},
     {kHdrScreenSharpen, "screen (sharpened, HDR)",
-     {kSpirv_screen_vert, kSpirv_screen_sharpen_hdr_frag, kStrip, kOpaque}},
+     {kSpirv_screen_vert, kSpirv_screen_sharpen_hdr_frag, kStrip, kOpaque, {}, Target::Both}},
     {kHdrSurround, "surround (HDR)",
      {kSurroundVertex, kSpirv_surround_hdr_frag, kTriangles, kOpaque, kGeneral}},
     {kHdrSurroundSharpen, "surround (sharpened, HDR)",
@@ -257,11 +262,13 @@ Pipelines::~Pipelines() {
   gpu_->retire(dummyImage_);
 }
 
-bool Pipelines::init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEyePass,
+bool Pipelines::init(GpuContext& gpu, const EyeTargets& targets,
                      VkRenderPass distancePass, VkRenderPass reachPass) {
   gpu_ = &gpu;
-  eyePass_ = eyePass;
-  plainEyePass_ = plainEyePass;
+  eyePass_ = targets.renderPass();
+  plainEyePass_ = targets.plainRenderPass();
+  roomPass_ = targets.renderPass(true);
+  plainRoomPass_ = targets.plainRenderPass(true);
   distancePass_ = distancePass;
   VkDevice d = gpu.device();
   VkDescriptorSetLayoutBinding bindings[2] = {};
@@ -290,30 +297,27 @@ bool Pipelines::init(GpuContext& gpu, VkRenderPass eyePass, VkRenderPass plainEy
 
   static_assert(inIdOrder(kRecipes), "kRecipes: one recipe per Id, in Id order");
   std::vector<Job> jobs;
-  addRecipes(jobs, kRecipes, pipelines_, plain_, layout_, keyLayout_);
+  addRecipes(jobs, kRecipes, pipelines_, layout_, keyLayout_);
   // SteamVR's environment reads a fragment's size where the device has
   // density maps (its build for them needs their feature), in either pass.
   if (gpu.caps().foveation)
     for (Job& job : jobs)
-      if (job.pipeline == &pipelines_[kAurora] || job.pipeline == &plain_[kAurora])
+      if (job.pipeline == &pipelines_[kAurora].main[0] || job.pipeline == &pipelines_[kAurora].plain[0])
         job.desc.fragment = kSpirv_aurora_fdm_frag;
   addSurround(jobs, {kImage, kPlanes}, kSpirv_surround_frag, layout_);
   for (SurroundSource source : {kImage, kPlanes})
     addKeyed(jobs, source, kSpirv_surround_colour_key_frag, kSpirv_key_distance_frag, keyLayout_,
              layout_);
   add(jobs, kKeyReach, reachPass, "colour key reach", &keyReach_);
-  if (gpu.caps().foveation) {
-    add(jobs, kFoveationView, eyePass, "foveation view", &foveation_[0]);
-    add(jobs, kFoveationView, plainEyePass, "foveation view (off)", &foveation_[1]);
-  }
+  if (gpu.caps().foveation)
+    addVariants(jobs, kFoveationView, "foveation view", foveation_, layout_);
   return createAll(jobs);
 }
 
 bool Pipelines::initTp10(VkDescriptorSetLayout setLayout, VkDescriptorSetLayout maskSetLayout) {
   static_assert(inIdOrder(kTp10Recipes), "kTp10Recipes: one recipe per kDirect..., in order");
   std::vector<Job> jobs;
-  if (!addDirect(jobs, setLayout, maskSetLayout, kTp10Recipes, tp10Layout_, tp10KeyLayout_, tp10_,
-                 tp10Plain_))
+  if (!addDirect(jobs, setLayout, maskSetLayout, kTp10Recipes, tp10Layout_, tp10KeyLayout_, tp10_))
     return false;
   addSurround(jobs, {kTp10}, kSpirv_surround_tp10_frag, tp10Layout_);
   addKeyed(jobs, kTp10, kSpirv_surround_colour_key_tp10_frag, kSpirv_key_distance_tp10_frag,
@@ -327,7 +331,7 @@ bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
   std::vector<Job> jobs;
   for (int s = 0; s < kQ08cSitings; ++s) {
     if (!addDirect(jobs, setLayouts[s], keyMaskSetLayout_, kQ08cRecipes, q08cLayout_[s],
-                   q08cKeyLayout_[s], q08c_[s], q08cPlain_[s]))
+                   q08cKeyLayout_[s], q08c_[s]))
       return false;
     const auto source = static_cast<SurroundSource>(kYcbcr + s);
     addSurround(jobs, {source}, kSpirv_surround_frag, q08cLayout_[s]);
@@ -340,20 +344,28 @@ bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
 bool Pipelines::initHdr() {
   static_assert(inIdOrder(kHdrRecipes), "kHdrRecipes: one recipe per kHdr..., in order");
   std::vector<Job> jobs;
-  addRecipes(jobs, kHdrRecipes, hdr_, hdrPlain_, layout_, keyLayout_);
+  addRecipes(jobs, kHdrRecipes, hdr_, layout_, keyLayout_);
   return createAll(jobs);
+}
+
+void Pipelines::addVariants(std::vector<Job>& jobs, const Desc& desc, const char* name,
+                            Variants& variants, VkPipelineLayout layout) {
+  for (bool depth : {false, true}) {
+    if (depth ? desc.target == Target::Scene : desc.target == Target::RoomMesh) continue;
+    const VkRenderPass main = depth ? roomPass_ : eyePass_;
+    const VkRenderPass plain = depth ? plainRoomPass_ : plainEyePass_;
+    add(jobs, desc, main, name, &variants.main[depth], layout);
+    if (plain != main) add(jobs, desc, plain, name, &variants.plain[depth], layout);
+  }
 }
 
 template <size_t N>
 void Pipelines::addRecipes(std::vector<Job>& jobs, const Recipe (&recipes)[N],
-                           VkPipeline* pipelines, VkPipeline* plain, VkPipelineLayout layout,
+                           Variants* pipelines, VkPipelineLayout layout,
                            VkPipelineLayout keyLayout) {
   for (const Recipe& recipe : recipes) {
     const VkPipelineLayout l = recipe.layout == kKeyMaskLayout ? keyLayout : layout;
-    add(jobs, recipe.desc, eyePass_, recipe.name, &pipelines[recipe.id], l);
-    // A pass with a density map is not compatible with one without.
-    if (plainEyePass_ != eyePass_)
-      add(jobs, recipe.desc, plainEyePass_, recipe.name, &plain[recipe.id], l);
+    addVariants(jobs, recipe.desc, recipe.name, pipelines[recipe.id], l);
   }
 }
 
@@ -361,12 +373,11 @@ template <size_t N>
 bool Pipelines::addDirect(std::vector<Job>& jobs, VkDescriptorSetLayout setLayout,
                           VkDescriptorSetLayout maskSetLayout, const Recipe (&recipes)[N],
                           VkPipelineLayout& layout, VkPipelineLayout& keyLayout,
-                          VkPipeline (&pipelines)[kDirectCount],
-                          VkPipeline (&plain)[kDirectCount]) {
+                          Variants (&pipelines)[kDirectCount]) {
   if (!createLayout({setLayout}, layout, "decoder frames' pipeline layout") ||
       !createLayout({setLayout, maskSetLayout}, keyLayout, "decoder frames' colour key layout"))
     return false;
-  addRecipes(jobs, recipes, pipelines, plain, layout, keyLayout);
+  addRecipes(jobs, recipes, pipelines, layout, keyLayout);
   return true;
 }
 
@@ -539,25 +550,41 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
                                             constants.count * sizeof(int32_t), constants.values};
   if (constants.count) stages[1].pSpecializationInfo = &specialization;
 
-  // Vertices come from gl_VertexIndex alone.
+  // Only a room reads a mesh. All other draws generate their vertices.
+  const bool mesh = desc.target == Target::RoomMesh;
+  const VkVertexInputBindingDescription binding{0, sizeof(RoomVertex), VK_VERTEX_INPUT_RATE_VERTEX};
+  const VkVertexInputAttributeDescription attributes[] = {
+      {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(RoomVertex, position)},
+      {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RoomVertex, u)}};
+  static_assert(offsetof(RoomVertex, v) == offsetof(RoomVertex, u) + sizeof(float));
   VkPipelineVertexInputStateCreateInfo vertexInput{
       VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+  if (mesh) {
+    vertexInput.vertexBindingDescriptionCount = 1;
+    vertexInput.pVertexBindingDescriptions = &binding;
+    vertexInput.vertexAttributeDescriptionCount = 2;
+    vertexInput.pVertexAttributeDescriptions = attributes;
+  }
   VkPipelineInputAssemblyStateCreateInfo assembly{
       VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
   assembly.topology = desc.topology;
   VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
   viewport.viewportCount = 1;
   viewport.scissorCount = 1;
-  // Layering is drawing order; nothing is culled (the y flip turns windings).
+  // The room's CCW faces are upright in the image. The picture and overlays
+  // are layered in draw order even when the room has written depth.
   VkPipelineRasterizationStateCreateInfo raster{
       VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
   raster.polygonMode = VK_POLYGON_MODE_FILL;
-  raster.cullMode = VK_CULL_MODE_NONE;
+  raster.cullMode = mesh ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
   raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
   raster.lineWidth = 1.0f;
   VkPipelineMultisampleStateCreateInfo multisample{
       VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
   multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+  VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+  depth.depthTestEnable = depth.depthWriteEnable = mesh;
+  depth.depthCompareOp = VK_COMPARE_OP_LESS;
   VkPipelineColorBlendAttachmentState attachment{};
   attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                               VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
@@ -586,6 +613,7 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   info.pViewportState = &viewport;
   info.pRasterizationState = &raster;
   info.pMultisampleState = &multisample;
+  if (pass == roomPass_ || pass == plainRoomPass_) info.pDepthStencilState = &depth;
   info.pColorBlendState = &blend;
   info.pDynamicState = &dynamicInfo;
   info.layout = layout ? layout : layout_;
