@@ -170,7 +170,7 @@ const RoomAsset* roomAsset(Environment environment) {
   }
   if (environment == Environment::Cinema) {
     constexpr RoomScreen screen{16.0f, 9.0f, 13.4f, 1.94f, 0.0f};
-    static const RoomAsset room = unpack(cinemaRoom, cinemaRoomSize, screen);
+    static const RoomAsset room = auditorium(unpack(cinemaRoom, cinemaRoomSize, screen));
     return room.seats.empty() ? nullptr : &room;
   }
   if (environment == Environment::IndependentCinema) {
