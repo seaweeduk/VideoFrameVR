@@ -1019,6 +1019,8 @@ Strings spanishStrings(const Strings& english) {
   s.accent.saturation = "Saturación";
   s.accent.battery = "Mostrar la batería del visor";
   s.accent.batteryHint = "Junto a «Salir» en el menú.";
+  s.accent.desktopPreview = "Mostrar en el monitor";
+  s.accent.desktopPreviewHint = "Muestra vídeos y menús en el PC.";
   s.accent.brightnessHint = "En los colores más claros, el texto blanco se lee peor";
   s.presets.label = "Preajuste";
   s.presets.names[0] = "Bajo";

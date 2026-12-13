@@ -181,6 +181,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetOriginRight: return "SetOriginRight";
     case C::ToggleHideBars: return "ToggleHideBars";
     case C::SetScreenElevation: return "SetScreenElevation";
+    case C::ToggleDesktopPreview: return "ToggleDesktopPreview";
   }
   return nullptr;
 }
@@ -324,6 +325,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetPin: case C::ChangePin: case C::RemovePin: case C::CancelPin: case C::EnterPin:
     case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl: case C::ToggleControllerModels:
     case C::SetOriginUp: case C::SetOriginRight: case C::ToggleHideBars:
+    case C::ToggleDesktopPreview:
       return true;
   }
   return false;

@@ -1019,6 +1019,8 @@ Strings frenchStrings(const Strings& english) {
   s.accent.saturation = "Saturation";
   s.accent.battery = "Afficher la batterie du casque";
   s.accent.batteryHint = "À côté de « Quitter » dans le menu.";
+  s.accent.desktopPreview = "Afficher sur le moniteur";
+  s.accent.desktopPreviewHint = "Affiche les vidéos et les menus sur le PC.";
   s.accent.brightnessHint = "Sur les couleurs plus claires, le texte blanc se lit moins bien";
   s.presets.label = "Préréglage";
   s.presets.names[0] = "Faible";

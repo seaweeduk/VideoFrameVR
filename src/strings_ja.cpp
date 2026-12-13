@@ -1019,6 +1019,8 @@ Strings japaneseStrings(const Strings& english) {
   s.accent.saturation = "彩度";
   s.accent.battery = "ヘッドセットのバッテリーを表示";
   s.accent.batteryHint = "メニューの「終了」の横に表示します。";
+  s.accent.desktopPreview = "モニターに表示";
+  s.accent.desktopPreviewHint = "PCに動画とメニューを表示します。";
   s.accent.brightnessHint = "明るい色ほど、上の白い文字が読みにくくなります";
   s.presets.label = "プリセット";
   s.presets.names[0] = "低画質";

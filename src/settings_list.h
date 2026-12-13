@@ -105,6 +105,8 @@ SETTING(bool, vibration, "vibration", true, FalseIfZero{})
 SETTING(bool, showControllerModels, "show_controller_models", true, FalseIfZero{})
 // Frame: the battery before the strip's Quit (headset_battery.h)
 SETTING(bool, headsetBattery, "show_headset_battery", false, TrueIfOne{})
+// PC: show the headset view in the desktop window, otherwise keep it black.
+SETTING(bool, desktopPreview, "desktop_preview", true, TrueIfOne{})
 // Over a 3D video, the menu opens in front of what is behind it (menu_depth.h),
 // no nearer than this, cm.
 SETTING(bool, menuDepth, "menu_depth", true, FalseIfZero{})
