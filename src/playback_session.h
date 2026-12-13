@@ -185,6 +185,8 @@ class PlaybackSession {
   void cycleLoop();
   // Another video, or none: what the last one had going on ends.
   void videoChanged();
+  bool inCinema() const;
+  double roomLeadIn() const;
   void startShuffle();
   void applyAfterVideo();
   void saveResume();

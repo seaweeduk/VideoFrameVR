@@ -41,7 +41,9 @@ class Surroundings {
     // axis, x and z), and the latest copy of its picture (PictureGlow).
     float screenAhead[2] = {0, -1};
     ImageReadback::Pixels capture;
-    std::optional<RoomLights::Mode> room;  // only while showing a baked room
+    std::optional<RoomLights::Mode> room;  // stays active during Peek
+    double leadInRemaining = 0;
+    float relativeAspect = 1;  // visible picture aspect divided by mount aspect
     // What the person chose for SteamVR's own (SteamvrSettings); none:
     // SteamVR's defaults.
     const SteamvrEnvironment* steamvr = nullptr;
@@ -50,6 +52,7 @@ class Surroundings {
   void update(const Input& in);
   // Into the frame's scene.
   void addTo(FrameScene& scene) const;
+  uint32_t letterboxRow() const { return lights_ ? lights_->letterboxRow() : 0; }
 
  private:
   void colourRoom(const Input& in, const SteamvrEnvironment& look, bool light);

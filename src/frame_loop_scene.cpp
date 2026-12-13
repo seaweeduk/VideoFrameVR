@@ -106,7 +106,8 @@ void FrameLoop::findPicture() {
     videoImage = player.texture();
     videoTexture = player.glTexture();
   }
-  stillLoading = !running.currentFile.empty() && !videoImage && (photo || loading);
+  stillLoading = !running.currentFile.empty() && !videoImage &&
+                 (photo || (loading && player.leadInRemaining() == 0));
 }
 
 // Fills this frame's `focusIn`, which later phases read too.
@@ -236,12 +237,21 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     around.screenAhead[1] = -screenTurn.m[10];
     around.capture = renderer.pictureGlowReadback(PictureGlow::kCaptureSize);
   } else if (roomSeats.active()) {
-    // Wait for the first picture. A seek during play keeps the lights down.
+    // Dim while the film opens. No light from the previous picture.
     const PlaybackStatus status = session.status();
     using Mode = RoomLights::Mode;
-    around.room = !videoImage || status.failed || status.ended ? Mode::House
-                  : status.playing || stickSeek.pausedForSeek() ? Mode::Playing : Mode::Paused;
-    if (*around.room != Mode::House) around.capture = renderer.pictureGlowReadback(PictureGlow::kRoomSize);
+    const bool opening = pictureOpen && status.video && status.loading && !status.paused;
+    if (status.failed || status.ended || (!videoImage && !opening))
+      around.room = Mode::House;
+    else
+      around.room = opening || status.playing || stickSeek.pausedForSeek() ? Mode::Playing : Mode::Paused;
+    around.leadInRemaining = player.leadInRemaining();
+    if (around.shown && videoImage && *around.room != Mode::House) {
+      around.capture = renderer.pictureGlowReadback(PictureGlow::kRoomSize);
+      const ScreenPlacement& mount = roomSeats.screen();
+      const ScreenSurface picture = shownSurface(mount, shownPart);
+      around.relativeAspect = (picture.width() * mount.size.height) / (picture.height() * mount.mountWidth);
+    }
   }
   surroundings.update(around);
   surroundings.addTo(scene);
@@ -274,6 +284,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   video.sharpen = settings.sharpen / 100.0f;
   video.key = running.video.keySliders();
   video.correction = focusOut.correction;
+  video.letterboxRow = surroundings.letterboxRow();
   shownCorrection = focusOut.correction.eyes[0];
   if (videoImage && xr.eyeCount() > 0) {
     const ScreenSurface screen = wholeSurface(video.screen, shownPart);  // as the frame's size

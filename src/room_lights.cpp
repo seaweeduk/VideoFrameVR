@@ -7,21 +7,23 @@
 
 void RoomLights::change(Mode mode, double now) {
   changed_ = now;
-  from_ = light_.left[3];
+  from_ = light_.house;
   switch (mode) {
     case Mode::House:
       target_ = {};  // no more screen light
       sampled_ = 0;
+      letterboxRow_ = 0;
       duration_ = 2.0;
       break;
     case Mode::Playing:
-      target_.left[3] = 0.008f;
-      // Four seconds from full house lights, less on resuming a film.
-      duration_ = 1.0 + 3.0 * from_;
+      target_.house = 0.008f;
+      // Most of the light is gone by the first picture. A pause keeps
+      // its gentler transition and never holds the movie back.
+      duration_ = mode_ == Mode::House ? kLeadIn + 0.22 : 1.0 + 3.0 * from_;
       break;
     case Mode::Paused:
       // Pausing early in the fade shouldn't turn the lights down further.
-      target_.left[3] = mode_ == Mode::Playing ? std::max(from_, 0.28f) : 0.28f;
+      target_.house = mode_ == Mode::Playing ? std::max(from_, 0.28f) : 0.28f;
       duration_ = 1.5;
       break;
   }
@@ -30,52 +32,83 @@ void RoomLights::change(Mode mode, double now) {
 
 // Average light, not dominant hues: a white picture lights the room and
 // black gives none. As on the controllers, approximate linear by squaring.
-void RoomLights::sample(const ImageReadback::Pixels& capture) {
+void RoomLights::sample(const ImageReadback::Pixels& capture, float relativeAspect) {
   sampled_ = capture.serial;
   constexpr int size = PictureGlow::kRoomSize;
   constexpr int width = size / 4, height = size / 2;
-  constexpr float scale = 0.18f / (width * height * 255.f * 255.f);
+  // The capture fills the square. Fit it back into the fixed mount before
+  // averaging. The two rows always split at the centre, even with top and
+  // bottom bars. Side bars can leave entire outer columns unlit.
+  const float fraction = std::min(1.f, relativeAspect);
+  const float area = fraction / std::max(1.f, relativeAspect);
+  const float scale = area * (0.18f / (width * height * 255.f * 255.f));
+  const auto edge = [fraction](int i) {
+    const float x = 0.5f + (i * 0.25f - 0.5f) / std::max(fraction, 0.001f);
+    return static_cast<int>(std::lround(size * std::clamp(x, 0.f, 1.f)));
+  };
+  int lit[size] = {};
   for (int row = 0; row < 2; ++row) {
     for (int col = 0; col < 4; ++col) {
       uint32_t sum[3] = {};
+      const int first = edge(col), last = edge(col + 1);
       for (int y = row * height; y < (row + 1) * height; ++y) {
-        const uint8_t* p = capture.pixels + y * capture.stride + col * width * 4;
-        for (int x = 0; x < width; ++x, p += 4)
+        const uint8_t* p = capture.pixels + y * capture.stride + first * 4;
+        for (int x = first; x < last; ++x, p += 4) {
           for (int c = 0; c < 3; ++c) sum[c] += p[c] * p[c];
+          lit[y] += std::max({p[0], p[1], p[2]}) > 12;
+        }
       }
       for (int c = 0; c < 3; ++c)
         target_.zones[row][col][c] = sum[capture.bgr ? 2 - c : c] * scale;
     }
   }
+  // The samples are staggered inside their cells. The two edges can land
+  // in neighbouring rows. Keep the last hint through dark shots or text
+  // in one bar. A bright picture reaching both ends clears it.
+  int top = 0, bottom = 0;
+  while (top < height && lit[top] < 2) ++top;
+  while (bottom < height && lit[size - 1 - bottom] < 2) ++bottom;
+  if (std::max(top, bottom) < height && std::abs(top - bottom) <= 1)
+    letterboxRow_ = std::min(top, bottom);
 }
 
-void RoomLights::update(Mode mode, double now, const ImageReadback::Pixels& capture) {
-  if (mode != mode_) change(mode, now);
-  if (light_.left[3] != target_.left[3]) {
+void RoomLights::update(Mode mode, double now, const ImageReadback::Pixels& capture, float relativeAspect,
+                        double leadInRemaining) {
+  if (mode != mode_) {
+    // On launch the film can start opening before the first room draw.
+    const bool dimming = mode_ == Mode::House && mode == Mode::Playing;
+    change(mode, dimming ? now - (kLeadIn - leadInRemaining) : now);
+  }
+  if (light_.house != target_.house) {
     const float t = static_cast<float>(std::clamp((now - changed_) / duration_, 0.0, 1.0));
     const float f = t * t * (3 - 2 * t);
-    light_.left[3] = from_ * (1 - f) + target_.left[3] * f;
+    light_.house = from_ * (1 - f) + target_.house * f;
   }
-  if (mode == Mode::House && light_.left[3] == 1) {
+  if (mode == Mode::House && light_.house == 1) {
     light_ = {};
     return;
   }
-  if (mode != Mode::House && capture.pixels && capture.serial != sampled_) sample(capture);
+  if (mode != Mode::House && !capture.pixels) {
+    // Peek discards the capture. Let the old picture's spill fade while
+    // the room is hidden, without bringing up the house lights.
+    for (auto& row : target_.zones)
+      for (auto& zone : row) std::fill_n(zone, 3, 0.f);
+    sampled_ = 0;
+  } else if (mode != Mode::House && capture.serial != sampled_) {
+    sample(capture, relativeAspect);
+  }
   // A single 24 fps picture brings the light up about 70%. Let it fall
   // more slowly so rapid cuts don't flicker, but lose 99% in 350 ms.
   const double dt = std::clamp(now - stepped_, 0.0, 0.1);
   const float rise = static_cast<float>(-std::expm1(-dt / 0.035));
   const float fall = static_cast<float>(-std::expm1(-dt / 0.075));
   stepped_ = now;
-  for (int c = 0; c < 3; ++c) {
-    light_.left[c] = light_.right[c] = 0;
-    for (int row = 0; row < 2; ++row)
-      for (int col = 0; col < 4; ++col) {
+  for (int row = 0; row < 2; ++row)
+    for (int col = 0; col < 4; ++col)
+      for (int c = 0; c < 3; ++c) {
         float& value = light_.zones[row][col][c];
         const float target = target_.zones[row][col][c];
         value += (target - value) * (target > value ? rise : fall);
         if (std::abs(target - value) < 0.00001f) value = target;
-        (col < 2 ? light_.left : light_.right)[c] += value * 0.25f;
       }
-  }
 }

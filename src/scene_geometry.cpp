@@ -3,6 +3,7 @@
 #include "direct_video.h"
 #include "frame_scene.h"
 #include "key_mask.h"
+#include "picture_glow.h"
 #include "texture.h"
 #include "vr_space.h"
 
@@ -90,8 +91,11 @@ ScreenPush screenPush(const VideoDraw& v, ClearMode clear, float sharpen, uint32
   }
   p.color[3] = clear == ClearMode::Transparent ? v.opacity / 100.0f : 1.0f;
   p.adjust[3] = sharpen;
+  // Draw-ahead can change the crop after the scene was built.
+  if (!v.photo && v.shown.hiddenY == 0) p.mode[0] = v.letterboxRow;
   p.mode[1] = flags;
   p.mode[2] = static_cast<uint32_t>(antiShimmerTaps(v.antiShimmer));
+  p.mode[3] = PictureGlow::kRoomSize;
   if (yuv)
     for (int i = 0; i < 4; ++i) {
       p.yuv[i] = yuv->color().range[i];

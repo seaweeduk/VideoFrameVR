@@ -12,7 +12,8 @@
 layout(set = 0, binding = 0) uniform sampler2D tex;
 #endif
 layout(set = 0, binding = 1) uniform sampler2D chromaTex;  // kYuv
-layout(constant_id = 0) const bool kRoomCapture = false;
+layout(constant_id = 0) const int kScreenPass = 0;
+const int kRoomCapture = 1, kMounted = 2;
 // What tex holds (video.glsl's kSource...); -1: an image or planes, from the
 // draw. A Y'CbCr image (2) is sampled from its only level.
 layout(constant_id = 1) const int kSource = -1;
@@ -53,6 +54,41 @@ vec3 picture(vec2 uv, vec2 m, vec2 dx, vec2 dy, EyeData e, uint flags) {
   return textureGrad(tex, eyeUv, dx * e.stereo.xy, dy * e.stereo.xy).rgb;
 }
 
+vec3 baseTap(vec2 uv, vec2 m, vec4 stereo) {
+  vec2 p = stereo.zw + clamp(uv, m, 1.0 - m) * stereo.xy;
+  return videoTap(tex, chromaTex, p, source(), pc.draw.yuv, pc.draw.yuvMatrix);
+}
+
+// The edge of an encoded black bar is *inside* the picture. A single
+// sample can jump across it even at full shading rate. The room capture
+// tells us roughly where to look; only filter a dark-to-light transition
+// in the current eye's actual frame. Never draw an edge at the estimate.
+vec3 letterbox(vec3 centre, vec2 m, vec2 dx, vec2 dy, vec4 stereo) {
+  float row = min(vUV.y, 1.0 - vUV.y) * float(pc.draw.mode.w);
+  if (abs(row - (float(pc.draw.mode.x) + 0.5)) > 1.25) return centre;
+  float span = length(vec2(dx.y, dy.y));
+  float minified = smoothstep(2.0 * m.y, 4.0 * m.y, span);
+  if (minified == 0.0) return centre;
+  // Test just beyond the filter, allowing for bilinear interpolation.
+  // Otherwise the filter switches off as its last tap crosses the edge.
+  vec2 guard = vec2(0.0, (vUV.y < 0.5 ? 1.0 : -1.0) * (0.75 * span + 2.0 * m.y));
+  vec3 outer = baseTap(vUV - guard, m, stereo);
+  vec3 inner = baseTap(vUV + guard, m, stereo);
+  float dark = max(outer.r, max(outer.g, outer.b));
+  float bright = max(inner.r, max(inner.g, inner.b));
+  float weight = (1.0 - smoothstep(0.002, 0.014, dark)) * smoothstep(0.0005, 0.006, bright - dark);
+  if (weight == 0.0) return centre;
+  // Six intervals per fragment. The shoulders overlap the next fragment's
+  // with complementary weights, keeping total coverage steady in motion.
+  vec3 sum = centre;
+  for (int i = 1; i <= 4; ++i) {
+    vec2 stepUV = vec2(0.0, span * (float(i) / 6.0));
+    vec3 pair = baseTap(vUV - stepUV, m, stereo) + baseTap(vUV + stepUV, m, stereo);
+    sum += pair * min(1.0, 1.5 - float(i) / 3.0);
+  }
+  return mix(centre, sum / 6.0, weight * minified);
+}
+
 void main() {
   EyeData e = currentEye();
   uint flags = pc.draw.mode.y;
@@ -60,13 +96,15 @@ void main() {
   vec2 m = 0.5 / (videoSize(tex, chromaTex) * e.stereo.xy);
   vec2 dx = dFdx(vUV), dy = dFdy(vUV);
   vec2 uv = vUV;
-  if (kRoomCapture) {
+  if (kScreenPass == kRoomCapture) {
     vec2 offset = roomOffset();
     uv += dx * offset.x + dy * offset.y;
   }
-  vec3 c = kSingleTap ? videoTap(tex, chromaTex, e.stereo.zw + clamp(uv, m, 1.0 - m) * e.stereo.xy,
-                                source(), pc.draw.yuv, pc.draw.yuvMatrix)
-                      : adjustPicture(picture(uv, m, dx, dy, e, flags), pc.draw.adjust.xyz);
+  vec3 c = kSingleTap ? baseTap(uv, m, e.stereo) : picture(uv, m, dx, dy, e, flags);
+  if (kScreenPass == kMounted && pc.draw.mode.x != 0u &&
+      (kSingleTap || (pc.draw.mode.z == 1u && (kSource == kSourceYcbcr || baseLevel(flags)))))
+    c = letterbox(c, m, dx, dy, e.stereo);
+  if (!kSingleTap) c = adjustPicture(c, pc.draw.adjust.xyz);
   c = applyLook(c, e, flags, gl_FragCoord.xy);
 #ifdef SHARPEN
   // Only in the pipeline for it, as in surround.frag.
@@ -92,11 +130,18 @@ void main() {
 #ifdef HDR
   c = hdrDither(c, gl_FragCoord.xy);
 #endif
-  // The outline's last fragment fades out (its steps antialiased; the edge
-  // moves half a fragment in): how far inside each edge, in fragments.
+  // Fade the outline inward: how far inside each edge, in fragments.
   // Worked out here, after the picture's reads: before them it measured
   // about 2% more GPU time per drawn frame on the Frame.
-  vec2 inside = clamp(min(vUV, 1.0 - vUV) / (abs(dx) + abs(dy)), 0.0, 1.0);
+  vec2 distance = min(vUV, 1.0 - vUV) / (abs(dx) + abs(dy));
+  vec2 inside = clamp(distance, 0.0, 1.0);
+  if (kScreenPass == kMounted && (flags & kPhoto) == 0u) {
+    // A fragment-wide box filtered by a half-fragment box. Ease the
+    // transition against black while preserving coverage across pixels.
+    vec2 d = clamp(distance, 0.0, 1.5);
+    vec2 lo = max(0.5 - d, 0.0), hi = max(d - 1.0, 0.0);
+    inside = d - 0.25 + lo * lo - hi * hi;
+  }
   // Premultiplied by the opacity and that cover.
   fragColor = vec4(clamp(c, 0.0, 1.0), 1.0) * (pc.draw.color.a * inside.x * inside.y);
 }

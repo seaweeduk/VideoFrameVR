@@ -67,7 +67,8 @@ enum SurroundConstant : uint32_t {
   kToneLook = 5,
   kKeyFirst = 6,
 };
-enum ScreenConstant : uint32_t { kRoomCapture = 0, kSingleTap = 2 };
+enum ScreenConstant : uint32_t { kScreenPass = 0, kSingleTap = 2 };
+enum ScreenPass : int32_t { kOrdinary = 0, kRoomCapture = 1, kMounted = 2 };
 // panel.frag's (shaders/panel.frag): which panel pipeline it is, 0 for kPanel.
 enum PanelConstant : uint32_t { kPanelLook = 0 };
 enum PanelLook : int32_t { kPointed = 1, kFaded = 2, kStars = 3, kOcclusion = 4 };
@@ -98,9 +99,9 @@ constexpr Constants kGeneral = Constants{}
                                    .set(kSharpen, false);
 constexpr Constants kYcbcrGeneral = kGeneral.set(kSource, sourceConstant(Pipelines::kYcbcr));
 constexpr Constants kYcbcrScreen =
-    Constants{}.set(kRoomCapture, false).set(kSource, sourceConstant(Pipelines::kYcbcr));
+    Constants{}.set(kScreenPass, kOrdinary).set(kSource, sourceConstant(Pipelines::kYcbcr));
 constexpr Constants kTp10Tap = Constants{}
-                                   .set(kRoomCapture, false)
+                                   .set(kScreenPass, kOrdinary)
                                    .set(kSource, sourceConstant(Pipelines::kTp10))
                                    .set(kSingleTap, true);
 
@@ -369,7 +370,7 @@ bool Pipelines::initHdr() {
 
 void Pipelines::addRoomCapture(std::vector<Job>& jobs, Desc screen, VkPipeline& pipeline,
                                VkPipelineLayout layout) {
-  screen.constants = screen.constants.set(kRoomCapture, true);
+  screen.constants = screen.constants.set(kScreenPass, kRoomCapture);
   add(jobs, screen, plainEyePass_, "room light capture", &pipeline, layout);
 }
 
@@ -379,8 +380,11 @@ void Pipelines::addVariants(std::vector<Job>& jobs, const Desc& desc, const char
     if (depth ? desc.target == Target::Scene : desc.target == Target::RoomMesh) continue;
     const VkRenderPass main = depth ? roomPass_ : eyePass_;
     const VkRenderPass plain = depth ? plainRoomPass_ : plainEyePass_;
-    add(jobs, desc, main, name, &variants.main[depth], layout);
-    if (plain != main) add(jobs, desc, plain, name, &variants.plain[depth], layout);
+    Desc variant = desc;
+    if (depth && desc.vertex.code == kSpirv_screen_vert)
+      variant.constants = desc.constants.set(kScreenPass, kMounted);
+    add(jobs, variant, main, name, &variants.main[depth], layout);
+    if (plain != main) add(jobs, variant, plain, name, &variants.plain[depth], layout);
   }
 }
 
@@ -580,15 +584,17 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   const VkVertexInputBindingDescription binding{0, sizeof(RoomVertex), VK_VERTEX_INPUT_RATE_VERTEX};
   const VkVertexInputAttributeDescription attributes[] = {
       {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(RoomVertex, position)},
-      {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RoomVertex, u)},
-      {2, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(RoomVertex, weights)}};
-  static_assert(offsetof(RoomVertex, v) == offsetof(RoomVertex, u) + sizeof(float));
+      {1, 0, VK_FORMAT_R16G16_UNORM, offsetof(RoomVertex, uv)},
+      {2, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(RoomVertex, weights)},
+      {3, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(RoomVertex, zones[0])},
+      {4, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(RoomVertex, zones[1])},
+      {5, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(RoomVertex, tint)}};
   VkPipelineVertexInputStateCreateInfo vertexInput{
       VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
   if (mesh) {
     vertexInput.vertexBindingDescriptionCount = 1;
     vertexInput.pVertexBindingDescriptions = &binding;
-    vertexInput.vertexAttributeDescriptionCount = 3;
+    vertexInput.vertexAttributeDescriptionCount = sizeof(attributes) / sizeof(attributes[0]);
     vertexInput.pVertexAttributeDescriptions = attributes;
   }
   VkPipelineInputAssemblyStateCreateInfo assembly{

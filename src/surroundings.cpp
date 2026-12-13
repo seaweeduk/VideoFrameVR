@@ -12,7 +12,7 @@ void Surroundings::update(const Input& in) {
   floor_ = in.floor;
   if (in.room) {
     if (!lights_) lights_.emplace();
-    lights_->update(*in.room, in.now, in.capture);
+    lights_->update(*in.room, in.now, in.capture, in.relativeAspect, in.leadInRemaining);
   } else {
     lights_.reset();
   }

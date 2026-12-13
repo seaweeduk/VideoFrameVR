@@ -22,8 +22,10 @@ SETTING(bool, floatingSubtitles, "floating_subtitles_2d", false, TrueIfOne{})
 FRAME_SETTING(Environment, environment, "environment", Environment::NightSky,
               Environment::None,  // a non-essential cost behind flat videos
               ByName{})
-// A flat picture follows browsing unless a look (including Off) was chosen.
-SETTING(std::optional<Environment>, playbackEnvironment, "playback_environment", std::nullopt, ByName{})
+// A flat picture's look: Home cinema until one is chosen; empty follows
+// browsing ("same").
+SETTING(std::optional<Environment>, playbackEnvironment, "playback_environment",
+        Environment::ScreeningRoom, ByName{})
 // SDR video converted for a TV's gamma (BT.1886)
 SETTING(bool, tvGamma, "tv_gamma", false, TrueIfOne{})
 // the file browser's folder when the player last ran

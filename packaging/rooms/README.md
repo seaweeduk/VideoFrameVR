@@ -1,39 +1,55 @@
 # Baked rooms
 
-`screening.room` is an original six-seat room. The renderer takes one indexed
+`screening.room` is a six-seat home cinema. The renderer takes one indexed
 mesh and one atlas. The movie is drawn separately. Leave the screen wall dark
 and clear of furniture, including at the edges of a curved screen.
 
 ## Export a room
 
-1. Work in metres. Put the eyes of the default seat at the origin. Export
+1. Work in metres. Centre the default seat at X = 0. Set each seat's
+   eye height **0.75 m above the cushion under the viewer's hips**.
+   Check the finished mesh across a small patch there, away from the raised
+   front edge and side bolsters. Place the eyes far enough forward to turn
+   and look over either shoulder. Aim for about 0.30 m from the eyes to
+   the upper backrest, measured horizontally 0.60 m above the cushion.
+   The screen mount uses the room origin, independent of the eye position. Export
    triangles as `name.obj`, +Y up, looking down -Z, counterclockwise from the
    visible side. Apply transforms. Give every face UVs in the unit square.
    Use positive indices. Normals and materials are not read. The optional
-   RGB on each `v` line gives the fraction of light that dims, then the
-   screen spill from the left and right halves. Use linear weights in
-   [0, 1], with green and blue totalling at most 1. The default is
-   `1 0.5 0.5`. Use `0 0 0` for permanent accent lights. For rounded edges
-   append `metal` or `leather` and the direction of the outward normal in degrees in
-   the XZ plane (0 along +X, 90 along +Z). Keep the highlights out of
-   the bake on these edges: the shader moves them with the eye. For example,
-   `v 1 -0.5 0 1 0.1 0.3 leather -90` faces the screen. Subdivide broad
-   surfaces wherever the spill changes direction. The screen is sampled
-   in four columns and two rows. Space vertices near it at most half a
+   extension to each `v x y z` line is ten linear weights: house (0 to 2),
+   permanent accent (0 to 1), then eight screen contributions (nonnegative,
+   total at most 2). Without weights only the house lights affect the vertex.
+   Optionally follow these weights with the surface tint for diffuse light
+   (linear RGB from 0 to 1, default white). For rounded edges then append
+   `metal` or `leather`, the outward normal in degrees in the XZ plane
+   (0 along +X, 90 along +Z) and the highlight strength (0 to 1).
+   Keep moving highlights out of the bake. For example,
+   `v 1 -0.5 0 1 0 0.01 0.03 0.04 0.02 0.02 0.06 0.08 0.04 1 0.4 0.2 leather -90 0.5`
+   faces the screen. Subdivide broad surfaces wherever the spill changes
+   direction. The screen is sampled in four columns and two rows.
+   Space vertices near it at most half a
    column apart to keep the falloff smooth. Export furniture before
    walls so depth testing can skip atlas reads behind the furniture.
-2. Bake the finished lighting, including shadows, into one atlas. Pad islands
+2. Bake with a black screen. Split the illumination into dimmable house
+   lights and permanent accents, both multiplying the same atlas colour.
+   For each of the eight screen patches (top left to bottom right, by row),
+   bake the response to that white patch alone, including occlusion and
+   bounce. Their sum is the response to a full white picture. Pad islands
    for mip filtering. Save as `name.tga`, uncompressed 32-bit, straight sRGB
    colour with a linear mask in alpha for how much of the screen's light
    reaches each surface. Alpha is never transparency.
-3. Place `name.json` beside those files. Give each seat a permanent ID, its
-   eye position, and the centre and half dimensions of a box on the cushion.
-   Positions are in exported axes. The first seat is the default.
+3. Place `name.json` beside those files. Give each seat a permanent ID and
+   its eye position. The first seat is the default. Place `target` just
+   above the centre of the cushion, where the pointer ring should appear.
+   `half_extent` gives the X, Y and Z radii of the selection ellipsoid
+   around that point, in exported metres. The corners of its bounding box
+   are outside the target. Where seats overlap in view, aiming closer to
+   a seat's centre selects it.
 
    ```json
    [
      {"id":"front-centre","eye":[0,0,0],"target":[0,-0.59,-0.08],"half_extent":[0.45,0.34,0.43]},
-     {"id":"rear-centre","eye":[0,0.33,1.97],"target":[0,-0.26,1.89],"half_extent":[0.45,0.34,0.43]}
+     {"id":"rear-centre","eye":[0,0.64,1.97],"target":[0,0.05,1.89],"half_extent":[0.45,0.34,0.43]}
    ]
    ```
 
@@ -41,6 +57,11 @@ and clear of furniture, including at the edges of a curved screen.
    The packer joins position and UV indices, sets the image origin to the
    top left and bounds the space around each seat for frame reuse. Split
    large diagonal faces if their bounding boxes reach the eyes.
+   The packer also traces each seat's sightline to every other target.
+   If a chair back hides the cushion, the ring appears on the first visible
+   surface along that line. Check the view from each seat and repack after
+   moving furniture or changing the seat list. The `VRR4` file stores these
+   ring positions after the seats, one row per viewer in seat order.
 5. Build in the packed file alongside `screening.room` and register it in
    `roomAsset`. Give it a `RoomScreen`: width, height, distance down -Z,
    elevation and curve. The screen is centred on X = 0. Size the backing

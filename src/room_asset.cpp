@@ -36,34 +36,7 @@ struct Seat {
   float radius, forwardRadius;
 };
 
-static_assert(sizeof(Header) == 24 && sizeof(Seat) == 76 && sizeof(RoomVertex) == 24);
-
-// From behind, the cushion can be half a metre beyond the visible
-// chair back. Keep the ring on the same sightline but at the depth of
-// the first surface, so stereo and occlusion agree. Intersect the segment
-// from the seated eyes, not the moving controller, once at load time.
-Vec3 markerCentre(const RoomAsset& room, Vec3 eye, Vec3 target) {
-  const Vec3 ray = target - eye;
-  float nearest = 1;
-  for (size_t i = 0; i < room.indices.size(); i += 3) {
-    const Vec3 a = room.vertices[room.indices[i]].position;
-    const Vec3 ab = room.vertices[room.indices[i + 1]].position - a;
-    const Vec3 ac = room.vertices[room.indices[i + 2]].position - a;
-    // Möller-Trumbore, front faces only, barycentrics scaled by det.
-    const Vec3 p = cross(ray, ac);
-    const float det = dot(ab, p);
-    if (det <= 1e-8f) continue;
-    const Vec3 offset = eye - a;
-    const float u = dot(offset, p);
-    if (u < 0 || u > det) continue;
-    const Vec3 q = cross(offset, ab);
-    const float v = dot(ray, q);
-    if (v < 0 || u + v > det) continue;
-    const float t = dot(ac, q) / det;
-    if (t > 0 && t < nearest) nearest = t;
-  }
-  return eye + ray * nearest;
-}
+static_assert(sizeof(Header) == 24 && sizeof(Seat) == 76 && sizeof(Vec3) == 12 && sizeof(RoomVertex) == 32);
 
 RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
   Header h;
@@ -72,12 +45,14 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
     return {};
   }
   std::memcpy(&h, data, sizeof(h));
+  const size_t markerRow = sizeof(Vec3) * h.seats;
   const size_t vertexBytes = sizeof(RoomVertex) * h.vertices;
   const size_t indexBytes = sizeof(uint32_t) * h.indices;
   const size_t pixels = size_t(h.width) * h.height * 4;
-  if (std::memcmp(h.magic, "VRR2", 4) || !h.seats || !h.vertices || !h.indices ||
+  if (std::memcmp(h.magic, "VRR4", 4) || !h.seats || !h.vertices || !h.indices ||
       !h.width || !h.height || h.width > 4096 || h.height > 4096 ||
-      sizeof(h) + h.seats * sizeof(Seat) + vertexBytes + indexBytes + pixels != size) {
+      h.seats > size / markerRow ||
+      sizeof(h) + h.seats * (sizeof(Seat) + markerRow) + vertexBytes + indexBytes + pixels != size) {
     std::fprintf(stderr, "Invalid room (%zu bytes, %u seats, %u vertices, %u indices, %ux%u)\n",
                  size, h.seats, h.vertices, h.indices, h.width, h.height);
     return {};
@@ -94,6 +69,12 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
                           seat.halfExtent, seat.radius, seat.forwardRadius});
     data += sizeof(seat);
   }
+  // The packer resolves the ring's depth from every seat to every other.
+  for (RoomSeat& from : room.seats) {
+    from.markers.resize(h.seats);
+    std::memcpy(from.markers.data(), data, markerRow);
+    data += markerRow;
+  }
   room.vertices.resize(h.vertices);
   std::memcpy(room.vertices.data(), data, vertexBytes);
   data += vertexBytes;
@@ -107,11 +88,6 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
   room.width = h.width;
   room.height = h.height;
   room.rgba = data;
-  for (RoomSeat& from : room.seats) {
-    from.markers.reserve(room.seats.size());
-    for (const RoomSeat& to : room.seats)
-      from.markers.push_back(&from == &to ? to.target : markerCentre(room, from.eye, to.target));
-  }
   return room;
 }
 

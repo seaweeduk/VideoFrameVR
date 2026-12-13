@@ -23,23 +23,31 @@ def mesh(path):
             continue
         if row[0] == "v":
             xyz = numbers(row[1:4], 3)
-            weights = numbers(row[4:7], 3) if len(row) > 4 else (1, .5, .5)
-            if min(weights) < 0 or weights[0] > 1 or sum(weights[1:]) > 1.00001:
-                raise ValueError("Invalid house or screen lighting weights")
-            # Optional horizontal direction of a rounded edge. Zero
-            # in the packed data means matte, including older rooms.
+            # Keep the overall response separate so dimly lit surfaces
+            # still have eight bits of precision for the direction of light.
+            house, accent, *zones = numbers(row[4:14], 10) if len(row) > 4 else (1, 0, *([0] * 8))
+            total = sum(zones)
+            if min(house, accent, *zones) < 0 or house > 2 or accent > 1 or total > 2.00001:
+                raise ValueError("Invalid house, accent or screen lighting weights")
+            tint = numbers(row[14:17], 3) if len(row) > 14 else (1, 1, 1)
+            # Optional horizontal direction of a rounded edge. Zero means matte.
             edge = 0
-            if len(row) > 7:
-                if row[7] not in ("metal", "leather"):
-                    raise ValueError("Expected metal or leather and an angle")
-                angle, = numbers(row[8:], 1)
-                edge = (128 if row[7] == "metal" else 1) + round((angle % 360) * 126 / 360)
-            positions.append(xyz + tuple(round(w * 255) for w in weights) + (edge,))
+            gloss = 0
+            if len(row) > 17:
+                if row[17] not in ("metal", "leather"):
+                    raise ValueError("Expected metal or leather, an angle and highlight strength")
+                angle, gloss = numbers(row[18:], 2)
+                edge = (128 if row[17] == "metal" else 1) + round((angle % 360) * 126 / 360)
+            if min(*tint, gloss) < 0 or max(*tint, gloss) > 1:
+                raise ValueError("Tint and highlight strength must be between 0 and 1")
+            weights = (round(house * 127.5), round(accent * 255), round(min(total, 2) * 127.5), edge)
+            shares = tuple(round(w * 255 / total) if total else 0 for w in zones)
+            positions.append(xyz + weights + shares + tuple(round(w * 255) for w in (*tint, gloss)))
         if row[0] == "vt":
             u, v = numbers(row[1:], 2)
             if not (0 <= u <= 1 and 0 <= v <= 1):
                 raise ValueError("UV outside the baked atlas")
-            uv.append((u, 1 - v))
+            uv.append((round(u * 65535), round((1 - v) * 65535)))
         if row[0] == "f":
             if len(row) != 4:
                 raise ValueError("Triangulate the mesh before exporting")
@@ -69,6 +77,58 @@ def atlas(path):
     return w, h, pixels
 
 
+def f32(x):
+    # Match the packed mesh and the player's single-precision intersections,
+    # including which triangle wins on a shared edge.
+    return struct.unpack_from("<f", struct.pack("<f", x))[0]
+
+
+def subtract(a, b):
+    return tuple(f32(x - y) for x, y in zip(a, b))
+
+
+def cross(a, b):
+    return tuple(f32(f32(a[i] * b[j]) - f32(a[j] * b[i])) for i, j in ((1, 2), (2, 0), (0, 1)))
+
+
+def dot(a, b):
+    x, y, z = (f32(x * y) for x, y in zip(a, b))
+    return f32(f32(x + y) + z)
+
+
+def marker(eye, target, positions, indices, boxes):
+    # Keep the ring on the sightline to the cushion, but at the depth of
+    # the first visible surface when a chair back or armrest hides it.
+    ray = subtract(target, eye)
+    nearest = 1
+    # Reject boxes outside the segment's bounds before doing vector math.
+    # Pad the bounds for rounding at the ends and along triangle edges.
+    (x0, x1), (y0, y1), (z0, z1) = (
+        (min(a, b) - 1e-5, max(a, b) + 1e-5) for a, b in zip(eye, target))
+    for i, (x, y, z) in enumerate(boxes):
+        if (x[1] < x0 or x[0] > x1 or y[1] < y0 or y[0] > y1 or z[1] < z0 or z[0] > z1):
+            continue
+        # Möller-Trumbore, front faces only, barycentrics scaled by det.
+        a, b, c = (positions[j] for j in indices[3 * i:3 * i + 3])
+        ab, ac = subtract(b, a), subtract(c, a)
+        p = cross(ray, ac)
+        det = dot(ab, p)
+        if det <= 1e-8:
+            continue
+        offset = subtract(eye, a)
+        u = dot(offset, p)
+        if u < 0 or u > det:
+            continue
+        q = cross(offset, ab)
+        v = dot(ray, q)
+        if v < 0 or f32(u + v) > det:
+            continue
+        t = f32(dot(ac, q) / det)
+        if 0 < t < nearest:
+            nearest = t
+    return tuple(f32(x + f32(d * nearest)) for x, d in zip(eye, ray))
+
+
 def seats(path, vertices, indices):
     # A triangle lies inside its axis-aligned box. Its box distance, rounded
     # down a little for float conversion, is safe even on an edge or a corner.
@@ -77,6 +137,7 @@ def seats(path, vertices, indices):
         axes = zip(*(vertices[j][:3] for j in indices[i:i + 3]))
         boxes.append([(min(a), max(a)) for a in axes])
     ids = set()
+    places, eyes, targets = [], [], []
     for seat in json.loads(path.read_text()):
         name = seat["id"]
         eye = numbers(seat["eye"], 3)
@@ -84,8 +145,8 @@ def seats(path, vertices, indices):
         extent = numbers(seat["half_extent"], 3)
         if not re.fullmatch("[a-z0-9_-]{1,31}", name) or name in ids or min(extent) <= 0:
             raise ValueError(f"Invalid seat: {name}")
-        if not ids and any(eye):
-            raise ValueError("Place the default seat at the origin")
+        if not ids and eye[0]:
+            raise ValueError("Centre the default seat at X = 0")
         ids.add(name)
         def distance(box):
             return math.sqrt(sum(max(lo - x, x - hi, 0) ** 2 for x, (lo, hi) in zip(eye, box)))
@@ -95,19 +156,30 @@ def seats(path, vertices, indices):
         forward = min(distance(b) for b in boxes if b[2][0] <= eye[2] + .151) - .001
         if radius <= 0:
             raise ValueError(f"Geometry intersects {name}'s eye position or needs subdividing")
-        yield struct.pack("<32s11f", name.encode(), *eye, *centre, *extent, radius, forward)
+        places.append(struct.pack("<32s11f", name.encode(), *eye, *centre, *extent, radius, forward))
+        eyes.append(tuple(map(f32, eye)))
+        targets.append(tuple(map(f32, centre)))
+    if not places:
+        raise ValueError("Missing default seat")
+    # One row per viewing seat, one XYZ per destination in the same order.
+    positions = [tuple(map(f32, v[:3])) for v in vertices]
+    markers = []
+    for i, eye in enumerate(eyes):
+        for j, target in enumerate(targets):
+            point = target if i == j else marker(eye, target, positions, indices, boxes)
+            markers.append(struct.pack("<3f", *point))
+    return places, markers
 
 
 def pack(base):
     vertices, indices = mesh(base.with_suffix(".obj"))
     w, h, rgba = atlas(base.with_suffix(".tga"))
-    places = list(seats(base.with_suffix(".json"), vertices, indices))
-    if not places:
-        raise ValueError("Missing default seat")
+    places, markers = seats(base.with_suffix(".json"), vertices, indices)
     with base.with_suffix(".room").open("wb") as out:
-        out.write(struct.pack("<4s5I", b"VRR2", len(places), len(vertices), len(indices), w, h))
+        out.write(struct.pack("<4s5I", b"VRR4", len(places), len(vertices), len(indices), w, h))
         out.writelines(places)
-        out.writelines(struct.pack("<5f4B", *v) for v in vertices)
+        out.writelines(markers)
+        out.writelines(struct.pack("<3f2H16B", *v) for v in vertices)
         out.write(struct.pack(f"<{len(indices)}I", *indices))
         out.write(rgba)
     print(f"{len(places)} seats, {len(vertices)} vertices, {len(indices) // 3} triangles, {w}x{h}")
