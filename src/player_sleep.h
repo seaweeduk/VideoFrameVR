@@ -11,7 +11,8 @@ struct PlaybackState;
 struct mpv_handle;
 struct video_export;
 
-// While the session is hidden, VideoPlayer closes the video track (vid=no),
+// While hidden, keep the decoder and pause only after a grace period.
+// When the session stops, VideoPlayer closes the video track (vid=no),
 // so the decoder lets go of its memory, and opens it again where it was,
 // paused or playing as it was, once the session shows: with the track
 // selected before, a seek to the saved position (to its keyframe if it
@@ -63,17 +64,19 @@ class PlayerSleep {
   // Another file, or none: awake, and nothing waits.
   void cancel();
 
-  // The session's visibility, each frame (VideoPlayer::setPresentationActive).
+  // Hold playback without closing the track. As with a closed track, pause
+  // commands change what we restore, not mpv's temporary pause.
+  void updateVisibility(bool running, bool visible, bool ready, const PlaybackState& playback);
+  bool holdsPause() const { return !awake() || visibility_ == Visibility::Held; }
+  bool stopped() const { return visibility_ == Visibility::Stopped; }
   void setActive(bool active);
   bool active() const { return presentationActive_; }
   // The track is opening again, or its resume's seek is under way.
   bool waking() const { return videoSleep_ == VideoSleep::Opening || videoSleep_ == VideoSleep::Seeking; }
   // A step of the sleep or resume took too long.
   bool timedOut() const;
-  // Shown: whether the track is closed, so can open again.
-  bool shown();
-  // Hidden: whether the track, awake, may close now.
-  bool hidden();
+  bool shown() const { return videoSleep_ == VideoSleep::Closed; }
+  bool hidden() const { return stopped() && awake(); }
 
   // mpv's reply to setting a property.
   enum class Reply { None, Closed, CloseFailed, Opened, OpenFailed };
@@ -128,6 +131,8 @@ class PlayerSleep {
   ResumePicture resumePicture_ = ResumePicture::Waiting;
   Postponed postponed_;
   double postponedAt_ = 0;  // ... when it was
+  enum class Visibility { Visible, Grace, Held, Stopped };
+  Visibility visibility_ = Visibility::Visible;
   std::optional<double> hiddenSince_;  // seconds, steady clock: the session hidden since
   double sleepPosition_ = 0;
   double sleepActionAt_ = 0;

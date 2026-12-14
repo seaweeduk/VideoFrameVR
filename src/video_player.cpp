@@ -683,11 +683,18 @@ void VideoPlayer::failVideoResume(const char* reason) {
   failOpening(Failure::Error);
 }
 
+void VideoPlayer::updatePresentation(bool running, bool visible) {
+  if (!mpv_ || failed()) return;
+  const bool ready = current_ && !loading() && !playback_.endReached;
+  sleep_.updateVisibility(running, visible, ready, playback_);
+  setPresentationActive(visible);
+}
+
 void VideoPlayer::setPresentationActive(bool active) {
   if (!mpv_ || failed()) return;
   sleep_.setActive(active);
   if (sleep_.deferred()) return;  // runDeferred() waits for the release, and gives up
-  if (!active && sleep_.waking()) {
+  if (sleep_.stopped() && sleep_.waking()) {
     closeVideoForSleep(false);
     return;
   }
@@ -745,7 +752,7 @@ void VideoPlayer::seekAfterSleep() {
 void VideoPlayer::finishVideoResume() {
   if (sleep_.seekChanged()) {
     seekAfterSleep();
-  } else if (!sleep_.active()) {
+  } else if (sleep_.stopped()) {
     closeVideoForSleep(false);
   } else {
     sleep_.resumed();
@@ -1306,7 +1313,7 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
   } else if (prop->format == MPV_FORMAT_FLAG) {
     const bool v = *static_cast<int*>(prop->data) != 0;
     if (name == "pause") {
-      if (!leadIn_ || failed()) playback_.paused = sleep_.awake() ? v : sleep_.paused();
+      if (!leadIn_ || failed()) playback_.paused = asleep() ? sleep_.paused() : v;
     } else if (name == "demuxer-cache-idle") playback_.readAhead = v;
     else if (name == "mute") playback_.muted = v;
     else if (name == "eof-reached") playback_.endReached = v;

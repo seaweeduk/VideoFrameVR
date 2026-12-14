@@ -58,9 +58,9 @@ class VideoPlayer {
   // Whether mpv has said where the file of the last load() is (its
   // position) since it opened; playback().position is 0 until then.
   bool positionKnown() const { return loaded() && loaded()->positionKnown; }
-  // The decoder is put to sleep (the session hidden): the video stands
-  // still, whatever playback().paused, which keeps what it resumes to, says.
-  bool asleep() const { return !sleep_.awake(); }
+  // The video stands still while hidden playback is held or the decoder
+  // is closed. playback().paused keeps what it resumes to.
+  bool asleep() const { return sleep_.holdsPause(); }
   // Stops playback and closes the file (e.g. before deleting it).
   void stop();
   // Pause, mute, volume, looping and track selection. While the video
@@ -144,11 +144,17 @@ class VideoPlayer {
   void setFrameRead(bool read);
   const PlaybackState& playback() const { return playback_; }
   void pollEvents();
-  // Standalone session visibility, not focus. A hidden session releases its
-  // video decoder without selecting a software replacement; waking restores
+  // Standalone session visibility, not focus. A short interruption keeps
+  // playing. A longer one pauses in place until the session is visible.
+  void updatePresentation(bool running, bool visible);
+
+ private:
+  // A stopped session releases the video decoder. Waking restores
   // the selected track, the saved position (its keyframe if it plays on)
   // and pause state.
   void setPresentationActive(bool active);
+
+ public:
   // Renders the next frame if mpv has one ready: it is texture() from then
   // on, or with setPipelined() from the next showRendered() on. Its mipmaps
   // are made only while setMipmaps() is on.

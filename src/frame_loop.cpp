@@ -142,7 +142,7 @@ bool FrameLoop::poll() {
   }
   if (platform.followVisibility) {
     if (!xr.isVisible() && stickSeek.active()) stickSeek.cancel(StickSeek::Resume::Yes);
-    player.setPresentationActive(xr.isVisible());
+    player.updatePresentation(xr.isRunning(), xr.isVisible());
   }
   timer.lap(FrameTimer::Events);
   if (player.shutdownRequested()) return false;
