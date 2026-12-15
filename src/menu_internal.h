@@ -1209,14 +1209,11 @@ struct Menu::Impl {
   void sortBy(SortMode mode);
   ListPlace listPlace(const std::vector<std::string>& paths, int columns) const;
   void scrollToPlace(const ListPlace& place, const std::vector<std::string>& paths, int columns);
-  // The library view (menu_library.cpp): every video in the pinned folders,
-  // from the library index's memory, and while Stash is on every scene of
-  // its catalog, sorted and searched like a folder.
+  // Pinned (menu_library.cpp): videos in the pinned folders, from the
+  // library index's memory, sorted and searched like a folder.
   struct LibraryItem {
     FolderListing::Entry entry;  // the file shown (away from home: its copy, or none)
-    std::string path;            // the file in the pinned folder, or the scene's location
-    bool scene = false;          // a Stash scene with no file in the pins
-    std::string oshash;          // ... its file's
+    std::string path;            // the file in the pinned folder
     int64_t id = 0;              // the library's, what its rating and plays are read by
     VideoRecord record;
     int64_t addedAt = 0;
@@ -1230,15 +1227,14 @@ struct Menu::Impl {
   void trimLibraryNameKeys();
   std::vector<std::string> libraryPaths();  // the rows' paths, as listed
   bool noPins() const;
-  // Nothing to list, not even Stash's scenes: the page says how to pin a
-  // folder, or how Stash's first sync is getting on.
+  // Nothing pinned: how to pin a folder, or how Stash's first sync is getting on.
   bool libraryPinHelp() const { return noPins() && libraryPage_.items.empty(); }
   // Stash's first sync, while there is no catalog yet: under way, or failed
   // (a later one failing keeps the catalog there was, and says so in Settings).
   enum class FirstSync { None, Running, Failed };
   FirstSync firstSync() const;
   std::string firstSyncText(bool line) const;  // its step, or why it failed
-  // Under the Library's heading: the banner after setup and the first sync's
+  // Under the Pinned heading: the banner after setup and the first sync's
   // line (with pins), their tops (-1: not shown); the tools and the list
   // move down by `shift`.
   struct LibraryBands {
@@ -1256,8 +1252,6 @@ struct Menu::Impl {
   void loadLibrary();
   LibraryItem libraryItem(const std::string& path, const LibraryIndex::File& file) const;
   const std::shared_ptr<const StashCatalog>& stashCatalog() const;
-  bool libraryCatalogChanged() const;
-  void addLibraryScenes();
   void libraryFilesChanged(const std::vector<std::string>& changed,
                            const std::vector<std::string>& removed);
   void refreshLibraryRecords();
@@ -1271,7 +1265,7 @@ struct Menu::Impl {
   // otherwise make all of them again); remade when stale.
   const std::vector<ListItem>& libraryListItems();
   int libraryMatchCount() const;
-  // The Library page's: its videos and how they are listed, where it was
+  // The Pinned page's videos and how they are listed, where it was
   // left, and what it last showed.
   struct LibraryPage {
     std::vector<LibraryItem> items;  // sorted
@@ -1287,8 +1281,6 @@ struct Menu::Impl {
     ListPlace place;  // where it was left
     uint64_t generation = 0;
     std::string status;  // the heading's status as drawn
-    // The catalog the scenes are from (none: Stash off or not synced yet).
-    std::weak_ptr<const StashCatalog> catalog;
     FirstSync firstSync = FirstSync::None;  // as drawn
     std::string firstSyncText;
     std::vector<ListItem> list;  // libraryListItems()

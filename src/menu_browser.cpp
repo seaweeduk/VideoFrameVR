@@ -1075,7 +1075,7 @@ void Menu::Impl::listState(Icon& icon, std::string& heading, std::string& hint) 
       heading = t.libraryShowsNone;
     } else {
       heading = t.libraryEmpty;
-      if (stashCovers_ && !stashCatalog()) hint = t.libraryEmptyStash;
+      if (stashCatalog()) hint = t.libraryEmptyStash;
     }
   } else if (page_ == Page::Offline && offline_ && offline_->downloads().empty()) {
     icon = Icon::Download;

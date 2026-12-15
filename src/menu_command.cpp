@@ -257,7 +257,7 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kSoundstageWidth);
     case C::SetRoomEffect:
       return within(v, value_range::kPercent);
-    case C::DeleteFile:
+    case C::OpenFile: case C::DeleteFile:
       return v == 0 || v == 1;
     case C::SetBrightness: case C::SetContrast: case C::SetSaturation:
       return within(v, value_range::kPicture);
@@ -317,7 +317,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::ToggleMute:
     case C::ToggleSpatialAudio:
     case C::ToggleRoomReflections: case C::ToggleReduceLoud: case C::ResetVideoAudio:
-    case C::PreviousVideo: case C::NextVideo: case C::Recenter: case C::OpenFile:
+    case C::PreviousVideo: case C::NextVideo: case C::Recenter:
     case C::SelectAudio: case C::SelectSubtitle: case C::LoadSubtitle:
     case C::ToggleFloatingSubtitles: case C::RequestDelete: case C::CancelDelete: case C::Quit:
     case C::ResetPicture: case C::Paste: case C::SetAccent: case C::SetAccentHue:

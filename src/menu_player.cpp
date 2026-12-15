@@ -508,6 +508,7 @@ MenuCommand Menu::Impl::openVideo(const std::string& path, bool shuffle) {
   played_.opening.reset();
   MenuCommand c;
   c.type = MenuCommand::OpenFile;
+  c.value = played_.from == Page::Library ? 1 : 0;
   c.path = path;
   c.option = shuffle ? 1 : 0;
   return c;

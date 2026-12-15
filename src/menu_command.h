@@ -121,7 +121,7 @@ struct MenuCommand {
               ToggleDesktopPreview };  // no payload: headset view or black in the PC window
   Type type = None;
   // seconds (Seek, SeekTo), enum index, track id (0 = off), volume in percent,
-  // 1 = only the downloaded copy (DeleteFile), picture value
+  // 1 = from Pinned (OpenFile), 1 = only the downloaded copy (DeleteFile), picture value
   // -100..100, zoom in percent, the surround viewpoint in tenths of a percent
   // of the sphere's radius toward the picture, slideshow seconds per photo (0 = off),
   // AfterVideo (SetAfterVideo), green
