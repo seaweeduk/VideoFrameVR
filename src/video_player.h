@@ -311,12 +311,13 @@ class VideoPlayer {
   // the eyes to sample, or linear for mpv to draw: told to mpv on a change,
   // so a setting never reopens the one playing.
   void updateCapture();
+  void updateDisplaySync();
   void showDirect(DirectFrame* frame);
   // The picture just rendered gets the next number unless it shows the
   // frame before it again (newestPicture()).
   void numberPicture(bool newFrame);
   void dropDirect();
-  void returnFrames();
+  int returnFrames();
   void giveBackFrames();
   // Sends a loadfile command; its reply names mpv's playlist entry for it.
   void loadFile(const char** cmd);
@@ -491,6 +492,7 @@ class VideoPlayer {
   bool current_ = false;  // the file of the last load() has opened
   bool framePending_ = false;
   bool pipelined_ = false;
+  bool displaySync_ = false;  // asked mpv to count headset refreshes per picture
   double pipelineDelay_ = 0, audioOffset_ = 0;  // seconds: mpv's audio-delay is the first less the second
   bool mipmaps_ = true;
   bool sharpened_ = false;
