@@ -480,16 +480,25 @@
      ADD_ATTRIB(EGL_DMA_BUF_PLANE ## nplane ## _FD_EXT, object->fd); \
      ADD_ATTRIB(EGL_DMA_BUF_PLANE ## nplane ## _OFFSET_EXT, plane->offset); \
      ADD_ATTRIB(EGL_DMA_BUF_PLANE ## nplane ## _PITCH_EXT, plane->pitch); \
-@@ -206,12 +209,22 @@ static bool vaapi_gl_map(struct ra_hwdec
+@@ -206,12 +209,31 @@ static bool vaapi_gl_map(struct ra_hwdec
  
      GL *gl = ra_gl_get(mapper->ra);
  
 +    const AVDRMFrameDescriptor *map_desc = &p_mapper->desc;
-+    if (map_desc->nb_objects == 1 &&
-+        map_desc->objects[0].format_modifier == DRM_FORMAT_MOD_QCOM_COMPRESSED) {
-+        if (!p->ubwc)
-+            p->ubwc = frame_ubwc_create(gl, mapper->log,
-+                                        p_mapper->layout.w, p_mapper->layout.h, map_desc->layers[0].format);
++    // GL can keep the last draws' imports after unmap. Give it converter
++    // buffers even for linear NV12 so it never pins the decoder's pool.
++    if (map_desc->nb_objects == 1 && map_desc->nb_layers == 1 &&
++        (map_desc->objects[0].format_modifier == DRM_FORMAT_MOD_QCOM_COMPRESSED ||
++         (map_desc->objects[0].format_modifier == DRM_FORMAT_MOD_LINEAR &&
++          map_desc->layers[0].format == DRM_FORMAT_NV12 &&
++          map_desc->layers[0].nb_planes == 2))) {
++        if (!p->ubwc) {
++            // Copy whole chroma blocks. EGL keeps the visible dimensions.
++            uint32_t format = map_desc->layers[0].format;
++            int align = format == DRM_FORMAT_NV12 ? 2 : 1;
++            p->ubwc = frame_ubwc_create(gl, mapper->log, MP_ALIGN_UP(p_mapper->layout.w, align),
++                                        MP_ALIGN_UP(p_mapper->layout.h, align), format);
++        }
 +        if (!p->ubwc || !(map_desc = frame_ubwc_convert(p->ubwc, map_desc, mapper->src)))
 +            return false;
 +    }
@@ -504,7 +513,7 @@
          /*
           * As we must map surfaces as one texture per plane, we can only support
           * a subset of possible multi-plane layer formats. This is due to having
-@@ -219,11 +232,11 @@ static bool vaapi_gl_map(struct ra_hwdec
+@@ -219,11 +241,11 @@ static bool vaapi_gl_map(struct ra_hwdec
           * have.
           */
          uint32_t format[AV_DRM_MAX_PLANES] = {
@@ -519,7 +528,7 @@
              case DRM_FORMAT_NV12:
              case DRM_FORMAT_NV16:
                  format[0] = DRM_FORMAT_R8;
-@@ -245,7 +258,7 @@ static bool vaapi_gl_map(struct ra_hwdec
+@@ -245,7 +267,7 @@ static bool vaapi_gl_map(struct ra_hwdec
              default:
                  mp_msg(mapper->log, probing ? MSGL_DEBUG : MSGL_ERR,
                         "Cannot map unknown multi-plane format: 0x%08X\n",
@@ -528,7 +537,7 @@
                  return false;
              }
          } else {
-@@ -283,7 +296,7 @@ static bool vaapi_gl_map(struct ra_hwdec
+@@ -283,7 +305,7 @@ static bool vaapi_gl_map(struct ra_hwdec
              }
          }
  
@@ -537,7 +546,7 @@
              int attribs[48] = {EGL_NONE};
              int num_attribs = 0;
  
-@@ -323,6 +336,8 @@ static void vaapi_gl_unmap(struct ra_hwd
+@@ -323,6 +345,8 @@ static void vaapi_gl_unmap(struct ra_hwd
      if (!p)
          return;
  
