@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+// Absolute from the startup directory, without "." or "..". No filesystem lookup.
+std::string normalLocalPath(const std::string& path);
 std::string lowerCase(std::string s);
 bool isVideoFile(const std::filesystem::path& p);
 bool isPhotoFile(const std::filesystem::path& p);

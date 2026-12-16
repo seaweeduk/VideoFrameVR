@@ -32,6 +32,16 @@ namespace fs = std::filesystem;
 
 namespace {
 
+const fs::path workingDirectory = [] {
+  std::error_code ec;
+  return fs::current_path(ec);
+}();
+
+bool endsWith(const std::string& s, const char* tail) {
+  const size_t n = std::char_traits<char>::length(tail);
+  return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
+}
+
 // The extension as fs::path::extension() finds it (none for ".bashrc"), in
 // any case; a link's in its file name, not in its query. Without making a
 // path: the frame loop asks every frame.
@@ -46,6 +56,20 @@ bool hasExtension(const std::string& p, std::initializer_list<const char*> exten
 }
 
 }  // namespace
+
+std::string normalLocalPath(const std::string& path) {
+  if (path.empty()) return path;
+  // Paths from the file browser are already in this form.
+  if (path[0] == '/' && path.find("//") == std::string::npos &&
+      path.find("/./") == std::string::npos && path.find("/../") == std::string::npos &&
+      (path.size() == 1 || path.back() != '/') && !endsWith(path, "/.") && !endsWith(path, "/.."))
+    return path;
+  if (fs::path(path).is_relative() && workingDirectory.empty()) return path;
+  const fs::path absolute = workingDirectory / path;
+  std::string normal = absolute.lexically_normal().string();
+  if (normal.size() > 1 && normal.back() == '/') normal.pop_back();
+  return normal;
+}
 
 std::string lowerCase(std::string s) {
   std::transform(s.begin(), s.end(), s.begin(),

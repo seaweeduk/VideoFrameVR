@@ -34,37 +34,18 @@ namespace fs = std::filesystem;
 namespace {
 
 // The schema version this build reads and writes.
-constexpr int kSchemaVersion = 1;
+constexpr int kSchemaVersion = 2;
 // For later versions: the SQL that takes a library from version n - 1 to n.
-const std::map<int, const char*> kMigrations = {};
+const std::map<int, const char*> kMigrations = {
+    {2, "ALTER TABLE videos ADD COLUMN track_choices TEXT"},
+};
 
 constexpr int64_t kDay = 24 * 60 * 60;
 
 int64_t now() { return static_cast<int64_t>(std::time(nullptr)); }
 
-bool endsWith(const std::string& s, const char* tail) {
-  const size_t n = std::char_traits<char>::length(tail);
-  return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
-}
-
-// The form a path is kept in: absolute and without "." or ".." steps. Paths
-// from the file browser already are, and are taken as they are.
-const fs::path workingDirectory = [] {
-  std::error_code ec;
-  return fs::current_path(ec);
-}();
-
 std::string normalPath(const std::string& path) {
-  if (path.empty() || remote::isRemote(path)) return remote::lowerScheme(path);
-  if (path[0] == '/' && path.find("//") == std::string::npos &&
-      path.find("/./") == std::string::npos && path.find("/../") == std::string::npos &&
-      (path.size() == 1 || path.back() != '/') && !endsWith(path, "/.") && !endsWith(path, "/.."))
-    return path;
-  if (fs::path(path).is_relative() && workingDirectory.empty()) return path;
-  const fs::path absolute = workingDirectory / path;
-  std::string normal = absolute.lexically_normal().string();
-  if (normal.size() > 1 && normal.back() == '/') normal.pop_back();
-  return normal;
+  return remote::isRemote(path) ? remote::lowerScheme(path) : normalLocalPath(path);
 }
 
 std::string keyOf(const std::string& location) {
@@ -78,7 +59,7 @@ bool byAddress(const std::string& location) {
   return isStream(location) || isPartialDownload(location);
 }
 
-// ... and of those, what keeps its settings alone (addressPart()): a link
+// ... and of those, what keeps only settings and track choices: a link
 // or a partial download. A Stash scene is its file's video.
 bool keptAlone(const std::string& location) {
   return isLink(location) || isPartialDownload(location);
@@ -116,6 +97,7 @@ void LibraryChange::merge(const LibraryChange& later) {
   }
   settingsValue.take(later.settingsValue, later.settingsParts);
   settingsParts |= later.settingsParts;
+  tracks.merge(later.tracks);
   if (later.carryOver && !carryOver) {
     carryOver = true;
     carriedValue = later.carriedValue;
@@ -155,6 +137,7 @@ struct Library::Writer {
     int64_t addedAt = 0;
     bool hasSettings = false;
     VideoSettings settings;  // made JSON on the writer thread
+    std::shared_ptr<const TrackChoices> tracks;
   };
   struct FileRow {
     std::string path;
@@ -178,10 +161,11 @@ struct Library::Writer {
     return sqlite3_prepare_v2(
                db,
                "INSERT INTO videos (id, oshash, stream_key, rating, play_count, last_played_at, "
-               "added_at, resume_seconds, duration_seconds, settings) "
-               "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT(id) DO UPDATE SET "
+               "added_at, resume_seconds, duration_seconds, settings, track_choices) "
+               "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) ON CONFLICT(id) DO UPDATE SET "
                "oshash = ?2, stream_key = ?3, rating = ?4, play_count = ?5, last_played_at = ?6, "
-               "added_at = ?7, resume_seconds = ?8, duration_seconds = ?9, settings = ?10",
+               "added_at = ?7, resume_seconds = ?8, duration_seconds = ?9, settings = ?10, "
+               "track_choices = ?11",
                -1, &putVideo, nullptr) == SQLITE_OK &&
            sqlite3_prepare_v2(
                db,
@@ -247,7 +231,7 @@ struct Library::Writer {
   bool write(const Op& op) {
     sqlite3_stmt* st =
         op.kind == Op::PutVideo ? putVideo : op.kind == Op::PutFile ? putFile : dropFile;
-    std::string settings, folder;
+    std::string settings, folder, tracks;
     auto text = [st](int i, const std::string& s) {
       if (s.empty()) sqlite3_bind_null(st, i);
       else sqlite3_bind_text(st, i, s.c_str(), static_cast<int>(s.size()), SQLITE_STATIC);
@@ -274,6 +258,8 @@ struct Library::Writer {
       real(8, r.resumeSeconds, r.resumeSeconds < 0);
       real(9, r.durationSeconds, r.durationSeconds < 0);
       text(10, settings);
+      if (v.tracks) tracks = trackChoicesJson(*v.tracks);
+      text(11, tracks);
     } else {
       text(1, op.file.path);
       if (op.kind == Op::PutFile) {
@@ -497,7 +483,8 @@ bool Library::load() {
   std::string value;
   if (!scalar("SELECT count(*) FROM sqlite_master", value))
     return fail("library.db is not readable");
-  if (value == "0") {
+  const bool fresh = value == "0";
+  if (fresh) {
     if (!exec(db, "BEGIN") || !exec(db, kLibrarySchema) || !exec(db, "COMMIT"))
       return fail("library.db could not be created");
     std::printf("Library: new\n");
@@ -509,7 +496,7 @@ bool Library::load() {
     return fail("library.db is from a newer VideoFrameVR (version " + std::to_string(version) +
                 ", this one knows " + std::to_string(kSchemaVersion) + ")");
   if (version < 1) return fail("library.db has no valid version");
-  if (version < kSchemaVersion) {
+  if (!fresh && version < kSchemaVersion) {
     const fs::path backup = dir / ("library.db.bak-v" + std::to_string(version));
     FILE* file = std::fopen(backup.c_str(), "wx");
     if (!file && (errno != EEXIST || !fs::is_regular_file(backup, ec)))
@@ -539,7 +526,7 @@ bool Library::load() {
   int badSettings = 0;
   if (sqlite3_prepare_v2(db,
                          "SELECT id, oshash, stream_key, rating, play_count, last_played_at, "
-                         "added_at, resume_seconds, duration_seconds, settings FROM videos",
+                         "added_at, resume_seconds, duration_seconds, settings, track_choices FROM videos",
                          -1, &st, nullptr) != SQLITE_OK)
     return fail("library.db is not readable");
   auto textAt = [&st](int i) {
@@ -562,6 +549,13 @@ bool Library::load() {
     if (!isNull(9)) {
       v.hasSettings = parseSettings(textAt(9), v.settings);
       badSettings += !v.hasSettings;
+    }
+    if (!isNull(10)) {
+      auto choices = parseTrackChoices(textAt(10));
+      if (!choices.empty()) {
+        tracks_[r.id] = std::make_shared<TrackChoices>(std::move(choices));
+        if (!v.oshash.empty()) hasFileTracks_ = true;
+      }
     }
     lastId_ = std::max(lastId_, r.id);
     if (!v.oshash.empty()) byHash_[v.oshash] = r.id;
@@ -589,6 +583,8 @@ bool Library::load() {
     std::fprintf(stderr, "Library: %s; running without it\n", sqlite3_errmsg(db));
     writer_.reset();  // closes the database
     videos_.clear();
+    tracks_.clear();
+    hasFileTracks_ = false;
     byHash_.clear();
     byStream_.clear();
     files_.clear();
@@ -944,6 +940,39 @@ bool Library::known(const std::string& location) const {
   return available_ && !location.empty() && videoAt(keyOf(location), byAddress(location)) != nullptr;
 }
 
+std::optional<TrackChoices> Library::trackChoices(const std::string& location) const {
+  if (!available_ || location.empty()) return TrackChoices{};
+  int64_t id;
+  if (isLink(location)) {
+    const auto it = byStream_.find(location);
+    if (it == byStream_.end()) return TrackChoices{};
+    id = it->second;
+  } else {
+    const auto key = keyOf(location);
+    const bool stream = byAddress(location);
+    if (const auto* waiting = waitingFor(key, stream)) {
+      // Don't hold startup for a fingerprint when there's nothing to restore.
+      if (!hasFileTracks_ && waiting->tracks.empty()) return TrackChoices{};
+      return std::nullopt;
+    }
+    const auto* video = videoAt(key, stream);
+    if (!video) return TrackChoices{};
+    id = video->record.id;
+  }
+  const auto it = tracks_.find(id);
+  return it != tracks_.end() ? *it->second : TrackChoices{};
+}
+
+void Library::rememberTracks(const std::string& location, const TrackChoices& changes) {
+  if (!available_ || location.empty() || changes.empty()) return;
+  Change c;
+  c.tracks = changes;
+  if (!isLink(location)) return change(location, c);
+  // Don't queue these behind a link's fingerprint or redirect them to its content.
+  const auto it = byStream_.find(location);
+  apply(it != byStream_.end() ? it->second : addVideo("", location), c);
+}
+
 bool Library::awaited(const std::string& location) const {
   if (!available_ || location.empty()) return false;
   return keptAlone(location) ? waitingFor(keyOf(location), true) != nullptr : !known(location);
@@ -1092,7 +1121,7 @@ Library::Change ratingChange(float rating) {
   return c;
 }
 
-// What a link's address keeps of a change: its settings.
+// What an address keeps of a change: settings and track choices.
 Library::Change addressPart(Library::Change c) {
   c.rating = false;
   c.plays = 0;
@@ -1168,7 +1197,7 @@ void Library::change(const std::string& location, const Change& c) {
       if (!c.empty()) ++generation_;  // record() shows it already
       return;
     }
-    // A link or a partial download by its address keeps its settings alone.
+    // A link or partial download doesn't keep play history by address.
     const Change kept = keptAlone(location) ? addressPart(c) : c;
     if (keptAlone(location) && kept.empty()) return;
     const auto it = byStream_.find(key);
@@ -1187,6 +1216,14 @@ void Library::apply(int64_t id, const Change& c) {
   if (c.empty()) return;
   Video& v = videos_.at(id);
   overlay(v.record, c);
+  if (!c.tracks.empty()) {
+    auto& kept = tracks_[id];
+    auto next = std::make_shared<TrackChoices>();
+    if (kept) *next = *kept;
+    next->merge(c.tracks);
+    kept = std::move(next);
+    if (!v.oshash.empty()) hasFileTracks_ = true;
+  }
   const bool carry = c.carryOver && (!c.carriedRecord || c.carriedRecord == id);
   if (c.settingsParts || carry) {
     v.settings = c.settingsOver(v.hasSettings ? &v.settings : nullptr, id);
@@ -1234,8 +1271,9 @@ void Library::unindexFile(const std::string& path) {
 void Library::writeVideo(int64_t id) {
   const Video& v = videos_.at(id);
   Writer::Op op{Writer::Op::PutVideo,
-                {id, v.oshash, v.streamKey, v.record, v.addedAt, v.hasSettings, v.settings},
+                {id, v.oshash, v.streamKey, v.record, v.addedAt, v.hasSettings, v.settings, {}},
                 {}};
+  if (const auto it = tracks_.find(id); it != tracks_.end()) op.video.tracks = it->second;
   writer_->push(std::move(op));
 }
 

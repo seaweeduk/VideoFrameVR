@@ -17,6 +17,10 @@ struct Track {
   int64_t sourceId = -1;  // the container's ID for it (a transport stream's PID), -1 if none
   int64_t bitrate = 0;  // average bits/s reported by the container
   std::string profile;
+  bool external = false, forced = false, commentary = false;
+  bool hearingImpaired = false, visualImpaired = false;
+  int channels = 0;
+  std::string externalFile;  // for identifying an added subtitle in this load
 };
 
 // Source properties for Info. The decoded audio layout precedes any headphone mix.

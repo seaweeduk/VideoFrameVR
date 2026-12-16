@@ -186,7 +186,7 @@ void PlaybackSession::open(const std::string& requested, double startAt) {
     }
     player.setPaused(false);
     applyAfterVideo();
-    player.load(path, std::max(0.0, start), inCinema() ? leadIn : 0);
+    player.load(path, std::max(0.0, start), inCinema() ? leadIn : 0, library.trackChoices(path));
     if (startAt >= 0) std::printf("Starting at %s\n", clockTime(start).c_str());
     else if (start > 0) std::printf("Resuming at %s\n", clockTime(start).c_str());
   }
@@ -434,6 +434,7 @@ bool PlaybackSession::recognised() const {
 }
 
 void PlaybackSession::countPlay(bool opened) {
+  if (auto changes = player.takeTrackChanges()) library.rememberTracks(running.currentFile, *changes);
   // A play counts each time a video file opens (a resumed one too;
   // pausing, looping and seeking don't). Photos and links kept by their
   // address don't; a link whose content is still to be found counts, and
@@ -486,6 +487,10 @@ void PlaybackSession::recordArrived() {
 void PlaybackSession::pollRecord(bool libraryChanged) {
   if (libraryChanged && awaitingRecord && !library.awaited(running.currentFile)) {
     awaitingRecord = false;
+    if (!isLink(running.currentFile)) {
+      if (auto choices = library.trackChoices(running.currentFile))
+        player.restoreTracks(std::move(*choices));
+    }
     // A link kept by its address after all has nothing to apply.
     if (recognised()) recordArrived();
     else resumeWait = ResumeWait::None;
