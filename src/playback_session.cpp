@@ -92,7 +92,7 @@ void PlaybackSession::applyAfterVideo() {
 void PlaybackSession::saveResume() {
   if (!videoOpened || !player.positionKnown()) return;
   const PlaybackState& p = player.playback();
-  const double point = resumePoint(p.position, p.duration);
+  const double point = resumePoint(player.resumePosition(), p.duration);
   resumeSaveAt = glfwGetTime() + 60;
   if (resumeSaved == point) return;
   resumeSaved = point;
