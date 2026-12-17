@@ -206,6 +206,26 @@ void Menu::Impl::layoutDialog() {
     layoutDeleteDialog(dialog);
   } else if (dialog_ == Dialog::Update) {
     layoutUpdateDialog(dialog);
+  } else if (dialog_ == Dialog::Diagnostics) {
+    const DiagnosticsStrings& d = t.diagnostics;
+    dialog.title(d.title);
+    dialog.line(d.privacy);
+    dialog.room(kit::kSpace);
+    dialog.line(d.send, DialogLayout::Ink::Strong, 1, true);
+    dialog.line(d.sendHint);
+    dialog.line(d.sendDetails);
+    dialog.room(kit::kSpace);
+    dialog.line(d.save, DialogLayout::Ink::Strong, 1, true);
+    dialog.line(d.saveHint);
+    dialog.button(textButton(t.cancel, Icon::None, close));
+    const auto choose = [this](MenuCommand::Type type) {
+      return [this, type] {
+        closeDialog();
+        return MenuCommand{type};
+      };
+    };
+    dialog.button(textButton(d.save, Icon::None, choose(MenuCommand::SaveDiagnostics)));
+    dialog.button(textButton(d.send, Icon::None, choose(MenuCommand::SendDiagnostics), true));
   } else if (dialog_ == Dialog::DecoderBusy) {
     dialog.title(t.decoderBusy.title);
     dialog.line(t.decoderBusy.explain, DialogLayout::Ink::Dim, 4);

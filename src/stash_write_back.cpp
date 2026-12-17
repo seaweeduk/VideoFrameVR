@@ -424,7 +424,7 @@ void StashWriteBack::work(std::shared_ptr<Shared> shared) {
         std::printf("%s: tags saved, %zu added and %zu removed\n", name, tags.add.size(),
                     tags.remove.size());
       else
-        std::fprintf(stderr, "%s: tags not saved: %s\n", name, client.error().c_str());
+        std::fprintf(stderr, "%s: tags not saved\n", name);
       lock.lock();
       shared->client = nullptr;
       if (!shared->tags.pending) {  // else a newer save says how it went
@@ -496,7 +496,7 @@ void StashWriteBack::work(std::shared_ptr<Shared> shared) {
     status.sentRatings += ratings;
     status.sentPlays += plays;
     status.error = ok || halted ? std::string() : error;
-    if (!ok && !halted) std::fprintf(stderr, "%s: write-back: %s\n", name, error.c_str());
+    if (!ok && !halted) std::fprintf(stderr, "%s: write-back failed\n", name);
     counted(outbox, status);
     lock.lock();
     shared->client = nullptr;

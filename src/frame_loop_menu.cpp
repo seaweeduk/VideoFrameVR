@@ -117,9 +117,9 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.releaseUpdate = releaseUpdate.state();
   view.releaseVersion = releaseUpdate.version();
   view.diagnostics = diagnostics.state();
-  view.diagnosticsFile = diagnostics.fileName();
-  view.crashedLastRun =
-      previousRunCrashed() && diagnostics.state() != DiagnosticsExport::State::Saved;
+  view.diagnosticsResult = diagnostics.result();
+  view.crashedLastRun = previousRunCrashed() && view.diagnostics != DiagnosticsExport::State::Saved &&
+                        view.diagnostics != DiagnosticsExport::State::Sent;
   view.playback = player.playback();
   const bool sized = player.sized();
   view.decoder = sized ? player.counts().decoder : "";

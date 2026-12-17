@@ -17,7 +17,7 @@ feature are hidden when using stock libmpv.
 sudo apt install build-essential cmake pkg-config curl libopenxr-dev libmpv-dev libglfw3-dev libgl-dev libegl-dev \
   libvulkan-dev libpango1.0-dev libcairo2-dev libcurl4-openssl-dev libgdk-pixbuf-2.0-dev \
   nlohmann-json3-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev \
-  libsqlite3-dev librsvg2-dev glslang-tools libudfread-dev libbluray-dev fonts-noto-extra libssl-dev
+  libsqlite3-dev librsvg2-dev glslang-tools libudfread-dev libbluray-dev fonts-noto-extra libssl-dev zlib1g-dev
 ```
 
 The app also needs **libsmb2 6.3 or newer** and **libssh 0.12 or newer**.

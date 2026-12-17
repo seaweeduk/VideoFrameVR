@@ -1,36 +1,40 @@
 #pragma once
 
+#include <atomic>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
 
-// "Save diagnostics" (docs/alpha/diagnostics.md): the run logs and the
-// settings, anonymised, in one zip in the Downloads folder, for a bug report.
+struct MenuCommand;
+struct Settings;
 
 // Writes the zip; returns its path, or "" with `error` set.
 std::string saveDiagnostics(std::string& error);
 
-// The menu's button: saves off the render thread.
+// Only the explicit send action contacts the diagnostics service.
 class DiagnosticsExport {
  public:
-  enum class State { Idle, Saving, Saved, Failed };
+  enum class State { Idle, Saving, Saved, Failed, Sending, Sent, SendFailed, TooLarge, Limited };
 
   ~DiagnosticsExport();
-  void start();
-  void poll();  // takes a finished save's result
+  bool handle(const MenuCommand& command, const Settings& settings);
+  void poll();
   State state() const { return state_; }
-  const std::string& fileName() const { return fileName_; }  // Saved: the zip's name
+  const std::string& result() const { return result_; }  // file name or report code
 
  private:
   std::thread worker_;
   std::mutex lock_;
-  // What the worker found, none while it saves.
+  std::atomic<bool> stopping_{false};
   struct Finished {
     State state;
-    std::string fileName;
+    std::string result;
   };
+  Finished save();
+  Finished send(const Settings& settings);
+  Finished upload(const std::string& zip);
   std::optional<Finished> finished_;
   State state_ = State::Idle;
-  std::string fileName_;
+  std::string result_;
 };

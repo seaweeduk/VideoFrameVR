@@ -149,7 +149,7 @@ class Menu::Impl::GroupLayout {
   Row note(const std::string& text, bool said = false, int lines = 4);
   // A raised button at the row's left (Save as …).
   Row button(const std::string& label, std::function<MenuCommand()> action);
-  // Raised buttons from the row's left, 8 apart (What's new, Save diagnostics).
+  // Raised buttons from the row's left, 8 apart (Share logs, What's new).
   Row buttons(const std::vector<Action>& actions);
   // Text entry: the label (none: the field is the row), then a sunk well
   // with the text, or a faint example (`placeholder`); pressing it types

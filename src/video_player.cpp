@@ -333,7 +333,7 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
       if (eq != std::string::npos) {
         const std::string key = pair.substr(0, eq), value = pair.substr(eq + 1);
         const int rc = mpv_set_option_string(mpv_, key.c_str(), value.c_str());
-        std::printf("mpv option %s=%s -> %d\n", key.c_str(), value.c_str(), rc);
+        std::printf("mpv override applied, result %d\n", rc);
       }
       start = end + 1;
     }

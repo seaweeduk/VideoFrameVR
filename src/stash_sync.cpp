@@ -220,7 +220,7 @@ void StashSync::work(std::shared_ptr<Shared> shared) {
       std::printf("%s: synced, %d scenes (%d here, %d streamed) in %.0f ms\n", kind.name(),
                   status.scenes, status.listed, status.streamed, msSince(start));
     else
-      std::fprintf(stderr, "%s: sync failed: %s\n", kind.name(), status.failed()->error.c_str());
+      std::fprintf(stderr, "%s: sync failed\n", kind.name());
     lock.lock();
     shared->client = nullptr;
     if (catalog) shared->catalog = std::move(catalog);

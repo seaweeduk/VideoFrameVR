@@ -334,13 +334,16 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
   if (tight) page.tightGap(1);
   layoutAppLockGroup(page);
 
-  // The timeline's preview, and 3D videos' in 3D; on the Frame, what it
-  // costs, said under it.
+  // While Help has a report or a crash notice, keep the Frame's preview
+  // cost in the tooltip to leave room for the result below Remote control.
+  const bool report = view_.crashedLastRun || view_.diagnostics != DiagnosticsExport::State::Idle;
   {
     GroupLayout preview = page.group(2, t.seekPreview);
+    std::string hint = t.seekPreviewHint;
+    if (kStandaloneHeadset && report) hint += std::string("\n") + t.seekPreviewHintFrame;
     preview.toggle(t.seekPreviewShow, view_.seekPreview, command(MenuCommand::ToggleSeekPreview))
-        .tip(t.seekPreviewHint);
-    if (kStandaloneHeadset) preview.note(t.seekPreviewHintFrame);
+        .tip(hint);
+    if (kStandaloneHeadset && !report) preview.note(t.seekPreviewHintFrame);
     preview.toggle(t.seekPreview3d, view_.seekPreview3d, command(MenuCommand::ToggleSeekPreview3d))
         .tip(t.seekPreview3dHint)
         .disable(!view_.seekPreview);
@@ -348,6 +351,7 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
 
   // Subtitles: floating (2D video's), their size, height and distance.
   {
+    if (report) page.tightGap(2);
     GroupLayout subtitles = page.group(2, t.subtitles);
     subtitles.labelsFor({t.subtitleSize, t.subtitleRaise, t.subtitleDistance});
     subtitles
@@ -380,6 +384,7 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
   // address and port, for the other app, and how many are connected.
   {
     const RemoteControlStrings& rt = t.remoteControl;
+    if (report) page.tightGap(2);
     GroupLayout remote = page.group(2, rt.group);
     remote.toggle(rt.use, view_.remoteControl, command(MenuCommand::ToggleRemoteControl)).tip(rt.hint);
     if (view_.remoteControl) {
@@ -394,33 +399,57 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
       remote.note(rt.hint);
     }
   }
+  if (report) page.tightGap(2);
   layoutHelpGroup(page, 2);
 }
 
 // Help: What's new (if this build has notes for this device), and the logs
-// and settings saved for a bug report, and how that went.
+// and settings saved or sent for a bug report.
 void Menu::Impl::layoutHelpGroup(PageLayout& page, int column) {
   using State = DiagnosticsExport::State;
   const DiagnosticsStrings& t = text().diagnostics;
   const State state = view_.diagnostics;
-  GroupLayout help = page.group(column, t.group);
+  const bool busy = state == State::Saving || state == State::Sending;
   static const bool notes = !allReleaseNotes().empty();
   std::vector<Action> actions;
+  const char* label = state == State::Saving ? t.saving : state == State::Sending ? t.sending : t.title;
+  actions.push_back({label, t.hint, [this] {
+                       openDialog(Dialog::Diagnostics, "");
+                       return MenuCommand{};
+                     }, busy});
   if (notes)
     actions.push_back({text().whatsNew.title, "", [this] {
                          showWhatsNew(allReleaseNotes());
                          return MenuCommand{};
                        }});
-  actions.push_back({state == State::Saving ? t.saving : t.save, t.hint,
-                     command(MenuCommand::SaveDiagnostics), state == State::Saving});
+  GroupLayout help = page.group(column, t.group);
   help.buttons(actions);
-  char saved[512];
-  std::snprintf(saved, sizeof(saved), t.saved, view_.diagnosticsFile.c_str());
-  const std::string line = state == State::Saved    ? saved
-                           : state == State::Failed ? t.failed
-                           : view_.crashedLastRun   ? t.crashedHint
-                                                    : "";
-  if (!line.empty()) help.note(line, true);
+  switch (state) {
+    case State::Idle:
+      if (view_.crashedLastRun) help.note(t.crashedHint, true);
+      break;
+    case State::Saving: case State::Sending: break;
+    case State::Saved: {
+      char saved[512];
+      std::snprintf(saved, sizeof(saved), t.saved, view_.diagnosticsResult.c_str());
+      help.note(saved, true);
+      break;
+    }
+    case State::Sent: {
+      // Give the code its own large, unbroken label until the next export.
+      const GroupLayout::Box row = help.room(2 * kit::kNoteLine);
+      const double codeW = textWidth(view_.diagnosticsResult, kit::kTitleSize, false) + kit::kSpace;
+      const double noteW = row.w - 2 * kit::kSpace - codeW;
+      const int lines = wrappedLines(t.sent, noteW, kit::kNoteSize, 2);
+      addLabel(row.x + kit::kSpace, row.y, codeW, row.h, view_.diagnosticsResult, kit::kTitleSize);
+      addLabel(row.x + kit::kSpace + codeW, row.y, noteW, row.h, t.sent, kit::kNoteSize, true, lines);
+      break;
+    }
+    case State::Failed: help.note(t.failed, true); break;
+    case State::SendFailed: help.note(t.sendFailed, true); break;
+    case State::TooLarge: help.note(t.tooLarge, true); break;
+    case State::Limited: help.note(t.limited, true); break;
+  }
 }
 
 #ifndef NDEBUG
@@ -441,7 +470,7 @@ void Menu::Impl::checkSettingsFit() {
   v.menuDepth = true;
   v.inRecommendedSeat = false;
   v.diagnostics = DiagnosticsExport::State::Saved;
-  v.diagnosticsFile = "videoframevr-diagnostics-20261116-214032.zip";
+  v.diagnosticsResult = "videoframevr-diagnostics-20261116-214032.zip";
   v.remoteControl = true;
   v.remoteControlStatus = {RemoteControlStatus::Link::Listening, "192.168.100.200", 8};
   openList_.close();

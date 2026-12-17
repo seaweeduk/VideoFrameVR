@@ -142,7 +142,8 @@ void FrameLoop::execute(const MenuCommand& c) {
       quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
       running.handle(c, passthrough, session.status().open) || passthrough.handle(c) ||
       stashCommands.handle(c) || keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
-      seekPreview.handle(c, settings) || pictureBars.handle(c) || roomSeats.handle(c, now))
+      seekPreview.handle(c, settings) || pictureBars.handle(c) || roomSeats.handle(c, now) ||
+      diagnostics.handle(c, settings))
     return;
   switch (c.type) {
     case MenuCommand::Paste: menu.typeText(clipboardText(input)); break;
@@ -206,10 +207,11 @@ void FrameLoop::execute(const MenuCommand& c) {
       session.openedByHand(c);
       break;
     case MenuCommand::DownloadReleaseUpdate: releaseUpdate.download(); break;
-    case MenuCommand::SaveDiagnostics: diagnostics.start(); break;
     case MenuCommand::None: break;
     // Handled above by their owners, listed so that -Wswitch names a command
     // handled nowhere.
+    // DiagnosticsExport
+    case MenuCommand::SaveDiagnostics: case MenuCommand::SendDiagnostics:
     // RoomSeats
     case MenuCommand::UseRecommendedSeat:
     case MenuCommand::SetSeatedEyeHeight:

@@ -199,8 +199,8 @@ struct MenuViewLayout {
   ReleaseUpdate::State releaseUpdate = ReleaseUpdate::State::Disabled;
   std::string releaseVersion;
   DiagnosticsExport::State diagnostics = DiagnosticsExport::State::Idle;
-  std::string diagnosticsFile;  // Saved: the zip's name
-  bool crashedLastRun = false;  // until its diagnostics are saved
+  std::string diagnosticsResult;  // Saved: the zip's name. Sent: the sharing code.
+  bool crashedLastRun = false;    // until its diagnostics are saved or sent
   bool softwareDecoding = false;  // the video plays without hardware decoding
   ScriptStatus scriptStatus;    // funscripts: how far the way to a device has got, and whether the video has a script
   bool remoteControl = false;   // other apps' remote control (Settings::remoteControl) ...
