@@ -30,19 +30,30 @@ def mesh(path):
             if min(house, accent, *zones) < 0 or house > 2 or accent > 1 or total > 2.00001:
                 raise ValueError("Invalid house, accent or screen lighting weights")
             tint = numbers(row[14:17], 3) if len(row) > 14 else (1, 1, 1)
-            # Optional horizontal direction of a rounded edge. Zero means matte.
+            # Rounded edges encode direction. Planes share the last code.
+            planes = ("satin", "lacquer", "brushed", "fabric")
             edge = 0
             gloss = 0
-            if len(row) > 17:
+            if len(row) > 17 and row[17] in planes:
+                if len(row) != 20 or row[18] not in ("x", "y"):
+                    raise ValueError("Expected finish, x or y and highlight strength")
+                edge = 255
+                gloss, = numbers(row[19:], 1)
+            elif len(row) > 17:
                 if row[17] not in ("metal", "leather"):
-                    raise ValueError("Expected metal or leather, an angle and highlight strength")
+                    raise ValueError(f"Unknown finish: {row[17]}")
                 angle, gloss = numbers(row[18:], 2)
                 edge = (128 if row[17] == "metal" else 1) + round((angle % 360) * 126 / 360)
             if min(*tint, gloss) < 0 or max(*tint, gloss) > 1:
                 raise ValueError("Tint and highlight strength must be between 0 and 1")
             weights = (round(house * 127.5), round(accent * 255), round(min(total, 2) * 127.5), edge)
             shares = tuple(round(w * 255 / total) if total else 0 for w in zones)
-            positions.append(xyz + weights + shares + tuple(round(w * 255) for w in (*tint, gloss)))
+            strength = round(gloss * 255)
+            if edge == 255:
+                strength = round(math.sqrt(gloss) * 31) | (planes.index(row[17]) << 5)
+                if row[18] == "x":
+                    strength |= 128
+            positions.append(xyz + weights + shares + tuple(round(w * 255) for w in tint) + (strength,))
         if row[0] == "vt":
             u, v = numbers(row[1:], 2)
             if not (0 <= u <= 1 and 0 <= v <= 1):

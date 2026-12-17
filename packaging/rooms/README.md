@@ -27,7 +27,7 @@ the desert are part of the same mesh as the vehicles.
    visible side. Apply transforms. Give every face UVs in the unit square.
    Use positive indices. Normals and materials are not read. The optional
    extension to each `v x y z` line is ten linear weights: house (0 to 2),
-   permanent accent (0 to 1), then eight screen contributions (nonnegative,
+   accent (0 to 1), then eight screen contributions (nonnegative,
    total at most 2). Without weights only the house lights affect the vertex.
    Optionally follow these weights with the surface tint for diffuse light
    (linear RGB from 0 to 1, default white). For rounded edges then append
@@ -35,13 +35,27 @@ the desert are part of the same mesh as the vehicles.
    (0 along +X, 90 along +Z) and the highlight strength (0 to 1).
    Keep moving highlights out of the bake. For example,
    `v 1 -0.5 0 1 0 0.01 0.03 0.04 0.02 0.02 0.06 0.08 0.04 1 0.4 0.2 leather -90 0.5`
-   faces the screen. Subdivide broad surfaces wherever the spill changes
+   faces the screen. On surfaces that can see a flat screen, use
+   `satin y 0.5` for a horizontal plane or `satin x 0.5` for a side wall
+   instead. Choose `satin` for wood, `lacquer` for clear coat, `brushed`
+   for a narrow strip of metal or `fabric` for a soft grazing sheen.
+   Grain runs horizontally on a shelf and vertically on a side wall.
+   The last number controls the strength of the blurred picture
+   reflection (0 to 1). Fade it out where the screen is obscured.
+   Subdivide broad surfaces wherever the spill changes
    direction. The screen is sampled in four columns and two rows.
    Space vertices near it at most half a
    column apart to keep the falloff smooth. Export furniture before
    walls so depth testing can skip atlas reads behind the furniture.
+   In rooms using `batched()`, put rear seats and parts below the usual
+   sightline first. Each group of 64 triangles wholly outside the eye's
+   view can be skipped until the first potentially visible group.
 2. Bake with a black screen. Split the illumination into dimmable house
-   lights and permanent accents, both multiplying the same atlas colour.
+   lights and accents, both multiplying the same atlas colour. Accents are
+   permanent unless the room uses staged dimming (Home cinema). For staged
+   rooms the first weight follows the spots and the second follows the
+   slower cove and path lights. Their sum is the fully lit gain. At playback
+   they retain 0.8% and 2.75% of their full power respectively.
    For each of the eight screen patches (top left to bottom right, by row),
    bake the response to that white patch alone, including occlusion and
    bounce. Their sum is the response to a full white picture. Pad islands

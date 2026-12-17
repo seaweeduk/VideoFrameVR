@@ -3,6 +3,7 @@
 #include "environment.h"
 #include "eye_state.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -21,9 +22,9 @@ struct RoomSeat {
 struct RoomVertex {
   Vec3 position;
   uint16_t uv[2];
-  uint8_t weights[4];  // house, accents, total spill, rounded edge (0: matte)
+  uint8_t weights[4];  // house, accents, total spill, finish (0 matte, 1-254 rounded, 255 planar)
   uint8_t zones[2][4];  // share of spill from each screen region, top row first
-  uint8_t tint[4];  // diffuse RGB and strength of the moving highlight
+  uint8_t tint[4];  // diffuse RGB and highlight strength (planar: X bit, 2 finish bits, 5 sqrt strength bits)
 };
 
 // Centred on the room's -Z axis. Metres from the room origin,
@@ -40,7 +41,7 @@ struct RoomAsset {
   uint32_t width, height;
   const uint8_t* rgba;  // baked sRGB, linear screen response in alpha, in the packed file
 
-  // Large rooms put the outer and rear seats first. Skip an invisible
+  // Some rooms put the outer and rear seats first. Skip an invisible
   // prefix of the index buffer, still drawing the room in one call.
   struct Bounds {
     Vec3 low, high;
@@ -55,3 +56,28 @@ struct RoomAsset {
 
 // Immutable, built in. Null for environments without a mesh.
 const RoomAsset* roomAsset(Environment environment);
+
+// One eye's bound on parallax in the visible part of the room. Shared by
+// nearby views, never tied to the seat or its nominal eye height.
+class RoomClearance {
+ public:
+  // Eye travel divided by this bounds the angular shift in radians.
+  // Non-positive until we have a bound covering both views.
+  float parallaxDistance(const RoomAsset& room, const FloorPose& floor, const EyeMatrices& eye,
+                         const EyeMatrices& drawn);
+
+ private:
+  void start(const RoomAsset& room, Vec3 origin, const Mat4& axes, const EyeMatrices& eye);
+  bool covers(Vec3 position, const Mat4& axes, const EyeMatrices& eye) const;
+  void consider(std::size_t first);
+  void advance();
+  float along(Vec3 movement) const;
+
+  const RoomAsset* room_ = nullptr;
+  Vec3 centre_;
+  Vec3 sides_[4];
+  uint32_t next_ = 0;
+  float nearestSquared_ = 0;
+  float searchSquared_ = 0;
+  Vec3 axial_;
+};

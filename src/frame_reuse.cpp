@@ -1,7 +1,6 @@
 #include "frame_reuse.h"
 
 #include "controller_bounds.h"
-#include "room_asset.h"
 #include "texture.h"
 
 #include <algorithm>
@@ -451,7 +450,7 @@ const char* FrameReuse::reasonName(Reason reason) {
   return names[reason];
 }
 
-FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
+FrameReuse::Reason FrameReuse::compare(const Frame& f) {
   if (!enabled_ || !last_ || !f.scene || !f.mapsKnown) return Off;
   const FrameScene& scene = *f.scene;
   const Drawn& d = *last_;
@@ -495,11 +494,17 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) const {
     if (floor)
       nearest = std::min({nearest, std::abs(f.eyes[i].position.y - d.floor.origin.y),
                           std::abs(d.eyes[i].position.y - d.floor.origin.y)});
-    // A headrest may be out of view in only one of the two frames.
-    if (room)
-      nearest = std::min({nearest, room->clearance(scene.floor, f.eyes[i]),
-                          room->clearance(d.floor, d.eyes[i])});
-    if (length(f.eyes[i].position - d.eyes[i].position) > kMaxShift * nearest) return Move;
+    const float moved = length(f.eyes[i].position - d.eyes[i].position);
+    if (moved > kMaxShift * nearest) return Move;
+    // A headrest may be out of view in only one of the two frames. Either
+    // bound suffices, but it must cover both the drawn and current view.
+    if (room && moved > 0) {
+      const float visible = clearance_[i].parallaxDistance(*room, scene.floor, f.eyes[i], d.eyes[i]);
+      if (moved > kMaxShift * visible &&
+          (moved > kMaxShift * room->clearance(scene.floor, f.eyes[i]) ||
+           moved > kMaxShift * room->clearance(d.floor, d.eyes[i])))
+        return Move;
+    }
     if (std::abs(f.mapOffset[i].x - d.mapOffset[i].x) * kGazeFraction > static_cast<int>(f.sharp[i].width) ||
         std::abs(f.mapOffset[i].y - d.mapOffset[i].y) * kGazeFraction > static_cast<int>(f.sharp[i].height))
       return Gaze;

@@ -215,11 +215,20 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     Vec3 centre;
     float eye[4];
   };
-  static_assert(offsetof(Push, light) == 64 && offsetof(Push, eye) == 208 && sizeof(Push) <= kPushConstantBytes);
+  static_assert(offsetof(Push, light) == 64 && offsetof(Push, eye) == 240 && sizeof(Push) <= kPushConstantBytes);
   const RoomAsset& asset = *roomAsset(scene.environment);
   const RoomScreen& mount = asset.screen;
   Push push{correction * eye.projection * view, scene.roomLight, {0, mount.elevation, -mount.distance},
             {position.x, position.y, position.z}};
+  push.light.setCircuits(scene.environment == Environment::ScreeningRoom);
+  for (auto& patch : push.light.shape) {
+    patch[0] *= mount.width;
+    patch[1] = mount.elevation + patch[1] * mount.height;
+    patch[2] *= mount.width * mount.width;
+    patch[3] *= mount.height * mount.height;
+  }
+  for (auto& row : push.light.zones)
+    for (int c = 0; c < 3; ++c) row[c][3] *= mount.width * mount.height;
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kRoom, pass));
   pipelines_.bindTextures(cmd, &room.atlas, Pipelines::kCanvas);
   vkCmdPushConstants(cmd, pipelines_.layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,

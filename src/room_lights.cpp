@@ -9,6 +9,21 @@ namespace {
 constexpr float kWhite = 0.18f;
 }
 
+// The unused fourth components of the end zones drive two light circuits.
+// By default the second one is always on. In a staged room, spots go
+// down first and the low lights linger, leaving a little path light.
+void RoomLightPush::setCircuits(bool staged) {
+  float spots = house, accents = 1;
+  if (staged) {
+    const float t = std::clamp((house - kDarkHouse) / (1 - kDarkHouse), 0.f, 1.f);
+    spots = kDarkHouse + (1 - kDarkHouse) * t * t;
+    constexpr float path = 0.0275f;
+    accents = path + (1 - path) * t * (2 - t);
+  }
+  zones[0][3][3] = 2 * spots;
+  zones[1][3][3] = accents;
+}
+
 // Let a bright picture fill a large auditorium, but keep dark shots and
 // small highlights at their original level. Use one gain for the whole
 // mount so colours, direction and the contribution of black bars survive.
@@ -31,12 +46,13 @@ void RoomLights::change(Mode mode, double now) {
   switch (mode) {
     case Mode::House:
       target_ = {};  // no more screen light
+      for (auto& s : sources_) s = {};
       sampled_ = 0;
       letterboxRow_ = 0;
       duration_ = 2.0;
       break;
     case Mode::Playing:
-      target_.house = 0.008f;
+      target_.house = RoomLightPush::kDarkHouse;
       // Entering a room mid-film has no opening cue. Resume keeps its
       // gentler transition, with the film already moving.
       duration_ = mode_ == Mode::House ? 0 : 1.0 + 3.0 * from_;
@@ -50,6 +66,40 @@ void RoomLights::change(Mode mode, double now) {
   mode_ = mode;
 }
 
+// Fit two overlapping patches to the bright parts of the film. A soft split
+// lets a light cross the middle without jumping from one patch to the other.
+void RoomLights::Reflection::add(const uint8_t* p, float area, float peak, float u, float v) {
+  for (int c = 0; c < 3; ++c) energy[c] += area * (p[c] * p[c]);
+  const float weight = area * peak * peak;
+  mass += weight;
+  x += weight * u;
+  y += weight * v;
+  xx += weight * u * u;
+  yy += weight * v * v;
+}
+
+// Filter the moments, not the location. A cut between two bright objects
+// briefly broadens the reflection instead of dragging a point across the room.
+void RoomLights::Reflection::follow(const Reflection& t, float amount, RoomLightPush& out, int i) {
+  mass += (t.mass - mass) * amount;
+  x += (t.x - x) * amount;
+  y += (t.y - y) * amount;
+  xx += (t.xx - xx) * amount;
+  yy += (t.yy - yy) * amount;
+  const float inv = 1.f / std::max(mass, 0.000001f);
+  float* shape = out.shape[i];
+  shape[0] = x * inv;
+  shape[1] = y * inv;
+  // Keep the source independent of the finish. Each receiver adds its
+  // own blur and spreads this energy over the resulting footprint.
+  shape[2] = std::max(0.f, xx * inv - shape[0] * shape[0]);
+  shape[3] = std::max(0.f, yy * inv - shape[1] * shape[1]);
+  for (int c = 0; c < 3; ++c) {
+    energy[c] += (t.energy[c] - energy[c]) * amount;
+    out.zones[i][c][3] = energy[c] * (kWhite / 6.2831853f);
+  }
+}
+
 // Average light, not dominant hues: a white picture lights the room and
 // black gives none. As on the controllers, approximate linear by squaring.
 void RoomLights::sample(const ImageReadback::Pixels& capture, float relativeAspect) {
@@ -60,27 +110,39 @@ void RoomLights::sample(const ImageReadback::Pixels& capture, float relativeAspe
   // averaging. The two rows always split at the centre, even with top and
   // bottom bars. Side bars can leave entire outer columns unlit.
   const float fraction = std::min(1.f, relativeAspect);
-  const float area = fraction / std::max(1.f, relativeAspect);
+  const float vertical = 1 / std::max(1.f, relativeAspect);
+  const float area = fraction * vertical;
   const float scale = area * (kWhite / (width * height * 255.f * 255.f));
   const auto edge = [fraction](int i) {
     const float x = 0.5f + (i * 0.25f - 0.5f) / std::max(fraction, 0.001f);
     return static_cast<int>(std::lround(size * std::clamp(x, 0.f, 1.f)));
   };
   int lit[size] = {};
+  for (auto& s : sources_) s = {};
+  const float cell = area / (size * size * 255.f * 255.f);
   for (int row = 0; row < 2; ++row) {
     for (int col = 0; col < 4; ++col) {
       uint32_t sum[3] = {};
       const int first = edge(col), last = edge(col + 1);
       for (int y = row * height; y < (row + 1) * height; ++y) {
+        const float v = (.5f - (y + .5f) / size) * vertical;
         const uint8_t* p = capture.pixels + y * capture.stride + first * 4;
         for (int x = first; x < last; ++x, p += 4) {
           for (int c = 0; c < 3; ++c) sum[c] += p[c] * p[c];
-          lit[y] += std::max({p[0], p[1], p[2]}) > 12;
+          const int peak = std::max({p[0], p[1], p[2]});
+          lit[y] += peak > 12;
+          const float u = ((x + .5f) / size - .5f) * fraction;
+          const float right = std::clamp(.5f + 4 * u, 0.f, 1.f);
+          if (right < 1) sources_[0].add(p, cell * (1 - right), peak, u, v);
+          if (right > 0) sources_[1].add(p, cell * right, peak, u, v);
         }
       }
       for (int c = 0; c < 3; ++c)
         target_.zones[row][col][c] = sum[capture.bgr ? 2 - c : c] * scale;
     }
+  }
+  if (capture.bgr) {
+    for (auto& s : sources_) std::swap(s.energy[0], s.energy[2]);
   }
   // The samples are staggered inside their cells. The two edges can land
   // in neighbouring rows. Keep the last hint through dark shots or text
@@ -109,6 +171,7 @@ void RoomLights::update(Mode mode, double now, const ImageReadback::Pixels& capt
   }
   if (mode == Mode::House && light_.house == 1) {
     light_ = {};
+    for (auto& r : reflections_) r = {};
     return;
   }
   if (mode != Mode::House && !capture.pixels) {
@@ -116,6 +179,7 @@ void RoomLights::update(Mode mode, double now, const ImageReadback::Pixels& capt
     // the room is hidden, without bringing up the house lights.
     for (auto& row : target_.zones)
       for (auto& zone : row) std::fill_n(zone, 3, 0.f);
+    for (auto& s : sources_) s = {};
     sampled_ = 0;
   } else if (mode != Mode::House && capture.serial != sampled_) {
     sample(capture, relativeAspect);
@@ -126,6 +190,8 @@ void RoomLights::update(Mode mode, double now, const ImageReadback::Pixels& capt
   const float rise = static_cast<float>(-std::expm1(-dt / 0.035));
   const float fall = static_cast<float>(-std::expm1(-dt / 0.075));
   stepped_ = now;
+  for (int i = 0; i < 2; ++i)
+    reflections_[i].follow(sources_[i], sources_[i].mass > reflections_[i].mass ? rise : fall, light_, i);
   for (int row = 0; row < 2; ++row)
     for (int col = 0; col < 4; ++col)
       for (int c = 0; c < 3; ++c) {
