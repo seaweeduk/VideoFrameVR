@@ -165,6 +165,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.halfPackedHint = "Estica as imagens de cada olho para a proporção original. Só 3D plano.";
   s.display = "Exibição";
   s.videoMipmaps = "Mipmaps de vídeo";
+  s.videoMipmapsChoices[0] = "Desligado";
+  s.videoMipmapsChoices[1] = "Só 2D";
+  s.videoMipmapsChoices[2] = "Todos";
   s.antiShimmer = "Anticintilação";
   s.antiShimmerLevels[0] = "Desligado";
   s.antiShimmerLevels[1] = "Ligado";
@@ -172,6 +175,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.antiShimmerHint = "Suaviza linhas finas reduzidas. Forte suaviza mais, mas perde nitidez.";
   s.antiShimmerFrameHint = "Suaviza linhas reduzidas. Forte perde nitidez e usa mais GPU no Frame.";
   s.antiShimmerMipmaps = "Mipmaps de vídeo já suavizam linhas. Anticintilação não é usada.";
+  s.antiShimmer2dMipmaps = "Vídeos 2D usam mipmaps. A anticintilação suaviza vídeos VR e 3D.";
   s.sharpen = "Nitidez";
   s.toneLook = "Realce de tons";
   s.toneLookHint = "Tons médios mais claros, mais contraste e vinheta suave.";

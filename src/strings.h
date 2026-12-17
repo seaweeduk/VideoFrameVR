@@ -1547,12 +1547,14 @@ struct Strings {
   const char* halfTb;
   const char* halfPackedHint;
   const char* display;       // video settings: the section of the settings for every video
-  const char* videoMipmaps;  // on = trilinear through mipmaps, off = full-size level only
+  const char* videoMipmaps;  // choice: which videos are sampled through mipmaps, the others at full size
+  const char* videoMipmapsChoices[3];  // Off, 2D only (flat mono videos), All videos
   const char* antiShimmer;   // choice: how much fine lines are smoothed with mipmaps off
   const char* antiShimmerLevels[3];  // off, on, strong
   const char* antiShimmerHint;       // what it does; Strong's cost
   const char* antiShimmerFrameHint;  // ... on the Frame, where Strong costs more
-  const char* antiShimmerMipmaps;    // not used while Video mipmaps is on
+  const char* antiShimmerMipmaps;    // not used while Video mipmaps is All videos
+  const char* antiShimmer2dMipmaps;  // ... used only for VR and 3D videos while it is 2D only
   const char* sharpen;       // followed by the strength
   const char* toneLook;      // toggle: tone curve and vignette
   const char* toneLookHint;

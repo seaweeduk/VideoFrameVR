@@ -165,6 +165,9 @@ Strings spanishStrings(const Strings& english) {
   s.halfPackedHint = "Estirar imágenes de tamaño medio a su proporción original. Solo 3D plano.";
   s.display = "Visualización";
   s.videoMipmaps = "Mipmaps de vídeo";
+  s.videoMipmapsChoices[0] = "No";
+  s.videoMipmapsChoices[1] = "Solo 2D";
+  s.videoMipmapsChoices[2] = "Todos";
   s.antiShimmer = "Antiparpadeo";
   s.antiShimmerLevels[0] = "No";
   s.antiShimmerLevels[1] = "Sí";
@@ -172,6 +175,7 @@ Strings spanishStrings(const Strings& english) {
   s.antiShimmerHint = "Suaviza líneas finas al reducir. Fuerte suaviza más, pero pierde nitidez.";
   s.antiShimmerFrameHint = "Suaviza líneas al reducir. Fuerte pierde nitidez y usa más GPU del Frame.";
   s.antiShimmerMipmaps = "Los mipmaps ya suavizan las líneas. El antiparpadeo no se aplica.";
+  s.antiShimmer2dMipmaps = "Los vídeos 2D usan mipmaps. El antiparpadeo suaviza los de VR y 3D.";
   s.sharpen = "Nitidez";
   s.toneLook = "Ajuste tonal";
   s.toneLookHint = "Tonos medios más claros, más contraste y viñeta suave.";

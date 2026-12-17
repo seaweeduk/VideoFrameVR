@@ -165,6 +165,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.halfPackedHint = "将半尺寸的单眼画面拉伸回原始比例。仅限平面 3D。";
   s.display = "显示";
   s.videoMipmaps = "视频 Mipmap";
+  s.videoMipmapsChoices[0] = "关闭";
+  s.videoMipmapsChoices[1] = "仅 2D";
+  s.videoMipmapsChoices[2] = "全部视频";
   s.antiShimmer = "抗闪烁";
   s.antiShimmerLevels[0] = "关闭";
   s.antiShimmerLevels[1] = "开启";
@@ -172,6 +175,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.antiShimmerHint = "平滑缩小后的细线。强档更平滑，但画面更柔和。";
   s.antiShimmerFrameHint = "平滑缩小后的细线。强档更柔和，但占用更多 Frame GPU 时间。";
   s.antiShimmerMipmaps = "视频 Mipmap 已平滑细线，无需再抗闪烁。";
+  s.antiShimmer2dMipmaps = "2D 视频使用 Mipmap，抗闪烁用于 VR 和 3D 视频。";
   s.sharpen = "锐化";
   s.toneLook = "色调效果";
   s.toneLookHint = "提亮中间调、增加对比度，并添加柔和暗角。";

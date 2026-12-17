@@ -12,6 +12,7 @@
 #include "refresh_rate.h"
 #include "settings.h"
 #include "value_ranges.h"
+#include "video_mipmaps.h"
 #include "video_player.h"
 #include "xr_context.h"
 
@@ -137,8 +138,8 @@ void Quality::applyPreset(const Settings& p, VideoPlayer& player) {
     foveationOutside = p.foveationOutside;
     pendingFoveation = true;  // applied before xrWaitFrame
   }
-  settings.videoMipmaps = p.videoMipmaps;
-  player.setMipmaps(settings.videoMipmaps);
+  settings.videoMipmaps = p.videoMipmaps;  // the next scene applies them (FrameLoop::buildScene)
+  settings.videoMipmaps2dOnly = p.videoMipmaps2dOnly;
   settings.antiShimmer = p.antiShimmer;
   if (antiShimmer != settings.antiShimmer) {
     antiShimmer = settings.antiShimmer;
@@ -167,11 +168,18 @@ bool Quality::handle(const MenuCommand& c, VideoPlayer& player) {
       matchPreset();
       saveSettings(settings);
       break;
+    // The next scene applies these (FrameLoop::buildScene). On is All videos,
+    // as before the choice.
     case MenuCommand::ToggleVideoMipmaps:
-      settings.videoMipmaps = !settings.videoMipmaps;
+      setVideoMipmaps(settings, settings.videoMipmaps ? VideoMipmaps::Off : VideoMipmaps::All);
       matchPreset();
       saveSettings(settings);
-      player.setMipmaps(settings.videoMipmaps);
+      break;
+    case MenuCommand::SetVideoMipmaps:  // value: the VideoMipmaps
+      setVideoMipmaps(settings, static_cast<VideoMipmaps>(
+                                    std::clamp(static_cast<int>(c.value), 0, kVideoMipmapsCount - 1)));
+      matchPreset();
+      saveSettings(settings);
       break;
     case MenuCommand::SetAntiShimmer:
       settings.antiShimmer = static_cast<AntiShimmer>(
@@ -321,7 +329,7 @@ void Quality::pollUserPresets() {
 
 void Quality::fill(MenuView& view) const {
   view.tvGamma = settings.tvGamma;
-  view.videoMipmaps = settings.videoMipmaps;
+  view.videoMipmaps = videoMipmaps(settings);
   view.antiShimmer = antiShimmer;
   view.sharpen = settings.sharpen;
   view.toneLook = settings.toneLook;

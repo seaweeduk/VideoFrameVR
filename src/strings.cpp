@@ -190,6 +190,9 @@ constexpr Strings englishStrings() {
   s.halfPackedHint = "Stretch half-size eyes to their original proportions. Flat 3D only.";
   s.display = "Display";
   s.videoMipmaps = "Video mipmaps";
+  s.videoMipmapsChoices[0] = "Off";
+  s.videoMipmapsChoices[1] = "2D only";
+  s.videoMipmapsChoices[2] = "All videos";
   s.antiShimmer = "Anti-shimmer";
   s.antiShimmerLevels[0] = "Off";
   s.antiShimmerLevels[1] = "On";
@@ -197,6 +200,7 @@ constexpr Strings englishStrings() {
   s.antiShimmerHint = "Smooths fine lines when downscaled. Strong is smoother but softer.";
   s.antiShimmerFrameHint = "Smooths downscaled lines. Strong is softer and costs more Frame GPU time.";
   s.antiShimmerMipmaps = "Video mipmaps already smooth fine lines; anti-shimmer is bypassed.";
+  s.antiShimmer2dMipmaps = "2D video uses mipmaps; anti-shimmer smooths VR and 3D video.";
   s.sharpen = "Sharpen";
   s.toneLook = "Tone look";
   s.toneLookHint = "Brighter mid-tones, more contrast and a soft vignette.";

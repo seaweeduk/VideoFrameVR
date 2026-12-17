@@ -165,6 +165,9 @@ Strings japaneseStrings(const Strings& english) {
   s.halfPackedHint = "半分に圧縮された左右の映像を元の比率に復元。平面3D専用。";
   s.display = "表示方法";
   s.videoMipmaps = "動画のミップマップ";
+  s.videoMipmapsChoices[0] = "オフ";
+  s.videoMipmapsChoices[1] = "2Dのみ";
+  s.videoMipmapsChoices[2] = "すべて";
   s.antiShimmer = "ちらつき抑制";
   s.antiShimmerLevels[0] = "オフ";
   s.antiShimmerLevels[1] = "オン";
@@ -172,6 +175,7 @@ Strings japaneseStrings(const Strings& english) {
   s.antiShimmerHint = "縮小時の細線を滑らかに。「強」はより滑らかですが、ぼやけます。";
   s.antiShimmerFrameHint = "縮小時の細線を滑らかに。「強」はぼやけ、FrameのGPU負荷も増加。";
   s.antiShimmerMipmaps = "ミップマップで平滑化中。ちらつき抑制は使いません。";
+  s.antiShimmer2dMipmaps = "2D動画はミップマップを使用。ちらつき抑制はVR・3D動画に適用。";
   s.sharpen = "シャープ化";
   s.toneLook = "色調補正";
   s.toneLookHint = "中間調を明るく、コントラストを強め、周辺をやや暗くします。";

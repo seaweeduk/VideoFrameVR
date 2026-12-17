@@ -237,19 +237,27 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
   {
     GroupLayout image = page.group(1, t.image);
     image
-        .toggle(t.videoMipmaps, view_.videoMipmaps, command(MenuCommand::ToggleVideoMipmaps))
+        .choice(t.videoMipmaps,
+                {t.videoMipmapsChoices[0], t.videoMipmapsChoices[1], t.videoMipmapsChoices[2]},
+                static_cast<int>(view_.videoMipmaps),
+                [](int i) { return valued(MenuCommand::SetVideoMipmaps, i); })
         .tip(kStandaloneHeadset ? t.tipMipmapsFrame : t.tipMipmaps);
-    // Takes effect from the next frame; mipmaps bypass it.
+    // Takes effect from the next frame; mipmaps bypass it, with 2D only for
+    // flat mono videos.
+    const bool allMipmapped = view_.videoMipmaps == VideoMipmaps::All;
+    const char* antiShimmerNote = allMipmapped ? t.antiShimmerMipmaps
+                                  : view_.videoMipmaps == VideoMipmaps::Flat ? t.antiShimmer2dMipmaps
+                                                                              : nullptr;
     image
         .choice(t.antiShimmer,
                 {t.antiShimmerLevels[0], t.antiShimmerLevels[1], t.antiShimmerLevels[2]},
                 static_cast<int>(view_.antiShimmer),
                 [](int i) { return valued(MenuCommand::SetAntiShimmer, i); })
-        .tip(view_.videoMipmaps         ? t.antiShimmerMipmaps
+        .tip(antiShimmerNote      ? antiShimmerNote
              : kStandaloneHeadset ? t.tipAntiShimmerFrame
                                   : t.antiShimmerHint)
-        .disable(view_.videoMipmaps);
-    image.note(view_.videoMipmaps  ? t.antiShimmerMipmaps
+        .disable(allMipmapped);
+    image.note(antiShimmerNote      ? antiShimmerNote
                : kStandaloneHeadset ? t.antiShimmerFrameHint
                                     : t.antiShimmerHint);
     image
