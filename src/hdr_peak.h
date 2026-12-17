@@ -141,6 +141,7 @@ class HdrPeak {
   VkRenderPass reducePass_ = VK_NULL_HANDLE;
   VkPipelineLayout reduceLayout_ = VK_NULL_HANDLE;
   VkPipeline reducePipeline_ = VK_NULL_HANDLE;
+  VkSampler gridSampler_ = VK_NULL_HANDLE;  // nearest: the grid's format need not filter
   GpuImage reduced_;
   VkFramebuffer reduceFramebuffer_ = VK_NULL_HANDLE;
   GpuBuffer results_;  // a slot's worth for each measurement in flight
