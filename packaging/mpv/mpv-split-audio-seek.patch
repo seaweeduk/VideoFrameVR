@@ -1,0 +1,87 @@
+# Seek a separate soundtrack to the first video frame after a keyframe seek.
+--- a/player/core.h
++++ b/player/core.h
+@@ -136,6 +136,7 @@
+     bool auto_loaded;
+
+     bool demuxer_ready; // if more packets should be read (subtitles only)
++    bool audio_seek_pending; // demuxer blocked until video lands
+
+     struct demuxer *demuxer;
+     // Invariant: !stream || stream->demuxer == demuxer
+--- a/player/loadfile.c
++++ b/player/loadfile.c
+@@ -485,6 +485,10 @@
+         demuxer_refresh_track(track->demuxer, track->stream, pts);
+     else
+         demuxer_select_track(track->demuxer, track->stream, pts, track->selected);
++    if (!track->selected && track->audio_seek_pending) {
++        track->audio_seek_pending = false;
++        demux_block_reading(track->demuxer, false);
++    }
+ }
+
+ static void enable_demux_thread(struct MPContext *mpctx, struct demuxer *demux)
+--- a/player/playloop.c
++++ b/player/playloop.c
+@@ -392,6 +392,21 @@
+     for (int t = 0; t < mpctx->num_tracks; t++) {
+         struct track *track = mpctx->tracks[t];
+         if (track->selected && track->is_external && track->demuxer) {
++            // A keyframe can land seconds before the requested time. Wait
++            // for its PTS before reading audio. Blocking affects every
++            // stream in the file, so only do this for a standalone track.
++            struct vo_chain *vo_c = mpctx->vo_chain;
++            track->audio_seek_pending =
++                track->ao_c && !hr_seek && seek.type != MPSEEK_FACTOR &&
++                !(seek.flags & MPSEEK_FLAG_NOFLUSH) &&
++                play_dir > 0 && !mpctx->encode_lavc_ctx &&
++                vo_c && vo_c->track && !vo_c->is_sparse &&
++                track->demuxer != mpctx->demuxer && track->demuxer->seekable &&
++                demux_get_num_stream(track->demuxer) == 1;
++            if (track->audio_seek_pending) {
++                demux_block_reading(track->demuxer, true);
++                continue;
++            }
+             double main_new_pos = demux_pts;
+             if (!hr_seek || track->is_external)
+                 main_new_pos += get_track_seek_offset(mpctx, track);
+@@ -410,7 +425,7 @@
+     demux_block_reading(mpctx->demuxer, false);
+     for (int t = 0; t < mpctx->num_tracks; t++) {
+         struct track *track = mpctx->tracks[t];
+-        if (track->selected && track->demuxer)
++        if (track->selected && track->demuxer && !track->audio_seek_pending)
+             demux_block_reading(track->demuxer, false);
+     }
+
+@@ -453,6 +468,20 @@
+     redraw_subs(mpctx);
+ }
+
++static void finish_audio_seek(struct MPContext *mpctx)
++{
++    struct track *track = mpctx->current_track[0][STREAM_AUDIO];
++    if (!track || !track->audio_seek_pending || mpctx->video_status < STATUS_READY)
++        return;
++
++    track->audio_seek_pending = false;
++    double pts = mpctx->video_pts;
++    if (mpctx->video_status == STATUS_EOF || pts == MP_NOPTS_VALUE)
++        pts = mpctx->last_seek_pts;
++    if (!demux_seek(track->demuxer, pts + get_track_seek_offset(mpctx, track), 0))
++        demux_block_reading(track->demuxer, false);
++}
++
+ // This combines consecutive seek requests.
+ void queue_seek(struct MPContext *mpctx, enum seek_type type, double amount,
+                 enum seek_precision exact, int flags)
+@@ -1342,7 +1371,8 @@
+
+     fill_audio_out_buffers(mpctx);
+     write_video(mpctx);
++    finish_audio_seek(mpctx);
+
+     handle_lazy_streams(mpctx);
+
+     handle_playback_restart(mpctx);
