@@ -461,9 +461,11 @@ class Sftp : public Backend {
   // Each block's replies that arrived, in any order (libssh keeps those read
   // past while waiting for another). A server that stops answering, without
   // the connection closing (Wi-Fi gone), counts as lost: streams reconnect.
-  bool service(short) override {
+  bool service(short revents) override {
     if (!sftp_) return true;
     quickAck();
+    // Idle, nothing else reads the server's keepalives, or that it closed.
+    if (revents && c.streams.empty() && ssh_channel_poll(sftp_->channel, 0) < 0) return false;
     for (auto it = requests_.begin(); it != requests_.end();) {
       Request& r = *it;
       const ssize_t n = sftp_aio_wait_read(&r.aio, r.out, r.length);

@@ -126,6 +126,8 @@ void Connection::run() {
       auto& jobs = urgent_.empty() ? background_ : urgent_;
       if (!jobs.empty()) { job = std::move(jobs.front()); jobs.pop_front(); }
     }
+    // Taken first: like a job's, reconnect's waits may consume a wake-up.
+    const bool idle = streams.empty() && !backend_->busy();
     reconnect();
     fill();
     if (job) {
@@ -133,7 +135,7 @@ void Connection::run() {
       backend_->jobDone();
     }
     // A job's waits may have consumed another queued job's wake-up.
-    if (!pump(job ? 0 : 20)) destroy(true);
+    if (!pump(job ? 0 : idle ? -1 : 20)) destroy(true);
   }
   destroy();
 }
