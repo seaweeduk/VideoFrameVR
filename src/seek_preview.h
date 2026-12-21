@@ -38,6 +38,7 @@ class SeekPreview {
     double duration = 0;  // seconds
     VideoFormat format;
     TwoViews views = TwoViews::No;  // as playback decodes them
+    float frameAspect = 0;  // both eyes together, as playback shows them
     bool flip = false;
     bool stereo = false;  // each eye its own picture of a 3D video, else both the left
   };

@@ -254,14 +254,20 @@ class VideoPlayer {
   GLuint glTexture();
   int width() const { return width_; }
   int height() const { return height_; }
+  // Keep format detection independent of how we store a stereo texture.
+  int displayWidth() const { return displayWidth_; }
+  int displayHeight() const { return displayHeight_; }
   // The video frame as decoded, before mpv turns it (`rotate` degrees) and
   // stretches it to its display aspect; zeros without a picture.
   struct DecodedSize {
     int width = 0, height = 0, rotate = 0;
   };
   DecodedSize decodedSize() const { return decoded_; }
-  float aspect() const {
-    return height_ > 0 ? static_cast<float>(width_) / height_ : 16.0f / 9.0f;
+  float aspect(const VideoFormat& format) const {
+    if (fullStereo_ != StereoLayout::Mono && format.stereo == fullStereo_ &&
+        format.projection == Projection::Flat && !isHalfPacked(format) && playback_.views == TwoViews::No)
+      return static_cast<float>(decoded_.width) / decoded_.height;
+    return displayHeight_ > 0 ? static_cast<float>(displayWidth_) / displayHeight_ : 16.0f / 9.0f;
   }
   bool shutdownRequested() const { return shutdown_; }
 
@@ -359,6 +365,8 @@ class VideoPlayer {
   VideoTexture video_;
   int width_ = 0;
   int height_ = 0;
+  int displayWidth_ = 0, displayHeight_ = 0;
+  StereoLayout fullStereo_ = StereoLayout::Mono;
   uint64_t sizeRequest_ = 0;
   uint64_t loadRequest_ = 0;
   PlaybackState playback_;

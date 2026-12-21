@@ -71,7 +71,7 @@ void FrameLoop::choosePicture() {
   videoImage = nullptr;
   videoTexture = 0;
   photoImage = nullptr;
-  frameAspect = player.aspect();
+  frameAspect = player.aspect(running.format);
   photoWidth = photoHeight = 0;
   stillLoading = false;
   if (!appLock.locked()) findPicture();  // no picture of it while locked
@@ -239,6 +239,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     playing.duration = player.playback().duration;
     playing.format = running.format;
     playing.views = player.playback().views;
+    playing.frameAspect = frameAspect;
     playing.flip = running.flipVideo;
     playing.stereo = settings.seekPreview3d;
     seekPreview.show(hoverFraction, playing, panel.panel(menu, kMain));
@@ -317,7 +318,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   if (videoImage && xr.eyeCount() > 0) {
     const ScreenSurface screen = wholeSurface(video.screen, shownPart);  // as the frame's size
     describeEyeSampling(samplingLog.line(), running.format, photo ? photoWidth : player.width(),
-                        photo ? photoHeight : player.height(), video.screen.zoom,
+                        photo ? photoHeight : player.height(), frameAspect, video.screen.zoom,
                         screen.width() / screen.distance(), xr.eyePixelsPerDegree(0, false),
                         photo || settings.videoMipmaps);
     samplingLog.update(now);

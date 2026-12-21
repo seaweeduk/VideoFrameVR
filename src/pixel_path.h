@@ -11,7 +11,7 @@
 // mipmaps: the picture is sampled through its mipmaps (else level 0 only).
 // Written into `line`, which keeps its memory.
 void describeEyeSampling(std::string& line, const VideoFormat& format, int frameWidth,
-                         int frameHeight, float zoom, float screenWidthOverDistance,
+                         int frameHeight, float frameAspect, float zoom, float screenWidthOverDistance,
                          float eyePixelsPerDegree, bool mipmaps);
 
 // Prints a line once it has stayed the same for a second, so dragging a
