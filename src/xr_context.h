@@ -33,6 +33,8 @@ struct EyeImage {
   // (XrContext::setDensityOffset).
   VkImageView densityMap = VK_NULL_HANDLE;
   VkOffset2D densityOffset{};
+  bool useRate = false;  // EyeTargets supplies the shading rate attachment
+  VkOffset2D rateCentre{};  // snapped centre in eye pixels
 };
 
 // The eye images of a frame (XrContext::acquireEyes), until releaseEyes().
@@ -100,15 +102,10 @@ class XrContext {
   int eyeImageHeight(int eye) const { return swapchains_[eye].imageHeight; }
   const std::vector<VkImageView>& eyeViews(int eye) const { return swapchains_[eye].views; }
 
-  // Foveation (docs/vulkan-renderer.md, 5): the eye images have the
-  // runtime's density maps (XR_FB_foveation_vulkan), one per swapchain image,
-  // and a foveation profile for every level. False on the desktop, or where
-  // the runtime or the GPU lacks any of it.
+  // Foveation (docs/vulkan-renderer.md, 5): tracked profiles with either
+  // density maps or the app's shading rate attachments.
   bool foveated() const { return foveated_; }
-  // Before createEyeImages(): draw with the app's own density maps, one per
-  // eye (density_map.h), where the GPU's bins are known (tile_grid.h); else,
-  // or if false, with the runtime's.
-  void preferAppDensityMaps(bool prefer) { preferAppMaps_ = prefer; }
+  // True for app-controlled maps with known bins, including shading rate attachments.
   bool appDensityMaps() const { return appMaps_; }
   // Between frames. A change of attachment footprint needs new app maps.
   bool setEyeDepth(bool depth);
@@ -123,7 +120,8 @@ class XrContext {
   }
   // App maps: new ones for the size in use, which `draw` draws for each eye,
   // used from the next frame on; the old ones are retired. Between frames,
-  // as updateEyeSize().
+  // as updateEyeSize(). With rate attachments, `draw` receives empty pixels
+  // to compute the same layout without writing a density map.
   bool drawDensityMaps(const std::function<void(int eye, const DensityMapPixels&)>& draw);
   // Both eyes to `level`'s profile, from the next frame on. On a failure
   // both keep the one they had (or go unfoveated if even that fails);
@@ -140,6 +138,7 @@ class XrContext {
   // Where eye `eye`'s sharp area goes in the next acquired image, in pixels
   // from where the density map has it.
   void setDensityOffset(int eye, VkOffset2D offset) { swapchains_[eye].densityOffset = offset; }
+  void setRateCentre(int eye, VkOffset2D centre) { swapchains_[eye].rateCentre = centre; }
   // Whether the next acquired images are drawn with their density maps;
   // without (foveation Off), in a pass that has none (EyeTargets).
   void useDensityMaps(bool use) { useDensityMaps_ = use; }
@@ -240,6 +239,7 @@ class XrContext {
     VkExtent2D densitySize{};
     AppMap appMap;
     VkOffset2D densityOffset{};
+    VkOffset2D rateCentre{};
     VkRect2D area{};
     // This frame's image, by its index: acquired, then waited for (Ready to
     // draw). One whose wait failed stays acquired into the next frame, which
@@ -340,9 +340,8 @@ class XrContext {
   bool headLocked_ = false;
   bool refreshDiagnostic_ = false, refreshExtension_ = false;
   float refreshRequest_ = -1;
-  // Foveation: the runtime's extensions are enabled, the eye images have
-  // density maps, the profiles by FoveationLevel.
-  bool foveationExtensions_ = false;
+  // Foveation: the runtime's extensions are enabled, the eye images support
+  // foveation, the profiles by FoveationLevel.
   bool foveated_ = false;
   XrFoveationProfileFB profiles_[5] = {};
   FoveationLevel foveationLevel_ = FoveationLevel::Off;

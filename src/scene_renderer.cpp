@@ -181,6 +181,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
     if (video && video->texture && video->texture->yuv) video->texture = nullptr;
   }
   uploader_->record(cmd, slot.index);
+  targets_->recordRates(cmd, eyes);
   for (FrameParticipant* p : participants_)
     if (p) p->recordAcquires(cmd);
   timestamp(slot, kUploaded, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
@@ -221,9 +222,20 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
       const bool opaqueScreen = video && video->texture &&
                                 video->format.projection == Projection::Flat &&
                                 scene.clear == ClearMode::Dark;
-      const VkRect2D hole = opaqueScreen && scene.environment != Environment::None
-                                ? insideScreen(*video, matrices[i], image.area)
-                                : VkRect2D{};
+      VkRect2D hole = opaqueScreen && scene.environment != Environment::None
+                          ? insideScreen(*video, matrices[i], image.area)
+                          : VkRect2D{};
+      if (pass.depth && image.useRate && hole.extent.width && pipelines_.screenDepth()) {
+        // The same opaque rectangle as the partial depth clear. Drawing it
+        // writes depth zero without a separate clear for each tile.
+        vkCmdSetScissor(cmd, 0, 1, &hole);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.screenDepth());
+        vkCmdPushConstants(cmd, pipelines_.layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                           0, sizeof(clear), &clear);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdSetScissor(cmd, 0, 1, &image.area);
+        hole = {};
+      }
       if (pass.depth) {
         drawRoom(cmd, pass, matrices[i], scene, hole);
       } else if (scene.environment != Environment::None) {
@@ -307,6 +319,7 @@ void SceneRenderer::frameSubmitted(uint64_t value) {
 }
 
 void SceneRenderer::frameAbandoned() {
+  targets_->abandonRates();
   viewLight_.abandoned();
   screenLight_.abandoned();
   glow_.abandoned();

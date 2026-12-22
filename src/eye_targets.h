@@ -7,7 +7,9 @@
 #include <vector>
 
 class XrContext;
+class Foveation;
 struct EyeImage;
+struct EyeFrame;
 
 // A pipeline must match both attachments, even if it ignores depth.
 struct EyePass {
@@ -33,7 +35,9 @@ class EyeTargets {
   // Framebuffers anew after a change of the eye images, their size in use
   // or their density maps (XrContext::eyeTargetsVersion); the old ones are
   // retired. Before beginEye().
-  bool update(bool depth = false);
+  bool update(const Foveation& foveation, bool depth = false);
+  void recordRates(VkCommandBuffer cmd, const EyeFrame& eyes);
+  void abandonRates();
   // The pass of images drawn with a density map (EyeImage::densityMap), and
   // the one without; the same one where the eye images have no maps.
   VkRenderPass renderPass(bool depth = false) const { return sets_[depth].main; }
@@ -58,6 +62,16 @@ class EyeTargets {
   bool prepareDepth();
   bool makeFramebuffers(bool depth);
   void retireFramebuffers();
+  bool prepareRates(const Foveation& foveation);
+
+  struct RateImage {
+    GpuImage image;
+    VkOffset2D centre{};
+    uint64_t version = 0;
+  };
+  std::vector<RateImage> rates_[2];
+  GpuImage pattern_;
+  uint64_t patternVersion_ = 0;
 
   GpuContext* gpu_ = nullptr;
   const XrContext* xr_ = nullptr;

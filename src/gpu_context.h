@@ -17,7 +17,8 @@
 // before XrContext creates the device.
 struct GpuRequirements {
   bool mirror = false;     // the desktop mirror window's swapchain (docs/vulkan-renderer.md, 6)
-  bool foveation = false;  // fragment density maps with offsets (5)
+  bool foveation = false;  // tracked foveation (5)
+  bool runtimeDensityMaps = false;  // --sharp-area=runtime needs density maps from device creation
   bool directVideo = false;  // decoded frames sampled from their DMA-BUFs (11)
   // The instance extensions the mirror window's surface needs
   // (glfwGetRequiredInstanceExtensions).
@@ -31,7 +32,8 @@ struct GpuCapabilities {
   bool memoryBudget = false;   // VK_EXT_memory_budget
   bool mirror = false;         // requested and enabled
   bool presentFences = false;  // ... with VK_EXT_swapchain_maintenance1's present fences
-  bool foveation = false;      // fragment density maps with QCOM offsets
+  bool foveation = false;
+  bool attachmentRate = false;  // KHR shading rate instead of density maps with QCOM offsets
   bool directVideo = false;    // requested, and DMA-BUF images with DRM modifiers
   bool foreignQueue = false;   // ... and VK_EXT_queue_family_foreign
   bool tp10 = false;           // ... and descriptor buffers: Q10C frames sampled as TP10

@@ -1,5 +1,6 @@
 #version 450
-#extension GL_EXT_fragment_invocation_density : require
+#extension GL_GOOGLE_include_directive : require
+#include "fragment_size.glsl"
 
 layout(push_constant) uniform Push {
   layout(offset = 112) vec4 gaze;  // pixels xy
@@ -8,7 +9,8 @@ layout(location = 0) out vec4 outColor;
 
 void main() {
   // One colour per rate: full green, up to 2×2 yellow, coarser untinted.
-  const int size = max(gl_FragSizeEXT.x, gl_FragSizeEXT.y);
+  ivec2 pixels = fragmentSize();
+  int size = max(pixels.x, pixels.y);
   vec4 tint = size == 1 ? vec4(0.0, 1.0, 0.0, 0.28) : size == 2 ? vec4(1.0, 0.85, 0.0, 0.22) : vec4(0.0);
   vec2 p = gl_FragCoord.xy;
   vec2 d = abs(p - pc.gaze.xy);

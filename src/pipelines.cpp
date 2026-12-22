@@ -14,9 +14,11 @@
 #include "shaders/afterglow_light.vert.h"
 #include "shaders/aurora.frag.h"
 #include "shaders/aurora_fdm.frag.h"
+#include "shaders/aurora_fsr.frag.h"
 #include "shaders/background.frag.h"
 #include "shaders/background.vert.h"
 #include "shaders/fullscreen.vert.h"
+#include "shaders/foveation_fsr.frag.h"
 #include "shaders/foveation.frag.h"
 #include "shaders/key_distance.frag.h"
 #include "shaders/key_distance_tp10.frag.h"
@@ -28,6 +30,7 @@
 #include "shaders/preview.frag.h"
 #include "shaders/preview.vert.h"
 #include "shaders/room.frag.h"
+#include "shaders/room_clear.frag.h"
 #include "shaders/room.vert.h"
 #include "shaders/screen.frag.h"
 #include "shaders/screen.vert.h"
@@ -120,12 +123,9 @@ constexpr VkPrimitiveTopology kTriangles = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 constexpr VkPrimitiveTopology kStrip = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
 constexpr bool kOpaque = false, kBlended = true;
 
-// The colour key's mask from its distances (keyReach()), and the foveation
-// debug view (foveation()).
+// The colour key's mask from its distances (keyReach()).
 constexpr Pipelines::Desc kKeyReach{kSpirv_fullscreen_vert, kSpirv_key_reach_frag, kTriangles,
                                     kOpaque};
-constexpr Pipelines::Desc kFoveationView{kSpirv_fullscreen_vert, kSpirv_foveation_frag, kTriangles,
-                                         kBlended, {}, Pipelines::Target::Both};
 
 // Whether a table has a recipe for each id, in their order.
 template <typename Recipe, size_t N>
@@ -342,19 +342,26 @@ bool Pipelines::init(GpuContext& gpu, const EyeTargets& targets,
   std::vector<Job> jobs;
   addRecipes(jobs, kRecipes, pipelines_, layout_, keyLayout_);
   addRoomCapture(jobs, kRecipes[kScreen].desc, capture_[0], layout_);
-  // SteamVR's environment reads a fragment's size where the device has
-  // density maps (its build for them needs their feature), in either pass.
-  if (gpu.caps().foveation)
+  if (gpu.caps().attachmentRate && targets.foveated()) {
+    add(jobs, {kSpirv_fullscreen_vert, kSpirv_room_clear_frag, kTriangles, kOpaque},
+        roomPass_, "screen depth", &screenDepth_, layout_);
+  }
+  // Fragment size comes from mutually exclusive SPIR-V capabilities. Select
+  // the device's modules for both passes before createAll loads any of them.
+  if (gpu.caps().foveation) {
+    const bool rate = gpu.caps().attachmentRate;
+    const Shader aurora = rate ? Shader{kSpirv_aurora_fsr_frag} : Shader{kSpirv_aurora_fdm_frag};
     for (Job& job : jobs)
-      if (job.pipeline == &pipelines_[kAurora].main[0] || job.pipeline == &pipelines_[kAurora].plain[0])
-        job.desc.fragment = kSpirv_aurora_fdm_frag;
+      if (job.desc.fragment.code == kSpirv_aurora_frag) job.desc.fragment = aurora;
+    const Shader view = rate ? Shader{kSpirv_foveation_fsr_frag} : Shader{kSpirv_foveation_frag};
+    addVariants(jobs, {kSpirv_fullscreen_vert, view, kTriangles, kBlended, {}, Target::Both},
+                "foveation view", foveation_, layout_);
+  }
   addSurround(jobs, {kImage, kPlanes}, kSpirv_surround_frag, layout_);
   for (SurroundSource source : {kImage, kPlanes})
     addKeyed(jobs, source, kSpirv_surround_colour_key_frag, kSpirv_key_distance_frag, keyLayout_,
              layout_);
   add(jobs, kKeyReach, reachPass, "colour key reach", &keyReach_);
-  if (gpu.caps().foveation)
-    addVariants(jobs, kFoveationView, "foveation view", foveation_, layout_);
   return createAll(jobs);
 }
 
@@ -678,6 +685,11 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   VkPipelineColorBlendAttachmentState attachment{};
   attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                               VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+  if (desc.fragment.code == kSpirv_room_clear_frag) {
+    depth.depthTestEnable = depth.depthWriteEnable = VK_TRUE;
+    depth.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+    attachment.colorWriteMask = 0;
+  }
   if (desc.blend) {
     attachment.blendEnable = VK_TRUE;
     attachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -696,6 +708,11 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   dynamicInfo.pDynamicStates = dynamic;
 
   VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+  constexpr VkPipelineFragmentShadingRateStateCreateInfoKHR rate{
+      VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR, nullptr, {1, 1},
+      {VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR, VK_FRAGMENT_SHADING_RATE_COMBINER_OP_REPLACE_KHR}};
+  if (gpu_->caps().attachmentRate && eyePass_ != plainEyePass_ && (pass == eyePass_ || pass == roomPass_))
+    info.pNext = &rate;
   info.stageCount = 2;
   info.pStages = stages;
   info.pVertexInputState = &vertexInput;

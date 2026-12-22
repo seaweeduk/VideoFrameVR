@@ -65,6 +65,8 @@ class Foveation {
   uint64_t mapsVersion() const { return mapsVersion_; }
   VkOffset2D offset(int eye) const { return offset_[eye]; }
   VkExtent2D sharpSize(int eye) const { return sharp_[eye].extent; }
+  bool hasRing() const { return drawnRing_; }
+  int outsideRate() const { return drawnOutside_; }
 
  private:
   // Applies `level`: redraws the app's maps, or changes SteamVR's profile.
