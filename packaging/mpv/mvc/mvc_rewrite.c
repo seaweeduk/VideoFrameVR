@@ -50,6 +50,7 @@ struct view_state {
     int prev_ref_frame_num;
     int prev_poc_msb, prev_poc_lsb;
     int prev_frame_num_offset, prev_frame_num;
+    int recovery_refs;  // reference frames since random access, -1 for a real IDR
 };
 
 struct picture_in {
@@ -103,6 +104,8 @@ struct mvc_rewriter {
     unsigned sps_gen[32], ssps_gen[32], pps_gen[256];
 
     bool unsupported, waiting;
+    bool new_period;
+    int preroll_left;
     const char *reason;
     enum poc_mode poc_mode;
     bool holding;                       // the period's layout isn't settled
@@ -899,6 +902,14 @@ static const char *build_lists(struct list_ctx *c, struct slice *s)
             }
         }
         list[n] = NULL;
+        // A skipped B picture still occupies its source list position. Never
+        // emit a reference to it, or guess at a reference before recovery.
+        if (v->recovery_refs >= 0) {
+            for (int i = 0; i < n; i++) {
+                if (!list[i] || (list[i] != c->interview && !list[i]->merged_ref))
+                    return "reference unavailable after recovery";
+            }
+        }
     }
     return NULL;
 }
@@ -941,6 +952,11 @@ static const char *mark(struct view_state *v, const struct sps *sps,
                 if (pic_num(v->refs[j], s->frame_num, v->max_frame_num) == target)
                     p = v->refs[j];
             }
+            // MMCO 1 can still retire pictures from before random access.
+            // Only ignore removals that reach back past the restart.
+            if (!p && v->recovery_refs >= 0 && m->a >= (unsigned)v->recovery_refs &&
+                m->a < MAX_REF_FRAMES)
+                continue;
             if (!p)
                 return "marking names a missing picture";
             remove_ref(v, p);
@@ -965,6 +981,8 @@ static const char *mark(struct view_state *v, const struct sps *sps,
     v->refs[v->nrefs++] = cur;
     cur->view_ref = true;
     v->prev_ref_frame_num = s->frame_num;
+    if (v->recovery_refs >= 0 && v->recovery_refs < MAX_REF_FRAMES)
+        v->recovery_refs++;
     return NULL;
 }
 
@@ -1364,11 +1382,11 @@ static enum mvc_status rewrite_au(struct mvc_rewriter *r)
         r->pics = p;
         r->pics_cap = cap;
     }
-    if (r->waiting && !b0->idr) {
-        r->reason = "waiting for an IDR access unit";
-        return MVC_DROPPED;
+    if (r->waiting && !r->new_period) {
+        r->reason = "waiting for an IDR or recovery point";
+        return MVC_WAITING;
     }
-    if (b0->idr) {
+    if (r->new_period) {
         if ((err = activate(r, b0->sps, d0->sps)))
             return fail(r, MVC_UNSUPPORTED, err);
         free(r->base_sps.rbsp);
@@ -1385,8 +1403,10 @@ static enum mvc_status rewrite_au(struct mvc_rewriter *r)
         clear_pictures(r);
         r->views[0].max_frame_num = 1 << r->base_sps.log2_max_frame_num;
         r->views[1].max_frame_num = 1 << r->dep_sps.log2_max_frame_num;
+        r->views[0].recovery_refs = r->views[1].recovery_refs = b0->idr ? -1 : 0;
+        r->preroll_left = b0->idr ? 0 : HOLD_MAX - 1;
         r->waiting = false;
-            for (int i = 0; i < 256; i++)
+        for (int i = 0; i < 256; i++)
             r->map[i].emitted = false;
         r->standin_pps_emitted = false;
     } else if (b0->sps->id != r->base_sps.id || d0->sps->id != r->dep_sps.id ||
@@ -1410,15 +1430,21 @@ static enum mvc_status rewrite_au(struct mvc_rewriter *r)
     for (int v = 0; v < 2; v++) {
         struct view_state *vs = &r->views[v];
         const struct slice *s = &r->in[v].slices[0];
-        if (!s->idr && s->frame_num != (vs->prev_ref_frame_num + 1) % vs->max_frame_num)
+        if (!r->new_period && s->frame_num != (vs->prev_ref_frame_num + 1) % vs->max_frame_num)
             return fail(r, MVC_DROPPED, "frame_num gap");
         if (!compute_poc(vs, vsps[v], s, &poc[v]))
             return fail(r, MVC_UNSUPPORTED, "picture order count out of range");
     }
     if (poc[0] != poc[1])
         return fail(r, MVC_DROPPED, "views disagree on picture order count");
-    if (b0->idr)
+    if (r->new_period)
         r->idr_poc = poc[0];
+
+    bool preroll = r->views[0].recovery_refs >= 0 && poc[0] < r->idr_poc;
+    if (preroll && (!r->preroll_left || b0->type != SLICE_B))
+        return fail(r, MVC_DROPPED, "unexpected picture before recovery");
+    if (!r->new_period)
+        r->preroll_left = preroll ? r->preroll_left - 1 : 0;
 
     struct pic *base = new_pic(r), *dep = new_pic(r);
     if (!base || !dep)
@@ -1430,26 +1456,37 @@ static enum mvc_status rewrite_au(struct mvc_rewriter *r)
     dep->frame_num = d0->frame_num;
     dep->poc = poc[1];
 
-    // Lists before marking (8.2.4 runs at slice start, 8.2.5 after decoding)
-    struct list_ctx lc = {.v = &r->views[0], .frame_num = b0->frame_num, .poc = poc[0]};
-    for (int i = 0; i < bin->count; i++) {
-        if ((err = build_lists(&lc, &bin->slices[i])))
-            return fail(r, MVC_DROPPED, err);
-    }
+    // Open GOP: B pictures displayed before the recovery point can follow
+    // it in decode order. Keep their source marking and POC history only.
     struct pic *removed[2][MAX_REF_FRAMES + 1];
     int nremoved[2];
-    if ((err = mark(&r->views[0], &r->base_sps, b0, base, removed[0], &nremoved[0])))
-        return fail(r, MVC_DROPPED, err);
-
-    lc = (struct list_ctx){.v = &r->views[1], .frame_num = d0->frame_num, .poc = poc[1],
-                           .dep_sps = &r->dep_sps, .base_view_id = r->base_view_id,
-                           .interview = b0->inter_view ? base : NULL};
-    for (int i = 0; i < din->count; i++) {
-        if ((err = build_lists(&lc, &din->slices[i])))
+    for (int v = 0; v < 2; v++) {
+        // Lists before marking (8.2.4 runs at slice start, 8.2.5 after decoding)
+        const struct slice *s = &r->in[v].slices[0];
+        if (!preroll) {
+            struct list_ctx lc = {.v = &r->views[v], .frame_num = s->frame_num,
+                                  .poc = poc[v], .dep_sps = v ? &r->dep_sps : NULL,
+                                  .base_view_id = r->base_view_id,
+                                  .interview = v && b0->inter_view ? base : NULL};
+            for (int i = 0; i < r->in[v].count; i++) {
+                if ((err = build_lists(&lc, &r->in[v].slices[i])))
+                    return fail(r, MVC_DROPPED, err);
+            }
+        }
+        err = mark(&r->views[v], vsps[v], s, v ? dep : base, removed[v], &nremoved[v]);
+        if (err)
             return fail(r, MVC_DROPPED, err);
+        if (preroll) {
+            for (int i = 0; i < nremoved[v]; i++) {
+                if (removed[v][i]->merged_ref)
+                    return fail(r, MVC_DROPPED, "preroll removes recovery picture");
+            }
+        }
     }
-    if ((err = mark(&r->views[1], &r->dep_sps, d0, dep, removed[1], &nremoved[1])))
-        return fail(r, MVC_DROPPED, err);
+    if (preroll) {
+        release_unused(r);
+        return MVC_OK;
+    }
 
     // Does the dependent view predict from the base picture, and does it
     // need the hidden copy?
@@ -1504,18 +1541,18 @@ static enum mvc_status rewrite_au(struct mvc_rewriter *r)
         return fail(r, MVC_UNSUPPORTED,
                     "temporal direct or implicit weights with odd order counts or hidden copies");
     if ((r->poc_mode == POC_EXACT && !exact_ok) || (r->poc_mode == POC_SPREAD && !spread_ok)) {
-        r->reason = "picture order count layout changed: resyncing at the next IDR";
+        r->reason = "picture order count layout changed";
         return LAYOUT_MISMATCH;
     }
     int32_t out_base = r->poc_mode == POC_EXACT ? rel : 4 * rel;
 
     // Base picture
-    struct out_ctx o = {.idr = b0->idr, .interview = base};
-    o.mfn = b0->idr ? 0 : (r->prev_ref_mfn + 1) % MERGED_MAX_FRAME_NUM;
+    struct out_ctx o = {.idr = r->new_period, .interview = base};
+    o.mfn = o.idr ? 0 : (r->prev_ref_mfn + 1) % MERGED_MAX_FRAME_NUM;
     o.out_poc = out_base;
     // The decoder derives the order count from 16 bits relative to the
     // previous reference picture (8.2.1.1).
-    int64_t step = (int64_t)o.out_poc - (b0->idr ? 0 : r->prev_ref_out_poc);
+    int64_t step = (int64_t)o.out_poc - (o.idr ? 0 : r->prev_ref_out_poc);
     if (step <= -32760 || step >= 32760)
         return fail(r, MVC_UNSUPPORTED, "picture order count steps too large");
     bool base_ref = base->view_ref || interview_used;
@@ -1536,9 +1573,9 @@ static enum mvc_status rewrite_au(struct mvc_rewriter *r)
         }
     }
     base->mfn = o.mfn;
-    begin_picture(r, MVC_SLOT_BASE, b0->idr, o.out_poc);
+    begin_picture(r, MVC_SLOT_BASE, o.idr, o.out_poc);
     bool ok = write_aud(r, pic_type_of(bin));
-    if (ok && b0->idr) {
+    if (ok && o.idr) {
         write_sps(r);
         ok = emit_nal(r, 3, 7);
     }
@@ -1711,11 +1748,67 @@ static const uint8_t *find_zero_pair(const uint8_t *p, const uint8_t *end,
     return end;
 }
 
+// D.1.8: recovery_frame_cnt = 0, exact_match_flag = 1 and no slice group
+// change, then payload alignment. A broken link (0xe4) only affects pictures
+// shown before the recovery point, which are skipped. Without an exact match
+// later pictures can come out wrong even if all their references exist.
+// Other messages may share the SEI NAL unit; skip them by their declared size.
+static bool parse_sei(const uint8_t *p, size_t n, bool *immediate)
+{
+    if (!n || p[n - 1] != 0x80)
+        return false;
+    const uint8_t *end = p + n - 1;
+    while (p < end) {
+        bool recovery = *p == 6;
+        while (p < end && *p == 255)
+            p++;
+        if (p == end)
+            return false;
+        p++;
+        size_t size = 0;
+        do {
+            if (p == end || *p > n - size)
+                return false;
+            size += *p++;
+        } while (p[-1] == 255);
+        if (size > (size_t)(end - p))
+            return false;
+        if (recovery) {
+            if (*immediate || size != 1 || (*p != 0xc4 && *p != 0xe4))
+                return false;
+            *immediate = true;
+        }
+        p += size;
+    }
+    return true;
+}
+
+// Emit the first base picture as an IDR only when neither eye needs an
+// earlier picture. build_lists checks the explicit inter-view reference.
+static bool independent_views(const struct picture_in in[2])
+{
+    if (!in[0].count || !in[1].count)
+        return false;
+    for (int v = 0; v < 2; v++) {
+        for (int i = 0; i < in[v].count; i++) {
+            const struct slice *s = &in[v].slices[i];
+            if (s->idr || !s->nal_ref_idc || s->sps->poc_type != 0 || (v && !s->anchor))
+                return false;
+            if (s->type != SLICE_I &&
+                (!v || s->type != SLICE_P || s->num_ref_idx[0] != 1 ||
+                 s->nmods[0] != 1 || s->mods[0][0].idc < 4))
+                return false;
+        }
+    }
+    return in[0].slices[0].sps->log2_max_poc_lsb == in[1].slices[0].sps->log2_max_poc_lsb;
+}
+
 // Splits an access unit into NAL units, stores parameter sets and parses the
 // slices of both views into r->in.
 static enum mvc_status parse_au(struct mvc_rewriter *r, const uint8_t *data, size_t size)
 {
     r->in[0].count = r->in[1].count = 0;
+    bool recovery = false, valid_sei = true;
     if (size + 16 > r->rbsp_cap) {
         uint8_t *p = realloc(r->rbsp, size + 16);
         if (!p)
@@ -1768,7 +1861,8 @@ static enum mvc_status parse_au(struct mvc_rewriter *r, const uint8_t *data, siz
         int type = nal[0] & 31, ref_idc = nal[0] >> 5;
         bool was_prefix = have_prefix;
         have_prefix = false;
-        if (type != 1 && type != 5 && type != 7 && type != 8 && type != 14 &&
+        bool sei = type == 6 && r->waiting && !ref_idc && !r->in[0].count && !r->in[1].count;
+        if (!sei && type != 1 && type != 5 && type != 7 && type != 8 && type != 14 &&
             type != 15 && type != 20) {
             if (type >= 2 && type <= 4)
                 unsupported = true;
@@ -1779,6 +1873,9 @@ static enum mvc_status parse_au(struct mvc_rewriter *r, const uint8_t *data, siz
         r->rbsp_used += rsize;
         const char *err = NULL;
         switch (type) {
+        case 6:
+            valid_sei &= parse_sei(rbsp, rsize, &recovery);
+            break;
         case 7:
         case 15:
             err = store_sps(r, rbsp, rsize, type == 15);
@@ -1811,6 +1908,8 @@ static enum mvc_status parse_au(struct mvc_rewriter *r, const uint8_t *data, siz
         }
         return fail(r, MVC_DROPPED, damage);
     }
+    r->new_period = (r->in[0].count && r->in[0].slices[0].idr) ||
+                    (valid_sei && recovery && independent_views(r->in));
     return MVC_OK;
 }
 
@@ -1945,7 +2044,7 @@ enum mvc_status mvc_rewrite(struct mvc_rewriter *r, const uint8_t *data, size_t 
     r->reason = NULL;
     r->tag = tag;
     enum mvc_status st = parse_au(r, data, size);
-    if (st == MVC_OK && r->in[0].count && r->in[0].slices[0].idr) {
+    if (st == MVC_OK && r->new_period) {
         // A new period: the last one's pictures are settled by now.
         settle(r);
         r->holding = true;

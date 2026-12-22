@@ -768,7 +768,7 @@
      if (!ctx->avctx) {
 --- /dev/null
 +++ b/video/decode/vd_mvc.c
-@@ -0,0 +1,484 @@
+@@ -0,0 +1,499 @@
 +/*
 + * Two-view H.264 MVC decoded as a stereo pair: see vd_mvc.h.
 + *
@@ -810,9 +810,9 @@
 +// more.
 +#define AU_RING 256
 +
-+// Access units dropped in a row (no dependent view, or damage that no IDR
-+// recovers from) before playing the base view in 2D: a few seconds, well
-+// beyond the wait for an IDR after a seek.
++// Access units dropped in a row (no dependent view, or no usable restart
++// point after damage or a seek) before playing the base view in 2D.
++// When starting between keyframes, see vd_mvc_send().
 +#define GIVE_UP_DROPS 150
 +
 +struct au_time {
@@ -824,12 +824,15 @@
 +    struct mp_log *log;
 +    struct mvc_rewriter *rw;
 +    bool base_right;
++    bool transport_stream;
++    bool started;            // produced pictures since open or the last seek
 +    struct au_time ring[AU_RING];
 +    int64_t seq;             // the last access unit's
 +    struct AVPacket **queue; // rewritten pictures waiting for the decoder
 +    int num_queue, queue_head;
 +    bool queue_eof;          // a flush follows the queue
 +    int drops;               // access units dropped since the last good one
++    const char *first_drop;  // why the first of them was
 +    struct mp_image *held;   // a base view waiting for its dependent view
 +    int64_t held_seq;
 +    struct mp_image_pool *pool;
@@ -972,6 +975,7 @@
 +    m->log = log;
 +    m->rw = rw;
 +    m->base_right = base_right;
++    m->transport_stream = c->mvc;
 +    m->pool = mp_image_pool_new(m);
 +    return m;
 +}
@@ -1023,16 +1027,26 @@
 +    if (!queue_pictures(m, pics, count))
 +        st = MVC_NO_MEMORY;
 +    if (st == MVC_OK) {
++        if (!count) // Held pictures and preroll don't establish recovery yet.
++            return true;
 +        if (m->drops)
 +            MP_VERBOSE(m, "Dropped %d access units.\n", m->drops);
++        m->started = true;
 +        m->drops = 0;
 +        return true;
 +    }
-+    if (!m->drops++)
-+        MP_VERBOSE(m, "Dropping access units: %s\n", mvc_rewriter_reason(m->rw));
++    if (!m->drops++) {
++        m->first_drop = mvc_rewriter_reason(m->rw);
++        MP_VERBOSE(m, "Dropping access units: %s\n", m->first_drop);
++    }
 +    if (m->drops >= GIVE_UP_DROPS) {
-+        MP_WARN(m, "No 3D (MVC) picture in %d access units (%s); "
-+                   "playing the video in 2D.\n", m->drops,
++        // At startup or after a seek, 2D would wait for a keyframe too.
++        // If both views are present, let 3D try it first. During playback
++        // switching to 2D can recover from an earlier cached keyframe.
++        if (m->transport_stream && !m->started && st == MVC_WAITING && !pkt->keyframe)
++            return true;
++        MP_WARN(m, "No 3D (MVC) picture in %d access units (first: %s; last: %s); "
++                   "playing the video in 2D.\n", m->drops, m->first_drop,
 +                mvc_rewriter_reason(m->rw));
 +        return false;
 +    }
@@ -1061,6 +1075,7 @@
 +    clear_queue(m);
 +    TA_FREEP(&m->held);
 +    mvc_rewriter_reset(m->rw);
++    m->started = false;
 +    m->drops = 0;
 +}
 +
@@ -1325,7 +1340,7 @@
 +                              int64_t tag);
 +
 +// Seek or flush: forgets queued packets and half pairs, and waits for the
-+// next IDR access unit.
++// next IDR or usable recovery point.
 +void vd_mvc_reset(struct vd_mvc *m);
 +
 +// The SPS ids a stream's packets showed so far, a bit per id: the base
