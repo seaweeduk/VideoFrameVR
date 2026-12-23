@@ -91,9 +91,10 @@ struct Menu::Impl::RelayPages::Tools {
 
   void browse() {
     const auto* page = v.grid ? v.grid->pages.front().get() : nullptr;
-    const auto* orders = v.to.kind == Kind::Root ? &v.section->orders : page ? &page->orders : nullptr;
+    const auto* orders = v.to.kind == Kind::Root && !v.section->orders.empty() ? &v.section->orders
+                                                                             : page ? &page->orders : nullptr;
     const bool order = orders && !orders->empty();
-    const bool language = v.to.kind == Kind::Category && page && !page->languages.empty();
+    const bool language = page && !page->languages.empty();
     auto entries = [&](const auto& list, const std::string& value, Icon icon, Action action) {
       std::vector<ToolPiece> pieces;
       for (const auto& item : list) {
@@ -154,7 +155,7 @@ struct Menu::Impl::RelayPages::Tools {
 
   std::string hint(const relay::Scope* scope, bool searching) const {
     const auto& t = m.text().relay;
-    if (searching) {
+    if (searching && v.source->builtIn()) {
       if (request.scope == "videos") return t.searchVideos;
       if (request.scope == "channels") return t.searchChannels;
       if (request.scope == "live") return t.searchLive;
@@ -172,7 +173,7 @@ struct Menu::Impl::RelayPages::Tools {
 
 MenuCommand Menu::Impl::RelayPages::editSearch(Impl& m, bool clear) {
   auto& st = state(m);
-  if (!st.shown) return {};
+  if (!st.shown || !st.shown->source || st.shown->source->search.empty()) return {};
   if (!m.editingFilter()) st.draft = st.shown->search;
   if (clear) st.draft.query.clear();
   m.editing_ = true;
@@ -192,6 +193,7 @@ void Menu::Impl::RelayPages::layoutTools(Impl& m, const relay::BrowseView& v) {
   const bool editing = m.editingFilter();
   const bool searching = editing || v.to.kind == Kind::Search;
   const auto& request = editing ? state(m).draft : v.search;
+  if (v.source->search.empty()) return Tools{m, v, request, right}.browse();
   const auto* scope = relay::searchScope(*v.source, request);
   Tools tools{m, v, request, right - width - kit::kSpace};
   m.toolsSearch(right - width, kBrowserToolsY, right, request.query, tools.hint(scope, searching), editing,
@@ -221,7 +223,7 @@ std::string Menu::Impl::RelayPages::resultCount(const Impl& m, const relay::Brow
   if (v.grid->cards.empty() || (v.to.kind == Kind::Root && !busy && !st.added)) return {};
   const auto& scope = v.search.scope;
   int kind = 3;
-  if (v.to.kind == Kind::Search) {
+  if (v.to.kind == Kind::Search && v.source->builtIn()) {
     if (scope == "videos") kind = 0;
     if (scope == "channels") kind = 1;
     if (scope == "categories") kind = 2;
@@ -255,7 +257,8 @@ void Menu::Impl::RelayPages::layoutTail(Impl& m, const relay::BrowseView& v, dou
     case Tail::Slow:
       line.icon = Icon::Refresh;
       line.label = v.tail == Tail::Slow ? t.slow :
-                   v.to.kind == Kind::Search && v.search.scope == "videos" ? t.loadingVideos : t.loadingMore;
+                   v.to.kind == Kind::Search && v.source->builtIn() && v.search.scope == "videos"
+                       ? t.loadingVideos : t.loadingMore;
       break;
     case Tail::Retry:
     case Tail::Partial: {

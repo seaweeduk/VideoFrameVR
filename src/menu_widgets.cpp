@@ -712,6 +712,25 @@ bool Menu::Impl::filled(const Button& b) const {
   return buttonFinish(b, finish) && (finish == Finish::Primary || finish == Finish::DangerFilled);
 }
 
+void Menu::Impl::drawRowIcon(cairo_t* cr, const Button& b, double cx, double size, const double ink[4]) const {
+  const double cy = b.y + b.h / 2;
+  auto* image = b.thumbPath.empty() ? nullptr : findPicture(b.thumbPath, size);
+  if (!image) return drawIcon(cr, b.icon, cx, cy, size, ink[0], ink[1], ink[2]);
+  drawImageIcon(cr, image, cx, cy, size);
+}
+
+void Menu::Impl::drawImageIcon(cairo_t* cr, cairo_surface_t* image, double cx, double cy, double size) {
+  const int w = cairo_image_surface_get_width(image), h = cairo_image_surface_get_height(image);
+  const double scale = size / std::max(w, h);
+  cairo_save(cr);
+  cairo_translate(cr, cx - w * scale / 2, cy - h * scale / 2);
+  cairo_scale(cr, scale, scale);
+  cairo_set_source_surface(cr, image, 0, 0);
+  cairo_rectangle(cr, 0, 0, w, h);
+  cairo_fill(cr);
+  cairo_restore(cr);
+}
+
 // Icons are dim on navigation rows and in lists, in the accent on a chosen
 // row, piece or item.
 void Menu::Impl::iconInk(const Button& b, const double ink[4], double out[4]) const {
@@ -908,7 +927,7 @@ void Menu::Impl::drawButtonContent(cairo_t* cr, const Button& b, const double in
       double x = b.x + kit::kSpace;
       const double end = b.x + b.w - kit::kSpace - caret - 12;
       if (b.icon != Icon::None) {
-        drawIcon(cr, b.icon, x + 13, b.y + b.h / 2, 26, ink[0], ink[1], ink[2]);
+        drawRowIcon(cr, b, x + 13, 26, ink);
         x += 38;
       }
       if (b.keySwatch) {  // a key's colour before it
@@ -966,8 +985,7 @@ void Menu::Impl::drawButtonContent(cairo_t* cr, const Button& b, const double in
       if (b.icon != Icon::None) {
         double icon[4];
         iconInk(b, ink, icon);
-        drawIcon(cr, b.icon, x + strip::kTabIcon / 2, b.y + b.h / 2, strip::kTabIcon, icon[0],
-                 icon[1], icon[2]);
+        drawRowIcon(cr, b, x + strip::kTabIcon / 2, strip::kTabIcon, icon);
         x += strip::kTabIcon + 14;
       }
       double right = b.x + b.w - kit::kSpace - (b.selected ? 24 : 0);  // the dot's room

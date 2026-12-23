@@ -2,10 +2,13 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+typedef struct _cairo_surface cairo_surface_t;
 
 namespace relay {
 
@@ -24,9 +27,14 @@ struct Axis : Choice {
 struct Scope : Choice {
   std::vector<Axis> options;
 };
+inline constexpr char kIconPrefix[] = "relay-icon:";
 struct Source : Choice {
   std::vector<Section> sections;
-  std::vector<Scope> search;
+  std::vector<Scope> search;  // empty when disabled; one unnamed scope for legacy search
+  std::shared_ptr<cairo_surface_t> icon;
+  std::string iconKey;
+
+  bool builtIn() const { return id == "youtube" || id == "twitch"; }
 };
 struct Search {
   std::string query, scope;
@@ -40,14 +48,14 @@ struct Directory {
 };
 
 struct Destination {
-  enum class Kind { Root, Search, Channel, Category };
+  enum class Kind { Root, Search, Channel, Category, Collection };
   Kind kind = Kind::Root;
   std::string id, title, order, language;
   Search search;
   bool archive = false;  // All broadcasts, without the channel's current stream
 };
 struct Card {
-  enum class Kind { Video, Channel, Category };
+  enum class Kind { Video, Channel, Category, Collection };
   Kind kind = Kind::Video;
   std::string id, title, picture, note, group;
   std::string by, avatar, channel, category, viewers, views, details, format;

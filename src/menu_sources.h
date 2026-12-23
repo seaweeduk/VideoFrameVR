@@ -10,6 +10,7 @@ struct Menu::Impl::NavSource {
     Icon icon;
     bool selected;
     std::function<void()> open;
+    std::string thumbPath;
   };
   std::string id, title;
   Icon icon;
