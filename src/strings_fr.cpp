@@ -887,6 +887,7 @@ Strings frenchStrings(const Strings& english) {
   s.diagnostics.group = "Aide";
   s.diagnostics.title = "Partager les journaux";
   s.diagnostics.privacy = "Les identifiants, chemins, noms de fichiers et noms de serveurs sont masqués.";
+  s.diagnostics.relayPrivacy = "Les journaux de Relay sur ce Frame peuvent contenir des titres, des identifiants et des noms de chaînes YouTube et Twitch.";
   s.diagnostics.hint = "Envoyez les journaux pour obtenir un code ou enregistrez un ZIP sur cet appareil.";
   s.diagnostics.save = "Enregistrer un ZIP";
   s.diagnostics.saving = "Enregistrement …";

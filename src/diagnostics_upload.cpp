@@ -57,18 +57,26 @@ int cancelled(void* flag, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
 
 }  // namespace
 
-DiagnosticsExport::Finished DiagnosticsExport::upload(const std::string& zip) {
-  std::string compressed(kMaxUpload, '\0');
-  uLongf length = compressed.size();
-  const int rc = compress2(reinterpret_cast<Bytef*>(compressed.data()), &length,
-                           reinterpret_cast<const Bytef*>(zip.data()), zip.size(), Z_BEST_SPEED);
-  if (rc == Z_BUF_ERROR) return {State::TooLarge, {}};
-  if (rc != Z_OK || stopping_) return {State::SendFailed, {}};
-  compressed.resize(length);
-  const auto body = encryptReport(compressed);
-  if (body.empty() || stopping_) return {State::SendFailed, {}};
-  if (body.size() > kMaxUpload) return {State::TooLarge, {}};
+DiagnosticsExport::Finished DiagnosticsExport::upload(const std::string& zip, const std::string& withRelay) {
+  // If Relay would put the report over the limit, send the player report
+  // alone. Choose before making the one network request.
+  for (const auto* report : {&withRelay, &zip}) {
+    if (report->empty()) continue;
+    std::string compressed(kMaxUpload, '\0');
+    uLongf length = compressed.size();
+    const int rc = compress2(reinterpret_cast<Bytef*>(compressed.data()), &length,
+                             reinterpret_cast<const Bytef*>(report->data()), report->size(), Z_BEST_SPEED);
+    if (rc == Z_BUF_ERROR) continue;
+    if (rc != Z_OK || stopping_) return {State::SendFailed, {}};
+    compressed.resize(length);
+    const auto body = encryptReport(compressed);
+    if (body.empty() || stopping_) return {State::SendFailed, {}};
+    if (body.size() <= kMaxUpload) return post(body);
+  }
+  return {State::TooLarge, {}};
+}
 
+DiagnosticsExport::Finished DiagnosticsExport::post(const std::string& body) {
   std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), curl_easy_cleanup);
   std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(
       curl_slist_append(nullptr, "Content-Type: application/pkcs7-mime"), curl_slist_free_all);

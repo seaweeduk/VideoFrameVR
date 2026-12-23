@@ -225,7 +225,9 @@ std::optional<int> parseOptions(int argc, char** argv, Options& opts) {
     } else if (arg == "--save-diagnostics") {
       // No log of its own: it would add one to what it saves.
       std::string error;
-      const std::string path = saveDiagnostics(error);
+      const bool relay = hasRelayLogs();
+      if (relay) std::fprintf(stderr, "Relay logs from this Frame may include YouTube and Twitch titles, IDs and channel names.\n");
+      const std::string path = saveDiagnostics(error, relay);
       if (path.empty()) {
         std::fprintf(stderr, "Could not save diagnostics: %s\n", error.c_str());
         return 1;

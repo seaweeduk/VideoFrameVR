@@ -132,6 +132,12 @@ It expires after 7 days.
 **Save ZIP locally** saves a copy in Downloads without sending anything.
 Review it before sharing. GitHub issue attachments are public.
 
+If Relay is installed on your Steam Frame, both options include the Relay
+logs stored on that headset when available. They may include YouTube and
+Twitch titles, IDs and channel names, even for failed playback attempts.
+If the Relay logs make the report too large to send, the app sends just the
+player report.
+
 If the app won't start, you can save the ZIP from a terminal:
 
 ```sh

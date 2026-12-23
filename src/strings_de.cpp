@@ -887,6 +887,7 @@ Strings germanStrings(const Strings& english) {
   s.diagnostics.group = "Hilfe";
   s.diagnostics.title = "Logs teilen";
   s.diagnostics.privacy = "Zugangsdaten, Pfade, Dateinamen und Servernamen werden ausgeblendet.";
+  s.diagnostics.relayPrivacy = "Die Relay-Protokolle auf diesem Frame können Titel, IDs und Kanalnamen von YouTube und Twitch enthalten.";
   s.diagnostics.hint = "Logs senden und einen Code erhalten oder eine ZIP-Datei auf diesem Gerät speichern.";
   s.diagnostics.save = "ZIP lokal speichern";
   s.diagnostics.saving = "Wird gespeichert …";

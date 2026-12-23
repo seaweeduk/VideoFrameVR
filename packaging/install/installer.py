@@ -769,8 +769,9 @@ def gui_save_diagnostics():
         raise RuntimeError("Could not save diagnostics: " + (result.stderr.strip() or "no file was written"))
     path = Path(lines[-1])
     subprocess.Popen(["xdg-open", str(path.parent)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    warning = next((line + "\n\n" for line in result.stderr.splitlines() if line.startswith("Relay logs ")), "")
     message("Saved " + path.name + " in " + str(path.parent) + ".\n\n"
-            "Nothing was sent. Review the ZIP before sharing it. GitHub issue attachments are public.")
+            + warning + "Nothing was sent. Review the ZIP before sharing it. GitHub issue attachments are public.")
 
 
 def main():

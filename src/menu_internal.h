@@ -312,7 +312,7 @@ struct Menu::Impl {
   enum class Dialog { None, ConfirmDelete, Deleting, Error, Deleted, ConfirmQuit,
                       SaveTo, NoRoom, RemoveDownload,  // offline downloads' (menu_offline.cpp)
                       Update,  // a newer release (menu_settings.cpp)
-                      Diagnostics,  // send a report or save a local copy
+                      Diagnostics, DiagnosticsWithRelay,  // send a report or save a local copy
                       // Steam holds the decoder a video needs: free it?
                       DecoderBusy, GpuMemoryWarning, MovieTv,
                       WhatsNew,  // the release notes (menu_whats_new.cpp)

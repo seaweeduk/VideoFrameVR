@@ -396,6 +396,7 @@ struct DiagnosticsStrings {
   const char* title;
   const char* hint;
   const char* privacy;
+  const char* relayPrivacy;
   const char* save;
   const char* saving;
   const char* saveHint;

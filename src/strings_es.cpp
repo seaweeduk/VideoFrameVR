@@ -887,6 +887,7 @@ Strings spanishStrings(const Strings& english) {
   s.diagnostics.group = "Ayuda";
   s.diagnostics.title = "Compartir registros";
   s.diagnostics.privacy = "Se ocultan las credenciales, las rutas y los nombres de archivos y servidores.";
+  s.diagnostics.relayPrivacy = "Los registros de Relay de este Frame pueden incluir títulos, identificadores y nombres de canales de YouTube y Twitch.";
   s.diagnostics.hint = "Envía los registros para recibir un código o guarda un ZIP en este dispositivo.";
   s.diagnostics.save = "Guardar ZIP local";
   s.diagnostics.saving = "Guardando …";

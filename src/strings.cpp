@@ -922,6 +922,7 @@ constexpr Strings englishStrings() {
   s.diagnostics.group = "Help";
   s.diagnostics.title = "Share logs";
   s.diagnostics.privacy = "Credentials, paths, filenames and server names are hidden.";
+  s.diagnostics.relayPrivacy = "Relay logs from this Frame may include YouTube and Twitch titles, IDs and channel names.";
   s.diagnostics.hint = "Send logs and get a code, or save a ZIP on this device.";
   s.diagnostics.save = "Save ZIP locally";
   s.diagnostics.saving = "Saving …";

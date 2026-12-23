@@ -8,6 +8,7 @@
 #include "settings.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -169,9 +171,78 @@ void hideServers(const Settings& settings) {
     hideInRunLog(urlHost(other.url), kHiddenServer);
 }
 
+struct File {
+  explicit File(int fd) : fd(fd) {}
+  File(const File&) = delete;
+  File& operator=(const File&) = delete;
+  ~File() { if (fd >= 0) close(fd); }
+  int fd;
+};
+
+constexpr int kDirectory = O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW;
+constexpr int kFile = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK;
+
+// Uninstall can leave the child profile behind. Check the bundled binary
+// or the installer's selected release, without starting the child.
+bool relayInstalled(int app) {
+  struct stat st{};
+  if (!fstatat(app, "relay-removed", &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT) return false;
+  std::error_code ec;
+  const auto player = fs::read_symlink("/proc/self/exe", ec);
+  if (!ec && player.is_absolute() &&
+      fs::is_regular_file(fs::symlink_status(player.parent_path() / "relay-headless", ec))) return true;
+
+  const File releases(openat(app, "relay-releases", kDirectory));
+  const File selection(openat(releases.fd, "selection.json", kFile));
+  char bytes[512];
+  if (selection.fd < 0 || fstat(selection.fd, &st) || !S_ISREG(st.st_mode) ||
+      st.st_size <= 0 || static_cast<size_t>(st.st_size) >= sizeof bytes ||
+      read(selection.fd, bytes, sizeof bytes) != st.st_size)
+    return false;
+  const auto selected = nlohmann::json::parse(bytes, bytes + st.st_size, nullptr, false);
+  for (const char* key : {"current", "next"}) {
+    if (!selected.contains(key) || !selected[key].is_string()) continue;
+    const auto version = selected[key].get<std::string>();
+    if (version.empty() || version.front() == '.' || version.find_first_not_of("0123456789.") != std::string::npos)
+      continue;
+    const File slot(openat(releases.fd, version.c_str(), kDirectory));
+    if (slot.fd >= 0 && !fstatat(slot.fd, "relay-headless", &st, AT_SYMLINK_NOFOLLOW) && S_ISREG(st.st_mode))
+      return true;
+  }
+  return false;
+}
+
+// The dialog checks availability only. The worker rechecks each file and
+// reads only Relay's dedicated logs, oldest first, never its other data.
+bool relayLogs(std::string* text) {
+  if (!kStandaloneHeadset) return false;
+  const auto dir = dataDir();
+  if (!dir.is_absolute()) return false;
+  const File app(open(dir.c_str(), kDirectory));
+  if (app.fd < 0 || !relayInstalled(app.fd)) return false;
+  const File profile(openat(app.fd, "local-relay", kDirectory));
+  const File data(openat(profile.fd, "data", kDirectory));
+  const File logs(openat(data.fd, "logs", kDirectory));
+  if (logs.fd < 0) return false;
+  for (const char* name : {"relay.3.log", "relay.2.log", "relay.1.log", "relay.log"}) {
+    const File file(openat(logs.fd, name, kFile));
+    struct stat st{};
+    if (file.fd < 0 || fstat(file.fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
+        st.st_nlink != 1 || st.st_size <= 0 || st.st_size > 256 * 1024) continue;
+    if (!text) return true;
+    std::string part(static_cast<size_t>(st.st_size), '\0');
+    if (read(file.fd, part.data(), part.size()) != st.st_size) continue;
+    if (!text->empty() && text->back() != '\n') *text += '\n';
+    *text += part;
+  }
+  return text && !text->empty();
+}
+
 }  // namespace
 
-std::string saveDiagnostics(std::string& error) {
+bool hasRelayLogs() { return relayLogs(nullptr); }
+
+std::string saveDiagnostics(std::string& error, bool includeRelay) {
   hideServers(loadSettings());
 
   const std::time_t now = std::time(nullptr);
@@ -194,7 +265,7 @@ std::string saveDiagnostics(std::string& error) {
   if (!settingsText.empty()) zip.add("settings.conf", anonymisedSettings(settingsText), now);
   std::vector<fs::path> logs;
   for (fs::directory_iterator it(runLogDir(), ec), end; !ec && it != end; it.increment(ec))
-    if (it->path().extension() == ".log") logs.push_back(it->path());
+    if (it->path().extension() == ".log" && it->path().filename() != "relay.log") logs.push_back(it->path());
   std::sort(logs.begin(), logs.end());
   for (const fs::path& log : logs) {
     const auto written = fs::last_write_time(log, ec);
@@ -205,6 +276,8 @@ std::string saveDiagnostics(std::string& error) {
                      written - fs::file_time_type::clock::now() + std::chrono::system_clock::now()));
     zip.add("logs/" + log.filename().string(), anonymised(readFile(log)), when);
   }
+  std::string relay;
+  if (includeRelay && relayLogs(&relay)) zip.add("logs/relay.log", anonymised(relay), now);
 
   const fs::path dir = downloadDir();
   fs::create_directories(dir, ec);
@@ -235,9 +308,9 @@ DiagnosticsExport::~DiagnosticsExport() {
   if (worker_.joinable()) worker_.join();
 }
 
-DiagnosticsExport::Finished DiagnosticsExport::save() {
+DiagnosticsExport::Finished DiagnosticsExport::save(bool includeRelay) {
   std::string error;
-  const std::string path = saveDiagnostics(error);
+  const std::string path = saveDiagnostics(error, includeRelay);
   if (path.empty()) std::fprintf(stderr, "Diagnostics: %s\n", error.c_str());
   else std::printf("Diagnostics saved: %s\n", path.c_str());
   return {path.empty() ? State::Failed : State::Saved, fs::path(path).filename().string()};
@@ -252,9 +325,10 @@ static bool runLogName(const std::string& name) {
   return true;
 }
 
-// Allow only the app's timestamped run logs and selected playback settings.
+// Allow only timestamped player logs, selected playback settings and the
+// disclosed local Relay logs.
 // Adding a file to the local export must never opt it into uploads.
-DiagnosticsExport::Finished DiagnosticsExport::send(const Settings& settings) {
+DiagnosticsExport::Finished DiagnosticsExport::send(const Settings& settings, bool includeRelay) {
   hideServers(settings);
   const auto now = std::time(nullptr);
   Zip zip;
@@ -300,7 +374,16 @@ DiagnosticsExport::Finished DiagnosticsExport::send(const Settings& settings) {
     remaining -= used;
     zip.add("logs/" + log.filename().string(), clean, now);
   }
-  return upload(zip.finish());
+  std::string relay, withRelay;
+  if (includeRelay && relayLogs(&relay) && relay.size() <= remaining) {
+    const auto clean = anonymised(relay);
+    if (clean.size() <= remaining) {
+      Zip extended = zip;
+      extended.add("logs/relay.log", clean, now);
+      withRelay = extended.finish();
+    }
+  }
+  return upload(zip.finish(), withRelay);
 }
 
 bool DiagnosticsExport::handle(const MenuCommand& command, const Settings& settings) {
@@ -312,10 +395,10 @@ bool DiagnosticsExport::handle(const MenuCommand& command, const Settings& setti
   state_ = sending ? State::Sending : State::Saving;
   result_.clear();
   finished_.reset();
-  worker_ = std::thread([this, sending, settings] {
+  worker_ = std::thread([this, sending, settings, includeRelay = command.option == 1] {
     Finished result{sending ? State::SendFailed : State::Failed, {}};
     try {
-      result = sending ? send(settings) : save();
+      result = sending ? send(settings, includeRelay) : save(includeRelay);
     } catch (const std::exception&) {
       std::fprintf(stderr, "Diagnostics: could not prepare report\n");
     }

@@ -487,7 +487,7 @@ void Menu::Impl::layoutHelpGroup(PageLayout& page, int column) {
   std::vector<Action> actions;
   const char* label = state == State::Saving ? t.saving : state == State::Sending ? t.sending : t.title;
   actions.push_back({label, t.hint, [this] {
-                       openDialog(Dialog::Diagnostics, "");
+                       openDialog(hasRelayLogs() ? Dialog::DiagnosticsWithRelay : Dialog::Diagnostics, "");
                        return MenuCommand{};
                      }, busy});
   if (notes)

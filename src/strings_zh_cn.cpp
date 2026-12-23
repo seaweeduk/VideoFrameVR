@@ -887,6 +887,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.diagnostics.group = "帮助";
   s.diagnostics.title = "分享日志";
   s.diagnostics.privacy = "登录凭据、路径、文件名和服务器名称会被隐藏。";
+  s.diagnostics.relayPrivacy = "此 Frame 上的 Relay 日志可能包含 YouTube 和 Twitch 的视频标题、ID 和频道名称。";
   s.diagnostics.hint = "发送日志以获取代码，或在此设备上保存 ZIP 文件。";
   s.diagnostics.save = "保存 ZIP 到本地";
   s.diagnostics.saving = "正在保存…";
