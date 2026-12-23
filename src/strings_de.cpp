@@ -132,6 +132,8 @@ Strings germanStrings(const Strings& english) {
   s.subtitleRaise = "Höhe";
   s.subtitleDistance = "Abstand (180°/360°)";
   s.chapter = "Kapitel";
+  s.streamQuality = "Qualität";
+  s.bestQuality = "Beste";
   s.tipSearchFolder = "Diesen Ordner durchsuchen";
   s.clear = "Leeren";
   s.noMatches = "Keine Treffer für „%s“ in diesem Ordner";

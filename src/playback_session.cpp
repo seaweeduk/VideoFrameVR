@@ -132,6 +132,7 @@ void PlaybackSession::open(const OpenRequest& request) {
   keepResume();  // as the outgoing video's own request asked
   library.close(running.currentFile);
   request_ = request;
+  if (!copy.empty() || !isLink(path)) request_.qualities.reset();
   deletion.dropDialog();
   running.currentFile = path;
   running.streamOshash = isStashScene(path) ? oshash : std::string();
@@ -184,6 +185,7 @@ void PlaybackSession::open(const OpenRequest& request) {
     // background, the next one (after the last the first, as the slideshow
     // goes) ahead, so switching shows it at once.
     player.stop();
+    seekPreview.close();
     photoPreloader.show(path);
     nextPhoto = mediaNeighbor(path, 1, true);
     photoSized = request.format.has_value();  // given one, its size changes nothing
@@ -191,10 +193,9 @@ void PlaybackSession::open(const OpenRequest& request) {
     // A newly chosen video always plays, even if the last one was paused,
     // from where it was asked to start, else where it was left if the
     // library knows (streams start over), else where the player starts it.
-    OpenRequest load = request;
-    load.path = path;
+    PlayerLoad load{request_.qualities ? request_.qualities->choose(settings.streamHeight) : StreamSource{path},
+                    request.title, request.start, live, false, request.hardwareOnly && copy.empty()};
     // A live stream starts at its newest part (OpenRequest::live).
-    load.live = live;
     if (live) load.start.reset();
     if (!load.start && settings.resume && keepsPosition()) {
       const VideoRecord r = library.record(path);
@@ -203,17 +204,33 @@ void PlaybackSession::open(const OpenRequest& request) {
     player.setPaused(false);
     applyAfterVideo();
     player.load(load, inCinema() ? leadIn : 0, library.trackChoices(path));
+    seekPreview.videoChanged(live ? std::string() : load.source.path, isStream(path));
     if (live) std::printf("Live stream\n");
     else if (request.start) std::printf("Starting at %s\n", clockTime(*load.start).c_str());
     else if (load.start) std::printf("Resuming at %s\n", clockTime(*load.start).c_str());
   }
   durationKept = false;
-  // As for links, Stash's stream opens its preview at once: the first one
-  // pointed at then comes about 0.4 s sooner over a LAN. None for a live
-  // stream: the preview's player would open it a second time, at a newest
-  // part of its own.
-  seekPreview.videoChanged(live ? std::string() : path, isStream(path));
   nextSlideAt = glfwGetTime() + slideshowSeconds;  // each photo gets its full time
+}
+
+void PlaybackSession::chooseStreamHeight(int lines) {
+  const auto& choices = request_.qualities;
+  if (!choices || !status().video) return;
+  const auto& next = choices->choose(lines);
+  if (lines && next.lines != lines) return;  // stale choice from another video
+  if (settings.streamHeight != lines) {
+    settings.streamHeight = lines;
+    saveSettings(settings);
+  }
+  if (next.lines != player.source().lines || player.failed()) switchStream(next);
+}
+
+void PlaybackSession::switchStream(const StreamSource& next) {
+  // Change only the player's input. The library, remotes and room still
+  // have the same open.
+  stickSeek.cancel(StickSeek::Resume::No);
+  player.switchSource(next);
+  if (!live()) seekPreview.videoChanged(next.path, true);
 }
 
 bool PlaybackSession::inCinema() const {
@@ -425,6 +442,7 @@ bool PlaybackSession::handle(const MenuCommand& c) {
       break;
     case MenuCommand::SetSlideshow: setSlideshow(c); break;
     case MenuCommand::SetAfterVideo: chooseAfterVideo(c); break;
+    case MenuCommand::SetStreamHeight: chooseStreamHeight(static_cast<int>(c.value)); break;
     case MenuCommand::SelectAudio:
       player.selectAudio(static_cast<int64_t>(c.value));
       break;
@@ -444,6 +462,16 @@ bool PlaybackSession::handle(const MenuCommand& c) {
 
 void PlaybackSession::pollFailure(bool locked) {
   if (locked) return;  // nothing opens; the failure is still there after
+  // Try one source with sound included. It can't trigger this retry
+  // itself. Keep the chosen ceiling for this video and the next one.
+  if (player.failure() == PlaybackFailure::Refused && request_.qualities &&
+      !player.source().sound.empty()) {
+    for (const auto& source : request_.qualities->sources)
+      if (source.sound.empty() && (!settings.streamHeight || source.lines <= settings.streamHeight)) {
+        switchStream(source);
+        return;
+      }
+  }
   // A Stash scene's file on a server that doesn't play plays from Stash's
   // stream instead (once: the stream is no server's file), if that serves it.
   // Not a local video failure: the stream is the same video.
@@ -484,7 +512,8 @@ void PlaybackSession::countPlay(bool opened) {
   // it is left, not its plays (Library::open()). A live stream neither:
   // it keeps settings and track choices, and opening it again to go to
   // its newest part is no new play.
-  if (opened && !live() && !running.currentFile.empty() && !isPhotoFile(running.currentFile) &&
+  if (opened && !(request_.qualities && videoOpened) && !live() &&
+      !running.currentFile.empty() && !isPhotoFile(running.currentFile) &&
       (recognised() || library.awaited(running.currentFile) || keepsPosition())) {
     library.recordPlay(running.currentFile);
     videoOpened = true;
@@ -797,6 +826,9 @@ void PlaybackSession::fill(MenuView& view) const {
   view.streaming = isLink(running.currentFile) || isPartialDownload(running.currentFile);
   view.recordless = !recognised();
   view.live = live();
+  view.streamQualities = running.currentFile.empty() ? nullptr : request_.qualities;
+  view.streamHeight = player.source().lines;
+  view.streamBest = !settings.streamHeight;
   view.liveBand = {};
   if (view.live) {
     // A bar over a few seconds isn't one to aim along.

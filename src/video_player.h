@@ -52,14 +52,18 @@ class VideoPlayer {
   // visible seek), else where mpv starts it; titled by its title, else by a
   // link's name. The rest of the request is the session's. A lead-in holds
   // sound and picture together from the first room frame.
-  void load(const OpenRequest& request, double leadIn = 0,
+  void load(const PlayerLoad& request, double leadIn = 0,
             std::optional<TrackChoices> choices = TrackChoices{});
-  // A decoder retry keeps this open's choices, not its track numbers.
-  void retry(const std::string& path, double start);
   // The file's identity arrived after load(). An intervening user choice wins.
   void restoreTracks(TrackChoices choices);
   // Only explicit selections confirmed by the player since the last call.
   std::optional<TrackChoices> takeTrackChanges();
+  // Retry the same source with its sound and network options.
+  void reopen(double start);
+  // Another source for the same video, keeping its place and pause.
+  void switchSource(const StreamSource& next);
+  const StreamSource& source() const { return file_.source; }
+  const std::string& path() const { return file_.source.path; }
   void roomShown();
   double leadInRemaining() const;
   bool showLoadingNotice() const;
@@ -245,7 +249,7 @@ class VideoPlayer {
   // Whether width() and height() (and playback().views) are this file's,
   // not still the last one's while it opens.
   bool sized() const {
-    return width_ > 0 && !path_.empty() && !failed() && !std::holds_alternative<Idle>(opening_) &&
+    return width_ > 0 && !path().empty() && !failed() && !std::holds_alternative<Idle>(opening_) &&
            (!loading() || videoSized());
   }
   // The latest picture render() made (with setPipelined(), shown from the
@@ -295,7 +299,9 @@ class VideoPlayer {
   // pollEvents(), in its order: the load's timeouts, one handler per mpv
   // event, then what waits for the events.
   void timeOutLoad();
-  void onLogMessage(const mpv_event* ev);
+  void onLogMessage(const mpv_event* ev, bool readingPair);
+  void rememberSplitPosition();
+  void refuseSplit();
   void onStartFile(const mpv_event* ev);
   void onFileLoaded();
   void onVideoReconfig();
@@ -314,7 +320,9 @@ class VideoPlayer {
   void addSidecarSubtitles();
   bool submitSubtitle(uint64_t reply, const char** cmd);
   void resetTracks();
-  void loadMedia(const OpenRequest& request, double leadIn);
+  void reload(const PlayerLoad& request);
+  void loadMedia(const PlayerLoad& request, double leadIn);
+  std::vector<Track> parseTracks(const mpv_node& list) const;
   void updateTracks(std::vector<Track> tracks);
   void applyTrackChoices();
   bool waitingForTracks() const;
@@ -401,8 +409,8 @@ class VideoPlayer {
   uint64_t sizeRequest_ = 0;
   uint64_t loadRequest_ = 0;
   PlaybackState playback_;
-  std::string path_;  // of the loaded file, for redacting it from log output
-  std::string title_;  // ... and the title it was asked with, if any
+  PlayerLoad file_;
+  bool curlRequestSize_ = false;
   bool baseViewRight_ = false;  // asked of mpv for this file (bdmv::mpvOptions())
   // Subtitles to add once the file is loaded: a remote file's beside it, or a Stash
   // scene's captions (in memory, titled by their file's name).

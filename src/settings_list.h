@@ -71,6 +71,8 @@ SETTING(bool, motionEmulation, "motion_emulation", true, FalseIfZero{})
 SETTING(int, motionDistance, "motion_distance_cm", 200, Clamped{kMotionDistance})
 // videos start where they were left (library.h)
 SETTING(bool, resume, "resume", true, FalseIfZero{})
+// Preferred maximum picture size for streams, in lines. 0 plays the best available.
+SETTING(int, streamHeight, "stream_height", 0, Clamped{kStreamHeight})
 // Frame: free the decoder from Steam without asking (decoder_holders.h)
 SETTING(bool, freeDecoder, "free_decoder_from_steam", false, FalseIfZero{})
 SETTING_LINES(afterVideoLine)

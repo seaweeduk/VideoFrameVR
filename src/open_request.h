@@ -2,8 +2,10 @@
 
 #include "video_format.h"
 
+#include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 // A lasting name for a video whose address changes (a signed link made
 // again at each lookup), given by the program that opens it. The library
@@ -12,6 +14,37 @@
 struct VideoKey {
   std::string issuer;  // who named it: "control" for the control socket
   std::string id;      // the issuer's own name for the video
+};
+
+// One playable address. Picture and sound can be separate files. A site
+// may limit the size of each HTTP request on both (0: no limit).
+struct StreamSource {
+  std::string path, sound;
+  int requestBytes = 0;
+  int lines = 0, fps = 0;
+};
+
+// One source per size, largest first. A single unsized source can also
+// carry a sound file or request limit.
+struct StreamQualities {
+  std::vector<StreamSource> sources;
+
+  const StreamSource& choose(int limit) const {
+    for (const auto& source : sources)
+      if (!limit || source.lines <= limit) return source;
+    return sources.back();
+  }
+};
+
+// What the player needs for one load and its retries. The session keeps
+// the identity of the video and the other qualities.
+struct PlayerLoad {
+  StreamSource source;
+  std::string title;
+  std::optional<double> start;
+  bool live = false;
+  bool paused = false;
+  bool hardwareOnly = false;
 };
 
 // What to open, and what its caller knows about it that the app would
@@ -44,4 +77,8 @@ struct OpenRequest {
   // What remotes may see instead of a private playback address.
   // Empty: report the requested path as usual.
   std::string reportPath;
+  // When present, path still identifies the original request, whichever
+  // address is playing. Shared with the menu; never copied per frame.
+  std::shared_ptr<const StreamQualities> qualities;
+  bool hardwareOnly = false;  // on the headset, play only through its decoder
 };

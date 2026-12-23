@@ -9,4 +9,5 @@
 struct Decodes {
   std::vector<std::string> codecs;
   bool hardware = false;
+  std::vector<std::string> tenBit;  // subset that can also play 10-bit pictures
 };

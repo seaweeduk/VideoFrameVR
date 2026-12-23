@@ -28,7 +28,7 @@ void DecoderRescue::ask() {
 void DecoderRescue::openAgain(uint64_t& marker) {
   stage = Stage::Idle;
   marker = player.loadCount() + 1;  // load() counts one more
-  player.retry(path, at);
+  player.reopen(at);
 }
 
 void DecoderRescue::update(const Frame& frame) {

@@ -101,11 +101,11 @@ class PlayerSleep {
   bool setReleased(bool released);
 
   // A load() or stop() waiting for the release.
-  void deferLoad(const OpenRequest& request);
+  void deferLoad(const PlayerLoad& request);
   void deferStop();
   struct NoAction {};
   struct LoadLater {
-    OpenRequest request;
+    PlayerLoad request;
   };
   struct StopLater {};
   using Postponed = std::variant<NoAction, LoadLater, StopLater>;

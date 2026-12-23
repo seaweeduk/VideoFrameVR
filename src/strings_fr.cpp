@@ -132,6 +132,8 @@ Strings frenchStrings(const Strings& english) {
   s.subtitleRaise = "Hauteur";
   s.subtitleDistance = "Distance (180°/360°)";
   s.chapter = "Chapitre";
+  s.streamQuality = "Qualité";
+  s.bestQuality = "Maximale";
   s.tipSearchFolder = "Rechercher dans ce dossier";
   s.clear = "Effacer";
   s.noMatches = "Aucun résultat pour « %s » dans ce dossier";

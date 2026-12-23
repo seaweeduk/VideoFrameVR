@@ -132,6 +132,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.subtitleRaise = "高度";
   s.subtitleDistance = "距离 (180°/360°)";
   s.chapter = "章节";
+  s.streamQuality = "画质";
+  s.bestQuality = "最高画质";
   s.tipSearchFolder = "搜索此文件夹";
   s.clear = "清除";
   s.noMatches = "此文件夹中没有匹配“%s”的内容";

@@ -267,7 +267,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SeekTo: case MenuCommand::CycleLoop: case MenuCommand::GoToLive:
     case MenuCommand::PreviousVideo: case MenuCommand::NextVideo: case MenuCommand::SetProjection:
     case MenuCommand::SetStereo: case MenuCommand::SetPacking: case MenuCommand::SetSlideshow:
-    case MenuCommand::SetAfterVideo: case MenuCommand::SelectAudio:
+    case MenuCommand::SetAfterVideo: case MenuCommand::SetStreamHeight: case MenuCommand::SelectAudio:
     case MenuCommand::SelectSubtitle: case MenuCommand::LoadSubtitle:
     case MenuCommand::RequestDelete: case MenuCommand::CancelDelete: case MenuCommand::DeleteFile:
     // RunningVideo

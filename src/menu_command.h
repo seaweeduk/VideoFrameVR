@@ -29,7 +29,7 @@ struct MenuCommand {
               SetContrast, SetSaturation, SetZoom, ResetPicture, Paste,
               SetAccent, SetAccentHue, SetAccentBrightness, SetAccentSaturation,
               SetPointerColour, SetPointerHue,
-              SetSlideshow, SetAfterVideo,
+              SetSlideshow, SetAfterVideo, SetStreamHeight,
               SetPlaybackEnvironment,  // value: an Environment, or -1 to follow browsing
               SetEnvironment,  // browsing: value, an Environment
               UseRecommendedSeat,  // no payload: move to the current room's default seat
@@ -136,7 +136,7 @@ struct MenuCommand {
   // 1 = only the downloaded copy (DeleteFile), picture value
   // -100..100, zoom in percent, the surround viewpoint in tenths of a percent
   // of the sphere's radius toward the picture, slideshow seconds per photo (0 = off),
-  // AfterVideo (SetAfterVideo), green
+  // AfterVideo (SetAfterVideo), picture lines (SetStreamHeight, 0 for Best), green
   // screen setting 0..100, Packing (SetPacking), the flat screen's distance
   // and height in centimeters, its curve in percent, StashFormat
   // (SetStashFormat), PerformancePreset (ApplyPreset), ServerKind

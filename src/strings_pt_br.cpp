@@ -132,6 +132,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.subtitleRaise = "Altura";
   s.subtitleDistance = "Distância (180°/360°)";
   s.chapter = "Capítulo";
+  s.streamQuality = "Qualidade";
+  s.bestQuality = "Máxima";
   s.tipSearchFolder = "Buscar nesta pasta";
   s.clear = "Limpar";
   s.noMatches = "Nenhum resultado para \"%s\" nesta pasta";

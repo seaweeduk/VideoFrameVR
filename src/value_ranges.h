@@ -36,6 +36,8 @@ constexpr int kScriptOffsetLimit = 1000;  // offsetMs is within this of 0
 
 namespace value_range {
 
+constexpr ValueRange kStreamHeight{0, 16384, 1};  // shorter side in pixels, 0 for Best
+
 // The limits VideoSettings (video_memory.h) and ScreenSize (flat_screen.h)
 // keep their values in, under the same names there.
 constexpr int kMinZoomPercent = 50, kMaxZoomPercent = 250, kZoomStepPercent = 1;

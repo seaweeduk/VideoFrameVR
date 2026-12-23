@@ -202,7 +202,7 @@ bool PlayerSleep::setReleased(bool released) {
   return released;
 }
 
-void PlayerSleep::deferLoad(const OpenRequest& request) {
+void PlayerSleep::deferLoad(const PlayerLoad& request) {
   postponed_ = LoadLater{request};
   postponedAt_ = nowSeconds();
 }

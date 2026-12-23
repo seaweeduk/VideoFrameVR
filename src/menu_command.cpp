@@ -66,6 +66,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetPointerHue: return "SetPointerHue";
     case C::SetSlideshow: return "SetSlideshow";
     case C::SetAfterVideo: return "SetAfterVideo";
+    case C::SetStreamHeight: return "SetStreamHeight";
     case C::SetPlaybackEnvironment: return "SetPlaybackEnvironment";
     case C::SetEnvironment: return "SetEnvironment";
     case C::UseRecommendedSeat: return "UseRecommendedSeat";
@@ -265,6 +266,8 @@ bool commandInRange(const MenuCommand& c) {
       return indexBelow(v, static_cast<int>(Projection::kCount));
     case C::SetStereo:
       return indexBelow(v, static_cast<int>(StereoLayout::kCount));
+    case C::SetStreamHeight:
+      return within(v, value_range::kStreamHeight) && v == static_cast<int>(v);
     case C::SetVolume:
       return within(v, value_range::kVolume);
     case C::StepVolume:

@@ -157,6 +157,8 @@ constexpr Strings englishStrings() {
   s.subtitleRaise = "Height";
   s.subtitleDistance = "Distance (180°/360°)";
   s.chapter = "Chapter";
+  s.streamQuality = "Quality";
+  s.bestQuality = "Best";
   s.tipSearchFolder = "Search this folder";
   s.clear = "Clear";
   s.noMatches = "Nothing in this folder matches “%s”";

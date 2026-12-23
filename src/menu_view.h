@@ -16,6 +16,7 @@
 #include "focus_settings.h"
 #include "foveation_level.h"
 #include "headset_battery.h"
+#include "open_request.h"
 #include "performance_preset.h"
 #include "playback_failure.h"
 #include "playback_state.h"
@@ -150,6 +151,9 @@ struct MenuViewLayout {
   // ... a live stream: no length, loop, Repeat or chapters; its band is
   // liveBand's.
   bool live = false;
+  std::shared_ptr<const StreamQualities> streamQualities;
+  int streamHeight = 0;  // the current source, also when Best had to fall back
+  bool streamBest = true;
   int videoWidth = 0, videoHeight = 0;
   int environment = 0;  // browsing (Environment)
   int playbackEnvironment = -1;  // Environment, or -1 to follow browsing
@@ -226,7 +230,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                  packedAlpha, maskFormat, maskLayers,
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
-                 streaming, recordless, live, videoWidth, videoHeight, environment,
+                 streaming, recordless, live, streamQualities, streamHeight, streamBest, videoWidth, videoHeight, environment,
                  playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                  roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                  spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
@@ -243,7 +247,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                     packedAlpha, maskFormat, maskLayers,
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
-                    streaming, recordless, live, videoWidth, videoHeight, environment,
+                    streaming, recordless, live, streamQualities, streamHeight, streamBest, videoWidth, videoHeight, environment,
                     playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                     roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                     spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
