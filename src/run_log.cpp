@@ -412,6 +412,21 @@ static void redactReportLine(std::string& line) {
     const auto slash = line.rfind('/', frame);
     if (slash != std::string::npos) line.erase(0, slash + 1);
   }
+  // mpv and FFmpeg print these names bare, spaces and all. Keep the kind of
+  // file (<video>, <link>) when the log already hid the start of the name.
+  constexpr const char* kResolve = "Failed to resolve hostname ";
+  constexpr const char* kQuoted = "Cannot open file '";
+  for (const char* before : {kResolve, kQuoted, "does not match hostname ", "Ignoring cookie for domain ",
+                             "[mpv/stream] Failed to open ", "Can not open external file ", "streams in file "}) {
+    size_t at = line.find(before);
+    if (at == std::string::npos) continue;
+    at += std::strlen(before);
+    const size_t end = std::min(before == kQuoted ? line.rfind("': ") :
+                                line.find(before == kResolve ? ": " : "\n", at), line.size());
+    const size_t mask = line[at] == '<' ? line.find('>', at) : std::string::npos;
+    if (mask < end) line.erase(mask + 1, end - mask - 1);
+    else line.replace(at, end - at, "<removed>");
+  }
   std::string lower = line;
   for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   size_t cut = std::string::npos;
