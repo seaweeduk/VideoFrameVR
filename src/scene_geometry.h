@@ -102,8 +102,8 @@ SurroundPush surroundPush(EyeData& eye, int index, const VideoDraw& v, ClearMode
                           float sharpen, uint32_t flags, const DirectFrame* yuv);
 
 // A rectangle of the eye's pixels (in `area`) that the opaque flat screen
-// covers wholly, as screen.vert draws it: its 65 columns projected (a flat
-// one's two outer ones, the rest in line with them), kept kMargin pixels
+// covers wholly, as screen.vert draws it: the two columns of a flat screen
+// or all 65 of a curved one projected, kept kMargin pixels
 // inside them (rounding, and a density map's coarse
 // fragments, whose one sample decides all their pixels), rounded inward.
 // Empty where that can't be shown: the screen near or behind the eye, folded

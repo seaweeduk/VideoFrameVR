@@ -477,7 +477,7 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
                      : general(true, false, false));
     pushEye(cmd, eye);
     pushDraw(cmd, p);
-    vkCmdDraw(cmd, 2 * 65, 1, 0, 0);
+    vkCmdDraw(cmd, p.size[3] > 0.0f ? 2 * 65 : 4, 1, 0, 0);
     return;
   }
 
