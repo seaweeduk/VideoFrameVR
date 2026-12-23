@@ -181,7 +181,7 @@ bool LocalRelay::changed(const RelayStatus& status) const {
 }
 
 bool LocalRelay::event(const std::string& line) {
-  const auto j = deovr::parse(line, 4);
+  const auto j = deovr::parse(line, 6);
   if (!j.is_object()) return false;
   const auto type = deovr::text(j, "event");
   if (state_ == State::Starting) {
@@ -194,6 +194,7 @@ bool LocalRelay::event(const std::string& line) {
     state_ = State::Ready;
     return true;
   }
+  if (type == "setup") return sources_.event(j);
   if (type != "tools") return false;
   const auto state = deovr::text(j, "state");
   if (state == "checking") tools_ = Tools::Checking;
@@ -216,11 +217,18 @@ bool LocalRelay::drain() {
       if (bytes[j] == '\n') {
         if (!event(line_)) return false;
         line_.clear();
-      } else if (line_.size() >= 8192) return false;
+      } else if (line_.size() >= 65535) return false;
       else line_ += bytes[j];
     }
   }
   return true;
+}
+
+SourcesView LocalRelay::sources(const RelaySources::Visit& visit, bool locked,
+                                std::optional<SourcesVisit::Submission> submission) {
+  if (state_ != State::Ready && state_ != State::Idle) return {};
+  if (!sources_.update(input_, visit, locked, std::move(submission))) fail();
+  return sources_.view(visit);
 }
 
 void LocalRelay::retryTools() {
@@ -245,6 +253,7 @@ void LocalRelay::stop(State result) {
   if (input_ >= 0) close(std::exchange(input_, -1));  // EOF requests shutdown
   if (output_ >= 0) close(std::exchange(output_, -1));
   launch_ = {};
+  sources_ = {};
   line_.clear();
   progress_.clear();
   tools_ = Tools::Checking;
@@ -257,7 +266,7 @@ void LocalRelay::fail() { stop(State::Failed); }
 
 LocalRelay::Clock::time_point LocalRelay::nextWake() const {
   if (state_ == State::Stopping) return Clock::now() + 20ms;
-  const auto next = install_.busy() ? Clock::now() + 100ms : Clock::time_point::max();
+  const auto next = install_.busy() ? std::min(Clock::now() + 100ms, sources_.deadline()) : sources_.deadline();
   return state_ == State::Starting || state_ == State::Idle ? std::min(next, deadline_) : next;
 }
 
@@ -273,6 +282,7 @@ void LocalRelay::update(Clock::time_point now, bool inUse) {
     fail();
     return;
   }
+  inUse |= sources_.inUse();
   if (state_ == State::Ready && !inUse) {
     state_ = State::Idle;
     deadline_ = now + kIdle;
@@ -284,6 +294,13 @@ void LocalRelay::update(Clock::time_point now, bool inUse) {
 
 LocalRelay::~LocalRelay() {
   if (pid_ < 0) return;
+  // The link can shut down during an import. Give Relay time to acknowledge
+  // close and finish the write before EOF, without waiting on a frame.
+  const auto until = Clock::now() + kGrace;
+  while (sources_.inUse() && Clock::now() < until) {
+    if (!drain() || !sources_.update(input_, {}, false, {})) break;
+    if (sources_.inUse()) std::this_thread::sleep_for(10ms);
+  }
   if (state_ != State::Stopping) stop(State::Stopped);
   while (!reaped() && Clock::now() < deadline_) std::this_thread::sleep_for(10ms);
   if (pid_ < 0) return;

@@ -17,6 +17,7 @@
 #include <vector>
 
 class CommandInbox;
+namespace relay { struct SourcesPage; }
 class PlaybackSession;
 struct MenuCommand;
 struct MenuView;
@@ -94,6 +95,7 @@ struct RelayStatus {
 // Relay's lists (GET /deovr), for its page: as last read, and how
 // reading them goes. Kept while the link is down; another PC's go.
 struct RelayLists {
+  static constexpr char kSearchList[] = "search";  // Relay's own id for it
   enum class Reading : uint8_t {
     NotYet,   // not asked for yet
     Reading,  // asked for
@@ -204,6 +206,7 @@ class RelayLink {
   bool confirmDisable(int option, const PlaybackStatus& status);
   void recover();
   void resetPeer();
+  void sourceCommand(Shared& shared, const MenuCommand& c);
   void act(const Frame& frame, const Event& event, CommandInbox& inbox);
   // The status as Relay is told it, into told_; whether it changed
   // so that it is sent at once.
@@ -264,6 +267,7 @@ class RelayLink {
   bool wasOpen_ = false;
   RelayStatus shown_;
   RelayLists lists_;  // the worker's, as last taken
+  std::shared_ptr<const relay::SourcesPage> sources_;
   // A card pressed: nothing; its details asked for until they come, a
   // newer press or Relay's open replaces it, or the link drops;
   // then its video waiting to be opened (as an open's, a second after the

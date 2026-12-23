@@ -1486,6 +1486,12 @@ struct RelayStrings {
   // name, or the program's), or it has none (the same); the tabs that
   // don't fit, listed under it.
   const char* search;
+  const char* sources;
+  const char* sourceOptions;
+  const char* closeSources;
+  const char* sourceRejected;
+  const char* updateSources;
+  const char* noImports;
   const char* opening;
   const char* listsFailed;
   const char* noLists;

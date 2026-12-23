@@ -1,6 +1,7 @@
 #include "menu_style.h"
 
 #include "menu_list_parts.h"
+#include "menu_relay.h"
 
 #include "file_util.h"
 #include "location.h"
@@ -20,6 +21,51 @@ namespace fs = std::filesystem;
 // The file browser: the folder's contents, list and gallery.
 
 void Menu::Impl::showFileBrowser() { openFiles(FileKind::Video); }
+
+// The same folder rows and scrolling, without the video browser's history,
+// network places, thumbnails or playback actions.
+void Menu::Impl::RelayPages::openImportFolder(Impl& m, const std::string& path) {
+  auto& input = *state(m).input;
+  input.files.read(path, FileKind::Import, SortMode::NameUp, {}, input.action().extensions);
+  m.list_.setPosition(0);
+  m.dirty_ = true;
+}
+
+void Menu::Impl::RelayPages::layoutImport(Impl& m) {
+  const auto& input = *state(m).input;
+  const auto& files = input.files;
+  const auto& dir = files.directory();
+  double right = kContentRight;
+  m.headerButton(right, m.text().cancel, [&m] {
+    clearInput(m);
+    return MenuCommand{};
+  });
+  m.headerRound(right, Icon::FolderUp, m.text().tipParent, [&m, dir] {
+    openImportFolder(m, fs::path(dir).parent_path());
+    return MenuCommand{};
+  }).disabled = dir == "/";
+  std::string types;
+  for (const auto& ext : input.action().extensions) types += (types.empty() ? "" : "  ") + ext;
+  m.contentTitle(input.action().label, dir, right, types);
+  m.list_.top = kBrowserToolsY;
+  std::vector<ListItem> items;
+  for (const auto& file : files.entries()) {
+    ListItem row{file.name, false, nullptr};
+    row.folder = file.directory;
+    row.action = [&m, path = file.path, folder = row.folder, page = input.page, index = input.index] {
+      if (!state(m).input || page != m.view_.relaySources) return MenuCommand{};
+      if (!folder) return submitSource(m, page, index, path);
+      openImportFolder(m, path);
+      return MenuCommand{};
+    };
+    items.push_back(std::move(row));
+  }
+  m.addList(items, kContentLeft, kFileRowH, static_cast<int>((kListBottom - kBrowserToolsY) / kFileRowH));
+  if (items.empty())
+    m.addLabel(kContentLeft + kit::kSpace, kBrowserToolsY, kListWidth, kFileRowH,
+               files.reading() ? m.text().loading : files.unavailable() ? m.text().folderUnavailable :
+               m.text().relay.noImports, kit::kRowSize);
+}
 
 void Menu::Impl::openFiles(FileKind kind) {
   refreshPlaces();
@@ -73,7 +119,7 @@ void Menu::Impl::openDirectory(const std::string& dir, const std::vector<std::st
     files_.descending = files_.sort == kFieldOrders[fieldOf(files_.sort)].down;
   }
   const bool sameFolder = dir == directory();
-  files_.listing.read(dir, files_.kind == FileKind::Subtitle, files_.sort, fallbacks);
+  files_.listing.read(dir, files_.kind, files_.sort, fallbacks);
   lookUpRecords();
   arrangeByRecords();
   const auto found = files_.browsing.find(dir);

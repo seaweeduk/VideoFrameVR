@@ -558,6 +558,10 @@ void Menu::Impl::layoutLocalRelay(PageLayout& page) {
   });
   layoutRelayInstall(group);
   if (!s.onDevice) return;
+  if (s.link == RelayStatus::Link::Connected) group.button(t.sources, [this] {
+    RelayPages::show(*this);
+    return MenuCommand{MenuCommand::OpenRelaySources};
+  });
   if (s.sync == Sync::Conflict) group.status(Lamp::Failed, t.localConflict);
   if (s.sync == Sync::Storage || s.sync == Sync::TooLarge || s.sync == Sync::Failed) {
     group.status(Lamp::Failed, s.sync == Sync::Storage ? t.storage :

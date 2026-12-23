@@ -1451,6 +1451,12 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.relay.forgetHint = "Desfaz o pareamento apenas deste PC. Para parear de novo, é preciso um novo código.";
   s.relay.pairAgain = "O %s pede um novo pareamento. O código está nas Configurações.";
   s.relay.search = "Buscar vídeos";
+  s.relay.sources = "Fontes";
+  s.relay.sourceOptions = "Opções da fonte";
+  s.relay.closeSources = "Fechar fontes";
+  s.relay.sourceRejected = "O Relay não pôde aplicar essa escolha. Confira os dados e tente de novo.";
+  s.relay.updateSources = "Atualize o Relay neste Frame para configurar as fontes.";
+  s.relay.noImports = "Não há arquivos compatíveis nesta pasta.";
   s.relay.opening = "Abrindo …";
   s.relay.listsFailed = "Não foi possível obter as listas do %s. Tentando de novo …";
   s.relay.noLists = "O %s não tem listas para mostrar.";

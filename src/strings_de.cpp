@@ -1451,6 +1451,12 @@ Strings germanStrings(const Strings& english) {
   s.relay.forgetHint = "Nur diesen PC entkoppeln. Zum erneuten Koppeln ist ein neuer Code nötig.";
   s.relay.pairAgain = "%s möchte neu gekoppelt werden. Der Code steht in den Einstellungen.";
   s.relay.search = "Videos suchen";
+  s.relay.sources = "Quellen";
+  s.relay.sourceOptions = "Quellenoptionen";
+  s.relay.closeSources = "Quellen schließen";
+  s.relay.sourceRejected = "Relay konnte die Auswahl nicht übernehmen. Prüfe die Angaben und versuche es erneut.";
+  s.relay.updateSources = "Aktualisiere Relay auf diesem Frame, um Quellen einzurichten.";
+  s.relay.noImports = "Keine passenden Dateien in diesem Ordner.";
   s.relay.opening = "Öffne …";
   s.relay.listsFailed = "Die Listen von %s konnten nicht geladen werden. Neuer Versuch …";
   s.relay.noLists = "%s hat keine Listen zum Anzeigen.";

@@ -838,6 +838,7 @@ void Worker::disconnect() {
   std::lock_guard lock(s_.mutex);
   s_.relayId.clear();
   s_.refresh.reset();
+  s_.sources.reset();
   s_.search.reset();
   s_.press.reset();
 }
@@ -1127,13 +1128,23 @@ void Worker::leaveLocal(Clock::time_point now) {
 
 void Worker::supervise(Clock::time_point now) {
   if (local_.state() == Local::Hidden) return;
-  bool inUse, demand;
+  bool inUse, demand, locked;
+  RelaySources::Visit visit;
+  std::optional<SourcesVisit::Submission> submission;
   {
     std::lock_guard lock(s_.mutex);
+    locked = s_.refuse;
+    if (!onDevice() || locked || s_.switching) s_.sources.reset();
+    visit = s_.sources;
+    if (visit) submission = std::exchange(visit->submission, {});
     inUse = s_.localPlaying || (onDevice() && (s_.opening || s_.press || (s_.listsShown && !s_.refuse)));
     demand = onDevice() && !s_.refuse && !s_.switching && !s_.quit;
   }
-  local_.update(now, inUse || (onDevice() && details_.get().busy()));
+  local_.update(now, inUse || visit || (onDevice() && details_.get().busy()));
+  if (auto view = local_.sources(visit, locked, std::move(submission)); visit && view) {
+    std::lock_guard lock(s_.mutex);
+    if (!visit->submission) visit->view = std::move(view);
+  }
   if (std::holds_alternative<Launching>(state_) && !local_.launch().id.empty() &&
       store_.pairing(local_.launch().id)) local_.fail();
   if (local_.state() == Local::Failed && local_.install().rollback() && demand) {

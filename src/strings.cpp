@@ -1483,6 +1483,12 @@ constexpr Strings englishStrings() {
   s.relay.forgetHint = "Unpair only this PC. Pairing again requires a new code.";
   s.relay.pairAgain = "%s asks to pair again. The code is in Settings.";
   s.relay.search = "Search videos";
+  s.relay.sources = "Sources";
+  s.relay.sourceOptions = "Source options";
+  s.relay.closeSources = "Close sources";
+  s.relay.sourceRejected = "Relay couldn’t use that choice. Check the details and try again.";
+  s.relay.updateSources = "Update Relay on this Frame to set up sources.";
+  s.relay.noImports = "No matching files in this folder.";
   s.relay.opening = "Opening …";
   s.relay.listsFailed = "Couldn't get the lists from %s. Trying again …";
   s.relay.noLists = "%s has no lists to show.";

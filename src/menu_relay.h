@@ -7,6 +7,7 @@
 // RelayMenu, made as the page first shows.
 
 #include "menu_internal.h"
+#include "relay_sources.h"
 #include "stash_images.h"
 
 #include <cstdint>
@@ -26,6 +27,15 @@ struct RelayMenu {
   std::string tab;     // the list shown, by its id; none: the first
   std::string typed;   // the search's words, as typed
   std::string sent;    // ... as last sent
+  struct Input {
+    relay::SourcesView page;
+    int index;
+    std::string text;
+    FolderListing files;  // isolated from the video browser and its saved places
+    const auto& action() const { return page->actions[index]; }
+  };
+  std::optional<Input> input;
+  bool promptShown = false;
   // Each list's place, by its id: kept when another shows or the lists
   // change, and found again (placePending) in the next layout.
   std::map<std::string, ListPlace> places;
@@ -69,6 +79,12 @@ struct Menu::Impl::RelayPages {
   static void layoutTabs(Impl& m, double right);
   static void layoutMore(Impl& m, const Button& opener, const deovr::Lists& lists, const std::vector<int>& hidden);
   static void layoutGrid(Impl& m, const deovr::List& list);
+  static void layoutSources(Impl& m);
+  static void clearInput(Impl& m);
+  static MenuCommand chooseSource(Impl& m, const relay::SourcesView& page, int index);
+  static MenuCommand submitSource(Impl& m, const relay::SourcesView& page, int index, std::string value);
+  static void openImportFolder(Impl& m, const std::string& path);
+  static void layoutImport(Impl& m);
   static void wantPictures(Impl& m, const deovr::List& list, int first, int end, int page, double pictureW);
   static void layoutLink(Impl& m);
   static MenuCommand picker(Impl& m);

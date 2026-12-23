@@ -2,6 +2,7 @@
 
 #include "relay_link.h"
 #include "relay_install.h"
+#include "relay_sources.h"
 
 #include <atomic>
 #include <deque>
@@ -46,6 +47,7 @@ struct RelayLink::Shared {
   bool retrySave = false;
   bool switching = false;  // hold events until the worker has applied a picker action
   bool listsShown = false;  // the Relay page shows (Frame::listsShown)
+  relay::RelaySources::Visit sources;
   // A card pressed: its details asked for (replacing an earlier press's),
   // from `details` (Relay's address for them) or read from `own`
   // (the row's own, deovr::Item::own).

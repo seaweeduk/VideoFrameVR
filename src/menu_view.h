@@ -322,6 +322,7 @@ struct MenuViewPage {
   // (its item id), if any, or why it can't be played (`relayFailure`);
   // and how many such videos were opened.
   const RelayLists* relayLists = defaultShown<RelayLists>();
+  std::shared_ptr<const relay::SourcesPage> relaySources;
   std::string relayPressed, relayFailure;
   uint64_t relayOpened = 0;
 };

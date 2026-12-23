@@ -1448,6 +1448,12 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.forgetHint = "仅取消与这台电脑的配对。重新配对时需要新代码。";
   s.relay.pairAgain = "%s需要重新配对。代码显示在设置中。";
   s.relay.search = "搜索视频";
+  s.relay.sources = "来源";
+  s.relay.sourceOptions = "来源选项";
+  s.relay.closeSources = "关闭来源";
+  s.relay.sourceRejected = "Relay 无法应用此选择。请检查信息后重试。";
+  s.relay.updateSources = "请在这台 Frame 上更新 Relay 以设置来源。";
+  s.relay.noImports = "此文件夹中没有匹配的文件。";
   s.relay.opening = "正在打开…";
   s.relay.listsFailed = "无法从%s获取列表。正在重试…";
   s.relay.noLists = "%s没有可显示的列表。";

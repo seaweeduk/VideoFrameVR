@@ -1451,6 +1451,12 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.forgetHint = "このPCとのペアリングだけを解除します。再度ペアリングするには新しいコードが必要です。";
   s.relay.pairAgain = "%sとのペアリングがもう一度必要です。コードは設定に表示されています。";
   s.relay.search = "動画を検索";
+  s.relay.sources = "ソース";
+  s.relay.sourceOptions = "ソースの設定";
+  s.relay.closeSources = "ソースを閉じる";
+  s.relay.sourceRejected = "Relay で選択を適用できませんでした。内容を確認して、もう一度お試しください。";
+  s.relay.updateSources = "ソースを設定するには、このFrameの Relay を更新してください。";
+  s.relay.noImports = "このフォルダーに対応するファイルはありません。";
   s.relay.opening = "開いています…";
   s.relay.listsFailed = "%sからリストを取得できませんでした。再試行しています…";
   s.relay.noLists = "%sに表示するリストはありません。";

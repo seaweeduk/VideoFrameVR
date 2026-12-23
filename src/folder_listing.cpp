@@ -29,10 +29,17 @@ std::string searchable(const std::string& text) {
 }
 
 // What read() finds, in order.
-std::vector<FolderListing::Entry> listFolder(const std::string& dir, bool subtitles,
-                                            FolderListing::Order order, remote::Status& status) {
+std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListing::Kind kind,
+                                            FolderListing::Order order, remote::Status& status,
+                                            const std::vector<std::string>& extensions) {
   using Entry = FolderListing::Entry;
   using Order = FolderListing::Order;
+  const bool subtitles = kind == FolderListing::Kind::Subtitle;
+  const bool importing = kind == FolderListing::Kind::Import;
+  if (importing && (!fs::path(dir).is_absolute() || remote::isRemote(dir))) {
+    status = remote::Status::Offline;
+    return {};
+  }
   std::vector<Entry> entries;
   std::error_code ec;
   const bool byDate = order == Order::Newest || order == Order::Oldest;
@@ -60,9 +67,6 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, bool subtit
     // Hidden folders are listed so dot-prefixed libraries stay reachable;
     // hidden files stay out of the list.
     if (name[0] == '.' && !directory) continue;
-    const bool wanted = subtitles ? isSubtitleFile(item.path())
-                                  : isVideoFile(item.path()) || isPhotoFile(item.path()) ||
-                                        isListedPartial(item.path());
     if (directory) {
       Entry entry{name, item.path().string(), true};
       // A folder is as new as the newest thing in it (its own date if empty),
@@ -75,7 +79,15 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, bool subtit
         if (entry.modified == 0) entry.modified = modified(item);
       }
       entries.push_back(std::move(entry));
-    } else if (wanted) {
+    } else {
+      if (importing) {
+        const std::string ext = foldFileName(item.path().extension().string());
+        if (std::find(extensions.begin(), extensions.end(), ext) == extensions.end() ||
+            !fs::is_regular_file(item.symlink_status(typeError))) continue;
+      } else if (subtitles ? !isSubtitleFile(item.path()) :
+                 !isVideoFile(item.path()) && !isPhotoFile(item.path()) && !isListedPartial(item.path())) {
+        continue;
+      }
       Entry entry{name, item.path().string(), false};
       if (byDate) {
         entry.modified = modified(item);
@@ -150,8 +162,8 @@ struct FolderListing::Pending {
   std::vector<Entry> details;
 };
 
-void FolderListing::read(const std::string& dir, bool subtitles, Order order,
-                         const std::vector<std::string>& fallbacks) {
+void FolderListing::read(const std::string& dir, Kind kind, Order order,
+                         const std::vector<std::string>& fallbacks, const std::vector<std::string>& extensions) {
   if (dir != directory_) entries_.clear();
   directory_ = dir;
   // On its own thread, which keeps running if the browser moves on (a newer
@@ -159,13 +171,13 @@ void FolderListing::read(const std::string& dir, bool subtitles, Order order,
   auto job = std::make_shared<Pending>();
   pending_ = job;
   stage_ = Stage::Reading;
-  std::thread([job, dir, subtitles, order, fallbacks] {
+  std::thread([job, dir, kind, order, fallbacks, extensions] {
     std::string folder = dir;
     remote::Status status = remote::Status::Ok;
     size_t fallback = 0;
     std::vector<Entry> entries;
     while (!folder.empty()) {
-      entries = listFolder(folder, subtitles, order, status);
+      entries = listFolder(folder, kind, order, status, extensions);
       if (status != remote::Status::Missing) break;
       if (fallback < fallbacks.size()) {
         folder = fallbacks[fallback++];

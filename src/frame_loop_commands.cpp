@@ -316,6 +316,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::ChooseRelay: case MenuCommand::OpenRelayItem: case MenuCommand::SearchRelay:
     case MenuCommand::SetRelaySharing: case MenuCommand::RetryRelaySave:
     case MenuCommand::CheckRelayRelease: case MenuCommand::InstallRelay: case MenuCommand::CancelRelayInstall:
+    case MenuCommand::OpenRelaySources: case MenuCommand::SubmitRelaySource:
+    case MenuCommand::CloseRelaySources:
     case MenuCommand::VisitRelay: case MenuCommand::ChooseLocalRelay: case MenuCommand::RetryRelayTools:
     case MenuCommand::RetryLocalSync: case MenuCommand::RecoverRelayItem:
       break;

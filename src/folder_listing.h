@@ -40,8 +40,10 @@ class FolderListing {
   // place. Sorted by date, a folder's date is that of the newest thing in it.
   // All reads run in the background: until poll() brings one,
   // entries() is empty for another folder and the old order for this one.
-  void read(const std::string& dir, bool subtitles, Order order,
-            const std::vector<std::string>& fallbacks = {});
+  enum class Kind { Video, Subtitle, Import };
+  void read(const std::string& dir, Kind kind, Order order,
+            const std::vector<std::string>& fallbacks = {},
+            const std::vector<std::string>& extensions = {});
   // Takes a finished background read; true if entries() changed.
   bool poll();
   bool reading() const { return stage_ == Stage::Reading; }
