@@ -719,7 +719,8 @@ bool Menu::Impl::onPopups(int panel, double px, double py) const {
 int Menu::Impl::buttonAt(int panel, double px, double py) const {
   if ((panel == kBrowser && bands_) || (panel == kSetup && setup_ && setup_->row >= 0))
     return -1;
-  for (size_t i = buttons_.size(); i-- > 0;) {
+  const size_t first = panel == kSetup && setup_ ? setup_->editorFirst : 0;
+  for (size_t i = buttons_.size(); i-- > first;) {
     const Button& b = buttons_[i];
     // Popups own hover too: the shader's highlight sits above the Cairo texture.
     if ((dialog_ != Dialog::None || openList_.any()) && !b.popup) continue;

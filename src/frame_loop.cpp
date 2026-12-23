@@ -170,9 +170,9 @@ bool FrameLoop::poll() {
   deoRemote.update({settings.remoteControl, told, refuse, stash ? stash->catalog().get() : nullptr}, inbox);
   relay.update({settings.relay, told, session.title(), refuse, player.decodes(),
                 panel.open && menu.relaySettingsShown(), panel.open && menu.relayShown(),
-                settings.sponsorBlock.enabled}, inbox);
+                menu.setupRunning() && !appLock.locked(), settings.sponsorBlock.enabled}, inbox);
   // Pairing needed again: said once, unless Settings shows it.
-  if (std::string said = relay.takeSaid(); !said.empty() && !(panel.open && menu.settingsShown()))
+  if (std::string said = relay.takeSaid(); !said.empty() && !refuse && !(panel.open && menu.settingsShown()))
     say(std::move(said));
   control.update(inbox, {session, player, panel.open, appLock.locked()});
   for (MenuCommand c; inbox.take(c);) execute(c);

@@ -114,7 +114,8 @@ class SceneRenderer {
 
   // Makes the pipelines and renders the sky (startup work on the GPU).
   bool init(GpuContext& gpu, GlInterop& interop, Uploader& uploader, EyeTargets& targets,
-            Environments initial);
+            Environments initial, bool intro);
+  void dropIntro() { pipelines_.dropIntro(); }
   Environments updateRooms(Environments wanted) { return rooms_.update(wanted); }
   // --xr-test: the eyes are cleared to a slow pulse instead (left reddish,
   // right bluish), whatever the scene.

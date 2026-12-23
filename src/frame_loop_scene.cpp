@@ -413,6 +413,8 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     overlays.clear();
     scene.onPicture.clear();
   }
+  if (!appLock.locked() && menu.setupRunning() && headValid)
+    setupIntro.addCover(overlays, menu, headPos, headRot, now);
   panelFades.addTo(overlays, panelFrame);
   ControllerView::Frame controllerFrame;
   controllerFrame.now = now;
@@ -445,8 +447,8 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     notices.addTo(overlays, headPos, headRot, hintTexture && hints.showing());
     hints.addTo(overlays, hintTexture, hintW, hintH, headPos, headRot, now);
   }
-  if (menu.setupRunning() && headValid) setupPlacement.addCues(overlays, menu, headPos, headRot, now);
-  if (menu.setupRunning() && headValid) setupIntro.addCover(overlays, menu, headPos, headRot, now);
+  if (menu.setupRunning() && headValid && !setupIntro.playing())
+    setupPlacement.addCues(overlays, menu, headPos, headRot, now);
   if (headValid) {
     panelFades.addCover(overlays, headPos, headRot, roomSeats.black());
     // The controller models draw after the cover.

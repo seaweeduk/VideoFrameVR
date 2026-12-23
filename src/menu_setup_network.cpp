@@ -137,7 +137,7 @@ void SetupPages::layoutAddComputer(Impl& m) {
   formError(m, g);
   const bool connecting = form.signing != nullptr;
   auto blank = [](const std::string& s) { return s.find_first_not_of(' ') == std::string::npos; };
-  Menu::Impl::Action go{connecting ? t.connecting : t.connect, "", [&m] {
+  Menu::Impl::Action go{connecting ? t.connecting : n.connect, "", [&m] {
                     addComputer(m);
                     return MenuCommand{};
                   }};
@@ -407,4 +407,61 @@ void SetupPages::signInFailed(Impl& m) {
   m.network_.form.text[2].clear();
   m.network_.form.field = 2;
   m.editing_ = true;
+}
+
+std::string* SetupPages::typed(Impl& m) {
+  SetupMenu& s = *m.setup_;
+  if (s.step == SetupMenu::Step::Folders && s.folders && s.folders->shown.empty()) {
+    SetupFolders& f = *s.folders;
+    return !f.sftp || f.field == 0 ? &f.computer : f.field == 1 ? &f.port : &f.user;
+  }
+  return nullptr;
+}
+
+std::string* Menu::Impl::setupText() const {
+  return setup_ ? SetupPages::typed(const_cast<Impl&>(*this)) : nullptr;
+}
+
+void SetupPages::setText(Impl& m, const std::string& text) {
+  // A computer's name (it may say SMB or SFTP), or an SFTP one's port
+  // (digits) or user name: Connect, or the form, may change with it.
+  SetupFolders& f = *m.setup_->folders;
+  std::string& field = *typed(m);
+  std::string value = text;
+  if (&field == &f.port) {
+    value.erase(std::remove_if(value.begin(), value.end(), [](char c) { return !std::isdigit(static_cast<unsigned char>(c)); }),
+                value.end());
+    value.resize(std::min<size_t>(value.size(), 5));
+  }
+  const auto blank = [](const std::string& t) { return t.find_first_not_of(' ') == std::string::npos; };
+  bool relayout = blank(value) != blank(field);
+  if (&field == &f.computer) {
+    const int type = Menu::Impl::serverType(value);
+    if (type >= 0 && (type == 1) != f.sftp) {
+      f.sftp = type == 1;
+      relayout = true;
+    }
+    relayout = relayout || (value.find('@') == std::string::npos) != (field.find('@') == std::string::npos);
+  }
+  field = value;
+  if (relayout) m.dirty_ = true;
+  m.typedChanged();
+}
+
+MenuCommand SetupPages::submit(Impl& m) {
+  SetupMenu& s = *m.setup_;
+  if (m.network_.form.kind != Menu::Impl::SmbForm::Kind::None) return m.submitSmbForm();
+  if (s.folders && s.folders->shown.empty()) {
+    SetupFolders& f = *s.folders;
+    if (f.sftp && f.field < 2) {  // on to the next field
+      if (f.field == 0) splitComputer(f);
+      ++f.field;
+      m.dirty_ = true;
+    } else {
+      addComputer(m);
+    }
+    return {};
+  }
+  m.stopEditing();
+  return {};
 }

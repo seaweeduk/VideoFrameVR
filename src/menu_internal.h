@@ -150,6 +150,7 @@ struct Menu::Impl {
   bool pinPageShown() const { return page_ == Page::Pin; }
   bool settingsPageShown() const { return page_ == Page::Settings; }
   bool relaySettingsShown() const {
+    if (setupShown()) return dialog_ == Dialog::Relay;
     return settingsPageShown() && settingsPages_.section == SettingsSection::Relay;
   }
   bool relayPageShown() const { return page_ == Page::Relay; }
@@ -242,7 +243,7 @@ struct Menu::Impl {
                     Info,  // the playing video, with its scene when matched
                     Pin,  // the app lock's PIN asked for (menu_app_lock.cpp)
                     Relay,  // Relay's lists, while it is on (menu_relay.cpp)
-                    MovieTv,
+                    MovieTv, Sources,
                     Count };  // kPages' size, not a page
   struct PageText {
     const std::string& (*typed)(const Impl&);
@@ -347,6 +348,7 @@ struct Menu::Impl {
   enum class PartKind {
     Plain,  // its label and icon, as its flags have them (null action: a list heading)
     Control,  // drawn by drawControlPart() instead (menu_controls.cpp): `look` is its part's index
+    SetupMedia,  // first-run sources and provider tiles (menu_setup_media.cpp)
     Offline,  // drawn by drawOfflineButton() instead: its OfflineLook
     // Drawn by drawStashButton() (menu_stash_draw.cpp) instead: its StashLook,
     // and its StashIcon.
@@ -1048,7 +1050,8 @@ struct Menu::Impl {
   // Typing into it: the keyboard shows (under the search's results). In
   // setup, only into its own fields.
   bool editingFilter() const {
-    if (setupShown()) return (network_.form.kind != SmbForm::Kind::None || setupText()) && editing_;
+    if (setupShown()) return editing_ && !dialogOpen() &&
+        (network_.form.kind != SmbForm::Kind::None || setupText() || pageText());
     return editing_ && (textTarget() != TextTarget::Search || page_ == Page::Files ||
                         page_ == Page::Library || page_ == Page::Network);
   }
@@ -1110,7 +1113,7 @@ struct Menu::Impl {
   void addGroup(double x, double y, double w, double h, const std::string& title);
   Button& addLabel(double x, double y, double w, double h, const std::string& text,
                    int size = kTextSize, bool dim = false, int lines = 1);
-  void drawGroups(cairo_t* cr);
+  void drawGroups(cairo_t* cr, const Group* overlay = nullptr);
   // A grouped page taller than the browser scrolls (by pixels, not rows):
   // moves its groups and the browser's buttons from `first` up by pageScroll_.
   void scrollGroups(size_t first);
@@ -1449,7 +1452,8 @@ struct Menu::Impl {
   int buttonAt(int panel, double px, double py) const;
   void redraw();
   void drawMain(cairo_t* cr);
-  void drawButtons(cairo_t* cr, int panel, bool popups = false);
+  void drawButtons(cairo_t* cr, int panel, bool popups = false, size_t first = 0, size_t end = ~size_t{0});
+  void drawSetupMediaButton(cairo_t* cr, const Button& b) const;
   // How far drawButtons() lets a button draw out of its box, at most a
   // badge's or a label's: up and down, and sideways (or its finish's shadow).
   static constexpr double kButtonReach = 16, kButtonReachX = 7;
@@ -2309,7 +2313,7 @@ struct Menu::Impl {
   bool stashPage() const { return pageIs(PageKind::kStash) || (page_ == Page::Info && stash_); }
 
   // First-run setup's pages, laid out and drawn by SetupPages (menu_setup.h)
-  // while setup_ is set; the Stash step's field typed into, if any.
+  // while setup_ is set; the computer field typed into, if any.
   std::unique_ptr<SetupMenu> setup_;
   // ... unless the app is locked: the PIN's page shows in its place.
   bool setupShown() const { return setup_ && view_.appLock.ask != AppLockView::Ask::Unlock; }

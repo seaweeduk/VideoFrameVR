@@ -47,20 +47,44 @@ void Menu::Impl::MovieTvPages::Login::close(Impl& m) {
   focus(m, Form::Idle);
 }
 
+// Renaming and forgetting a saved server start no sign-in to cancel.
 MenuCommand Menu::Impl::MovieTvPages::Login::cancel(Impl& m) {
-  const bool rename = m.settingsPages_.movieTv.form.step == Form::Rename;
+  const auto step = m.settingsPages_.movieTv.form.step;
   close(m);
-  return rename ? MenuCommand{} : MenuCommand{MenuCommand::CancelMovieTv};
+  return step == Form::Rename || step == Form::Forget ? MenuCommand{} : MenuCommand{MenuCommand::CancelMovieTv};
 }
 
-MenuCommand Menu::Impl::MovieTvPages::Login::start(Impl& m, const MovieTvService& item, bool again) {
+void Menu::Impl::MovieTvPages::Login::begin(Impl& m, const MovieTvService& item) {
   auto& state = m.settingsPages_.movieTv;
   state.service = item.id;
   state.shownAdded.reset();
-  if (!item.abilities.linkSite.empty() && (again || !item.abilities.discovery)) return link(m);
-  if (item.abilities.discovery) return find(m);
   state.form = {};
-  return typeAddress(m);
+}
+
+MenuCommand Menu::Impl::MovieTvPages::Login::start(Impl& m, const MovieTvService& item, bool again) {
+  const auto& can = item.abilities;
+  if (!can.discovery || (again && !can.linkSite.empty())) return manual(m, item);
+  begin(m, item);
+  return find(m);
+}
+
+MenuCommand Menu::Impl::MovieTvPages::Login::manual(Impl& m, const MovieTvService& item) {
+  begin(m, item);
+  return item.abilities.linkSite.empty() ? typeAddress(m) : link(m);
+}
+
+MenuCommand Menu::Impl::MovieTvPages::Login::nearby(Impl& m, const MovieTvService& item,
+                                                   const View::Nearby::Suggestion& found) {
+  begin(m, item);
+  return item.abilities.linkSite.empty() ? check(m, found) : link(m, found.id);
+}
+
+MenuCommand Menu::Impl::MovieTvPages::Login::forget(Impl& m, const std::string& server) {
+  auto& form = m.settingsPages_.movieTv.form;
+  form = {};
+  form.server = server;
+  focus(m, Form::Forget);
+  return {};
 }
 
 MenuCommand Menu::Impl::MovieTvPages::Login::link(Impl& m, const std::string& nearby) {
@@ -107,7 +131,7 @@ void Menu::Impl::MovieTvPages::Login::sync(Impl& m, const View& view) {
     return;
   }
   auto& form = state.form;
-  if (form.step == Form::Rename) {
+  if (form.step == Form::Rename || form.step == Form::Forget) {
     if (std::none_of(view.servers.begin(), view.servers.end(), [&](const auto& s) { return s.id == form.server; }))
       close(m);
     return;
@@ -206,7 +230,9 @@ MenuCommand Menu::Impl::MovieTvPages::Login::back(Impl& m) {
     focus(m, Form::Method);
     return {};
   }
-  return form.discovered() ? find(m) : typeAddress(m);
+  if (!form.discovered()) return typeAddress(m);
+  // First-run setup's page already lists what was found.
+  return m.setupShown() ? cancel(m) : find(m);
 }
 
 // The exception belongs to this single failed check. Editing a field,
@@ -246,8 +272,9 @@ MenuCommand Menu::Impl::MovieTvPages::Login::retryPassword(Impl& m) {
   if (retry && retry->choices.size() == 1 && retry->choices.front().id == form.suggestion.id)
     return check(m, form.suggestion);
   // Quick Connect consumes the checked ID. Never turn a discovery label
-  // or display address into a login target.
-  return find(m, true);
+  // or display address into a login target. First-run setup's own search
+  // still holds the suggestion.
+  return m.setupShown() ? check(m, form.suggestion) : find(m, true);
 }
 
 MenuCommand Menu::Impl::MovieTvPages::Login::submit(Impl& m, bool quick) {
@@ -396,7 +423,7 @@ void Menu::Impl::MovieTvPages::Login::layout(Impl& m) {
         }
       }
     } else group.note(t.addressHint);
-    if (item->abilities.discovery && form.relink.empty())
+    if (item->abilities.discovery && form.relink.empty() && !m.setupShown())
       actions.push_back({m.text().back, "", [&m] { return find(m); }});
     else actions.push_back({m.text().cancel, "", dismiss});
     actions.push_back({network.connect, "", [&m, token] { return token ? submitToken(m) : check(m); },
@@ -407,5 +434,6 @@ void Menu::Impl::MovieTvPages::Login::layout(Impl& m) {
   const double shift = kPageCenterX + width / 2 - kit::kSpaceEdge - m.buttons_.back().x - m.buttons_.back().w;
   for (size_t i = first; i < m.buttons_.size(); ++i) m.buttons_[i].x += shift;
   group.room(10);
-  if (m.editing_) m.layoutKeyboard();
+  // First-run setup places the group and its keyboard on its own panel.
+  if (m.editing_ && !m.setupShown()) m.layoutKeyboard();
 }

@@ -107,7 +107,14 @@ struct PreviewItem {
   bool flip = false;
   float opacity = 1;  // faded out toward 0
 };
-using OverlayDraw = std::variant<PanelItem, QuadsItem, SeatMarker, LaserItem, PreviewItem>;
+// One current of light in setup space, packed for constellation.vert.
+struct Constellation {
+  float model[3][4];  // rows, relative to the eye point at placement
+  float flight[4][4];  // cubic Bezier from behind the shoulder to the circle
+  float iconX, iconY, iconSize, radius;  // arc length and height of the centre, metres
+  float seconds, opacity, side, axisBehind;
+};
+using OverlayDraw = std::variant<PanelItem, QuadsItem, SeatMarker, LaserItem, PreviewItem, Constellation>;
 
 // Everything one frame draws, built by main.cpp, recorded by SceneRenderer.
 struct FrameScene {

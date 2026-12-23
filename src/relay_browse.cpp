@@ -4,6 +4,7 @@
 #include "deovr_json.h"
 #include "file_util.h"
 #include "relay_info.h"
+#include "settings.h"
 
 #include <algorithm>
 #include <fstream>
@@ -90,7 +91,7 @@ RelayBrowse::RelayBrowse() {
 }
 
 void RelayBrowse::save() {
-  if (!dirty_) return;
+  if (!dirty_ || settingsHeld()) return;
   json saved = json::array();
   for (const auto& [id, device] : devices_) {
     json sources = json::array();

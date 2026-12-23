@@ -127,6 +127,26 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
     {Page::MovieTv, PageKind::kList | PageKind::kPictures | PageKind::kKept, MovieTvPages::layout,
      MovieTvPages::drawHeading, MovieTvPages::leave, MovieTvPages::update, MovieTvPages::showAgain,
      nullptr, &MovieTvPages::kText, &MovieTvPages::kPictures, Page::Files, MovieTvPages::scrollFilters},
+    {Page::Sources, 0, [](Impl& m) {
+       auto b = m.textButton(m.text().setup.openSettings, Icon::Settings, [&m] {
+         m.showSettings();
+         return MenuCommand{};
+       });
+       b.panel = kBrowser;
+       b.part = PartKind::Dialog;
+       b.radius = kit::kCorner;
+       b.fontSize = kit::kRowSize;
+       b.w = std::max(266.0, m.textWidth(b.label, b.fontSize, false) + 112);
+       b.x = kPageCenterX - b.w / 2;
+       b.y = 616;
+       b.h = 68;
+       m.buttons_.push_back(std::move(b));
+     },
+     [](Impl& m, cairo_t* cr) {
+       const auto ink = m.palette().text;
+       drawBrand(cr, kPageCenterX - 70, 340, 140);
+       m.drawText(cr, m.text().setup.chooseSource, kPageX, 514, kPageWidth, 66, 44, true, true, ink.r, ink.g, ink.b);
+     }},
 };
 
 const Menu::Impl::PictureSource* Menu::Impl::pictureSource(const std::string& key) {
@@ -325,7 +345,12 @@ void Menu::Impl::drawDialog(cairo_t* cr) {
   const Palette& pal = palette();
   // Dim the browser behind (if it is open; not under the box), then the box
   // raised over it.
-  if (page_ != Page::Main) {
+  if (setupShown()) {
+    roundedRect(cr, kit::kPanelInset, kit::kPanelInset, kSetupWidth - 2 * kit::kPanelInset,
+                kSetupHeight - 2 * kit::kPanelInset, kit::kPanelCorner);
+    cairo_set_source_rgba(cr, 0.016, 0.024, 0.04, 0.62);
+    cairo_fill(cr);
+  } else if (page_ != Page::Main) {
     cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
     cairo_rectangle(cr, 0, 0, kBrowserWidth, kBrowserHeight);
     double box[4];
@@ -359,7 +384,7 @@ void Menu::Impl::drawDialog(cairo_t* cr) {
   if (dialog_ == Dialog::Relay) RelayPages::drawDialog(*this, cr);
   if (dialog_ == Dialog::MovieTv) MovieTvPages::Login::drawDialog(*this, cr);
   if (dialog_ == Dialog::ChooseJob || dialog_ == Dialog::EditGesture) drawControlsDialog(cr);
-  drawButtons(cr, kBrowser, true);
+  drawButtons(cr, setupShown() ? kSetup : kBrowser, true);
 }
 
 void Menu::Impl::layout(bool browser) {
@@ -581,7 +606,7 @@ void Menu::Impl::layoutNavigation() {
   if (nav.lastSource && std::none_of(sources.begin(), sources.end(),
                                      [&](const NavSource& s) { return nav.lastSource == s.id; }))
     nav.lastSource.reset();
-  if (!nav.lastSource && !sources.empty()) nav.lastSource = sources.front().id;
+  if (page_ != Page::Sources && !nav.lastSource && !sources.empty()) nav.lastSource = sources.front().id;
   const int count = NavSource::pager(*this, bottom - kNavButton, nav.sourceOffset, limit, total);
   const int room = static_cast<int>((bottom + kit::kSpacePiece - fixed - std::min(total, limit) * row) / small);
   const bool together = places.size() + largest <= static_cast<size_t>(room);

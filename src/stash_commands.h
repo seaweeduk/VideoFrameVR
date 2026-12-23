@@ -22,8 +22,6 @@ class StashCommands {
   void restart();
   // The command, if it is one of these; false for any other.
   bool handle(const MenuCommand& c);
-  // The menu's SetupStash: a server connected in setup.
-  void connectInSetup(const MenuCommand& c);
   void fill(MenuView& view) const;
 
  private:

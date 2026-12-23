@@ -10,11 +10,11 @@
 #include <algorithm>
 #include <cstdlib>
 
-// Add folders (docs/alpha/first-run.md, step 3): the places on the left
+// Add folders: the places on the left
 // (this device's home folder, its cards and drives, the computers on the
 // network), the chosen one's folders on the right as a tree opened in
 // place, each read only when opened (setup_places::readFolder()), ticks at
-// any depth; a computer's sign-in in the tree's place; then what was added.
+// any depth; a computer's sign-in in the tree's place.
 // What it ticks is pinned when setup ends (Menu::endSetup()).
 
 using namespace setup_folders;
@@ -34,13 +34,6 @@ constexpr double kPad = kit::kSpaceTight;
 constexpr double kRowH = kit::kRowH, kRowStep = kRowH + kit::kSpacePiece, kIndent = 40, kTickW = 56;
 constexpr double kLineH = 40, kLineStep = kLineH + kit::kSpacePiece, kTick = 32;
 constexpr double kBarX = kScrollTrackW + kit::kSpaceTight;  // the bar from the list's right
-// After Add: a tick, the title and its line over what was added, all
-// centred between the panel's top and the footer. What was added is a list
-// in a group's box as tall as its rows: each the place's tile, the folder's
-// name over where it is, × at its right end.
-constexpr double kAddedW = 920, kDone = 72, kItemH = 84, kItemTile = 64, kRemove = kRowRoundSize;
-constexpr int kItemWhereSize = 24;  // a list's byline's
-
 std::string homeDir() {
   const char* home = std::getenv("HOME");
   return home && *home ? home : "/";
@@ -121,16 +114,26 @@ void SetupPages::drawBar(const Impl& m, cairo_t* cr, double x, double top, doubl
   cairo_pattern_destroy(fill);
 }
 
-// The places are looked for, this device's shown with its home folder
-// open, and the network's computers looked for.
+void SetupPages::editFolders(Impl& m, const std::string& computer) {
+  SetupMenu& s = *m.setup_;
+  setStep(m, SetupMenu::Step::Folders);
+  if (!s.folders) startFolders(m);
+  auto& f = *s.folders;
+  f.ticks = s.places;
+  std::string root = computer;
+  if (root.empty() && !f.ticks.empty()) {
+    const auto& first = f.ticks.front();
+    root = remote::isRemote(first) ? remote::root(first) : placeOf(m, first);
+  }
+  showPlace(m, root.empty() ? "/" : root);
+}
+
 void SetupPages::startFolders(Impl& m) {
   cancelPress(m);
   SetupFolders& f = *(m.setup_->folders = std::make_unique<SetupFolders>());
   f.finding.start([] { return setup_places::findDrives(); });
-  if (!m.network_.discovery.scanning()) m.network_.discovery.scan();
   f.open.insert(homeDir());
   readFolder(m, homeDir());
-  showPlace(m, "/");
 }
 
 void SetupPages::readFolder(Impl& m, const std::string& path) {
@@ -158,12 +161,11 @@ bool SetupFolders::needsReading(const std::string& path) const {
   return !folders.count(path) || failed(path);
 }
 
-// Every frame while setup runs: the drives found, folders read, Stash's
-// answer, the controls held.
+// Every frame while setup runs.
 void SetupPages::update(Impl& m) {
   SetupMenu& s = *m.setup_;
   updateControls(m);
-  if (s.step == SetupMenu::Step::Stash) updateStash(m);
+  if (s.step == SetupMenu::Step::Media && m.setupShown()) updateMedia(m);
   if (!s.folders) return;
   SetupFolders& f = *s.folders;
   if (f.finding.take(f.drives) && s.step == SetupMenu::Step::Folders) m.dirty_ = true;
@@ -179,7 +181,7 @@ void SetupPages::update(Impl& m) {
       folder = SetupFolders::Listed{std::move(read.folders), read.videos};
     else
       folder = SetupFolders::Failed{read.status};
-    if (s.step != SetupMenu::Step::Folders || f.page != SetupFolders::Page::Pick || placeOf(m, path) != f.shown) continue;
+    if (s.step != SetupMenu::Step::Folders || placeOf(m, path) != f.shown) continue;
     if (path == f.shown) {  // the place itself: its folders, or its sign-in
       const remote::Status status = read.status;
       if ((status == remote::Status::NeedsLogin ||
@@ -216,12 +218,13 @@ void SetupPages::drivesChanged(Impl& m, const std::vector<std::string>& removed)
   SetupFolders& f = *s.folders;
   const size_t before = s.places.size();
   for (const std::string& point : removed) {
-    s.places.erase(std::remove_if(s.places.begin(), s.places.end(),
-                                  [&](const std::string& p) { return p == point || under(p, point); }),
-                   s.places.end());
-    if (f.shown == point) showPlace(m, "/");
+    for (auto* list : {&s.places, &f.ticks})
+      list->erase(std::remove_if(list->begin(), list->end(), [&](const auto& p) {
+        return p == point || under(p, point);
+      }), list->end());
+    if (s.step == SetupMenu::Step::Folders && f.shown == point) showPlace(m, "/");
   }
-  if (s.places.size() != before) ticksChanged(m);
+  if (s.places.size() != before) savePlaces(m);
   f.finding.start([] { return setup_places::findDrives(); });
   m.dirty_ = true;
 }
@@ -247,7 +250,7 @@ std::string SetupPages::placeOf(Impl& m, const std::string& path) {
 
 // The ticks in the order the places and their trees show them.
 std::vector<std::string> SetupPages::ticked(Impl& m) {
-  std::vector<std::string> list = m.setup_->places;
+  std::vector<std::string> list = m.setup_->folders->ticks;
   const std::vector<Place>& places = m.setup_->folders->places;
   auto rank = [&](const std::string& path) {
     const std::string root = placeOf(m, path);
@@ -275,9 +278,8 @@ std::vector<std::string> SetupPages::ticked(Impl& m) {
 
 // Kept with the marker by main.cpp (MenuCommand::SetupPlaces) and pinned
 // when setup ends.
-void SetupPages::ticksChanged(Impl& m) {
+void SetupPages::savePlaces(Impl& m) {
   SetupMenu& s = *m.setup_;
-  s.places = ticked(m);
   MenuCommand c;
   c.type = MenuCommand::SetupPlaces;
   for (const std::string& path : s.places) c.path += (c.path.empty() ? "" : "\n") + path;
@@ -285,23 +287,6 @@ void SetupPages::ticksChanged(Impl& m) {
 }
 
 // --- The page -----------------------------------------------------------
-
-void SetupPages::layoutFolders(Impl& m) {
-  if (!m.setup_->folders) startFolders(m);
-  if (m.setup_->folders->page == SetupFolders::Page::Added && m.setup_->places.empty()) m.setup_->folders->page = SetupFolders::Page::Pick;
-  if (m.setup_->folders->page == SetupFolders::Page::Pick)
-    layoutPick(m);
-  else
-    layoutAdded(m);
-}
-
-void SetupPages::drawFolders(Impl& m, cairo_t* cr) {
-  if (m.setup_->folders->page == SetupFolders::Page::Pick)
-    drawPick(m, cr);
-  else
-    drawAdded(m, cr);
-  drawDots(m, cr);
-}
 
 void SetupPages::showPlace(Impl& m, const std::string& root) {
   SetupFolders& f = *m.setup_->folders;
@@ -329,8 +314,8 @@ void SetupPages::showPlace(Impl& m, const std::string& root) {
 }
 
 // The places on the left (those with ticked folders show how many), the
-// box with the place's tree or its form, then Set up later and Add or Skip.
-void SetupPages::layoutPick(Impl& m) {
+// box with the place's tree or its form, then Back and Add or Save.
+void SetupPages::layoutFolders(Impl& m) {
   using Icon = Menu::Impl::Icon;
   SetupMenu& s = *m.setup_;
   SetupFolders& f = *s.folders;
@@ -358,7 +343,7 @@ void SetupPages::layoutPick(Impl& m) {
   };
   for (const remote::Server& server : m.networkServers()) addComputerPlace(server.root);
   for (const std::string& root : f.hosts) addComputerPlace(root);
-  for (const std::string& tick : s.places)  // ticked before setup was left
+  for (const std::string& tick : f.ticks)  // ticked before setup was left
     if (remote::isRemote(tick)) addComputerPlace(remote::root(tick));
 
   double y = kPaneY;
@@ -384,7 +369,7 @@ void SetupPages::layoutPick(Impl& m) {
     if (i == computers) network();
     const Place& p = f.places[i];
     if (y + kNavH > kPaneB - (i >= computers ? kNavStep : 0)) continue;  // no room
-    const int ticks = static_cast<int>(std::count_if(s.places.begin(), s.places.end(), [&](const std::string& path) {
+    const int ticks = static_cast<int>(std::count_if(f.ticks.begin(), f.ticks.end(), [&](const std::string& path) {
       return placeOf(m, path) == p.root;
     }));
     Menu::Impl::Button& b = row(p.name, placeIcon(p.kind), p.root == f.shown, [&m, root = p.root] {
@@ -400,7 +385,7 @@ void SetupPages::layoutPick(Impl& m) {
   });
   adding.placeholder = !adding.on;
 
-  f.top = kPaneY + kPad, f.bottom = kPaneB - kPad, f.left = kPaneX + kPad, f.right = kPaneR - kPad - kBarX;
+  f.top = kPaneY + kit::kGroupTitle, f.bottom = kPaneB - kPad, f.left = kPaneX + kPad, f.right = kPaneR - kPad - kBarX;
   switch (pane(m)) {
     case SetupFolders::Pane::AddComputer: layoutAddComputer(m); break;
     case SetupFolders::Pane::SignIn: layoutSignIn(m); break;
@@ -412,32 +397,28 @@ void SetupPages::layoutPick(Impl& m) {
     case SetupFolders::Pane::Tree: layoutTree(m); break;
   }
 
-  const int n = static_cast<int>(s.places.size());
-  Menu::Impl::Action go{n == 0 ? std::string(t.skip) : n == 1 ? std::string(t.addOneFolder) : printed(t.addFolders, n), "",
-                  [&m, n] {
-                    SetupFolders& f = *m.setup_->folders;
-                    m.network_.form = {};
-                    m.editing_ = false;
-                    if (n == 0) {
-                      setStep(m, SetupMenu::Step::Stash);
-                    } else {
-                      f.scrolled[f.shown] = f.scroll;
-                      f.page = SetupFolders::Page::Added;
-                      f.scroll = 0;
-                      cancelPress(m);
-                    }
-                    return MenuCommand{};
-                  }};
-  go.primary = n > 0;
-  addFooter(m, {t.setUpLater, "", command(MenuCommand::EndSetup, 0)}, Icon::None, {go});
+  const int n = static_cast<int>(f.ticks.size());
+  const auto label = !s.places.empty() ? t.saveChanges : n == 0 ? t.pickFolders :
+                     n == 1 ? t.addOneFolder : printed(t.addFolders, n);
+  auto done = [&m] {
+    setStep(m, SetupMenu::Step::Media);
+    return MenuCommand{};
+  };
+  Menu::Impl::Action go{label, "", [&m, done] {
+    m.setup_->places = ticked(m);
+    savePlaces(m);
+    return done();
+  }, s.places.empty() && !n, true};
+  addFooter(m, back(m, done), Icon::Arrow, {go});
   if (m.editing_) m.layoutKeyboard(kSetup, kW / 2, kH + 34, 90);
 }
 
-void SetupPages::drawPick(Impl& m, cairo_t* cr) {
+void SetupPages::drawFolders(Impl& m, cairo_t* cr) {
   SetupFolders& f = *m.setup_->folders;
   const SetupStrings& t = m.text().setup;
   const Palette pal = m.palette();
   drawHead(m, cr, t.videosTitle, t.videosText);
+  m.drawFinish(cr, Finish::Group, kNavX, kPaneY, kNavW, kPaneB - kPaneY, kit::kGroupCorner);
   const Rgba& dim = pal.textDim;
   if (shows(cr, kNavX, f.networkY, kNavW, 2 * kit::kGroupTitle)) {
     m.drawText(cr, m.text().network.nav, kNavX + kit::kSpace, f.networkY, kNavW - kit::kSpace, kit::kGroupTitle,
@@ -450,6 +431,14 @@ void SetupPages::drawPick(Impl& m, cairo_t* cr) {
   }
   if (pane(m) == SetupFolders::Pane::Tree) {
     m.drawFinish(cr, Finish::Group, kPaneX, kPaneY, kPaneR - kPaneX, kPaneB - kPaneY, kit::kGroupCorner);
+    const auto count = printed(t.selectedTotal, static_cast<int>(f.ticks.size()));
+    const double w = m.textWidth(count, kit::kWellSize, false) + 4;
+    m.drawText(cr, count, kPaneR - w - kit::kSpace, kPaneY, w, kit::kGroupTitle, kit::kWellSize,
+               false, false, dim.r, dim.g, dim.b);
+    for (const auto& place : f.places)
+      if (place.root == f.shown)
+        m.drawText(cr, place.name, kPaneX + kit::kSpace, kPaneY, kPaneR - kPaneX - w - 3 * kit::kSpace,
+                   kit::kGroupTitle, kit::kRowSize, true, false, pal.text.r, pal.text.g, pal.text.b);
     drawTree(m, cr);
   } else if (m.network_.form.kind != Menu::Impl::SmbForm::Kind::None && m.network_.form.sftp) {
     drawSftp(m, cr);
@@ -587,7 +576,7 @@ void SetupPages::layoutTree(Impl& m) {
       });
       tick.bare = true;
       tick.radius = kit::kCorner;
-      tick.disabled = inherited(s.places, r.path);
+      tick.disabled = inherited(f.ticks, r.path);
       add(m, tick, x0, top, kTickW, bottom - top);
     }
     Menu::Impl::Button name = m.textButton("", Menu::Impl::Icon::None, [&m, path = r.path, whole = r.whole] {
@@ -627,7 +616,7 @@ void SetupPages::drawTree(Impl& m, cairo_t* cr) {
                  k.r, k.g, k.b);
       continue;
     }
-    const bool on = isTicked(s.places, r.path), within = !on && inherited(s.places, r.path);
+    const bool on = isTicked(f.ticks, r.path), within = !on && inherited(f.ticks, r.path);
     if (on || within) {
       roundedRect(cr, x0, y, f.right - x0, r.h, kit::kCorner);
       setColor(cr, pal.accent, on ? 0.2 : 0.08);
@@ -674,17 +663,17 @@ void SetupPages::treeChanged(Impl& m, double y) {
 void SetupPages::toggleTick(Impl& m, const std::string& path) {
   SetupMenu& s = *m.setup_;
   SetupFolders& f = *s.folders;
-  if (inherited(s.places, path)) return;
-  const auto it = std::find(s.places.begin(), s.places.end(), path);
-  if (it != s.places.end()) {
-    s.places.erase(it);
+  if (inherited(f.ticks, path)) return;
+  const auto it = std::find(f.ticks.begin(), f.ticks.end(), path);
+  if (it != f.ticks.end()) {
+    f.ticks.erase(it);
   } else {
-    s.places.erase(std::remove_if(s.places.begin(), s.places.end(),
+    f.ticks.erase(std::remove_if(f.ticks.begin(), f.ticks.end(),
                                   [&](const std::string& p) { return under(p, path); }),
-                   s.places.end());
-    s.places.push_back(path);
+                   f.ticks.end());
+    f.ticks.push_back(path);
   }
-  ticksChanged(m);
+  damaged(m, kPaneY, f.top, kPaneX, kPaneR);
   double y0 = -1, y1 = 0;
   for (const SetupFolders::Row& r : f.rows)
     if (r.path == path || under(r.path, path)) {
@@ -728,150 +717,6 @@ void SetupPages::toggleOpen(Impl& m, const std::string& path) {
   treeChanged(m, f.scroll != before ? -1 : y);
 }
 
-// --- After Add -------------------------------------------------------------
-
-// The picker again, its tree scrolled as it was.
-void SetupPages::backToPicker(Impl& m) {
-  SetupFolders& f = *m.setup_->folders;
-  f.page = SetupFolders::Page::Pick;
-  f.scroll = f.scrolled.count(f.shown) ? f.scrolled[f.shown] : 0;
-  cancelPress(m);
-}
-
-namespace {
-
-// Where the Added page's parts go for `items` folders: the tick's top, the
-// title's, the line's and the list's box (x, y, w, h). The list shows every
-// row while they fit, else whole rows and half of one (so it shows it
-// scrolls).
-struct AddedPage {
-  double done, title, line, box[4];
-};
-constexpr double kAddedTitleGap = kit::kSpace, kAddedLineH = 36, kAddedListGap = kit::kSpaceWide;
-
-AddedPage addedPage(int items) {
-  constexpr double head = kDone + kAddedTitleGap + setup::kTitleH + kit::kSpaceTight + kAddedLineH + kAddedListGap;
-  constexpr double room = setup::kBottom - setup::kTitleY;
-  const double fit = (room - head - 2 * kPad + kRowGap) / kItemH;
-  const double rows = items <= std::floor(fit) ? items : std::floor(fit - 0.5) + 0.5;
-  const double boxH = rows * kItemH - (rows == std::floor(rows) ? kRowGap : 0) + 2 * kPad;
-  AddedPage a;
-  a.done = setup::kTitleY + std::round((room - head - boxH) / 2);
-  a.title = a.done + kDone + kAddedTitleGap;
-  a.line = a.title + setup::kTitleH + kit::kSpaceTight;
-  const double box[4] = {(kW - kAddedW) / 2, a.line + kAddedLineH + kAddedListGap, kAddedW, boxH};
-  std::copy(box, box + 4, a.box);
-  return a;
-}
-
-}  // namespace
-
-// What was added, each with × to take it back out (the last one back to
-// the picker); Add more folders back with the ticks, and Continue.
-void SetupPages::layoutAdded(Impl& m) {
-  SetupMenu& s = *m.setup_;
-  SetupFolders& f = *s.folders;
-  const SetupStrings& t = m.text().setup;
-  const std::vector<std::string> items = ticked(m);
-  const AddedPage a = addedPage(static_cast<int>(items.size()));
-  f.height = items.size() * kItemH - kRowGap;
-  f.top = a.box[1] + kPad;
-  f.bottom = a.box[1] + a.box[3] - kPad;
-  f.left = a.box[0] + kPad;
-  f.scrollMax = std::max(0.0, f.height - (f.bottom - f.top));
-  f.scroll = std::clamp(f.scroll, 0.0, f.scrollMax);
-  f.right = a.box[0] + a.box[2] - kPad - (f.scrollMax > 0 ? kBarX : 0);
-  for (size_t i = 0; i < items.size(); ++i) {
-    const double y = f.top + i * kItemH - f.scroll + (kItemH - kRowGap - kRemove) / 2;
-    const double top = std::max(y, f.top), bottom = std::min(y + kRemove, f.bottom);
-    if (bottom - top < 1) continue;
-    // Its × is drawn with the row (drawAdded()), whole where the row is cut.
-    Menu::Impl::Button remove = m.textButton("", Menu::Impl::Icon::None, [&m, path = items[i]] {
-      SetupMenu& s = *m.setup_;
-      s.places.erase(std::remove(s.places.begin(), s.places.end(), path), s.places.end());
-      ticksChanged(m);
-      if (s.places.empty()) backToPicker(m);
-      m.dirty_ = true;
-      return MenuCommand{};
-    });
-    remove.bare = true;
-    remove.radius = kRemove / 2;
-    add(m, remove, f.right - kit::kSpace - kRemove, top, kRemove, bottom - top);
-  }
-  Menu::Impl::Action next{t.next, "", [&m] {
-                      setStep(m, SetupMenu::Step::Stash);
-                      return MenuCommand{};
-                    }};
-  next.primary = true;
-  addFooter(m, {t.addMore, "", [&m] {
-                  backToPicker(m);
-                  return MenuCommand{};
-                }},
-            Menu::Impl::Icon::Plus, {next}, true);
-}
-
-void SetupPages::drawAdded(Impl& m, cairo_t* cr) {
-  SetupMenu& s = *m.setup_;
-  SetupFolders& f = *s.folders;
-  const SetupStrings& t = m.text().setup;
-  const Palette pal = m.palette();
-  const std::vector<std::string> items = ticked(m);
-  const int n = static_cast<int>(items.size());
-  const AddedPage a = addedPage(n);
-  // A disc filled in the accent, its tick white; the title and its line.
-  m.drawFinish(cr, Finish::Primary, (kW - kDone) / 2, a.done, kDone, kDone, kDone / 2);
-  Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Check, kW / 2, a.done + kDone / 2, 46);
-  m.drawText(cr, n == 1 ? std::string(t.oneFolderAdded) : printed(t.foldersAdded, n), a.box[0], a.title, a.box[2],
-             setup::kTitleH, setup::kTitleSize, true, true, pal.text.r, pal.text.g, pal.text.b);
-  m.drawText(cr, t.appearAsFound, a.box[0], a.line, a.box[2], kAddedLineH, setup::kLineSize, false, true,
-             pal.textDim.r, pal.textDim.g, pal.textDim.b);
-  m.drawFinish(cr, Finish::Group, a.box[0], a.box[1], a.box[2], a.box[3], kit::kGroupCorner);
-  double clipX0, clipY0, clipX1, clipY1;
-  cairo_clip_extents(cr, &clipX0, &clipY0, &clipX1, &clipY1);
-  cairo_save(cr);
-  cairo_rectangle(cr, f.left - 4, f.top, f.right - f.left + 8, f.bottom - f.top);
-  cairo_clip(cr);
-  const double ink[4] = {pal.text.r, pal.text.g, pal.text.b, 1};
-  for (int i = 0; i < n; ++i) {
-    // Its place's icon in a sunk tile, the folder's name over where it is
-    // (as a list's row: its text at a list's sizes).
-    const double x = f.left, y = f.top + i * kItemH - f.scroll, w = f.right - f.left, h = kItemH - kRowGap;
-    if (y + h < std::max(clipY0, f.top) || y > std::min(clipY1, f.bottom)) continue;
-    const std::string& path = items[i];
-    // Where it is: its place, then the folders it is in (in this device's,
-    // from Home when it is in it).
-    std::string root = placeOf(m, path), where;
-    Menu::Impl::Icon icon = Menu::Impl::Icon::Folder;
-    for (const Place& p : f.places)
-      if (p.root == root && !root.empty()) {
-        icon = placeIcon(p.kind);
-        where = p.name;
-        if (p.kind == Kind::Home && under(path, homeDir())) root = homeDir();
-      }
-    const std::string inside = root.empty() ? path.substr(0, path.rfind('/'))
-                                            : path.substr(root.size(), path.rfind('/') - std::min(path.rfind('/'), root.size()));
-    for (size_t at = 0; at < inside.size();) {
-      const size_t end = std::min(inside.find('/', at), inside.size());
-      if (end > at) where += (where.empty() ? "" : " › ") + inside.substr(at, end - at);
-      at = end + 1;
-    }
-    const double tile = y + (h - kItemTile) / 2;
-    m.drawFinish(cr, Finish::Sunk, x + kRowPictureIn, tile, kItemTile, kItemTile, kit::kPieceCorner);
-    Menu::Impl::drawIcon(cr, icon, x + kRowPictureIn + kItemTile / 2, tile + kItemTile / 2, std::round(kItemTile * 0.6),
-                   pal.textDim.r, pal.textDim.g, pal.textDim.b);
-    const double nameX = x + kRowPictureIn + kItemTile + kRowNameGap;
-    const double nameW = x + w - kit::kSpace - kRemove - kit::kSpaceTight - nameX;
-    m.drawText(cr, path == homeDir() ? std::string(t.home) : lastPart(path), nameX, y + h / 2 - 34, nameW, 34,
-               kit::kRowSize, false, false, ink[0], ink[1], ink[2]);
-    m.drawText(cr, where, nameX, y + h / 2, nameW, 32, kItemWhereSize, false, false, pal.textDim.r,
-               pal.textDim.g, pal.textDim.b);
-    Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Close, x + w - kit::kSpace - kRemove / 2, y + h / 2, 22, pal.textDim.r,
-                   pal.textDim.g, pal.textDim.b);
-  }
-  cairo_restore(cr);
-  if (f.scrollMax > 0) drawBar(m, cr, f.right + kBarX - kScrollTrackW, f.top, f.bottom, f.scroll, f.scrollMax);
-}
-
 // --- Scrolling -------------------------------------------------------------
 
 SetupFolders::Pane SetupPages::pane(const Impl& m) {
@@ -887,7 +732,7 @@ bool SetupPages::scrolls(const Impl& m) {
   const SetupMenu& s = *m.setup_;
   const SetupFolders* f = s.folders.get();
   return s.step == SetupMenu::Step::Folders && f && f->scrollMax > 0 &&
-         (f->page == SetupFolders::Page::Added || pane(m) == SetupFolders::Pane::Tree);
+         pane(m) == SetupFolders::Pane::Tree;
 }
 
 // By whole texture pixels, so the texture's rows move on the GPU
@@ -896,7 +741,7 @@ void SetupPages::scroll(Impl& m, double rows) {
   if (!scrolls(m) || rows == 0) return;
   SetupFolders& f = *m.setup_->folders;
   constexpr double perPixel = menu_geometry::kRasterScale;
-  const double wanted = f.scroll + rows * (f.page == SetupFolders::Page::Added ? kItemH : kRowStep) + f.scrollRemainder;
+  const double wanted = f.scroll + rows * kRowStep + f.scrollRemainder;
   const double to = std::clamp(std::round(wanted * perPixel) / perPixel, 0.0, f.scrollMax);
   f.scrollRemainder = to > 0 && to < f.scrollMax ? wanted - to : 0;
   scrollTo(m, to);
@@ -941,7 +786,7 @@ bool SetupPages::press(Impl& m) {
   SetupMenu& s = *m.setup_;
   SetupFolders* f = s.folders.get();
   if (!f || s.step != SetupMenu::Step::Folders || m.pointerPanel_ != kSetup ||
-      (f->page == SetupFolders::Page::Pick && pane(m) != SetupFolders::Pane::Tree) ||
+      pane(m) != SetupFolders::Pane::Tree ||
       m.pointerY_ < f->top || m.pointerY_ > f->bottom || m.pointerX_ < f->left - 4 || m.pointerX_ > f->right + 20)
     return false;
   Menu::Impl::TreePress press;
@@ -976,6 +821,6 @@ MenuCommand SetupPages::drag(Impl& m, bool held) {
   }
   const double moved = m.pointerY_ - d.lastY;
   d.lastY = m.pointerY_;
-  if (moved != 0 && f.scrollMax > 0) scroll(m, -moved / (f.page == SetupFolders::Page::Added ? kItemH : kRowStep));
+  if (moved != 0 && f.scrollMax > 0) scroll(m, -moved / kRowStep);
   return {};
 }

@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #ifdef HAVE_STEAM_AUDIO
+#include "binaural.h"
 #include "spatial_room.h"
 #include "spatial_scene.h"
 
@@ -20,75 +21,7 @@ constexpr int kFrames = 256;
 constexpr int kRate = 48000;
 constexpr float kSplitGain = 0.70710678f;  // -3 dB
 
-struct Binaural {
-  IPLContext context = nullptr;
-  IPLHRTF hrtf = nullptr;
-  IPLBinauralEffect effects[kSpatialPlanes]{};
-  Vec3 directions[kSpatialPlanes]{};
-  float ears[2][kFrames]{};
-
-  ~Binaural() {
-    for (auto& effect : effects) {
-      if (effect) iplBinauralEffectRelease(&effect);
-    }
-    if (hrtf) iplHRTFRelease(&hrtf);
-    if (context) iplContextRelease(&context);
-  }
-
-  bool prepare() {
-    IPLContextSettings settings{};
-    settings.version = STEAMAUDIO_VERSION;
-#if defined(__aarch64__)
-    settings.simdLevel = IPL_SIMDLEVEL_NEON;
-#else
-    settings.simdLevel = IPL_SIMDLEVEL_AVX2;
-#endif
-    if (iplContextCreate(&settings, &context) != IPL_STATUS_SUCCESS) return false;
-
-    IPLAudioSettings audio{kRate, kFrames};
-    IPLHRTFSettings head{};
-    head.type = IPL_HRTFTYPE_DEFAULT;
-    head.volume = 1.0f;
-    head.normType = IPL_HRTFNORMTYPE_RMS;
-    if (iplHRTFCreate(context, &audio, &head, &hrtf) != IPL_STATUS_SUCCESS) return false;
-
-    // One convolution tail per input plane. mpv resets these on a layout change.
-    IPLBinauralEffectSettings speaker{hrtf};
-    for (int i = 0; i < kSpatialPlanes; ++i) {
-      if (iplBinauralEffectCreate(context, &audio, &speaker, &effects[i]) != IPL_STATUS_SUCCESS)
-        return false;
-    }
-    return true;
-  }
-
-  void reset() {
-    for (auto effect : effects) {
-      if (effect) iplBinauralEffectReset(effect);
-    }
-    for (Vec3& d : directions) d = {};
-  }
-
-  void add(int index, Vec3 target, float* samples, float* left, float* right) {
-    // Smooth pose steps in listener space, including turns across the rear seam.
-    // The first valid pose takes effect immediately. Steam Audio crossfades the
-    // impulse responses within its overlap window.
-    Vec3& d = directions[index];
-    if (dot(target, target) > 0.0f) d = normalize(d * 0.4f + target * 0.6f);
-    IPLBinauralEffectParams params{};
-    params.direction = dot(d, d) > 0.0f ? IPLVector3{d.x, d.y, d.z} : IPLVector3{0, 0, -1};
-    params.interpolation = IPL_HRTFINTERPOLATION_BILINEAR;
-    params.spatialBlend = 1.0f;
-    params.hrtf = hrtf;
-    float* planes[]{ears[0], ears[1]};
-    IPLAudioBuffer in{1, kFrames, &samples};
-    IPLAudioBuffer out{2, kFrames, planes};
-    iplBinauralEffectApply(effects[index], &params, &in, &out);
-    for (int i = 0; i < kFrames; ++i) {
-      left[i] += ears[0][i];
-      right[i] += ears[1][i];
-    }
-  }
-};
+using Binaural = BinauralBank<kSpatialPlanes>;
 
 // The subwoofer is not a point source. A 120 Hz Butterworth low-pass also
 // delays the bass by roughly the same 2 ms as the direct binaural path.

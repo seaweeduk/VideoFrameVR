@@ -22,10 +22,10 @@ struct MovieTvSettings {
   // steps typed into show in Settings' own panel, the others in the dialog.
   struct Form {
     enum Step { Idle, External, Address, Token, Submitted, Finding, Checking, Method, Username, Password, SigningIn,
-                QuickConnect, Linking, Choosing, Review, Rename };
+                QuickConnect, Linking, Choosing, Review, Rename, Forget };
     Step step = Idle;
     std::string address, username, secret;
-    std::string server, alias;  // saved server ID for Rename or Relink
+    std::string server, alias;  // saved server ID for Rename, Forget or Relink
     std::string relink;  // local to this saved sign-in form, not the server ID
     MovieTvView::Nearby::Suggestion suggestion;  // the discovered server, separate from the typed address
     MovieTvView::Checked checked;

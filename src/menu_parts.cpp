@@ -1054,7 +1054,8 @@ Menu::Impl::DialogLayout::~DialogLayout() {
   double y = std::round(top + (kBrowserHeight - top - h) / 2);
   if (y < top + kit::kSpaceWide)
     y = std::max(std::round((kBrowserHeight - h) / 2), kBrowserHeight - kit::kSpaceWide - h);
-  const double x = kPageCenterX - w_ / 2;
+  if (m.setupShown()) y = std::round((kSetupHeight - h) / 2);
+  const double x = (m.setupShown() ? kSetupWidth / 2 : kPageCenterX) - w_ / 2;
   DialogShown& shown = m.dialogShown_;
   shown = {x, y, w_, h, std::move(texts_)};
   for (DialogShown::Text& t : shown.texts) {

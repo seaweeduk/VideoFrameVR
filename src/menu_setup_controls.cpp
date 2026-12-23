@@ -382,7 +382,6 @@ void SetupPages::drawControls(Impl& m, cairo_t* cr) {
   const ControllerStrings& t = m.text().controls;
   const Palette pal = m.palette();
   drawHead(m, cr, st.controlsTitle, st.controlsText);
-  drawDots(m, cr);
   const SetupControls& c = m.setup_->controls;
   if (!c.art) return;
   if (c.labels.empty()) {  // no controller is on

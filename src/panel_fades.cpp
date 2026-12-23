@@ -193,21 +193,24 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
         if (!panelOn[id] && item.hover && !(item.hover->fade > 0)) item.hover.reset();
       }
     }
+    float pointerOpacity = menuOpacity;
     if (panel.open && menu.panelShown(kSetup)) {
       PanelItem item;
       item.texture = textures[kSetup];
       item.curved = panel.panel(menu, kSetup);
       item.opacity = setupPlacement.opacity();
-      if (setupIntro.playing(now)) {  // its layers under the page, which fades in last
+      if (setupIntro.playing()) {  // its layers under the page, which fades in last
         setupIntro.addUnder(overlays, menu, *item.curved, item.opacity, now);
-        item.opacity *= setupIntro.pageOpacity(now);
+        const float page = setupIntro.pageOpacity(now);
+        item.opacity *= page;
+        pointerOpacity *= page;
       }
       PanelHover hover;
       if (menu.hoverLook(kSetup, hover)) item.hover = hover;
-      overlays.push_back(item);
+      if (item.opacity > 0) overlays.push_back(item);
     }
     if (opacity[kMain] > 0) seekPreview.addTo(overlays, opacity[kMain]);  // with the strip
-    if (menuOpacity > 0) addPointer(overlays, frame, menuOpacity);
+    if (pointerOpacity > 0) addPointer(overlays, frame, pointerOpacity);
   } else if (heldStrip) {
     // A held seek with the menu closed: the strip alone, no pointer.
     PanelItem item;

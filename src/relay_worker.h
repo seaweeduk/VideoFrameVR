@@ -25,10 +25,13 @@ struct RelayLink::Shared {
   // what it plays smoothly.
   std::string deviceName;
   Decodes decodes;
+  bool autoConnect = true;  // no saved PC connections for temporary discovery
 
   // From the frame loop.
   bool refuse = false;  // opens are refused (setup, the app lock)
   bool sponsorBlock = false;
+  bool setup = false;   // the unlocked setup can still configure devices
+  bool commitSetup = false;
   Report report;
   bool changed = false;  // ... sent at once (with the gap) after this
   bool settingsShown = false;

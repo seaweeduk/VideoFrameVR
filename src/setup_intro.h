@@ -1,34 +1,33 @@
 #pragma once
 
 #include "frame_scene.h"
+#include "intro_audio.h"
 #include "menu.h"
 #include "xmath.h"
 
 #include <variant>
 #include <vector>
 
-// Welcome's intro (docs/alpha/first-run.md, step 1), about 4 s, as the
-// prototype times it: the sky fades in, the panel appears, the icon builds
-// itself (the two circles slide together, their overlap lights, the play
-// button pops in, then the tile), then the name, then the rest of the page.
-// Its layers are drawn once (Menu::setupIntroPiece()), before it starts;
-// each frame only places and fades them, on the GPU, and once it has played
-// they are dropped. Any button skips it. Once a run.
+struct MenuPanels;
+
+// Welcome's intro starts once, on placement. Two streams of light trace
+// the icon and settle onto the panel. The score outlasts the animation.
 class SetupIntro {
  public:
-  // Each frame while setup runs: it starts as the panel is placed.
-  void update(double now, bool placed, Menu& menu);
-  // A press while it plays: played.
-  void skip(Menu& menu);
-  bool playing(double now) const;
+  explicit SetupIntro(bool show) { if (!show) state_ = Played{}; }
+  bool due() const { return std::holds_alternative<Due>(state_); }
+  bool playing() const { return std::holds_alternative<Playing>(state_); }
+  // After placement. True once, when Welcome becomes interactive.
+  bool update(double now);
+  bool sounding() const { return audio_ != nullptr; }
+  void listen(Vec3 head, Quat rotation, const MenuPanels& panels, const Menu& menu);
   // The page (kSetup's texture), which fades in last.
   float pageOpacity(double now) const;
-  // Under the page: the empty panel, the icon's parts and the name, on
+  // Under the page: the empty panel, the icon, name and particles, on
   // `panel` (the setup panel's), `opacity` the panel's own.
   void addUnder(std::vector<OverlayDraw>& overlays, Menu& menu, const CurvedPanel& panel,
                 float opacity, double now) const;
-  // Over everything, last: black, fading as the sky comes in; all black
-  // before it starts, nothing once played.
+  // Over the environment, behind the particles and page.
   void addCover(std::vector<OverlayDraw>& overlays, Menu& menu, Vec3 headPos, Quat headRot,
                 double now) const;
 
@@ -36,10 +35,10 @@ class SetupIntro {
   // Due until the panel is placed, all black meanwhile.
   struct Due {};
   struct Playing {
-    double start = 0;
+    double start = 0;  // flight starts at zero; the stars fade in during negative time
   };
   struct Played {};
-  void played(Menu& menu);
-
   std::variant<Due, Playing, Played> state_;
+  Mat4 soundSpace_;
+  std::unique_ptr<IntroAudio> audio_;
 };

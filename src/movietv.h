@@ -401,6 +401,7 @@ struct MovieTvView {
     struct Suggestion {
       std::string id, name;
       std::string address;  // display only, host and port; selection still uses the opaque ID
+      std::string saved;  // a saved server on that machine, to hide the row; another account can still add it
     };
     std::string service;
     std::vector<Suggestion> choices;
@@ -430,6 +431,10 @@ struct MovieTvView {
     std::optional<Form> form;  // password form only, never an account-service offer
   };
   std::optional<Relink> relink;  // saved row targeted by this setup, absent for Add
+  // First-run setup's search, apart from `setup`: one list per service that
+  // can be searched, in the services' order, kept until the search is stopped.
+  std::vector<Nearby> nearby;
+  bool scanning = false;
   struct Open {
     MovieTvPlay play;
     std::optional<MovieTvError> error;  // pending until resolution fails or the player takes over

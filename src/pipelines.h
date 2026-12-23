@@ -32,6 +32,7 @@ class Pipelines {
     kScreen,
     kPanel,
     kPointer,
+    kConstellation,   // first-run animation only
     kSeatStar,
     kPreview,
     kSurroundMask,
@@ -147,7 +148,8 @@ class Pipelines {
 
   // distancePass, reachPass: the colour key's mask passes (KeyMask).
   bool init(GpuContext& gpu, const EyeTargets& targets,
-            VkRenderPass distancePass, VkRenderPass reachPass);
+            VkRenderPass distancePass, VkRenderPass reachPass, bool intro);
+  void dropIntro();
   // The video's pipelines for Q10C decoder frames (Frame, DirectVideo): the
   // unsharpened surround (its common modes too), its mask-first versions
   // (one for each MaskColours), its colour key and the screen, and HDR
@@ -343,7 +345,7 @@ class Pipelines {
                    Variants& variants, VkPipelineLayout layout);
   template <size_t N>
   void addRecipes(std::vector<Job>& jobs, const Recipe (&recipes)[N], Variants* pipelines,
-                  VkPipelineLayout layout, VkPipelineLayout keyLayout);
+                  VkPipelineLayout layout, VkPipelineLayout keyLayout, const Recipe* skip = nullptr);
   // Makes decoder frames' own layout (setLayout and the same push constants)
   // and adds their general pipelines (kDirect...).
   // The colour key's has keyLayout (with maskSetLayout as set 1).

@@ -297,7 +297,7 @@ add_executable(videoframevr
   src/menu_movietv_title.cpp
   src/menu_setup.cpp
   src/menu_setup_controls.cpp
-  src/menu_setup_stash.cpp
+  src/menu_setup_media.cpp
   src/menu_setup_folders.cpp
   src/menu_setup_network.cpp
   src/menu_stash_covers.cpp
@@ -378,6 +378,7 @@ add_executable(videoframevr
   src/stream_switch.cpp
   src/setting_commands.cpp
   src/settings.cpp
+  src/intro_audio.cpp
   src/setup_input.cpp
   src/setup_intro.cpp
   src/setup_placement.cpp
@@ -450,6 +451,12 @@ if(VIDEOFRAMEVR_SPATIAL_AUDIO)
   target_compile_definitions(videoframevr PRIVATE HAVE_STEAM_AUDIO)
   target_include_directories(videoframevr SYSTEM PRIVATE "${STEAM_AUDIO_INCLUDE_DIR}")
   target_link_libraries(videoframevr PRIVATE "${STEAM_AUDIO_LIBRARY}")
+  # Already present for FFmpeg and mpv in the release runtime.
+  pkg_check_modules(INTRO_AUDIO REQUIRED IMPORTED_TARGET opus libpulse)
+  set(score "${CMAKE_CURRENT_SOURCE_DIR}/packaging/welcome.score")
+  set_source_files_properties(src/intro_audio.cpp PROPERTIES
+    OBJECT_DEPENDS "${score}" COMPILE_DEFINITIONS "INTRO_SCORE=\"${score}\"")
+  target_link_libraries(videoframevr PRIVATE PkgConfig::INTRO_AUDIO)
   set(acoustic_bake "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms/acoustics.py")
   set(acoustic_data "${CMAKE_CURRENT_BINARY_DIR}/generated/acoustic_seats.inc")
   file(GLOB acoustic_rooms CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms/*.room")
@@ -522,6 +529,8 @@ foreach(shader IN ITEMS
     afterglow_horizon.frag
     afterglow_stars.vert
     afterglow_stars.frag
+    constellation.vert
+    constellation.frag
     afterglow_light.vert
     afterglow_light.frag
     afterglow_pool.frag

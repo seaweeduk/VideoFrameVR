@@ -163,36 +163,6 @@ bool StashCommands::handle(const MenuCommand& c) {
   return true;
 }
 
-void StashCommands::connectInSetup(const MenuCommand& c) {
-  // Connected in setup, as Settings sets it (the kind that answered
-  // in its value), and setup ends there: its first sync starts at
-  // once, and its folders are looked for once it is done, in the
-  // places ticked too.
-  const ServerKind kind = static_cast<ServerKind>(static_cast<int>(c.value));
-  const size_t line = c.path.find('\n');
-  const std::string url = c.path.substr(0, line);
-  const std::string key = line == std::string::npos ? "" : c.path.substr(line + 1);
-  const std::string unverifiedHost = c.option ? stashHost(url) : std::string();
-  const bool same = stash && settings.stash.kind == kind && settings.stash.url == url &&
-                    settings.stash.apiKey == key &&
-                    settings.stash.unverifiedHost == unverifiedHost;
-  useServer(settings.stash, settings.otherServers, kind);
-  // Another server than this kind had: nothing is sent to it unasked, and
-  // none of the last one's folders.
-  if (StashAddress(url).server != StashAddress(settings.stash.url).server) {
-    settings.stash.writeBack = false;
-    settings.stash.folders.clear();
-  }
-  settings.stash.enabled = true;
-  settings.stash.url = url;
-  settings.stash.apiKey = key;
-  settings.stash.unverifiedHost = unverifiedHost;
-  settings.stash.card = false;
-  saveSettings(settings);
-  if (!same) restart();
-  std::printf("Setup: %s connected\n", mediaServer(kind).name());
-}
-
 void StashCommands::fill(MenuView& view) const {
   view.stash = &settings.stash;
   view.otherServers = &settings.otherServers;

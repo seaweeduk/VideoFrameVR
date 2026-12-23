@@ -54,6 +54,14 @@ struct Menu::Impl::MovieTvPages {
   struct Login {
     // Add a server, or sign in again to a saved one that still answers.
     static MenuCommand start(Impl& m, const MovieTvService& service, bool again);
+    // First-run setup's page lists every service and what its own search
+    // found, so these skip Settings' search: a service's tile, a found
+    // server's row, and a saved server's removal, asked in the dialog.
+    static MenuCommand manual(Impl& m, const MovieTvService& service);
+    static MenuCommand nearby(Impl& m, const MovieTvService& service, const MovieTvView::Nearby::Suggestion& found);
+    static MenuCommand forget(Impl& m, const std::string& server);
+    // Closes whatever is open here; the command ends a sign-in under way.
+    static MenuCommand cancel(Impl& m);
     // Before Settings is laid out: follows the setup, also one started
     // outside the menu, and opens or closes the dialog.
     static void sync(Impl& m, const MovieTvView& view);
@@ -64,10 +72,11 @@ struct Menu::Impl::MovieTvPages {
     static MenuCommand done(Impl& m);
    private:
     class Sheet;
+    static void begin(Impl& m, const MovieTvService& service);
+    static void confirmForget(Impl& m);
     static void syncRelink(Impl& m, const MovieTvView& view);
     static const MovieTvService* service(const Impl& m);
     static void close(Impl& m);
-    static MenuCommand cancel(Impl& m);
     static MenuCommand typeAddress(Impl& m);
     static MenuCommand link(Impl& m, const std::string& nearby = {});
     static MenuCommand find(Impl& m, bool password = false);

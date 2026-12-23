@@ -94,9 +94,7 @@ struct MenuCommand {
               SetKeyboardLayout,
               EndSetup,  // first-run setup ended: value 1 finished, 0 Set up later
               SetupPlaces,  // ... the places ticked so far, one per line in path
-              SetupStash,   // ... a server connected: its address, then its API key, in
-                            // path; its kind in value; option 1: its certificate
-                            // accepted unverified
+              ScanSetupServers, StopSetupScan,  // first-run discovery, independent of sign-in
               StashCard,  // the menu's "Use Stash?" card, used or dismissed
               DismissSetupBanner,  // the Library's "You're all set" after setup
               ToggleShowWhatsNew,  // What's new opens by itself after updates
@@ -171,7 +169,7 @@ struct MenuCommand {
   // screen setting 0..100, Packing (SetPacking), the flat screen's distance
   // and height in centimeters, its curve in percent, StashFormat
   // (SetStashFormat), PerformancePreset (ApplyPreset), ServerKind
-  // (SetStashServer, SetupStash, ForgetServer; UseServer, -1 for none), Recenter: 1 at
+  // (SetStashServer, ForgetServer; UseServer, -1 for none), Recenter: 1 at
   // once, 0 after two seconds to look where the front should be, an accent.h
   // preset or kAccentCustom (SetAccent, SetPointerColour), hue degrees
   // (SetAccentHue, SetPointerHue)
@@ -194,7 +192,7 @@ struct MenuCommand {
   // EnterPin: the digits.
   // SetMovieTvSkipIntro, SetMovieTvSkipCredits: saved server id.
   std::string path;
-  // SetFocus: the FocusControl; SeekTo: 1 = from the seek bar; SetupStash,
+  // SetFocus: the FocusControl; SeekTo: 1 = from the seek bar;
   // SetStashServer; OpenFile, OpenFileAt, Open: 1 = Shuffle from it, for the list it is
   // opened from. SetMovieTvSkipIntro, SetMovieTvSkipCredits, SetTwitchMuted:
   // SkipMode (0 floating, 1 playback bar, 2 automatic, 3 off).

@@ -118,6 +118,20 @@ struct Nearby {
   std::map<std::string, Found> choices;
 };
 
+// First-run setup searches each service apart from the sign-in under way.
+// An answer's rows stay selectable until the next answer replaces them.
+struct Scan {
+  struct Row {
+    std::string id;
+    Found found;
+  };
+  const MovieTvClient& client;
+  std::vector<Row> rows;
+  std::optional<MovieTvDiscovery> job;
+
+  explicit Scan(const MovieTvClient& searched) : client(searched) {}
+};
+
 struct Target {
   std::string service, suggestion;
   Found address;
@@ -309,6 +323,7 @@ struct MovieTvServers::Impl {
   // Target alone retains the exact address for a certificate retry.
   std::variant<View::Idle, View::EditingAddress, MovieTvDiscovery, Nearby, Inspecting, Target, Selected,
                SigningIn, Candidates, Verifying> setup;
+  std::list<Scan> scans;
   std::map<std::string, Reconnect> probing;
   std::map<std::string, std::shared_ptr<MovieTvAccess>> connected;
   std::map<std::string, std::shared_ptr<MovieTvAccount>> accounts;
@@ -551,6 +566,68 @@ struct MovieTvServers::Impl {
     ++view.revision;
   }
 
+  // Starting again cancels a search still under way.
+  void scan() {
+    if (scans.empty())
+      for (const auto* client : movieTvClients())
+        if (client->service().abilities.discovery) scans.emplace_back(*client);
+    for (auto& search : scans) search.job.emplace(search.client);
+    showScan();
+  }
+
+  void showScan() {
+    view.nearby.clear();
+    view.scanning = false;
+    for (const auto& search : scans) {
+      const auto& service = search.client.service().id;
+      View::Nearby list{service};
+      for (const auto& row : search.rows) {
+        const auto& machine = row.found.machineId;
+        const auto saved = std::find_if(store.servers.begin(), store.servers.end(), [&](const auto& s) {
+          return s.service == service && !machine.empty() && s.machineId == machine;
+        });
+        list.choices.push_back({row.id, row.found.name, nearbyAddress(row.found.base),
+                                saved == store.servers.end() ? std::string{} : saved->id});
+      }
+      view.nearby.push_back(std::move(list));
+      if (search.job) view.scanning = true;
+    }
+    ++view.revision;
+  }
+
+  void updateScan() {
+    bool changed = false;
+    for (auto& search : scans) {
+      MovieTvDiscovery::Result result;
+      if (!search.job || !search.job->take(result)) continue;
+      search.job.reset();
+      std::vector<Scan::Row> rows;
+      if (auto* servers = std::get_if<std::vector<Found>>(&result))
+        for (auto& found : *servers) {
+          // The same answer keeps its ID, so a row pressed during a repeat still resolves.
+          const auto old = std::find_if(search.rows.begin(), search.rows.end(), [&](const auto& row) {
+            return row.found.base == found.base && row.found.machineId == found.machineId;
+          });
+          rows.push_back({old == search.rows.end() ? MovieTvStore::newId() : old->id, std::move(found)});
+        }
+      search.rows = std::move(rows);
+      changed = true;
+    }
+    if (changed) showScan();
+  }
+
+  // A suggestion from the sign-in's own search, or from first-run setup's.
+  const Found* suggested(const std::string& service, const std::string& id) const {
+    if (const auto* list = std::get_if<Nearby>(&setup); list && list->service == service)
+      if (const auto found = list->choices.find(id); found != list->choices.end()) return &found->second;
+    for (const auto& search : scans) {
+      if (search.client.service().id != service) continue;
+      for (const auto& row : search.rows)
+        if (row.id == id) return &row.found;
+    }
+    return nullptr;
+  }
+
   void inspect(const Login& login) {
     const auto* client = movieTvClient(login.service);
     const auto* check = std::get_if<Login::Check>(&login.method);
@@ -584,11 +661,9 @@ struct MovieTvServers::Impl {
           (target.suggestion.empty() && challenge->address.base != target.address.base)) return;
       target = *challenge;
     } else if (!target.suggestion.empty()) {
-      const auto* list = std::get_if<Nearby>(&setup);
-      if (!list || list->service != login.service) return;
-      const auto found = list->choices.find(target.suggestion);
-      if (found == list->choices.end()) return;
-      target.address = found->second;
+      const auto* found = suggested(login.service, target.suggestion);
+      if (!found) return;
+      target.address = *found;
     }
     setup.emplace<Inspecting>(*client, std::move(target), check->unverifiedHost);
     if (!retry) view.relink.reset();
@@ -597,14 +672,13 @@ struct MovieTvServers::Impl {
   }
 
   void linkNearby(const std::string& service, const std::string& id) {
-    const auto* list = std::get_if<Nearby>(&setup);
-    if (!list || list->service != service) return;
-    const auto found = list->choices.find(id);
-    if (found == list->choices.end() || found->second.machineId.empty()) return;
+    const auto* found = suggested(service, id);
+    if (!found || found->machineId.empty()) return;
     const auto* client = movieTvClient(service);
     if (!client || client->service().abilities.linkSite.empty()) return;
-    LinkHint hint{service, found->second.machineId};
+    LinkHint hint{service, found->machineId};
     setup.emplace<SigningIn>(*client, Login{service}, store.device, Mode::Local).hint = std::move(hint);
+    view.relink.reset();
     view.setup = View::Linking{};
     ++view.revision;
   }
@@ -720,6 +794,7 @@ struct MovieTvServers::Impl {
     }
     saved(s.id).presets.reset();  // a later probe starts without this connection's suggestions
     save();
+    if (!scans.empty()) showScan();
     finish(View::Added{s.id});
     connect(std::move(ready));
   }
@@ -849,6 +924,7 @@ struct MovieTvServers::Impl {
 
   void update() {
     updateSetup();
+    updateScan();
     if (saving && saving->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
       view.saveFailed = !saving->get();
       saving.reset();
@@ -944,6 +1020,7 @@ struct MovieTvServers::Impl {
       rows.erase(std::find_if(rows.begin(), rows.end(), [&](const auto& s) { return s.id == it->id; }));
       list.erase(it);
       save();
+      if (!scans.empty()) showScan();
     } else if (c.type == MenuCommand::ClearMovieTvPictures) {
       ++shown(it->id).cleared;
       ++view.revision;
@@ -968,6 +1045,7 @@ bool MovieTvServers::opening() const { return impl_->opening.has_value(); }
 void MovieTvServers::shutdown() {
   impl_->finishOpen();
   impl_->setup.emplace<View::Idle>();
+  impl_->scans.clear();
   while (!impl_->connected.empty())
     impl_->disconnect(impl_->saved(impl_->connected.begin()->first));
   for (const auto& [id, attempt] : impl_->probing) impl_->endStreams(id);
@@ -1081,6 +1159,11 @@ bool MovieTvServers::handle(const MenuCommand& c) {
       if (commandInRange(c)) impl_->choose(c.path, static_cast<Mode>(c.option));
       return true;
     case MenuCommand::CancelMovieTv: impl_->finish(View::Idle{}); return true;
+    case MenuCommand::ScanSetupServers: impl_->scan(); return true;
+    case MenuCommand::StopSetupScan:
+      impl_->scans.clear();
+      impl_->showScan();
+      return true;
     case MenuCommand::RetryMovieTvSave: impl_->save(); return true;
     case MenuCommand::ToggleMovieTv: case MenuCommand::RetryMovieTv: case MenuCommand::SetMovieTvMode:
     case MenuCommand::SetMovieTvSkipIntro: case MenuCommand::SetMovieTvSkipCredits:

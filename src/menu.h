@@ -241,7 +241,7 @@ class Menu {
   // layers, drawn on the first call and dropped with dropSetupIntro() once
   // it has played; each the part of its texture it shows, and where on the
   // setup panel that ends up (layout pixels).
-  enum class IntroLayer { Backdrop, Tile, Blue, Green, Lens, Play, Name, Black, Count };
+  enum class IntroLayer { Backdrop, Brand, Name, Black };
   struct IntroPiece {
     const Texture* texture = nullptr;
     float u0 = 0, v0 = 0, u1 = 1, v1 = 1;

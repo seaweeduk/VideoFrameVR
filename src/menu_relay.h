@@ -19,7 +19,7 @@ struct RelayMenu {
   enum class Caller { Browser, Settings, Returning };
   Caller caller = Caller::Browser;
   struct Devices {
-    enum class View { List, Add, Frame, Computer, Confirm, Forget };
+    enum class View { List, Setup, Add, Pairing, Frame, Computer, Confirm, Forget };
     View view = View::List;
     std::string pc;
     size_t saved = 0, found = 0;
@@ -85,6 +85,9 @@ struct Menu::Impl::RelayPages {
   static void show(Impl& m);  // the page, as it was left
   static bool showAgain(Impl& m);  // ... unless Relay is off
   static void leave(Impl& m);
+  static bool setupOffered(const Impl& m);
+  static MenuCommand setUp(Impl& m);
+  static std::string setupStatus(const Impl& m);
   // Info uses the browser's pictures while the selected video is on screen.
   static double layoutInfo(Impl& m, double leftY);
   static void leaveInfo(Impl& m);
@@ -115,6 +118,7 @@ struct Menu::Impl::RelayPages {
 
  private:
   friend class RelayDialog;
+  static const char* localSetupStatus(const Impl& m);
   static void syncDialog(Impl& m);
   static void follow(Impl& m);
   static void report(Impl& m);

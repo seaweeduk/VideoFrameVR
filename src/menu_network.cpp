@@ -547,7 +547,8 @@ void Menu::Impl::updateNetwork() {
   const bool searching = network_.discovery.scanning();
   const bool found = network_.discovery.poll();
   if (found || (searching && !network_.discovery.scanning())) {
-    if (setup_ ? setup_->step == SetupMenu::Step::Folders : networkList() || (page_ == Page::Network && found)) {
+    if (setup_ ? setup_->step == SetupMenu::Step::Folders || setup_->step == SetupMenu::Step::Media
+               : networkList() || (page_ == Page::Network && found)) {
       dirty_ = true;
     } else if (page_ == Page::Network) {
       for (const Button& b : buttons_)

@@ -169,7 +169,8 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetKeyboardLayout: return "SetKeyboardLayout";
     case C::EndSetup: return "EndSetup";
     case C::SetupPlaces: return "SetupPlaces";
-    case C::SetupStash: return "SetupStash";
+    case C::ScanSetupServers: return "ScanSetupServers";
+    case C::StopSetupScan: return "StopSetupScan";
     case C::StashCard: return "StashCard";
     case C::DismissSetupBanner: return "DismissSetupBanner";
     case C::ToggleShowWhatsNew: return "ToggleShowWhatsNew";
@@ -472,7 +473,7 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, -1, static_cast<int>(ServerKind::Xbvr));
     case C::ForgetServer:
       return within(v, 0, static_cast<int>(ServerKind::Xbvr)) && v == static_cast<int>(v);
-    case C::SetStashServer: case C::SetupStash:
+    case C::SetStashServer:
       return within(v, 0, static_cast<int>(ServerKind::Xbvr));
     case C::SetStashFormat:
       return within(v, 0, static_cast<int>(StashFormat::Flat));
@@ -519,6 +520,8 @@ bool commandInRange(const MenuCommand& c) {
       return movieId(c.path) && !c.option && !v;
     case C::ForgetMovieTv:
       return movieId(c.path) && (c.option == 0 || c.option == 1);
+    case C::ScanSetupServers: case C::StopSetupScan:
+      return false;  // Only setup starts and stops the combined search.
     case C::CancelMovieTv: case C::RetryMovieTvSave:
       return c.path.empty() && !c.option && !v && !c.login && !c.movie && !c.stream && !c.streamSetting;
     case C::SetMovieTvSkipIntro: case C::SetMovieTvSkipCredits: case C::SetTwitchMuted:

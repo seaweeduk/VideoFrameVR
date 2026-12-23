@@ -107,7 +107,7 @@ void StashPages::update(Impl& m) {
       now.scenes != st.status.scenes || now.libraryMatched != st.status.libraryMatched) {
     st.status = now;
     // ... and the pages waiting for a first copy say what the sync does.
-    if (settings || (m.stashPage() && !catalog(m))) m.dirty_ = true;
+    if (settings || m.setupShown() || (m.stashPage() && !catalog(m))) m.dirty_ = true;
   }
   const long minute = static_cast<long>(std::time(nullptr) / 60);  // "synced 2 min ago"
   if (minute != st.minute) {
@@ -299,7 +299,7 @@ bool StashPages::draftUnverified(Impl& m) {
 // the server's fields are saved (from the user name, on to the password).
 MenuCommand StashPages::submitText(Impl& m) {
   StashMenu& st = state(m);
-  if (m.page_ == Menu::Impl::Page::Settings) {
+  if (m.settingsPages_.panel == Menu::Impl::SettingsPanel::ServerEditor) {
     if (st.field == kStashUser) {
       st.field = kStashPassword;
       m.dirty_ = true;
