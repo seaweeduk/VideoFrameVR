@@ -1,3 +1,4 @@
+#include "accent.h"
 #include "app_lock.h"
 #include "autofocus.h"
 #include "bars_probe.h"
@@ -278,11 +279,17 @@ int run(Options opts) {
   // --first-run holds settings.conf writes, but explicit server and device
   // actions can take effect immediately.
   const bool setupForced = opts.firstRun;
-  const bool freshProfile = newProfile();  // for What's new below
+  const bool freshProfile = newProfile();
   SetupChoices setupChoices;
   const bool showSetup = setupAtStart(opts, setupChoices);
   if (setupForced) holdSettings(true);
   Settings settings = loadSettings();
+  if (freshProfile) {
+    // Save these as choices so missing keys still mean Orange and, on the Frame, Off.
+    settings.pointer.preset = pointerPreset("teal");  // Sky blue
+    if (kStandaloneHeadset) settings.environment = Environment::NightSky;
+    saveSettings(settings);
+  }
   setLanguage(showSetup && !setupChoices.language.empty() ? setupChoices.language
                                                           : settings.language);
   std::string serverNamed = serverNameNow(settings, showSetup);

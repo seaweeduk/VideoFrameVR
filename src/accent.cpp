@@ -166,7 +166,7 @@ int accentPreset(const std::string& code) {
 namespace {
 
 // Linear, by preset: each hue at its most vivid (as for a custom hue), but
-// Sky blue as SteamVR's dot (#6DBAD8) and orange as the pointer always was.
+// Sky blue matches SteamVR's dot (#6DBAD8) and orange keeps the original pointer colour.
 constexpr float kPointerPresets[kAccentPresets][3] = {
     {0.0263f, 0.2136f, 1.0f},    {0.1529f, 0.4910f, 0.6867f}, {0.0f, 0.9823f, 0.0666f},
     {1.0f, 0.25f, 0.0f},         {1.0f, 0.0f, 0.0242f},    {1.0f, 0.0012f, 0.3968f},

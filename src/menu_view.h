@@ -19,6 +19,7 @@
 #include "headset_battery.h"
 #include "open_request.h"
 #include "performance_preset.h"
+#include "platform.h"
 #include "playback_failure.h"
 #include "playback_state.h"
 #include "release_update.h"
@@ -202,7 +203,7 @@ struct MenuViewLayout {
   bool showPerformance = false;  // the performance readout, this run's (--show-performance)
   bool vibration = true;        // controllers buzz on clicks, seeks and grabs
   bool showControllerModels = true;
-  bool headsetBattery = false;   // Frame: the battery before the strip's Quit
+  bool headsetBattery = kStandaloneHeadset;  // Frame: the battery before the strip's Quit
   std::optional<bool> desktopPreview;  // absent without a mirror window
   bool menuDepth = true;        // the menu over 3D video in front of what's behind it (Settings::menuDepth)
   bool menuTilt = false;        // Settings::menuTilt
@@ -293,7 +294,7 @@ struct MenuViewRows {
   int surroundDb = 0, lfeDb = 0, audioTrimMs = 0;
   ScreenView screen;
   int subtitleSize = 100, subtitleRaise = 0, subtitleDistance = 150;  // see Settings
-  int menuNearest = 30;         // Settings::menuNearest, cm
+  int menuNearest = 40;         // Settings::menuNearest, cm
   int menuDistance = 150;       // Settings::menuDistance, cm
   int seatedEyeHeight = 0;      // cm relative to the seat
   int pointerHue = PointerColour{}.hue;  // Settings::pointer's, for Custom
