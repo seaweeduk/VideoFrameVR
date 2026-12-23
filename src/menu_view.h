@@ -16,6 +16,7 @@
 #include "foveation_level.h"
 #include "headset_battery.h"
 #include "performance_preset.h"
+#include "playback_failure.h"
 #include "playback_state.h"
 #include "release_update.h"
 #include "script_player.h"
@@ -120,7 +121,6 @@ struct ControlsView {
 
 // A change of any of these lays the whole menu out again.
 struct MenuViewLayout {
-  bool gpuMemoryFailed = false;  // the video image could not fit in GPU memory
   bool halfPacked = false;  // flat 3D shown with half-squeezed eyes (chosen by hand)
   bool fixedScreen = false;  // the room sets the screen's size and position
   std::optional<bool> inRecommendedSeat;  // absent unless the visible room offers a choice
@@ -138,9 +138,9 @@ struct MenuViewLayout {
   bool secondLayerHidden = false;  // ... hidden by hand
   bool opacityApplies = false;  // the runtime blends the video over the room
   std::string currentFile;
-  bool playbackFailed = false;  // the current video couldn't be played
-  bool discEncrypted = false;   // ... because it is an encrypted disc image
-  bool decoderBusy = false;     // ... because the decoder is busy (decoder_holders.h)
+  // The current video couldn't be played: the notice in its place that
+  // says why (PlaybackSession::loadingNotice()).
+  std::optional<LoadingNotice> playbackFailed;
   bool floatingSubtitles = false;
   // The current video is a link or a partial download: no file to delete or
   // find in Stash, and its data arrives as it plays (the strip's buffered band).
@@ -216,11 +216,11 @@ struct MenuViewLayout {
 // doesn't compile.
 inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
   const auto fields = [](const MenuViewLayout& v) {
-    const auto& [gpuMemoryFailed, halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey,
-                 keyColour, fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
+    const auto& [halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
+                 fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                  packedAlpha, maskFormat, maskLayers,
-                 secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
-                 decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
+                 secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
+                 streaming, recordless, videoWidth, videoHeight, environment,
                  playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                  roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                  spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
@@ -233,10 +233,10 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
                  downloadsTo, deletable] = v;
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
-                    fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote, gpuMemoryFailed,
+                    fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                     packedAlpha, maskFormat, maskLayers,
-                    secondLayerHidden, opacityApplies, currentFile, playbackFailed, discEncrypted,
-                    decoderBusy, floatingSubtitles, streaming, recordless, videoWidth, videoHeight, environment,
+                    secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
+                    streaming, recordless, videoWidth, videoHeight, environment,
                     playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                     roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                     spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,

@@ -17,7 +17,8 @@ class VideoPlayer;
 // runs in this frame's poll; each line is answered. Answers are given as
 // lines are read, before the frame runs the commands: a status asked in the
 // same frame as a command shows the state before it. {"get": "status"} is
-// answered with what plays (PlaybackStatus), whether the menu is open, the
+// answered with what plays (PlaybackStatus; while it failed, why as
+// failureCode() names it), whether the menu is open, the
 // player's load count and, while it counts them, its frame and drop counts.
 // Without the flag there
 // is no socket and update() does nothing. Render thread only: one

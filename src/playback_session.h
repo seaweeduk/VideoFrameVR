@@ -3,6 +3,7 @@
 #include "after_video.h"
 #include "decoder_holders.h"
 #include "gesture_input.h"
+#include "playback_failure.h"
 #include "video_check.h"
 #include "video_format.h"
 
@@ -46,33 +47,17 @@ struct PlaybackStatus {
   // asleep keeps its own.
   double position, duration;
   // `paused`: what it plays on to, kept while the decoder sleeps. `ended`:
-  // this file's, as position. `loading`, `failed`: a photo's own, not the
-  // player's.
-  bool paused, ended, loading, failed, seeking;
+  // this file's, as position. `loading`, `failure`: a photo's own, not the
+  // player's (Error when it can't be shown).
+  bool paused, ended, loading;
+  PlaybackFailure failure;
+  bool seeking;
   // A video that goes on, once any seek lands: not paused, asleep
   // (the session hidden), at its end, loading or failed.
   bool playing;
   // ... and goes on now: not seeking either.
   bool moving;
 };
-
-// What the notice in place of the picture says while a file opens, or why
-// it doesn't play (PlaybackSession::loadingNotice()).
-enum class LoadingNotice {
-  Loading,
-  FreeingDecoder,  // the Frame's decoder, from Steam (decoder_holders.h)
-  WaitingForDownload,
-  Buffering,
-  // Why it doesn't play: shown with a warning.
-  PhotoFailed,
-  NoGpuMemory,
-  DiscEncrypted,
-  DecoderBusy,
-  PartialDownloadFailed,
-  PlaybackFailed,
-};
-bool loadingNoticeWarns(LoadingNotice notice);
-const char* loadingNoticeText(LoadingNotice notice);
 
 // What plays: opening and closing videos and photos, Previous and Next
 // through a folder or a list, what happens at a video's end, the slideshow,

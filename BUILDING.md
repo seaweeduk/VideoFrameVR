@@ -106,4 +106,9 @@ socket at PATH: one JSON object a line, a command by its `MenuCommand` name
 (`{"command": "Seek", "value": 10}`) or `{"get": "status"}`, each answered.
 A command with a value its handler can't take is refused, and so is
 deleting (`RequestDelete`, `DeleteFile`, `CancelDelete`): that is done in
-the menu's dialog, by a person.
+the menu's dialog, by a person. While what is open can't be played, the
+status has `"failed": true` and a `reason`: `unreachable` (its server
+wasn't reached), `refused` (the server answered with an error),
+`not_video` (what arrived isn't a video, such as a web page),
+`decoder_refused` (the headset's decoder refused it), `gpu_memory` (not
+enough GPU memory for its picture) or `other`.

@@ -13,7 +13,6 @@ class RunningVideo;
 class VideoPlayer;
 struct MenuCommand;
 struct MenuPanels;
-struct MenuView;
 struct Settings;
 
 // The Frame's decoder refused a video while Steam holds part of it
@@ -37,7 +36,6 @@ class DecoderRescue {
   void opened(bool opened);
   // MenuCommand::FreeDecoder; false for any other command.
   bool handle(const MenuCommand& c);
-  void fill(MenuView& view) const;
   // Why the playing video's decoder refused it, as far as is known: No
   // unless it did.
   decoder_holders::Busy busy() const;

@@ -11,6 +11,9 @@ Strings frenchStrings(const Strings& english) {
   s.gpuMemoryWarningDetail = "Il n'y a pas assez de mémoire graphique pour lire cette vidéo.";
   s.discEncrypted = "Cette image disque est chiffrée et ne peut pas être lue.";
   s.partialFailed = "Impossible de lire ce téléchargement pour l'instant. Il sera peut-être lisible une fois terminé.";
+  s.serverUnreachable = "Impossible de joindre le serveur. Vérifiez la connexion et réessayez.";
+  s.serverRefused = "Le serveur a refusé cette vidéo ou ne l'a pas.";
+  s.notVideo = "Ce n'est pas une vidéo. Il peut s'agir d'une page web ou d'un fichier endommagé.";
   s.photoFailed = "Impossible d'afficher cette photo. Essayez un autre fichier.";
   s.format = "Format";
   s.projections[0] = "Écran";

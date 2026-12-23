@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gl_util.h"
+#include "playback_failure.h"
 #include "playback_state.h"
 #include "player_sleep.h"
 #include "download_edge.h"
@@ -208,6 +209,8 @@ class VideoPlayer {
   // already be in texture(); otherwise the texture can hold the last file.
   bool loading() const { return firstFrame_ != FirstFrame::Shown || (leadIn_ && !failed()); }
   bool failed() const { return failure_ != Failure::None; }
+  // ... and why.
+  PlaybackFailure failure() const { return failure_; }
   // A video that has shown a frame stands still for its data (mpv's
   // paused-for-cache), for longer than a moment: not while it loads, a
   // seek is on its way, it sleeps or wakes, is paused or at its end. Also a
@@ -410,12 +413,8 @@ class VideoPlayer {
   uint64_t trackRequest_ = 0;
   bool hardwareAv1_ = false;  // hwdec-codecs includes AV1
   std::atomic<bool> remoteFailed_{false};  // a remote file's read, or Stash's stream
-  // Why playback failed: the last file didn't close in time (the load goes
-  // on if it closes after all: onStartFile()); an error; the hardware decoder
-  // refused the video; its image doesn't fit in GPU memory. A failure keeps
-  // the weightiest of its reasons, the last of these: any other outweighs a
-  // close that may still come.
-  enum class Failure { None, CloseTimedOut, Error, DecoderRefused, GpuMemory };
+  // Why playback failed (a close timed out is withdrawn by onStartFile()).
+  using Failure = PlaybackFailure;
   Failure failure_ = Failure::None;
   void fail(Failure why) { failure_ = std::max(failure_, why); }
   // The opening, or the video playing, failed: its first frame is waited
@@ -428,6 +427,11 @@ class VideoPlayer {
   // A failure the log told of (the headset's decoder can't start the
   // video), made once the events are read (stopFailedPlayback()).
   std::optional<Failure> logFailure_;
+  // What the log told of the network's or the server's answer while the
+  // file opened (opening_ Started), for an error that ends its opening
+  // (onEndFile(); a line after it raises the failure itself): Error, an
+  // error that says no more, when it told nothing.
+  Failure openingTold_ = Failure::Error;
   // The video image's GPU memory: enough; not enough, the size asked again
   // at gpuRetryAt_ (seconds, steady clock), once old images had time to
   // retire; asked again; still not enough: the open fails (stopFailedPlayback()).

@@ -11,6 +11,9 @@ Strings japaneseStrings(const Strings& english) {
   s.gpuMemoryWarningDetail = "この動画を再生するためのGPUメモリが足りません。";
   s.discEncrypted = "このディスクイメージは暗号化されているため再生できません。";
   s.partialFailed = "このダウンロードはまだ再生できません。完了すると再生できる場合があります。";
+  s.serverUnreachable = "サーバーに接続できません。接続を確認して、もう一度お試しください。";
+  s.serverRefused = "サーバーがこの動画を拒否したか、動画がありません。";
+  s.notVideo = "これは動画ではありません。Webページか破損したファイルの可能性があります。";
   s.photoFailed = "この写真を表示できません。別のファイルをお試しください。";
   s.format = "形式";
   s.projections[0] = "スクリーン";

@@ -269,7 +269,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     const PlaybackStatus status = session.status();
     using Mode = RoomLights::Mode;
     const bool opening = pictureOpen && status.video && status.loading && !status.paused;
-    if (status.failed || status.ended || (!videoImage && !opening))
+    if (status.failure != PlaybackFailure::None || status.ended || (!videoImage && !opening))
       around.room = Mode::House;
     else
       around.room = opening || status.playing || stickSeek.pausedForSeek() ? Mode::Playing : Mode::Paused;
