@@ -1440,6 +1440,7 @@ Strings frenchStrings(const Strings& english) {
   s.movieTv.decade = "Décennie";
   s.movieTv.ageRating = "Classement par âge";
   s.movieTv.resolution = "Résolution";
+  s.movieTv.dynamicRange = "Plage dynamique";
   s.movieTv.sd = "SD";
   s.movieTv.hd = "HD";
   s.movieTv.fourK = "4K";

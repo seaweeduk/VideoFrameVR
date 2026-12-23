@@ -460,6 +460,8 @@ MovieTvResult<PreparedStream> MovieTvAccess::prepare(const MovieTvTitle& title, 
     result.sourceKbps = std::max(result.sourceKbps, double(part.kbps));
   else if (version.parts.size() == 1 || !result.sourceKbps)
     result.sourceKbps = std::max(result.sourceKbps, double(version.kbps));
+  if (delivery.connectionKbps > 0 && (!result.sourceKbps || delivery.connectionKbps < result.sourceKbps))
+    result.sourceKbps = delivery.connectionKbps;
   if (origin_.route == MovieTvRoute::Relay)
     result.sourceKbps = std::min(result.sourceKbps, double(client_.service().abilities.relayKbps));
   return result;

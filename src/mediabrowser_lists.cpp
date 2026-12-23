@@ -1,52 +1,48 @@
-#include "jellyfin_browse.h"
-
-#include "jellyfin_client.h"
-#include "jellyfin_items.h"
-#include "jellyfin_request.h"
+#include "mediabrowser_browse.h"
+#include "mediabrowser_items.h"
 #include "strings.h"
 
-namespace jellyfin {
+namespace mediabrowser {
 
-std::string listPath(const MovieTvHome& home, const MovieTvQuery& query) {
+std::string listPath(const Api& api, const Paths& paths, const MovieTvHome& home, const MovieTvQuery& query) {
   using Source = MovieTvQuery::Source;
   if (!query.filters.empty() || !query.sort.empty()) return {};
+  const auto recursive = paths.items + "?Recursive=true&IncludeItemTypes=";
   if (query.source == Source::Playlists && query.id.empty())
-    return "/Items?Recursive=true&IncludeItemTypes=Playlist&MediaTypes=Video&SortBy=SortName";
+    return recursive + "Playlist&SortBy=SortName" + (api.videoPlaylists ? "&MediaTypes=Video" : "");
   if (query.source == Source::Tag) {
     if ((query.tagKind != "Genres" && query.tagKind != "Tags") || query.id.find('|') != query.id.npos) return {};
     const auto value = encode(query.id);
     if (value.empty()) return {};
-    return "/Items?Recursive=true&IncludeItemTypes=Movie,Series&SortBy=SortName&" + query.tagKind + "=" + value;
+    return recursive + "Movie,Series&SortBy=SortName&" + query.tagKind + "=" + value;
   }
   if (!key(query.id)) return {};
   if (query.source == Source::Person)
-    return "/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=People&SortBy=SortName&PersonIds=" + query.id;
-  if (query.source == Source::Playlist) return "/Playlists/" + query.id + "/Items?Fields=SortName";
+    return recursive + "Movie,Series&Fields=People&SortBy=SortName&PersonIds=" + query.id;
+  if (query.source == Source::Playlist) return "/Playlists/" + query.id + "/Items" + paths.playlistItems;
   if (query.source == Source::Collections && library(home, query.id))
-    return "/Items?Recursive=true&IncludeItemTypes=BoxSet&SortBy=SortName&ParentId=" + query.id;
-  const auto children = "/Items?Recursive=false&ParentId=" + query.id;
+    return recursive + "BoxSet&SortBy=SortName&ParentId=" + query.id;
+  const auto children = paths.items + "?Recursive=false&ParentId=" + query.id;
   if (query.source == Source::Collection) return children + "&IncludeItemTypes=Movie,Series,Video,Episode";
   if (query.source == Source::Folder)
     return children + "&IncludeItemTypes=Folder,Movie,Series,Episode,Season,Video"
-                      "&SortBy=SortName&CollapseBoxSetItems=false";
+                      "&SortBy=SortName" + api.groupOverride;
   if (query.source == Source::Seasons)
-    return children + "&IsMissing=false&SortBy=SortName&SortOrder=Ascending&IncludeItemTypes=Season&Fields=ChildCount";
+    return children + api.seasonFilter + "&SortBy=SortName&SortOrder=Ascending&IncludeItemTypes=Season&Fields=ChildCount";
   // The season already orders specials by air date. Sorting again moves them
   // to the front. Its in-memory filter needs an explicit virtual exclusion.
   if (query.source == Source::Episodes)
-    return children + "&IsMissing=false&ExcludeLocationTypes=Virtual&IncludeItemTypes=Episode&Fields=Overview";
+    return children + api.episodeFilter + "&IncludeItemTypes=Episode&Fields=Overview";
   return {};
 }
 
-}  // namespace jellyfin
-
-MovieTvResult<std::vector<MovieTvShelf>> JellyfinClient::search(
+MovieTvResult<std::vector<MovieTvShelf>> Client::search(
     const MovieTvServer& server, const MovieTvOrigin& origin, const MovieTvHome&,
     const std::string& text, int limit, Cancel cancel) const {
   using Type = MovieTvItem::Type;
   using Layout = MovieTvShelf::Layout;
   using Reason = MovieTvError::Reason;
-  const auto term = jellyfin::encode(text);
+  const auto term = encode(text);
   if (term.empty() || limit < 1) return MovieTvError{Reason::InvalidAddress};
   struct Group {
     Type type;
@@ -60,13 +56,20 @@ MovieTvResult<std::vector<MovieTvShelf>> JellyfinClient::search(
       {Type::Collection, {Layout::Posters, "BoxSet", {}, {}, &MovieTvStrings::collections}},
       {Type::Person, {Layout::Posters, "Person", {}, {}, &MovieTvStrings::people}}};
   const auto params = "SearchTerm=" + term + "&StartIndex=0&Limit=" + std::to_string(limit);
-  for (const auto* path : {"/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode,Video,BoxSet&", "/Persons?"}) {
-    auto reply = jellyfin::request(server, origin, path + params, cancel);
+  const auto paths = api.paths(server.credentials.userId);
+  const auto items = paths.items + "?Recursive=true&IncludeItemTypes=Movie,Series,Episode,Video,BoxSet&";
+  for (const auto& path : {items, paths.people}) {
+    auto reply = api.request(server, origin, path + params, cancel);
     if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
     const auto& data = std::get<server_json::json>(reply);
-    if (!jellyfin::window(data, 0, limit)) return MovieTvError{Reason::InvalidReply};
-    for (const auto& row : server_json::array(data, "Items")) {
-      auto parsed = jellyfin::item(row);
+    // Person search can report a zero total even with matching rows.
+    // This shelf is a single bounded result, never a paged list.
+    const auto rows = data.find("Items");
+    if (rows == data.end() || !rows->is_array() || rows->size() > size_t(limit))
+      return MovieTvError{Reason::InvalidReply};
+    if (path != paths.people && !window(api, data, 0, limit)) return MovieTvError{Reason::InvalidReply};
+    for (const auto& row : *rows) {
+      auto parsed = api.item(row);
       if (auto* card = std::get_if<MovieTvItem>(&parsed)) {
         for (auto& group : groups) {
           if (group.type != card->type) continue;
@@ -81,3 +84,5 @@ MovieTvResult<std::vector<MovieTvShelf>> JellyfinClient::search(
     if (!group.shelf.items.empty()) result.push_back(std::move(group.shelf));
   return result;
 }
+
+}  // namespace mediabrowser

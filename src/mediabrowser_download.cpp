@@ -1,3 +1,5 @@
+#include "emby_client.h"
+#include "emby_login.h"
 #include "jellyfin_client.h"
 
 #include "jellyfin_items.h"
@@ -44,31 +46,65 @@ MovieTvResult<MovieTvClient::Ready> JellyfinClient::connect(MovieTvServer server
   return ready;
 }
 
-MovieTvResult<MovieTvFile> JellyfinClient::download(
+namespace {
+
+MovieTvResult<MovieTvFile> original(const mediabrowser::Http& http,
     const MovieTvServer& server, const MovieTvOrigin& origin, const MovieTvTitle& title,
-    const std::string& version, const Decodes& decodes, Cancel cancel) const {
+    const std::string& version, const Decodes& decodes, const MovieTvAbilities& abilities,
+    MovieTvBrowse::Cancel cancel) {
   if (cancel || !server.enabled) return Error{Reason::Unreachable};
-  auto at = jellyfin::authorizedOrigin(server, origin);
-  if (!at || server.service != service().id) return Error{Reason::InvalidAddress};
+  auto at = http.authorizedOrigin(server, origin);
+  if (!at) return Error{Reason::InvalidAddress};
   const auto* media = title.version(version);
-  if (!media || !jellyfin::key(version) || media->parts.empty() ||
+  if (!media || !mediabrowser::key(version) || media->parts.empty() ||
       (title.playItems.empty() && title.versions.size() != 1)) return Error{Reason::NoVersions};
   if (media->parts.size() != 1) return Error{Reason::MultipleParts};
   const auto* selected = title.playItem(*media);
   const auto& part = media->parts.front();
-  if (!selected || selected->id != version || part.id != version || part.sourceId != version ||
-      !part.bytes || part.bytes > INT64_MAX || movieTvLocator(server.id, version, version, part.name).empty())
+  if (!selected || !mediabrowser::key(selected->id) || part.id != selected->id || part.sourceId != version ||
+      !part.bytes || part.bytes > INT64_MAX || movieTvLocator(server.id, part.id, version, part.name).empty())
     return Error{Reason::NoVersions};
-  if (!selected->playbackAllowed || selected->section != server.machineId || part.downloadRef != version)
+  if (!selected->playbackAllowed || selected->section != server.machineId || part.downloadRef != part.id)
     return Error{Reason::PlaybackDenied};
 
-  auto planned = planDownload(*media, decodes, service().abilities);
+  auto planned = planDownload(*media, decodes, abilities);
   if (const auto* error = std::get_if<Error>(&planned)) return *error;
 
+  return MovieTvFile{server.id, selected->id, version, part.name, std::move(*at),
+                     "/Items/" + selected->id + "/Download", server.unverifiedHost};
+}
+
+}  // namespace
+
+MovieTvResult<MovieTvFile> JellyfinClient::download(
+    const MovieTvServer& server, const MovieTvOrigin& origin, const MovieTvTitle& title,
+    const std::string& version, const Decodes& decodes, Cancel cancel) const {
+  if (server.service != service().id) return Error{Reason::InvalidAddress};
+  auto file = original(jellyfin::request, server, origin, title, version, decodes, service().abilities, cancel);
+  if (auto* error = std::get_if<Error>(&file)) return *error;
+  if (std::get<MovieTvFile>(file).item != version) return Error{Reason::NoVersions};
   auto checked = server;
   auto grant = viewerPolicy(checked, origin, cancel);
   if (const auto* error = std::get_if<Error>(&grant)) return *error;
   if (!std::get<bool>(grant)) return Error{Reason::PlaybackDenied};
-  return MovieTvFile{server.id, selected->id, version, part.name, std::move(*at),
-                     "/Items/" + selected->id + "/Download", server.unverifiedHost};
+  return file;
+}
+
+MovieTvResult<MovieTvFile> EmbyClient::download(
+    const MovieTvServer& server, const MovieTvOrigin& origin, const MovieTvTitle& title,
+    const std::string& version, const Decodes& decodes, Cancel cancel) const {
+  if (server.service != service().id) return Error{Reason::InvalidAddress};
+  auto file = original(emby::request, server, origin, title, version, decodes, service().abilities, cancel);
+  if (auto* error = std::get_if<Error>(&file)) return *error;
+  auto checked = server;
+  if (auto error = emby::identify(checked, cancel)) return *error;
+  auto reply = emby::viewerPolicy(checked, origin, cancel);
+  if (auto* error = std::get_if<Error>(&reply)) return *error;
+  const auto& policy = std::get<json>(reply);
+  if (!flag(policy, "EnableMediaPlayback") || !flag(policy, "EnableContentDownloading"))
+    return Error{Reason::PlaybackDenied};
+  // Without this parameter Emby can return the group's first file even
+  // when the path names the correct item.
+  std::get<MovieTvFile>(file).path += "?MediaSourceId=" + version;
+  return file;
 }

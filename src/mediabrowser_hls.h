@@ -2,7 +2,9 @@
 
 #include "movietv_client.h"
 
-namespace jellyfin {
+namespace mediabrowser {
+
+enum class PlaybackProtocol { Jellyfin, Emby };
 
 // One negotiated file. The master URL is for the resolver worker only.
 struct HlsRequest {
@@ -11,6 +13,7 @@ struct HlsRequest {
   StreamMode mode;
   int maxWidth, maxHeight, maxKbps;
   double duration;
+  PlaybackProtocol protocol;
   bool offerHevc = false;
   std::string avcProfiles = {};
 
@@ -18,8 +21,8 @@ struct HlsRequest {
 };
 
 MovieTvResult<MovieTvDelivery::Hls> startHls(
-    const MovieTvServer& server, const MovieTvOrigin& origin,
+    const MovieTvServer& server, const server_http::Candidate& at,
     const HlsRequest& input, const StreamCleanup& cleanup,
     MovieTvBrowse::Cancel cancel);
 
-}  // namespace jellyfin
+}  // namespace mediabrowser

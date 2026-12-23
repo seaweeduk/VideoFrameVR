@@ -119,7 +119,7 @@ class MovieTvAccess : public std::enable_shared_from_this<MovieTvAccess> {
   MovieTvResult<MovieTvTitle> detail(const MovieTvPlay& play, MovieTvBrowse::Cancel cancel);
   MovieTvResult<MovieTvTitle> read(const std::string& item, MovieTvBrowse::Cancel cancel);
   MovieTvResult<MovieTvBookmark> bookmark(const std::string& item, MovieTvBrowse::Cancel cancel,
-                                         const MovieTvItem* detail = nullptr);
+                                         const MovieTvItem* detail = nullptr, std::string_view copyVersion = {});
   static void applyBookmark(MovieTvTitle& title, const MovieTvBookmark& bookmark);
   MovieTvResult<MovieTvSiblings> siblingBaselines(const MovieTvTitle& title, const std::string& selected,
                                                  MovieTvBrowse::Cancel cancel);

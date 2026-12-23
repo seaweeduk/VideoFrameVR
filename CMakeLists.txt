@@ -71,27 +71,32 @@ add_executable(videoframevr
   src/plex_preview.cpp
   src/plex_transcode.cpp
   src/plex_tunnel.cpp
-  src/jellyfin_bridge.cpp
-  src/jellyfin_browse.cpp
-  src/jellyfin_changes.cpp
+  src/emby_client.cpp
+  src/emby_delete.cpp
+  src/emby_preview.cpp
   src/jellyfin_client.cpp
   src/jellyfin_delete.cpp
-  src/jellyfin_direct.cpp
-  src/jellyfin_discovery.cpp
-  src/jellyfin_download.cpp
-  src/jellyfin_filters.cpp
-  src/jellyfin_hls.cpp
-  src/jellyfin_home.cpp
-  src/jellyfin_items.cpp
-  src/jellyfin_lists.cpp
   src/jellyfin_login.cpp
-  src/jellyfin_media.cpp
   src/jellyfin_preview.cpp
-  src/jellyfin_profile.cpp
-  src/jellyfin_progress.cpp
-  src/jellyfin_report.cpp
-  src/jellyfin_request.cpp
   src/jellyfin_subtitles.cpp
+  src/mediabrowser_bridge.cpp
+  src/mediabrowser_browse.cpp
+  src/mediabrowser_changes.cpp
+  src/mediabrowser_client.cpp
+  src/mediabrowser_direct.cpp
+  src/mediabrowser_discovery.cpp
+  src/mediabrowser_download.cpp
+  src/mediabrowser_filters.cpp
+  src/mediabrowser_hls.cpp
+  src/mediabrowser_home.cpp
+  src/mediabrowser_items.cpp
+  src/mediabrowser_lists.cpp
+  src/mediabrowser_login.cpp
+  src/mediabrowser_media.cpp
+  src/mediabrowser_profile.cpp
+  src/mediabrowser_progress.cpp
+  src/mediabrowser_report.cpp
+  src/mediabrowser_request.cpp
   src/video_player.cpp
   src/seek_queue.cpp
   src/player_sleep.cpp

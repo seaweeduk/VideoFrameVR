@@ -1,16 +1,13 @@
-#include "jellyfin_items.h"
+#include "mediabrowser_items.h"
 
-#include "jellyfin_client.h"
-#include "jellyfin_media.h"
-#include "jellyfin_request.h"
+#include "mediabrowser_browse.h"
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 #include <memory>
 #include <string_view>
 
-namespace jellyfin {
+namespace mediabrowser {
 
 bool key(const std::string& value) {
   return !value.empty() && value.size() <= 128 &&
@@ -53,9 +50,6 @@ void userData(MovieTvItem& result, const json& data) {
   const auto count = data.find("PlayCount");
   if (count != data.end() && count->is_number_integer() && *count >= 0)
     result.playCount = count->get<uint64_t>();
-  const double rating = number<double>(data, "Rating");
-  if (rating >= 1 && rating <= 10 && std::floor(rating) == rating)
-    result.userRating = float(rating / 2);
 }
 
 std::string image(const std::string& id, const std::string& kind, const std::string& tag) {
@@ -92,7 +86,7 @@ std::optional<MovieTvBookmark> fileBookmark(const json& row, const std::string& 
   const auto ticks = data.find("PlaybackPositionTicks");
   const auto count = data.find("PlayCount");
   const auto played = data.find("Played");
-  if (text(row, "Id") != id || text(data, "ItemId") != id ||
+  if (text(row, "Id") != id || (data.contains("ItemId") && text(data, "ItemId") != id) ||
       ticks == data.end() || !ticks->is_number_integer() ||
       count == data.end() || !count->is_number_integer() ||
       played == data.end() || !played->is_boolean()) return {};
@@ -104,7 +98,7 @@ std::optional<MovieTvBookmark> fileBookmark(const json& row, const std::string& 
   return MovieTvBookmark{ms, played->get<bool>(), plays, {}};
 }
 
-MovieTvResult<MovieTvItem> item(const json& row) {
+MovieTvResult<MovieTvItem> item(const json& row, bool allowed) {
   MovieTvItem result;
   result.id = text(row, "Id");
   result.title = text(row, "Name");
@@ -116,7 +110,7 @@ MovieTvResult<MovieTvItem> item(const json& row) {
   result.date = text(row, "PremiereDate").substr(0, 10);
   result.year = index(row, "ProductionYear");
   result.duration = seconds(row, "RunTimeTicks");
-  result.playbackAllowed = result.type != Type::Unsupported && text(row, "PlayAccess") == "Full";
+  result.playbackAllowed = result.type != Type::Unsupported && allowed;
   if (result.type == Type::Season || result.type == Type::Episode) {
     result.showId = text(row, "SeriesId");
     result.showTitle = text(row, "SeriesName");
@@ -185,11 +179,13 @@ void facts(MovieTvTitle& title, const json& row) {
   if (audience >= 0 && audience <= 10) title.audience = audience;
   people(title, row);
   for (const auto* field : {"Genres", "Tags"}) {
-    for (const auto& value : array(row, field)) {
-      if (!value.is_string()) continue;
-      const auto name = value.get<std::string>();
+    const bool tags = std::string_view(field) == "Tags";
+    const auto& entries = array(row, field);
+    const auto& values = tags && entries.empty() ? array(row, "TagItems") : entries;
+    for (const auto& value : values) {
+      const auto name = value.is_string() ? value.get<std::string>() : text(value, "Name");
       if (name.empty()) continue;
-      if (std::string_view(field) == "Genres") title.genres.push_back(name);
+      if (!tags) title.genres.push_back(name);
       if (name.find('|') != name.npos) continue;
       auto& tag = title.tags.emplace_back();
       tag.type = Type::Tag;
@@ -199,9 +195,10 @@ void facts(MovieTvTitle& title, const json& row) {
   }
 }
 
-std::optional<MovieTvError> nextEpisode(const MovieTvServer& server, const MovieTvOrigin& origin,
+std::optional<MovieTvError> nextEpisode(const Api& api, const MovieTvServer& server, const MovieTvOrigin& origin,
                                         MovieTvTitle& title, MovieTvBrowse::Cancel cancel) {
-  auto reply = request(server, origin, "/Shows/NextUp?EnableResumable=true&Limit=1&SeriesId=" + title.item.id, cancel);
+  const auto path = api.paths(server.credentials.userId).nextEpisode + "&Limit=1&SeriesId=" + title.item.id;
+  auto reply = api.request(server, origin, path, cancel);
   if (cancel) return MovieTvError{Reason::Unreachable};
   if (auto* error = std::get_if<MovieTvError>(&reply)) {
     if (error->reason == Reason::InvalidReply || error->reason == Reason::Unreachable) return {};
@@ -209,7 +206,7 @@ std::optional<MovieTvError> nextEpisode(const MovieTvServer& server, const Movie
   }
   const auto& rows = array(std::get<json>(reply), "Items");
   if (rows.size() != 1) return {};
-  auto parsed = item(rows.front());
+  auto parsed = api.item(rows.front());
   const auto* episode = std::get_if<MovieTvItem>(&parsed);
   // For a different physical series, let the show choose from its own page.
   if (episode && episode->type == Type::Episode && episode->showId == title.item.id)
@@ -217,65 +214,55 @@ std::optional<MovieTvError> nextEpisode(const MovieTvServer& server, const Movie
   return {};
 }
 
-// A whole-show watched edit can leave the episode detail's bookmark stale.
-// The exact-ID list has current user data, even straight after that edit.
-std::optional<MovieTvError> episodeState(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                         json& detail, MovieTvBrowse::Cancel cancel) {
-  const auto id = text(detail, "Id");
-  auto reply = request(server, origin, "/Items?Ids=" + id + "&Limit=1", cancel);
-  if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
-  const auto& rows = array(std::get<json>(reply), "Items");
-  if (rows.size() != 1 || text(rows.front(), "Type") != "Episode" || !fileBookmark(rows.front(), id))
-    return MovieTvError{Reason::InvalidReply};
-  detail["UserData"] = member(rows.front(), "UserData");
-  return {};
-}
-
 }  // namespace
-}  // namespace jellyfin
 
-MovieTvResult<MovieTvTitle> JellyfinClient::title(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                                  const MovieTvHome&, const std::string& id, Cancel cancel) const {
-  using namespace jellyfin;
+MovieTvResult<MovieTvTitle> Client::title(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                          const MovieTvHome&, const std::string& id, Cancel cancel) const {
   if (!key(id)) return MovieTvError{Reason::InvalidAddress};
-  auto reply = request(server, origin, "/Items/" + id, cancel, Method::Title);
+  auto reply = api.request(server, origin, api.paths(server.credentials.userId).items + "/" + id, cancel, Method::Title);
   if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
   auto& detail = std::get<json>(reply);
   if (text(detail, "Id") != id) return MovieTvError{Reason::InvalidReply};
-  const bool offer = canDelete(server, detail);  // before episodeState replaces UserData
-  if (text(detail, "Type") == "Episode")
-    if (auto error = episodeState(server, origin, detail, cancel)) return *error;
-  auto parsed = item(detail);
+  // Only the original viewer detail can grant deletion. A bookmark
+  // refresh may replace UserData, and a group has no single target.
+  const bool canDelete = api.canDelete && api.canDelete(server, detail);
+  if (api.episodeState && text(detail, "Type") == "Episode")
+    if (auto error = api.episodeState(server, origin, detail, cancel)) return *error;
+  auto parsed = api.item(detail);
   if (auto* error = std::get_if<MovieTvError>(&parsed)) return *error;
   MovieTvTitle title;
   title.item = std::get<MovieTvItem>(std::move(parsed));
   facts(title, detail);
   if (title.item.type == Type::Show) {
-    if (auto error = nextEpisode(server, origin, title, cancel)) return *error;
+    if (auto error = nextEpisode(api, server, origin, title, cancel)) return *error;
   } else if (title.item.type == Type::Movie || title.item.type == Type::Episode || title.item.type == Type::Video) {
-    if (auto error = media(server, origin, detail, title, cancel)) return *error;
-    if (offer && title.versions.size() == 1 && title.versions.front().parts.size() == 1)
+    if (auto error = api.media(server, origin, detail, title, cancel)) return *error;
+    if (canDelete && title.versions.size() == 1 && title.versions.front().parts.size() == 1)
       title.versions.front().canDelete = true;
   } else {
     return MovieTvError{Reason::InvalidReply};
   }
+  if (!server.playbackAllowed) {
+    title.item.playbackAllowed = false;
+    if (title.nextEpisode) title.nextEpisode->playbackAllowed = false;
+    for (auto& cut : title.playItems) cut.second.playbackAllowed = false;
+  }
   return title;
 }
 
-MovieTvResult<std::string> JellyfinClient::picture(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                                   const std::string& ref, int width, int height, Cancel cancel) const {
+MovieTvResult<std::string> Client::picture(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                           const std::string& ref, int width, int height, Cancel cancel) const {
   auto get = pictureWorker();
   if (!get) return MovieTvError{MovieTvError::Reason::Unreachable};
   return get(server, origin, ref, width, height, cancel);
 }
 
-MovieTvClient::PictureWorker JellyfinClient::pictureWorker() const {
+MovieTvClient::PictureWorker Client::pictureWorker() const {
   auto* handle = curl_easy_init();
   if (!handle) return {};
   std::shared_ptr<CURL> curl(handle, curl_easy_cleanup);
-  return [curl](const MovieTvServer& server, const MovieTvOrigin& origin, const std::string& ref,
-                int width, int height, Cancel cancel) -> MovieTvResult<std::string> {
-    using namespace jellyfin;
+  return [curl, request = api.request](const MovieTvServer& server, const MovieTvOrigin& origin, const std::string& ref,
+                                       int width, int height, Cancel cancel) -> MovieTvResult<std::string> {
     const auto start = ref.find('/', 1);
     const auto end = ref.rfind('/');
     if (start == ref.npos || start == end || ref.front() != '/' ||
@@ -288,6 +275,8 @@ MovieTvClient::PictureWorker JellyfinClient::pictureWorker() const {
       return MovieTvError{Reason::InvalidAddress};
     const auto path = "/Items/" + id + "/Images/" + type + "?tag=" + tag +
                       "&maxWidth=" + std::to_string(width) + "&maxHeight=" + std::to_string(height);
-    return pictureBytes(curl.get(), server, origin, path, cancel);
+    return request.pictureBytes(curl.get(), server, origin, path, cancel);
   };
 }
+
+}  // namespace mediabrowser

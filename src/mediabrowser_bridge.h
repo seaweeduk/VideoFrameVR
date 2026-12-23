@@ -2,7 +2,7 @@
 
 #include "movietv_client.h"
 
-namespace jellyfin {
+namespace mediabrowser {
 
 // Only the validated paths stay on the reader. The player sees the
 // generated playlist and its local, numbered segments.
@@ -16,4 +16,4 @@ MovieTvResult<MovieTvDelivery::Hls> prepareBridge(
     const StreamCleanup& cleanup, MovieTvBrowse::Cancel cancel,
     const std::function<MovieTvResult<StreamOutput>(const server_http::Candidate&, Vod&)>& prepare);
 
-}  // namespace jellyfin
+}  // namespace mediabrowser

@@ -1,9 +1,9 @@
 #pragma once
 
-#include "jellyfin_hls.h"
+#include "mediabrowser_hls.h"
 #include "server_json.h"
 
-namespace jellyfin {
+namespace mediabrowser {
 
 // One destination file. PlaybackInfo supplies the remaining HLS fields
 // (the play session and master URL) only after permission is checked.
@@ -15,6 +15,7 @@ struct PlaybackProfile {
 };
 
 MovieTvResult<PlaybackProfile> playbackProfile(const MovieTvPart& part, bool mvc, const StreamRequest& request,
-                                              const Decodes& decodes, double local, StreamPresets presets);
+                                              const Decodes& decodes, double local, StreamPresets presets,
+                                              PlaybackProtocol protocol, int connectionKbps);
 
-}  // namespace jellyfin
+}  // namespace mediabrowser

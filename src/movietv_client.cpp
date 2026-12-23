@@ -1,4 +1,5 @@
 #include "movietv_client.h"
+#include "emby_client.h"
 #include "jellyfin_client.h"
 #include "plex_client.h"
 
@@ -67,7 +68,7 @@ bool movieTvPermits(const MovieTvAbilities& abilities, MovieTvMode mode, MovieTv
 }
 
 const std::vector<const MovieTvClient*>& movieTvClients() {
-  static const std::vector<const MovieTvClient*> clients{&plexClient(), &jellyfinClient()};
+  static const std::vector<const MovieTvClient*> clients{&plexClient(), &jellyfinClient(), &embyClient()};
   return clients;
 }
 

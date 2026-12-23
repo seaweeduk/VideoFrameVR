@@ -38,6 +38,8 @@ struct MovieTvAbilities {
   bool addressPassword = false, discovery = false;
   bool favorites = false, letterIndex = false;
   bool streamQuality = false;  // offers quality choices beyond the original
+  bool quickConnect = false;  // the checked server can still disable it
+  bool versionEdits = false;  // watched and favourite belong to the selected cut
   enum class Completion { CountedView, WatchedAtZero };
   Completion completion = Completion::CountedView;
   bool requiresEmbeddedDownloadTracks = false;  // known container, video and any selected audio
@@ -210,6 +212,7 @@ struct MovieTvPart {
   std::string container;
   int width = 0, height = 0, kbps = 0;  // this file's picture and total rate, zero if unknown
   std::vector<Chapter> chapters;  // file seconds before placement on the title timeline
+  std::vector<MovieTvSegment> segments;  // file seconds, like chapters
 };
 
 struct MovieTvVersion {
@@ -312,6 +315,7 @@ struct MovieTvError {
                       DeleteDenied, DeleteChanged, DeleteUnknown, WrongAccount, AccessDenied };
   Reason reason;
   std::string detail;  // required version or certificate host, never the response body
+  bool connectFailed = false;  // setup could not establish a connection
 };
 
 template <typename T>

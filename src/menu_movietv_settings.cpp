@@ -696,7 +696,7 @@ void Menu::Impl::layoutMovieTvSettings(PageLayout& page) {
   if (code || choose) {
     const bool quick = code && code->where == View::Code::Where::QuickConnect;
     auto offers = [quick](const MovieTvService& item) {
-      return quick ? item.abilities.addressPassword : !item.abilities.linkSite.empty();
+      return quick ? item.abilities.quickConnect : !item.abilities.linkSite.empty();
     };
     if (!offers(*service)) {
       const auto it = std::find_if(view.services.begin(), view.services.end(), offers);

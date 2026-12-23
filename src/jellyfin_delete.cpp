@@ -184,22 +184,6 @@ std::string collection(const MovieTvHome& home, const Plan& plan, const std::str
   return library;
 }
 
-// A 401 from the item endpoint can mean that the viewer lost permission.
-// Only an authentication failure on the viewer endpoint means sign in again.
-MovieTvResult<json> checkedRequest(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                   const std::string& path, Cancel cancel,
-                                   jellyfin::Method method = jellyfin::Method::Get) {
-  auto reply = jellyfin::deletionRequest(server, origin, path, cancel, method);
-  const auto* error = std::get_if<Error>(&reply);
-  if (!error || error->reason != Reason::Refused) return reply;
-  auto me = jellyfin::deletionRequest(server, origin, "/Users/Me", cancel);
-  if (const auto* user = std::get_if<json>(&me)) {
-    if (text(*user, "ServerId") == server.machineId && text(*user, "Id") == server.credentials.userId)
-      return Error{Reason::DeleteDenied};
-  } else if (std::get<Error>(me).reason == Reason::Refused) return Error{Reason::Refused};
-  return Error{method == jellyfin::Method::Delete ? Reason::DeleteUnknown : Reason::Unreachable};
-}
-
 }  // namespace
 
 bool jellyfin::canDelete(const MovieTvServer& server, const json& detail) {
@@ -221,20 +205,20 @@ MovieTvResult<Plan> JellyfinClient::prepareDelete(const MovieTvServer& server, c
     return Error{Reason::DeleteDenied};
 
   const auto path = "/Items/" + target.item;
-  auto reply = checkedRequest(server, origin, path, cancel);
+  auto reply = jellyfin::deletionRequest(server, origin, path, cancel);
   if (const auto* error = std::get_if<Error>(&reply)) return *error;
   const auto& row = std::get<json>(reply);
   if (!flag(row, "CanDelete")) return Error{Reason::DeleteDenied};
   Plan plan;
   if (text(row, "Id") != target.item || !describe(server, row, plan)) return Error{Reason::DeleteChanged};
-  auto parents = checkedRequest(server, origin, path + "/Ancestors", cancel);
+  auto parents = jellyfin::deletionRequest(server, origin, path + "/Ancestors", cancel);
   if (const auto* error = std::get_if<Error>(&parents)) return *error;
   const auto parent = text(row, "ParentId");
   const auto library = collection(home, plan, parent, std::get<json>(parents));
   const auto& policy = member(user, "Policy");
   if (library.empty() || !permitted(policy, library)) return Error{Reason::DeleteDenied};
   if (plan.scope == Plan::Scope::PossibleFolder) {
-    auto folder = checkedRequest(server, origin, "/Items/" + parent, cancel);
+    auto folder = jellyfin::deletionRequest(server, origin, "/Items/" + parent, cancel);
     if (const auto* error = std::get_if<Error>(&folder)) return *error;
     const auto& physical = std::get<json>(folder);
     if (text(physical, "Id") != parent || text(physical, "ServerId") != server.machineId ||
@@ -251,7 +235,7 @@ MovieTvResult<Plan> JellyfinClient::prepareDelete(const MovieTvServer& server, c
 std::optional<Error> JellyfinClient::deleteItem(const MovieTvServer& server, const MovieTvOrigin& origin,
                                                 const MovieTvDeleteTarget& target, Cancel cancel) const {
   if (cancel || !targetMatches(server, target)) return Error{Reason::DeleteDenied};
-  auto reply = checkedRequest(server, origin, "/Items/" + target.item, cancel, jellyfin::Method::Delete);
+  auto reply = jellyfin::deletionRequest(server, origin, "/Items/" + target.item, cancel, jellyfin::Method::Delete);
   if (const auto* error = std::get_if<Error>(&reply)) return *error;
   return {};
 }

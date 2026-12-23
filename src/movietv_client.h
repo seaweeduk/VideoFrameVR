@@ -11,6 +11,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <string_view>
 #include <utility>
 
 // An account can get a new token without changing the identity of any of
@@ -52,6 +53,7 @@ struct MovieTvServer {
   std::string typed, unverifiedHost;
   StreamPreferences preferences;
   bool shared = false;
+  bool playbackAllowed = true;  // connection grant for servers without per-item play access
   std::optional<StreamPresets> presets = {};  // verified suggestions for this connection only; empty list means none
   std::string alias;  // local display only; name is the last name reported by the server
   std::string loginName;  // optional hint from a verified login, never a viewer ID
@@ -72,6 +74,7 @@ struct MovieTvDelivery {
   std::optional<Hls> hls;  // absent: open file through the original reader
   std::vector<StreamQuality> qualities;  // choices for this version
   PlaybackReporter::Target target;  // absent for title-wide reports
+  int connectionKbps = 0;  // server limit for this viewer and route, zero if unrestricted
 };
 
 // One download attempt, including the fresh detail used to authorize it.
@@ -139,9 +142,12 @@ class MovieTvClient {
                                               const MovieTvPlay& play, const PlaybackReporter::Report& event,
                                               MovieTvBrowse::Cancel cancel) const = 0;
   // Empty when title detail is authoritative. A failed read is never a zero bookmark.
+  // Only the selected Offline copy supplies a version, never a sibling or a stream.
   using BookmarkReader = std::function<MovieTvResult<MovieTvBookmark>(
-      const MovieTvServer&, const MovieTvOrigin&, const std::string& item, MovieTvBrowse::Cancel)>;
+      const MovieTvServer&, const MovieTvOrigin&, const std::string& item, std::string_view copyVersion,
+      MovieTvBrowse::Cancel)>;
   virtual BookmarkReader bookmarkReader() const { return {}; }
+  // For a copy, NoVersions means the original disappeared before any write.
   virtual std::optional<MovieTvError> saveProgress(const MovieTvServer& server, const MovieTvOrigin& origin,
                                                    const MovieTvPlay& play, const MovieTvEdit& edit,
                                                    MovieTvBrowse::Cancel cancel) const = 0;
