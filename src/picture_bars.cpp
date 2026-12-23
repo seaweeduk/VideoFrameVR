@@ -92,10 +92,19 @@ void PictureBars::settle(double now, bool live) {
   }
 }
 
+const std::string* PictureBars::checkPath() const {
+  if (!isMovieTvItem(running.currentFile)) return &player.checkPath(running.currentFile);
+  // The library keeps the version's stable locator. Read the registered
+  // input for this open or its offline copy, never a second HLS stream.
+  const auto& input = player.path();
+  return isMovieTvItem(input) || !isStream(input) ? &input : nullptr;
+}
+
 void PictureBars::startCheck() {
+  const auto* path = checkPath();
+  if (!path) return unanswered();
   stage = Stage::Checking;
-  check.start(player.checkPath(running.currentFile), running.format, VideoCheck::Kind::Bars,
-              player.backgroundBytes());
+  check.start(*path, running.format, VideoCheck::Kind::Bars, player.backgroundBytes());
 }
 
 void PictureBars::answered(const BarsCheck& bars) { fromAnswer(bars); }
@@ -126,7 +135,8 @@ void PictureBars::fromAnswer(const BarsCheck& bars) {
 void PictureBars::collect() {
   VideoCheck::Result checked;
   if (!check.result(checked)) return;
-  const bool same = checked.path == player.checkPath(running.currentFile);
+  const auto* path = checkPath();
+  const bool same = path && checked.path == *path;
   const bool current = stage == Stage::Checking && same;
   const auto* bars = std::get_if<BarsCheck>(&checked.answer);
   // A link no longer open may have been kept under a key or its content,
