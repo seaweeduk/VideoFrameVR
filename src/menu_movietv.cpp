@@ -88,18 +88,20 @@ void Menu::Impl::MovieTvPages::sources(Impl& m, std::vector<NavSource>& out) {
              }))
       title += " · " + account;
     const bool here = m.page_ == Page::MovieTv && m.movieTv_ && m.movieTv_->serverId == s.id;
-    NavSource source{s.id, title, serviceIcon(s.service), {}};
+    NavSource source{s.id, title, serviceIcon(s.service),
+                     {"home", m.text().stash.navHome, Icon::Home, here, [&m, id = s.id] { show(m, id); }}};
+    source.detail = NavSource::Detail::Libraries;
     const auto* home = homeOf(&s);
     const auto selected = here ? m.movieTv_->stack.library() : std::string();
-    source.pages.push_back({"home", m.text().stash.navHome, Icon::Home, here && selected.empty(),
-                            [&m, id = s.id] { show(m, id); }});
     if (home) {
       for (const auto& lib : home->libraries) {
-        source.pages.push_back({"library:" + lib.id, lib.title, Icon::Library, here && selected == lib.id,
-                                [&m, id = s.id, lib] {
-                                  show(m, id);
-                                  openLibrary(m, lib);
-                                }});
+        const bool active = here && selected == lib.id;
+        if (active) source.home.selected = false;
+        source.children.push_back({"library:" + lib.id, lib.title, Icon::Library, active,
+                                   [&m, id = s.id, lib] {
+                                     show(m, id);
+                                     openLibrary(m, lib);
+                                   }});
       }
     }
     out.push_back(std::move(source));
@@ -386,6 +388,10 @@ void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
     }
     for (const auto& before : m.view_.movieTv->servers) {
       const auto* after = serverById(view, before.id);
+      if (!after) {  // Forget removes the saved server. Sign out keeps it.
+        m.navigation_.preferences.forget(SidebarPreferences::kSections, before.id);
+        m.navigation_.preferences.reset(before.id);
+      }
       if (m.movieTv_ && m.movieTv_->pictures && before.id == m.movieTv_->pictures->serverId)
         syncPictures(*m.movieTv_, after, &before);
       else if (!after || after->cleared != before.cleared)

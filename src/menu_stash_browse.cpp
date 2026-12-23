@@ -731,14 +731,14 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
   if (full.kind == StashFull::Pins) {
     const std::vector<StashHistory>* history =
         st.history.size() == c->scenes().size() ? &st.history : nullptr;
-    for (size_t i = 0; i < st.pins.size(); ++i) {
-      const StashResult pin =
-          c->query(stashFilterOf(st.pins[i].list, *c, page.settings.malePerformers, unixNow()), {},
+    for (const StashPin& pin : st.pins) {
+      const StashResult matches =
+          c->query(stashFilterOf(pin.list, *c, page.settings.malePerformers, unixNow()), {},
                    history, false);
       FullRow row;
-      row.label = st.pins[i].name;
-      row.count = stashNumber(static_cast<long>(pin.scenes.size()));
-      row.include = [this, i] { host.openPin(static_cast<int>(i)); };
+      row.label = pin.name;
+      row.count = stashNumber(static_cast<long>(matches.scenes.size()));
+      row.include = [this, id = pin.id] { host.openPin(id); };
       st.fullRows.push_back(std::move(row));
     }
     return;

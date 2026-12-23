@@ -128,24 +128,29 @@ RelayMenu& Menu::Impl::RelayPages::state(Impl& m) {
 }
 
 Menu::Impl::NavSource Menu::Impl::RelayPages::source(Impl& m) {
-  auto& st = state(m);
-  st.children = false;
-  const auto& v = st.shown;
+  const auto& v = state(m).shown;
   const bool active = m.page_ == Page::Relay;
-  const bool multiple = v && v->directory->sources.size() > 1;
+  const auto count = v && v->directory ? v->directory->sources.size() : 0;
   NavSource nav{"relay", m.text().relay.section, Icon::Computer, {}};
-  nav.pages.push_back({"", nav.title, nav.icon, active && !multiple, [&m] {
-    show(m);
+  nav.home = {"", nav.title, nav.icon, active && count <= 1, [&m] {
+    if (!showAgain(m)) return;
     if (m.view_.relayStatus.local != RelayStatus::Local::Hidden)
       m.queueCommand({MenuCommand::VisitRelay});
-  }});
-  if (multiple)
-    for (const auto& source : v->directory->sources)
-      nav.pages.push_back({source.id, source.name, serviceIcon(source.id), active && v->source == &source,
-                           [&m, visit = v->visit, id = source.id] {
-        show(m);
-        m.queueCommand(navigate(Action::Source, visit, id));
-      }, source.iconKey});
+  }};
+  if (count == 1) return nav;
+  nav.detail = NavSource::Detail::Sources;
+  if (!v || !v->directory) {
+    nav.emptyNote = notice(m).heading;
+    return nav;
+  }
+  for (const auto& source : v->directory->sources) {
+    nav.children.push_back({source.id, source.name, serviceIcon(source.id), active && v->source == &source,
+                            [&m, visit = v->visit, id = source.id] {
+      const auto& current = m.view_.relayLists->browse;
+      if (!current || current->visit != visit || !showAgain(m)) return;
+      m.queueCommand(navigate(Action::Source, visit, id));
+    }, source.iconKey});
+  }
   return nav;
 }
 
@@ -319,7 +324,8 @@ void Menu::Impl::RelayPages::layoutHeader(Impl& m, const relay::BrowseView* v) {
   if (v->state == State::Failed && (v->tail == relay::Tail::None || v->grid->cards.empty()) && !m.editingFilter())
     m.headerButton(titleRight, m.text().network.tryAgain, [visit = v->visit] { return navigate(Action::Retry, visit); });
   const auto& sources = v->directory->sources;
-  if (!state(m).children && sources.size() > 1) {
+  const bool showPicker = sources.size() > 1 && !m.navigation_.showsAllChildren("relay");
+  if (showPicker) {
     const double edge = titleRight;
     auto& pick = m.headerButton(titleRight, v->source->name, [&m] {
       m.openList_.toggle(Dropdown::RelaySources);
@@ -348,7 +354,7 @@ void Menu::Impl::RelayPages::layoutHeader(Impl& m, const relay::BrowseView* v) {
   }
   if (v->back || v->to.kind == Kind::Search || m.editingFilter()) {
     layoutTrail(m, *v, titleRight, status);
-  } else if (!state(m).children && sources.size() > 1) {
+  } else if (showPicker) {
     m.contentTitle(t.section, v->to.title, titleRight, status);
   } else {
     const auto& name = v->source->name;
@@ -897,7 +903,7 @@ Menu::Impl::RelayPages::Notice Menu::Impl::RelayPages::notice(const Impl& m) {
   const RelayStatus& s = m.view_.relayStatus;
   const std::string pc = s.onDevice ? t.local : s.name.empty() ? app : s.name;
   const RelayLists& l = *m.view_.relayLists;
-  if (m.relay_ && m.relay_->shown) {
+  if (m.relay_ && m.relay_->shown && m.relay_->shown->directory) {
     const auto& v = *m.relay_->shown;
     if (!v.source) return {Icon::Computer, named(t.noLists, pc)};
     if (v.grid && !v.grid->cards.empty()) return {};
@@ -1046,7 +1052,8 @@ void Menu::Impl::RelayPages::follow(Impl& m) {
       list.setPosition(std::max<double>(last, (bottom - (list.bottom - list.top)) / list.rowHeight));
     }
   }
-  if (m.page_ == Page::Relay || !st.shown || !next || next->directory != st.shown->directory) m.dirty_ = true;
+  // Sidebar actions capture the visit even when the directory stays the same.
+  if (m.page_ == Page::Relay || change || next->directory != st.shown->directory) m.dirty_ = true;
   st.shown = next;
   st.reported.reset();
 }

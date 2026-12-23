@@ -3,11 +3,14 @@
 #include "file_util.h"
 #include "app_dirs.h"
 
+#include <glib.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <system_error>
 
@@ -155,6 +158,13 @@ fs::path pinsPath(ServerKind kind) {
   return configDir() / (std::string(mediaServer(kind).id()) + "_lists.conf");
 }
 
+std::string newPinId() {
+  auto* uuid = g_uuid_string_random();
+  std::string id(uuid);
+  g_free(uuid);
+  return id;
+}
+
 // The catalog's indexes of the ids it still has.
 template <typename Lookup>
 std::vector<int> indexes(const std::vector<int64_t>& ids, Lookup lookup) {
@@ -172,8 +182,9 @@ std::vector<int> indexes(const std::vector<int64_t>& ids, Lookup lookup) {
 // id lists by commas, names by '|'. The cast's sizes and mixes of older
 // files ("cast", "mix") become the women and men they mean, where they do:
 // Solo one woman and no men, Women only no men.
-std::vector<StashPin> loadStashPins(ServerKind kind) {
-  std::vector<StashPin> pins;
+LoadedStashPins loadStashPins(ServerKind kind) {
+  LoadedStashPins loaded;
+  auto& pins = loaded.pins;
   std::ifstream in(pinsPath(kind));
   std::string line;
   while (std::getline(in, line)) {
@@ -181,13 +192,15 @@ std::vector<StashPin> loadStashPins(ServerKind kind) {
     if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
     const std::string key = line.substr(0, eq), value = line.substr(eq + 1);
     if (key == "name") {
-      pins.push_back({value, {}});
+      pins.push_back({value, {}, {}});
       continue;
     }
     if (pins.empty()) continue;
     StashList& l = pins.back().list;
     const unsigned mask = static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
-    if (key == "format")
+    if (key == "id")
+      pins.back().id = value;
+    else if (key == "format")
       l.format = value == "all"  ? StashFormat::All
                  : value == "2d" ? StashFormat::Flat
                                  : StashFormat::VR;
@@ -246,7 +259,16 @@ std::vector<StashPin> loadStashPins(ServerKind kind) {
       if (k >= kStashNamedLooks && key == kLookKeys[k]) l.looks.masks[k - kStashNamedLooks] = mask;
     }
   }
-  return pins;
+  std::set<std::string> ids;
+  for (auto& pin : pins) {
+    if (pin.id.size() == 36 && g_uuid_string_is_valid(pin.id.c_str()) && ids.insert(pin.id).second)
+      continue;
+    do {
+      pin.id = newPinId();
+    } while (!ids.insert(pin.id).second);
+    loaded.newIds = true;
+  }
+  return loaded;
 }
 
 static void writeStashPins(const std::vector<StashPin>& pins, ServerKind kind) {
@@ -257,7 +279,7 @@ static void writeStashPins(const std::vector<StashPin>& pins, ServerKind kind) {
   out << "# VideoFrameVR's pinned Stash lists: Stash's ids of tags, performers and studios\n";
   for (const StashPin& p : pins) {
     const StashList& l = p.list;
-    out << "\nname=" << p.name << "\nformat="
+    out << "\nname=" << p.name << "\nid=" << p.id << "\nformat="
         << (l.format == StashFormat::All    ? "all"
             : l.format == StashFormat::Flat ? "2d"
                                             : "vr")
@@ -282,8 +304,30 @@ static void writeStashPins(const std::vector<StashPin>& pins, ServerKind kind) {
   if (!replaceFile(path, out.str())) std::fprintf(stderr, "Could not save the pinned Stash lists\n");
 }
 
-void saveStashPins(const std::vector<StashPin>& pins, ServerKind kind) {
-  queueConfigWork([pins, kind] { writeStashPins(pins, kind); });
+int StashMenu::pinIndex(const std::string& id) const {
+  for (size_t i = 0; i < pins.size(); ++i)
+    if (pins[i].id == id) return static_cast<int>(i);
+  return -1;
+}
+
+void StashMenu::addPin(std::string name, const StashList& pinned) {
+  std::string id;
+  do {
+    id = newPinId();
+  } while (pinIndex(id) >= 0);
+  pins.push_back({std::move(name), pinned, std::move(id)});
+  savePins();
+}
+
+void StashMenu::savePins() {
+  queueConfigWork([pins = pins, kind = kind] { writeStashPins(pins, kind); });
+  pinState = PinState::Ready;
+  if (showsFull(StashFull::Pins)) fullStale = true;
+}
+
+// Queue legacy ids before the first sidebar preference that can refer to them.
+void StashPages::ensurePinIds(Impl& m) {
+  if (m.stashMenu_ && state(m).pinState == StashMenu::PinState::NewIds) state(m).savePins();
 }
 
 StashFilter stashFilterOf(const StashList& l, const StashCatalog& c, bool malePerformers,

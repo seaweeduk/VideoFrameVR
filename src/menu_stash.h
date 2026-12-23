@@ -270,7 +270,7 @@ struct StashMenu : StashBrowse {
   // shown (Pin takes it back).
   struct OwnScenes {};
   struct PinShown {
-    std::optional<int> pin;
+    std::optional<std::string> pin;
     StashSavedList own;
   };
   std::variant<OwnScenes, PinShown> scenesList;
@@ -279,8 +279,12 @@ struct StashMenu : StashBrowse {
   // While a performer's or a studio's page shows its scenes in the list
   // (enterList()): the Scenes page's, put aside.
   std::optional<StashSavedList> scenesAside;
-  bool pinsLoaded = false;
-  std::future<std::vector<StashPin>> pendingPins;
+  enum class PinState { Unloaded, NewIds, Ready };
+  PinState pinState = PinState::Unloaded;
+  std::future<LoadedStashPins> pendingPins;
+  int pinIndex(const std::string& id) const;
+  void addPin(std::string name, const StashList& pinned);
+  void savePins();
   // The kind of server all of this was chosen on (attach()): the pins are
   // its own, as are the ids in every list.
   ServerKind kind = ServerKind::Stash;
@@ -365,6 +369,7 @@ struct Menu::Impl::StashPages {
   static void staleStudios(Impl& m);
   static void update(Impl& m);  // each frame
   static NavSource source(Impl& m);
+  static void ensurePinIds(Impl& m);
   static void layoutCard(Impl& m, double x, double w, double bottom);  // "Use Stash?"
   // Settings > Media servers, alongside movie and TV servers.
   static StashSettingsShown settingsShown(Impl& m);
@@ -569,10 +574,10 @@ struct Menu::Impl::StashPages {
   // Plays a scene's file with `scenes` as the list Previous and Next go through.
   static MenuCommand play(Impl& m, const std::vector<int>& scenes, const std::string& path,
                           bool shuffled);
-  static int pinOfList(Impl& m);
+  static int pinOfList(const Impl& m);
   // The pinned list the Scenes page shows in place of its own, else -1.
-  static int shownPin(Impl& m);
-  static void openPin(Impl& m, int pin);
+  static int shownPin(const Impl& m);
+  static void openPin(Impl& m, const std::string& id);
   // The Scenes page's own list back where it was left (the page shows).
   static void leavePin(Impl& m);
   static void showFull(Impl& m, StashFull kind, StashLookKind look = StashLookKind::Hair);

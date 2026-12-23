@@ -388,16 +388,9 @@ void Menu::Impl::drawBrowser(cairo_t* cr) {
     return;
   }
   if (drawLoupeOnly(cr)) return;
-  const Palette& pal = palette();
   const bool hidden = clipCovered(cr, kBrowser, kBrowserWidth, kBrowserHeight);
   paintBrowserFrame(cr);
 
-  if (!pageAlone()) {  // the rule under the places
-    roundedRect(cr, kNavLeft + kit::kSpace, navigation_.lineY, kNavWidth - 2 * kit::kSpace, kNavRuleH,
-                kNavRuleH / 2);
-    setColor(cr, pal.rule);
-    cairo_fill(cr);
-  }
   if (!pageAlone() && navigation_.stashCardY) {  // the "Use Stash?" card's box
     groupFrame(cr, kNavLeft, *navigation_.stashCardY, kNavWidth, 124);
   }

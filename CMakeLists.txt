@@ -268,7 +268,7 @@ add_executable(videoframevr
   src/menu_network.cpp
   src/menu_offline.cpp
   src/menu_parts.cpp
-  src/menu_places.cpp
+  src/menu_sidebar_editor.cpp
   src/menu_player.cpp
   src/menu_player_tools.cpp
   src/menu_info.cpp
@@ -339,6 +339,7 @@ add_executable(videoframevr
   src/viewpoint_stick.cpp
   src/pipelines.cpp
   src/places.cpp
+  src/sidebar_preferences.cpp
   src/pointer_filter.cpp
   src/playback_reporter.cpp
   src/playback_session.cpp
