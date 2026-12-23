@@ -116,7 +116,9 @@ void Sound::listen(const Listener& listener, const VideoSettings& video) {
     seat_ = listener.seat;
     acoustics_ = acousticSeat(environment_, seat_);
   }
-  auto pose = spatialPose(listener, acoustics_, width_, settings.roomReflections ? effect_ : 0);
+  // Peek hides the room, but the picture and speakers stay mounted.
+  const bool reflect = listener.roomVisible && settings.roomReflections;
+  auto pose = spatialPose(listener, acoustics_, width_, reflect ? effect_ : 0);
   pose.dialogueDb = video.dialogueBoost.value_or(settings.dialogueBoost) * value_range::kDialogueStepDb;
   pose.reduceLoud = video.reduceLoud.value_or(settings.reduceLoud);
   pose.surroundDb = surroundDb_;

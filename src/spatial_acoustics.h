@@ -11,15 +11,16 @@ struct Reflection {
 
 struct AcousticSpeaker {
   Vec3 position;
+  float diffuse;
   int count;
-  static constexpr int kMaxPaths = 24;  // six first-order and eighteen second-order images
+  static constexpr int kMaxPaths = 8;  // room surfaces and neighbouring seats
   Reflection paths[kMaxPaths];
 };
 
 struct AcousticSeat {
   const char* environment;
   const char* id;
-  float decay, damping;
+  float decay, highDecay, meanFreeTime;
   AcousticSpeaker speakers[kSpatialSpeakers];
 };
 

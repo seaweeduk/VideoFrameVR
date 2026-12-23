@@ -52,6 +52,21 @@ bool mapSpeakers(const unsigned char* speakers, int channels, SpatialChannel* la
     if (used & bit) return false;
     used |= bit;
   }
+  // Both side and back labels occur in 5.1 files. A single surround
+  // pair feeds the side and rear cabinets together in a cinema.
+  using Ch = SpatialChannel;
+  const auto pair = [](Ch left, Ch right) {
+    return (1u << static_cast<int>(left)) | (1u << static_cast<int>(right));
+  };
+  const unsigned side = pair(Ch::SideLeft, Ch::SideRight);
+  const unsigned back = pair(Ch::BackLeft, Ch::BackRight);
+  const unsigned surrounds = used & (side | back | (1u << static_cast<int>(Ch::BackCenter)));
+  if (surrounds == side || surrounds == back) {
+    for (int i = 0; i < channels; ++i) {
+      if (layout[i] == Ch::SideLeft || layout[i] == Ch::BackLeft) layout[i] = Ch::SurroundLeft;
+      if (layout[i] == Ch::SideRight || layout[i] == Ch::BackRight) layout[i] = Ch::SurroundRight;
+    }
+  }
   return true;
 }
 

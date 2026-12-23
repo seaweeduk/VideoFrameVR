@@ -50,6 +50,12 @@ ScreenSurface wholeSurface(const ScreenPlacement& placement, const ShownPart& sh
   return ScreenSurface(placement, shown);
 }
 
+float ScreenSurface::reflectionFloor(float floorY) const {
+  for (float x : {-0.5f, 0.0f, 0.5f})
+    floorY = std::min(floorY, point(x * width_, -0.5f * height_).y);
+  return floorY;
+}
+
 Vec3 ScreenSurface::point(float x, float y) const {
   if (radius_ <= 0) return transformPoint(pose_, {x, y, -distance_});
   // The bend's axis is upright, radius_ behind the screen's centre.

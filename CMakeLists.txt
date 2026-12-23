@@ -462,8 +462,8 @@ if(VIDEOFRAMEVR_SPATIAL_AUDIO)
   set(acoustic_data "${CMAKE_CURRENT_BINARY_DIR}/generated/acoustic_seats.inc")
   file(GLOB acoustic_rooms CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms/*.room")
   add_custom_command(OUTPUT "${acoustic_data}"
-    COMMAND "${PYTHON_PROGRAM}" "${acoustic_bake}" "${acoustic_data}" ${acoustic_rooms}
-    DEPENDS "${acoustic_bake}" ${acoustic_rooms} VERBATIM)
+    COMMAND "${PYTHON_PROGRAM}" -B "${acoustic_bake}" "${acoustic_data}" ${acoustic_rooms}
+    DEPENDS "${acoustic_bake}" packaging/rooms/visibility.py ${acoustic_rooms} VERBATIM)
   set_source_files_properties(src/spatial_acoustics.cpp PROPERTIES OBJECT_DEPENDS "${acoustic_data}")
 endif()
 target_include_directories(videoframevr SYSTEM PRIVATE ${CGLTF_INCLUDE_DIR})

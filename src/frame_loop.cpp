@@ -112,7 +112,8 @@ bool FrameLoop::runFrame() {
     // frees the video's images, a new file is loading): choose it again.
     choosePicture();
     sound.listen({session.flatVideo(), headValid, headPos, headRot, roomSeats.screen(), shownPart,
-                  scene.environment, roomSeats.seat()}, running.video);
+                  roomSeats.environment(), roomSeats.seat(), xr.floor().origin.y,
+                  scene.environment != Environment::None}, running.video);
     haptics.send(xr.input(), settings.vibration);
     showHints(input);
     buildScene(hand, focusIn, focusOut);

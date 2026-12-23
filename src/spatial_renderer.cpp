@@ -61,6 +61,7 @@ struct SpeakerLevel {
       case Ch::Center: return channels > 1 ? pose.dialogueDb : 0;
       case Ch::Lfe: return pose.lfeDb;
       case Ch::SideLeft: case Ch::SideRight:
+      case Ch::SurroundLeft: case Ch::SurroundRight:
       case Ch::BackLeft: case Ch::BackCenter: case Ch::BackRight: return pose.surroundDb;
       default: return 0;
     }
