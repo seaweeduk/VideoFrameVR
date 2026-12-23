@@ -13,6 +13,7 @@ from visibility import Visibility
 # Coordinates are relative to the same reference eye as each room file.
 HALLS = {
     "hills": (4.1, 4.1, -3.9, 2.96, 1.22, 2.31),
+    "lodge": (4.3, 2.7, -12.5, 3, 2.26, 6.76),
     "screening": (4, 3.5, -5.26, 2.32, .4, 3.18),
     "cinema": (9.4, 8.4, -13.46, 7.532, 1.94, 6.6),
     "independent_cinema": (6.15, 5.05, -11.268, 4.47, 1.2225, 4.15),
@@ -35,6 +36,9 @@ def outdoor(angle):
 def arrays(name):
     if name == "hills":
         return [(3.0, 1.7, .9)], [(1.7, 1.8, 3.6)], (2.1, 2.81, [-.22, 2.4])
+    if name == "lodge":
+        # Two in the rear corners of the porch roof and two on the cabin wall.
+        return [(3.9, 2.5, 2.2)], [(1.7, 2.4, 2.55)], (2.5, 2.85, [-1.8, 1.8])
     if name == "screening":
         return [(3.965, .762, 1.746)], [(1.68, .762, 3.465)], (1.63, 2.309, [-1.07, 2.722])
     if name == "cinema":
@@ -66,6 +70,9 @@ def sources(name):
     if name == "hills":
         # Two towers beside the TV. Dialogue comes from the picture itself.
         tower = (spacing, .95, -3.43)
+    if name == "lodge":
+        # Two slim boxes on the outer side of the screen's posts.
+        tower = (spacing, 2.1, -12.62)
 
     def pair(group):
         return [[(-x, y, z) for x, y, z in group], group]
@@ -141,6 +148,8 @@ def pressure(absorption, specular):
 def decks(name, layout):
     if name == "hills":
         return [(-3.9, 0)]
+    if name == "lodge":
+        return [(-2.7, 0)]
     # Front edge and height of each carpeted platform. The apron extends
     # from the first platform to the screen wall.
     if name == "screening":
@@ -157,7 +166,7 @@ def decks(name, layout):
 
 def room(name, floor, layout):
     # Diffuse mean flight time 4V/(c S), integrating the stepped section.
-    if name == "drive_in":
+    if name in ("drive_in", "lodge"):
         return 0, 0, 0, 0
     half, back, front, top, *_ = HALLS[name]
     end = back
@@ -198,6 +207,12 @@ def surfaces(name, floor):
         yield 1, 2.96, (.35, .17)
         yield 2, 4.1, (.28, .14)
         yield 2, -3.9, (.28, .14)
+        return
+    if name == "lodge":
+        # Rugs on the deck, rough boards overhead, logs behind.
+        yield 1, 0, (.50, .22)
+        yield 1, 3, (.50, .30)
+        yield 2, 2.7, (.50, .28)
         return
     half, back, front, top, *_ = HALLS[name]
     if name == "drive_in":
@@ -273,6 +288,9 @@ def arrivals(name, eye, source, channel, floor, patches, ref, layout, decay, vis
         hit = tuple(a + t*(b-a) for a, b in zip(eye, image))
         if name == "hills" and axis == 2 and plane == screen and abs(hit[0]) > 2.75:
             continue
+        # The snow around the porch swallows sound.
+        if name == "lodge" and (abs(hit[0]) > 4.3 or not -2.7 < hit[2] < 2.71):
+            continue
         ground = next((y for z, y in reversed(floor) if hit[2] >= z), floor[0][1])
         if hit[1] < ground - .001 or (axis == 1 and plane != top and plane != ground):
             continue
@@ -333,7 +351,7 @@ def numbers(values):
 
 
 def bake(out, name, tag, eye, layout, visibility):
-    env = "screening_room" if name == "screening" else name
+    env = {"screening": "screening_room", "lodge": "snow_lodge"}.get(name, name)
     floor = decks(name, layout)
     ref = reference(name, layout)
     patches = list(visibility.patches(eye))

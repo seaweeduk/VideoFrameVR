@@ -38,6 +38,7 @@ find_package(Vulkan REQUIRED)
 set(room_dir "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms")
 set(room_files
   "${room_dir}/hills.room"
+  "${room_dir}/lodge.room"
   "${room_dir}/drive_in.room"
   "${room_dir}/grand_cinema.room"
   "${room_dir}/screening.room"
@@ -521,8 +522,14 @@ foreach(shader IN ITEMS
     room.frag
     hills.vert
     hills.frag
+    lodge.vert
+    lodge.frag
+    lodge_night.vert
+    lodge_night.frag
     hills_night.vert
     hills_night.frag
+    snowfall.vert
+    snowfall.frag
     surround.vert
     background.vert
     background.frag
@@ -602,6 +609,8 @@ foreach(variant
     depth_thumb_tp10:depth_patch.frag:TP10+THUMBNAIL
     depth_patch_ycbcr:depth_patch.frag:YCBCR
     depth_focus_ycbcr:depth_patch.frag:YCBCR+FOCUS
+    lodge_night_fdm:lodge_night.frag:FRAGMENT_SIZE
+    lodge_night_fsr:lodge_night.frag:FRAGMENT_SIZE+ATTACHMENT_RATE
     depth_patch_hdr:depth_patch.frag:HDR
     depth_patch_tp10_hdr:depth_patch.frag:TP10+HDR
     bars_probe_tp10:bars_probe.frag:TP10

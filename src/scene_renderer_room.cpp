@@ -220,10 +220,11 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
   const RoomScreen& mount = asset.screen;
   Push push{correction * eye.projection * view, scene.roomLight, {0, mount.elevation, -mount.distance},
             {position.x, position.y, position.z}};
-  const bool house = scene.environment == Environment::Hills;
+  const bool lodge = scene.environment == Environment::SnowLodge;
+  const bool atlasLit = lodge || scene.environment == Environment::Hills;
   const Texture* film = nullptr;
-  if (house) {
-    if (scene.video && scene.roomLight.house < 1) film = glow_.glow();
+  if (atlasLit) {
+    if (!lodge && scene.video && scene.roomLight.house < 1) film = glow_.glow();
     float width = mount.width, height = mount.height;
     if (film) {
       const ScreenSurface picture = shownSurface(scene.video->screen, scene.video->shown);
@@ -233,7 +234,7 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     constexpr float part = static_cast<float>(PictureGlow::kRoomSize) / PictureGlow::kCaptureSize;
     const float sampling[2][4] = {
         {part / width, -part / height, 0.5f * part, part * (0.5f + mount.elevation / height)},
-        {film ? 0.5f * width : -mount.width, 0.5f * height, mount.elevation, 0}};
+        {film ? 0.5f * width : -mount.width, 0.5f * height, mount.elevation, scene.snow}};
     std::memcpy(push.light.shape, sampling, sizeof(sampling));
     // One phase for both eyes, independent of media time and frame reuse.
     push.eye[3] = static_cast<float>(std::fmod(time, 128.0) / 128.0);
@@ -248,9 +249,7 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     for (auto& row : push.light.zones)
       for (int c = 0; c < 3; ++c) row[c][3] *= mount.width * mount.height;
   }
-  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    pipelines_.get(house ? Pipelines::kHills : Pipelines::kRoom, pass));
-  pipelines_.bindTextures(cmd, &room.atlas, Pipelines::kCanvas, film);
+  pipelines_.bindTextures(cmd, &room.atlas, lodge ? Pipelines::kSky : Pipelines::kCanvas, film);
   vkCmdPushConstants(cmd, pipelines_.layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                      0, sizeof(push), &push);
   const VkDeviceSize start = 0;
@@ -258,8 +257,8 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
   const RoomOcclusion::Visible* visible = roomOcclusion_[eyeIndex].visible(*gpu_, asset, position, time);
   if (visible) vkCmdBindIndexBuffer(cmd, visible->indices.buffer, 0, VK_INDEX_TYPE_UINT32);
   else vkCmdBindIndexBuffer(cmd, room.mesh.buffer, room.indexOffset, VK_INDEX_TYPE_UINT32);
-  const uint32_t opaque = room.indexCount - asset.blendedCount;
-  const auto drawVisible = [&](const Mat4& clip, uint32_t at, uint32_t end) {
+  const auto draw = [&](Pipelines::Id pipeline, const Mat4& clip, uint32_t at, uint32_t end) {
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(pipeline, pass));
     // Runs either side of a gap meet if nothing in it can be seen.
     uint32_t first = 0, stop = 0;
     const auto flush = [&] {
@@ -279,11 +278,17 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     }
     flush();
   };
-  drawVisible(push.clipFromRoom, 0, opaque);
-  if (asset.blendedCount) {
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kHillsNight, pass));
-    const uint32_t near = opaque + asset.distantCount;
-    drawVisible(push.clipFromRoom * translation(position), opaque, near);
-    drawVisible(push.clipFromRoom, near, room.indexCount);
+  if (!atlasLit) draw(Pipelines::kRoom, push.clipFromRoom, 0, room.indexCount);
+  constexpr Pipelines::Id lodgeKinds[] = {Pipelines::kSnowLodgeSnow, Pipelines::kSnowLodge,
+                                          Pipelines::kSnowLodgeNight};
+  for (const RoomAsset::Part& part : asset.parts)
+    draw(lodge                                    ? lodgeKinds[part.kind]
+         : part.kind == RoomAsset::Part::kNight ? Pipelines::kHillsNight
+                                                  : Pipelines::kHills,
+         part.distant ? push.clipFromRoom * translation(position) : push.clipFromRoom, part.first, part.end);
+  if (scene.snow > 0) {
+    constexpr uint32_t flakes = 6000;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kSnowfall, pass));
+    vkCmdDraw(cmd, 6 * flakes, 1, 0, 0);
   }
 }

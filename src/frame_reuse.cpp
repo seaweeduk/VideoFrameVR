@@ -547,7 +547,7 @@ void FrameReuse::drawn(const Frame& f) {
     std::copy(pictureTimes_ + 1, pictureTimes_ + kSteadyPictures + 1, pictureTimes_);
     pictureTimes_[kSteadyPictures] = f.displayTime;
   }
-  d.until = std::max(f.displayTime + kMaxAge, filmDue());
+  d.until = f.scene->snow > 0 ? f.displayTime + kSnowAge : std::max(f.displayTime + kMaxAge, filmDue());
   d.eyeCount = f.eyeCount;
   for (int i = 0; i < d.eyeCount; ++i) {
     d.eyes[i] = f.eyes[i];

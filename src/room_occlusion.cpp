@@ -34,11 +34,18 @@ constexpr float kBeyondFace = 2;
 
 using Links = std::vector<int32_t>;
 
+// Night parts follow all opaque parts, distant first.
+uint32_t opaqueIndices(const RoomAsset& room) {
+  for (const auto& part : room.parts)
+    if (part.kind == RoomAsset::Part::kNight) return part.first;
+  return room.indices.size();
+}
+
 // The one triangle on the other side of each edge, or -1. Corners match by
 // position. UV seams split vertices without opening the surface.
 Links links(const RoomAsset& room) {
   const auto& v = room.vertices;
-  const size_t count = room.indices.size() - room.blendedCount;
+  const size_t count = opaqueIndices(room);
   std::vector<uint32_t> order(v.size()), corner(v.size());
   std::iota(order.begin(), order.end(), 0u);
   const auto before = [&](uint32_t a, uint32_t b) {
@@ -207,8 +214,10 @@ enum class Side : uint8_t { Front, Unsure, Back };
 
 std::vector<bool> RoomOcclusion::hidden(const RoomAsset& room, Vec3 centre, float travel) {
   const Links& across = roomLinks(room);
-  const uint32_t opaque = (room.indices.size() - room.blendedCount) / 3;
-  const uint32_t distant = opaque + room.distantCount / 3;
+  const uint32_t opaque = opaqueIndices(room) / 3;
+  uint32_t distant = opaque;
+  for (const auto& part : room.parts)
+    if (part.distant) distant = part.end / 3;
   const uint32_t count = room.indices.size() / 3;
   const auto corner = [&](uint32_t t, int i) {
     const Vec3 p = room.vertices[room.indices[3 * t + i]].position;

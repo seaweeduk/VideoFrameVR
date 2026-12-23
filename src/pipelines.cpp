@@ -29,6 +29,12 @@
 #include "shaders/key_distance.frag.h"
 #include "shaders/key_distance_tp10.frag.h"
 #include "shaders/key_reach.frag.h"
+#include "shaders/lodge.frag.h"
+#include "shaders/lodge.vert.h"
+#include "shaders/lodge_night.frag.h"
+#include "shaders/lodge_night.vert.h"
+#include "shaders/lodge_night_fdm.frag.h"
+#include "shaders/lodge_night_fsr.frag.h"
 #include "shaders/panel.frag.h"
 #include "shaders/panel.vert.h"
 #include "shaders/pointer.frag.h"
@@ -55,6 +61,8 @@
 #include "shaders/screen_mip_tp10_hdr.frag.h"
 #include "shaders/screen_mip_tp10_sharp.frag.h"
 #include "shaders/screen_mip_tp10_sharp_hdr.frag.h"
+#include "shaders/snowfall.frag.h"
+#include "shaders/snowfall.vert.h"
 #include "shaders/surround_hdr.frag.h"
 #include "shaders/surround_tp10_hdr.frag.h"
 #include "shaders/surround.frag.h"
@@ -91,6 +99,9 @@ enum ScreenPass : int32_t { kOrdinary = 0, kRoomCapture = 1, kMounted = 2 };
 // panel.frag's (shaders/panel.frag): which panel pipeline it is, 0 for kPanel.
 enum PanelConstant : uint32_t { kPanelLook = 0 };
 enum PanelLook : int32_t { kPointed = 1, kFaded = 2, kStars = 3, kOcclusion = 4 };
+
+// lodge.frag.
+enum LodgeConstant : uint32_t { kSnow = 0 };
 
 // A general pipeline's projection, source or cut: the draw's.
 constexpr int32_t kFromDraw = -1;
@@ -220,6 +231,14 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
      {kSpirv_hills_vert, kSpirv_hills_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
     {kHillsNight, "Hollywood Hills at night",
      {kSpirv_hills_night_vert, kSpirv_hills_night_frag, kTriangles, kBlended, {}, Target::RoomMesh}},
+    {kSnowLodge, "Snow Lodge",
+     {kSpirv_lodge_vert, kSpirv_lodge_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
+    {kSnowLodgeSnow, "Snow Lodge's snow",
+     {kSpirv_lodge_vert, kSpirv_lodge_frag, kTriangles, kOpaque, Constants{}.set(kSnow, true), Target::RoomMesh}},
+    {kSnowLodgeNight, "Snow Lodge at night",
+     {kSpirv_lodge_night_vert, kSpirv_lodge_night_frag, kTriangles, kBlended, {}, Target::RoomMesh}},
+    {kSnowfall, "snowfall",
+     {kSpirv_snowfall_vert, kSpirv_snowfall_frag, kTriangles, kBlended, {}, Target::RoomReadOnly}},
 };
 
 // The one-tap HDR pipelines always apply the colour balance, as the
@@ -398,6 +417,13 @@ bool Pipelines::init(GpuContext& gpu, const EyeTargets& targets,
   for (SurroundSource source : {kImage, kPlanes})
     addKeyed(jobs, source, kSpirv_surround_colour_key_frag, kSpirv_key_distance_frag, keyLayout_,
              layout_);
+  // Snow Lodge's trees read it too.
+  if (gpu.caps().foveation)
+    for (Job& job : jobs)
+      if (job.desc.fragment.code == kSpirv_lodge_night_frag) {
+        if (gpu.caps().attachmentRate) job.desc.fragment = kSpirv_lodge_night_fsr_frag;
+        else job.desc.fragment = kSpirv_lodge_night_fdm_frag;
+      }
   add(jobs, kKeyReach, reachPass, "colour key reach", &keyReach_);
   return createAll(jobs);
 }

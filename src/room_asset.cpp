@@ -25,6 +25,7 @@
 
 EMBED_ROOM(driveInRoom, "drive_in.room");
 EMBED_ROOM(hillsRoom, "hills.room");
+EMBED_ROOM(lodgeRoom, "lodge.room");
 EMBED_ROOM(grandCinemaRoom, "grand_cinema.room");
 EMBED_ROOM(screeningRoom, "screening.room");
 EMBED_ROOM(cinemaRoom, "cinema.room");
@@ -159,15 +160,29 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
   return room;
 }
 
-RoomAsset hills(RoomAsset room) {
-  // The night outside follows the house.
-  while (room.blendedCount < room.indices.size() &&
-         room.vertices[room.indices[room.indices.size() - 1 - room.blendedCount]].tint[3] > 250)
-    room.blendedCount += 3;
-  const size_t night = room.indices.size() - room.blendedCount;
-  while (room.distantCount < room.blendedCount &&
-         room.vertices[room.indices[night + room.distantCount]].zones[0][0] > 127)
-    room.distantCount += 3;
+// Each kind of triangle must be in one run, in the order of Part::Kind.
+RoomAsset withParts(RoomAsset room, bool lodge) {
+  using Part = RoomAsset::Part;
+  for (uint32_t i = 0; i < room.indices.size(); i += 3) {
+    const RoomVertex& v = room.vertices[room.indices[i]];
+    const uint8_t finish = v.tint[3];
+    const bool night = finish > 250, distant = night && v.zones[0][0] > 127;
+    const Part::Kind kind = night                   ? Part::kNight
+                            : lodge && finish == 16 ? Part::kSnow
+                                                    : Part::kSolid;
+    if (!room.parts.empty()) {
+      Part& last = room.parts.back();
+      if (kind == last.kind && distant == last.distant) {
+        last.end = i + 3;
+        continue;
+      }
+      if (kind < last.kind || (kind == last.kind && distant)) {
+        std::fprintf(stderr, "Invalid room triangles\n");
+        return {};
+      }
+    }
+    room.parts.push_back({i, i + 3, kind, distant});
+  }
   return room;
 }
 
@@ -176,7 +191,12 @@ RoomAsset hills(RoomAsset room) {
 const RoomAsset* roomAsset(Environment environment) {
   if (environment == Environment::Hills) {
     constexpr RoomScreen screen{3.8f, 2.1375f, 3.8f, 1.22f, 0.0f};
-    static const RoomAsset room = hills(batched(unpack(hillsRoom, hillsRoomSize, screen)));
+    static const RoomAsset room = batched(withParts(unpack(hillsRoom, hillsRoomSize, screen), false));
+    return room.seats.empty() ? nullptr : &room;
+  }
+  if (environment == Environment::SnowLodge) {
+    constexpr RoomScreen screen{12.0f, 6.75f, 12.5f, 2.26f, 0.0f};
+    static const RoomAsset room = batched(withParts(unpack(lodgeRoom, lodgeRoomSize, screen), true));
     return room.seats.empty() ? nullptr : &room;
   }
   if (environment == Environment::DriveIn) {

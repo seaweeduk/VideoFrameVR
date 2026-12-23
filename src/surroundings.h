@@ -58,10 +58,13 @@ class Surroundings {
  private:
   void colourRoom(const Input& in, const SteamvrEnvironment& look, bool light);
   void updateAfterglow(const Input& in);
+  void updateSnow(double now);
 
   Environment shown_ = Environment::None;
   FloorPose floor_;
   std::optional<RoomLights> lights_;
+  float snow_ = 0;  // Snow Lodge's
+  double snowBegan_ = 0;
   AuroraScene aurora_;
   AfterglowScene afterglow_;
   AfterglowLook afterglowLook_;

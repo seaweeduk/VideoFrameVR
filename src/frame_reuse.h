@@ -74,6 +74,8 @@ class FrameReuse {
   // video with 50 ms here) its GPU's clock falls and rises between draws
   // and one drawn frame in ten came late.
   static constexpr double kMaxAge = 0.030;
+  // The same while snow falls (FrameScene::snow): at least 60 a second.
+  static constexpr double kSnowAge = 0.010;
   // A frame drawn ahead has the display time predicted for it: up to this
   // much later than the frame's own.
   static constexpr double kAheadSlack = 0.001;
