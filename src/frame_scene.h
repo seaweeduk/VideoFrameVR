@@ -74,9 +74,6 @@ struct PanelItem {
   float opacity = 1;  // faded out toward 0
   float uv[4] = {0, 1, 0, 1};  // flat: the part of the texture shown, u0, u1, v0, v1
 };
-// The pointer's colour unless another is chosen (Settings::pointer), and the
-// flat screen's corner handles', unlit (premultiplied, linear).
-constexpr float kPointerOrange[4] = {1.0f, 0.25f, 0.0f, 1.0f};
 // Laser-coloured quads: the flat screen's corner handles.
 struct QuadsItem {
   std::vector<Quad> quads;
@@ -134,8 +131,8 @@ struct FrameScene {
   // nearer than any of it), in controllerLight.
   ControllerItem controllers[ControllerPass::kControllers];
   ControllerLight controllerLight;
-  // The pointer's beam and dot and the screen's handles: linear, opaque (kPointerOrange).
-  float pointer[4] = {kPointerOrange[0], kPointerOrange[1], kPointerOrange[2], 1.0f};
+  // Beam, dot and screen handles: pointerLinear fills RGB, alpha stays opaque.
+  float pointer[4] = {0, 0, 0, 1};
   bool showFoveation = false;
   FoveationDebug foveation[2];
 };

@@ -108,13 +108,13 @@ SETTING(bool, vibration, "vibration", true, FalseIfZero{})
 // tracked controllers while a menu is open
 SETTING(bool, showControllerModels, "show_controller_models", true, FalseIfZero{})
 // Frame: the battery before the strip's Quit (headset_battery.h)
-SETTING(bool, headsetBattery, "show_headset_battery", false, TrueIfOne{})
+FRAME_SETTING(bool, headsetBattery, "show_headset_battery", false, true, TrueIfOne{})
 // PC: show the headset view in the desktop window, otherwise keep it black.
 SETTING(bool, desktopPreview, "desktop_preview", true, TrueIfOne{})
 // Over a 3D video, the menu opens in front of what is behind it (menu_depth.h),
 // no nearer than this, cm.
 SETTING(bool, menuDepth, "menu_depth", true, FalseIfZero{})
-SETTING(int, menuNearest, "menu_nearest_cm", 30, Clamped{kMenuNearest})
+SETTING(int, menuNearest, "menu_nearest_cm", 40, Clamped{kMenuNearest})
 // cm the menu opens at, looking as big at any (menu_geometry::kDistance)
 SETTING(int, menuDistance, "menu_distance_cm", 150, Clamped{kMenuDistance})
 // the menu opens tilted as the head is (menuFrame), else upright

@@ -86,6 +86,11 @@ void FrameLoop::finishSetup(bool finished) {
     relay.finishForcedSetup(finished);
     holdSettings(false);
     Settings saved = loadSettings();
+    if (finished) {
+      // On a new profile --first-run held the initial appearance save too.
+      saved.pointer = settings.pointer;
+      saved.environment = settings.environment;
+    }
     if (!finished) {
       settings.stash = saved.stash;
       settings.otherServers = saved.otherServers;
