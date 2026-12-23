@@ -146,6 +146,9 @@ struct MenuViewLayout {
   // find in Stash, and its data arrives as it plays (the strip's buffered band).
   bool streaming = false;
   bool recordless = false;  // ... one without a record of its own: no rating (PlaybackSession::recognised())
+  // ... a live stream: no length, loop, Repeat or chapters; its band is
+  // liveBand's.
+  bool live = false;
   int videoWidth = 0, videoHeight = 0;
   int environment = 0;  // browsing (Environment)
   int playbackEnvironment = -1;  // Environment, or -1 to follow browsing
@@ -220,7 +223,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                  packedAlpha, maskFormat, maskLayers,
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
-                 streaming, recordless, videoWidth, videoHeight, environment,
+                 streaming, recordless, live, videoWidth, videoHeight, environment,
                  playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                  roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                  spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
@@ -236,7 +239,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                     packedAlpha, maskFormat, maskLayers,
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
-                    streaming, recordless, videoWidth, videoHeight, environment,
+                    streaming, recordless, live, videoWidth, videoHeight, environment,
                     playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                     roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                     spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
@@ -307,10 +310,22 @@ struct MenuViewPage {
   int motionDistance = 200;     // ... cm
 };
 
+// A live stream's band (PlaybackSession::fill()): the seek bar over what its
+// cache holds, once that is long enough to seek in; whether Go to live is
+// offered (not LiveEdge::atLive()), and then how far behind it plays, while
+// that can be estimated; whether it ended. Seconds of the stream's clock.
+struct LiveBand {
+  std::optional<double> start, end;  // both or neither, end after start
+  bool offer = false;
+  std::optional<double> behind;  // only with `offer`
+  bool ended = false;
+};
+
 // Parts whose fields redraw in different ways: Menu::update() (and
 // StashPages::update(), updateControls()) compares them a field at a time.
 struct MenuViewParts {
   PlaybackState playback;
+  LiveBand liveBand;  // while `live`
   VideoFormat format;
   GreenScreen greenScreen;   // of the running video
   Accent accent;

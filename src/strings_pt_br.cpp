@@ -5,6 +5,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.noVideo = "Nenhum vídeo. Escolha um arquivo";
   s.loading = "Carregando …";
   s.buffering = "Carregando dados …";
+  s.live = "AO VIVO";
+  s.goToLive = "Ir para o ao vivo";
+  s.liveEnded = "Transmissão encerrada";
   s.waitingDownload = "Aguardando o download …";
   s.playbackFailed = "Não foi possível reproduzir este vídeo. Tente outro arquivo.";
   s.gpuMemoryWarningTitle = "Memória da GPU insuficiente";
@@ -1470,6 +1473,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.jobs.flatOnly = "Só para a tela plana";
   s.jobs.needsFocus = "Ligue o foco estéreo primeiro";
   s.jobs.notForStreams = "Não é para streams";
+  s.jobs.notForLive = "Não é para transmissões ao vivo";
   s.jobs.notForDownloads = "Não durante o download";
   s.jobs.notForFlat = "Não é para vídeo plano";
   s.jobs.ratingsLocked = "Não é possível salvar notas agora";

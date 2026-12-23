@@ -464,9 +464,11 @@ MenuCommand Menu::Impl::dragSeek(bool held) {
   if (pointerPanel_ != kMain) return {};
   // Only the knob and the preview frame follow; the video itself jumps
   // once, on letting go (seeking big videos continuously stutters).
-  const double seconds = seekAtPointer(), duration = view_.playback.duration;
-  feelTrack(seconds, 0, duration, false, 0, [duration](double v) { return v / duration; });
-  if (std::abs(seconds - s.lastScrub) >= view_.playback.duration / 1500) {
+  const BarTimes bar = barTimes().value_or(BarTimes{0, 1});
+  const double seconds = seekAtPointer();
+  feelTrack(seconds, bar.start, bar.start + bar.length, false, 0,
+            [bar](double v) { return (v - bar.start) / bar.length; });
+  if (std::abs(seconds - s.lastScrub) >= bar.length / 1500) {
     s.lastScrub = seconds;
     stripDirty_ = true;
   }

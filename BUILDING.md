@@ -123,7 +123,24 @@ settings and position are kept under, so a new address with the same key is
 the same video; the address is then not read to recognise it), `start`
 (seconds; without it the video resumes where it was left, else starts where
 the player starts it, which for a live stream is near its newest part),
-`resume` (`false`: neither resumed nor its position kept) and `tag` (up
-to 64 bytes). While it is open, the status's `title`, `key` and `tag`
-show the title, the key and the tag it was opened with; `title` is
-otherwise the player's.
+`resume` (`false`: neither resumed nor its position kept), `live` (`true`
+for a link to a live stream, see below) and `tag` (up to 64 bytes). While
+it is open, the status's `title`, `key` and `tag` show the title, the key
+and the tag it was opened with; `title` is otherwise the player's.
+
+A live stream (`"live": true`) opens at its newest part, whatever `start`
+says, and has no length: the status's `duration` is 0, and its `position`
+is the stream's own clock, which can jump (an ad break spliced in, a
+stream that starts again). It is never resumed, counted or recognised by
+its content; its settings are kept under its key, else its address. The
+status has `"live": true`, `atLive` (false once it plays far enough behind
+that going back to live is worth offering; it holds while that can't be
+measured) and, while it can be estimated, `behindLive`: how many seconds
+more the player has buffered ahead of the picture than just after it
+opened, an estimate of how far behind live it plays. It is absent just
+after an open, across a jump of the stream's clock, and once a long pause
+has filled the player's cache. Seeks stay within what the player has
+cached around the picture, and forward stop at the newest part;
+`{"command": "GoToLive"}` plays it from there, or opens it again when the
+cache can't say where that is (nothing while it is still opening). When
+the stream ends, the status says `"ended": true`, not failed.

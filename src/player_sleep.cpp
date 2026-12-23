@@ -56,7 +56,7 @@ bool PlayerSleep::seek(const SeekQueue::SeekRequest& request, PlaybackState& sho
   return false;
 }
 
-bool PlayerSleep::save(const PlaybackState& playback, double destination) {
+bool PlayerSleep::save(const PlaybackState& playback, double destination, ResumeAt resumeAt) {
   sleepTrack_ = "auto";
   bool selected = false;
   for (const auto& track : playback.tracks)
@@ -65,6 +65,7 @@ bool PlayerSleep::save(const PlaybackState& playback, double destination) {
       selected = true;
     }
   if (!selected) return false;
+  resumeAt_ = resumeAt;
   sleepPosition_ = destination;
   sleepPosition_ = std::max(0.0, sleepPosition_);
   if (playback.duration > 0) sleepPosition_ = std::min(sleepPosition_, playback.duration);

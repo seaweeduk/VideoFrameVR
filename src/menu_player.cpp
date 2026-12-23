@@ -88,13 +88,12 @@ void Menu::Impl::layoutMain() {
     layoutKeyPick();
     return;
   }
-  const PlaybackState& p = view_.playback;
   StripLayout strip(*this);
   using namespace strip;
   layoutStripTop(strip);
 
   // The band: the timeline, pointed as a whole (click() and drag() seek).
-  if (!view_.photo && p.duration > 0) {
+  if (barTimes()) {
     Button band;
     band.part = PartKind::Band;
     band.x = kLeft;
@@ -104,6 +103,15 @@ void Menu::Impl::layoutMain() {
     band.radius = kit::kCorner;
     band.action = [] { return MenuCommand{}; };
     buttons_.push_back(band);
+  }
+  // A live stream Go to live is offered for: its mark at the band's end is a
+  // chip that goes there (drawMainPage() draws the distance before it).
+  if (view_.live && view_.liveBand.offer) {
+    const Strings& t = text();
+    Button& live = strip.chip(kRight - kInset - strip.chipWidth(t.live), t.live, false,
+                              command(MenuCommand::GoToLive));
+    live.y = kBandY + (kBandH - kChipH) / 2;
+    live.tooltip = t.goToLive;
   }
 
   layoutTools(strip);
@@ -308,7 +316,8 @@ void Menu::Impl::layoutTransport(StripLayout& strip) {
   const int after = static_cast<int>(view_.afterVideo);
   const bool passing = view_.afterVideo == AfterVideo::Repeat || view_.afterVideo == AfterVideo::Shuffle;
   Button afterButton;
-  if (!view_.photo) {
+  // A live stream has no end to go on from, or to repeat.
+  if (!view_.photo && !view_.live) {
     Button& b = strip.round(afterX, kAfterIcons[after], t.afterVideo.choices[after],
                             [this] {
                               openList_.toggle(Dropdown::AfterVideo);
@@ -358,7 +367,7 @@ void Menu::Impl::layoutTransport(StripLayout& strip) {
     }
     strip.list(slideshow, items);
   }
-  if (!view_.photo && openList_.is(Dropdown::AfterVideo)) {
+  if (!view_.photo && !view_.live && openList_.is(Dropdown::AfterVideo)) {
     std::vector<StripLayout::Item> items;
     for (const AfterVideo choice : {AfterVideo::Next, AfterVideo::Shuffle, AfterVideo::Repeat,
                                     AfterVideo::Stop}) {
@@ -433,15 +442,16 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
              std::string(t.subtitles) + ": " + (subtitle ? trackName(*subtitle) : std::string(t.off)),
              Dropdown::Subtitles);
   }
-  if (p.chapters.size() > 1 && !view_.photo) {
+  // Not a live stream's: its times aren't a timeline's.
+  if (p.chapters.size() > 1 && !view_.photo && !view_.live) {
     listTool(Icon::Chapters,
              std::string(t.chapter) + " " + std::to_string(std::max(0, p.chapter) + 1) + "/" +
                  std::to_string(p.chapters.size()),
              Dropdown::Chapters);
   }
-  // Loop part, where there is a timeline to loop on: its tooltip says what
-  // the next press does; lit while a loop is set.
-  if (!view_.photo && p.duration > 0) {
+  // Loop part, where there is a timeline to loop on (a live stream's isn't
+  // one): its tooltip says what the next press does; lit while a loop is set.
+  if (!view_.photo && !view_.live && p.duration > 0) {
     const char* tip = !p.loopStart ? t.tipLoopFrom : !p.loopEnd ? t.tipLoopTo : t.tipLoopOff;
     tool(Icon::LoopPart, tip, command(MenuCommand::CycleLoop), loopSet(p));
   }
@@ -544,10 +554,22 @@ std::string Menu::Impl::trackName(const Track& track) const { return ::trackName
 
 double Menu::Impl::seekLineY() const { return strip::kBandY + strip::kBandH / 2; }
 
+std::optional<Menu::Impl::BarTimes> Menu::Impl::barTimes() const {
+  if (view_.photo) return std::nullopt;  // photos have no time to show or seek in
+  if (view_.live) {
+    const LiveBand& l = view_.liveBand;
+    if (!l.start || !l.end) return std::nullopt;
+    return BarTimes{*l.start, *l.end - *l.start};
+  }
+  if (view_.playback.duration <= 0) return std::nullopt;
+  return BarTimes{0, view_.playback.duration};
+}
+
 double Menu::Impl::seekAtPointer() const {
   const double fraction =
       std::clamp((seekX() - strip::kLeft) / (strip::kRight - strip::kLeft), 0.0, 1.0);
-  return fraction * view_.playback.duration;
+  const std::optional<BarTimes> bar = barTimes();
+  return bar ? bar->start + fraction * bar->length : 0;
 }
 
 // On the seek bar the pointer stays where it was until it is more than
@@ -569,16 +591,18 @@ void Menu::Impl::steadySeek() {
 // buttons, the keyboard's accents) are drawn over the bar and take the
 // pointer first. While a key colour is picked the strip shows no bar.
 bool Menu::Impl::onSeekBand() const {
-  if (pointerPanel_ != kMain || std::abs(pointerY_ - seekLineY()) > strip::kSeekBand ||
-      view_.playback.duration <= 0 || view_.photo || view_.keyPicking)
+  if (pointerPanel_ != kMain || std::abs(pointerY_ - seekLineY()) > strip::kSeekBand || !barTimes() ||
+      view_.keyPicking)
     return false;
+  // Go to live's chip is on the band.
   const int index = buttonAt(kMain, pointerX_, pointerY_);
-  return (index < 0 || !buttons_[index].popup) && !onPopups(kMain, pointerX_, pointerY_);
+  return (index < 0 || (!buttons_[index].popup && buttons_[index].part != PartKind::Chip)) &&
+         !onPopups(kMain, pointerX_, pointerY_);
 }
 
 bool Menu::Impl::seekHover(double& fraction) const {
-  if (pointerPanel_ != kMain || dialog_ != Dialog::None || openList_.any() ||
-      view_.playback.duration <= 0 || view_.photo || view_.keyPicking)
+  if (pointerPanel_ != kMain || dialog_ != Dialog::None || openList_.any() || !barTimes() ||
+      view_.keyPicking)
     return false;
   // While dragging the knob, the preview stays even if the pointer drifts off the bar.
   if (!holding<SeekPress>() && !onSeekBand()) return false;
@@ -597,14 +621,37 @@ Menu::Impl::BandMarks Menu::Impl::bandMarks() const {
   const PlaybackState& p = view_.playback;
   const double x = kLeft, w = kRight - kLeft;
   BandMarks m;
-  m.timeline = !view_.photo && p.duration > 0;  // photos have no time to show or seek in
+  const std::optional<BarTimes> bar = barTimes();
+  m.timeline = bar.has_value();
   const SeekPress* seek = std::get_if<SeekPress>(&press_);
   m.dragging = seek != nullptr;
   // While it is dragged, the band shows where it is being dragged to.
   const double shown = seek && seek->lastScrub >= 0 ? seek->lastScrub : p.position;
-  m.fraction = m.timeline ? std::clamp(shown / p.duration, 0.0, 1.0) : 0;
+  m.fraction = m.timeline ? std::clamp((shown - bar->start) / bar->length, 0.0, 1.0) : 0;
   m.covered = std::floor((x + w * m.fraction) * menu_geometry::kRasterScale) / menu_geometry::kRasterScale;
   m.titleRight = x + w - kInset;
+  if (view_.live) {
+    // No time or length: the stream's clock means nothing to a viewer. All
+    // of the bar is in the cache.
+    const Strings& t = text();
+    if (m.timeline) m.buffered = w;
+    const LiveBand& l = view_.liveBand;
+    if (l.ended) {
+      m.of = t.liveEnded;
+      m.ofW = textWidth(m.of, kBandSize, false);
+    } else if (l.offer) {
+      if (l.behind) {
+        m.at = "\u2212" + formatTime(*l.behind);
+        m.atW = textWidth(m.at, kBandSize, false);
+      }
+      m.ofW = textWidth(t.live, kChipSize, false) + 2 * kChipPad + kLiveGap;  // Go to live's chip
+    } else {
+      m.of = t.live;
+      m.ofW = kLiveDot + kLiveGap + textWidth(m.of, kBandSize, false);
+    }
+    m.titleRight -= m.atW + m.ofW + 24;
+    return m;
+  }
   if (!m.timeline) return m;
   if (view_.streaming) m.buffered = w * std::clamp(p.bufferedUntil / p.duration, 0.0, 1.0);
   m.at = formatTime(shown);
@@ -689,7 +736,7 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
   drawFinish(cr, Finish::Sunk, x, kBandY, w, kBandH, kit::kCorner, stripPanel());
   if (skip) cairo_restore(cr);
   if (timeline) {
-    if (view_.streaming) {
+    if (view_.streaming || view_.live) {
       const double buffered = marks.buffered;
       if (buffered >= 0.5) {
         barPath(cr, x, kBandY, buffered, kBandH, kit::kCorner, w);
@@ -698,8 +745,8 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
       }
     }
     drawAccentFill(cr, x, kBandY, w * fraction, kBandH, 0.92, kit::kCorner, w);
-    if (p.loopStart) drawLoopPart(cr, p);
-    if (p.chapters.size() > 1) {
+    if (p.loopStart && !view_.live) drawLoopPart(cr, p);
+    if (p.chapters.size() > 1 && !view_.live) {
       for (const Chapter& c : p.chapters)
         if (c.time > 0 && c.time < p.duration)
           cairo_rectangle(cr, std::clamp(x + w * c.time / p.duration, x + kit::kCorner, x + w - kit::kCorner) - 1,
@@ -719,7 +766,9 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
                             : view_.playbackFailed    ? loadingNoticeText(*view_.playbackFailed)
                             : p.title.empty()         ? t.loading
                                                       : p.title;
-  if (timeline) {  // the time, the duration dimmer
+  if (view_.live) {
+    drawLiveMark(cr, marks);
+  } else if (timeline) {  // the time, the duration dimmer
     const double right = x + w - kInset, atW = marks.atW, ofW = marks.ofW;
     drawText(cr, marks.of, right - ofW - 2, kBandY, ofW + 4, kBandH, kBandSize, false, false, 1, 1,
              1, 0.62);
@@ -732,6 +781,30 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
   else
     drawText(cr, StashPages::playingTitle(*this, title), x + kInset, kBandY, titleW, kBandH,
              kBandSize, true, false, 1, 1, 1);
+}
+
+// A live stream's mark where a video's time is: LIVE after a red dot at its
+// newest part; behind it, Go to live's chip (a button), after the distance
+// while that is known; ended, that it ended, dimmer, as a duration is.
+void Menu::Impl::drawLiveMark(cairo_t* cr, const BandMarks& marks) const {
+  using namespace strip;
+  const double right = kRight - kInset;
+  const LiveBand& l = view_.liveBand;
+  if (l.offer) {  // the distance, while known, before Go to live's chip
+    if (!marks.at.empty())
+      drawText(cr, marks.at, right - marks.ofW - marks.atW - 2, kBandY, marks.atW + 4, kBandH, kBandSize, false,
+               false, 1, 1, 1, 0.62);
+    return;
+  }
+  const double textW = textWidth(marks.of, kBandSize, false);
+  const bool ended = l.ended;
+  drawText(cr, marks.of, right - textW - 2, kBandY, textW + 4, kBandH, kBandSize, false, false, 1, 1, 1,
+           ended ? 0.62 : 1);
+  if (ended) return;
+  const Rgba& red = palette().danger;
+  cairo_arc(cr, right - textW - kLiveGap - kLiveDot / 2, kBandY + kBandH / 2, kLiveDot / 2, 0, 2 * M_PI);
+  setColor(cr, red);
+  cairo_fill(cr);
 }
 
 // Picking the background key's colour: the browser is hidden, and the

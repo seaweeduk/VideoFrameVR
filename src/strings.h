@@ -1011,6 +1011,7 @@ struct JobStrings {
   const char* nothingOpen;
   const char* notForPhotos;
   const char* notForStreams;
+  const char* notForLive;        // the A-B loop of a live stream
   const char* notForDownloads;   // rating or deleting a video whose download is still running
   const char* noRoom;            // the headset can't show the room
   const char* needsPassthrough;  // Remove background, Match the room
@@ -1427,6 +1428,12 @@ struct Strings {
   const char* noVideo;
   const char* loading;
   const char* buffering;  // over the picture while a video waits for data
+  // A live stream's, on the seek bar where a video's time is: its mark, the
+  // mark's tooltip while it is behind (a press goes to the newest part),
+  // and what it says once the stream has ended.
+  const char* live;
+  const char* goToLive;
+  const char* liveEnded;
   const char* waitingDownload;  // ... a partial download, for data its download hasn't brought yet
   const char* playbackFailed;
   const char* gpuMemoryWarningTitle;

@@ -5,6 +5,7 @@
 #include "playback_state.h"
 #include "player_sleep.h"
 #include "download_edge.h"
+#include "live_edge.h"
 #include "seek_queue.h"
 #include "spatial_output.h"
 #include "subtitle_picture.h"
@@ -91,6 +92,14 @@ class VideoPlayer {
   // keyframe before the time, or exactly to it (decoding up to it).
   void seekBy(double seconds);
   void seekTo(double seconds, bool exact);
+  // A live stream's (OpenRequest::live) place in its cache: where seeks may
+  // go, where its newest part is and how far behind it the picture is. Off
+  // for anything else.
+  const LiveEdge& live() const { return live_; }
+  // A live stream to its newest part (LiveEdge::livePoint()), else opened
+  // again, which starts there. False if no live stream is open, or its
+  // load is on its way (it joins at the newest part, or is postponed).
+  bool goToLive();
   // One frame on or back, then paused. Back decodes again from the keyframe
   // before, so it goes as an exact seek does: not while a seek is on its
   // way, and the next seek replaces it. Neither goes while a seek waits or
@@ -157,7 +166,8 @@ class VideoPlayer {
   // Standalone session visibility, not focus. A hidden session releases its
   // video decoder without selecting a software replacement; waking restores
   // the selected track, the saved position (its keyframe if it plays on)
-  // and pause state.
+  // and pause state. A paused or rewound live stream needs a seekable
+  // source to restore its position; otherwise it rejoins at live.
   void setPresentationActive(bool active);
   // Renders the next frame if mpv has one ready: it is texture() from then
   // on, or with setPipelined() from the next showRendered() on. Its mipmaps
@@ -307,6 +317,7 @@ class VideoPlayer {
   void attachSubtitle(const std::string& path, bool restoring);
   struct Selection;
   void selectTrack(Selection& pick, int64_t id);
+  bool selectionPending(uint64_t reply) const;
   void selectionReply(const mpv_event* ev);
   bool updateVideoSize(const mpv_node& params, bool preparing = false);
   void logPixelPath(int64_t displayW, int64_t displayH, int maxSize, int levels);
@@ -348,6 +359,8 @@ class VideoPlayer {
   void failVideoResume(const char* reason);
   void closeVideoForSleep(bool snapshot);
   void seekAfterSleep();
+  // The live stream loaded again, which starts at its newest part.
+  void reopenLive();
   void finishVideoResume();
   // A Blu-ray disc image's: what its playlist tells and mpv doesn't (track
   // languages, chapters).
@@ -485,6 +498,9 @@ class VideoPlayer {
     double at;
     bool restarted = false, sized = false, positionKnown = false;
     bool trackListPending = true;  // prefer this load's own reply to an observation
+    // A live source must confirm both before we rely on seeking outside
+    // the cache. mpv can report both true for a cache-only stream.
+    bool seekable = false, partiallySeekable = true;
   };
   using Opening = std::variant<Idle, Postponed, Draining, Sent, Answered, Started, Loaded>;
   Opening opening_;
@@ -561,6 +577,7 @@ class VideoPlayer {
   PlayerSleep sleep_{export_};
   SeekQueue seeks_;
   DownloadEdge edge_;
+  LiveEdge live_;  // mpv's demuxer-cache-state is observed while it is on
   bool timing_ = false;
   bool counting_ = false;        // --timing or the performance readout
   bool countsObserved_ = false;  // mpv's properties for counts_ are observed

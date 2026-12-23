@@ -51,11 +51,20 @@ constexpr uint64_t kViewsReply = uint64_t(1) << 38;
 constexpr uint64_t kTitleReply = uint64_t(1) << 39;
 constexpr uint64_t kDurationReply = uint64_t(1) << 40;
 constexpr uint64_t kAudioTimingReply = uint64_t(1) << 41;
-constexpr uint64_t kSidecarReply = uint64_t(1) << 42;
-constexpr uint64_t kSidecarsReady = uint64_t(1) << 43;
-constexpr uint64_t kSelectionReply = uint64_t(1) << 44;
+constexpr uint64_t kSeekableReply = uint64_t(1) << 42;
+constexpr uint64_t kPartialSeekReply = uint64_t(1) << 43;
+constexpr uint64_t kSidecarReply = uint64_t(1) << 48;
+constexpr uint64_t kSidecarsReady = uint64_t(1) << 49;
+constexpr uint64_t kSelectionReply = uint64_t(1) << 50;
 constexpr uint64_t kPixelPathReply = 2;
 constexpr uint64_t kCommandReply = 3;
+// Properties observed with this come to LiveEdge (0: the player's own, 1:
+// the counted ones).
+constexpr uint64_t kLiveObserved = 4;
+// A live stream's reads wait this long for data before mpv gives up on
+// them: through a silence such as an ad break the program relaying it
+// filters out (mpv's default is 60 s).
+constexpr const char* kLiveNetworkTimeout = "300";
 // How long the last file may take to close before a switch counts as failed.
 constexpr double kCloseTimeout = 10.0;
 // A wait for data shorter than this isn't shown (waiting()).
@@ -453,7 +462,10 @@ static double nowSeconds() {
 void VideoPlayer::retry(const std::string& path, double start) {
   OpenRequest again{path};
   if (path == path_) again.title = title_;
-  again.start = start;
+  // A live stream opened again (to free the decoder) goes to its newest
+  // part: the time it was at belongs to a clock that has moved on.
+  if (path == path_ && live_.on()) again.live = true;
+  else again.start = start;
   load(again, 0, path == path_ ? tracks_.remembered : TrackChoices{});
 }
 
@@ -550,6 +562,18 @@ void VideoPlayer::loadMedia(const OpenRequest& request, double leadIn) {
   }
   cacheWaitSince_.reset();
   edge_.load(path);
+  // A live stream's cache is followed while it plays; nothing else's.
+  if (request.live && !live_.on()) mpv_observe_property(mpv_, kLiveObserved, "demuxer-cache-state", MPV_FORMAT_NODE);
+  if (!request.live && live_.on()) mpv_unobserve_property(mpv_, kLiveObserved);
+  std::int64_t byteLimit = 0;  // mpv's own: VIDEOFRAMEVR_MPV_OPTS can change it
+  mpv_get_property(mpv_, "demuxer-max-bytes", MPV_FORMAT_INT64, &byteLimit);
+  live_.load(request.live, byteLimit);
+  // A live stream has no length and hasn't ended: none of the last file's
+  // holds while it answers (its duration observer keeps 0).
+  if (request.live) {
+    playback_.duration = 0;
+    playback_.endReached = false;
+  }
   exportRefused_ = compressedRefused_ = keyedHdr_ = false;
   seeks_.reset();
   if (direct_) direct_->resetTone(true);
@@ -570,6 +594,7 @@ void VideoPlayer::loadMedia(const OpenRequest& request, double leadIn) {
   std::string startOption = (request.start ? "start=" + std::to_string(*request.start) + "," : std::string()) +
       "vid=auto,aid=auto,sid=" + (off ? "no" : "auto") + ",ab-loop-a=no,ab-loop-b=no,pause=" +
       (leadIn_ || (wasAsleep && sleep_.paused()) ? "yes" : "no") + discOptions;
+  if (request.live) startOption += std::string(",network-timeout=") + kLiveNetworkTimeout;
   // A link is titled by its file name, not by its address and query.
   // %n% quotes n bytes as they are.
   if (const std::string title = request.title.empty() ? linkTitle(path) : request.title; !title.empty())
@@ -692,6 +717,8 @@ void VideoPlayer::stop() {
   path_.clear();
   startOpening(Idle{});
   edge_.stop();
+  if (live_.on()) mpv_unobserve_property(mpv_, kLiveObserved);
+  live_.stop();
   seeks_.reset();
   releaseTarget();  // no stale frame from the closed file
 }
@@ -780,6 +807,10 @@ void VideoPlayer::attachSubtitle(const std::string& path, bool restoring) {
   }
 }
 
+bool VideoPlayer::selectionPending(uint64_t reply) const {
+  return reply != 0 && (reply == tracks_.audio.reply || reply == tracks_.subtitle.reply);
+}
+
 // A successful set alone doesn't tell us which track is now selected.
 // Read the list after the reply, including for an unchanged pick
 // (for which mpv needn't send an observation).
@@ -787,7 +818,6 @@ void VideoPlayer::selectionReply(const mpv_event* ev) {
   using Stage = Selection::Stage;
   const bool audio = ev->reply_userdata == tracks_.audio.reply;
   auto& pick = audio ? tracks_.audio : tracks_.subtitle;
-  if (ev->reply_userdata != pick.reply) return;  // superseded or for a previous file
   if (ev->error < 0 || !current_ || failed()) {
     pick = {Stage::Done};
     return;
@@ -906,6 +936,13 @@ bool VideoPlayer::videoReleaseComplete() {
 }
 
 void VideoPlayer::failVideoResume(const char* reason) {
+  // A saved position can fall out of the stream's window while asleep.
+  // A fresh load keeps the pause and ends the wake, so it can't retry itself.
+  if (live_.on() && sleep_.released() && !failed()) {
+    std::printf("Live stream: reopening after resume failed: %s\n", reason);
+    reopenLive();
+    return;
+  }
   std::fprintf(stderr, "Video decoder transition failed: %s\n", reason);
   dropDirect();
   if (direct_) direct_->cancelPendingStill();
@@ -932,6 +969,10 @@ void VideoPlayer::setPresentationActive(bool active) {
   if (active) {
     if (!sleep_.shown()) return;
     if (sleep_.deferred() || !videoReleaseComplete()) return;
+    if (sleep_.resumeAt() == PlayerSleep::ResumeAt::Live) {
+      reopenLive();
+      return;
+    }
     const int ret = sleep_.open(loadRequest_);
     if (ret < 0) {
       failVideoResume(mpv_error_string(ret));
@@ -948,7 +989,16 @@ void VideoPlayer::setPresentationActive(bool active) {
 }
 
 void VideoPlayer::closeVideoForSleep(bool snapshot) {
-  if (snapshot && !sleep_.save(playback_, seeks_.destination(playback_.position))) return;
+  if (snapshot) {
+    // vid=no discards the cached video packets. The remaining seek range
+    // can be audio alone. Only the source can restore a paused or rewound
+    // picture, and a stream playing at live should rejoin at live anyway.
+    using ResumeAt = PlayerSleep::ResumeAt;
+    const bool playingLive = !playback_.paused && live_.atLive() && !seeking();
+    const bool canRestore = loaded() && loaded()->seekable && !loaded()->partiallySeekable;
+    const auto resume = live_.on() && (playingLive || !canRestore) ? ResumeAt::Live : ResumeAt::Position;
+    if (!sleep_.save(playback_, seeks_.destination(playback_.position), resume)) return;
+  }
   seeks_.reset();
   ++sizeRequest_;
   dropDirect();
@@ -959,13 +1009,13 @@ void VideoPlayer::closeVideoForSleep(bool snapshot) {
 
 void VideoPlayer::seekAfterSleep() {
   seeks_.reset();
-  sleep_.wake();
   // This is a decoder restart, not a new file waiting for its first picture.
   // The resume seek must be sent before that picture can become available.
   firstFrame_ = FirstFrame::Shown;
-  // A video that plays on goes to the keyframe before it: an exact seek
-  // would decode from there first. A paused one shows the frame it left.
-  seekTo(sleep_.position(), sleep_.paused());
+  // Send the saved seek directly, keeping the sleep's pause even if the
+  // seek can't be sent.
+  seeks_.add({true, sleep_.position(), sleep_.paused()});
+  sendSeek();
   if (!seeks_.onItsWay()) {
     failVideoResume("resume seek could not be submitted");
     return;
@@ -1082,6 +1132,29 @@ bool VideoPlayer::cycleLoop() {
   return true;
 }
 
+bool VideoPlayer::goToLive() {
+  // A load on its way goes to the newest part by itself: another would
+  // only start it over (and a postponed one may be another stream's).
+  if (!live_.on() || path_.empty() || postponed() || live_.joining()) return false;
+  // Already there: nothing to seek.
+  if (const std::optional<double> point = live_.livePoint(); point && sleep_.awake()) {
+    if (*point > playback_.position) seekTo(*point, false);
+    return true;
+  }
+  reopenLive();
+  return true;
+}
+
+void VideoPlayer::reopenLive() {
+  OpenRequest again{path_};
+  again.title = title_;
+  again.live = true;
+  // Waking can reopen after a pick was confirmed but before the session takes it.
+  auto changes = std::move(tracks_.changes);
+  load(again, 0, tracks_.remembered);
+  tracks_.changes = std::move(changes);
+}
+
 void VideoPlayer::requestSeek(const SeekQueue::SeekRequest& request) {
   if (postponed()) return;
   if (sleep_.seek(request, playback_)) return;
@@ -1091,11 +1164,13 @@ void VideoPlayer::requestSeek(const SeekQueue::SeekRequest& request) {
 }
 
 void VideoPlayer::sendSeek() {
-  // A lead-in can hide the first decoded frame while a seek lands. A live
-  // stream's seeks stay in what its cache holds, and forward go no further
-  // than its newest part; none go while that isn't known.
+  // A lead-in can hide the first decoded frame while a seek lands. Bound
+  // live seeks to the cache except when restoring from a seekable source
+  // after sleep, when the video cache is empty.
+  const auto within = [this](double to) { return live_.clamp(to, playback_.position); };
   if (!seeks_.send(firstFrame_ == FirstFrame::Shown && loaded(), playback_.position, playback_.duration,
-                   edge_.dropBeforeSeek(playback_.endReached)))
+                   edge_.dropBeforeSeek(playback_.endReached),
+                   live_.on() && !sleep_.waking() ? SeekQueue::Bounds(within) : SeekQueue::Bounds()))
     return;
   ++counts_.restarts;
   counts_.seek = true;
@@ -1299,6 +1374,7 @@ void VideoPlayer::pollEvents() {
         break;
     }
   }
+  live_.tick(nowSeconds(), current_ && !loading(), playback_.paused);
   runDeferred();
   retryVideoTarget();
   stopFailedPlayback();
@@ -1390,6 +1466,10 @@ void VideoPlayer::onFileLoaded() {
     // mpv tells of a title only when it changes: one equal to the last
     // file's (the same file again) would leave it at "Loading ...".
     mpv_get_property_async(mpv_, kTitleReply + loadRequest_, "media-title", MPV_FORMAT_STRING);
+    if (live_.on()) {
+      mpv_get_property_async(mpv_, kSeekableReply + loadRequest_, "seekable", MPV_FORMAT_FLAG);
+      mpv_get_property_async(mpv_, kPartialSeekReply + loadRequest_, "partially-seekable", MPV_FORMAT_FLAG);
+    }
     // Nor of a duration: a partial download's own may have come before this.
     if (edge_.partial())
       mpv_get_property_async(mpv_, kDurationReply + loadRequest_, "duration", MPV_FORMAT_DOUBLE);
@@ -1411,7 +1491,7 @@ void VideoPlayer::onVideoReconfig() {
 
 void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
   if (lastFileOnly()) return;  // the last file's
-  if (ev->reply_userdata >= kSelectionReply) return selectionReply(ev);
+  if (selectionPending(ev->reply_userdata)) return selectionReply(ev);
   if (ev->reply_userdata == kSidecarsReady + loadRequest_ && current_) {
     tracks_.sidecars = 0;
     const auto* prop = static_cast<mpv_event_property*>(ev->data);
@@ -1462,6 +1542,15 @@ void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
     const auto* prop = static_cast<mpv_event_property*>(ev->data);
     if (prop->format == MPV_FORMAT_STRING) playback_.title = *static_cast<char**>(prop->data);
   }
+  if (loaded() && ev->error >= 0 && (ev->reply_userdata == kSeekableReply + loadRequest_ ||
+                                     ev->reply_userdata == kPartialSeekReply + loadRequest_)) {
+    const auto* prop = static_cast<mpv_event_property*>(ev->data);
+    if (prop->format == MPV_FORMAT_FLAG) {
+      const bool flag = *static_cast<int*>(prop->data) != 0;
+      if (ev->reply_userdata == kSeekableReply + loadRequest_) loaded()->seekable = flag;
+      else loaded()->partiallySeekable = flag;
+    }
+  }
   if (ev->reply_userdata == kDurationReply + loadRequest_ && ev->error >= 0) {
     const auto* prop = static_cast<mpv_event_property*>(ev->data);
     if (prop->format == MPV_FORMAT_DOUBLE)
@@ -1494,6 +1583,10 @@ void VideoPlayer::onPropertyChange(const mpv_event* ev) {
   const std::string name = prop->name;
   if (ev->reply_userdata == 1)
     onCountedProperty(name, prop);
+  else if (ev->reply_userdata == kLiveObserved) {
+    if (current_)
+      live_.cacheState(prop->format == MPV_FORMAT_NODE ? static_cast<mpv_node*>(prop->data) : nullptr, nowSeconds());
+  }
   else if (prop->format == MPV_FORMAT_NONE)  // property became unavailable
     onPropertyGone(name);
   // Nothing of the last file is shown as the asked one's, but pause, volume
@@ -1549,12 +1642,15 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
         playback_.position = v;
         if (Loaded* file = loaded()) file->positionKnown = current_;
         if (current_) lastPosition_ = v;
+        if (current_) live_.moved(v);
         updateDiscChapter();
         edge_.grow(playback_.duration, v, current_);
       }
     }
     else if (name == "duration") {
-      if (!edge_.partial()) playback_.duration = v;
+      // A live stream has no length: mpv's is how far its cache has read,
+      // on a clock of its own. Kept at 0, nothing measures by it.
+      if (!edge_.partial() && !live_.on()) playback_.duration = v;
       edge_.grow(playback_.duration, v, current_);
     }
     else if (name == "demuxer-cache-time") {
@@ -1680,7 +1776,7 @@ void VideoPlayer::onEndFile(const mpv_event* ev) {
 }
 
 void VideoPlayer::onSetPropertyReply(const mpv_event* ev) {
-  if (ev->reply_userdata >= kSelectionReply) return selectionReply(ev);
+  if (selectionPending(ev->reply_userdata)) return selectionReply(ev);
   switch (sleep_.reply(ev->reply_userdata, ev->error, loadRequest_)) {
     case PlayerSleep::Reply::CloseFailed:
       failOpening(Failure::Error);
@@ -1701,7 +1797,7 @@ void VideoPlayer::onCommandReply(const mpv_event* ev) {
       return;
     }
   }
-  if (ev->reply_userdata >= kSelectionReply) return selectionReply(ev);
+  if (selectionPending(ev->reply_userdata)) return selectionReply(ev);
   if (ev->reply_userdata == kSidecarReply + loadRequest_ && current_ && tracks_.sidecars) {
     // Keep the last one outstanding until the refreshed list arrives.
     // The fingerprint can finish between these two replies.

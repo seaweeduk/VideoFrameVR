@@ -33,6 +33,11 @@ struct OpenRequest {
   // newest part).
   std::optional<double> start;
   bool resume = true;  // false: neither resumed nor its position kept
+  // A link to a live stream: it has no length and no fixed start, so it
+  // opens at its newest part (any start is ignored), is never resumed,
+  // counted or fingerprinted, and follows its newest part as it plays
+  // (LiveEdge). Ignored for a file.
+  bool live = false;
   // The caller's name for this request, echoed by the status while it is
   // what is open.
   std::string tag;

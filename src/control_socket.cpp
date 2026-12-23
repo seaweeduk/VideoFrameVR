@@ -90,6 +90,10 @@ const char* readOpen(const json& line, OpenRequest& r) {
     if (!resume->is_boolean()) return "resume is not true or false";
     r.resume = resume->get<bool>();
   }
+  if (const json* live = field(line, "live")) {
+    if (!live->is_boolean()) return "live is not true or false";
+    r.live = live->get<bool>();
+  }
   return nullptr;
 }
 
@@ -107,6 +111,9 @@ nlohmann::ordered_json statusJson(const ControlSocket::Status& from) {
   j["video"] = s.video;
   j["position"] = s.position;
   j["duration"] = s.duration;
+  j["live"] = s.live;
+  if (s.live) j["atLive"] = s.atLive;
+  if (s.behindLive) j["behindLive"] = *s.behindLive;
   j["paused"] = s.paused;
   j["ended"] = s.ended;
   j["loading"] = s.loading;

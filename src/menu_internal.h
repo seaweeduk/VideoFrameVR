@@ -878,6 +878,12 @@ struct Menu::Impl {
   const std::string& playingFile() const { return played_.opening ? *played_.opening : view_.currentFile; }
   // Height of the strip's seek bar line.
   double seekLineY() const;
+  // The seek bar's times: a video's from 0 to its duration, a live stream's
+  // over what its cache holds (LiveBand); none without a bar.
+  struct BarTimes {
+    double start = 0, length = 0;
+  };
+  std::optional<BarTimes> barTimes() const;
   // The pointer on the seek bar, with nothing drawn in front of it there.
   bool onSeekBand() const;
   // Adds a round icon button with a tooltip; returns it (valid until the next add).
@@ -1610,11 +1616,15 @@ struct Menu::Impl {
     double fraction = 0;  // the fill's end and the head
     double covered = 0;   // the well under the fill isn't drawn left of this
     double buffered = 0;  // a stream's downloaded part, its width
-    std::string at, of;   // the time and " / " the duration
+    // The time and " / " the duration. A live stream's: how far behind it
+    // is, and its mark (LIVE, with Go to live's chip while it is behind)
+    // or that it ended.
+    std::string at, of;
     double atW = 0, ofW = 0;
     double titleRight = 0;  // the title's room ends here
   };
   BandMarks bandMarks() const;
+  void drawLiveMark(cairo_t* cr, const BandMarks& marks) const;
   // The strip's: what its top row shows of what is playing, and where; the
   // clock's minute and the band, as drawn (its volume or seek bar held: press_).
   struct Strip {

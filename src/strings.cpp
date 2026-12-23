@@ -30,6 +30,9 @@ constexpr Strings englishStrings() {
   s.noVideo = "No video – choose a file";
   s.loading = "Loading …";
   s.buffering = "Buffering …";
+  s.live = "LIVE";
+  s.goToLive = "Go to live";
+  s.liveEnded = "Stream ended";
   s.waitingDownload = "Waiting for the download …";
   s.playbackFailed = "Can't play this video. Try another file.";
   s.gpuMemoryWarningTitle = "Not enough GPU memory";
@@ -1493,6 +1496,7 @@ constexpr Strings englishStrings() {
   s.jobs.nothingOpen = "Nothing is playing";
   s.jobs.notForPhotos = "Not for photos";
   s.jobs.notForStreams = "Not for streams";
+  s.jobs.notForLive = "Not for live streams";
   s.jobs.notForDownloads = "Not while it downloads";
   s.jobs.noRoom = "This headset doesn't show the room";
   s.jobs.needsPassthrough = "Turn on passthrough first";
