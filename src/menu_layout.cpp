@@ -246,10 +246,12 @@ void Menu::Impl::layoutDialog() {
     layoutDeleteDialog(dialog);
   } else if (dialog_ == Dialog::Update) {
     layoutUpdateDialog(dialog);
-  } else if (dialog_ == Dialog::Diagnostics) {
+  } else if (dialog_ == Dialog::Diagnostics || dialog_ == Dialog::DiagnosticsWithRelay) {
     const DiagnosticsStrings& d = t.diagnostics;
+    const bool relay = dialog_ == Dialog::DiagnosticsWithRelay;
     dialog.title(d.title);
     dialog.line(d.privacy);
+    if (relay) dialog.line(d.relayPrivacy);
     dialog.room(kit::kSpace);
     dialog.line(d.send, DialogLayout::Ink::Strong, 1, true);
     dialog.line(d.sendHint);
@@ -258,10 +260,12 @@ void Menu::Impl::layoutDialog() {
     dialog.line(d.save, DialogLayout::Ink::Strong, 1, true);
     dialog.line(d.saveHint);
     dialog.button(textButton(t.cancel, Icon::None, close));
-    const auto choose = [this](MenuCommand::Type type) {
-      return [this, type] {
+    const auto choose = [this, relay](MenuCommand::Type type) {
+      return [this, relay, type] {
         closeDialog();
-        return MenuCommand{type};
+        MenuCommand command{type};
+        command.option = relay;
+        return command;
       };
     };
     dialog.button(textButton(d.save, Icon::None, choose(MenuCommand::SaveDiagnostics)));

@@ -887,6 +887,7 @@ Strings japaneseStrings(const Strings& english) {
   s.diagnostics.group = "ヘルプ";
   s.diagnostics.title = "ログを共有";
   s.diagnostics.privacy = "ログイン情報、パス、ファイル名、サーバー名は伏せられます。";
+  s.diagnostics.relayPrivacy = "このFrameのRelayログには、YouTubeやTwitchの動画タイトル、ID、チャンネル名が含まれる場合があります。";
   s.diagnostics.hint = "ログを送信してコードを受け取るか、この端末にZIPファイルを保存します。";
   s.diagnostics.save = "端末にZIPを保存";
   s.diagnostics.saving = "保存中…";

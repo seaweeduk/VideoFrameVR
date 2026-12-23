@@ -9,8 +9,10 @@
 struct MenuCommand;
 struct Settings;
 
+// Check once when opening Share logs, before offering either action.
+bool hasRelayLogs();
 // Writes the zip; returns its path, or "" with `error` set.
-std::string saveDiagnostics(std::string& error);
+std::string saveDiagnostics(std::string& error, bool includeRelay);
 
 // Only the explicit send action contacts the diagnostics service.
 class DiagnosticsExport {
@@ -31,9 +33,10 @@ class DiagnosticsExport {
     State state;
     std::string result;
   };
-  Finished save();
-  Finished send(const Settings& settings);
-  Finished upload(const std::string& zip);
+  Finished save(bool includeRelay);
+  Finished send(const Settings& settings, bool includeRelay);
+  Finished upload(const std::string& zip, const std::string& withRelay);
+  Finished post(const std::string& body);
   std::optional<Finished> finished_;
   State state_ = State::Idle;
   std::string result_;

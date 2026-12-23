@@ -82,8 +82,9 @@ struct MenuCommand {
               FreeDecoder,  // end Steam's holders of the decoder, open the video again;
                             // value 1: from now on without asking
               ToggleFreeDecoder,  // ... always, or ask first
+              // For both actions, option 1 means the dialog disclosed Relay logs.
               SaveDiagnostics,
-              SendDiagnostics,  // no payload: confirmed in Settings → Help
+              SendDiagnostics,  // confirmed in Settings → Help
               SetDownloadsTo,  // the drive's root (path) new offline downloads go to
               ApplyPreset,  // a performance preset (presets.h)
               // The user's named presets: list them again, save the

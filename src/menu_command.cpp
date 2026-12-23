@@ -440,6 +440,8 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kSubtitleDistance);
     case C::SendDiagnostics:
       return false;  // only the confirmation dialog can authorise an upload
+    case C::SaveDiagnostics:
+      return c.option == 0;  // the socket never sees the Relay disclosure
     case C::SetMenuNearest:
       return within(v, value_range::kMenuNearest);
     case C::SetMenuDistance:
@@ -566,7 +568,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::ToggleStashWriteBack: case C::SetStashSections: case C::SetStashScenesSort:
     case C::SetStashPerformersSort: case C::SetStashStudiosSort: case C::SetLanguage:
     case C::DownloadReleaseUpdate: case C::FreeDecoder: case C::ToggleFreeDecoder:
-    case C::SaveDiagnostics: case C::SetDownloadsTo: case C::ApplyPreset: case C::ListUserPresets:
+    case C::SetDownloadsTo: case C::ApplyPreset: case C::ListUserPresets:
     case C::SaveUserPreset: case C::ApplyUserPreset: case C::RenameUserPreset:
     case C::DeleteUserPreset: case C::MoveUserPreset: case C::TogglePackedMask:
     case C::ToggleSecondLayer: case C::SetKeyboardLayout: case C::EndSetup: case C::SetupPlaces:

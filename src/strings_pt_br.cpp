@@ -887,6 +887,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.diagnostics.group = "Ajuda";
   s.diagnostics.title = "Compartilhar logs";
   s.diagnostics.privacy = "O app oculta credenciais, caminhos, nomes de arquivos e nomes de servidores.";
+  s.diagnostics.relayPrivacy = "Os registros do Relay neste Frame podem incluir títulos, IDs e nomes de canais do YouTube e da Twitch.";
   s.diagnostics.hint = "Envie os logs para receber um código ou salve um ZIP neste dispositivo.";
   s.diagnostics.save = "Salvar ZIP localmente";
   s.diagnostics.saving = "Salvando …";
