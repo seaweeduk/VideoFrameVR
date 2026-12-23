@@ -570,7 +570,7 @@ void Menu::Impl::checkSettingsFit() {
   v.relay = true;
   using Link = RelayStatus::Link;
   const std::string pc = "Workstation-Livingroom-2026";
-  v.relayStatus = {Link::ShowingCode, pc, "4821", std::nullopt, {}, {}, "a", {}, false};
+  v.relayStatus = {Link::ShowingCode, pc, RelayStatus::Code::Entry, std::nullopt, {}, {}, "a", {}, false};
   fitCase_ = " (Relay, pairing)";
   layoutSettingsSection(SettingsSection::Relay);
   v.relayStatus = {Link::Looking, {}, {}, std::nullopt, {{"a", pc}, {"b", pc}, {"c", pc}},

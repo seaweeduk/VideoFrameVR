@@ -882,14 +882,10 @@ Menu::Impl::RelayPages::Notice Menu::Impl::RelayPages::notice(const Impl& m) {
       if (s.notFound) return {Icon::Computer, named(t.notFound, pc), "", "", Prompt::Settings};
       return {Icon::Computer, named(t.looking, pc), "", "", Prompt::Settings};
     case Link::Connecting: return {Icon::Computer, named(t.connecting, pc), "", "", Prompt::Settings};
-    case Link::ShowingCode: {
-      std::string code;
-      for (const char digit : s.code) {
-        if (!code.empty()) code += "\u2009";
-        code += digit;
-      }
-      return {Icon::Computer, named(t.pairing, pc), code, named(t.confirm, app), Prompt::Settings};
-    }
+    case Link::ShowingCode:
+      return {Icon::Computer, named(t.pairing, pc), "",
+              s.code == RelayStatus::Code::Checking ? named(t.connecting, pc) :
+              named(s.code == RelayStatus::Code::Approval ? t.confirm : t.enterCode, app), Prompt::Settings};
     case Link::WaitingToRetry: return {Icon::Computer, named(t.lost, pc), "", "", Prompt::Settings};
     case Link::Refused:
       return {Icon::Warning, s.refusal ? (s.refusal->empty() ? named(t.refused, pc) : *s.refusal) : t.timedOut,

@@ -40,6 +40,8 @@ struct RelayMenu {
     std::string address, code;
     int remaining = 0;
   } panel;
+  std::chrono::steady_clock::time_point pairingUntil;
+  std::string digits;
   int64_t tick = 0;
   relay::BrowseSnapshot shown;
   relay::Search draft;

@@ -1,4 +1,6 @@
 #include "relay_worker.h"
+#include "relay_transport.h"
+#include "relay_media.h"
 #include "relay_sync.h"
 #include "local_relay.h"
 
@@ -123,6 +125,7 @@ std::optional<uint64_t> revisionOf(const json& message) {
 struct Pairing {
   std::string id, name, address, token;
   int port = 0;
+  std::string pin;
   enum class Sharing { Off, Pending, Current } sharing = Sharing::Off;
   bool shares() const { return sharing != Sharing::Off; }
 };
@@ -153,7 +156,7 @@ class Store {
   }
   void pair(Pairing p) {
     if (const auto* old = pairing(p.id); old && old->name == p.name && old->token == p.token &&
-        old->address == p.address && old->port == p.port && old->sharing == p.sharing) return;
+        old->address == p.address && old->port == p.port && old->pin == p.pin && old->sharing == p.sharing) return;
     // An endpoint can be reassigned. Don't try another PC's pairing there
     // on the next switch; rediscover that PC by id instead.
     for (auto& [id, other] : saved_)
@@ -173,13 +176,16 @@ class Store {
   }
   void forget(const std::string& id) {
     if (!saved_.erase(id)) return;
+    forgetMedia(id);
     if (id == preferred_) preferred_.clear();
     save();
   }
 
  private:
   void read(const json& c) {
-    Pairing p{text(c, "id"), text(c, "name"), text(c, "address"), text(c, "token")};
+    Pairing p{text(c, "id"), text(c, "name"), text(c, "address"), text(c, "credential")};
+    p.pin = text(c, "certificate");
+    if (p.pin.size() != 64) return;
     if (const auto port = c.find("port"); port != c.end() && port->is_number_integer())
       p.port = port->get<int>();
     if (const auto v = c.find("subscriptions"); v != c.end() && v->is_number_unsigned() &&
@@ -210,7 +216,8 @@ class Store {
   void save() {
     json j = {{"device", device_}, {"selected", preferred_}, {"relays", json::array()}};
     for (const auto& [id, p] : saved_) {
-      json pc = {{"id", id}, {"name", p.name}, {"address", p.address}, {"port", p.port}, {"token", p.token}};
+      json pc = {{"id", id}, {"name", p.name}, {"address", p.address}, {"port", p.port},
+                 {"credential", p.token}, {"certificate", p.pin}};
       if (p.shares()) pc["subscriptions"] = SubscriptionSync::kVersion;
       if (p.sharing == Pairing::Sharing::Pending) pc["pending"] = true;
       j["relays"].push_back(std::move(pc));
@@ -231,6 +238,10 @@ class Store {
 struct Target {
   std::string id, name, address;
   int port = 0;
+  std::shared_ptr<const Peer> pc;
+  std::string origin() const {
+    return pc ? "https://" + pc->authority : "http://127.0.0.1:" + std::to_string(port);
+  }
   bool sameAddress(const Target& t) const { return address == t.address && port == t.port; }
 };
 
@@ -320,7 +331,8 @@ class Browser {
     std::vector<Target> out;
     for (const auto& [key, i] : instances_) {
       const auto a = addresses_.find(i.target);
-      if (i.id.empty() || !i.port || a == addresses_.end()) continue;
+      if (i.id.size() != 32 || i.id.find_first_not_of("0123456789abcdef") != std::string::npos ||
+          !i.port || a == addresses_.end()) continue;
       if (std::any_of(out.begin(), out.end(), [&](const Target& t) { return t.id == i.id; })) continue;
       out.push_back({i.id, i.name, a->second, i.port});
     }
@@ -367,11 +379,25 @@ class Socket {
   bool waitingToSend() const { return !out_.empty(); }
   // Upgrade on the worker's poll, so discovery, cancellation and the
   // deadline for the whole handshake can interrupt even a silent PC.
-  void connect(const Target& t) {
+  bool channel(std::string& pin, std::array<unsigned char, 32>& binding) const {
+    if (!bound_) return false;
+    pin = certificate_;
+    binding = binding_;
+    return true;
+  }
+  void connect(const Target& t, bool pairing = false) {
     close();
     curl_ = curl_easy_init();
     if (!curl_) return;
-    const std::string url = "ws://" + t.address + ":" + std::to_string(t.port) + "/vfvr/v1/link";
+    peer_ = t.pc;
+    if (peer_ && !peer_->configure(curl_, pairing)) return close();
+    // libcurl exposes the TLS session only while the transfer is active.
+    // Capture the binding during the upgrade, before connect-only detaches it.
+    if (pairing) {
+      curl_easy_setopt(curl_, CURLOPT_HEADERFUNCTION, upgrade);
+      curl_easy_setopt(curl_, CURLOPT_HEADERDATA, this);
+    }
+    const std::string url = "ws" + t.origin().substr(4) + "/vfvr/v1/link";
     curl_easy_setopt(curl_, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl_, CURLOPT_CONNECT_ONLY, 2L);
     curl_easy_setopt(curl_, CURLOPT_NOSIGNAL, 1L);
@@ -398,6 +424,8 @@ class Socket {
       curl_easy_cleanup(curl_);
     }
     curl_ = nullptr;
+    bound_ = false;
+    peer_.reset();
     fd_ = -1;
     message_.clear();
     out_.clear();
@@ -443,6 +471,14 @@ class Socket {
   }
 
  private:
+  bool bound_ = false;
+  std::string certificate_;
+  std::array<unsigned char, 32> binding_{};
+  static size_t upgrade(char*, size_t size, size_t count, void* user) {
+    auto& self = *static_cast<Socket*>(user);
+    if (!self.bound_) self.bound_ = Peer::channel(self.curl_, self.certificate_, self.binding_);
+    return self.bound_ ? size * count : 0;
+  }
   struct Frame {
     std::string payload;
     unsigned flags;
@@ -450,6 +486,7 @@ class Socket {
   };
   CURLM* multi_;
   CURL* curl_ = nullptr;
+  std::shared_ptr<const Peer> peer_;
   int fd_ = -1;
   std::string message_;  // a message arriving in parts
   std::deque<Frame> out_;
@@ -472,15 +509,18 @@ class Request {
     curl_easy_cleanup(easy_);
     curl_slist_free_all(headers_);
     easy_ = nullptr;
+    peer_.reset();
     headers_ = nullptr;
     body_.clear();
     ended_.reset();
   }
-  void ask(const std::string& url, const std::string& token, long timeoutMs, size_t most,
+  void ask(const Target& target, const std::string& url, const std::string& token, long timeoutMs, size_t most,
            const std::string& etag = {}, const std::string* post = nullptr, bool sponsorBlock = false) {
     cancel();
     easy_ = curl_easy_init();
     if (!easy_) return;
+    peer_ = target.pc;
+    if (url.rfind(target.origin() + "/", 0) != 0 || (peer_ && !peer_->configure(easy_))) return cancel();
     body_.clear();
     etag_.clear();
     encoded_ = false;
@@ -563,6 +603,7 @@ class Request {
   std::string body_, etag_;
   size_t most_ = 0;
   bool post_ = false, encoded_ = false;
+  std::shared_ptr<const Peer> peer_;
   std::optional<CURLcode> ended_;
 };
 
@@ -592,9 +633,9 @@ class Details {
   explicit Details(CURLM* multi) : get_(multi) {}
   Request& get() { return get_; }
   void cancel() { get_.cancel(); }
-  void ask(const std::string& url, const std::string& token, std::string request, std::optional<uint64_t> press,
+  void ask(const Target& target, const std::string& url, const std::string& token, std::string request, std::optional<uint64_t> press,
            bool sponsorBlock) {
-    get_.ask(url, token, kDetailsTimeoutMs, kMaxDetails, {}, nullptr, sponsorBlock);
+    get_.ask(target, url, token, kDetailsTimeoutMs, kMaxDetails, {}, nullptr, sponsorBlock);
     sponsorBlock_ = sponsorBlock;
     request_ = std::move(request);
     press_ = press;
@@ -683,11 +724,15 @@ class Worker {
     Clock::time_point since;
   };
   struct Linked {
-    enum class Phase { Check, Upgrade, Hello, Code, Up } phase = Phase::Check;
+    enum class Phase { Check, Upgrade, Hello, Pair, Code, Proof, Approval, Up } phase = Phase::Check;
     Target target;
-    std::string code;
+    std::string candidate;
+    std::array<unsigned char, 32> binding{};
+    Login login{nullptr, relay_pair_cancel};
     Clock::time_point deadline, codeAt, upAt, heardAt, pingAt;
-    bool connecting() const { return phase != Phase::Code && phase != Phase::Up; }
+    bool connecting() const { return phase == Phase::Check || phase == Phase::Upgrade ||
+                                     phase == Phase::Hello || phase == Phase::Pair; }
+    bool pairing() const { return !connecting() && phase != Phase::Up; }
   };
   struct Waiting {
     Clock::time_point retryAt;
@@ -711,7 +756,7 @@ class Worker {
   void refuse(std::optional<std::string> message, const Target& target);
   void retry(Clock::time_point now);
 
-  void publish(Link link, const std::string& name = {}, const std::string& code = {});
+  void publish(Link link, const std::string& name = {});
   void post(RelayLink::Event event);
   void takeAsked(Clock::time_point now);
   void askLocal(LocalAction action, Clock::time_point now);
@@ -736,7 +781,7 @@ class Worker {
   void receive(Linked& l, const std::string& message, Clock::time_point now);
   void openAsked(const Linked& l, const std::string& url, const std::string& request,
                  bool live, std::optional<uint64_t> press = {});
-  void sendHello();
+  void sendHello(const std::array<unsigned char, 64>* proof = nullptr);
   void sendStatus(Linked& l);
   Clock::time_point nextWake(Clock::time_point now) const;
 
@@ -798,13 +843,16 @@ class Worker {
   RelayStatus status_;
 };
 
-void Worker::publish(Link link, const std::string& name, const std::string& code) {
+void Worker::publish(Link link, const std::string& name) {
   RelayStatus s;
   s.link = link;
   s.name = name;
-  s.code = code;
-  if (link == Link::ShowingCode)
-    if (const auto* l = std::get_if<Linked>(&state_)) s.codeUntil = l->codeAt + kCodeLife;
+  if (link == Link::ShowingCode) {
+    const auto& l = std::get<Linked>(state_);
+    s.codeUntil = l.codeAt + kCodeLife;
+    if (l.phase == Linked::Phase::Proof) s.code = RelayStatus::Code::Checking;
+    if (l.phase == Linked::Phase::Approval) s.code = RelayStatus::Code::Approval;
+  }
   s.selected = selected_;
   local_.fill(s);
   s.onDevice = onDevice();
@@ -898,16 +946,20 @@ void Worker::connect(const Target& target, Clock::time_point deadline) {
   l.target = target;
   l.deadline = deadline;
   publish(Link::Connecting, target.name);
-  // A forgotten token in hello would ask the PC to show a pairing dialog.
-  // Check it without downloading the catalog unless pairing was requested.
+  // Check saved credentials without downloading the catalog.
   const Pairing* p = store_.pairing(target.id);
   const auto* choice = std::get_if<Choice>(&intent_);
-  if (!onDevice() && p && !(choice && choice->pair)) {
-    check_.ask("http://" + target.address + ":" + std::to_string(target.port) + "/deovr",
+  const bool pair = !onDevice() && choice && choice->pair;
+  if (!onDevice()) {
+    if (!p && !pair) return failed(target, Clock::now());
+    l.target.pc = std::make_shared<Peer>(target.id, target.address, target.port, pair ? "" : p->pin);
+  }
+  if (!onDevice() && !pair) {
+    check_.ask(l.target, l.target.origin() + "/deovr",
                p->token, kHandshakeTimeout.count(), 0);
   } else {
     l.phase = Linked::Phase::Upgrade;
-    socket_.connect(target);
+    socket_.connect(l.target, pair);
   }
 }
 
@@ -919,7 +971,7 @@ void Worker::handshake(Linked& l, Clock::time_point now) {
   if (l.phase == Linked::Phase::Check) {
     auto a = check_.take();
     if (!a && check_.busy()) return;
-    if (a && (a->status == 401 || a->status == 403)) {
+    if (a && (a->status == 401 || a->status == 403 || a->result == CURLE_PEER_FAILED_VERIFICATION)) {
       failed(l.target, now, true);
       return;
     }
@@ -939,7 +991,11 @@ void Worker::handshake(Linked& l, Clock::time_point now) {
   l.phase = Linked::Phase::Hello;
   l.heardAt = now;
   l.pingAt = now + kPingEvery;
-  sendHello();
+  if (l.target.pc && l.target.pc->pin.empty()) {
+    l.phase = Linked::Phase::Pair;
+    if (!socket_.channel(l.candidate, l.binding) || !socket_.send(R"({"type":"pair"})"))
+      refuse(std::string(), l.target);
+  } else sendHello();
 }
 
 void Worker::failed(const Target& target, Clock::time_point now, bool unpaired) {
@@ -966,7 +1022,7 @@ const std::string* Worker::token(const Linked& l) const {
   return pc ? &pc->token : nullptr;
 }
 
-void Worker::sendHello() {
+void Worker::sendHello(const std::array<unsigned char, 64>* proof) {
   const Linked& l = std::get<Linked>(state_);
   json hello = {{"type", "hello"},
                 {"v", 1},
@@ -978,9 +1034,8 @@ void Worker::sendHello() {
   hello["decode"]["tenBit"] = s_.decodes.tenBit;
   hello["decode"]["hdr"] = true;  // PQ and HLG are tone mapped to the display
   if (kStandaloneHeadset) hello["decode"]["maxHeight"] = 4320;
-  // The token only to the PC it was made by (or its last address).
-  // The launch key goes only to the loopback target from the private pipe.
-  if (const auto* key = token(l)) hello["token"] = *key;
+  if (proof) hello["proof"] = *proof;
+  else if (const auto* key = token(l)) hello["token"] = *key;
   if (!socket_.send(hello.dump(-1, ' ', false, json::error_handler_t::replace)))
     lose("it closed at once", Clock::now());
 }
@@ -991,7 +1046,7 @@ void Worker::lose(const char* why, Clock::time_point now) {
     failed(l->target, now);
     return;
   }
-  const bool showingCode = l && l->phase == Linked::Phase::Code;
+  const bool showingCode = l && l->pairing();
   if (showingCode) {
     refuse(now - l->codeAt >= kCodeLimit - seconds(10) ? std::nullopt : std::optional<std::string>(""), l->target);
     return;
@@ -1029,6 +1084,7 @@ void Worker::retry(Clock::time_point now) {
 }
 
 void Worker::takeAsked(Clock::time_point now) {
+  std::optional<RelayLink::Shared::Entry> entry;
   std::optional<std::string> forget, chosen, tryAgain, prefer;
   std::optional<RelayLink::Shared::Sharing> sharing;
   bool retrySave;
@@ -1042,6 +1098,7 @@ void Worker::takeAsked(Clock::time_point now) {
       queryGap_ = kQueryFirstGap;
     }
     forget = std::exchange(s_.forget, std::nullopt);
+    entry = std::exchange(s_.entry, std::nullopt);
     tryAgain = std::exchange(s_.tryAgain, std::nullopt);
     chosen = std::exchange(s_.chosen, std::nullopt);
     prefer = std::exchange(s_.prefer, std::nullopt);
@@ -1050,11 +1107,23 @@ void Worker::takeAsked(Clock::time_point now) {
     local = std::exchange(s_.localAction, LocalAction::None);
     install = std::exchange(s_.install, std::nullopt);
   }
+  if (entry && !chosen && !forget) {
+    auto* l = std::get_if<Linked>(&state_);
+    if (l && l->phase == Linked::Phase::Code && entry->until == l->codeAt + kCodeLife &&
+        now < entry->until && entry->digits.size() == 6) {
+      std::array<unsigned char, 96> request{};
+      l->login.reset(relay_pair_start(entry->digits.data(), request.data()));
+      l->phase = Linked::Phase::Proof;
+      if (!l->login || !socket_.send(std::string(request.begin(), request.end()), CURLWS_BINARY))
+        refuse(std::string(), l->target);
+      else publish(Link::ShowingCode, l->target.name);
+    }
+  }
   if (install && !s_.quit) local_.install().request(*install);
   if (retrySave || prefer) {
     if (prefer) store_.prefer(*prefer);
     if (retrySave) store_.retrySave();
-    publish(status_.link, status_.name, status_.code);
+    publish(status_.link, status_.name);
   }
   if (sharing && (!sharing->allow || (!chosen && !forget && local != LocalAction::Choose))) setSharing(*sharing);
   if (forget && store_.pairing(*forget)) {
@@ -1063,7 +1132,7 @@ void Worker::takeAsked(Clock::time_point now) {
     pages_.forget("pc:" + *forget);
     pairAgain_.erase(*forget);
     if (*forget == selected_) chosen = std::string();
-    else publish(status_.link, status_.name, status_.code);
+    else publish(status_.link, status_.name);
   }
   if (chosen) {
     const auto found = browser_.found();
@@ -1108,7 +1177,7 @@ void Worker::askLocal(LocalAction action, Clock::time_point now) {
       }
       leaveLocal(now);
       pages_.forget("local");
-      publish(status_.link, status_.name, status_.code);
+      publish(status_.link, status_.name);
     }
     return;
   }
@@ -1202,7 +1271,7 @@ void Worker::supervise(Clock::time_point now) {
     }
     retry(now);
   }
-  if (local_.changed(status_)) publish(status_.link, status_.name, status_.code);
+  if (local_.changed(status_)) publish(status_.link, status_.name);
 }
 
 // Discovery can run alongside the link while the picker is visible. A
@@ -1213,12 +1282,12 @@ void Worker::discover(Clock::time_point now) {
     queryAt_ = Clock::time_point::max();
     if (browser_.fd() >= 0) {
       browser_.close();
-      publish(status_.link, status_.name, status_.code);
+      publish(status_.link, status_.name);
     }
     return;
   }
   if (now >= queryAt_) {
-    if (settingsShown_ && browser_.expire(now)) publish(status_.link, status_.name, status_.code);
+    if (settingsShown_ && browser_.expire(now)) publish(status_.link, status_.name);
     if (browser_.open()) browser_.query();
     queryAt_ = now + queryGap_;
     queryGap_ = std::min<Clock::duration>(queryGap_ * 2, settingsShown_ ? seconds(5) : kQueryMostGap);
@@ -1254,6 +1323,18 @@ void Worker::browse(Clock::time_point now) {
 }
 
 void Worker::receive(Linked& l, const std::string& message, Clock::time_point now) {
+  if (l.phase == Linked::Phase::Proof) {
+    std::array<unsigned char, 64> proof{};
+    if (now >= l.codeAt + kCodeLife || message.size() != 320 ||
+        !relay_pair_finish(l.login.release(), l.binding.data(), message.data(), proof.data())) {
+      refuse(std::string(), l.target);
+      return;
+    }
+    l.phase = Linked::Phase::Approval;
+    publish(Link::ShowingCode, l.target.name);
+    sendHello(&proof);
+    return;
+  }
   if (l.connecting() && now >= l.deadline) {
     failed(l.target, now);
     return;
@@ -1276,17 +1357,15 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
   }
   if (type == "pairing") {
     const auto* choice = std::get_if<Choice>(&intent_);
-    if (!choice || !choice->pair) {
+    if (!choice || !choice->pair || l.phase != Linked::Phase::Pair) {
       failed(l.target, now, true);
       return;
     }
-    if (paired && l.phase == Linked::Phase::Hello) post(RelayLink::PairAgain{});
+    if (paired) post(RelayLink::PairAgain{});
     l.phase = Linked::Phase::Code;
-    l.code = text(m, "code");
     l.codeAt = now;
     if (const std::string name = text(who, "name"); !name.empty()) l.target.name = name;
-    std::printf("Relay: showing the pairing code\n");
-    publish(Link::ShowingCode, l.target.name, l.code);
+    publish(Link::ShowingCode, l.target.name);
   } else if (type == "paired" || type == "ready") {
     if (!SubscriptionSync::currentProtocol(m)) {
       failed(l.target, now);
@@ -1298,9 +1377,12 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
         return;
       }
       local_.install().connected();
-    } else if (type == "paired" && l.phase == Linked::Phase::Code && !text(m, "token").empty()) {
-      Pairing p{l.target.id, text(who, "name"), l.target.address, text(m, "token"), l.target.port};
+    } else if (type == "paired" && l.phase == Linked::Phase::Approval && !text(m, "token").empty()) {
+      Pairing p{l.target.id, text(who, "name"), l.target.address, text(m, "token"), l.target.port, l.candidate};
+      l.target.pc = std::make_shared<Peer>(p.id, p.address, p.port, p.pin);
       if (p.name.empty()) p.name = l.target.name;
+      // A discovery id alone cannot authorize replaying a previous search.
+      if (paired && paired->pin != p.pin) pages_.forget("pc:" + p.id);
       store_.pair(std::move(p));
       std::printf("Relay: paired\n");
     } else if (paired && type == "ready" && l.phase == Linked::Phase::Hello) {
@@ -1319,6 +1401,7 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
       pairAgain_.erase(l.target.id);
       paired = store_.pairing(l.target.id);
       l.target.name = paired->name;
+      allowMedia(l.target.id, l.target.pc, paired->token);
     }
     l.phase = Linked::Phase::Up;
     l.upAt = now;
@@ -1334,7 +1417,8 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     syncChanged();
   } else if (type == "refused") {
     if (onDevice() || std::holds_alternative<Automatic>(intent_)) failed(l.target, now, true);
-    else refuse(text(m, "message"), l.target);
+    else refuse(l.phase == Linked::Phase::Pair || l.phase == Linked::Phase::Code
+                    ? std::string() : text(m, "message"), l.target);
   } else if (l.phase != Linked::Phase::Up) {
     return;
   } else if (type == "subscriptions" && (onDevice() || paired)) {
@@ -1377,7 +1461,7 @@ void Worker::setSharing(const RelayLink::Shared::Sharing& choice) {
     sync_.permission(pc->shares());
     syncChanged();
   } else {
-    publish(status_.link, status_.name, status_.code);
+    publish(status_.link, status_.name);
   }
 }
 
@@ -1402,9 +1486,8 @@ void Worker::exchange(const Linked& l) {
   const auto* pc = store_.pairing(l.target.id);
   if (!onDevice() && (!pc || !pc->shares())) return;
   if (auto body = sync_.request()) {
-    const auto url = "http://" + l.target.address + ":" + std::to_string(l.target.port) +
-                     "/vfvr/v1/subscriptions";
-    subscriptionPost_.ask(url, *token(l), 15000, SubscriptionSync::kLimit, {}, &*body);
+    const auto url = l.target.origin() + "/vfvr/v1/subscriptions";
+    subscriptionPost_.ask(l.target, url, *token(l), 15000, SubscriptionSync::kLimit, {}, &*body);
     if (!subscriptionPost_.busy()) sync_.answer(0, {});
   }
   syncChanged();
@@ -1421,14 +1504,14 @@ void Worker::openAsked(const Linked& l, const std::string& url, const std::strin
     sponsorBlock = s_.sponsorBlock && !live;
   }
   details_.cancel();
-  const std::string origin = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/";
+  const std::string origin = l.target.origin() + "/";
   if (locked) {
     post(RelayLink::Opened{request, deovr::Unplayable{"locked", {}, {}}, press});
   } else if (url.rfind(origin, 0) != 0) {
     std::printf("Relay: an open refused (not at Relay's address)\n");
     post(RelayLink::Opened{request, deovr::Unplayable{"failed", {}, {}}, press});
   } else {
-    if (const auto* key = token(l)) details_.ask(url, *key, request, press, sponsorBlock);
+    if (const auto* key = token(l)) details_.ask(l.target, url, *key, request, press, sponsorBlock);
   }
 }
 
@@ -1480,8 +1563,8 @@ void Worker::browsePage(const Linked& l, Clock::time_point now) {
   if (const auto* key = token(l)) {
     if (auto body = pages_.request(now)) {
       posted_ = pages_.generation();
-      const auto url = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/vfvr/v1/browse";
-      browsePost_.ask(url, *key, 50000, kPageBytes, {}, &*body);
+      const auto url = l.target.origin() + "/vfvr/v1/browse";
+      browsePost_.ask(l.target, url, *key, 50000, kPageBytes, {}, &*body);
       if (!browsePost_.busy()) pages_.answer(posted_, {}, now);
     }
   }
@@ -1537,8 +1620,8 @@ void Worker::readLists(const Linked& l, Clock::time_point now) {
   if (!(std::holds_alternative<ListsStale>(reading_) || (failed && now >= failed->again))) return;
   const auto* key = token(l);
   if (!key) return;
-  const std::string url = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/deovr?collections=1";
-  listsGet_.ask(url, *key, kListsTimeoutMs, kPageBytes, lists_ ? etag_ : std::string());
+  const std::string url = l.target.origin() + "/deovr?collections=1";
+  listsGet_.ask(l.target, url, *key, kListsTimeoutMs, kPageBytes, lists_ ? etag_ : std::string());
   if (listsGet_.busy()) reading_ = ListsAsked{said_};
   else reading_ = ListsFailed{now + kListsAgain};
   publishLists();
@@ -1606,7 +1689,7 @@ void Worker::serve(Linked& l, Clock::time_point now) {
     handshake(l, now);
     return;
   }
-  if (l.phase == Linked::Phase::Code && now - l.codeAt >= kCodeLimit) {
+  if (l.pairing() && now - l.codeAt >= kCodeLimit) {
     refuse(std::nullopt, l.target);
     return;
   }
@@ -1643,9 +1726,8 @@ void Worker::serve(Linked& l, Clock::time_point now) {
       fresh_.cancel();
       refreshing_.reset();
       if (const auto* key = token(l)) {
-        const auto url = "http://" + l.target.address + ":" + std::to_string(l.target.port) +
-                         "/deovr/video/" + refresh->item + "?fresh=1";
-        fresh_.ask(url, *key, {}, {}, false);
+        const auto url = l.target.origin() + "/deovr/video/" + refresh->item + "?fresh=1";
+        fresh_.ask(l.target, url, *key, {}, {}, false);
         if (fresh_.get().busy()) refreshing_ = std::move(refresh);
       }
     }
@@ -1679,7 +1761,7 @@ Clock::time_point Worker::nextWake(Clock::time_point now) const {
   } else if (const Linked* l = std::get_if<Linked>(&state_)) {
     if (l->connecting()) return std::min(l->deadline, queryAt_);
     next = std::max(now, std::min({l->pingAt, l->heardAt + kSilence}));
-    if (l->phase == Linked::Phase::Code) next = std::min(next, l->codeAt + kCodeLimit);
+    if (l->pairing()) next = std::min(next, l->codeAt + kCodeLimit);
     if (l->phase == Linked::Phase::Up && sendAt_ != Clock::time_point::max()) next = std::min(next, sendAt_);
     if (const ListsFailed* f = std::get_if<ListsFailed>(&reading_); f && l->phase == Linked::Phase::Up) {
       std::lock_guard lock(s_.mutex);
@@ -1749,7 +1831,7 @@ void Worker::run() {
     if (s_.quit) break;
     now = Clock::now();
     if (count > 1 && fds[1].fd == browser_.fd() && fds[1].revents && browser_.read()) {
-      publish(status_.link, status_.name, status_.code);
+      publish(status_.link, status_.name);
       // A new address can arrive while the saved one is still timing out.
       if (Linked* l = std::get_if<Linked>(&state_); l && l->connecting() && !onDevice()) {
         auto target = browser_.resolve(l->target);

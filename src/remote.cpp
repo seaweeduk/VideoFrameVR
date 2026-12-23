@@ -1,4 +1,5 @@
 #include "remote.h"
+#include "relay_media.h"
 
 #include "file_util.h"
 #include "remote_connection.h"
@@ -522,6 +523,7 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
 }  // namespace
 
 void addTo(mpv_handle* mpv, bool background, std::atomic<bool>* failed) {
+  relay::addMedia(mpv);
   for (std::string_view s : kSchemes) {
     mpv_stream_cb_add_ro(mpv, (std::string(s) + "file").c_str(),
                          background ? static_cast<void*>(&backgroundReader) : failed, openMpv);
@@ -530,6 +532,7 @@ void addTo(mpv_handle* mpv, bool background, std::atomic<bool>* failed) {
 }
 
 std::string mpvUrl(const std::string& locator, bool background) {
+  if (relay::served(locator)) return "relaymedia" + locator.substr(5);
   const std::string_view s = scheme(locator);
   if (s.empty()) return locator;
   return std::string(s) + (background ? "read" : "file") + locator.substr(s.size());

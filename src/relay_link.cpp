@@ -247,6 +247,12 @@ bool RelayLink::handle(const MenuCommand& c, const PlaybackSession& session) {
         running->shared->switching = true;
       }
       break;
+    case MenuCommand::EnterRelayCode:
+      if (running && shown_.link == RelayStatus::Link::ShowingCode) {
+        std::lock_guard lock(running->shared->mutex);
+        running->shared->entry = Shared::Entry{shown_.codeUntil, c.path};
+      }
+      break;
     case MenuCommand::PairRelayAgain:
       if (running) {
         std::lock_guard lock(running->shared->mutex);

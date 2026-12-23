@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 
 from artifacts import PLATFORM_DIGESTS, SDK_CREATED, SDK_DIGEST, SDK_VERSION, check_age, fetch, platform, sdk, sha256
 from assemble import archive, assemble, manifest, write_json
@@ -44,7 +45,7 @@ def sandbox(root, work, downloads, source=None, writable_root=False):
 
 
 def doctor():
-    missing = [x for x in ["bwrap", "tar", "readelf", "git", "cp"] if not shutil.which(x)]
+    missing = [x for x in ["bwrap", "tar", "readelf", "git", "cp", "cargo", "rustc"] if not shutil.which(x)]
     print("Host: " + host_platform.machine())
     print("SDK: steamrt4 " + SDK_VERSION + " sha256:" + SDK_DIGEST)
     print("Build route: local x86_64 cross-SDK, ARM64 target; no QEMU or headset build")
@@ -57,6 +58,9 @@ def doctor():
 
 
 def download(cache, architecture, offline, recipe=HERE):
+    if not os.getenv("VIDEOFRAMEVR_PAIRING_VENDOR"):
+        run(["cargo", "fetch", "--locked"] + (["--offline"] if offline else []),
+            cwd=recipe.parents[1] / "pairing")
     root = sdk(cache, offline)
     runtime = platform(cache, architecture, offline)
     lock = json.loads((recipe / "sources.json").read_text())
@@ -68,6 +72,30 @@ def download(cache, architecture, offline, recipe=HERE):
     extras = supplement(cache, "arm64" if architecture == "aarch64" else "amd64", offline,
                         recipe / "debian.json")
     return root, runtime, extras
+
+
+def build_pairing(command, work, args):
+    """Compile the locked pairing library in the same offline SDK as the player."""
+    directory = work / "app/pairing"
+    version = tomllib.loads((directory / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
+    toolchain = Path(subprocess.check_output(["rustc", "--print", "sysroot"], cwd=directory, text=True).strip())
+    compiler = subprocess.check_output([toolchain / "bin/rustc", "--version"], text=True).strip()
+    if compiler.split()[1] != version:
+        raise RuntimeError(f"Pairing needs Rust {version} with the {args.arch} Linux target; found {compiler}")
+    vendor = work / "relay-crates"
+    if provided := os.getenv("VIDEOFRAMEVR_PAIRING_VENDOR"):
+        shutil.copytree(provided, vendor)
+    else:
+        run([toolchain / "bin/cargo", "vendor", "--locked", "--offline", "--versioned-dirs", vendor],
+            cwd=directory, stdout=subprocess.DEVNULL)
+    target = args.arch + "-unknown-linux-gnu"
+    run(command + ["--ro-bind", toolchain, "/tmp/rust", "--ro-bind", vendor, "/work/relay-crates",
+                   "--chdir", "/src/pairing", "--setenv", "PATH", "/tmp/rust/bin:/usr/bin:/bin",
+                   "cargo", "--config", 'source.crates-io.replace-with="vendor"',
+                   "--config", 'source.vendor.directory="/work/relay-crates"',
+                   "build", "--frozen", "--release", "--target", target,
+                   "--target-dir", "/work/pairing", "-j", str(args.jobs)])
+    return f"/work/pairing/{target}/release/librelay_pairing.a", compiler
 
 
 def snapshot(destination, allow_dirty):
@@ -186,6 +214,7 @@ def build(args):
             print("Reusing checked recipe dependencies: " + dep_key, flush=True)
             copy_dependencies(dependencies, work)
         command = sandbox(root, work, cache / "downloads", work / "app")
+        pairing, rust = build_pairing(command, work, args)
         runtime_debs = work / "runtime-debs"
         runtime_debs.mkdir()
         for item in extras["binaries"]:
@@ -194,6 +223,7 @@ def build(args):
         try:
             commit = revision[:12] + ("" if state == "clean" else "-dirty")
             run(command + ["--setenv", "SOURCE_DATE_EPOCH", str(epoch),
+                           "--setenv", "RELAY_PAIRING_LIBRARY", pairing,
                            "--setenv", "RELAY_UPDATE_KEY", os.environ.get("RELAY_UPDATE_KEY", ""),
                            "--setenv", "VIDEOFRAMEVR_RELEASE_VERSION", args.version,
                            "--setenv", "VIDEOFRAMEVR_RELEASE_COMMIT", commit, "/bin/bash",
@@ -220,6 +250,8 @@ def build(args):
                     "sdk_created": SDK_CREATED,
                     "platform_sysroot_sha256": PLATFORM_DIGESTS["arm64" if args.arch == "aarch64" else "amd64,i386"],
                     "compiler": (work / "compiler.txt").read_text(),
+                    "pairing_compiler": rust,
+                    "pairing_lock_sha256": sha256(work / "app/pairing/Cargo.lock"),
                     "patches": [{"path": str(path.relative_to(work / "app")), "sha256": sha256(path),
                                  "applied": args.arch == "aarch64"}
                                 for path in sorted((work / "app/packaging/frame").glob("*.patch"))],

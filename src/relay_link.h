@@ -51,14 +51,14 @@ struct RelayStatus {
     Off,             // the setting is off
     Looking,         // browsing the network for it
     Connecting,      // ... found: connecting to `name`
-    ShowingCode,     // `code` to confirm on `name`
+    ShowingCode,     // enter the PC's code, then wait for approval
     Connected,       // to `name`
     WaitingToRetry,  // the connection to `name` was lost; tried again soon
     Refused,         // `name` refused the pairing, or no answer came in time
   };
   Link link = Link::Off;
   std::string name;  // the PC's; Looking: the paired one's, if any
-  std::string code;  // ShowingCode
+  enum class Code { Entry, Checking, Approval } code = Code::Entry;
   // Refused: Relay's sentence; none: two minutes passed with no answer.
   std::optional<std::string> refusal;
   // Saved PCs stay selectable even when they aren't advertising. Found
@@ -120,7 +120,7 @@ struct RelayLists {
 
 // The link to VideoFrameVR Relay, the program on the user's PC that
 // finds videos for the headset (Relay's protocol, version 1): found
-// on the home network by DNS-SD, paired once by a code shown on both, then
+// on the home network by DNS-SD, paired once by entering the PC's code, then
 // one WebSocket kept open while both run. The PC opens videos here,
 // controls what plays, says a line about it while it loads, and follows
 // what plays; its lists show on the menu's Relay page, a card pressed

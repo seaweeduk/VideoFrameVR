@@ -41,6 +41,11 @@ struct RelayLink::Shared {
   bool removed = false;
   std::string expiredIssuer;  // taken before the player resumes a sleeping decoder
   std::optional<std::string> forget, chosen, tryAgain, prefer;  // by PC id
+  struct Entry {
+    std::chrono::steady_clock::time_point until;
+    std::string digits;
+  };
+  std::optional<Entry> entry;
   struct Sharing {
     std::string id;
     bool allow;
