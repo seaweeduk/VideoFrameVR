@@ -206,9 +206,6 @@ AfterglowLightPush afterglowLightPush(float floorY, const ScreenSurface& screen,
   p.light[0] = strength;
   // A screen whose lower edge is below the floor stands on a floor of its
   // own, as far as its light goes.
-  float lowest = floorY;
-  for (float x : {-0.5f, 0.0f, 0.5f})
-    lowest = std::min(lowest, screen.point(x * screen.width(), -0.5f * screen.height()).y);
-  p.light[1] = lowest;
+  p.light[1] = screen.reflectionFloor(floorY);
   return p;
 }

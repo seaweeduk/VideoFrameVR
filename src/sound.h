@@ -46,6 +46,8 @@ class Sound {
     const ShownPart& picture;
     Environment environment;
     const RoomSeat* seat;
+    float floorY = -1.6f;
+    bool roomVisible = true;
   };
   void listen(const Listener& listener, const VideoSettings& video);
   // At the end: keeps what is still to be kept.

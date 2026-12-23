@@ -10,7 +10,7 @@ enum class SpatialChannel {
   Left, Right, Center, Lfe, SideLeft, SideRight, BackLeft, BackRight, BackCenter,
   InnerLeft, InnerRight, WideLeft, WideRight,
   Top, TopFrontLeft, TopFrontCenter, TopFrontRight, TopBackLeft, TopBackCenter, TopBackRight,
-  TopSideLeft, TopSideRight, Count
+  TopSideLeft, TopSideRight, SurroundLeft, SurroundRight, Count
 };
 constexpr int kSpatialSpeakers = static_cast<int>(SpatialChannel::Count);
 constexpr int kSpatialPlanes = 16;  // up to a discrete 9.1.6 mix
@@ -23,6 +23,10 @@ struct SpatialPose {
   Mat4 roomToHead;
   const AcousticSeat* seat = nullptr;  // immutable, built into the executable
   float roomEffect = 0;
+  // Movable screens only. The floor stays horizontal as the screen tilts.
+  Vec3 up;
+  float height = 0, groundLow = 0, groundHigh = 0;
+  std::array<float, kSpatialSpeakers> distances{};
   int dialogueDb = 0, surroundDb = 0, lfeDb = 0;
   bool reduceLoud = false;
 };

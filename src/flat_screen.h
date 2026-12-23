@@ -80,6 +80,7 @@ class ScreenSurface {
 
   // The world point at x, y.
   Vec3 point(float x, float y) const;
+  float reflectionFloor(float floorY) const;
   // Where a ray from `origin` along `dir` meets the surface, extended past
   // its edges (x within kMaxHalfArc when curved); false if it doesn't, in
   // front of the origin.

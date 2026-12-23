@@ -10,7 +10,8 @@
 
 namespace {
 
-constexpr int kBlock = 256, kRate = 48000, kOrder = 3;
+constexpr int kBlock = 256, kRate = 48000, kOrder = 2;
+constexpr float kGroundGain = .32f;  // Same pressure scale as the baked ground return.
 constexpr int kBands = (kOrder + 1) * (kOrder + 1);
 using Weights = std::array<float, kBands>;
 using Block = std::array<float, kBlock>;
@@ -21,9 +22,7 @@ Weights encode(Vec3 d) {
   const float x = -d.z, y = -d.x, z = d.y;  // forward, left, up
   return {0.282095f, 0.488603f*y, 0.488603f*z, 0.488603f*x,
           1.092548f*x*y, 1.092548f*y*z, 0.315392f*(3*z*z-1), 1.092548f*x*z,
-          0.546274f*(x*x-y*y), 0.590044f*y*(3*x*x-y*y), 2.890611f*x*y*z,
-          0.457046f*y*(5*z*z-1), 0.373176f*z*(5*z*z-3), 0.457046f*x*(5*z*z-1),
-          1.445306f*z*(x*x-y*y), 0.590044f*x*(x*x-3*y*y)};
+          0.546274f*(x*x-y*y)};
 }
 
 constexpr auto ramp = [] {
@@ -33,22 +32,21 @@ constexpr auto ramp = [] {
 }();
 
 // A rotation mixes only harmonics of the same degree. Project the rotated
-// basis back onto that basis using the 26-point Lebedev rule (exact through
-// degree seven; the products here have degree at most six).
+// basis back onto that basis using the 14-point Lebedev rule (exact through
+// degree five; the products here have degree at most four).
 struct FieldRotation {
   Weights matrix[kBands]{};
 
   explicit FieldRotation(const Mat4& rotation) {
-    static_assert(kOrder == 3);
-    constexpr float weights[] = {0, 1.f / 21, 4.f / 105, 9.f / 280};
+    static_assert(kOrder == 2);
     for (int x = -1; x <= 1; ++x)
       for (int y = -1; y <= 1; ++y)
         for (int z = -1; z <= 1; ++z) {
           const int n = x*x + y*y + z*z;
-          if (!n) continue;
+          if (n != 1 && n != 3) continue;
           const auto d = normalize(Vec3{float(x), float(y), float(z)});
           const auto source = encode(d), target = encode(transformDir(rotation, d));
-          const float area = 12.566370614359f * weights[n];
+          const float area = 12.566370614359f * (n == 1 ? 1.f / 15 : 3.f / 40);
           for (int l = 1; l <= kOrder; ++l) {
             const int end = (l + 1) * (l + 1);
             for (int i = l*l; i < end; ++i)
@@ -80,6 +78,7 @@ struct History {
   static constexpr int kSize = 16384, kMask = kSize - 1;
   std::array<float, kSize + kBlock> full{}, low{};
   float pole = 0;
+  Reflection last{};
 
   void write(int at, const float* samples) {
     for (int i = 0; i < kBlock; ++i) {
@@ -110,40 +109,113 @@ struct History {
   }
 };
 
-// Diffuse late field. A lossless Householder reflection mixes the delay
-// lines, each with its own loss for the room's 60 dB decay time.
-struct Tail {
-  static constexpr int lengths[] = {1499, 1601, 1789, 1973, 2131, 2339, 2551, 2791};
-  struct Line {
-    std::array<float, 2791> data{};
-    float gain = 0, pole = 0;
-    int at = 0;
-  } lines[8];
+// Image of a moving source in the tracked horizontal plane. Work in
+// listener coordinates so the ground never tips with the picture.
+Reflection ground(const SpatialPose& pose, int c) {
+  const float distance = pose.distances[c];
+  const Vec3 ray = pose.speakers[c] * distance;
+  const float above = dot(ray, pose.up) + pose.height;
+  if (above <= 0 || pose.height <= 0) return {};
+  const Vec3 image = ray - pose.up * (2 * above);
+  const float path = length(image);
+  const float delay = (path - distance) / 343;
+  if (delay <= 0 || delay > .29f) return {};
+  // Fade at grazing incidence as the image merges with the direct sound.
+  const float facing = .5f + .5f * dot(pose.speakers[c], image) / path;
+  const float gain = kGroundGain * std::min(1.f, delay * 1000) * facing * distance / path;
+  return {image * (1 / path), delay, gain * pose.groundLow, gain * pose.groundHigh};
+}
 
-  void tune(float decay) {
-    for (int j = 0; j < 8; ++j)
-      lines[j].gain = decay > 0 ? std::pow(0.001f, lengths[j] / (decay * kRate)) : 0;
+// Lossless mixing between staggered delays builds echo density before
+// feedback. The short feed-forward paths carry no repeating copies.
+struct Diffuser {
+  float data[4][512]{};
+  int at = 0, offset[4]{};
+
+  void apply(float* v) {
+    const float a = v[0]+v[1], b = v[0]-v[1], c = v[2]+v[3], d = v[2]-v[3];
+    const float mixed[] = {a+c, b+d, a-c, b-d};
+    for (int j = 0; j < 4; ++j) {
+      data[j][at] = mixed[j] * .5f;
+      v[j] = data[j][(at - offset[j]) & 511];
+    }
+    at = (at+1) & 511;
+  }
+};
+
+struct Tail {
+  Diffuser stages[3];
+  Block drive[4];
+  struct Line {
+    std::array<float, 1536> data{};
+    float gain = 0, pole = 0, damping = 0;
+    int at = 0, length = 0;
+  } lines[8];
+  float early = 0, lateral = 0, late = 0;
+
+  void tune(const AcousticSeat& seat) {
+    // Stagger the first scattered arrivals over 0.19–0.66 mean flights.
+    // No zero-delay route: that would mix a copy into the direct sound.
+    constexpr float spacing[] = {.139f, .193f, .241f, .307f, .367f, .431f, .503f, .587f};
+    const float flight = seat.meanFreeTime * kRate;
+    constexpr float delays[][4] = {{.041f, .092f, .168f, .224f}, {.132f, .217f, .055f, .079f},
+                                   {.222f, .090f, .136f, .183f}};
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 4; ++j) stages[i].offset[j] = std::clamp(int(delays[i][j]*flight), 1, 511);
+    // Integrate exponential energy decay over the first mean flight.
+    // Approximate early scattering as a pair of lateral arrivals: the
+    // order-one side harmonic has √3 times the omnidirectional weight.
+    const float loss = 13.81551f * seat.meanFreeTime / seat.decay;  // ln(10^6)
+    const float remaining = std::exp(-loss);
+    early = std::sqrt(1 - remaining);
+    lateral = std::sqrt(3.f) * early;
+    // Normalise the feedback sum at the mean line length (0.346 flights).
+    // The drive enters twice with opposite signs. We take four of eight
+    // outputs, so those factors cancel. The raw Hadamard still needs 1/√8.
+    // Leave 3 dB of margin on the tail for dialogue with recorded ambience.
+    late = std::sqrt(.5f * remaining * std::expm1(.346f * loss) / 8);
+    for (int j = 0; j < 8; ++j) {
+      auto& line = lines[j];
+      line.length = std::clamp(int(flight * spacing[j]), 1, 1534) | 1;
+      line.gain = std::pow(.001f, line.length / (seat.decay * kRate));
+      // Solve for the one-pole magnitude at 4 kHz. The loss per pass
+      // scales with the length of this line, just like the midband loss.
+      const float high = std::pow(.001f, line.length / (seat.highDecay * kRate));
+      const float k = std::max(0.f, (line.gain*line.gain/(high*high)-1) / .26794919f);
+      line.damping = 2*k / (1+2*k+std::sqrt(1+4*k));
+    }
   }
 
-  void add(const Block& drive, float damping, Block& left, Block& right) {
+  void scatter(Block* field) {
     for (int i = 0; i < kBlock; ++i) {
-      float sum = 0, l = 0, r = 0;
+      float input[] = {drive[0][i], drive[1][i], drive[2][i], drive[3][i]};
+      for (auto& stage : stages) stage.apply(input);
+      float v[8];
       for (int j = 0; j < 8; ++j) {
         auto& line = lines[j];
         const float x = line.data[line.at];
-        line.pole = (1 - damping) * x + damping * line.pole;
-        sum += line.pole;
-        l += j & 1 ? x : -x;
-        r += j & 2 ? x : -x;
+        line.pole = x + line.damping * (line.pole-x);
+        v[j] = line.gain * line.pole;
       }
+      for (int stride = 1; stride <= 4; stride *= 2)
+        for (int base = 0; base < 8; base += 2*stride)
+          for (int k = base; k < base + stride; ++k) {
+            const float a = v[k], b = v[k+stride];
+            v[k] = a + b;
+            v[k+stride] = a - b;
+          }
       for (int j = 0; j < 8; ++j) {
         auto& line = lines[j];
-        const float sample = drive[i] + line.gain * (line.pole - 0.25f * sum);
+        const float sample = .35355339f * v[j] + (j < 4 ? input[j] : -input[j-4]);
         line.data[line.at] = std::abs(sample) < 1e-20f ? 0 : sample;
-        if (++line.at == lengths[j]) line.at = 0;
+        if (++line.at == line.length) line.at = 0;
       }
-      left[i] += 0.025f * l;
-      right[i] += 0.025f * r;
+      // Two differently delayed diffuser outputs carry the sum and
+      // difference of the lateral pair, in room coordinates before rotation.
+      field[0][i] += late * v[6] + early * input[3];
+      field[1][i] += late * v[4] + lateral * input[0];
+      field[2][i] += late * v[7];
+      field[3][i] += late * v[5];
     }
   }
 };
@@ -154,11 +226,10 @@ struct SpatialRoom::State {
   IPLAmbisonicsBinauralEffect decoder = nullptr;
   IPLAmbisonicsBinauralEffectParams params{};
   const AcousticSeat* seat = nullptr;
-  Mat4 lastRotation;
   std::optional<FieldRotation> rotation;
   Weights weights[kSpatialSpeakers][AcousticSpeaker::kMaxPaths];
   History history[kSpatialPlanes];
-  Block field[kBands], listener[kBands], drive, wet[2];
+  Block field[kBands], listener[kBands], wet[2];
   Tail tail;
   int at = 0;
   float level = 0;
@@ -179,12 +250,10 @@ struct SpatialRoom::State {
 
   void enter(const SpatialPose& pose) {
     seat = pose.seat;
-    tail.tune(seat->decay);
-    lastRotation = pose.roomToHead;
-    // For open-air venues there is only a ground bounce. Turning each
-    // arrival directly costs less there than rotating the entire field.
-    if (seat->speakers[0].count < 4) return;
-    rotation.emplace(lastRotation);
+    // Movable screens have one live image in listener coordinates.
+    if (!seat->id[0]) return;
+    if (seat->decay) tail.tune(*seat);
+    rotation.emplace(pose.roomToHead);
     for (int c = 0; c < kSpatialSpeakers; ++c) {
       const auto& source = seat->speakers[c];
       for (int j = 0; j < source.count; ++j) weights[c][j] = encode(source.paths[j].arrival);
@@ -208,36 +277,43 @@ struct SpatialRoom::State {
     }
   }
 
-  void reflect(int plane, SpatialChannel speaker, const float* samples, const Mat4& toHead) {
+  void reflect(int plane, SpatialChannel speaker, const float* samples, const SpatialPose& pose) {
     auto& h = history[plane];
     h.write(at, samples);
     const int c = static_cast<int>(speaker);
     const auto& source = seat->speakers[c];
-    if (seat->decay > 0)
-      for (int i = 0; i < kBlock; ++i) drive[i] += samples[i];
-    if (rotation) return mixPaths(h, source, weights[c]);
-    Block block;
-    for (int path = 0; path < source.count; ++path) {
-      const auto& p = source.paths[path];
-      h.read(at, p, block);
-      const auto from = encode(transformDir(lastRotation, p.arrival));
-      const auto to = encode(transformDir(toHead, p.arrival));
-      Weights steps;
-      for (int band = 0; band < kBands; ++band)
-        steps[band] = (to[band] - from[band]) / kBlock;
-      // Reuse the same sample and ramp across four bands at a time.
-      static_assert(kBands % 4 == 0);
-      for (int band = 0; band < kBands; band += 4) {
-        for (int i = 0; i < kBlock; ++i) {
-          for (int j = band; j < band + 4; ++j)
-            field[j][i] += block[i] * (from[j] + ramp[i] * steps[j]);
-        }
+    if (rotation) {
+      // Different lines for left and right keep centre-panned speech
+      // from building up coherently, even at symmetrical seats.
+      if (source.diffuse) {
+        const float send = .56418958f * source.diffuse;  // norm of order-one basis
+        for (int i = 0; i < kBlock; ++i) tail.drive[c % 4][i] += send * samples[i];
       }
+      return mixPaths(h, source, weights[c]);
+    }
+    const Reflection p = ground(pose, c);
+    if (!level) h.last = p;
+    if (!p.low && !h.last.low) return;
+    Block block;
+    h.read(at, p, block);
+    if (p.seconds != h.last.seconds || p.low != h.last.low) {
+      Block old;
+      h.read(at, h.last, old);
+      for (int i = 0; i < kBlock; ++i)
+        block[i] = old[i] + (block[i] - old[i]) * (ramp[i] / kBlock);
+    }
+    const auto from = encode(h.last.arrival), to = encode(p.arrival);
+    h.last = p;
+    for (int b = 0; b < kBands; ++b) {
+      const float step = (to[b] - from[b]) / kBlock;
+      for (int i = 0; i < kBlock; ++i)
+        field[b][i] += block[i] * (from[b] + ramp[i] * step);
     }
   }
 
   void decode(const Mat4& toHead) {
     if (rotation) {
+      if (seat->decay) tail.scatter(field);
       const FieldRotation next(toHead);
       next.apply(*rotation, field, listener);
       rotation = next;
@@ -247,7 +323,6 @@ struct SpatialRoom::State {
     float* stereo[] = {wet[0].data(), wet[1].data()};
     IPLAudioBuffer in{kBands, kBlock, planes}, out{2, kBlock, stereo};
     iplAmbisonicsBinauralEffectApply(decoder, &params, &in, &out);
-    if (seat->decay > 0) tail.add(drive, seat->damping, wet[0], wet[1]);
   }
 };
 
@@ -275,12 +350,11 @@ void SpatialRoom::process(const SpatialPose& pose, const float* const* inputs,
     s.enter(pose);
   }
   for (auto& channel : s.field) channel.fill(0);
-  s.drive.fill(0);
+  if (s.seat->decay) for (auto& channel : s.tail.drive) channel.fill(0);
   for (int c = 0; c < channels; ++c)
     if (layout[c] != SpatialChannel::Lfe)
-      s.reflect(c, layout[c], inputs[c], pose.roomToHead);
+      s.reflect(c, layout[c], inputs[c], pose);
   s.decode(pose.roomToHead);
-  s.lastRotation = pose.roomToHead;
   s.at = (s.at + kBlock) & History::kMask;
   // Fade out the old room before dropping its history on a change of seat.
   const float target = s.seat == pose.seat ? pose.roomEffect : 0;
