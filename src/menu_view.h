@@ -8,6 +8,7 @@
 #include "anti_shimmer.h"
 #include "app_lock.h"
 #include "colour_balance.h"
+#include "relay_link.h"
 #include "control_map.h"
 #include "deo_remote.h"
 #include "diagnostics.h"
@@ -208,6 +209,8 @@ struct MenuViewLayout {
   ScriptStatus scriptStatus;    // funscripts: how far the way to a device has got, and whether the video has a script
   bool remoteControl = false;   // other apps' remote control (Settings::remoteControl) ...
   RemoteControlStatus remoteControlStatus;  // ... and how it is doing
+  bool relay = false;          // VideoFrameVR Relay (Settings::relay) ...
+  RelayStatus relayStatus;  // ... and where the link stands
   AppLockView appLock;          // the app lock: a PIN set, what its page asks for (app_lock.h)
   std::string downloadsTo;      // Settings::downloadsTo
   // The strip's delete button (docs/alpha/delete-file.md): not shown
@@ -233,7 +236,8 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
                  headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
-                 crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
+                 crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
+                 relayStatus, appLock,
                  downloadsTo, deletable] = v;
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
@@ -249,7 +253,8 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
                     headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
-                    crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, appLock,
+                    crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
+                    relayStatus, appLock,
                     downloadsTo, deletable);
   };
   return fields(a) == fields(b);

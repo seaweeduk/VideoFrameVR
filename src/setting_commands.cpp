@@ -117,6 +117,10 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleRemoteControl:  // DeoRemote starts or stops in its update()
       settings.remoteControl = !settings.remoteControl;
       break;
+    case MenuCommand::ToggleRelay:  // RelayLink starts or stops in its update()
+      settings.relay = !settings.relay;
+      saveSettings(settings);
+      break;
     case MenuCommand::ToggleFloatingSubtitles:
       settings.floatingSubtitles = !settings.floatingSubtitles;
       break;
@@ -254,6 +258,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.menuDistance = settings.menuDistance;
   view.menuTilt = settings.menuTilt;
   view.remoteControl = settings.remoteControl;
+  view.relay = settings.relay;
   view.controls.map = &settings.controls;
   view.controls.gestures = &settings.gestures;
   view.controls.skipSeconds = settings.skipSeconds;

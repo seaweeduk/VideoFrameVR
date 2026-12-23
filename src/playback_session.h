@@ -40,9 +40,12 @@ struct PlaybackStatus {
   // While something is open: what it was opened as, before a downloaded
   // copy or a media server's stream took its place.
   const std::string& asked;
-  // ... the id of the key it was opened with, and its request's tag
-  // (OpenRequest); empty if none. Its title is PlaybackSession::title().
+  const std::string& reportPath;  // the name to use in network status reports
+  // ... the id of the key it was opened with, who named it, and its
+  // request's tag (OpenRequest); empty if none. Its title is
+  // PlaybackSession::title().
   const std::string& key;
+  const std::string& keyIssuer;
   const std::string& tag;
   bool open;      // something is
   bool photo;     // ... a photo
@@ -62,6 +65,9 @@ struct PlaybackStatus {
   bool playing;
   // ... and goes on now: not seeking either.
   bool moving;
+  // A video that has shown its first picture waits for data
+  // (VideoPlayer::waiting()); `moving` stays as it was.
+  bool buffering;
   // A live stream (OpenRequest::live): its duration is 0; whether it plays
   // at live (LiveEdge::atLive()), and the estimate of how many seconds
   // behind it plays, while that can be made (LiveEdge::behind()).

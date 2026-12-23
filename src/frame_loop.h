@@ -25,6 +25,7 @@ struct ControllerState;
 class ControllerView;
 class DecoderRescue;
 class Deletion;
+class RelayLink;
 class DeoRemote;
 class DiagnosticsExport;
 class DirectDepth;
@@ -172,6 +173,7 @@ struct FrameLoopParts {
   CommandInbox& inbox;
   ControlSocket& control;
   DeoRemote& deoRemote;
+  RelayLink& relay;
   AppLock& appLock;
   KeyboardInput& keys;
   Deletion& deletion;

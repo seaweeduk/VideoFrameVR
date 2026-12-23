@@ -91,6 +91,8 @@ bool Menu::startSetup(bool holdWrites, const std::vector<std::string>& places) {
 void Menu::endSetup(bool finished) { impl_->endSetup(finished); }
 bool Menu::setupRunning() const { return impl_->setupRunning(); }
 bool Menu::pinPageShown() const { return impl_->pinPageShown(); }
+bool Menu::settingsShown() const { return impl_->settingsPageShown(); }
+bool Menu::relaySettingsShown() const { return impl_->relaySettingsShown(); }
 bool Menu::setupShowsControls() const { return impl_->setupShowsControls(); }
 void Menu::setSetupController(bool tracked) { impl_->setSetupController(tracked); }
 void Menu::setSetupControls(const ControllerBindings& bindings) { impl_->setSetupControls(bindings); }

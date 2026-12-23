@@ -144,6 +144,10 @@ struct Menu::Impl {
   void endSetup(bool finished);
   bool setupRunning() const { return setup_ != nullptr; }
   bool pinPageShown() const { return page_ == Page::Pin; }
+  bool settingsPageShown() const { return page_ == Page::Settings; }
+  bool relaySettingsShown() const {
+    return settingsPageShown() && settingsPages_.section == SettingsSection::Relay;
+  }
   bool setupShowsControls() const;
   void setSetupController(bool tracked);
   void setSetupControls(const ControllerBindings& bindings);
@@ -480,10 +484,11 @@ struct Menu::Impl {
   struct Action;
   struct Field;
   // Settings' sections, in the order the page's well shows them: General,
-  // Controls (menu_controls.cpp), Stash (menu_stash_settings.cpp) and
-  // Funscripts (menu_scripts.cpp). Never stored; the well picks them by
+  // Controls (menu_controls.cpp), Stash (menu_stash_settings.cpp),
+  // Funscripts (menu_scripts.cpp) and VideoFrameVR Relay
+  // (layoutRelaySettings()). Never stored; the well picks them by
   // their index.
-  enum class SettingsSection { General, Controls, Stash, Scripts };
+  enum class SettingsSection { General, Controls, Stash, Scripts, Relay };
   // What Settings shows: its sections, or one panel alone on the page:
   // Intiface's address or Stash's server being typed in (over the
   // keyboard), or Stash's ratings and plays being sent.
@@ -502,6 +507,7 @@ struct Menu::Impl {
   // `stash`: what the Stash section shows, if not what it shows now (the fit check).
   void layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash = nullptr);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
+  void layoutRelaySettings(PageLayout& page);      // VideoFrameVR Relay's switch and link
   void showStashSettings();  // Settings, opened on its Stash section
   // Funscripts played on a device (menu_scripts.cpp): Settings' Funscripts
   // section, and Intiface's address being typed, alone on the page over the
@@ -610,6 +616,7 @@ struct Menu::Impl {
   // typed or asked on them.
   struct SettingsPages {
     SettingsSection section = SettingsSection::General;
+    size_t savedPcsPage = 0, newPcsPage = 0;
     SettingsPanel panel = SettingsPanel::Sections;
     std::string scriptAddress;  // typed, in its panel
     VideoSection videoSection = VideoSection::Display;

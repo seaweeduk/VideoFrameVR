@@ -2,6 +2,7 @@
 
 #include "app_lock.h"
 #include "colour_balance.h"
+#include "relay_link.h"
 #include "control_map.h"
 #include "controls.h"
 #include "decoder_rescue.h"
@@ -235,6 +236,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetStashScenesSort: case MenuCommand::SetStashPerformersSort:
     case MenuCommand::SetStashStudiosSort: case MenuCommand::ToggleFreeDecoder:
     case MenuCommand::ToggleRemoteControl: case MenuCommand::ToggleSeekPreview3d:
+    case MenuCommand::ToggleRelay:
     // PairedControllers
     case MenuCommand::SetButtonJob: case MenuCommand::RestoreButton:
     case MenuCommand::ResetButtons: case MenuCommand::AddGesture:
@@ -308,6 +310,9 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::ToggleSeekPreview:
     // PictureBars
     case MenuCommand::ToggleHideBars:
+    // RelayLink
+    case MenuCommand::ForgetRelay: case MenuCommand::PairRelayAgain:
+    case MenuCommand::ChooseRelay:
       break;
   }
 }

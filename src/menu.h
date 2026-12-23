@@ -175,6 +175,9 @@ class Menu {
   bool setupRunning() const;
   // The app lock's PIN page (menu_app_lock.cpp) is shown.
   bool pinPageShown() const;
+  // Settings is the page shown.
+  bool settingsShown() const;
+  bool relaySettingsShown() const;
   // Setup's Your controllers shows: buttons are pressed to see what they do.
   bool setupShowsControls() const;
   // Whether a controller is tracked: Welcome's button waits for one.

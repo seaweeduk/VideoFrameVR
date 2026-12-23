@@ -1,5 +1,6 @@
 #pragma once
 
+#include "decodes.h"
 #include "gl_util.h"
 #include "playback_failure.h"
 #include "playback_state.h"
@@ -238,6 +239,9 @@ class VideoPlayer {
   uint64_t loadCount() const { return loadRequest_; }
   // The headset's decoder takes AV1 (SteamOS 0.5.10 and later).
   bool hardwareAv1() const { return hardwareAv1_; }
+  // What plays smoothly for ordinary streams (as Relay is told):
+  // the Frame's decoder's codecs only; elsewhere all four.
+  const Decodes& decodes() const { return decodes_; }
   // Whether width() and height() (and playback().views) are this file's,
   // not still the last one's while it opens.
   bool sized() const {
@@ -427,6 +431,7 @@ class VideoPlayer {
   } tracks_;
   uint64_t trackRequest_ = 0;
   bool hardwareAv1_ = false;  // hwdec-codecs includes AV1
+  Decodes decodes_;
   std::atomic<bool> remoteFailed_{false};  // a remote file's read, or Stash's stream
   // Why playback failed (a close timed out is withdrawn by onStartFile()).
   using Failure = PlaybackFailure;

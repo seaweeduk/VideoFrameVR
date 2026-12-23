@@ -117,6 +117,8 @@ SETTING(int, menuDistance, "menu_distance_cm", 150, Clamped{kMenuDistance})
 SETTING(bool, menuTilt, "menu_tilt", false, TrueIfOne{})
 // other apps control playback over DeoVR's protocol (deo_remote.h)
 SETTING(bool, remoteControl, "remote_control", false, TrueIfOne{})
+// VideoFrameVR Relay on the PC opens and controls videos (relay_link.h)
+SETTING(bool, relay, "relay", false, TrueIfOne{})
 // The app lock's PIN (app_lock.h): a salt and the SHA-256 of it and the
 // digits (empty: none), and the wrong PINs in a row.
 SETTING(std::string, appLockPin, "app_lock_pin", "", Text{})

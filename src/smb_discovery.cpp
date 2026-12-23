@@ -1,9 +1,9 @@
 #include "smb_discovery.h"
 
+#include "mdns.h"
+
 #include <arpa/inet.h>
 #include <curl/curl.h>
-#include <ifaddrs.h>
-#include <net/if.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -97,100 +97,22 @@ std::string soap(const std::string& to, const std::string& action, const std::st
       "</a:Address></a:ReplyTo></s:Header><s:Body>" + body + "</s:Body></s:Envelope>";
 }
 
-int udpSocket() {
-  const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-  if (fd >= 0) {
-    const int ttl = 255;
-    setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
-  }
-  return fd;
-}
-
-void sendQuery(int fd, const char* group, int port, const std::string& query) {
-  sockaddr_in dest{};
-  dest.sin_family = AF_INET;
-  dest.sin_port = htons(port);
-  inet_pton(AF_INET, group, &dest.sin_addr);
-  ifaddrs* interfaces = nullptr;
-  if (getifaddrs(&interfaces) != 0) return;
-  for (auto* it = interfaces; it; it = it->ifa_next) {
-    if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
-        !(it->ifa_flags & IFF_UP) || !(it->ifa_flags & IFF_MULTICAST) ||
-        (it->ifa_flags & IFF_LOOPBACK)) continue;
-    const auto addr = reinterpret_cast<sockaddr_in*>(it->ifa_addr)->sin_addr;
-    if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &addr, sizeof(addr)) == 0)
-      sendto(fd, query.data(), query.size(), 0, reinterpret_cast<sockaddr*>(&dest), sizeof(dest));
-  }
-  freeifaddrs(interfaces);
-}
-
-unsigned word(const std::string& packet, size_t pos) {
-  return (static_cast<unsigned char>(packet[pos]) << 8) |
-      static_cast<unsigned char>(packet[pos + 1]);
-}
-
-bool dnsName(const std::string& packet, size_t& pos, std::string& name) {
-  size_t at = pos;
-  bool jumped = false;
-  name.clear();
-  for (size_t steps = 0; steps < packet.size(); ++steps) {
-    if (at >= packet.size()) return false;
-    const unsigned len = static_cast<unsigned char>(packet[at++]);
-    if ((len & 192) == 192) {
-      if (at >= packet.size()) return false;
-      const size_t target = ((len & 63) << 8) | static_cast<unsigned char>(packet[at++]);
-      if (!jumped) pos = at;
-      jumped = true;
-      at = target;
-    } else {
-      if (len > 63 || at + len > packet.size()) return false;
-      if (!jumped) pos = at + len;
-      if (!len) return true;
-      if (!name.empty()) name += '.';
-      name.append(packet, at, len);
-      if (name.size() > 255) return false;
-      at += len;
-    }
-  }
-  return false;
-}
-
 struct Mdns {
   std::map<std::string, std::string> names, targets, addresses, sources;
 
   void receive(const std::string& packet, const std::string& source) {
-    if (packet.size() < 12 || !(word(packet, 2) & 0x8000)) return;
-    size_t pos = 12;
-    std::string owner, value;
-    for (unsigned i = 0; i < word(packet, 4); ++i) {
-      if (!dnsName(packet, pos, owner) || pos + 4 > packet.size()) return;
-      pos += 4;
-    }
-    const unsigned count = word(packet, 6) + word(packet, 8) + word(packet, 10);
-    for (unsigned i = 0; i < count; ++i) {
-      if (!dnsName(packet, pos, owner) || pos + 10 > packet.size()) return;
-      const unsigned type = word(packet, pos), cls = word(packet, pos + 2) & 0x7fff;
-      const size_t end = pos + 10 + word(packet, pos + 8);
-      pos += 10;
-      if (end > packet.size()) return;
-      owner = lower(owner);
-      if (cls == 1 && type == 12 && owner == "_smb._tcp.local") {
-        if (dnsName(packet, pos, value) && pos <= end) {
-          const std::string key = lower(value), suffix = "._smb._tcp.local";
-          if (key.size() > suffix.size() && key.compare(key.size() - suffix.size(), suffix.size(), suffix) == 0) {
-            names[key] = value.substr(0, value.size() - suffix.size());
-            sources[key] = source;
-          }
+    for (const mdns::Record& r : mdns::records(packet)) {
+      if (r.type == mdns::PTR && r.owner == "_smb._tcp.local") {
+        const std::string key = lower(r.name), suffix = "._smb._tcp.local";
+        if (key.size() > suffix.size() && key.compare(key.size() - suffix.size(), suffix.size(), suffix) == 0) {
+          names[key] = r.name.substr(0, r.name.size() - suffix.size());
+          sources[key] = source;
         }
-      } else if (cls == 1 && type == 33 && pos + 6 <= end) {
-        pos += 6;
-        if (dnsName(packet, pos, value) && pos <= end) targets[owner] = lower(value);
-      } else if (cls == 1 && type == 1 && end - pos == 4) {
-        char ip[INET_ADDRSTRLEN];
-        inet_ntop(AF_INET, packet.data() + pos, ip, sizeof(ip));
-        addresses[owner] = ip;
+      } else if (r.type == mdns::SRV) {
+        targets[r.owner] = r.name;
+      } else if (r.type == mdns::A) {
+        addresses[r.owner] = r.address;
       }
-      pos = end;
     }
   }
 };
@@ -210,7 +132,7 @@ size_t writeMetadata(char* data, size_t size, size_t count, void* opaque) {
 
 std::vector<SmbDiscovery::Server> discover(const std::atomic<bool>& cancelled) {
   const auto start = Clock::now(), deadline = start + 2s;
-  const int mdnsFd = udpSocket(), wsdFd = udpSocket();
+  const int mdnsFd = mdns::multicastSocket(), wsdFd = mdns::multicastSocket();
   const std::string mdnsQuery("\x12\x34\0\0\0\1\0\0\0\0\0\0\4_smb\4_tcp\5local\0\0\x0c\0\1", 33);
   // Stock wsdd accepts only Device, not the Device + Computer type list.
   const std::string probe = soap("urn:schemas-xmlsoap-org:ws:2005:04:discovery",
@@ -219,13 +141,13 @@ std::vector<SmbDiscovery::Server> discover(const std::atomic<bool>& cancelled) {
   struct Query { std::string text; Clock::time_point retry; };
   std::vector<Query> queries;
   auto sendWsd = [&](const std::string& text) {
-    sendQuery(wsdFd, "239.255.255.250", 3702, text);
+    mdns::sendToEach(wsdFd, "239.255.255.250", 3702, text);
     queries.push_back({text, Clock::now() + 300ms});
   };
-  sendQuery(mdnsFd, "224.0.0.251", 5353, mdnsQuery);
+  mdns::sendToEach(mdnsFd, "224.0.0.251", 5353, mdnsQuery);
   sendWsd(probe);
   bool mdnsRetried = false;
-  Mdns mdns;
+  Mdns found;
   std::map<std::string, std::string> servers;
   std::map<std::string, bool> resolved;
   std::map<std::string, Metadata> metadata;
@@ -235,12 +157,12 @@ std::vector<SmbDiscovery::Server> discover(const std::atomic<bool>& cancelled) {
   while (!cancelled.load() && Clock::now() < deadline) {
     const auto now = Clock::now();
     if (!mdnsRetried && now >= start + 300ms) {
-      sendQuery(mdnsFd, "224.0.0.251", 5353, mdnsQuery);
+      mdns::sendToEach(mdnsFd, "224.0.0.251", 5353, mdnsQuery);
       mdnsRetried = true;
     }
     for (auto& query : queries) {
       if (now >= query.retry) {
-        sendQuery(wsdFd, "239.255.255.250", 3702, query.text);
+        mdns::sendToEach(wsdFd, "239.255.255.250", 3702, query.text);
         query.retry = Clock::time_point::max();
       }
     }
@@ -254,7 +176,7 @@ std::vector<SmbDiscovery::Server> discover(const std::atomic<bool>& cancelled) {
       inet_ntop(AF_INET, &source.sin_addr, ip, sizeof(ip));
       const std::string packet(buffer, bytes);
       if (fd == mdnsFd) {
-        mdns.receive(packet, ip);
+        found.receive(packet, ip);
         continue;
       }
       std::string body = element(packet, "ProbeMatch");
@@ -332,9 +254,9 @@ std::vector<SmbDiscovery::Server> discover(const std::atomic<bool>& cancelled) {
   curl_slist_free_all(headers);
   if (mdnsFd >= 0) close(mdnsFd);
   if (wsdFd >= 0) close(wsdFd);
-  for (const auto& item : mdns.names) {
-    const auto addr = mdns.addresses.find(mdns.targets[item.first]);
-    const std::string ip = addr == mdns.addresses.end() ? mdns.sources[item.first] : addr->second;
+  for (const auto& item : found.names) {
+    const auto addr = found.addresses.find(found.targets[item.first]);
+    const std::string ip = addr == found.addresses.end() ? found.sources[item.first] : addr->second;
     servers[ip] = item.second;
   }
   std::vector<SmbDiscovery::Server> result;
