@@ -9,6 +9,7 @@
 // with them.
 
 struct SetupChoices {
+  bool introPlayed = false;  // resume at Welcome after the animation has finished
   std::string language;  // a languageCode(); empty: not chosen
   std::vector<std::string> places;  // Your videos' ticked places, pinned once it ends
 };

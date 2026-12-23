@@ -68,7 +68,9 @@ void RelayLink::start(const Frame& frame) {
   startFailSaid_ = false;
   shared->deviceName = deviceName();
   shared->decodes = frame.decodes;
+  shared->autoConnect = frame.enabled;
   shared->refuse = frame.refuse;
+  shared->setup = frame.setup;
   shared->sponsorBlock = frame.sponsorBlock;
   std::thread worker([shared] {
     relay::runWorker(*shared);
@@ -95,6 +97,16 @@ void RelayLink::stop(bool exiting) {
   }
   run_ = Off{};
   std::printf("Relay: off\n");
+}
+
+void RelayLink::finishForcedSetup(bool keep) {
+  if (!keep) return stop();
+  if (auto* running = std::get_if<Running>(&run_)) {
+    auto& shared = *running->shared;
+    std::lock_guard lock(shared.mutex);
+    shared.commitSetup = true;
+    shared.wakeWorker();
+  }
 }
 
 bool RelayLink::allowToggle(const MenuCommand& c, PlaybackSession& session) {
@@ -286,7 +298,7 @@ bool RelayLink::handle(const MenuCommand& c, const PlaybackSession& session) {
         using Request = relay::RelayInstall::Request;
         auto& shared = *running->shared;
         std::lock_guard lock(shared.mutex);
-        if (shared.refuse) break;
+        if (shared.refuse && !shared.setup) break;
         if (c.type == MenuCommand::CancelRelayInstall) shared.install = Request::Cancel;
         else if (shared.status.install == shown_.install)
           shared.install = c.type == MenuCommand::InstallRelay ? Request::Install : Request::Check;
@@ -302,7 +314,8 @@ bool RelayLink::handle(const MenuCommand& c, const PlaybackSession& session) {
         using Action = Shared::LocalAction;
         auto& shared = *running->shared;
         std::lock_guard lock(shared.mutex);
-        if (shared.refuse) break;
+        if (shared.refuse && (!shared.setup || c.type == MenuCommand::VisitRelay ||
+                             c.type == MenuCommand::RecoverRelayItem)) break;
         if (c.type == MenuCommand::VisitRelay) {
           if (!shared.switching) shared.localAction = Action::Visit;
         } else if (c.type == MenuCommand::RetryRelayTools || c.type == MenuCommand::RetryLocalSync) {
@@ -397,7 +410,7 @@ void RelayLink::press(const std::string& item, uint64_t visit) {
   Running& running = std::get<Running>(run_);
   std::lock_guard lock(running.shared->mutex);
   const auto& current = running.shared->lists.browse;
-  if (running.shared->relayId.empty() || running.shared->relayId != shown_.selected ||
+  if (running.shared->refuse || running.shared->relayId.empty() || running.shared->relayId != shown_.selected ||
       running.shared->switching || running.shared->selection != selection_ ||
       !current || current->visit != v->visit) return;
   if (found && (!current->grid || current->grid->find(item) != found)) return;
@@ -479,9 +492,10 @@ bool RelayLink::tell(const Frame& frame) {
 }
 
 void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
-  if (!frame.enabled || std::holds_alternative<Stopping>(run_)) {
+  const bool wanted = frame.enabled || (frame.setup && frame.settingsShown);
+  if (!wanted || std::holds_alternative<Stopping>(run_)) {
     stop();
-    if (!frame.enabled) return;
+    if (!wanted) return;
   }
   const StartFailed* failed = std::get_if<StartFailed>(&run_);
   if (std::holds_alternative<Off>(run_) || (failed && Clock::now() >= failed->againAt)) start(frame);
@@ -511,8 +525,9 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       shared.settingsShown = frame.settingsShown;
       wake = true;
     }
-    wake |= shared.refuse != frame.refuse;
+    wake |= shared.refuse != frame.refuse || shared.setup != frame.setup;
     shared.refuse = frame.refuse;
+    shared.setup = frame.setup;
     shared.sponsorBlock = frame.sponsorBlock;
     if (shared.sources && (frame.refuse || (!frame.listsShown && !frame.settingsShown) || shared.switching)) {
       shared.sources.reset();
@@ -586,7 +601,7 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
     recovery_ = Recovery::Offered;
   if (!frame.refuse && frame.listsShown) recover();
   for (const Event& e : events) act(frame, e, inbox);
-  if (pending_ && now >= nextOpen_) {
+  if (pending_ && (frame.refuse || now >= nextOpen_)) {
     const auto* answered = std::get_if<Answered>(&press_);
     if (answered) {
       if (!frame.refuse) ++pressesOpened_;
@@ -631,6 +646,11 @@ void RelayLink::act(const Frame& frame, const Event& event, CommandInbox& inbox)
     const bool recovering = recovery_ == Recovery::Opening;
     if (recovering) recovery_ = Recovery::None;
     press_ = NotPressed{};
+    if (frame.refuse) {
+      pending_.reset();
+      refusal_ = Refusal{o->request, {}, "locked", {}, now};
+      return;
+    }
     if (const OpenRequest* request = std::get_if<OpenRequest>(&o->details)) {
       pending_ = *request;
       pending_->relayAbout = about;

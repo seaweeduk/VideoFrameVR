@@ -125,7 +125,7 @@ struct RelayLists {
 // controls what plays, says a line about it while it loads, and follows
 // what plays; its lists show on the menu's Relay page, a card pressed
 // there opens as Relay's own open does, and a search typed there is
-// sent to it. Off by default; while off there is no thread and no socket.
+// sent to it. Off by default; setup can discover PCs before enabling it.
 //
 // A worker thread owns every socket, name lookup, HTTP request and
 // reconnect (relay_worker.cpp). update() hands it the status and takes
@@ -146,6 +146,7 @@ class RelayLink {
     const Decodes& decodes;
     bool settingsShown;  // look for other PCs even while connected
     bool listsShown;  // the menu's Relay page shows: its lists are read again when they changed
+    bool setup = false;  // unlocked first-run setup; playback still refused
     bool sponsorBlock;  // consent for new opens
   };
   // Each frame, in poll: starts or stops the worker with `enabled`, hands
@@ -155,6 +156,7 @@ class RelayLink {
   // connected Relay can renew one of its own recorded YouTube videos.
   static bool isYouTube(const VideoKey& key);
   std::optional<std::future<std::shared_ptr<const StreamQualities>>> refresh(const VideoKey& key);
+  void finishForcedSetup(bool keep);  // commit pending pairings, or restart from disk
   void fill(MenuView& view) const;
   // Forget, Try again, the PC chosen of several, a card pressed and
   // a search. Sees playback choices before the session consumes them so a

@@ -110,7 +110,7 @@ SceneRenderer::~SceneRenderer() {
 }
 
 bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader,
-                         EyeTargets& targets, Environments initial) {
+                         EyeTargets& targets, Environments initial, bool intro) {
   gpu_ = &gpu;
   interop_ = &interop;
   participants_[0] = &interop;
@@ -120,7 +120,7 @@ bool SceneRenderer::init(GpuContext& gpu, GlInterop& interop, Uploader& uploader
   screenLight_.init(gpu, pipelines_, targets.plainRenderPass(), targets.format());
   glow_.init(gpu, pipelines_, targets.plainRenderPass(), targets.format());
   return keyMask_.initPasses(gpu) &&
-         pipelines_.init(gpu, targets, keyMask_.distancePass(), keyMask_.reachPass()) &&
+         pipelines_.init(gpu, targets, keyMask_.distancePass(), keyMask_.reachPass(), intro) &&
          keyMask_.init(pipelines_) && controllers_.init(gpu, pipelines_) && createSky() &&
          createAuroraNoise() && rooms_.init(gpu, initial);
 }
@@ -617,6 +617,16 @@ void SceneRenderer::drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeDat
       if (!t || (t->shared && t->shared->inGl())) continue;
       bind(Pipelines::kPreview);
       drawPreview(cmd, static_cast<int>(eye.position[3]), *preview);
+    } else if (const auto* stream = std::get_if<Constellation>(&item)) {
+      static_assert(sizeof(Constellation) == 144 && offsetof(Constellation, seconds) == 128 &&
+                    kDrawPushOffset + sizeof(Constellation) <= kPushConstantBytes);
+      bind(Pipelines::kConstellation);
+      pushDraw(cmd, *stream);
+      // Stars first, then the main current and its passing wisps.
+      uint32_t count = stream->seconds < 0 ? 2048 : 10752;
+      // One luminous surface behind the two clouds as they settle.
+      if (stream->seconds >= 2.64f && stream->side < 0) ++count;
+      vkCmdDraw(cmd, 4, count, 0, 0);
     }
   }
 }

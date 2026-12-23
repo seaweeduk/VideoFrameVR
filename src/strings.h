@@ -806,31 +806,31 @@ struct SetupStrings {
   const char* controlsTitle;
   const char* controlsText;
   const char* turnOnControllers;  // Your controllers with none on (desktop)
-  const char* stashTitle;
-  const char* stashText;
-  // Do you use Stash?: what it adds, six titles each with its line (the
-  // last line elsewhere than on the Steam Frame, and with no folders
-  // added); then the line under them (... with no folders added), and its
-  // buttons.
-  const char* stashFeatures[12];
-  const char* keptOnComputer;
-  const char* forDownloads;
-  const char* stashFree;
-  const char* stashFreeNoFolders;
-  const char* notNow;
-  const char* connectStash;  // ... and the address page's title
-  const char* stashConnected;  // printf: the address; Stash already set up
-  const char* change;
-  // The address, Connect, and why Stash can't be used.
+  const char* mediaTitle;
+  const char* mediaHint;
+  const char* pickFolders;
+  const char* editFolders;
+  const char* headsetShares;
+  const char* computerShares;
+  const char* setupRelay;
+  const char* manageRelay;
+  const char* relayHint;
+  const char* nearby;
+  const char* added;  // printf: count
+  const char* manual;
+  const char* finish;
+  const char* link;
+  const char* browse;
+  const char* syncing;
+  const char* pinned;
+  const char* saveChanges;
+  const char* selectedTotal;  // printf: count
+  const char* chooseSource;
+  const char* openSettings;
+  const char* connectStash;
   const char* addressText;
   const char* address;
-  const char* connect;
   const char* connecting;
-  const char* unreachableHeadset;   // the Steam Frame
-  const char* unreachableComputer;  // ... elsewhere
-  // Sign in to Stash.
-  const char* stashSignInTitle;
-  const char* stashSignInText;
   const char* videosTitle;
   const char* videosText;
   // The menu's card, after Not now.
@@ -866,12 +866,6 @@ struct SetupStrings {
   // ... and the footer's button.
   const char* addOneFolder;
   const char* addFolders;  // printf: how many
-  const char* skip;
-  // After Add: what was added.
-  const char* oneFolderAdded;
-  const char* foldersAdded;  // printf: how many
-  const char* appearAsFound;
-  const char* addMore;
   // Pinned once setup has ended: the banner (the quality preset in
   // effect, and where to change it) ...
   const char* allSetFrame;    // High on the Steam Frame
@@ -1663,6 +1657,14 @@ struct RelayStrings {
   const char* both;
   const char* standalone;
   const char* pcHint;
+  const char* pairPc;
+  const char* pairCode;
+  const char* connected;  // printf: PC name
+  const char* localSetup;
+  const char* downloadHint;
+  const char* downloadTools;
+  const char* installing;
+  const char* setupFailed;
   const char* setup;
   const char* manage;
   const char* open;

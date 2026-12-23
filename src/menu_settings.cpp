@@ -60,6 +60,11 @@ std::string remoteControlText(const RemoteControlStrings& t, const RemoteControl
 
 // An editor can take over the page's keyboard while its panel is open.
 const Menu::Impl::PageText* Menu::Impl::pageText() const {
+  if (setupShown()) {
+    if (settingsPages_.panel == SettingsPanel::ServerEditor) return &StashPages::kText;
+    if (settingsPages_.panel == SettingsPanel::MovieTvLogin) return &kMovieTvText;
+    return nullptr;
+  }
   if (page_ == Page::Settings) {
     static constexpr PageText script{
         [](const Impl& m) -> const std::string& { return m.settingsPages_.scriptAddress; },

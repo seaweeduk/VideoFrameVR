@@ -430,7 +430,7 @@ void StashPages::layoutServerEditor(Impl& m) {
   };
   if (address) {
     field(kStashAddress, text.stashSetup.address);
-    group.note(text.setup.addressText);
+    if (!m.setupShown()) group.note(text.setup.addressText);
   } else {
     group.note(st.draft[kStashAddress], true, 1);
     field(kStashUser, network.fields[1]);
@@ -467,7 +467,7 @@ void StashPages::layoutServerEditor(Impl& m) {
   for (size_t i = first; i < m.buttons_.size(); ++i)
     if (m.buttons_[i].y == last.y) m.buttons_[i].x += shift;
   group.room(8);
-  m.layoutKeyboard();
+  if (!m.setupShown()) m.layoutKeyboard();
 }
 
 // Like an SFTP server's changed key: Don't connect is the one selected.

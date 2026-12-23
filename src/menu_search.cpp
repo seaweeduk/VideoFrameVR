@@ -221,7 +221,7 @@ void Menu::Impl::setFilter(const std::string& text) {
 
 // Enter (or Done). Setup's panel decides for all its fields.
 MenuCommand Menu::Impl::submitText() {
-  if (setup_) return SetupPages::submit(*this);
+  if (setupShown() && !pageText()) return SetupPages::submit(*this);
   switch (textTarget()) {
     case TextTarget::SmbForm:
       return submitSmbForm();

@@ -2,6 +2,7 @@
 
 #include "menu_parts.h"
 #include "menu_style.h"
+#include "platform.h"
 
 #include <algorithm>
 #include <chrono>
@@ -56,15 +57,27 @@ void Menu::Impl::RelayPages::syncDialog(Impl& m) {
   }
   if (!page || !s.onDevice) st.summary = s.summary;
   const bool settings = m.relaySettingsShown();
-  const bool visible = m.view_.relay && (settings || m.page_ == Page::Relay);
-  const bool wanted = visible && !st.input &&
-      (page || (settings && st.devices.view != View::List) || s.link == Link::ShowingCode);
-  if (!wanted) {
-    if (m.dialog_ == Dialog::Relay) m.closeDialog();
-    return;
+  if (m.setupShown()) {
+    // Setup opens the modal explicitly, even with the saved switch off.
+    // Only a connection requested here can complete that visit.
+    if (!settings) return;
+    if (st.devices.view == View::Pairing && s.selected == st.devices.pc && s.link == Link::Connected) {
+      if (!m.view_.relay) m.queueCommand({MenuCommand::ToggleRelay});
+      st.devices = {};
+      m.closeDialog();
+      return;
+    }
+  } else {
+    const bool visible = m.view_.relay && (settings || m.page_ == Page::Relay);
+    const bool wanted = visible && !st.input &&
+        (page || (settings && st.devices.view != View::List) || s.link == Link::ShowingCode);
+    if (!wanted) {
+      if (m.dialog_ == Dialog::Relay) m.closeDialog();
+      return;
+    }
+    if (m.dialog_ == Dialog::None) m.openDialog(Dialog::Relay, "");
+    if (m.dialog_ != Dialog::Relay) return;
   }
-  if (m.dialog_ == Dialog::None) m.openDialog(Dialog::Relay, "");
-  if (m.dialog_ != Dialog::Relay) return;
   const int remaining = timeLeft(s, page);
   if (remaining != st.panel.remaining) {
     const auto& d = m.dialogShown_;
@@ -101,6 +114,11 @@ class Menu::Impl::RelayDialog {
   Button& button(const std::string& text, Click click, Icon icon = Icon::None, double x = 0);
   void code(const std::string& address, const std::string& value, Click cancel);
   void pairing();
+  void setupDevices();
+  void back(Click click);
+  void device(Icon icon, const std::string& name, const std::string& note, Click click, bool disabled = false);
+  Click pair(const std::string& id);
+  Click accept(MenuCommand command);
   void discover();
   Click go(View view, MenuCommand command = {});
   void confirm(bool forget);
@@ -148,7 +166,8 @@ auto Menu::Impl::RelayDialog::button(const std::string& text, Click click, Icon 
 }
 
 void Menu::Impl::RelayDialog::title(const std::string& text, Icon icon, Click close) {
-  label(text, pad, inner - 64, 60, 33, true, pal.text, icon);
+  label(text, pad, inner - 64, 60, 33, true,
+        m.setupShown() && icon != Icon::Warning ? pal.textAccent : pal.text, icon);
   auto& b = button("", std::move(close), Icon::Close, width - pad - 54);
   b.bare = true;
   b.part = PartKind::Plain;
@@ -156,6 +175,10 @@ void Menu::Impl::RelayDialog::title(const std::string& text, Icon icon, Click cl
   b.iconSize = 24;
   b.tooltip = m.text().cancel;
   y += 88;
+}
+
+void Menu::Impl::RelayDialog::back(Click click) {
+  button(m.text().back, std::move(click), Icon::Arrow, pad).bare = true;
 }
 
 void Menu::Impl::RelayDialog::code(const std::string& address, const std::string& value, Click cancel) {
@@ -167,19 +190,35 @@ void Menu::Impl::RelayDialog::code(const std::string& address, const std::string
     panel.code += digit;
   }
   y += 202;
-  button(m.text().cancel, std::move(cancel));
+  if (m.setupShown()) back(std::move(cancel));
+  else button(m.text().cancel, std::move(cancel));
   y += kit::kDialogButtonH;
 }
 
 void Menu::Impl::RelayDialog::pairing() {
   const auto& s = m.view_.relayStatus;
-  const auto cancel = [] { return MenuCommand{MenuCommand::ChooseRelay}; };
+  const auto cancel = go(View::List, {MenuCommand::ChooseRelay});
+  const auto previous = m.setupShown() ? go(View::Setup, {MenuCommand::ChooseRelay}) : cancel;
+  const bool selected = !m.setupShown() || s.selected == st.devices.pc;
+  if (!selected || s.link != Link::ShowingCode) {
+    title(t.pairPc, Icon::Computer, cancel);
+    const auto name = !selected || s.name.empty() ? t.pc : s.name;
+    if (selected && s.link == Link::Refused)
+      paragraph(s.refusal ? (s.refusal->empty() ? named(t.refused, name) : *s.refusal) : t.timedOut);
+    else if (s.link == Link::Looking && s.notFound) paragraph(named(t.notFound, name));
+    else paragraph(named(selected && s.link == Link::WaitingToRetry ? t.lost : t.connecting, name));
+    back(previous);
+    if (!selected || s.link != Link::Connecting) button(m.text().network.tryAgain, pair(st.devices.pc));
+    y += kit::kDialogButtonH;
+    return;
+  }
   title(named(t.pairing, s.name), Icon::Computer, cancel);
   if (!panel.remaining || s.code != RelayStatus::Code::Entry) {
     if (!panel.remaining) paragraph(t.timedOut);
     else if (s.code == RelayStatus::Code::Checking) paragraph(named(t.connecting, s.name));
     else paragraph(named(t.confirm, t.name));
-    button(m.text().cancel, cancel);
+    if (m.setupShown()) back(previous);
+    else button(m.text().cancel, cancel);
     y += kit::kDialogButtonH;
     return;
   }
@@ -214,7 +253,8 @@ void Menu::Impl::RelayDialog::pairing() {
     return MenuCommand{MenuCommand::EnterRelayCode, 0, std::exchange(m.relay_->digits, {})};
   }).primary = true;
   y += 332;
-  button(m.text().cancel, cancel);
+  if (m.setupShown()) back(previous);
+  else button(m.text().cancel, cancel);
   y += kit::kDialogButtonH;
 }
 
@@ -227,16 +267,103 @@ Click Menu::Impl::RelayDialog::go(View view, MenuCommand command) {
   };
 }
 
+Click Menu::Impl::RelayDialog::pair(const std::string& id) {
+  return [&m = m, id] {
+    auto& devices = m.relay_->devices;
+    devices.view = View::Pairing;
+    devices.pc = id;
+    m.dirty_ = true;
+    const auto& s = m.view_.relayStatus;
+    if (s.selected == id) return MenuCommand{MenuCommand::PairRelayAgain};
+    return MenuCommand{MenuCommand::ChooseRelay, 0, id};
+  };
+}
+
+Click Menu::Impl::RelayDialog::accept(MenuCommand command) {
+  return [&m = m, command] {
+    m.closeDialog();
+    if (m.view_.relay) return command;
+    m.queueCommand(command);
+    return MenuCommand{MenuCommand::ToggleRelay};
+  };
+}
+
+void Menu::Impl::RelayDialog::device(Icon icon, const std::string& name, const std::string& note,
+                                    Click click, bool disabled) {
+  auto& b = button("", std::move(click), Icon::None, pad);
+  b.w = inner;
+  b.h = 112;
+  b.bare = true;
+  b.disabled = disabled;
+  label("", pad + 16, 54, b.h, 40, false, disabled ? pal.textDim : pal.textAccent, icon);
+  label("", width - pad - 36, 36, b.h, 22, false, pal.textDim, Icon::Chevron);
+  y += 16;
+  label(name, pad + 80, inner - 130, 42, 28, true, disabled ? pal.textDim : pal.text);
+  y += 42;
+  label(note, pad + 80, inner - 130, 38, 24, false, pal.textDim);
+  y += 54;
+}
+
+void Menu::Impl::RelayDialog::setupDevices() {
+  const auto& s = m.view_.relayStatus;
+  if (!kStandaloneHeadset && s.saved.empty()) return discover();
+  title(t.section, Icon::Video, go(View::List));
+  if (kStandaloneHeadset) {
+    const auto& r = s.install;
+    const bool checking = r.phase == Phase::Idle && !r.active() && !r.bundled;
+    const auto* note = RelayPages::localSetupStatus(m);
+    device(Icon::Headset, t.local, note ? note : t.standalone,
+           go(View::Frame, checking ? MenuCommand{MenuCommand::CheckRelayRelease} : MenuCommand{}),
+           s.local == RelayStatus::Local::Hidden || s.local == RelayStatus::Local::Stopping);
+    rule();
+  }
+  auto& page = st.devices.saved;
+  const size_t count = s.saveFailed ? 1 : 3;
+  if (!s.saved.empty()) page = std::min(page, (s.saved.size() - 1) / count);
+  const auto first = page * count;
+  for (size_t i = first; i < std::min(first + count, s.saved.size()); ++i) {
+    const auto& pc = s.saved[i];
+    const bool current = pc.id == s.selected && s.link == Link::Connected;
+    device(Icon::Computer, pc.name, current ? t.inUse : pc.online ? t.online : t.offline, [&m = m, id = pc.id] {
+      m.relay_->devices.pc = id;
+      m.relay_->devices.view = View::Computer;
+      m.dirty_ = true;
+      return MenuCommand{};
+    });
+    rule();
+  }
+  device(Icon::Computer, t.pairPc, t.pcHint, go(View::Add));
+  if (s.saved.size() > count) {
+    button(t.morePcs, [&m = m, &page, count] {
+      page = (page + 1) * count < m.view_.relayStatus.saved.size() ? page + 1 : 0;
+      m.dirty_ = true;
+      return MenuCommand{};
+    });
+    y += kit::kDialogButtonH;
+  }
+  if (s.saveFailed) {
+    paragraph(t.saveFailed);
+    button(m.text().network.tryAgain, [] { return MenuCommand{MenuCommand::RetryRelaySave}; });
+    y += kit::kDialogButtonH;
+  }
+}
+
 void Menu::Impl::RelayDialog::discover() {
   auto& devices = st.devices;
   auto close = go(View::List);
-  title(t.addPc, Icon::None, close);
+  const bool setup = m.setupShown();
+  title(setup ? t.pairPc : t.addPc, setup ? Icon::Computer : Icon::None, close);
   paragraph(t.networkHint);
-  constexpr size_t count = 5;
+  const size_t count = setup ? 4 : 5;
   const auto& found = devices.discovered;
   const size_t first = devices.found * count;
   for (size_t i = first; i < std::min(first + count, found.size()); ++i) {
     const auto& pc = found[i];
+    if (setup) {
+      if (i != first) rule();
+      device(Icon::Computer, pc.name, pc.online ? t.pairCode : t.offline, pair(pc.id), !pc.online);
+      continue;
+    }
     rule();
     y += 24;
     auto& b = button(t.pair, [id = pc.id, close] {
@@ -247,11 +374,13 @@ void Menu::Impl::RelayDialog::discover() {
     label(pc.name, pad, b.x - pad - 16, 56, 28, true, pal.text, Icon::Computer);
     y += 80;
   }
-  rule();
-  y += 20;
-  panel.busyY = y + 28;
-  label(t.listening, pad + 54, inner - 54, 56, 25, false, pal.textDim);
-  y += 56;
+  if (!setup || found.empty()) {
+    rule();
+    y += 20;
+    panel.busyY = y + 28;
+    label(t.listening, pad + 54, inner - 54, 56, 25, false, pal.textDim);
+    y += 56;
+  }
   if (found.size() > count) {
     button(m.text().back, [&m = m, &devices] {
       --devices.found;
@@ -264,6 +393,18 @@ void Menu::Impl::RelayDialog::discover() {
       return MenuCommand{};
     }).disabled = first + count >= found.size();
     y += 60;
+  }
+  if (setup) {
+    y += 16;
+    back(devices.view == View::Add ? go(View::Setup) : close);
+    if (m.view_.relayStatus.found.empty() || m.view_.relayStatus.notFound)
+      button(m.text().network.tryAgain, [&m = m] {
+        m.relay_->devices.discovered.clear();
+        m.relay_->devices.found = 0;
+        m.dirty_ = true;
+        return MenuCommand{MenuCommand::PairRelayAgain};
+      }, Icon::Refresh);
+    y += kit::kDialogButtonH;
   }
 }
 
@@ -285,25 +426,33 @@ void Menu::Impl::RelayDialog::computer() {
   const auto it = std::find_if(s.saved.begin(), s.saved.end(), [&](const auto& p) { return p.id == st.devices.pc; });
   title(it == s.saved.end() ? t.pc : it->name, Icon::None, close);
   if (it != s.saved.end()) {
-    rule();
-    const bool preferred = s.preferred == it->id;
-    m.addSwitch(pad, y + 8, inner, 64, t.prefer, preferred, [id = preferred ? "" : it->id] {
-      return MenuCommand{MenuCommand::PreferRelay, 0, id};
-    }).popup = true;
-    y += 80;
-    paragraph(t.preferHint);
-    rule();
-    y += 20;
-    if (it->id == s.selected && s.link == Link::Connected) sharing();
-    else {
-      paragraph(named(t.connectToShare, it->name));
-      if (it->id != s.selected) {
-        button(m.text().network.connect, go(View::List, {MenuCommand::ChooseRelay, 0, it->id}));
-        y += 64;
+    if (m.setupShown()) {
+      if (s.link == Link::Connected && it->id == s.selected) paragraph(t.onPc);
+      else {
+        button(it->pairAgain ? t.tryAgain : m.text().network.connect, pair(it->id)).primary = true;
+        y += 76;
+      }
+    } else {
+      rule();
+      const bool preferred = s.preferred == it->id;
+      m.addSwitch(pad, y + 8, inner, 64, t.prefer, preferred, [id = preferred ? "" : it->id] {
+        return MenuCommand{MenuCommand::PreferRelay, 0, id};
+      }).popup = true;
+      y += 80;
+      paragraph(t.preferHint);
+      rule();
+      y += 20;
+      if (it->id == s.selected && s.link == Link::Connected) sharing();
+      else {
+        paragraph(named(t.connectToShare, it->name));
+        if (it->id != s.selected) {
+          button(m.text().network.connect, go(View::List, {MenuCommand::ChooseRelay, 0, it->id}));
+          y += 64;
+        }
       }
     }
     y += 20;
-    button(t.forget, go(View::Forget), Icon::None, pad).dangerHover = true;
+    if (m.view_.relay) button(t.forget, go(View::Forget), Icon::None, pad).dangerHover = true;
   }
   button(m.text().done, close);
   y += 56;
@@ -343,9 +492,20 @@ void Menu::Impl::RelayDialog::frame() {
   const bool busy = r.phase == Phase::Checking || r.phase == Phase::Downloading || r.phase == Phase::Verifying;
   const bool offer = r.phase == Phase::Offer;
   const auto cancel = go(View::List, {MenuCommand::CancelRelayInstall});
-  const auto close = busy || offer ? cancel : go(View::List);
+  const bool setup = m.setupShown();
+  const bool cancelOnClose = offer || r.phase == Phase::Checking || (!setup && busy);
+  const auto close = cancelOnClose ? cancel : go(View::List);
   const auto check = [] { return MenuCommand{MenuCommand::CheckRelayRelease}; };
-  title(t.local, Icon::None, close);
+  title(setup ? t.localSetup : t.local, setup ? Icon::Headset : Icon::None, close);
+  const bool running = s.local == RelayStatus::Local::Ready || s.local == RelayStatus::Local::Idle;
+  if (setup && !s.onDevice && !running && (r.active() || r.phase == Phase::Removed) && !busy && !offer) {
+    if (s.local == RelayStatus::Local::Failed) paragraph(t.localFailed);
+    else paragraph(t.downloadHint);
+    back(go(View::Setup));
+    button(t.downloadTools, accept({MenuCommand::ChooseLocalRelay})).primary = true;
+    y += kit::kDialogButtonH;
+    return;
+  }
   const char* failure = nullptr;
   char line[256];
   switch (r.phase) {
@@ -366,10 +526,11 @@ void Menu::Impl::RelayDialog::frame() {
       break;
     case Phase::Checking: paragraph(t.checkingLocal); break;
     case Phase::Offer:
-      if (!r.active()) paragraph(t.localHint);
+      if (!r.active()) paragraph(setup ? t.downloadHint : t.localHint);
       std::snprintf(line, sizeof line, t.available, r.version.c_str(), r.mib);
       paragraph(line);
-      button(r.active() ? t.update : t.install, [] { return MenuCommand{MenuCommand::InstallRelay}; }).primary = true;
+      button(r.active() ? t.update : t.install, setup ? accept({MenuCommand::InstallRelay}) :
+             Click{[] { return MenuCommand{MenuCommand::InstallRelay}; }}).primary = true;
       break;
     case Phase::Downloading:
       std::snprintf(line, sizeof line, t.downloading, r.percent);
@@ -396,6 +557,10 @@ void Menu::Impl::RelayDialog::frame() {
   }
   if (s.onDevice) {
     if (s.tools != RelayStatus::Tools::Ready) paragraph(s.progress.empty() ? t.tools : s.progress);
+    if (setup && s.tools == RelayStatus::Tools::Failed) {
+      button(m.text().network.tryAgain, accept({MenuCommand::RetryRelayTools}));
+      y += 68;
+    }
     if (s.sync == Sync::Conflict) paragraph(t.localConflict);
     if (s.sync == Sync::Storage || s.sync == Sync::TooLarge || s.sync == Sync::Failed) {
       paragraph(s.sync == Sync::Storage ? t.storage : s.sync == Sync::TooLarge ? t.tooLarge : t.localPending);
@@ -521,16 +686,19 @@ void Menu::Impl::RelayDialog::layout() {
   panel = {};
   panel.remaining = remaining;
   d = {};
-  if (m.view_.relaySources) sources(m.view_.relaySources);
-  else if (m.view_.relayStatus.link == Link::ShowingCode) pairing();
+  const bool firstRun = m.setupShown();
+  if (firstRun && st.devices.view == View::Setup) setupDevices();
+  else if (firstRun && st.devices.view == View::Pairing) pairing();
+  else if (!firstRun && m.view_.relaySources) sources(m.view_.relaySources);
+  else if (!firstRun && m.view_.relayStatus.link == Link::ShowingCode) pairing();
   else if (st.devices.view == View::Frame) frame();
   else if (st.devices.view == View::Computer) computer();
   else if (st.devices.view == View::Confirm || st.devices.view == View::Forget) confirm(st.devices.view == View::Forget);
   else discover();
   d.w = width;
   d.h = y + pad;
-  d.x = kPageCenterX - width / 2;
-  d.y = std::round((kBrowserHeight - d.h) / 2);
+  d.x = (firstRun ? kSetupWidth / 2 : kPageCenterX) - width / 2;
+  d.y = std::round(((firstRun ? kSetupHeight : kBrowserHeight) - d.h) / 2);
   for (auto& text : d.texts) {
     text.x += d.x;
     text.y += d.y;

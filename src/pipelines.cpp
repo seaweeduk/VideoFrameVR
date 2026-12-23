@@ -10,6 +10,8 @@
 #include "shaders/afterglow.vert.h"
 #include "shaders/afterglow_stars.frag.h"
 #include "shaders/afterglow_stars.vert.h"
+#include "shaders/constellation.frag.h"
+#include "shaders/constellation.vert.h"
 #include "shaders/afterglow_light.frag.h"
 #include "shaders/afterglow_light.vert.h"
 #include "shaders/aurora.frag.h"
@@ -157,6 +159,8 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
     {kScreen, "screen", {kSpirv_screen_vert, kSpirv_screen_frag, kStrip, kBlended, {}, Target::Both}},
     {kPanel, "panel", {kSpirv_panel_vert, kSpirv_panel_frag, kStrip, kBlended, {}, Target::Both}},
     {kPointer, "pointer", {kSpirv_pointer_vert, kSpirv_pointer_frag, kStrip, kBlended, {}, Target::Both}},
+    {kConstellation, "constellation",
+     {kSpirv_constellation_vert, kSpirv_constellation_frag, kStrip, kBlended, {}, Target::Both}},
     {kSeatStar, "seat star",
      {kSpirv_pointer_vert, kSpirv_pointer_frag, kStrip, kBlended, {}, Target::RoomReadOnly}},
     {kPreview, "preview", {kSpirv_preview_vert, kSpirv_preview_frag, kStrip, kBlended, {}, Target::Both}},
@@ -327,8 +331,18 @@ Pipelines::~Pipelines() {
   gpu_->retire(dummyImage_);
 }
 
+void Pipelines::dropIntro() {
+  // Clear the registered slots now. The last two eyes may still be in flight.
+  const Variants old = pipelines_[kConstellation];
+  pipelines_[kConstellation] = {};
+  gpu_->retire([d = gpu_->device(), old] {
+    for (VkPipeline p : old.main) if (p) vkDestroyPipeline(d, p, nullptr);
+    for (VkPipeline p : old.plain) if (p) vkDestroyPipeline(d, p, nullptr);
+  });
+}
+
 bool Pipelines::init(GpuContext& gpu, const EyeTargets& targets,
-                     VkRenderPass distancePass, VkRenderPass reachPass) {
+                     VkRenderPass distancePass, VkRenderPass reachPass, bool intro) {
   gpu_ = &gpu;
   eyePass_ = targets.renderPass();
   plainEyePass_ = targets.plainRenderPass();
@@ -362,7 +376,8 @@ bool Pipelines::init(GpuContext& gpu, const EyeTargets& targets,
 
   static_assert(inIdOrder(kRecipes), "kRecipes: one recipe per Id, in Id order");
   std::vector<Job> jobs;
-  addRecipes(jobs, kRecipes, pipelines_, layout_, keyLayout_);
+  addRecipes(jobs, kRecipes, pipelines_, layout_, keyLayout_,
+             intro ? nullptr : &kRecipes[kConstellation]);
   addRoomCapture(jobs, kRecipes[kScreen].desc, capture_[0], layout_);
   // SteamVR's environment reads a fragment's size where the device has
   // density maps (its build for them needs their feature), in either pass.
@@ -490,8 +505,9 @@ void Pipelines::addVariants(std::vector<Job>& jobs, const Desc& desc, const char
 template <size_t N>
 void Pipelines::addRecipes(std::vector<Job>& jobs, const Recipe (&recipes)[N],
                            Variants* pipelines, VkPipelineLayout layout,
-                           VkPipelineLayout keyLayout) {
+                           VkPipelineLayout keyLayout, const Recipe* skip) {
   for (const Recipe& recipe : recipes) {
+    if (&recipe == skip) continue;
     const VkPipelineLayout l = recipe.layout == kKeyMaskLayout ? keyLayout : layout;
     addVariants(jobs, recipe.desc, recipe.name, pipelines[recipe.id], l);
   }
@@ -768,9 +784,10 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   info.renderPass = pass;
   info.subpass = 0;
   VkPipeline pipeline = VK_NULL_HANDLE;
-  gpu_->check(vkCreateGraphicsPipelines(gpu_->device(), gpu_->pipelineCache(), 1, &info, nullptr,
-                                        &pipeline),
-              what);
+  // Keep the one-shot intro out of the cache loaded on every launch.
+  const VkPipelineCache cache =
+      desc.vertex.code == kSpirv_constellation_vert ? VK_NULL_HANDLE : gpu_->pipelineCache();
+  gpu_->check(vkCreateGraphicsPipelines(gpu_->device(), cache, 1, &info, nullptr, &pipeline), what);
   return pipeline;
 }
 

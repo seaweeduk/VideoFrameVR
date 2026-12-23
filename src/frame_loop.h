@@ -108,10 +108,6 @@ class VideoPlayer;
 class ViewpointStick;
 class XrContext;
 
-// How first-run setup ended: Set up later, finished, or finished by
-// connecting Stash (MenuCommand::SetupStash).
-enum class SetupEnd { Later, Finished, WithStash };
-
 // The media server's name in the strings: the kind's in use; every
 // kind's ("Stash or XBVR") while none is, and in first-run setup, which
 // connects to any.
@@ -251,7 +247,7 @@ class FrameLoop : private FrameLoopParts {
 
   void say(std::string text);
   void hideSetupBanner();
-  void finishSetup(SetupEnd end);
+  void finishSetup(bool finished);
   bool roomKeyed();
   void execute(const MenuCommand& c);
   void choosePicture();

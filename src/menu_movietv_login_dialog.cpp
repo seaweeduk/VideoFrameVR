@@ -323,8 +323,10 @@ void Menu::Impl::MovieTvPages::Login::Sheet::error(const MovieTvError& error) {
       box.button(m.textButton(quick ? t.usePassword : m.text().network.tryAgain, Icon::None,
                               [&m = m] { return retryPassword(m); }, true));
     }
-    box.button(m.textButton(form.discovered() ? t.searchAgain : t.enterAddress, Icon::None,
-                            [&m = m] { return back(m); }));
+    // First-run setup's Cancel already returns to the page listing what was found.
+    if (!form.discovered() || !m.setupShown())
+      box.button(m.textButton(form.discovered() ? t.searchAgain : t.enterAddress, Icon::None,
+                              [&m = m] { return back(m); }));
   } else {
     if (service.abilities.addressToken && form.server.empty() && error.reason != Reason::UseLink)
       box.button(m.textButton(t.useToken, Icon::None, [&m = m] { return typeAddress(m); }));
@@ -351,10 +353,37 @@ void Menu::Impl::MovieTvPages::Login::Sheet::layout() {
   box.button(dismiss());
 }
 
+// Copies are asked about only when this device holds some of the server's.
+void Menu::Impl::MovieTvPages::Login::confirmForget(Impl& m) {
+  const auto& view = *m.view_.movieTv;
+  const auto id = m.settingsPages_.movieTv.form.server;
+  const auto server = std::find_if(view.servers.begin(), view.servers.end(), [&](const auto& s) { return s.id == id; });
+  if (server == view.servers.end()) return close(m);
+  const auto& t = m.text().movieTv;
+  const auto held = [&](const auto& copy) { return copy.movie && copy.movie->server == id; };
+  const bool copies = m.offline_ && std::any_of(m.offline_->downloads().begin(), m.offline_->downloads().end(), held);
+  auto forget = [&m, id](bool remove) {
+    return [&m, id, remove] {
+      close(m);
+      return MenuCommand{MenuCommand::ForgetMovieTv, 0, id, remove ? 1 : 0};
+    };
+  };
+  DialogLayout box(m, 800);
+  box.title(MovieTvSettings::named(m.text().network.forgetTitle, movieTvServerName(view, *server)),
+            serviceIcon(server->service), [&m] { return cancel(m); });
+  box.line(copies ? t.forgetDownloads : t.forgetHint, DialogLayout::Ink::Dim, 6);
+  box.button(m.textButton(m.text().cancel, Icon::None, [&m] { return cancel(m); }));
+  if (copies) box.button(m.textButton(t.keepCopies, Icon::None, forget(false)));
+  auto confirm = m.textButton(copies ? t.removeCopies : t.forget, Icon::None, forget(copies));
+  confirm.danger = true;
+  box.button(std::move(confirm));
+}
+
 void Menu::Impl::MovieTvPages::Login::dialog(Impl& m) {
   auto& shown = m.settingsPages_.movieTv.shown;
   shown.dialogRows.clear();
   shown.codeTop = 0;
+  if (m.settingsPages_.movieTv.form.step == Form::Forget) return confirmForget(m);
   if (m.settingsPages_.movieTv.form.step == Form::External) {
     const auto& t = m.text().movieTv;
     DialogLayout box(m, DialogLayout::kNarrow);

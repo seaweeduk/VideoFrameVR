@@ -161,6 +161,52 @@ bool Menu::Impl::RelayPages::showAgain(Impl& m) {
   return true;
 }
 
+bool Menu::Impl::RelayPages::setupOffered(const Impl&) { return true; }
+
+MenuCommand Menu::Impl::RelayPages::setUp(Impl& m) {
+  auto& devices = state(m).devices;
+  devices = {};
+  devices.view = RelayMenu::Devices::View::Setup;
+  m.openDialog(Dialog::Relay, "");
+  return {};
+}
+
+const char* Menu::Impl::RelayPages::localSetupStatus(const Impl& m) {
+  using Local = RelayStatus::Local;
+  using Tools = RelayStatus::Tools;
+  using Phase = RelayInstallStatus::Phase;
+  const auto& s = m.view_.relayStatus;
+  const auto& t = m.text().relay;
+  const auto phase = s.install.phase;
+  if (phase == Phase::Downloading || phase == Phase::Verifying) return t.installing;
+  if (s.local == Local::Failed || phase == Phase::RemovalFailed || phase == Phase::Network || phase == Phase::Invalid ||
+      phase == Phase::Storage || phase == Phase::NoRelease || phase == Phase::Busy) return t.setupFailed;
+  if (s.local == Local::Starting) return t.installing;
+  if (s.onDevice || s.local == Local::Ready || s.local == Local::Idle) {
+    if (s.tools == Tools::Failed) return t.setupFailed;
+    return s.tools == Tools::Ready ? t.ready : t.installing;
+  }
+  // A bundled executable alone says nothing about the first tools download.
+  return s.install.active() && !s.install.bundled ? t.ready : nullptr;
+}
+
+std::string Menu::Impl::RelayPages::setupStatus(const Impl& m) {
+  if (!m.view_.relay) return {};
+  const auto& s = m.view_.relayStatus;
+  const auto& t = m.text().relay;
+  if (s.saveFailed) return t.setupFailed;
+  if (const auto* local = localSetupStatus(m)) {
+    if (local != t.ready) return local;
+    if (s.onDevice || s.saved.empty()) return std::string(t.local) + " · " + local;
+  }
+  if (s.link == RelayStatus::Link::Connected) return named(t.connected, s.name);
+  if (!s.saved.empty()) {
+    const auto& pc = s.saved.front();
+    return pc.name + " · " + (pc.online ? t.online : t.offline);
+  }
+  return {};
+}
+
 // Its place is kept as it is laid out; the pictures it wanted go back to
 // the cache's budget.
 void Menu::Impl::RelayPages::leave(Impl& m) {
@@ -1061,7 +1107,8 @@ void Menu::Impl::RelayPages::advance(Impl& m) {
   }
   if (!m.relaySettingsShown()) {
     if (st.devices.view != RelayMenu::Devices::View::List) st.devices = {};
-  } else if (m.dirty_ && st.devices.view == RelayMenu::Devices::View::Add) {
+  } else if (m.dirty_ && (st.devices.view == RelayMenu::Devices::View::Add ||
+                         st.devices.view == RelayMenu::Devices::View::Setup)) {
     st.devices.discover(m.view_.relayStatus.found);
   }
   syncDialog(m);
@@ -1082,6 +1129,7 @@ void Menu::Impl::RelayPages::advance(Impl& m) {
       }
     }
   }
+  if (m.setupShown() && m.dialog_ == Dialog::Relay) return;
   follow(m);
   if (m.page_ == Page::Relay && !m.view_.relaySources) report(m);
   if (st.input && st.input->files.poll()) m.dirty_ = true;

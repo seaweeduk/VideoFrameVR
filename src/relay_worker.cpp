@@ -8,6 +8,7 @@
 #include "file_util.h"
 #include "mdns.h"
 #include "platform.h"
+#include "settings.h"
 
 #include <arpa/inet.h>
 #include <curl/curl.h>
@@ -136,9 +137,33 @@ class Store {
  public:
   static Store& get() {
     static Store store;
+    store.writes_ = settingsHeld() ? Writes::Held : Writes::Allowed;
     return store;
   }
-  const std::string& device() const { return device_; }
+  void commit() {
+    if (std::exchange(writes_, Writes::Allowed) == Writes::Pending) save();
+  }
+  void discard() {
+    if (writes_ != Writes::Pending) return;
+    Store persisted;
+    for (const auto& [id, pc] : saved_) {
+      const auto* old = persisted.pairing(id);
+      if (!old || old->pin != pc.pin || old->token != pc.token) forgetMedia(id);
+    }
+    *this = std::move(persisted);
+  }
+  bool held() const { return writes_ != Writes::Allowed; }
+  const std::string& device() {
+    // Discovery alone, including a cancelled setup, needs no identity on disk.
+    if (device_.size() < 16) {
+      std::random_device random;
+      char hex[33];
+      for (int i = 0; i < 4; ++i) std::snprintf(hex + 8 * i, 9, "%08x", static_cast<unsigned>(random()));
+      device_ = hex;
+      save();
+    }
+    return device_;
+  }
   const std::string& preferred() const { return preferred_; }
   bool saveFailed() const { return saveFailed_; }
   void retrySave() {
@@ -204,16 +229,13 @@ class Store {
         if (const auto id = text(j, "selected"); pairing(id)) preferred_ = id;
       }
     }
-    if (device_.size() < 16) {
-      std::random_device random;
-      char hex[33];
-      for (int i = 0; i < 4; ++i) std::snprintf(hex + 8 * i, 9, "%08x", static_cast<unsigned>(random()));
-      device_ = hex;
-      save();
-    }
   }
   static std::filesystem::path file() { return configDir() / "relay.json"; }
   void save() {
+    if (held()) {
+      writes_ = Writes::Pending;
+      return;
+    }
     json j = {{"device", device_}, {"selected", preferred_}, {"relays", json::array()}};
     for (const auto& [id, p] : saved_) {
       json pc = {{"id", id}, {"name", p.name}, {"address", p.address}, {"port", p.port},
@@ -228,6 +250,7 @@ class Store {
     saveFailed_ = ec || chmod(dir.c_str(), 0700) != 0 ||
                   !replaceFile(file(), j.dump(2, ' ', false, json::error_handler_t::replace), true);
   }
+  enum class Writes { Allowed, Held, Pending } writes_ = Writes::Allowed;
   bool saveFailed_ = false;
   std::string device_, preferred_;
   std::map<std::string, Pairing> saved_;
@@ -802,6 +825,7 @@ class Worker {
   std::variant<Automatic, Choice, Reconnect, Picker, OnDevice> intent_ = Picker{};
   bool onDevice() const { return std::holds_alternative<OnDevice>(intent_); }
   LocalRelay local_;
+  bool startAfterInstall_ = false;
   std::string selected_;
   std::map<std::string, Target> pairAgain_;
   Browser browser_;
@@ -886,6 +910,12 @@ void Worker::publish(Link link, const std::string& name) {
 
 void Worker::post(RelayLink::Event event) {
   std::lock_guard lock(s_.mutex);
+  // A command received on the last locked frame must not run after unlock.
+  if (s_.refuse) {
+    if (std::holds_alternative<RelayLink::Control>(event)) return;
+    if (auto* open = std::get_if<RelayLink::Opened>(&event))
+      open->details = deovr::Unplayable{"locked", {}, {}};
+  }
   if (s_.events.size() >= RelayLink::Shared::kMaxEvents) s_.events.pop_front();
   s_.events.push_back(std::move(event));
 }
@@ -1087,20 +1117,24 @@ void Worker::takeAsked(Clock::time_point now) {
   std::optional<RelayLink::Shared::Entry> entry;
   std::optional<std::string> forget, chosen, tryAgain, prefer;
   std::optional<RelayLink::Shared::Sharing> sharing;
-  bool retrySave;
+  bool retrySave, setup, commit;
   LocalAction local;
   std::optional<RelayInstall::Request> install;
   {
     std::lock_guard lock(s_.mutex);
+    setup = s_.setup;
+    commit = std::exchange(s_.commitSetup, false);
+    chosen = std::exchange(s_.chosen, std::nullopt);
     if (settingsShown_ != s_.settingsShown) {
       settingsShown_ = s_.settingsShown;
+      // A lock or a dismissal outside the popup also cancels a pending code.
+      if (!settingsShown_ && s_.refuse && std::holds_alternative<Choice>(intent_)) chosen = std::string();
       queryAt_ = now;
       queryGap_ = kQueryFirstGap;
     }
     forget = std::exchange(s_.forget, std::nullopt);
     entry = std::exchange(s_.entry, std::nullopt);
     tryAgain = std::exchange(s_.tryAgain, std::nullopt);
-    chosen = std::exchange(s_.chosen, std::nullopt);
     prefer = std::exchange(s_.prefer, std::nullopt);
     sharing = std::exchange(s_.sharing, std::nullopt);
     retrySave = std::exchange(s_.retrySave, false);
@@ -1119,8 +1153,12 @@ void Worker::takeAsked(Clock::time_point now) {
       else publish(Link::ShowingCode, l->target.name);
     }
   }
-  if (install && !s_.quit) local_.install().request(*install);
-  if (retrySave || prefer) {
+  if (install && !s_.quit) {
+    startAfterInstall_ = setup && *install == RelayInstall::Request::Install && !local_.installed();
+    local_.install().request(*install);
+  }
+  if (retrySave || prefer || commit) {
+    if (commit) store_.commit();
     if (prefer) store_.prefer(*prefer);
     if (retrySave) store_.retrySave();
     publish(status_.link, status_.name);
@@ -1157,8 +1195,9 @@ void Worker::takeAsked(Clock::time_point now) {
       intent_ = Choice{true};
       retry(now);
     } else if (std::holds_alternative<Looking>(state_) || std::holds_alternative<Waiting>(state_)) {
-      if (selected_.empty()) start(now);
-      else retry(now);
+      if (!selected_.empty()) retry(now);
+      else if (setup) look(now);
+      else start(now);
     }
   }
   if (chosen || forget || local != LocalAction::None) {
@@ -1228,7 +1267,7 @@ void Worker::leaveLocal(Clock::time_point now) {
 
 void Worker::supervise(Clock::time_point now) {
   if (local_.state() == Local::Hidden) return;
-  bool inUse, demand, locked;
+  bool inUse, demand, locked, canStart;
   RelaySources::Visit visit;
   std::optional<SourcesVisit::Submission> submission;
   {
@@ -1240,11 +1279,20 @@ void Worker::supervise(Clock::time_point now) {
     }
     visit = s_.sources ? s_.sources : s_.summary;
     if (visit) submission = std::exchange(visit->submission, {});
-    inUse = s_.localPlaying || (onDevice() && (s_.opening || s_.press ||
+    inUse = s_.localPlaying || s_.setup || (onDevice() && (s_.opening || s_.press ||
             ((s_.listsShown || s_.settingsShown) && !locked)));
-    demand = onDevice() && !s_.refuse && !s_.switching && !s_.quit;
+    canStart = (!locked || s_.setup) && !s_.switching && !s_.quit;
+    demand = onDevice() && canStart;
   }
   local_.update(now, inUse || visit || (onDevice() && details_.get().busy()));
+  if (startAfterInstall_ && canStart && !local_.install().busy()) {
+    startAfterInstall_ = false;
+    if (local_.installed()) {
+      // A PC chosen during the download keeps its connection and code.
+      if (selected_.empty()) askLocal(LocalAction::Choose, now);
+      else local_.start();
+    }
+  }
   if (auto view = local_.sources(visit, locked, std::move(submission)); visit && view) {
     std::lock_guard lock(s_.mutex);
     if (!visit->submission) visit->view = std::move(view);
@@ -1378,6 +1426,10 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
       }
       local_.install().connected();
     } else if (type == "paired" && l.phase == Linked::Phase::Approval && !text(m, "token").empty()) {
+      {
+        std::lock_guard lock(s_.mutex);
+        if (s_.quit || s_.switching || (s_.refuse && (!s_.setup || !s_.settingsShown))) return;
+      }
       Pairing p{l.target.id, text(who, "name"), l.target.address, text(m, "token"), l.target.port, l.candidate};
       l.target.pc = std::make_shared<Peer>(p.id, p.address, p.port, p.pin);
       if (p.name.empty()) p.name = l.target.name;
@@ -1744,7 +1796,7 @@ void Worker::serve(Linked& l, Clock::time_point now) {
       }
     }
 
-    exchange(l);
+    if (!store_.held()) exchange(l);
     if (std::optional<RelayLink::Opened> o = details_.take(kIssuerPrefix + l.target.id, s_.decodes.codecs))
       post(std::move(*o));
     takeLists(now);
@@ -1778,7 +1830,8 @@ Clock::time_point Worker::nextWake(Clock::time_point now) const {
 
 void Worker::run() {
   slept_ = slept();
-  start(Clock::now());
+  if (s_.autoConnect) start(Clock::now());
+  else look(Clock::now());
   std::vector<std::string> messages;
   while (!s_.quit) {
     Clock::time_point now = Clock::now();
@@ -1864,7 +1917,8 @@ void Worker::run() {
   }
   // Don't lose a last Stop sharing or Forget when the app closes.
   takeAsked(Clock::now());
-  pages_.save();
+  if (store_.held()) store_.discard();
+  else pages_.save();
   subscriptionPost_.cancel();
   socket_.close();
   details_.cancel();

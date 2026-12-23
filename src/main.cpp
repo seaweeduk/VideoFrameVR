@@ -275,7 +275,8 @@ int run(Options opts) {
 
   // First-run setup (first_run.h), decided before anything below writes
   // the files it looks for. A video to play puts it off to the next start;
-  // --first-run shows it on any profile, which it leaves alone until it ends.
+  // --first-run holds settings.conf writes, but explicit server and device
+  // actions can take effect immediately.
   const bool setupForced = opts.firstRun;
   const bool freshProfile = newProfile();  // for What's new below
   SetupChoices setupChoices;
@@ -334,7 +335,8 @@ int run(Options opts) {
   EyeTargets eyeTargets;
   if (!eyeTargets.init(gpu, xr)) return 1;
   SceneRenderer renderer;
-  if (!renderer.init(gpu, interop, uploader, eyeTargets, settings.environments())) return 1;
+  SetupIntro setupIntro{showSetup && !setupChoices.introPlayed};
+  if (!renderer.init(gpu, interop, uploader, eyeTargets, settings.environments(), setupIntro.due())) return 1;
   renderer.setTestPattern(opts.xrTest);
   renderer.setMenuLodBias(opts.menuLodBias);
   if (opts.menuLodBias != 0.0f) std::printf("Menu sharpness: mip bias %g\n", opts.menuLodBias);
@@ -363,6 +365,7 @@ int run(Options opts) {
   Menu menu;
   if (!menu.init(uploader)) return 1;
   if (showSetup && !menu.startSetup(setupForced, setupChoices.places)) return 1;
+  if (setupIntro.due()) menu.setupIntroPiece(Menu::IntroLayer::Backdrop);
   ReleaseUpdate releaseUpdate;  // inert unless the GitHub install launcher opts in
   LaunchDialogs launchDialogs{std::move(whatsNew.releases)};  // its dialog, then What's new
   DiagnosticsExport diagnostics;
@@ -509,7 +512,6 @@ int run(Options opts) {
   // head is tracked.
   StartPage startPage{opts.startMenu, opts.file.empty() && !showSetup};
   SetupPlacement setupPlacement;
-  SetupIntro setupIntro;
   // The hints after setup (hints.h): this profile's, or (--first-run) the
   // run's once its setup ends.
   Hints hints;

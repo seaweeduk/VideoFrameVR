@@ -2,7 +2,7 @@
 
 #include "menu_style.h"
 #include "platform.h"
-#include "media_client.h"
+#include "menu_stash.h"
 
 #include <cassert>
 #include <pango/pangocairo.h>
@@ -13,7 +13,6 @@ using Step = SetupMenu::Step;
 
 using setup::kW;
 using setup::kH;
-constexpr int kSteps = 3;                  // with dots: Controls, Add folders, Stash
 // The cues' canvases, in layout pixels.
 constexpr int kArrowSize = 112, kLabelW = 240, kLabelH = 36, kHintW = 1100 + 2 * kPillShadow, kHintH = kPillHeight;
 constexpr int kMirrorW = 1280, kMirrorH = 720;
@@ -87,12 +86,10 @@ bool Menu::Impl::startSetup(bool holdWrites, const std::vector<std::string>& pla
     return false;
   SetupPages::loadControls(*this);  // Welcome's trigger glyph
   openList_.close();
-  // Welcome, the cues and the intro's layers drawn before any frame: each
-  // takes longer than one.
+  // Draw Welcome and the cues before the first frame.
   dirty_ = true;
   SetupPages::redraw(*this);
   SetupPages::drawCues(*this);
-  setupIntroPiece(IntroLayer::Backdrop);
   return true;
 }
 
@@ -105,24 +102,22 @@ void Menu::Impl::endSetup(bool finished) {
     pinsChanged();
     for (const std::string& root : setup_->logins) services_.rememberLogin(root);
   }
-  if (setup_ && setup_->stash.client) setup_->stash.client->cancel();
+  StashPages::leaveSettings(*this);
+  leaveMediaServers();
   if (setup_) SetupPages::cancelPress(*this);
   setup_.reset();
   network_.form = {};
   editing_ = false;
   openList_.close();
   hovered_ = tooltip_ = pointerPanel_ = -1;
+  showPage(Page::Sources);
   dirty_ = true;
 }
 
-// Welcome's intro: the icon's parts in cells side by side (a gap between
-// them, for the image's smaller levels), the name under them in a cell at
-// least kNameW wide.
+// The icon and name share a texture with a gutter for the smaller mip levels.
 namespace {
 constexpr int kBrandSize = 230, kBrandX = (kSetupWidth - kBrandSize) / 2, kBrandY = 64;
 constexpr int kNameW = 700, kNameH = 160, kNameY = 318, kNameSize = 104, kCellGap = 16;
-constexpr int kPieces = 5;  // tile, blue, green, lens, play
-constexpr int kPiecesW = kPieces * (kBrandSize + kCellGap) - kCellGap;
 constexpr int kPiecesH = kBrandSize + kCellGap + kNameH;
 }  // namespace
 
@@ -138,8 +133,7 @@ Menu::IntroPiece Menu::Impl::setupIntroPiece(IntroLayer layer) {
   if (!setup_) return p;
   SetupMenu::Intro& in = setup_->intro;
   if (!in.backdrop) {
-    // The panel with nothing on it (at layout resolution: the page drawn
-    // over it hides it from 3.7 s), the pieces, and black.
+    // The empty panel, the icon and name, and black.
     in.backdrop = std::make_unique<CairoCanvas>();
     in.pieces = std::make_unique<CairoCanvas>();
     in.black = std::make_unique<CairoCanvas>();
@@ -148,7 +142,7 @@ Menu::IntroPiece Menu::Impl::setupIntroPiece(IntroLayer layer) {
     const int word = static_cast<int>(std::ceil(textWidth(kAppTitle, kNameSize, true)));
     in.nameW = std::max(kNameW, (word + 2 * kCellGap + 1) / 2 * 2);
     if (!initCanvas(*in.backdrop, kSetupWidth, kSetupHeight) ||
-        !initCanvas(*in.pieces, std::max(kPiecesW, in.nameW), kPiecesH, menu_geometry::kRasterScale) ||
+        !initCanvas(*in.pieces, in.nameW, kPiecesH, menu_geometry::kRasterScale) ||
         !initCanvas(*in.black, 4, 4)) {
       dropSetupIntro();
       return p;
@@ -157,8 +151,7 @@ Menu::IntroPiece Menu::Impl::setupIntroPiece(IntroLayer layer) {
                         kit::kPanelCorner);
     in.backdrop->upload();
     cairo_t* cr = in.pieces->cr();
-    for (int i = 0; i < kPieces; ++i)
-      drawBrand(cr, i * (kBrandSize + kCellGap), 0, kBrandSize, 1 << i);
+    drawBrand(cr, 0, 0, kBrandSize);
     drawWordmark(cr, 0, kBrandSize + kCellGap, in.nameW, kNameSize);
     in.pieces->upload();
     cairo_set_source_rgb(in.black->cr(), 0, 0, 0);
@@ -173,11 +166,9 @@ Menu::IntroPiece Menu::Impl::setupIntroPiece(IntroLayer layer) {
   } else {
     p.texture = in.pieces->texture();
     const bool name = layer == IntroLayer::Name;
-    const int i = static_cast<int>(layer) - static_cast<int>(IntroLayer::Tile);
-    const float cellX = name ? 0 : i * (kBrandSize + kCellGap), cellY = name ? kBrandSize + kCellGap : 0;
-    const float piecesW = in.pieces->width();
+    const float cellY = name ? kBrandSize + kCellGap : 0;
     p.w = name ? in.nameW : kBrandSize, p.h = name ? kNameH : kBrandSize;
-    p.u0 = cellX / piecesW, p.u1 = (cellX + p.w) / piecesW;
+    p.u1 = p.w / in.pieces->width();
     p.v0 = cellY / kPiecesH, p.v1 = (cellY + p.h) / kPiecesH;
     p.x = name ? (kSetupWidth - in.nameW) / 2 : kBrandX;
     p.y = name ? kNameY : kBrandY;
@@ -319,6 +310,7 @@ void SetupPages::layoutStep(Impl& m) {
   const SetupStrings& t = m.text().setup;
   m.buttons_.clear();
   m.groups_.clear();
+  s.editorFirst = 0;
   m.pageScrollMax_ = 0;  // drawGroups() mustn't cut its groups off as a scrolled page's
   m.listColumns_ = false;  // its list rows have no columns
   m.pageHead_ = {};
@@ -351,13 +343,15 @@ void SetupPages::layoutStep(Impl& m) {
     const Button opener = add(m, language, setup::kRight - languageW, setup::kLeft, languageW, kit::kRowH);
     // Get started: the one way on, filled, larger than the footer's.
     constexpr double startW = 400, startH = 80;
-    Button start = m.textButton(t.getStarted, Icon::None, go(Step::Controls), true);
+    Button start = m.textButton(t.getStarted, Icon::None, [&m] {
+      setStep(m, Step::Controls);
+      return m.setup_->searched ? MenuCommand{} : search(m);
+    }, true);
     start.fontSize = 32;
     start.radius = kit::kCorner;
     start.disabled = !s.controller;
     add(m, start, (setup::kW - startW) / 2, 548, startW, startH);
-    const double laterW = m.textWidth(t.setUpLater, kit::kWellSize, false) + 2 * kit::kSpace;
-    addLater(m, (setup::kW - laterW) / 2, setup::kFooterY);
+    addLater(m);
     if (open) {
       std::vector<Menu::Impl::Action> items;
       for (int i = 1; i < languageCount(); ++i)
@@ -374,16 +368,15 @@ void SetupPages::layoutStep(Impl& m) {
     layoutFolders(m);
     return;
   }
-  if (s.step == Step::Stash) {
-    layoutStash(m);
+  if (s.step == Step::Media) {
+    layoutMedia(m);
+    if (m.dialogOpen()) m.layoutDialog();
     return;
   }
   layoutControls(m);
-  addLater(m, 0, setup::kLeft);
-  const Step back = static_cast<Step>(static_cast<int>(s.step) - 1);
-  Menu::Impl::Action next{t.next, "", go(static_cast<Step>(static_cast<int>(s.step) + 1))};
+  Menu::Impl::Action next{t.next, "", go(Step::Media)};
   next.primary = true;
-  addFooter(m, SetupPages::back(m, go(back)), Icon::Arrow, {next});
+  addFooter(m, back(m, go(Step::Welcome)), Icon::Arrow, {next});
 }
 
 Menu::Impl::Button& SetupPages::add(Impl& m, Menu::Impl::Button b, double x, double y, double w, double h) {
@@ -393,15 +386,18 @@ Menu::Impl::Button& SetupPages::add(Impl& m, Menu::Impl::Button b, double x, dou
   return m.buttons_.back();
 }
 
-// Defaults, no Stash, nothing pinned. x 0: at the panel's top right.
-Menu::Impl::Button& SetupPages::addLater(Impl& m, double x, double y) {
+// Resume saved choices at Welcome. A forced run can still be skipped before Get started.
+void SetupPages::addLater(Impl& m) {
   const SetupStrings& t = m.text().setup;
-  Menu::Impl::Button later = m.textButton(t.setUpLater, Menu::Impl::Icon::None, command(MenuCommand::EndSetup, 0));
+  const bool welcome = m.setup_->step == Step::Welcome;
+  const bool keep = welcome && (!m.setup_->holdWrites || m.setup_->searched) && configured(m);
+  auto later = m.textButton(keep ? t.finish : t.setUpLater, Impl::Icon::None,
+                            command(MenuCommand::EndSetup, keep ? 1 : 0));
   later.bare = later.dimInk = true;
   later.fontSize = kit::kWellSize;
   later.radius = kit::kCorner;
-  const double w = m.textWidth(t.setUpLater, kit::kWellSize, false) + 2 * kit::kSpace;
-  return add(m, later, x > 0 ? x : setup::kRight - w, y, w, setup::kFooterH);
+  const double w = m.textWidth(later.label, kit::kWellSize, false) + 2 * kit::kSpace;
+  add(m, std::move(later), welcome ? (setup::kW - w) / 2 : setup::kRight - w, setup::kFooterY, w, setup::kFooterH);
 }
 
 double SetupPages::footerWidth(Impl& m, const std::string& label, bool icon) {
@@ -465,12 +461,10 @@ void SetupPages::draw(Impl& m, cairo_t* cr) {
   const SetupMenu& s = *m.setup_;
   const SetupStrings& t = m.text().setup;
   const Palette pal = m.palette();
-  // One colour behind a list that scrolls (Add folders' tree, what was
-  // added): its rows move on the GPU (scrollTo()).
+  // The folder tree's rows move on the GPU (scrollTo()).
   MenuFinishes::Flat flat;
   const SetupFolders* f = s.folders.get();
-  if (s.step == Step::Folders && f &&
-      (f->page == SetupFolders::Page::Added || SetupPages::pane(m) == SetupFolders::Pane::Tree))
+  if (s.step == Step::Folders && f && pane(m) == SetupFolders::Pane::Tree)
     flat = {f->top - 2, f->bottom};
   MenuFinishes::panel(cr, 0, 0, kW, kH, kit::kPanelInset, kit::kPanelCorner, flat);
   const Rgba& ink = pal.text;
@@ -501,14 +495,20 @@ void SetupPages::draw(Impl& m, cairo_t* cr) {
     }
   } else if (s.step == Step::Folders) {
     drawFolders(m, cr);
-  } else if (s.step == Step::Stash) {
-    drawStash(m, cr);
+  } else if (s.step == Step::Media) {
+    drawHead(m, cr, t.mediaTitle, t.mediaHint);
+    drawKeyboardPanel(m, cr);
   } else {
     drawControls(m, cr);
   }
-  m.drawGroups(cr);
-  m.drawButtons(cr, kSetup);
-  m.drawPopups(cr, kSetup);
+  if (s.editorFirst) {
+    drawEditor(m, cr);
+  } else {
+    m.drawGroups(cr);
+    m.drawButtons(cr, kSetup);
+  }
+  if (m.dialogOpen()) m.drawDialog(cr);
+  else m.drawPopups(cr, kSetup);
 }
 
 bool SetupPages::shows(cairo_t* cr, double x, double y, double w, double h) {
@@ -524,8 +524,7 @@ void SetupPages::drawHead(Impl& m, cairo_t* cr, const std::string& title, const 
   if (!shows(cr, kTextLeft, kTitleY, std::max(width, kW - 2 * kTextLeft), kTop - kTitleY)) return;
   const Palette pal = m.palette();
   const double x = kTextLeft;
-  // The title stops before Set up later at the top right.
-  m.drawText(cr, title, x, kTitleY, kW - kTextLeft - x - 240, kTitleH, kTitleSize, true, false, pal.text.r,
+  m.drawText(cr, title, x, kTitleY, kW - kTextLeft - x, kTitleH, kTitleSize, true, false, pal.text.r,
              pal.text.g, pal.text.b);
   const double lineInk[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
   m.drawTextLines(cr, line, kTextLeft, kLineY, std::min(width, kW - 2 * kTextLeft), kLineSize, 2, lineInk,
@@ -539,42 +538,16 @@ void SetupPages::drawKeyboardPanel(Impl& m, cairo_t* cr) {
   MenuFinishes::panel(cr, k[0], k[1], k[2], k[3], 0, kit::kGroupCorner);
 }
 
-// The dots: this step's long, those done in the accent.
-void SetupPages::drawDots(Impl& m, cairo_t* cr) {
-  const Palette pal = m.palette();
-  const int at = static_cast<int>(m.setup_->step) - 1;
-  double x = (kW - (kSteps - 1) * 30 - 34) / 2;
-  for (int i = 0; i < kSteps; ++i) {
-    const double w = i == at ? 34 : 16;
-    roundedRect(cr, x, setup::kFooterY + (setup::kFooterH - 16) / 2, w, 16, 8);
-    if (i <= at)
-      setColor(cr, pal.accent, i == at ? 1.0 : 0.6);
-    else
-      cairo_set_source_rgba(cr, 1, 1, 1, 0.22);
-    cairo_fill(cr);
-    x += w + 14;
-  }
-}
-
 void SetupPages::setStep(Impl& m, Step step) {
   SetupMenu& s = *m.setup_;
   if (step == s.step) return;
-  if (s.step == Step::Stash) {  // a request under way is dropped
-    stopAsking(m);
-    m.editing_ = false;
-  }
-  s.stash.page = SetupStash::Page::Ask;
-  if (s.step == Step::Folders) {  // its tree stays as it was for Back
+  if (s.step == Step::Folders) {
+    cancelPress(m);
     m.network_.form = {};
     m.editing_ = false;
   }
   s.step = step;
-  if (step == Step::Folders) {
-    if (!s.folders)
-      startFolders(m);
-    else  // a sign-in shows again
-      showPlace(m, s.folders->shown);
-  }
+  m.dirty_ = true;
 }
 
 void SetupPages::drawPill(Impl& m, cairo_t* cr, double w, double h,

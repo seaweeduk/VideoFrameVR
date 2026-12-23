@@ -6,6 +6,7 @@
 #include "controller_state.h"
 #include "controls.h"
 #include "file_util.h"
+#include "first_run.h"
 #include "gesture_input.h"
 #include "haptics.h"
 #include "key_pick.h"
@@ -29,9 +30,11 @@
 #include "recentering.h"
 #include "room_seats.h"
 #include "running_video.h"
+#include "scene_renderer.h"
 #include "screen_control.h"
 #include "settings.h"
 #include "setup_input.h"
+#include "setup_intro.h"
 #include "setup_placement.h"
 #include "skip_prompt.h"
 #include "stick_seek.h"
@@ -82,14 +85,12 @@ const JobInput& FrameLoop::readControllers() {
   // --- Controller and keyboard input ---
   paired.update(settings);
   const ControllerState& raw = xr.input().controllers();
-  // Presses that do something else, and nothing more: grip held and a
-  // stick's click on the stars clears the rating; any press skips setup's
-  // intro (below).
+  // Grip held and a stick's click on the stars clears the rating.
   if (panel.open && !menu.setupRunning() && (raw.hands[0].grip || raw.hands[1].grip))
     for (int h = 0; h < 2; ++h)
       if ((raw.hands[h].pressed & controlBit(Control::StickClick)) && menu.clearRatingAtPointer())
         controlInput.consume(h, Control::StickClick);
-  setupInput.takeIntroPresses(raw, now);
+  if (menu.setupRunning() && !appLock.locked()) setupInput.takeIntroPresses(raw);
   takeGestureRecordingPresses(raw, panel, menu, controlInput);
   // While setup shows what each button does, a press shows at once.
   const JobInput& jobs = controlInput.update(raw, paired.types(), settings.controls,
@@ -130,6 +131,12 @@ const JobInput& FrameLoop::readControllers() {
     s.controlsVersion = paired.version();
     s.bindings = &paired.bindings();
     openedNow = setupInput.update(s, panel);  // that press doesn't click
+    if (!setupPlacement.waiting() && setupIntro.update(now)) {
+      menu.dropSetupIntro();
+      renderer.dropIntro();
+      setupChoices.introPlayed = true;
+      if (!setupForced) saveSetupChoices(setupChoices);
+    }
     if (!kStandaloneHeadset) {
       int w = 0, h = 0;
       mirror.setCover(setupPlacement.waiting() ? menu.setupCue(Menu::SetupCue::Mirror, w, h)
@@ -170,6 +177,7 @@ const JobInput& FrameLoop::readControllers() {
       case MenuOpening::Leave: break;
     }
   }
+  if (setupIntro.sounding() && headValid) setupIntro.listen(headPos, headRot, panel, menu);
   app.toggleMenu = false;
   return jobs;
 }

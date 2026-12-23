@@ -17,6 +17,7 @@ void writeMarker(const SetupChoices& choices) {
   std::error_code ec;
   fs::create_directories(configDir(), ec);
   std::string text = "language=" + choices.language + "\n";
+  if (choices.introPlayed) text += "intro_played=1\n";
   for (const std::string& place : choices.places) text += "place=" + place + "\n";
   replaceFile(markerPath(), text);
 }
@@ -38,6 +39,7 @@ SetupChoices loadSetupChoices() {
   std::ifstream in(markerPath());
   std::string line;
   while (std::getline(in, line)) {
+    if (line == "intro_played=1") choices.introPlayed = true;
     if (line.rfind("language=", 0) == 0) choices.language = line.substr(9);
     if (line.rfind("place=", 0) == 0 && line.size() > 6) choices.places.push_back(line.substr(6));
   }

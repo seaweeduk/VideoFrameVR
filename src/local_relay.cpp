@@ -289,7 +289,7 @@ void LocalRelay::update(Clock::time_point now, bool inUse) {
     fail();
     return;
   }
-  inUse |= sources_.inUse();
+  inUse |= sources_.inUse() || tools_ == Tools::Installing;
   if (state_ == State::Ready && !inUse) {
     state_ = State::Idle;
     deadline_ = now + kIdle;

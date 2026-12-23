@@ -1,4 +1,5 @@
 #include "menu_parts.h"
+#include "menu_stash.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -115,6 +116,12 @@ void Menu::Impl::followAppLock(const AppLockView& was) {
   if (ask != was.ask) pinPad_.typed.clear();
   const bool show = ask == Ask::Unlock ? page_ != Page::Pin || dialog_ != Dialog::None
                                        : ask != Ask::Nothing && ask != was.ask && page_ != Page::Pin;
+  if (show && setup_ && ask == Ask::Unlock) {
+    // The PIN replaces setup's editor. Drop its draft and pending sign-in
+    // before a reply can reopen a dialog over the lock.
+    StashPages::leaveSettings(*this);
+    leaveMediaServers();
+  }
   if (show)
     showPage(Page::Pin);
   else if (ask == Ask::Nothing && was.ask != Ask::Nothing && page_ == Page::Pin)

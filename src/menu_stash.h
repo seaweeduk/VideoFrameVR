@@ -405,7 +405,7 @@ struct Menu::Impl::StashPages {
   static MenuCommand submitText(Impl& m);
   static void stopEditing(Impl& m);
   static constexpr PageText kText{typed, setText, submitText, stopEditing, [](const Impl& m) {
-    return m.stashMenu_ && (m.stashPage() || m.page_ == Page::Settings);
+    return m.stashMenu_ && (m.stashPage() || m.settingsPages_.panel == SettingsPanel::ServerEditor);
   }};
   static std::string savedKey(Impl& m);
   static void serverStep(Impl& m, int field);

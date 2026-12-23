@@ -8,15 +8,11 @@
 
 #include <cmath>
 
-void SetupInput::takeIntroPresses(const ControllerState& raw, double now) {
-  introPressed_ = false;
-  if (menu.setupRunning() && intro.playing(now))
-    for (int h = 0; h < 2; ++h)
-      for (int c = 0; c < kControls; ++c)
-        if (raw.hands[h].pressed & (1u << c)) {
-          controls.consume(h, static_cast<Control>(c));
-          introPressed_ = true;
-        }
+void SetupInput::takeIntroPresses(const ControllerState& raw) {
+  if (!intro.playing()) return;
+  for (int h = 0; h < 2; ++h)
+    for (int c = 0; c < kControls; ++c)
+      if (raw.hands[h].pressed & (1u << c)) controls.consume(h, static_cast<Control>(c));
 }
 
 bool SetupInput::update(const Frame& frame, MenuPanels& panel) {
@@ -37,17 +33,9 @@ bool SetupInput::update(const Frame& frame, MenuPanels& panel) {
     s.pressed |= h.selectPressed || h.gripPressed;
     if (h.poseValid) controllerSeen_ = now;
   }
-  // Welcome's intro plays from when the panel is placed; a press skips
-  // it, and does nothing else (consumed in takeIntroPresses()).
-  const bool skipped = intro.playing(now) && (s.pressed || introPressed_);
-  if (skipped) {
-    intro.skip(menu);
-    s.pressed = s.bring = false;
-  }
+  if (intro.playing()) s.pressed = s.bring = false;
   const bool waited = placement.waiting();
   placement.update(s, panel);
-  const bool opened = (waited && !placement.waiting()) || skipped;
-  intro.update(now, !placement.waiting(), menu);
   menu.setSetupController(now - controllerSeen_ < 1.0);
   // Your controllers: the bindings when they changed, and what is held.
   if (frame.controlsVersion != bindingsSeen_) {
@@ -66,5 +54,5 @@ bool SetupInput::update(const Frame& frame, MenuPanels& panel) {
       if (on[c]) held |= heldBit(h, c);
   }
   menu.setSetupHeld(held);
-  return opened;
+  return waited && !placement.waiting();
 }

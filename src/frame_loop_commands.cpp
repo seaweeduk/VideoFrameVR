@@ -72,67 +72,53 @@ void FrameLoop::hideSetupBanner() {
   saveSettings(settings);
 }
 
-// Setup ended: the language chosen and Stash connected are kept (with
-// --first-run only if it was finished: Set up later leaves the profile as
-// it was), Stash not set up leaves the menu's "Use Stash?" card, and the
-// Library opens, recentred (once finished, with its "You're all set"), or
-// the start page waiting (StartPage).
-// Stash's folders are looked for in the places ticked too, and saved as
-// found.
-void FrameLoop::finishSetup(SetupEnd end) {
-  const bool finished = end != SetupEnd::Later;
+// Keep the browser open on its sources, unless a launch option chose a page.
+void FrameLoop::finishSetup(bool finished) {
+  movieTv.handle({MenuCommand::StopSetupScan});
   menu.endSetup(finished);
   hints.begin(!setupForced);
   hints.takeChanged();
   mirror.setCover(nullptr);
   setupPlacement = {};
   const std::string& language = setupChoices.language;
-  const bool keepStash = !setupForced || end == SetupEnd::WithStash;
-  setupBanner = finished;
+  setupBanner = false;
   if (setupForced) {
+    relay.finishForcedSetup(finished);
     holdSettings(false);
     Settings saved = loadSettings();
-    if (!keepStash) {  // the profile's own, held back while setup ran
+    if (!finished) {
       settings.stash = saved.stash;
       settings.otherServers = saved.otherServers;
-      stashCommands.restart();
+      settings.relay = saved.relay;
     }
-    bool changed = false;
+    if (!finished || (!stash && settings.stash.enabled)) stashCommands.restart();
     if (finished && !language.empty()) {
       saved.language = settings.language = language;
-      changed = true;
     } else {
       setLanguage(settings.language);
       menu.languageChanged();
     }
-    if (finished && keepStash) {
+    if (finished) {
       saved.stash = settings.stash;
       saved.otherServers = settings.otherServers;
-      changed = true;
-    } else if (finished && !stash) {
-      saved.stash.card = settings.stash.card = true;
-      changed = true;
+      saved.relay = settings.relay;
+      saveSettings(saved);
     }
-    if (changed) saveSettings(saved);
     libraryIndex.start();
   } else {
     if (!language.empty()) settings.language = language;
-    if (!stash) settings.stash.card = true;
-    settings.setupBanner = finished;
+    settings.setupBanner = false;
     settings.hints = hints.line();
     saveSettings(settings);
     endSetup();
   }
-  if (stash && keepStash)
+  if (stash && (!setupForced || finished))
     menu.findStashFolders(true, finished ? setupChoices.places : std::vector<std::string>());
   else
     menu.findStashFolders(false);
   std::printf("Setup: %s, quality preset %s\n", finished ? "finished" : "set up later",
               performancePresetName(settings.performancePreset));
-  if (startPage.waiting())
-    startPage.show(menu);
-  else
-    menu.showLibrary();
+  if (startPage.waiting()) startPage.show(menu);
   panel.open = true;
   recentering.anchorAgain();
 }
@@ -173,7 +159,7 @@ void FrameLoop::execute(const MenuCommand& c) {
       saveSettings(settings);
       break;
     case MenuCommand::EndSetup:
-      if (menu.setupRunning()) finishSetup(c.value == 1 ? SetupEnd::Finished : SetupEnd::Later);
+      if (menu.setupRunning()) finishSetup(c.value == 1);
       break;
     case MenuCommand::SetupPlaces: {
       if (!menu.setupRunning()) break;
@@ -186,11 +172,6 @@ void FrameLoop::execute(const MenuCommand& c) {
       if (!setupForced) saveSetupChoices(setupChoices);
       break;
     }
-    case MenuCommand::SetupStash:
-      if (!menu.setupRunning()) break;
-      stashCommands.connectInSetup(c);
-      finishSetup(SetupEnd::WithStash);
-      break;
     case MenuCommand::DismissSetupBanner:
       hideSetupBanner();
       break;
@@ -324,6 +305,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     // MovieTvServers
     case MenuCommand::DeleteMovieTv:
     case MenuCommand::PlayMovieTv: case MenuCommand::RateMovieTv: case MenuCommand::MarkMovieTv:
+    case MenuCommand::ScanSetupServers: case MenuCommand::StopSetupScan:
     case MenuCommand::FavoriteMovieTv: case MenuCommand::DiscoverMovieTv: case MenuCommand::CheckMovieTv:
     case MenuCommand::SetMovieTvStream: case MenuCommand::SetMovieTvMode: case MenuCommand::DownloadMovieTv:
     case MenuCommand::SetMovieTvSkipIntro: case MenuCommand::SetMovieTvSkipCredits:

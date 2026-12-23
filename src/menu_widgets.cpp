@@ -475,7 +475,7 @@ PangoLayout* Menu::Impl::textLayout(cairo_t* cr, const std::string& text, int si
   return layout;
 }
 
-void Menu::Impl::drawButtons(cairo_t* cr, int panel, bool popups) {
+void Menu::Impl::drawButtons(cairo_t* cr, int panel, bool popups, size_t first, size_t end) {
   // Only those reaching into the clip (a part of the panel redrawn, such as
   // a preview frame), with room for what a button draws out of its box: its
   // finish's shadow, a badge, text taller than its row, a label's lines below
@@ -485,7 +485,7 @@ void Menu::Impl::drawButtons(cairo_t* cr, int panel, bool popups) {
   constexpr double kReach = kButtonReach, kReachX = kButtonReachX;
   double clipX0 = 0, clipY0 = 0, clipX1 = 0, clipY1 = 0;
   cairo_clip_extents(cr, &clipX0, &clipY0, &clipX1, &clipY1);
-  for (size_t i = 0; i < buttons_.size(); ++i) {
+  for (size_t i = first; i < std::min(end, buttons_.size()); ++i) {
     const Button& b = buttons_[i];
     if (b.panel != panel || b.popup != popups) continue;
     if (b.hoverOnly && hovered_ != static_cast<int>(i) && hovered_ != static_cast<int>(i) - 1)
@@ -918,6 +918,9 @@ void Menu::Impl::drawButtonContent(cairo_t* cr, const Button& b, const double in
     return;
   }
   switch (b.part) {
+    case PartKind::SetupMedia:
+      drawSetupMediaButton(cr, b);
+      return;
     case PartKind::Control:
       drawControlPart(cr, b, ink);
       return;
@@ -1396,7 +1399,7 @@ void Menu::Impl::addGroup(double x, double y, double w, double h, const std::str
   groups_.push_back({x, y, w, h, title});
 }
 
-void Menu::Impl::drawGroups(cairo_t* cr) {
+void Menu::Impl::drawGroups(cairo_t* cr, const Group* overlay) {
   const Palette& pal = palette();
   cairo_save(cr);
   if (pageScrollMax_ > 0) {  // cut off at the edges, as the rows in them
@@ -1410,6 +1413,7 @@ void Menu::Impl::drawGroups(cairo_t* cr) {
     return x < clipX1 && x + w > clipX0 && y < clipY1 && y + h > clipY0;
   };
   for (const Group& g : groups_) {
+    if (&g == overlay) continue;
     if (!shown(g.x, g.y, g.w, g.h)) continue;
     // Where what is redrawn misses its corners, its box there is a
     // rectangle: filled as one, without working out its rounded path.
