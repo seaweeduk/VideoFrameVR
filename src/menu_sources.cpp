@@ -68,6 +68,7 @@ void Menu::Impl::NavSource::draw(Impl& m, double& y, int room) const {
   for (int i = first; i < std::min(first + shown, count); ++i) {
     const auto& page = pages[i + 1];
     Button& row = m.navRow(page.label, page.icon, page.selected, y + (i - first) * step, true, page.open);
+    row.thumbPath = page.thumbPath;
     if (m.textWidth(page.label, row.fontSize, false) > m.navLabelWidth(row)) row.tooltip = page.label;
   }
   y += std::min(room, count) * step;

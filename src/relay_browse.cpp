@@ -140,6 +140,12 @@ void RelayBrowse::connect(const std::string& id, std::shared_ptr<const Directory
     auto& trails = it->second.trails;
     for (auto tab = trails.begin(); tab != trails.end();) {
       if (findId(source->sections, tab->first)) {
+        if (source->search.empty()) {
+          auto& stack = tab->second;
+          auto search = std::find_if(stack.begin(), stack.end(),
+                                     [](const Location& step) { return step.to.kind == Kind::Search; });
+          stack.erase(search, stack.end());
+        }
         // A catalogue push can change root listings, not the results of
         // independent search and detail requests.
         tab->second.front().cached.reset();
@@ -154,7 +160,7 @@ void RelayBrowse::connect(const std::string& id, std::shared_ptr<const Directory
   if (view_ && view_->source) {
     const auto* source = findId(directory_->sources, view_->source->id);
     const auto* section = source ? findId(source->sections, view_->section->id) : nullptr;
-    if (section) {
+    if (section && source->search.empty() == view_->source->search.empty()) {
       auto v = std::make_shared<BrowseView>(*view_);
       v->directory = directory_;
       v->source = source;
@@ -198,7 +204,8 @@ void RelayBrowse::restore() {
   if (stack.empty()) stack.emplace_back();
   auto& root = stack.front().to;
   const auto& orders = v->section->orders;
-  if (!findId(orders, root.order)) root.order = orders.empty() ? "" : orders.front().id;
+  // Additional sites can supply the root's choices with the first page.
+  if (v->source->builtIn() && !findId(orders, root.order)) root.order = orders.empty() ? "" : orders.front().id;
   const auto& here = stack.back();
   v->to = here.to;
   v->back = stack.size() > 1;
@@ -233,7 +240,7 @@ void RelayBrowse::unwind() {
 }
 
 void RelayBrowse::search(Search next) {
-  if (next.query.size() > 400) return;
+  if (view_->source->search.empty() || next.query.size() > 400) return;
   auto& stack = trail();
   if (stack.back().to.kind == Kind::Search) {
     unwind();
@@ -251,8 +258,18 @@ void RelayBrowse::search(Search next) {
 
 void RelayBrowse::retry() {
   if (view_->state != State::Failed) return;
+  // A site may have removed a saved sort. Without a first page there
+  // are no choices to reset it with.
+  auto& here = trail().back();
+  if (!view_->source->builtIn() && !view_->grid && here.cursor.empty() &&
+      (!here.to.order.empty() || !here.to.language.empty())) {
+    here.to.order.clear();
+    here.to.language.clear();
+    return restore();
+  }
   // Older peers don't distinguish a stale cursor from a network failure.
-  if (expired_ || view_->source->search.front().id.empty()) {
+  const auto& scopes = view_->source->search;
+  if (expired_ || (!scopes.empty() && scopes.front().id.empty())) {
     const bool laterWindow = !trail().back().cursor.empty();
     unwind();
     if (laterWindow) {
@@ -332,6 +349,7 @@ void RelayBrowse::act(const BrowseAction& action) {
         return enter({{Kind::Channel, c->channel, c->by}});
       }
       if (c->kind == Card::Kind::Video) return;
+      if (c->kind == Card::Kind::Collection) return enter({{Kind::Collection, c->id, c->title}});
       Destination to{c->kind == Card::Kind::Channel ? Kind::Channel : Kind::Category, c->id, c->title};
       to.archive = c->exact;
       return enter({std::move(to)});
@@ -347,7 +365,7 @@ void RelayBrowse::act(const BrowseAction& action) {
         if (!grid || !findId(grid->pages.front()->languages, id)) return;
         to.language = id;
       } else {
-        if (to.kind == Kind::Root) {
+        if (to.kind == Kind::Root && !view_->section->orders.empty()) {
           if (!findId(view_->section->orders, id)) return;
         } else if (!grid || !findId(grid->pages.front()->orders, id)) return;
         to.order = id;

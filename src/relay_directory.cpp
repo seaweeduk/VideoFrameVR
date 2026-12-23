@@ -2,7 +2,12 @@
 
 #include "deovr_json.h"
 
+#include <cairo.h>
+#include <glib.h>
+
 #include <algorithm>
+#include <cstring>
+#include <functional>
 #include <set>
 #include <type_traits>
 
@@ -17,6 +22,40 @@ std::string field(const json& j, const char* key, size_t limit = 2000) {
   return s;
 }
 
+void readIcon(Source& source, const json& entry) {
+  constexpr size_t maxBytes = 24 * 1024;
+  const auto encoded = field(entry, "icon", maxBytes / 3 * 4);
+  if (encoded.empty() || encoded.size() % 4) return;
+  gsize size = 0;
+  g_autofree auto* bytes = g_base64_decode(encoded.c_str(), &size);
+  if (size < 33 || size > maxBytes || std::memcmp(bytes, "\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16)) return;
+  // GLib skips non-alphabet bytes. Accept only canonical standard base64.
+  g_autofree auto* canonical = g_base64_encode(bytes, size);
+  if (encoded != canonical) return;
+
+  // Bound the image before Cairo allocates pixels. IHDR dimensions are big endian.
+  auto dimension = [&](size_t offset) {
+    uint32_t value;
+    std::memcpy(&value, bytes + offset, sizeof(value));
+    return GUINT32_FROM_BE(value);
+  };
+  const auto width = dimension(16), height = dimension(20);
+  if (!width || width > 256 || !height || height > 256) return;
+  std::string_view png(reinterpret_cast<const char*>(bytes), size);
+  auto read = [](void* data, unsigned char* out, unsigned int count) {
+    auto& input = *static_cast<std::string_view*>(data);
+    if (count > input.size()) return CAIRO_STATUS_READ_ERROR;
+    std::memcpy(out, input.data(), count);
+    input.remove_prefix(count);
+    return CAIRO_STATUS_SUCCESS;
+  };
+  std::shared_ptr<cairo_surface_t> image(cairo_image_surface_create_from_png_stream(read, &png),
+                                         cairo_surface_destroy);
+  if (cairo_surface_status(image.get()) != CAIRO_STATUS_SUCCESS || !png.empty()) return;
+  source.icon = std::move(image);
+  source.iconKey = kIconPrefix + std::to_string(std::hash<std::string>{}(encoded));
+}
+
 template<class T>
 std::vector<T> choices(const json& object, const char* key, size_t limit) {
   std::vector<T> out;
@@ -28,16 +67,19 @@ std::vector<T> choices(const json& object, const char* key, size_t limit) {
     item.id = field(entry, "id", 256);
     item.name = field(entry, "name");
     if (item.name.empty() || (item.id.empty() && (!entry.contains("id") || entry["id"] != "")) ||
-        !ids.insert(item.id).second) continue;
+        ids.count(item.id)) continue;
     if constexpr (std::is_same_v<T, Source>) {
       item.sections = choices<Section>(entry, "sections", 32);
       if (item.id.empty() || item.sections.empty()) continue;
-      item.search = choices<Scope>(entry, "search", 16);
-      if (item.search.empty()) {
-        // Older peers accept one optional format and no scope.
-        auto& legacy = item.search.emplace_back();
-        auto filters = choices<Choice>(entry, "filters", 32);
-        if (!filters.empty()) legacy.options.push_back({{"format", "Format"}, std::move(filters), true});
+      if (!item.builtIn()) readIcon(item, entry);
+      if (!entry.contains("searchable") || entry["searchable"] != false) {
+        item.search = choices<Scope>(entry, "search", 16);
+        if (item.search.empty()) {
+          // Older peers accept one optional format and no scope.
+          auto& legacy = item.search.emplace_back();
+          auto filters = choices<Choice>(entry, "filters", 32);
+          if (!filters.empty()) legacy.options.push_back({{"format", "Format"}, std::move(filters), true});
+        }
       }
     } else if constexpr (std::is_same_v<T, Scope>) {
       if (item.id.empty()) continue;
@@ -52,6 +94,7 @@ std::vector<T> choices(const json& object, const char* key, size_t limit) {
       item.orders = choices<Choice>(entry, "orders", 32);
       item.scope = field(entry, "scope", 256);
     }
+    ids.insert(item.id);
     out.push_back(std::move(item));
     if (out.size() == limit) break;
   }
@@ -69,6 +112,13 @@ std::optional<Card> card(const json& j) {
   c.title = field(j, "title");
   if (c.id.empty() || c.title.empty()) return {};
   const auto kind = field(j, "kind");
+  c.picture = url(j, "picture");
+  c.note = field(j, "note");
+  c.group = field(j, "group");
+  if (kind == "collection") {
+    c.kind = Card::Kind::Collection;
+    return c;
+  }
   if (kind == "video") {
     c.details = url(j, "details");
     if (c.details.empty()) return {};
@@ -90,9 +140,6 @@ std::optional<Card> card(const json& j) {
   c.live = j.contains("live") && j["live"] == true;
   c.category = field(j, "category", 512);
   c.setup = j.contains("setup") && j["setup"] == true;
-  c.picture = url(j, "picture");
-  c.note = field(j, "note");
-  c.group = field(j, "group");
   return c;
 }
 
@@ -105,6 +152,7 @@ const Scope* searchScope(const Source& source, const Search& search) {
 }
 
 void selectScope(const Source& source, Search& search, const std::string& id) {
+  if (source.search.empty()) return;
   search.scope = id;
   if (!searchScope(source, search)) search.scope = source.search.front().id;
   // Keep the video's choices while inspecting channel matches. Only send
@@ -136,7 +184,7 @@ std::string browseRequest(const Source& source, const Section& section, const De
                           const std::string& cursor, const std::vector<std::string>& recent) {
   using Kind = Destination::Kind;
   const char* kind = to.kind == Kind::Channel ? "channel" : to.kind == Kind::Category ? "category"
-                     : to.kind == Kind::Search ? "search" : "root";
+                     : to.kind == Kind::Collection ? "collection" : to.kind == Kind::Search ? "search" : "root";
   json j = {{"source", source.id}, {"section", section.id}, {"kind", kind}, {"id", to.id},
             {"query", to.search.query}, {"order", to.order}, {"language", to.language}, {"cursor", cursor}};
   if (to.kind == Kind::Search) {

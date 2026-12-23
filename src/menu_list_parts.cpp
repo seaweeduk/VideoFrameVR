@@ -56,7 +56,7 @@ void Menu::Impl::drawListPart(cairo_t* cr, const Button& b, const double ink[4])
       const double dim[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
       if (b.crossed) icon[0] = dim[0], icon[1] = dim[1], icon[2] = dim[2], text = dim;
       const double ix = b.x + kit::kSpace + iconSize / 2;
-      drawIcon(cr, b.icon, ix, cy, iconSize, icon[0], icon[1], icon[2]);
+      drawRowIcon(cr, b, ix, iconSize, icon);
       if (b.crossed) {  // a server that doesn't answer: its icon struck through
         const double r = iconSize * 0.55;
         cairo_move_to(cr, ix - r, cy - r);

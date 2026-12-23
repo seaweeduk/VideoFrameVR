@@ -1491,6 +1491,8 @@ struct Menu::Impl {
   void buttonInk(const Button& b, double ink[4]) const;
   bool filled(const Button& b) const;  // its finish at rest is the accent's or red
   void iconInk(const Button& b, const double ink[4], double out[4]) const;
+  void drawRowIcon(cairo_t* cr, const Button& b, double cx, double size, const double ink[4]) const;
+  static void drawImageIcon(cairo_t* cr, cairo_surface_t* image, double cx, double cy, double size);
   void drawMainPage(cairo_t* cr);
   bool settingsShown() const;
   void drawFilesHeading(cairo_t* cr);
@@ -2160,6 +2162,7 @@ struct Menu::Impl {
     bool chosen = false, disabled = false;
     double padX = -1;  // its text from its sides; < 0: kButtonPadX
     std::function<MenuCommand()> action;
+    std::string thumbPath;
   };
   double toolsWell(double x, double y, const std::vector<ToolPiece>& pieces);
   double toolsWell(double x, double y, const std::vector<ToolPiece>& pieces, double h);  // ... h high

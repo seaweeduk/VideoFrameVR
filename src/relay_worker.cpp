@@ -1532,7 +1532,7 @@ void Worker::readLists(const Linked& l, Clock::time_point now) {
   if (!(std::holds_alternative<ListsStale>(reading_) || (failed && now >= failed->again))) return;
   const auto* key = token(l);
   if (!key) return;
-  const std::string url = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/deovr";
+  const std::string url = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/deovr?collections=1";
   listsGet_.ask(url, *key, kListsTimeoutMs, kPageBytes, lists_ ? etag_ : std::string());
   if (listsGet_.busy()) reading_ = ListsAsked{said_};
   else reading_ = ListsFailed{now + kListsAgain};

@@ -101,7 +101,7 @@ using State = relay::Page::State;
 
 bool needsSubscriptions(const relay::BrowseView& v) {
   return v.state == State::Needs && v.to.kind == Kind::Root && v.source && v.source->id == "youtube" &&
-         v.section && v.section->id == "subs" && (!v.grid || v.grid->cards.empty());
+         !v.source->search.empty() && v.section && v.section->id == "subs" && (!v.grid || v.grid->cards.empty());
 }
 
 bool exactMatch(const relay::BrowseView& v) {
@@ -145,7 +145,7 @@ Menu::Impl::NavSource Menu::Impl::RelayPages::source(Impl& m) {
                            [&m, visit = v->visit, id = source.id] {
         show(m);
         m.queueCommand(navigate(Action::Source, visit, id));
-      }});
+      }, source.iconKey});
   return nav;
 }
 
@@ -278,14 +278,6 @@ void Menu::Impl::RelayPages::layoutHeader(Impl& m, const relay::BrowseView* v) {
     m.headerButton(titleRight, m.text().network.tryAgain, [visit = v->visit] { return navigate(Action::Retry, visit); });
   const auto& sources = v->directory->sources;
   if (!state(m).children && sources.size() > 1) {
-    std::vector<ToolPiece> choices;
-    for (const auto& src : sources) {
-      ToolPiece piece;
-      piece.label = src.name;
-      piece.chosen = &src == v->source;
-      piece.action = [visit = v->visit, id = src.id] { return navigate(Action::Source, visit, id); };
-      choices.push_back(std::move(piece));
-    }
     const double edge = titleRight;
     auto& pick = m.headerButton(titleRight, v->source->name, [&m] {
       m.openList_.toggle(Dropdown::RelaySources);
@@ -293,11 +285,24 @@ void Menu::Impl::RelayPages::layoutHeader(Impl& m, const relay::BrowseView* v) {
     });
     pick.opens = Dropdown::RelaySources;
     pick.part = PartKind::Select;
-    pick.w = std::clamp(pick.w + 32, 140.0, 300.0);
+    pick.icon = serviceIcon(v->source->id);
+    pick.thumbPath = v->source->iconKey;
+    pick.w = std::clamp(pick.w + 70, 178.0, 300.0);
     pick.x = edge - pick.w;
     pick.tooltip = pick.label;
     titleRight = pick.x - kit::kSpaceTight;
-    if (m.openList_.is(Dropdown::RelaySources)) layoutChoices(m, pick, choices);
+    if (m.openList_.is(Dropdown::RelaySources)) {
+      std::vector<ToolPiece> choices;
+      for (const auto& src : sources) {
+        auto& piece = choices.emplace_back();
+        piece.label = src.name;
+        piece.icon = serviceIcon(src.id);
+        piece.thumbPath = src.iconKey;
+        piece.chosen = &src == v->source;
+        piece.action = [visit = v->visit, id = src.id] { return navigate(Action::Source, visit, id); };
+      }
+      layoutChoices(m, pick, choices);
+    }
   }
   if (v->back || v->to.kind == Kind::Search || m.editingFilter()) {
     layoutTrail(m, *v, titleRight, status);
@@ -360,6 +365,7 @@ void Menu::Impl::RelayPages::layoutChoices(Impl& m, const Button& opener, const 
       return choose();
     }, choices[k].chosen);
     e.panel = kBrowser;
+    e.thumbPath = choices[k].thumbPath;
     e.popup = true;
     e.part = PartKind::ListItem;
     e.fontSize = kit::kRowSize;
@@ -381,8 +387,9 @@ void RelayMenu::arrange(const relay::BrowseView& view) {
   rowOf.clear();
   height = 0;
   results = 0;
-  const bool channels = view.to.kind == Kind::Search && view.search.scope == "channels";
-  const bool grouped = view.to.kind != Kind::Search || view.search.scope.empty() || exactMatch(view);
+  const bool scoped = view.to.kind == Kind::Search && view.source->builtIn() && !view.search.scope.empty();
+  const bool channels = scoped && view.search.scope == "channels";
+  const bool grouped = !scoped || exactMatch(view);
   size_t groupRow = 0;
   for (int i = 0; i < static_cast<int>(grid.cards.size()); ++i) {
     if (!channels || grid.cards[i]->kind == relay::Card::Kind::Channel) ++results;
@@ -477,10 +484,11 @@ void Menu::Impl::RelayPages::layoutCard(Impl& m, const relay::Card& item, ListLo
   b.card = true;
   b.scrolls = true;
   b.label = item.title;
-  if (item.picture.empty())
+  if (item.kind == relay::Card::Kind::Collection)
+    b.icon = Icon::Folder;
+  else if (item.picture.empty())
     b.icon = video ? Icon::Video : item.kind == relay::Card::Kind::Channel ? Icon::People : Icon::Grid;
-  else
-    b.thumbPath = kPictureKey + item.picture;
+  if (!item.picture.empty()) b.thumbPath = kPictureKey + item.picture;
   b.inner = item.setup && v.to.kind == Kind::Search && m.view_.relayStatus.onDevice ? kPlaceRowH + 8 : 0;
   b.action = [id = item.id, video, visit = v.visit] {
     if (!video) return navigate(Action::Enter, visit, id);
@@ -515,7 +523,7 @@ void Menu::Impl::RelayPages::layoutCard(Impl& m, const relay::Card& item, ListLo
       b.progress = rec.resumeSeconds / duration;
   }
   const bool ownChannel = v.to.kind == Kind::Channel && v.to.id == item.channel;
-  const bool recording = look == ListLook::Video && (exactMatch(v) || (ownChannel && !item.views.empty()));
+  const bool recording = video && look == ListLook::Video && (exactMatch(v) || (ownChannel && !item.views.empty()));
   const bool byline = recording || !item.by.empty() || look == ListLook::LiveResult;
   if (!byline) b.detail = item.note;
   m.buttons_.push_back(b);
@@ -614,6 +622,12 @@ void Menu::Impl::RelayPages::drawCard(const Impl& m, cairo_t* cr, const Button& 
   }
   if (!b.thumbPath.empty()) {
     m.drawThumbnail(cr, b.thumbPath, x, y, w, h, radius);
+    if (b.icon == Icon::Folder) {
+      roundedRect(cr, x + 10, y + 10, 44, 40, kit::kPieceCorner);
+      cairo_set_source_rgba(cr, 0, 0, 0, .7);
+      cairo_fill(cr);
+      m.drawIcon(cr, b.icon, x + 32, y + 30, 28);
+    }
   } else {
     m.drawFinish(cr, Finish::Sunk, x, y, w, h, radius);
     m.drawIcon(cr, b.icon, x + w / 2, y + h / 2, std::min(76.0, h * 0.6), pal.faint.r, pal.faint.g, pal.faint.b);
@@ -1062,16 +1076,23 @@ void Menu::Impl::RelayPages::advance(Impl& m) {
 }
 
 bool Menu::Impl::RelayPages::isPicture(const std::string& path) {
-  return path.compare(0, sizeof(kPictureKey) - 1, kPictureKey) == 0;
+  return path.rfind(kPictureKey, 0) == 0 || path.rfind(relay::kIconPrefix, 0) == 0;
 }
 
 cairo_surface_t* Menu::Impl::RelayPages::picture(const Impl& m, const std::string& path, double w) {
-  if (!m.relay_ || !m.relay_->pictures) return nullptr;
+  if (!m.relay_) return nullptr;
+  if (path.rfind(relay::kIconPrefix, 0) == 0) {
+    if (m.relay_->shown)
+      for (const auto& source : m.relay_->shown->directory->sources)
+        if (source.iconKey == path) return source.icon.get();
+    return nullptr;
+  }
+  if (!m.relay_->pictures) return nullptr;
   return m.relay_->pictures->find(pictureRequest(path.substr(sizeof(kPictureKey) - 1), rasterWidth(w)));
 }
 
 bool Menu::Impl::RelayPages::pictureComing(const Impl& m, const std::string& path) {
   // The width doesn't matter for whether it failed.
-  return m.relay_ && m.relay_->pictures &&
+  return path.rfind(kPictureKey, 0) == 0 && m.relay_ && m.relay_->pictures &&
          !m.relay_->pictures->failed(pictureRequest(path.substr(sizeof(kPictureKey) - 1), 0));
 }
