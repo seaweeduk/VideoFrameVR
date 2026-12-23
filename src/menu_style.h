@@ -37,6 +37,7 @@ struct Palette {
   Rgba faint;       // notes and examples
   Rgba rule;        // a dividing line
   Rgba danger, gold, ok;  // what destroys or failed, stars and what waits, what works
+  Rgba textDanger;  // errors and destructive labels on dark surfaces
   Rgba accentSoft;  // a mode that is on (latched): the accent at 16 %
 };
 
@@ -439,6 +440,7 @@ inline Palette paletteFor(const AccentColours& accent) {
   p.buffered = {1, 1, 1, 0.22};
   p.rule = {1, 1, 1, 0.08};
   p.danger = hexColour(0xe5484d);
+  p.textDanger = hexColour(0xff979c);
   p.gold = hexColour(0xffc22e);
   p.ok = hexColour(0x3ad070);
   p.edge = p.accent = {accent.fill[0], accent.fill[1], accent.fill[2], 1};

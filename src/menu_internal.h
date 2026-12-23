@@ -314,7 +314,7 @@ struct Menu::Impl {
                       Update,  // a newer release (menu_settings.cpp)
                       Diagnostics,  // send a report or save a local copy
                       // Steam holds the decoder a video needs: free it?
-                      DecoderBusy, GpuMemoryWarning,
+                      DecoderBusy, GpuMemoryWarning, MovieTv,
                       WhatsNew,  // the release notes (menu_whats_new.cpp)
                       // Settings' Controls (menu_controls.cpp): a button's
                       // job to choose, Reset's question, and a gesture's
@@ -336,7 +336,7 @@ struct Menu::Impl {
                         KeyBackground,  // what the background key removes
                         DownloadsTo,  // the drive offline downloads go to
                         Environment, PlaybackEnvironment,  // what surrounds the flat screen
-                        MovieTvQuality, MovieTvCap,
+                        MovieTvQuality, MovieTvConnections,
                         RelaySources, RelaySections, RelayFilters, RelayOrder, RelayLanguage };
   // File browser order (folders always come first).
   using SortMode = FolderListing::Order;
@@ -522,6 +522,8 @@ struct Menu::Impl {
   enum class SettingsPanel : uint8_t { Sections, ScriptAddress, ServerEditor, SendPanel, MovieTvLogin };
   static void leaveSettings(Impl& m);
   struct MovieTvSection;
+  static Icon serviceIcon(const std::string& id);
+  void drawMovieTvSettings(cairo_t* cr) const;
   void layoutMovieTvSettings(PageLayout& page);
   void layoutMovieTvLogin();
   void leaveMovieTvSettings();

@@ -284,6 +284,7 @@ add_executable(videoframevr
   src/menu_movietv_home.cpp
   src/menu_movietv_library.cpp
   src/menu_movietv_login.cpp
+  src/menu_movietv_login_dialog.cpp
   src/menu_movietv_people.cpp
   src/menu_movietv_search.cpp
   src/menu_movietv_settings.cpp

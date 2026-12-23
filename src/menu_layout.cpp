@@ -205,6 +205,7 @@ void Menu::Impl::layoutDialog() {
     closeDialog();
     return MenuCommand{};
   };
+  if (dialog_ == Dialog::MovieTv) return MovieTvPages::Login::dialog(*this);
   if (dialog_ == Dialog::WhatsNew) {  // its own size, its notes scrolling
     layoutWhatsNew();
     return;
@@ -350,6 +351,7 @@ void Menu::Impl::drawDialog(cairo_t* cr) {
   }
   if (dialog_ == Dialog::WhatsNew) drawWhatsNew(cr);
   if (dialog_ == Dialog::Relay) RelayPages::drawDialog(*this, cr);
+  if (dialog_ == Dialog::MovieTv) MovieTvPages::Login::drawDialog(*this, cr);
   if (dialog_ == Dialog::ChooseJob || dialog_ == Dialog::EditGesture) drawControlsDialog(cr);
   drawButtons(cr, kBrowser, true);
 }

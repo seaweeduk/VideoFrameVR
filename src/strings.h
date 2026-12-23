@@ -1420,6 +1420,22 @@ struct ScriptStrings {
 
 // Movie and TV servers: home, connection state and Settings.
 struct MovieTvStrings {
+  const char* linkTitle;  // %s: service
+  const char* linkPrompt;
+  const char* waitingApproval;
+  const char* useToken;
+  const char* chooseTitle;  // %s: service
+  const char* remoteAccess;
+  const char* review;
+  const char* nearbyTitle;  // %s: service
+  const char* searchAgain;
+  const char* manualAddress;
+  const char* approveElsewhere;
+  const char* getCode;
+  const char* passwordMethod;
+  const char* signInHere;
+  const char* usePassword;
+  const char* quickPrompt;  // %s: server
   const char* continueWatching;
   const char* nextUp;
   const char* recentMovies;
@@ -1548,9 +1564,11 @@ struct MovieTvStrings {
   const char* directHint;
   const char* relayHint;
   const char* typedHint;
-  const char* remotePlayback;
   const char* remoteHint;
   const char* passHint;
+  const char* relayFallback;  // %s: total bitrate limit in Mbit/s
+  const char* remotePlayback;
+  const char* sharedPass;
   const char* requiresMode;  // %s: minimum connection mode
   const char* localRoute;
   const char* remoteRoute;
@@ -1568,8 +1586,6 @@ struct MovieTvStrings {
   const char* linkAgain;
   const char* signInRequired;
   const char* wrongAccount;
-  const char* enterCode;  // printf: site
-  const char* findServer;
   const char* enterAddress;
   const char* addressHint;
   const char* signInAgain;
@@ -1577,11 +1593,9 @@ struct MovieTvStrings {
   const char* quickConnect;
   const char* quickConnectHint;
   const char* quickConnectFailed;
-  const char* chooseServer;
   const char* moreServers;
   const char* manual;
   const char* token;
-  const char* needBoth;
   const char* certificate;  // printf: host
   const char* risk;
   const char* refused;
@@ -1601,6 +1615,20 @@ struct MovieTvStrings {
   const char* forgetDownloads;
   const char* keepCopies;
   const char* removeCopies;
+  const char* mediaServers;
+  const char* addMediaServer;
+  const char* addAnother;
+  const char* linkAccount;  // %s: service name
+  const char* findService;
+  const char* find;
+  const char* connectedCount;  // %s: number of connected servers
+  const char* offline;
+  const char* retry;
+  const char* manage;
+  const char* rename;
+  const char* enabled;
+  const char* automaticHint;
+  const char* clearCap;
 };
 
 // Settings' Remote control: other apps control playback over DeoVR's
@@ -1908,7 +1936,6 @@ struct Strings {
   const char* automaticQuality;
   const char* originalQuality;
   const char* defaultQuality;
-  const char* qualityHint;
   const char* automaticCap;
   const char* directPlay;
   const char* remux;

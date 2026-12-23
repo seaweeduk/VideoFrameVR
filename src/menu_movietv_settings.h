@@ -7,34 +7,69 @@
 struct StreamOutput;
 struct StreamQuality;
 
-// Only the draft is local. Link codes, choices and connection states come
-// from the owner, including when sign-in started outside the menu.
 struct MovieTvSettings {
+  static std::string named(const char* format, const std::string& name);
+  static const char* modeName(MovieTvMode mode);
   std::string service;
-  size_t choice = 0, saved = 0;
-  std::string choiceId;
-  MovieTvMode mode = MovieTvMode::Local;
-  std::optional<std::string> forget, shownAdded;
+  std::optional<std::string> shownAdded;
+  struct List {};
+  struct Manage {
+    std::string id;
+    bool confirming = false;
+  };
+  struct Add {};
+  std::variant<List, Manage, Add> panel;
+  static constexpr size_t kPerPage = 4;
+  size_t page = 0;
+
+  void showList(size_t next) {
+    page = next;
+    panel = List{};
+  }
+  void addServer() { panel = Add{}; }
 
   const MovieTvView::Server* selectSaved(const MovieTvView& view, const std::string& id) {
     for (size_t i = 0; i < view.servers.size(); ++i) {
       if (view.servers[i].id != id) continue;
-      saved = i;
+      page = i / kPerPage;
+      panel = Manage{view.servers[i].id};
       return &view.servers[i];
     }
     return nullptr;
   }
 
+  struct Rule { double x, y, w; };
+  struct Heading { double x, y, w; std::string text; };
+  struct ServerRow {
+    double x, y, w, textWidth;
+    std::string service, name, detail;
+    enum Status { Idle, Online, Busy, Failed, Picker } status;
+    bool selected;
+  };
+  struct Shown {
+    std::vector<Rule> rules;
+    std::vector<Heading> headings;
+    std::vector<ServerRow> rows;
+    std::vector<double> dialogRows;
+    double codeTop = 0;
+  } shown;
+
+  // Only the draft is local. Link codes, choices and connection states come
+  // from the owner, including when sign-in started outside the menu. The
+  // steps typed into show in Settings' own panel, the others in the dialog.
   struct Form {
-    enum Step { Address, Token, Submitted, Finding, Checking, Username, Password, SigningIn, QuickConnect, Rename };
-    Step step = Address;
-    std::string service, address, username, secret;
-    std::string server, alias;
+    enum Step { Idle, External, Address, Token, Submitted, Finding, Checking, Method, Username, Password, SigningIn,
+                QuickConnect, Linking, Choosing, Review, Rename };
+    Step step = Idle;
+    std::string address, username, secret;
+    std::string server, alias;  // saved server ID for Rename or Relink
     std::string relink;  // local to this saved sign-in form, not the server ID
-    MovieTvView::Nearby::Suggestion suggestion;  // ID and numbered label, separate from the typed address
-    std::string checked;
+    MovieTvView::Nearby::Suggestion suggestion;  // the discovered server, separate from the typed address
+    MovieTvView::Checked checked;
+    std::string choice;  // Review: the offered server whose connections are shown
     size_t first = 0;
     MovieTvMode mode = MovieTvMode::Local;
+    bool preferPassword = false;  // after leaving Quick Connect or retrying a password
     const std::string& field() const {
       if (step == Rename) return alias;
       if (step == Username) return username;
@@ -45,6 +80,7 @@ struct MovieTvSettings {
     bool matchesTypedHost(const std::string& host) const;
     bool canConnect() const { return address.find_first_not_of(' ') != std::string::npos; }
     bool canSignIn() const { return username.find_first_not_of(' ') != std::string::npos; }
+    bool canLink() const { return canConnect() && secret.find_first_not_of(' ') != std::string::npos; }
     std::string masked() const;
   } form;
 };

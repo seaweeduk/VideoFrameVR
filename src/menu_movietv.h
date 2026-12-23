@@ -49,23 +49,34 @@ struct MovieTvMenu {
 };
 
 struct Menu::Impl::MovieTvPages {
-  static void nearby(Impl& m, GroupLayout& group, const MovieTvView::Nearby& found,
-                     std::function<MenuCommand(MovieTvView::Nearby::Suggestion)> pick);
+  // Settings' sign-in: a dialog for what the owner's setup shows (a code,
+  // servers to choose from, a method), Settings' own panel for what is typed.
   struct Login {
-    static void syncRelink(Impl& m, const MovieTvView& view);
-    static MenuCommand find(Impl& m);
-    static MenuCommand submit(Impl& m, bool quick = false);
-    static void layout(Impl& m, const MovieTvService& service);
-    static MenuCommand saveName(Impl& m);
-    static void rename(Impl& m, const MovieTvView::Server& server, const std::string& service,
-                       const std::string& heading);
-    static void close(Impl& m);
+    // Add a server, or sign in again to a saved one that still answers.
+    static MenuCommand start(Impl& m, const MovieTvService& service, bool again);
+    // Before Settings is laid out: follows the setup, also one started
+    // outside the menu, and opens or closes the dialog.
+    static void sync(Impl& m, const MovieTvView& view);
+    static void dialog(Impl& m);
+    static void drawDialog(const Impl& m, cairo_t* cr);
     static void focus(Impl& m, MovieTvSettings::Form::Step step);
+    static void layout(Impl& m);
+    static MenuCommand done(Impl& m);
    private:
+    class Sheet;
+    static void syncRelink(Impl& m, const MovieTvView& view);
+    static const MovieTvService* service(const Impl& m);
+    static void close(Impl& m);
+    static MenuCommand cancel(Impl& m);
+    static MenuCommand typeAddress(Impl& m);
+    static MenuCommand link(Impl& m, const std::string& nearby = {});
+    static MenuCommand find(Impl& m, bool password = false);
     static MenuCommand check(Impl& m, MovieTvView::Nearby::Suggestion suggestion = {}, const std::string& host = {});
-    static void nearby(Impl& m, GroupLayout& group);
-    static void target(Impl& m, GroupLayout& group, bool discover);
-    static void credentials(Impl& m, GroupLayout& group, const MovieTvView::Checked& checked);
+    static MenuCommand submit(Impl& m, bool quick = false);
+    static MenuCommand submitToken(Impl& m, const std::string& host = {});
+    static MenuCommand retryPassword(Impl& m);
+    static MenuCommand back(Impl& m);
+    static bool challenged(const Impl& m, const MovieTvError& error);
   };
   static void sources(Impl& m, std::vector<NavSource>& out);
   static void show(Impl& m, const std::string& serverId);
