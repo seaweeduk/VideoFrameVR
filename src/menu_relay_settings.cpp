@@ -248,6 +248,10 @@ void Menu::Impl::RelaySettingsLayout::layout(M::PageLayout& page) {
   state.marks.clear();
   state.rules.clear();
   page.pageSwitch(t.enable, m.view_.relay, command(MenuCommand::ToggleRelay), named(t.hint, t.name));
+  if (m.settingsPages_.panel == SettingsPanel::SponsorBlock) {
+    if (m.view_.relay && !s.confirmStop) return m.layoutSponsorBlock(page);
+    m.settingsPages_.panel = SettingsPanel::Sections;
+  }
   const double x = M::PageLayout::columnX(0), y = m.pageTop_ + M::PageLayout::kTop + 8;
   constexpr double full = 3 * M::PageLayout::kColumnW + kit::kSpace;
   const double w = std::round(full * .536);
@@ -278,8 +282,8 @@ void Menu::Impl::RelaySettingsLayout::layout(M::PageLayout& page) {
     m.addLabel(head.x + head.w - label - 24, y, label, 84, name, 25, true);
   }
   sources(right);
-  auto muted = page.groupAt(1, x + w + kit::kSpace, page.bottom(1) + kit::kSpace, full - w, m.text().twitchMuted);
-  m.layoutTwitchMuted(muted);
+  auto playback = page.groupAt(1, x + w + kit::kSpace, page.bottom(1) + kit::kSpace, full - w, m.text().groupPlayback);
+  m.layoutRelayPlayback(playback);
 }
 
 void RelayMenu::Devices::discover(const std::vector<RelayStatus::Found>& pcs) {

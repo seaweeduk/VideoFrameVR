@@ -6,6 +6,7 @@
 #include "movietv.h"
 #include "refresh_rate.h"
 #include "server_kind.h"
+#include "sponsorblock.h"
 #include "stash_settings.h"
 #include "stream_provider.h"
 #include "strings.h"
@@ -223,6 +224,9 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleRemoteControl: return "ToggleRemoteControl";
     case C::ToggleRelay: return "ToggleRelay";
     case C::SetTwitchMuted: return "SetTwitchMuted";
+    case C::ToggleSponsorBlock: return "ToggleSponsorBlock";
+    case C::ResetSponsorBlock: return "ResetSponsorBlock";
+    case C::SetSponsorBlock: return "SetSponsorBlock";
     case C::ForgetRelay: return "ForgetRelay";
     case C::PairRelayAgain: return "PairRelayAgain";
     case C::ChooseRelay: return "ChooseRelay";
@@ -518,6 +522,12 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetMovieTvSkipIntro: case C::SetMovieTvSkipCredits: case C::SetTwitchMuted:
       return (c.type == C::SetTwitchMuted ? c.path.empty() : localId(c.path)) && !v &&
              c.option >= 0 && c.option <= static_cast<int>(SkipMode::Off);
+    case C::ToggleSponsorBlock: case C::ResetSponsorBlock:
+      return !v && c.path.empty() && !c.option;
+    case C::SetSponsorBlock: {
+      const auto category = sponsorCategoryNamed(c.path);
+      return !v && category && sponsorAllows(*category, static_cast<SponsorChoice>(c.option));
+    }
     case C::SkipSegment:
       return c.skipGeneration != 0 && c.value == 0 && c.option == 0 && c.path.empty();
     // Any value: none, or one its handler keeps in range itself.

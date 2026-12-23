@@ -18,7 +18,7 @@ enum class Control : uint8_t {
 constexpr int kControls = static_cast<int>(Control::Count);
 constexpr uint32_t controlBit(Control c) { return 1u << static_cast<int>(c); }
 
-// What a button can do, in the order the chooser shows them.
+// What a button can do, in chooser order within each section.
 enum class Job : uint8_t {
   None,
   Menu, Recenter, Choose,
@@ -29,6 +29,7 @@ enum class Job : uint8_t {
   Passthrough, PeekRoom, SeeThrough, MatchRoom, RemoveBackground, ToneLook, TvGamma, Motion, ZoomIn, ZoomOut,
   ViewpointUp, ViewpointDown, ViewpointLeft, ViewpointRight,
   StereoFocus, ShowFocusTarget, ScreenUp, ScreenDown, ResetScreen, ResetPicture,
+  SkipSection,
   Count
 };
 constexpr int kJobs = static_cast<int>(Job::Count);

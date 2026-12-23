@@ -28,6 +28,7 @@ struct RelayLink::Shared {
 
   // From the frame loop.
   bool refuse = false;  // opens are refused (setup, the app lock)
+  bool sponsorBlock = false;
   Report report;
   bool changed = false;  // ... sent at once (with the gap) after this
   bool settingsShown = false;
@@ -54,6 +55,7 @@ struct RelayLink::Shared {
   struct Press {
     uint64_t number;
     std::string details, recover;
+    bool live = false;
   };
   std::optional<Press> press;
   struct Refresh {

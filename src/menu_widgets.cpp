@@ -61,29 +61,35 @@ Menu::Impl::Button& Menu::Impl::addRound(Icon icon, const std::string& tooltip,
   return buttons_.back();
 }
 
-// Stash's sort choices below their opener, spilling into columns if needed.
-void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entries, bool oneColumn) {
+void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entries, ListPlacement placement) {
   double w = 0;
   for (const Button& e : entries) w = std::max(w, textWidth(e.label, 26, false));
+  w += 60;
+  double left = opener.x;
+  if (placement == ListPlacement::SingleRight) {
+    w = std::max(w, opener.w);
+    left += opener.w - w;
+  }
   const int count = static_cast<int>(entries.size());
   double top = opener.y + opener.h + 16;
   int rows = std::max(1, static_cast<int>((kBrowserHeight - kPagePad - top) / 64));
-  if (oneColumn) {
+  if (placement != ListPlacement::Columns) {
     // The page as shown: a grouped page is laid out unscrolled, then moved up.
     const double scrolled = groupedPage() ? pageScroll_ : 0;
     if (top + count * 64 - 8 > kBrowserHeight - kPagePad + scrolled)
       top = opener.y - 16 - (count * 64 - 8);
     rows = count;
   }
+  const int panel = opener.panel;
   for (size_t i = 0; i < entries.size(); ++i) {
     Button& e = entries[i];
-    e.panel = opener.panel;
+    e.panel = panel;
     e.popup = true;
     e.fontSize = 26;
     e.radius = kit::kCorner;
-    e.x = opener.x + (i / rows) * (w + 60 + kGap);
+    e.x = left + (i / rows) * (w + kGap);
     e.y = top + (i % rows) * 64;
-    e.w = w + 60;
+    e.w = w;
     e.h = 56;
     buttons_.push_back(e);
   }
@@ -520,7 +526,13 @@ void Menu::Impl::drawButtons(cairo_t* cr, int panel, bool popups) {
       const Rgba& c = b.faint ? pal.faint : b.dim ? pal.textDim : pal.text;
       const double rgba[4] = {c.r, c.g, c.b, c.a * fade};
       double x = b.x, w = b.w;
-      if (b.lamp > 0) {  // a state's lamp: ok, busy or failed (Lamp)
+      if (b.swatchColour >= 0) {
+        cairo_arc(cr, x + 8, b.y + b.h / 2, 8, 0, 2 * M_PI);
+        setColor(cr, hexColour(b.swatchColour), b.on ? 1 : 0.4);
+        cairo_fill(cr);
+        x += kit::kSpaceWide;
+        w -= kit::kSpaceWide;
+      } else if (b.lamp > 0) {  // a state's lamp: ok, busy or failed (Lamp)
         const Rgba& lamp = b.lamp == 1 ? pal.ok : b.lamp == 2 ? pal.gold : pal.danger;
         const double cx = b.x + 6, cy = b.y + b.h / 2;
         cairo_arc(cr, cx, cy, 9, 0, 2 * M_PI);
@@ -1420,6 +1432,12 @@ void Menu::Impl::drawGroups(cairo_t* cr) {
       const auto& ink = relaySettingsShown() ? pal.text : pal.textDim;
       drawText(cr, g.title, g.x + kit::kTextInset + lead, g.y, g.w - 2 * kit::kTextInset - lead, g.titleH,
                relaySettingsShown() ? 30 : kit::kGroupTitleSize, true, false, ink.r, ink.g, ink.b);
+    }
+    if (g.rowStep > 0) {
+      for (double y = g.titleH; y < g.h; y += g.rowStep)
+        cairo_rectangle(cr, g.x + kit::kTextInset, g.y + y, g.w - 2 * kit::kTextInset, 1.5);
+      setColor(cr, pal.rule);
+      cairo_fill(cr);
     }
   }
   cairo_restore(cr);

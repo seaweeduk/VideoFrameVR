@@ -987,7 +987,8 @@ SkipMode MovieTvServers::skipMode(const std::string& server, TitleSegment::Kind 
     switch (kind) {
       case TitleSegment::Kind::Intro: return s.skip.intro;
       case TitleSegment::Kind::Credits: return s.skip.credits;
-      case TitleSegment::Kind::Muted: return SkipMode::Floating;
+      case TitleSegment::Kind::Muted:
+      case TitleSegment::Kind::SponsorBlock: return SkipMode::Floating;
     }
   }
   return SkipMode::Floating;

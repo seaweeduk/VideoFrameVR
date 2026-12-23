@@ -15,6 +15,7 @@ class SegmentSkip {
   using Mode = std::function<SkipMode(TitleSegment::Kind)>;
   explicit SegmentSkip(Mode mode) : mode_(std::move(mode)) {}
   void reset();
+  void resuming();
   void seeked();
   void hide();
 
@@ -30,15 +31,26 @@ class SegmentSkip {
 
  private:
   struct Opening {};
+  struct Resuming {};
   struct Seeking {};
+  struct Highlight {
+    double target, until;
+  };
   struct Watching {
     double position, duration;
     std::optional<TitleSegment> segment;
+    std::optional<Highlight> highlight;
   };
-  struct Taken { TitleSegment segment; };
-  std::variant<Opening, Seeking, Watching, Taken> state_;
+  struct Taken {
+    TitleSegment segment;
+    bool opening;  // an automatic skip before the first highlight opportunity
+  };
+  std::variant<Opening, Resuming, Seeking, Watching, Taken> state_;
   Mode mode_;
+  SkipMode mode(const TitleSegment& s) const {
+    return s.kind == TitleSegment::Kind::SponsorBlock ? s.mode : mode_(s.kind);
+  }
   uint64_t generation_ = 0;  // survives changing titles
   std::set<double> skipped_;  // starts are unique in the title's sorted, disjoint intervals
-  double take(TitleSegment segment, double duration);
+  double take(TitleSegment segment, double duration, bool opening = false);
 };

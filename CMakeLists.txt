@@ -246,6 +246,7 @@ add_executable(videoframevr
   src/menu_relay_dialog.cpp
   src/menu_relay_settings.cpp
   src/menu_relay_sources.cpp
+  src/menu_sponsorblock.cpp
   src/menu_depth.cpp
   src/menu_grab.cpp
   src/menu_controls.cpp
@@ -339,6 +340,7 @@ add_executable(videoframevr
   src/playback_reporter.cpp
   src/playback_session.cpp
   src/segment_skip.cpp
+  src/sponsorblock.cpp
   src/presets.cpp
   src/preview_pace.cpp
   src/quality.cpp

@@ -142,6 +142,9 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "ffebf8c1ee449e544955a7e813c54f9b73848eac; SIL OFL-1.1; unmodified.",
     ]
     notices.append(frameplayerx_notices(app, licenses))
+    notices.append("Optional SponsorBlock community data (https://sponsor.ajay.app/) is licensed under "
+                   "CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). "
+                   "Relay and VideoFrameVR filter the data and convert the times for playback.")
     destination = licenses / "ltc"
     destination.mkdir()
     for name in ["LICENSE", "NOTICE", "README.md"]:

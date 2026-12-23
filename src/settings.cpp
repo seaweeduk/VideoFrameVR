@@ -161,6 +161,17 @@ void afterVideoLine(std::ostream& out, const Settings& s) {
   out << "after_video=" << (s.afterVideo == AfterVideo::Stop ? "stop" : "next") << "\n";
 }
 
+constexpr const char* kSponsorChoices[] = {"automatic", "floating", "bar", "show", "off"};
+
+void sponsorBlockLines(std::ostream& out, const Settings& s) {
+  writeLine(out, "sponsorblock", TrueIfOne{}, s.sponsorBlock.enabled);
+  for (int i = 0; i < static_cast<int>(SponsorCategory::Count); ++i) {
+    const auto category = static_cast<SponsorCategory>(i);
+    const auto choice = s.sponsorBlock.choice(category);
+    out << "sponsorblock_" << sponsorCategory(category).name << "=" << kSponsorChoices[static_cast<int>(choice)] << "\n";
+  }
+}
+
 void appLockWrongTriesLine(std::ostream& out, const Settings& s) {
   out << "app_lock_wrong_tries=" << s.appLockWrongTries << "\n";
 }
@@ -385,6 +396,12 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
     }
     else if (key == "performance_preset") s.performancePreset = parsePerformancePreset(value);
     else if (key == "after_video") s.afterVideo = value == "stop" ? AfterVideo::Stop : AfterVideo::Next;
+    else if (key == "sponsorblock") TrueIfOne{}.read(value, s.sponsorBlock.enabled);
+    else if (key.rfind("sponsorblock_", 0) == 0) {
+      if (const auto category = sponsorCategoryNamed(key.substr(13)))
+        for (size_t i = 0; i < std::size(kSponsorChoices); ++i)
+          if (value == kSponsorChoices[i]) s.sponsorBlock.set(*category, static_cast<SponsorChoice>(i));
+    }
     else if (key == "app_lock_wrong_tries") s.appLockWrongTries = std::max(0, std::atoi(value.c_str()));
     else if (key == "max_volume") s.maxVolume = maxVolumeChoice(std::atoi(value.c_str()));
     else if (key.rfind("room_seat_", 0) == 0) {

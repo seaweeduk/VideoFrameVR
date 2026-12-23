@@ -91,6 +91,8 @@ void PlaybackSession::say(std::string text) { notices.say(std::move(text), glfwG
 
 void PlaybackSession::videoChanged() {
   skip_.reset();
+  timeline_ = stream_ ? stream_->load().timeline : request_.timeline;
+  if (timeline_ && timeline_->hasSponsorBlock()) timeline_ = sponsorTimeline(*timeline_, settings.sponsorBlock);
   gestureInput.cancel(gestureHost);  // a twist under way was the last video's
   gestureInput.hide();
   controlInput.dropFileTaps();  // ... and a press waiting to skip or stop it
@@ -240,7 +242,7 @@ void PlaybackSession::open(const OpenRequest& request) {
     load.tracks = request.tracks;
     if (stream_) load = stream_->load();
     else load.timeline = request_.timeline;
-    if (load.start.value_or(0) > 0) skip_.seeked();
+    if (load.start.value_or(0) > 0) skip_.resuming();
     player.load(load, inCinema() ? leadIn : 0,
                 !stream_ && ordinaryTracks(request) ? library.trackChoices(path) : TrackChoices{});
     previewInput(load);
@@ -317,7 +319,7 @@ bool PlaybackSession::streamPending() const {
 }
 
 bool PlaybackSession::skipReady(const PlaybackStatus& current) const {
-  // A link's last muted block may need clipping to the actual recording.
+  // A link's last section may need clipping to the actual recording.
   return current.video && !current.live && current.duration > 0 && !current.ended && !current.loading &&
          !current.seeking && !current.buffering && current.failure == PlaybackFailure::None && player.positionKnown() &&
          !player.asleep() && !stickSeek.active() && !stickSeek.held() && !menu.dragging() &&
@@ -336,6 +338,21 @@ std::optional<SkipOffer> PlaybackSession::skipOffer() const {
 void PlaybackSession::skipTo(double target) {
   resumeWait = ResumeWait::None;
   player.seekTo(target, true);
+}
+
+void PlaybackSession::changeSponsorBlock(const MenuCommand& c) {
+  if (!commandInRange(c)) return;
+  auto& prefs = settings.sponsorBlock;
+  const auto before = prefs;
+  if (c.type == MenuCommand::ToggleSponsorBlock) prefs.enabled = !prefs.enabled;
+  else if (c.type == MenuCommand::ResetSponsorBlock) prefs.reset();
+  else prefs.set(*sponsorCategoryNamed(c.path), static_cast<SponsorChoice>(c.option));
+  if (prefs == before) return;
+  saveSettings(settings);
+  if (request_.timeline && request_.timeline->hasSponsorBlock()) {
+    timeline_ = sponsorTimeline(*request_.timeline, prefs);
+    skip_.seeked();  // the current position isn't a new automatic entry
+  }
 }
 
 void PlaybackSession::pollStream(double now) {
@@ -543,6 +560,9 @@ bool PlaybackSession::handle(const MenuCommand& c) {
       break;
     case MenuCommand::StepRating: stepRating(c.value < 0 ? -1 : 1); break;
     case MenuCommand::CycleLoop: cycleLoop(); break;
+    case MenuCommand::ToggleSponsorBlock:
+    case MenuCommand::ResetSponsorBlock:
+    case MenuCommand::SetSponsorBlock: changeSponsorBlock(c); break;
     case MenuCommand::Stop:
       close();
       menu.showPlayedFrom();
@@ -715,8 +735,7 @@ void PlaybackSession::countPlay(bool opened) {
       retry && glfwGetTime() >= retry->rearmAt && status().moving)
     streamRetry = Original{};
   if (stream_ && opened) stream_->picture(player, movieTv);
-  const auto& timeline = stream_ ? stream_->load().timeline : request_.timeline;
-  if (request_.movie || timeline) {
+  if (request_.movie || timeline_) {
     const auto current = status();
     if (request_.movie) {
       const auto refresh = player.streamRefresh();
@@ -724,10 +743,11 @@ void PlaybackSession::countPlay(bool opened) {
                         refresh && refresh->partEnded});
       if (stream_ && current.ended && !current.seeking && !current.buffering) stream_->ended(player);
     }
-    if (timeline && !timeline->segments.empty() && resumeWait == ResumeWait::None && skipReady(current)) {
+    if (timeline_ && (!timeline_->segments.empty() || timeline_->offerHighlight) &&
+        resumeWait == ResumeWait::None && skipReady(current)) {
       const auto& p = player.playback();
       const bool advancing = current.moving && !p.loopStart && !p.loopEnd && afterVideo() != AfterVideo::Repeat;
-      if (auto target = skip_.update(*timeline, {current.position, current.duration, advancing})) skipTo(*target);
+      if (auto target = skip_.update(*timeline_, {current.position, current.duration, advancing})) skipTo(*target);
     }
   }
   if (stream_) stream_->saveTrackChanges(player, library, running.currentFile);
@@ -806,7 +826,7 @@ void PlaybackSession::pollRecord(bool libraryChanged) {
   if (resumeWait == ResumeWait::Due && videoOpened) {
     resumeWait = ResumeWait::None;
     if (settings.resume && resumeAt > 0 && player.playback().position < 3) {
-      skip_.seeked();
+      skip_.resuming();
       player.seekTo(resumeAt, false);
       std::printf("Resuming at %s\n", clockTime(resumeAt).c_str());
     }
@@ -1097,7 +1117,7 @@ void PlaybackSession::fill(MenuView& view) const {
   view.streamQualities = running.currentFile.empty() ? nullptr : request_.qualities;
   view.stream = streamView();
   view.movieAbout = request_.movie && !running.currentFile.empty() ? request_.movie->about : nullptr;
-  view.timeline = request_.timeline;
+  view.timeline = timeline_;
   view.skip = skipOffer();
   view.streamHeight = player.source().lines;
   view.streamBest = !settings.streamHeight;

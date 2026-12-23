@@ -336,7 +336,7 @@ struct Menu::Impl {
                         DownloadsTo,  // the drive offline downloads go to
                         Environment, PlaybackEnvironment,  // what surrounds the flat screen
                         MovieTvQuality, MovieTvConnections,
-                        SkipIntro, SkipCredits, TwitchMuted,
+                        SkipIntro, SkipCredits, TwitchMuted, SponsorBlock,
                         RelaySources, RelaySections, RelayFilters, RelayOrder, RelayLanguage };
   // File browser order (folders always come first).
   using SortMode = FolderListing::Order;
@@ -518,8 +518,8 @@ struct Menu::Impl {
   struct Field;
   // Settings' sections, in the order the page's well shows them. Never stored.
   enum class SettingsSection { General, Controls, MediaServers, Relay, Scripts };
-  // The sections or a form above the keyboard.
-  enum class SettingsPanel : uint8_t { Sections, ScriptAddress, ServerEditor, MovieTvLogin };
+  // The sections, a subpage or a form above the keyboard.
+  enum class SettingsPanel : uint8_t { Sections, SponsorBlock, ScriptAddress, ServerEditor, MovieTvLogin };
   static void leaveSettings(Impl& m);
   struct ServerSettings;
   struct MovieTvSection;
@@ -544,7 +544,10 @@ struct Menu::Impl {
   void layoutSettingsSection(SettingsSection section);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
   void layoutRelaySettings(PageLayout& page);      // VideoFrameVR Relay's switch and link
-  void layoutTwitchMuted(GroupLayout& group);
+  void layoutRelayPlayback(GroupLayout& group);
+  void layoutSponsorBlock(PageLayout& page);
+  Button& playbackChoice(GroupLayout& group, const char* label, const char* value, double width,
+                         std::optional<SponsorCategory> category = {});
   const char* skipModeLabel(SkipMode mode) const;
   std::vector<Button> skipModeOptions(SkipMode current, MenuCommand::Type type, const std::string& server = {});
   void showStashSettings(bool folders = false);
@@ -702,6 +705,7 @@ struct Menu::Impl {
   // typed or asked on them.
   struct SettingsPages {
     SettingsSection section = SettingsSection::General;
+    SponsorCategory sponsorList = SponsorCategory::Sponsor;  // while Dropdown::SponsorBlock is open
     MediaServersPage servers;
     MenuCommand pendingServer;  // switch or forget, only while ConfirmLibrary is open
     MovieTvSettings movieTv;
@@ -1008,9 +1012,10 @@ struct Menu::Impl {
   // Adds a round icon button with a tooltip; returns it (valid until the next add).
   Button& addRound(Icon icon, const std::string& tooltip, std::function<MenuCommand()> action,
                    double x, double y, double size = 88, bool selected = false);
-  // Choices under the opener, in columns where they run out of room; with
-  // `oneColumn`, always one column: above the opener where they don't fit below.
-  void addDropdownBelow(const Button& opener, std::vector<Button> entries, bool oneColumn = false);
+  // A single column opens upwards if it doesn't fit below the opener.
+  enum class ListPlacement { Columns, Single, SingleRight };
+  void addDropdownBelow(const Button& opener, std::vector<Button> entries,
+                        ListPlacement placement = ListPlacement::Columns);
   bool onPopups(int panel, double px, double py) const;
   void layoutDialog();
   void drawDialog(cairo_t* cr);
@@ -1099,6 +1104,7 @@ struct Menu::Impl {
     std::string title;
     double titleH = 42;  // its title row (kGroupTitleH; the menu kit's: kit::kGroupTitle)
     Icon icon = Icon::None;
+    double rowStep = 0;  // for groups with a rule above each evenly spaced row
   };
   std::vector<Group> groups_;  // on the browser
   void addGroup(double x, double y, double w, double h, const std::string& title);

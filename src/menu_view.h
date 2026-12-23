@@ -221,6 +221,7 @@ struct MenuViewLayout {
   bool relay = false;          // VideoFrameVR Relay (Settings::relay) ...
   RelayStatus relayStatus;  // ... and where the link stands
   SkipMode twitchMuted = SkipMode::Floating;
+  SponsorSettings sponsorBlock;
   AppLockView appLock;          // the app lock: a PIN set, what its page asks for (app_lock.h)
   std::string downloadsTo;      // Settings::downloadsTo
   // The strip's delete button (docs/alpha/delete-file.md): not shown
@@ -251,7 +252,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                 relayStatus, twitchMuted, appLock,
+                 relayStatus, twitchMuted, sponsorBlock, appLock,
                  downloadsTo, deletable, skip, timeline, otherServers] = v;
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
@@ -268,7 +269,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                    relayStatus, twitchMuted, appLock,
+                    relayStatus, twitchMuted, sponsorBlock, appLock,
                     downloadsTo, deletable, skip, timeline, *otherServers);
   };
   return fields(a) == fields(b);

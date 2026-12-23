@@ -11,6 +11,7 @@
 // and the structs in it hold nothing but const char* (singly or in arrays).
 
 #include "environment.h"
+#include "sponsorblock.h"
 
 #include <cstdint>
 #include <string>
@@ -964,6 +965,7 @@ struct JobStrings {
   const char* forward;  // ... the same
   const char* previousChapter;
   const char* nextChapter;
+  const char* skipSection;
   const char* fromStart;
   const char* loopPart;  // the A-B loop's start, end, or off, in turn
   const char* scripts;  // funscripts on or off
@@ -1831,6 +1833,30 @@ struct SubtitleSearchStrings {
   const char* loadFailed;
 };
 
+struct SponsorBlockStrings {
+  const char* title;
+  const char* explanation;
+  const char* promotions;
+  const char* highlights;
+  const char* sections;
+  const char* categories[static_cast<int>(SponsorCategory::Count)];
+  const char* category(SponsorCategory c) const { return categories[static_cast<int>(c)]; }
+  const char* showInBar;
+  const char* askOnLoad;
+  const char* showLabel;
+  const char* seekBack;
+  const char* offHint;
+  const char* restore;
+  const char* skipSponsor;
+  const char* skipSelfPromo;
+  const char* skipInteraction;
+  const char* jumpToHighlight;
+  const char* skipPreview;
+  const char* skipHook;
+  const char* skipFiller;
+  const char* skipNonMusic;
+};
+
 // All text shown in VR.
 struct Strings {
   const char* noVideo;
@@ -1845,6 +1871,7 @@ struct Strings {
   const char* skipCredits;
   const char* skipMuted;
   const char* twitchMuted;
+  SponsorBlockStrings sponsorBlock;
   const char* skipFloating;
   const char* skipFloatingHint;
   const char* skipIntroProvider;

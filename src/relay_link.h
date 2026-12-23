@@ -146,6 +146,7 @@ class RelayLink {
     const Decodes& decodes;
     bool settingsShown;  // look for other PCs even while connected
     bool listsShown;  // the menu's Relay page shows: its lists are read again when they changed
+    bool sponsorBlock;  // consent for new opens
   };
   // Each frame, in poll: starts or stops the worker with `enabled`, hands
   // it the status, and posts what Relay asked for to the inbox.
@@ -207,7 +208,7 @@ class RelayLink {
  private:
   using Clock = std::chrono::steady_clock;
 
-  void start(const Decodes& decodes);
+  void start(const Frame& frame);
   void stop(bool exiting = false);
   bool expired(const PlaybackStatus& status);
   bool confirmDisable(int option, const PlaybackStatus& status);

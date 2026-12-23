@@ -271,6 +271,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetDialogueBoost: case MenuCommand::SetSurroundLevel:
     case MenuCommand::SetLfeLevel:
     // PlaybackSession
+    case MenuCommand::ToggleSponsorBlock: case MenuCommand::ResetSponsorBlock: case MenuCommand::SetSponsorBlock:
     case MenuCommand::TogglePause: case MenuCommand::SetPaused: case MenuCommand::Stop:
     case MenuCommand::Seek: case MenuCommand::FrameStep: case MenuCommand::StepRating:
     case MenuCommand::SeekTo: case MenuCommand::SkipSegment:

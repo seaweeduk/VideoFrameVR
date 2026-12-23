@@ -477,7 +477,7 @@ class Request {
     ended_.reset();
   }
   void ask(const std::string& url, const std::string& token, long timeoutMs, size_t most,
-           const std::string& etag = {}, const std::string* post = nullptr) {
+           const std::string& etag = {}, const std::string* post = nullptr, bool sponsorBlock = false) {
     cancel();
     easy_ = curl_easy_init();
     if (!easy_) return;
@@ -488,6 +488,7 @@ class Request {
     most_ = most;
     headers_ = curl_slist_append(nullptr, ("Authorization: Bearer " + token).c_str());
     headers_ = curl_slist_append(headers_, "Accept: application/json");
+    if (sponsorBlock) headers_ = curl_slist_append(headers_, "X-VideoFrameVR-SponsorBlock: 1");
     if (!etag.empty()) headers_ = curl_slist_append(headers_, ("If-None-Match: " + etag).c_str());
     if (post) {
       headers_ = curl_slist_append(headers_, "Content-Type: application/json");
@@ -591,8 +592,10 @@ class Details {
   explicit Details(CURLM* multi) : get_(multi) {}
   Request& get() { return get_; }
   void cancel() { get_.cancel(); }
-  void ask(const std::string& url, const std::string& token, std::string request, std::optional<uint64_t> press) {
-    get_.ask(url, token, kDetailsTimeoutMs, kMaxDetails);
+  void ask(const std::string& url, const std::string& token, std::string request, std::optional<uint64_t> press,
+           bool sponsorBlock) {
+    get_.ask(url, token, kDetailsTimeoutMs, kMaxDetails, {}, nullptr, sponsorBlock);
+    sponsorBlock_ = sponsorBlock;
     request_ = std::move(request);
     press_ = press;
   }
@@ -610,13 +613,14 @@ class Details {
       std::printf("Relay: the video's details were refused (HTTP %ld)\n", a->status);
       o.details = deovr::Unplayable{"refused", {}, {}};
     } else {
-      o.details = deovr::readDetails(a->body, issuer, codecs);
+      o.details = deovr::readDetails(a->body, issuer, codecs, sponsorBlock_);
     }
     return o;
   }
 
  private:
   Request get_;
+  bool sponsorBlock_ = false;
   std::string request_;
   std::optional<uint64_t> press_;
 };
@@ -731,7 +735,7 @@ class Worker {
   void serve(Linked& l, Clock::time_point now);
   void receive(Linked& l, const std::string& message, Clock::time_point now);
   void openAsked(const Linked& l, const std::string& url, const std::string& request,
-                 std::optional<uint64_t> press = {});
+                 bool live, std::optional<uint64_t> press = {});
   void sendHello();
   void sendStatus(Linked& l);
   Clock::time_point nextWake(Clock::time_point now) const;
@@ -1337,7 +1341,7 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     sync_.hint(m, onDevice() || paired->shares());
     syncChanged();
   } else if (type == "open") {
-    openAsked(l, text(m, "video_url"), text(m, "request"));
+    openAsked(l, text(m, "video_url"), text(m, "request"), false);
   } else if (type == "control") {
     RelayLink::Control c;
     if (const auto v = m.find("playerState"); v != m.end() && v->is_number_integer()) {
@@ -1409,11 +1413,12 @@ void Worker::exchange(const Linked& l) {
 // A pushed open and a card press replace the previous lookup. Only
 // Relay's own origin gets the token.
 void Worker::openAsked(const Linked& l, const std::string& url, const std::string& request,
-                       std::optional<uint64_t> press) {
-  bool locked;
+                       bool live, std::optional<uint64_t> press) {
+  bool locked, sponsorBlock;
   {
     std::lock_guard lock(s_.mutex);
     locked = s_.refuse;
+    sponsorBlock = s_.sponsorBlock && !live;
   }
   details_.cancel();
   const std::string origin = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/";
@@ -1423,7 +1428,7 @@ void Worker::openAsked(const Linked& l, const std::string& url, const std::strin
     std::printf("Relay: an open refused (not at Relay's address)\n");
     post(RelayLink::Opened{request, deovr::Unplayable{"failed", {}, {}}, press});
   } else {
-    if (const auto* key = token(l)) details_.ask(url, *key, request, press);
+    if (const auto* key = token(l)) details_.ask(url, *key, request, press, sponsorBlock);
   }
 }
 
@@ -1444,7 +1449,7 @@ void Worker::takePress(const Linked* l) {
           "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") == std::string::npos)
     press->details = "http://" + l->target.address + ":" + std::to_string(l->target.port) +
                      "/deovr/video/" + press->recover;
-  openAsked(*l, press->details, {}, number);
+  openAsked(*l, press->details, {}, press->live, number);
 }
 
 void Worker::browsePage(const Linked& l, Clock::time_point now) {
@@ -1640,7 +1645,7 @@ void Worker::serve(Linked& l, Clock::time_point now) {
       if (const auto* key = token(l)) {
         const auto url = "http://" + l.target.address + ":" + std::to_string(l.target.port) +
                          "/deovr/video/" + refresh->item + "?fresh=1";
-        fresh_.ask(url, *key, {}, {});
+        fresh_.ask(url, *key, {}, {}, false);
         if (fresh_.get().busy()) refreshing_ = std::move(refresh);
       }
     }

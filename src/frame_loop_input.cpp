@@ -33,6 +33,7 @@
 #include "settings.h"
 #include "setup_input.h"
 #include "setup_placement.h"
+#include "skip_prompt.h"
 #include "stick_seek.h"
 #include "strings.h"
 #include "value_ranges.h"
@@ -191,6 +192,10 @@ void FrameLoop::runJobs(const JobInput& jobs) {
     const int hand = jobs.pressedBy(job);
     if (hand < 0 || job == Job::Recenter || job == Job::Choose) continue;
     haptics.pulse(hand, 0.2f, 0.014);
+    if (job == Job::SkipSection) {
+      if (const auto offer = session.skipOffer()) execute(skipCommand(*offer));
+      continue;
+    }
     const JobInfo& info = jobInfo(job);
     const JobStrings& said = strings().jobs;
     if ((info.needs == JobNeeds::File || info.needs == JobNeeds::Video) && !session.status().open) {

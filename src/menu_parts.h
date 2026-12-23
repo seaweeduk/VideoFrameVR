@@ -163,6 +163,8 @@ class Menu::Impl::GroupLayout {
     double x, y, w, h;
   };
   Box room(double h);
+  // A taller title followed by equal-height rows with a rule above each.
+  void dividedRows(double titleH, double step);
   // A row's width, across the group's inside.
   double rowWidth() const { return w(); }
   // A state: its lamp (or none) and what it says, over more lines where it
