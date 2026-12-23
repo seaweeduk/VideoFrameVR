@@ -171,8 +171,12 @@ void SeekPreview::show(double fraction, const Playing& playing, const CurvedPane
   }
 
   float aspect = 16.0f / 9.0f;
-  if (state == PreviewSource::State::Ready && format_.projection == Projection::Flat)
-    aspect = eyeDisplayAspect(format_, static_cast<float>(source_->width()) / source_->height());
+  if (state == PreviewSource::State::Ready && format_.projection == Projection::Flat) {
+    // A separate reader can interpret the stereo display size differently.
+    const bool packed = format_.stereo != StereoLayout::Mono && playing.views == TwoViews::No;
+    aspect = eyeDisplayAspect(format_, packed ? playing.frameAspect
+                                              : static_cast<float>(source_->width()) / source_->height());
+  }
   place(fraction, aspect, strip);
 }
 

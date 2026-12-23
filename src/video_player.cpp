@@ -441,6 +441,9 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   // A still image (e.g. a cover) stays rather than ending playback after a second.
   mpv_set_option_string(mpv_, "image-display-duration", "inf");
   mpv_set_option_string(mpv_, "idle", "yes");
+  // We size the texture and place it on the screen. Fitting it again here
+  // would bake black bars into stereo frames stored at their native size.
+  mpv_set_option_string(mpv_, "keepaspect", "no");
   // Output sRGB into an sRGB texture: sampling and mipmapping decode it to
   // linear light, like the old float texture, at a fraction of the cost (an 8K
   // frame drew in ~13 ms into RGBA16F, ~0.6 ms into SRGB8_ALPHA8).
@@ -2560,18 +2563,46 @@ void VideoPlayer::addSidecarSubtitles() {
   }
 }
 
+// The full stereo layout a doubled display axis would distort, if any.
+// Matroska's display size describes one view, but some files give both.
+// Depending on the reader, either convention can double one output axis.
+// Only undo an exact doubling when the stored eyes have a film aspect
+// (4:3 to less than twice that). Then the other interpretation lies outside
+// that range. In particular, keep the stretch for squeezed half-width eyes.
+static StereoLayout fullStereoLayout(int64_t w, int64_t h, int64_t dw, int64_t dh) {
+  const bool doubled = (dw == w && dh == 2 * h) || (dw == 2 * w && dh == h);
+  if (!doubled || w <= 0 || h <= 0) return StereoLayout::Mono;
+  const auto film = [](int64_t width, int64_t height) {
+    return 3 * width >= 4 * height && 3 * width < 8 * height;
+  };
+  if (w % 2 == 0 && film(w / 2, h)) return StereoLayout::SideBySide;
+  if (h % 2 == 0 && film(w, h / 2)) return StereoLayout::TopBottom;
+  return StereoLayout::Mono;
+}
+
+static StereoLayout taggedStereoLayout(std::string_view stereo) {
+  if (stereo == "sbs2l" || stereo == "sbs2r") return StereoLayout::SideBySide;
+  if (stereo == "ab2l" || stereo == "ab2r") return StereoLayout::TopBottom;
+  return StereoLayout::Mono;
+}
+
 bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
   int64_t w = 0, h = 0, rotate = 0;
+  int64_t cropW = 0, cropH = 0;
+  std::string_view stereo;
   DecodedSize decoded;
   if (params.format == MPV_FORMAT_NODE_MAP)
     for (int i = 0; i < params.u.list->num; ++i) {
       const auto& value = params.u.list->values[i];
+      const std::string_view key = params.u.list->keys[i];
+      if (key == "stereo-in" && value.format == MPV_FORMAT_STRING) stereo = value.u.string;
       if (value.format != MPV_FORMAT_INT64) continue;
-      const std::string key = params.u.list->keys[i];
       if (key == "dw") w = value.u.int64;
       else if (key == "dh") h = value.u.int64;
       else if (key == "w") decoded.width = static_cast<int>(value.u.int64);
       else if (key == "h") decoded.height = static_cast<int>(value.u.int64);
+      else if (key == "crop-w") cropW = value.u.int64;
+      else if (key == "crop-h") cropH = value.u.int64;
       else if (key == "rotate") rotate = value.u.int64;
     }
   decoded.rotate = static_cast<int>(rotate);
@@ -2584,25 +2615,43 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
   // or it is shrunk to fit a landscape one.
   if (rotate % 180 == 90) std::swap(w, h);
   const int64_t displayW = w, displayH = h;
+  StereoLayout fullStereo = StereoLayout::Mono;
+  if (!rotate && playback_.views == TwoViews::No && cropW == decoded.width && cropH == decoded.height)
+    fullStereo = fullStereoLayout(decoded.width, decoded.height, w, h);
+  // Without a matching tag the file may be mono: keep mpv's size, which its
+  // subtitles need, and only expect the display size of one eye (each eye shown
+  // at half its width or height). The chosen format decides whether aspect()
+  // corrects it.
+  const bool native = fullStereo != StereoLayout::Mono && taggedStereoLayout(stereo) == fullStereo;
+  if (native) {
+    w = decoded.width;
+    h = decoded.height;
+  } else if (fullStereo == StereoLayout::SideBySide ? h == decoded.height : w == decoded.width) {
+    fullStereo = StereoLayout::Mono;
+  }
   const int maxSize = static_cast<int>(interop_->maxSize());
-  if (w > maxSize || h > maxSize) {
+  const bool reduced = w > maxSize || h > maxSize;
+  if (reduced) {
     const double s = std::min(double(maxSize) / w, double(maxSize) / h);
     w = static_cast<int64_t>(w * s);
     h = static_cast<int64_t>(h * s);
   }
-  if (video_.valid() && w == width_ && h == height_) {
-    decoded_ = decoded;
-    if (!preparing) {
-      gpuRetry_ = GpuRetry::None;
-      if (loading()) logPixelPath(displayW, displayH, maxSize, video_.levels());
-    }
-    return true;
-  }
+  const bool reuse = video_.valid() && w == width_ && h == height_;
   const bool firstPicture = current_ && opened_ && !failed() && (!videoSized() || loading());
-  releaseTarget();
+  if (!reuse) releaseTarget();
   width_ = static_cast<int>(w);
   height_ = static_cast<int>(h);
   decoded_ = decoded;
+  fullStereo_ = fullStereo;
+  displayWidth_ = native ? static_cast<int>(displayW) : width_;
+  displayHeight_ = native ? static_cast<int>(displayH) : height_;
+  if (reuse) {
+    if (!preparing) {
+      gpuRetry_ = GpuRetry::None;
+      if (loading()) logPixelPath(displayW, displayH, reduced ? maxSize : 0, video_.levels());
+    }
+    return true;
+  }
 
   // Mipmaps keep an 8K frame from shimmering when shown smaller than native.
   ++pictureVersion_;
@@ -2625,7 +2674,7 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
   framePending_ = true;
   if (!preparing) {
     gpuRetry_ = GpuRetry::None;
-    logPixelPath(displayW, displayH, maxSize, video_.levels());
+    logPixelPath(displayW, displayH, reduced ? maxSize : 0, video_.levels());
   }
   return true;
 }
@@ -2703,7 +2752,7 @@ void VideoPlayer::logPixelPath(int64_t displayW, int64_t displayH, int maxSize, 
   mpv_command_async(mpv_, kPixelPathReply, cmd);
   std::printf("  texture: %dx%d sRGB, %d mip levels%s, %s, anisotropy %.0f\n",
               width_, height_, levels,
-              width_ != displayW || height_ != displayH
+              maxSize
                   ? (" (reduced to the GPU limit " + std::to_string(maxSize) + ")").c_str()
                   : "",
               mipmaps_ ? "trilinear" : "level 0 over each pixel's footprint",
@@ -2715,6 +2764,8 @@ void VideoPlayer::releaseTarget() {
   if (firstFrame_ == FirstFrame::Rendered) firstFrame_ = FirstFrame::Waiting;
   ++pictureVersion_;
   width_ = height_ = 0;
+  displayWidth_ = displayHeight_ = 0;
+  fullStereo_ = StereoLayout::Mono;
   decoded_ = {};
   dropDirect();
   if (direct_) {

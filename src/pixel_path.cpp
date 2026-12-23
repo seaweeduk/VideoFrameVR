@@ -5,7 +5,7 @@
 #include <cstdio>
 
 void describeEyeSampling(std::string& out, const VideoFormat& format, int frameWidth,
-                         int frameHeight, float zoom, float screenWidthOverDistance,
+                         int frameHeight, float frameAspect, float zoom, float screenWidthOverDistance,
                          float eyePixelsPerDegree, bool mipmaps) {
   const int eyeW = format.stereo == StereoLayout::SideBySide ? frameWidth / 2 : frameWidth;
   const int eyeH = format.stereo == StereoLayout::TopBottom ? frameHeight / 2 : frameHeight;
@@ -52,7 +52,7 @@ void describeEyeSampling(std::string& out, const VideoFormat& format, int frameW
   if (format.projection == Projection::Flat && frameHeight > 0)
     std::snprintf(shape, sizeof(shape), "%s, shown %.2f:1",
                   isHalfPacked(format) ? ", half packed" : "",
-                  eyeDisplayAspect(format, static_cast<float>(frameWidth) / frameHeight));
+                  eyeDisplayAspect(format, frameAspect));
   char line[320];
   std::snprintf(line, sizeof(line),
                 "Per eye: %dx%d of %dx%d (%s, %s%s), %.1f px/° %s; eye image %.1f px/°: "

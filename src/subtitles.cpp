@@ -43,7 +43,7 @@ void Subtitles::update(const VideoFormat& format, const ShownPart& shown) {
                         format.projection != Projection::Flat;
   player_.setSubtitlesInFrame(!floating);
   player_.setSubtitleFloor(shown.hiddenY);
-  player_.setSubtitleCanvas(eyeDisplayAspect(format, player_.aspect()));
+  player_.setSubtitleCanvas(eyeDisplayAspect(format, player_.aspect(format)));
   text_.setText(floating ? player_.playback().subtitleText : "");
 }
 

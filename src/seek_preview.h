@@ -41,6 +41,7 @@ class SeekPreview {
     VideoFormat format;
     bool timeOnly = false;
     TwoViews views = TwoViews::No;  // as playback decodes them
+    float frameAspect = 0;  // both eyes together, as playback shows them
     bool flip = false;
     bool stereo = false;  // each eye its own picture of a 3D video, else both the left
     bool settled = true;  // the playing position identifies the active file

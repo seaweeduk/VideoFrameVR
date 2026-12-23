@@ -966,9 +966,9 @@ void PlaybackSession::detectFormat() {
   // from the last file's while the next one opens.
   const TwoViews views = player.playback().views;
   if (player.sized() &&
-      (player.width() != knownWidth || player.height() != knownHeight || views != knownViews)) {
-    knownWidth = player.width();
-    knownHeight = player.height();
+      (player.displayWidth() != knownWidth || player.displayHeight() != knownHeight || views != knownViews)) {
+    knownWidth = player.displayWidth();
+    knownHeight = player.displayHeight();
     knownViews = views;
     guessed = formatGuess(knownWidth, knownHeight, views);
     applyGuess();
