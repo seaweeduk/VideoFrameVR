@@ -370,15 +370,18 @@ void StreamSwitch::joinedPart(const VideoPlayer& player) {
   publish(true);
 }
 
-StreamSwitch::Update StreamSwitch::reject(VideoPlayer& player, MovieTvError error) {
+StreamSwitch::Update StreamSwitch::reject(VideoPlayer& player, MovieTvError error, double now) {
   if (attaching()) {
     discardTrial(player, false);
     searchResult(SubtitleSearch::Error::Failed);
     return {};
   }
   if (adapting()) {
-    bitrate_.refused(active_.request, pending_->intent);
+    const bool later = error.reason == Failure::Unreachable;
+    if (later) bitrate_.unreachable(now);
+    else bitrate_.refused(active_.request, pending_->intent);
     cancel();
+    if (later) return {};  // the current input still plays, and nobody asked for another
     return error;
   }
   auto& intent = pending_->intent;
@@ -514,7 +517,7 @@ StreamSwitch::Update StreamSwitch::poll(VideoPlayer& player, const MovieTvServer
     auto request = p.intent;
     if (demand && why != Reason::Fallback) request.reason = reason(demand->reason);
     request.position = position;
-    if (!streamTarget(request, v)) return reject(player, {Failure::TrackUnavailable});
+    if (!streamTarget(request, v)) return reject(player, {Failure::TrackUnavailable}, now);
     // Match the chosen audio across parts first. On a subtitle-only
     // switch Plex must refuse a mismatch, not write the old selection.
     request.protectAudio = p.tracks == TrackChange::SubtitleOnly;
@@ -535,7 +538,7 @@ StreamSwitch::Update StreamSwitch::poll(VideoPlayer& player, const MovieTvServer
         return {};
       }
     }
-    if (auto* error = std::get_if<MovieTvError>(&reply.result)) return reject(player, *error);
+    if (auto* error = std::get_if<MovieTvError>(&reply.result)) return reject(player, *error, now);
     auto& next = std::get<PreparedStream>(reply.result);
     bindLocator(next);
     // Burned subtitles and explicit Off have no selected player track.
@@ -550,7 +553,7 @@ StreamSwitch::Update StreamSwitch::poll(VideoPlayer& player, const MovieTvServer
         next.load.tracks->external.back().selected = false;
       }
     }
-    if (search_ && !prepareSearch(next)) return reject(player, {Failure::TrackUnavailable});
+    if (search_ && !prepareSearch(next)) return reject(player, {Failure::TrackUnavailable}, now);
     p.work = std::move(next);
   }
   return adopt(player, std::get<PreparedStream>(p.work));

@@ -7,6 +7,7 @@ class StreamBitrate {
  public:
   void interrupt();
   void refused(const StreamRequest& from, const StreamRequest& to);
+  void unreachable(double now) { next_ = now + 5; }
   bool due(double now) const { return state_ != State::Refused && now >= next_; }
   std::optional<StreamQuality> sample(const PreparedStream& active, double now, double kbps,
                                       double buffered, bool waiting, bool idle);
