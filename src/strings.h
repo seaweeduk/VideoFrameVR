@@ -385,14 +385,25 @@ struct ReleaseUpdateStrings {
   const char* notice;       // also the dialog's title
 };
 
-// Settings → Help: saving the logs for a bug report.
+// Settings → Help: saving or sending diagnostics for a bug report.
 struct DiagnosticsStrings {
   const char* group;
+  const char* title;
+  const char* hint;
+  const char* privacy;
   const char* save;
   const char* saving;
-  const char* hint;
+  const char* saveHint;
   const char* saved;   // printf: the file's name
   const char* failed;
+  const char* send;
+  const char* sending;
+  const char* sendHint;
+  const char* sendDetails;
+  const char* sent;         // beside the code
+  const char* sendFailed;
+  const char* tooLarge;
+  const char* limited;
   const char* crashed;      // the strip's notice after a crash, leading to Help
   const char* crashedHint;  // Help's line after a crash
 };

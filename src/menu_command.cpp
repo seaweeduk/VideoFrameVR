@@ -153,6 +153,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::FreeDecoder: return "FreeDecoder";
     case C::ToggleFreeDecoder: return "ToggleFreeDecoder";
     case C::SaveDiagnostics: return "SaveDiagnostics";
+    case C::SendDiagnostics: return "SendDiagnostics";
     case C::SetDownloadsTo: return "SetDownloadsTo";
     case C::ApplyPreset: return "ApplyPreset";
     case C::ListUserPresets: return "ListUserPresets";
@@ -422,6 +423,8 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kSubtitleRaise);
     case C::SetSubtitleDistance:
       return within(v, value_range::kSubtitleDistance);
+    case C::SendDiagnostics:
+      return false;  // only the confirmation dialog can authorise an upload
     case C::SetMenuNearest:
       return within(v, value_range::kMenuNearest);
     case C::SetMenuDistance:

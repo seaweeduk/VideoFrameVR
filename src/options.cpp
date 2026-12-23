@@ -26,7 +26,7 @@ void printUsage(const char* argv0) {
               "          [--control=PATH] [video file or URL]\n"
               "Without a video the file browser opens. --stash-sync syncs from Stash once, without\n"
               "the headset, and prints what it found and how long it took. --save-diagnostics saves\n"
-              "the logs and settings, anonymised, in one zip in Downloads and prints its path.\n"
+              "logs and settings in a ZIP in Downloads and prints its path. Nothing is sent.\n"
               "--first-run shows the first-run setup, changing nothing in the profile until it ends.\n"
               "--control=PATH listens on a Unix socket at PATH for scripts on this machine: one JSON\n"
               "object a line, {\"command\": \"TogglePause\"} or {\"get\": \"status\"}, each answered.\n"

@@ -121,13 +121,18 @@ line that starts with `app_lock_pin=` from `~/.config/videoframevr/settings.conf
 
 ## Report a problem
 
-1. In the app, open **Settings → Help → Save diagnostics**. It saves a zip of the
-   app's logs and settings to your Downloads folder, with file names, folders and
-   server addresses removed.
-2. [Open an issue](https://github.com/seaweeduk/VideoFrameVR/issues/new/choose)
-   and attach the zip.
+1. Open **Settings → Help → Share logs → Send to developer**.
+2. [Open a bug report](https://github.com/seaweeduk/VideoFrameVR/issues/new?template=bug_report.yml)
+   and enter the six-character code. No file to attach.
 
-If the app won't start, run this in a terminal to save the zip instead:
+The app hides credentials, paths, filenames and server names. Only the developer
+can read the report, which includes recent logs and selected playback settings.
+It expires after 7 days.
+
+**Save ZIP locally** saves a copy in Downloads without sending anything.
+Review it before sharing. GitHub issue attachments are public.
+
+If the app won't start, you can save the ZIP from a terminal:
 
 ```sh
 ~/Applications/VideoFrameVR/videoframevr.sh --save-diagnostics

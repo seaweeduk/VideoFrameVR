@@ -26,6 +26,7 @@ std::filesystem::path runLogDir();
 
 // Text as the log writes it: without the home folder, the user's name and
 // the hidden words (for logs written before these were left out).
+// Also strips paths and credential values before saving or sending.
 std::string anonymised(const std::string& text);
 
 // The host of a URL ("http://user@host:port/path" gives "host"), to hide.

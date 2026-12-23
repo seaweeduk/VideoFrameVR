@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cctype>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -402,6 +403,37 @@ std::filesystem::path runLogDir() {
   return base / kAppName / "logs";
 }
 
+// The same second pass for Save and Send, including logs from older versions.
+// Keep the error and its context, not option values or replies from a server.
+static void redactReportLine(std::string& line) {
+  // Strip the directory from backtraces but keep symbols and module offsets.
+  const auto frame = line.find('(');
+  if (frame != std::string::npos && line.find(") [0x", frame) != std::string::npos) {
+    const auto slash = line.rfind('/', frame);
+    if (slash != std::string::npos) line.erase(0, slash + 1);
+  }
+  std::string lower = line;
+  for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  size_t cut = std::string::npos;
+  if (lower.rfind("  ", 0) == 0 && lower.find(" scenes, ") != std::string::npos) cut = 2;
+  for (const char* marker : {"mpv option ", ": tags not saved: ", ": write-back: ", ": sync failed: ",
+                             ": syncing from ", "authorization:", "cookie:", "password=", "api_key=",
+                             "apikey=", "token=", "x-api-key:", "x-emby-token:", "x-plex-token:"}) {
+    const auto pos = lower.find(marker);
+    if (pos != std::string::npos) cut = std::min(cut, pos + std::strlen(marker));
+  }
+  for (size_t i = 0; i < std::min(line.size(), cut); ++i) {
+    const char prev = i ? line[i - 1] : ' ';
+    if ((line[i] == '/' && std::strchr(" \t'\"(=:[~", prev)) ||
+        (line[i] == '\\' && line[i + 1] == '\\')) {
+      cut = i;
+      break;
+    }
+  }
+  if (cut != std::string::npos)
+    line.replace(cut, std::string::npos, line.back() == '\n' ? "<removed>\n" : "<removed>");
+}
+
 std::string anonymised(const std::string& text) {
   takeNames();
   std::string clean(4 * text.size() + 8, '\0');
@@ -414,6 +446,7 @@ std::string anonymised(const std::string& text) {
     end = end == std::string::npos ? clean.size() : end + 1;
     std::string line = clean.substr(start, end - start);
     hideWords(line);
+    redactReportLine(line);
     out += line;
     start = end;
   }

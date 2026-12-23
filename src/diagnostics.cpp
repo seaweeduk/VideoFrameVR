@@ -1,4 +1,5 @@
 #include "diagnostics.h"
+#include "menu_command.h"
 
 #include "media_server.h"
 #include "platform.h"
@@ -11,10 +12,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <sstream>
+#include <string_view>
 #include <system_error>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -156,14 +162,17 @@ class Zip {
   std::vector<Entry> entries_;
 };
 
-}  // namespace
-
-std::string saveDiagnostics(std::string& error) {
+void hideServers(const Settings& settings) {
   // Logs from before the media server was hidden still name it.
-  const Settings settings = loadSettings();
   hideInRunLog(urlHost(settings.stash.url), kHiddenServer);
   for (const StashSettings& other : settings.otherServers)
     hideInRunLog(urlHost(other.url), kHiddenServer);
+}
+
+}  // namespace
+
+std::string saveDiagnostics(std::string& error) {
+  hideServers(loadSettings());
 
   const std::time_t now = std::time(nullptr);
   std::tm local{};
@@ -177,9 +186,8 @@ std::string saveDiagnostics(std::string& error) {
               ".\n\n"
               "logs/          the last runs' logs, newest last\n"
               "settings.conf  the settings\n\n"
-              "Anonymised: the home folder shows as ~, the user name as <user>, servers as\n"
-              "<media server>, files and folders as <path> or <video>. File names, folders,\n"
-              "titles, server addresses and keys are left out.\n",
+              "The app redacts known paths and server names. Check the contents before\n"
+              "sharing, especially messages from other software or servers.\n",
           now);
   std::error_code ec;
   std::string settingsText = readFile(configDir() / "settings.conf");
@@ -223,28 +231,104 @@ std::string saveDiagnostics(std::string& error) {
 }
 
 DiagnosticsExport::~DiagnosticsExport() {
+  stopping_ = true;
   if (worker_.joinable()) worker_.join();
 }
 
-void DiagnosticsExport::start() {
-  if (state_ == State::Saving) return;
+DiagnosticsExport::Finished DiagnosticsExport::save() {
+  std::string error;
+  const std::string path = saveDiagnostics(error);
+  if (path.empty()) std::fprintf(stderr, "Diagnostics: %s\n", error.c_str());
+  else std::printf("Diagnostics saved: %s\n", path.c_str());
+  return {path.empty() ? State::Failed : State::Saved, fs::path(path).filename().string()};
+}
+
+static bool runLogName(const std::string& name) {
+  constexpr std::string_view pattern = "0000-00-00_00-00-00-000000.log";
+  if (name.size() != pattern.size()) return false;
+  for (size_t i = 0; i < name.size(); ++i) {
+    if (pattern[i] == '0' ? name[i] < '0' || name[i] > '9' : name[i] != pattern[i]) return false;
+  }
+  return true;
+}
+
+// Allow only the app's timestamped run logs and selected playback settings.
+// Adding a file to the local export must never opt it into uploads.
+DiagnosticsExport::Finished DiagnosticsExport::send(const Settings& settings) {
+  hideServers(settings);
+  const auto now = std::time(nullptr);
+  Zip zip;
+  zip.add("README.txt", std::string(kAppTitle) + " " + VIDEOFRAMEVR_VERSION +
+                            "\nRecent run logs and playback settings.\n", now);
+  zip.add("settings.conf", settingLines(settings, {
+      "performance_preset", "video_resolution", "video_resolution_pixels", "refresh_rate",
+      "foveation", "sharp_bins", "foveation_ring", "foveation_outside", "frame_reuse",
+      "video_mipmaps", "anti_shimmer", "sharpen", "tone_look", "seek_preview", "seek_preview_3d",
+      "environment", "playback_environment", "tv_gamma", "spatial_audio", "audio_offset_ms",
+      "screen_distance_cm", "screen_height_cm", "screen_elevation_cm", "screen_curve",
+  }), now);
+
+  std::error_code ec;
+  std::vector<fs::path> logs;
+  for (fs::directory_iterator it(runLogDir(), ec), end; !ec && it != end; it.increment(ec)) {
+    const auto name = it->path().filename().string();
+    if (runLogName(name) && fs::is_regular_file(it->symlink_status(ec)))
+      logs.push_back(it->path());
+  }
+  if (ec || logs.empty()) return {State::SendFailed, {}};
+  std::sort(logs.begin(), logs.end());
+  if (logs.size() > 10) logs.erase(logs.begin(), logs.end() - 10);
+  size_t remaining = 16 * 1024 * 1024;
+  for (const auto& log : logs) {
+    if (stopping_) return {State::SendFailed, {}};
+    const int fd = ::open(log.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return {State::SendFailed, {}};
+    const auto closeFile = [](FILE* file) { std::fclose(file); };
+    std::unique_ptr<FILE, decltype(closeFile)> in(fdopen(fd, "r"), closeFile);
+    if (!in) {
+      ::close(fd);
+      return {State::SendFailed, {}};
+    }
+    struct stat info{};
+    if (fstat(fd, &info) || !S_ISREG(info.st_mode)) return {State::SendFailed, {}};
+    if (static_cast<size_t>(info.st_size) > remaining) return {State::TooLarge, {}};
+    std::string data(static_cast<size_t>(info.st_size), '\0');
+    if (std::fread(data.data(), 1, data.size(), in.get()) != data.size()) return {State::SendFailed, {}};
+    const auto clean = anonymised(data);
+    const size_t used = std::max(data.size(), clean.size());
+    if (used > remaining) return {State::TooLarge, {}};
+    remaining -= used;
+    zip.add("logs/" + log.filename().string(), clean, now);
+  }
+  return upload(zip.finish());
+}
+
+bool DiagnosticsExport::handle(const MenuCommand& command, const Settings& settings) {
+  if (command.type != MenuCommand::SaveDiagnostics && command.type != MenuCommand::SendDiagnostics)
+    return false;
+  if (state_ == State::Saving || state_ == State::Sending) return true;
   if (worker_.joinable()) worker_.join();
-  state_ = State::Saving;
+  const bool sending = command.type == MenuCommand::SendDiagnostics;
+  state_ = sending ? State::Sending : State::Saving;
+  result_.clear();
   finished_.reset();
-  worker_ = std::thread([this] {
-    std::string error;
-    const std::string path = saveDiagnostics(error);
-    if (path.empty()) std::fprintf(stderr, "Diagnostics: %s\n", error.c_str());
-    else std::printf("Diagnostics saved: %s\n", path.c_str());
+  worker_ = std::thread([this, sending, settings] {
+    Finished result{sending ? State::SendFailed : State::Failed, {}};
+    try {
+      result = sending ? send(settings) : save();
+    } catch (const std::exception&) {
+      std::fprintf(stderr, "Diagnostics: could not prepare report\n");
+    }
     std::lock_guard<std::mutex> lock(lock_);
-    finished_ = Finished{path.empty() ? State::Failed : State::Saved, fs::path(path).filename().string()};
+    finished_ = std::move(result);
   });
+  return true;
 }
 
 void DiagnosticsExport::poll() {
-  if (state_ != State::Saving) return;
+  if (state_ != State::Saving && state_ != State::Sending) return;
   std::lock_guard<std::mutex> lock(lock_);
   if (!finished_) return;
   state_ = finished_->state;
-  fileName_ = finished_->fileName;
+  result_ = std::move(finished_->result);
 }

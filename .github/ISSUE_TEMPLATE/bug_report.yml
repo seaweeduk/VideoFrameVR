@@ -24,15 +24,14 @@ body:
         - Desktop PC with SteamVR
     validations:
       required: true
-  - type: textarea
+  - type: input
     id: diagnostics
     attributes:
-      label: Diagnostics
+      label: Diagnostics code
       description: >
-        In the app, open Settings → Help → Save diagnostics. It saves a zip to your
-        Downloads folder with the app's logs and settings, with paths, addresses and
-        keys removed. Drag that zip here. If the app doesn't start, run
-        `~/Applications/VideoFrameVR/videoframevr.sh --save-diagnostics` instead.
+        Choose Settings → Help → Share logs → Send to developer.
+        Enter the six-character code here. Don't attach logs to this public issue.
+        If you can't send logs, tell us why instead.
     validations:
       required: true
   - type: input

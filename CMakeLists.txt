@@ -13,6 +13,8 @@ pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
 pkg_check_modules(GLFW REQUIRED IMPORTED_TARGET glfw3)
 pkg_check_modules(PANGOCAIRO REQUIRED IMPORTED_TARGET pangocairo)
 pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
+pkg_check_modules(CRYPTO REQUIRED IMPORTED_TARGET libcrypto>=3.0)
+pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 pkg_check_modules(PIXBUF REQUIRED IMPORTED_TARGET gdk-pixbuf-2.0)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswscale)
@@ -163,6 +165,7 @@ add_executable(videoframevr
   src/deovr_lists.cpp
   src/depth_estimator.cpp
   src/diagnostics.cpp
+  src/diagnostics_upload.cpp
   src/direct_depth.cpp
   src/direct_mipmaps.cpp
   src/direct_pipelines.cpp
@@ -647,6 +650,8 @@ target_link_libraries(videoframevr PRIVATE
   PkgConfig::GLFW
   PkgConfig::PANGOCAIRO
   PkgConfig::CURL
+  PkgConfig::CRYPTO
+  PkgConfig::ZLIB
   PkgConfig::PIXBUF
   PkgConfig::GIO
   PkgConfig::FFMPEG

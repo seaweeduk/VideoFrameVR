@@ -755,15 +755,15 @@ def finish_uninstall():
 
 
 def gui_save_diagnostics():
-    """The app's anonymised logs and settings in one zip in Downloads, and its folder opened."""
+    """Save a local ZIP of logs and settings and open its folder."""
     result = subprocess.run([str(LAUNCHER), "--save-diagnostics"], capture_output=True, text=True, timeout=120)
     lines = [line for line in result.stdout.splitlines() if line.startswith("/")]
     if result.returncode or not lines:
         raise RuntimeError("Could not save diagnostics: " + (result.stderr.strip() or "no file was written"))
     path = Path(lines[-1])
     subprocess.Popen(["xdg-open", str(path.parent)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    message("Saved " + path.name + " in " + str(path.parent) + ".\n\nAttach it to your report. "
-            "It's anonymised: no file names, folders, server addresses or user names.")
+    message("Saved " + path.name + " in " + str(path.parent) + ".\n\n"
+            "Nothing was sent. Review the ZIP before sharing it. GitHub issue attachments are public.")
 
 
 def main():
