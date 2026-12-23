@@ -229,6 +229,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetSponsorBlock: return "SetSponsorBlock";
     case C::ForgetRelay: return "ForgetRelay";
     case C::PairRelayAgain: return "PairRelayAgain";
+    case C::EnterRelayCode: return "EnterRelayCode";
     case C::ChooseRelay: return "ChooseRelay";
     case C::PreferRelay: return "PreferRelay";
     case C::VisitRelay: return "VisitRelay";
@@ -386,6 +387,7 @@ bool commandInRange(const MenuCommand& c) {
   const double v = c.value;
   switch (c.type) {
     case C::ToggleRelay: return c.option == 0;
+    case C::EnterRelayCode: return false;  // only from the pairing keypad
     case C::BrowseRelay: case C::RemoveLocalRelay: return false;
     case C::CheckRelayRelease: case C::InstallRelay: case C::CancelRelayInstall:
     case C::VisitRelay: case C::ChooseLocalRelay: case C::RetryRelayTools:

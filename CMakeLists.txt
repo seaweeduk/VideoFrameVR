@@ -15,6 +15,7 @@ pkg_check_modules(PANGOCAIRO REQUIRED IMPORTED_TARGET pangocairo)
 pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
 pkg_check_modules(CRYPTO REQUIRED IMPORTED_TARGET libcrypto>=3.0)
 pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
+pkg_check_modules(RELAY_TLS REQUIRED IMPORTED_TARGET openssl>=3.0)
 pkg_check_modules(PIXBUF REQUIRED IMPORTED_TARGET gdk-pixbuf-2.0)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswscale)
@@ -155,6 +156,8 @@ add_executable(videoframevr
   src/deo_protocol.cpp
   src/relay_link.cpp
   src/relay_worker.cpp
+  src/relay_transport.cpp
+  src/relay_media.cpp
   src/relay_browse.cpp
   src/relay_directory.cpp
   src/local_relay.cpp
@@ -622,15 +625,12 @@ target_sources(videoframevr PRIVATE ${SHADER_HEADERS})
 # version marked as a development build.
 set(VIDEOFRAMEVR_VERSION_TEXT "$ENV{VIDEOFRAMEVR_RELEASE_VERSION}")
 # The public verifier is supplied independently of the downloaded release.
-# Only pinned builds need the crypto library already used by the SDK's libssh.
 set(relay_key "$ENV{RELAY_UPDATE_KEY}")
 if(NOT relay_key STREQUAL "")
   string(LENGTH "${relay_key}" key_length)
   if(NOT key_length EQUAL 64 OR NOT relay_key MATCHES "^[0-9a-f]+$" OR relay_key MATCHES "^0+$")
     message(FATAL_ERROR "RELAY_UPDATE_KEY must be a 32-byte Ed25519 public key in lowercase hex")
   endif()
-  pkg_check_modules(CRYPTO REQUIRED IMPORTED_TARGET libcrypto>=1.1.1)
-  target_link_libraries(videoframevr PRIVATE PkgConfig::CRYPTO)
   set_source_files_properties(src/relay_release.cpp PROPERTIES COMPILE_DEFINITIONS "RELAY_UPDATE_KEY=\"${relay_key}\"")
 endif()
 string(REGEX REPLACE "^v" "" VIDEOFRAMEVR_VERSION_TEXT "${VIDEOFRAMEVR_VERSION_TEXT}")
@@ -659,7 +659,20 @@ target_compile_definitions(videoframevr PRIVATE GL_GLEXT_PROTOTYPES
 # OpenXR structs are initialized as {XR_TYPE_...}, leaving the rest zeroed on purpose.
 # An enum value left out of a switch without default: (a command's name) stops the build.
 target_compile_options(videoframevr PRIVATE -Wall -Wextra -Wno-missing-field-initializers -Werror=switch)
+set(RELAY_PAIRING_LIBRARY "$ENV{RELAY_PAIRING_LIBRARY}")
+if(NOT RELAY_PAIRING_LIBRARY)
+  find_program(CARGO cargo REQUIRED)
+  set(RELAY_PAIRING_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/pairing/release/librelay_pairing.a")
+  add_custom_command(OUTPUT "${RELAY_PAIRING_LIBRARY}"
+    COMMAND "${CARGO}" build --release --locked -j 2 --target-dir "${CMAKE_CURRENT_BINARY_DIR}/pairing"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/pairing"
+    DEPENDS pairing/src/lib.rs pairing/Cargo.toml pairing/Cargo.lock pairing/rust-toolchain.toml
+    VERBATIM)
+  add_custom_target(relay_pairing DEPENDS "${RELAY_PAIRING_LIBRARY}")
+  add_dependencies(videoframevr relay_pairing)
+endif()
 target_link_libraries(videoframevr PRIVATE
+  PkgConfig::RELAY_TLS "${RELAY_PAIRING_LIBRARY}"
   PkgConfig::OPENXR
   PkgConfig::MPV
   PkgConfig::GLFW

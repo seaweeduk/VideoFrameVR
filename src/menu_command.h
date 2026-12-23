@@ -149,6 +149,7 @@ struct MenuCommand {
               SetTwitchMuted,
               ToggleSponsorBlock, ResetSponsorBlock, SetSponsorBlock,
               ForgetRelay, PairRelayAgain, ChooseRelay,
+              EnterRelayCode,  // menu only: path holds six digits for this prompt
               PreferRelay,  // path: saved PC to try first at startup, empty to clear
               // Menu only, no payload. A visit is a navigation press, never a page restore.
               VisitRelay, ChooseLocalRelay, RetryRelayTools, RetryLocalSync, RecoverRelayItem,

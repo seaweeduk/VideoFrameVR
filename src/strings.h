@@ -1748,7 +1748,8 @@ struct RelayStrings {
   const char* pair;
   const char* connecting;  // printf: the PC's name
   const char* pairing;     // printf: the PC's name; the code shows under it
-  const char* confirm;     // printf: the program's name; under the code
+  const char* enterCode;   // printf: the program's name
+  const char* confirm;
   const char* lost;        // printf: the PC's name
   const char* refused;     // printf: the PC's name (it gave no reason)
   const char* timedOut;    // the code wasn't confirmed in time

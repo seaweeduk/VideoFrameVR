@@ -145,6 +145,16 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
     notices.append("Optional SponsorBlock community data (https://sponsor.ajay.app/) is licensed under "
                    "CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). "
                    "Relay and VideoFrameVR filter the data and convert the times for playback.")
+    notices.append("Relay pairing: Rust crate versions and terms in share/licenses/relay-pairing/. "
+                   "See pairing/Cargo.lock for upstream checksums.")
+    for crate in sorted((work / "relay-crates").iterdir()):
+        destination = licenses / "relay-pairing" / crate.name
+        destination.mkdir(parents=True)
+        for file in crate.iterdir():
+            if file.is_file() and file.name.upper().startswith(("LICENSE", "NOTICE", "COPYRIGHT")):
+                shutil.copy2(file, destination / file.name)
+        if not any(destination.iterdir()):
+            raise RuntimeError("Missing Rust crate license: " + crate.name)
     destination = licenses / "ltc"
     destination.mkdir()
     for name in ["LICENSE", "NOTICE", "README.md"]:
@@ -276,6 +286,9 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "It contains the exact application tree, dependency archives, Debian source packages\n"
         "including librsvg's vendor sources, local patches, recipe and build metadata.\n"
         "Build from app/ using packaging/release/build.sh. The README's source-archive\n"
+        "instructions apply. For an offline rebuild, install the toolchain and target in\n"
+        "pairing/BUILDING.md and set VIDEOFRAMEVR_PAIRING_VENDOR to the absolute path of\n"
+        "relay-crates/ from this archive. The source-archive\n"
         "rebuild section explains Git initialization and offline download-cache setup.\n"
         "Shared libraries in lib/ and bin/videoframevr may be replaced by compatible modified builds.\n"
         "No signing keys, active-release switch or binary allowlist is required. Keep LGPL\n"
@@ -283,6 +296,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
     source = work / "corresponding-source"
     source.mkdir()
     shutil.copytree(app, source / "app", symlinks=True)
+    shutil.copytree(work / "relay-crates", source / "relay-crates")
     upstream = source / "upstream"
     upstream.mkdir()
     for item in lock["sources"]:

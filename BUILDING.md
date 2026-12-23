@@ -1,8 +1,9 @@
 # Building from source
 
-These steps build the app for development on a desktop. Releases are built with
-[packaging/release](packaging/release/README.md) instead, which pins and builds
-every dependency itself.
+These steps build the app for development on a desktop. Both desktop and
+[release builds](packaging/release/README.md) need Rust 1.100.0 for Relay
+pairing. Follow [the pairing build instructions](pairing/BUILDING.md) first,
+including the target and offline source steps for Steam Frame.
 
 The packaged builds include head-tracked audio. For a desktop development build
 with that option, use the release recipe's libmpv (including

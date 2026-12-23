@@ -3,6 +3,7 @@
 #include "location.h"
 #include "range_fingerprint.h"
 #include "read_ahead.h"
+#include "relay_media.h"
 #include "stash_stream.h"
 
 extern "C" {
@@ -90,7 +91,11 @@ RemoteAvio::~RemoteAvio() {
 
 bool RemoteAvio::attach(AVFormatContext* format, const std::string& path, int requestBytes) {
   mpv_stream_cb_info stream{};
-  if (requestBytes > 0) {
+  if (relay::served(path)) {
+    if (!relay::openMedia(path, stream)) return false;
+    source_ = stream;
+    if (!stream.seek_fn || !stream.size_fn) return false;
+  } else if (requestBytes > 0) {
     if (!isHttpLink(path)) return false;
     auto http = std::make_unique<Http>();
     if (!http->curl) return false;

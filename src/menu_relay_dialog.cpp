@@ -44,6 +44,10 @@ auto Menu::Impl::RelayPages::serviceIcon(const std::string& id) -> Icon {
 void Menu::Impl::RelayPages::syncDialog(Impl& m) {
   auto& st = *m.relay_;
   const auto& s = m.view_.relayStatus;
+  if (st.pairingUntil != s.codeUntil || s.code != RelayStatus::Code::Entry) {
+    st.digits.clear();
+    st.pairingUntil = s.codeUntil;
+  }
   const auto& page = m.view_.relaySources;
   if (st.presented != page) {
     st.presented = page;
@@ -54,7 +58,7 @@ void Menu::Impl::RelayPages::syncDialog(Impl& m) {
   const bool settings = m.relaySettingsShown();
   const bool visible = m.view_.relay && (settings || m.page_ == Page::Relay);
   const bool wanted = visible && !st.input &&
-      (page || (settings && (st.devices.view != View::List || s.link == Link::ShowingCode)));
+      (page || (settings && st.devices.view != View::List) || s.link == Link::ShowingCode);
   if (!wanted) {
     if (m.dialog_ == Dialog::Relay) m.closeDialog();
     return;
@@ -171,13 +175,47 @@ void Menu::Impl::RelayDialog::pairing() {
   const auto& s = m.view_.relayStatus;
   const auto cancel = [] { return MenuCommand{MenuCommand::ChooseRelay}; };
   title(named(t.pairing, s.name), Icon::Computer, cancel);
-  paragraph(named(t.confirm, t.name));
-  if (panel.remaining) code("", s.code, cancel);
-  else {
-    paragraph(t.timedOut);
+  if (!panel.remaining || s.code != RelayStatus::Code::Entry) {
+    if (!panel.remaining) paragraph(t.timedOut);
+    else if (s.code == RelayStatus::Code::Checking) paragraph(named(t.connecting, s.name));
+    else paragraph(named(t.confirm, t.name));
     button(m.text().cancel, cancel);
     y += kit::kDialogButtonH;
+    return;
   }
+  paragraph(named(t.enterCode, t.name));
+  panel.codeY = y;
+  for (size_t i = 0; i < 6; ++i) {
+    if (i) panel.code += "\u2002";
+    panel.code += i < st.digits.size() ? "●" : "○";
+  }
+  y += 192;
+  constexpr double gap = 12, w = (inner - 2 * gap) / 3;
+  const auto key = [&](int index, const std::string& label, bool disabled, Click action) -> Button& {
+    auto& b = button(label, std::move(action), Icon::None, pad + index % 3 * (w + gap));
+    b.y += index / 3 * 80;
+    b.w = w;
+    b.h = 68;
+    b.disabled = disabled;
+    return b;
+  };
+  for (int n = 1; n <= 10; ++n)
+    key(n == 10 ? 10 : n - 1, std::to_string(n % 10), st.digits.size() == 6, [&m = m, n] {
+      if (m.relay_->digits.size() < 6) m.relay_->digits += static_cast<char>('0' + n % 10);
+      m.dirty_ = true;
+      return MenuCommand{};
+    });
+  key(9, m.text().backspace, st.digits.empty(), [&m = m] {
+    if (!m.relay_->digits.empty()) m.relay_->digits.pop_back();
+    m.dirty_ = true;
+    return MenuCommand{};
+  });
+  key(11, t.pair, st.digits.size() != 6, [&m = m] {
+    return MenuCommand{MenuCommand::EnterRelayCode, 0, std::exchange(m.relay_->digits, {})};
+  }).primary = true;
+  y += 332;
+  button(m.text().cancel, cancel);
+  y += kit::kDialogButtonH;
 }
 
 Click Menu::Impl::RelayDialog::go(View view, MenuCommand command) {
