@@ -142,6 +142,7 @@ add_executable(videoframevr
   src/room_asset.cpp
   src/room_colour.cpp
   src/room_lights.cpp
+  src/room_occlusion.cpp
   src/picture_glow.cpp
   src/screen_light.cpp
   src/surroundings.cpp

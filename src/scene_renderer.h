@@ -10,6 +10,7 @@
 #include "picture_glow.h"
 #include "pipelines.h"
 #include "room_cache.h"
+#include "room_occlusion.h"
 #include "scene_geometry.h"
 #include "screen_light.h"
 #include "texture.h"
@@ -159,8 +160,8 @@ class SceneRenderer {
   void timestamp(GpuContext::FrameSlot& slot, Timestamp t, VkPipelineStageFlagBits stage);
   bool createSky();
   bool createAuroraNoise();
-  void drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye, const FrameScene& scene,
-                const VkRect2D& hole, double time);
+  void drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye, int eyeIndex,
+                const FrameScene& scene, const VkRect2D& hole, double time);
   // The draws' `plain`: recording a pass without a density map (EyeTargets),
   // which takes the pipelines made for it (Pipelines::get).
   // Both in `area` except `hole` (drawn over by an opaque screen).
@@ -237,6 +238,7 @@ class SceneRenderer {
   GpuImage auroraNoiseImage_;
   Texture auroraNoise_;
   RoomCache rooms_;
+  RoomOcclusion roomOcclusion_[2];  // per eye
   bool testPattern_ = false;
   float menuLodBias_ = 0.0f;
   MirrorWindow* mirror_ = nullptr;
