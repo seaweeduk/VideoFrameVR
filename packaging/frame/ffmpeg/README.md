@@ -37,9 +37,9 @@ All of it works around the Frame's `iris_driver` or fits the decoder to this app
   of the stream. A missing end-of-stream event after the last buffer is the end
   of the stream. A failed allocation is reported as such.
 - **Compressed capture.** `capture_ubwc` asks for Qualcomm's compressed layouts,
-  Q08C for 8-bit and Q10C for Main 10, and describes them as NV12 or P010 with
-  the Qualcomm DRM modifier. Main 10 always uses Q10C. Linear NV12 is used
-  instead of Q08C when an SPS crop would change the compressed layout.
+  Q08C for 8-bit and Q10C for 10-bit HEVC and AV1, and describes them as NV12
+  or P010 with the Qualcomm DRM modifier. 10-bit always uses Q10C. Linear
+  NV12 is used instead of Q08C when an SPS crop would change the compressed layout.
 - **Capture pool.** `capture_spare` sizes the pool as the driver's own minimum
   plus the caller's spare frames, instead of a fixed count.
 - **AV1.** Start each temporal unit with a delimiter. If the container supplies

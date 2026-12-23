@@ -622,10 +622,18 @@ fail:
 struct frame_ubwc *frame_ubwc_create(GL *gl, struct mp_log *log, int w, int h,
                                       uint32_t drm_format)
 {
-    if (w <= 0 || h <= 0 || w > 16384 || h > 16384 || (w & 1) || (h & 1) ||
+    if (w <= 0 || h <= 0 || w > 16384 || h > 16384 ||
         (gl && (!gl->FenceSync || !gl->ClientWaitSync || !gl->DeleteSync)) ||
         (drm_format != DRM_FORMAT_NV12 && drm_format != DRM_FORMAT_P010))
         return NULL;
+    // The shader writes two luma samples or one UV pair per word. Convert
+    // whole 2x2 blocks in Iris's padded surface; mpv keeps the visible size.
+    if (drm_format == DRM_FORMAT_P010) {
+        w = (w + 1) & ~1;
+        h = (h + 1) & ~1;
+    } else if ((w & 1) || (h & 1)) {
+        return NULL;
+    }
     struct frame_ubwc *p = calloc(1, sizeof(*p));
     if (!p)
         return NULL;

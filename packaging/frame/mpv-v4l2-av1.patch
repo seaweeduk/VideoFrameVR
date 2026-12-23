@@ -1,4 +1,4 @@
-# Frame: AV1 on the Iris decoder that offers it (SteamOS 0.5.10): Q08C, its capture pool,
+# Frame: AV1 on the Iris decoder that offers it (SteamOS 0.5.10): Q08C or Q10C, the capture pool,
 # and software decoding when the hardware refuses a file.
 --- a/video/decode/vd_lavc.c
 +++ b/video/decode/vd_lavc.c
@@ -29,6 +29,15 @@
              for (int n = 0; n < ctx->num_attempted_hwdecs; n++) {
                  if (bstr_find0(ctx->attempted_hwdecs[n], "v4l2m2m") >= 0)
                      large_v4l2 = true;
+@@ -865,7 +868,7 @@ static void init_avctx(struct mp_filter
+         bool non_420 = source && (source->nb_components != 3 ||
+                        source->log2_chroma_w != 1 || source->log2_chroma_h != 1);
+-        bool direct_main10 = lavc_codec->id == AV_CODEC_ID_HEVC &&
++        bool direct_main10 = (lavc_codec->id == AV_CODEC_ID_HEVC || lavc_codec->id == AV_CODEC_ID_AV1) &&
+                              source && source->comp[0].depth == 10 &&
+                              !ctx->hwdec.copying &&
+                              ctx->hwdec.pix_fmt == AV_PIX_FMT_DRM_PRIME;
+         if (((high_depth || main10) && !direct_main10) || non_420) {
 @@ -876,7 +879,8 @@ static void init_avctx(struct mp_filter
          if (direct_main10)
              ctx->prefer_v4l2_ubwc = true;

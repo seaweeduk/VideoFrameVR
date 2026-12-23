@@ -1804,7 +1804,7 @@ static av_cold int v4l2_decode_init(AVCodecContext *avctx)
     // bit-depth conversion and can make firmware access invalid DPB memory.
     const AVPixFmtDescriptor *source = av_pix_fmt_desc_get(priv->source_pix_fmt);
     priv->capture_10bit = source && source->comp[0].depth == 10 &&
-                         avctx->codec_id == AV_CODEC_ID_HEVC;
+                         (avctx->codec_id == AV_CODEC_ID_HEVC || avctx->codec_id == AV_CODEC_ID_AV1);
     // AV1 of unknown format needs its av1C to say Main, 8-bit 4:2:0.
     const uint8_t *av1c = avctx->extradata;
     const int av1_8bit = avctx->extradata_size >= 4 && av1c[0] == 0x81 &&

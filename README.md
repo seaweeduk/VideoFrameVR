@@ -30,7 +30,7 @@ decoding supports NVIDIA, with experimental AMD support on Mesa 26.1+.
   you hear how each cinema sounds from your seat.
 - **Hardware decoding** on the Steam Frame: 8K 60 fps HEVC (8-bit and 10-bit)
   and H.264 without dropped frames, tested up to 150 Mbit/s over SMB. AV1
-  (8-bit) needs SteamOS 0.5.10+.
+  (8-bit and 10-bit) needs SteamOS 0.5.10+.
   Video goes straight from the decoder to the GPU without a copy through the CPU.
 - **Eye-tracked foveated rendering** keeps the picture sharp where you look.
   The Steam Frame defaults to 3780 × 3780 pixels per eye at 120 Hz, with settings

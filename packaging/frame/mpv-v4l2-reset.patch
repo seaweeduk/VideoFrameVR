@@ -701,8 +701,8 @@
 +    if (!linear && modifier != DRM_FORMAT_MOD_QCOM_COMPRESSED)
 +        return true;
 +    bool held = linear || (src->layers[0].nb_planes == 2 &&
-+                           (src->layers[0].format == DRM_FORMAT_P010 ? e->accept_q10c
-+                                                                     : e->accept_q08c));
++                           (src->layers[0].format == DRM_FORMAT_P010
++                                ? e->accept_q10c && !((img->w | img->h) & 1) : e->accept_q08c));
 +    if (p->exported_id && frame->frame_id == p->exported_frame) {
 +        e->exported = 2;  // the app still holds it
 +        e->id = p->exported_id;
