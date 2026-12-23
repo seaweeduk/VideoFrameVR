@@ -201,8 +201,8 @@ bool PlayerSleep::setReleased(bool released) {
   return released;
 }
 
-void PlayerSleep::deferLoad(const std::string& path, double start) {
-  postponed_ = LoadLater{path, start};
+void PlayerSleep::deferLoad(const OpenRequest& request) {
+  postponed_ = LoadLater{request};
   postponedAt_ = nowSeconds();
 }
 

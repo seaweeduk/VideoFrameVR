@@ -201,7 +201,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::Quit: app.quit = true; break;
     case MenuCommand::OpenFile:
     case MenuCommand::OpenFileAt:
-      session.open(c.path, c.type == MenuCommand::OpenFileAt ? std::max(0.0, c.value) : -1);
+    case MenuCommand::Open:
+      session.open(openRequest(c));
       panel.open = false;
       session.openedByHand(c);
       break;

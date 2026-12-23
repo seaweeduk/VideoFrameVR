@@ -1,5 +1,7 @@
 #pragma once
 
+#include "open_request.h"
+
 #include <cstdint>
 #include <string>
 
@@ -118,7 +120,8 @@ struct MenuCommand {
               SetOriginUp, SetOriginRight,
               ToggleHideBars,  // no payload: Hide black bars (picture_bars.h), on or off
               SetScreenElevation,  // the flat screen's elevation, value: centimetres
-              ToggleDesktopPreview };  // no payload: headset view or black in the PC window
+              ToggleDesktopPreview,  // no payload: headset view or black in the PC window
+              Open };  // a video, as `open` asks
   Type type = None;
   // seconds (Seek, SeekTo), enum index, track id (0 = off), volume in percent,
   // 1 = only the downloaded copy (DeleteFile), picture value
@@ -151,10 +154,16 @@ struct MenuCommand {
   // EnterPin: the digits.
   std::string path;
   // SetFocus: the FocusControl; SeekTo: 1 = from the seek bar; SetupStash,
-  // SetStashServer; OpenFile, OpenFileAt: 1 = Shuffle from it, for the list it is
+  // SetStashServer; OpenFile, OpenFileAt, Open: 1 = Shuffle from it, for the list it is
   // opened from
   int option = 0;
+  // Open: what to open and what is known about it. OpenFile and OpenFileAt
+  // are the same with their path (and value) alone (openRequest()).
+  OpenRequest open;
 };
+
+// What an OpenFile, OpenFileAt or Open command asks to open.
+OpenRequest openRequest(const MenuCommand& c);
 
 // A value row (Menu::pointedRow()): which, by the command its field sends
 // (type and option), and its steps from one end of its range to the other.

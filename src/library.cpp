@@ -11,6 +11,7 @@
 #include "video_settings_json.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cmath>
@@ -59,7 +60,29 @@ bool byAddress(const std::string& location) {
   return isStream(location) || isPartialDownload(location);
 }
 
-// ... and of those, what keeps only settings and track choices: a link
+// The stream_key a video opened with a key is kept under:
+// "key:<issuer>/<id>", both percent-encoded but for letters, digits and
+// -._~. No address takes that form (a link's has "://", a partial
+// download's path starts with / or a locator's scheme), nor does an earlier
+// version's "youtube:<id>", and the encoded issuer holds no /.
+std::string keyStreamKey(const VideoKey& key) {
+  const auto encoded = [](const std::string& text) {
+    std::string out;
+    for (const unsigned char c : text) {
+      if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') {
+        out += static_cast<char>(c);
+      } else {
+        char hex[4];
+        std::snprintf(hex, sizeof hex, "%%%02X", c);
+        out += hex;
+      }
+    }
+    return out;
+  };
+  return "key:" + encoded(key.issuer) + "/" + encoded(key.id);
+}
+
+// What keeps only settings and track choices by address: a link
 // or a partial download. A Stash scene is its file's video.
 bool keptAlone(const std::string& location) {
   return isLink(location) || isPartialDownload(location);
@@ -902,9 +925,19 @@ bool Library::checkDue(const std::string& path, const FolderListing::Entry& e) {
   return true;
 }
 
+const std::string* Library::openKey(const std::string& address) const {
+  if (!openLink_ || openLink_->address != address) return nullptr;
+  const ByKey* byKey = std::get_if<ByKey>(&openLink_->by);
+  return byKey ? &byKey->streamKey : nullptr;
+}
+
 const Library::Video* Library::videoAt(const std::string& key, bool stream) const {
   if (waitingFor(key, stream)) return nullptr;
   if (stream) {
+    if (const std::string* byKey = openKey(key)) {
+      const auto it = byStream_.find(*byKey);
+      return it != byStream_.end() ? &videos_.at(it->second) : nullptr;
+    }
     if (const auto located = located_.find(key); located != located_.end()) {
       const auto it = byHash_.find(located->second);
       return it != byHash_.end() ? &videos_.at(it->second) : nullptr;
@@ -943,7 +976,7 @@ bool Library::known(const std::string& location) const {
 std::optional<TrackChoices> Library::trackChoices(const std::string& location) const {
   if (!available_ || location.empty()) return TrackChoices{};
   int64_t id;
-  if (isLink(location)) {
+  if (isLink(location) && !openKey(location)) {
     const auto it = byStream_.find(location);
     if (it == byStream_.end()) return TrackChoices{};
     id = it->second;
@@ -967,7 +1000,7 @@ void Library::rememberTracks(const std::string& location, const TrackChoices& ch
   if (!available_ || location.empty() || changes.empty()) return;
   Change c;
   c.tracks = changes;
-  if (!isLink(location)) return change(location, c);
+  if (!isLink(location) || openKey(location)) return change(location, c);
   // Don't queue these behind a link's fingerprint or redirect them to its content.
   const auto it = byStream_.find(location);
   apply(it != byStream_.end() ? it->second : addVideo("", location), c);
@@ -1075,8 +1108,14 @@ std::vector<std::pair<std::string, VideoRecord>> Library::ratedOrPlayed() const 
   return list;
 }
 
-void Library::open(const std::string& location) {
+void Library::open(const std::string& location, const std::optional<VideoKey>& key) {
   if (available_ && openLink_) close(openLink_->address);
+  if (available_ && isLink(location) && key) {
+    ++generation_;
+    openLink_ = OpenLink{location, ByKey{keyStreamKey(*key)}};
+    std::printf("Library: the link is kept by its key\n");
+    return;
+  }
   if (available_ && isLink(location)) {
     if (!isHttpLink(location)) return;  // nothing to find: its address's
     ++generation_;
@@ -1127,6 +1166,13 @@ Library::Change addressPart(Library::Change c) {
   c.plays = 0;
   c.resume = false;
   c.duration = false;
+  return c;
+}
+
+// ... and what a key keeps: settings, track choices and where it was left.
+Library::Change keyPart(Library::Change c) {
+  c.rating = false;
+  c.plays = 0;
   return c;
 }
 
@@ -1190,6 +1236,13 @@ void Library::change(const std::string& location, const Change& c) {
   }
   if (byAddress(location)) {
     const std::string key = keyOf(location);
+    if (const std::string* byKey = openKey(key)) {
+      const Change kept = keyPart(c);
+      if (kept.empty()) return;
+      const auto it = byStream_.find(*byKey);
+      apply(it != byStream_.end() ? it->second : addVideo("", *byKey), kept);
+      return;
+    }
     Fingerprinting* awaited = nullptr;
     if (openLink_ && openLink_->address == key) awaited = std::get_if<Fingerprinting>(&openLink_->by);
     if (awaited) {

@@ -3,6 +3,7 @@
 #include "bars_probe.h"
 #include "file_util.h"
 #include "library.h"
+#include "location.h"
 #include "menu_command.h"
 #include "menu_view.h"
 #include "running_video.h"
@@ -110,7 +111,10 @@ void PictureBars::collect() {
   if (!check.result(checked)) return;
   const bool current = stage == Stage::Checking && checked.path == running.currentFile;
   const auto* bars = std::get_if<BarsCheck>(&checked.answer);
-  if (bars) {
+  // A link no longer open may have been kept under a key or its content,
+  // which its address no longer leads to: its answer goes, and the check
+  // runs again when it next opens.
+  if (bars && (checked.path == running.currentFile || !isLink(checked.path))) {
     VideoSettings result;
     result.barsCheck = *bars;
     library.setSettings(checked.path, result, VideoSettings::kBarsCheck);

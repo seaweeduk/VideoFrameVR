@@ -1,6 +1,7 @@
 #pragma once
 
 #include "folder_listing.h"
+#include "open_request.h"  // VideoKey
 #include "oshash.h"
 #include "remote.h"  // remote::Entry
 #include "track_choices.h"
@@ -69,7 +70,9 @@ struct LibraryChange {
 // browser's unfinished download (isPartialDownload()), under its path: it is
 // never fingerprinted, as its content keeps changing. Records earlier
 // versions kept for YouTube videos ("youtube:<id>") stay in the file as
-// they are; no address matches them, and the lists show no links.
+// they are; no address matches them, and the lists show no links. A link
+// opened with a key (VideoKey) is kept under that instead, with its
+// settings, track choices and where it was left; its address is not read.
 //
 // The render loop never waits for it. load() reads the whole library into
 // memory once at startup; from then on every call here works on that copy
@@ -126,7 +129,7 @@ class Library {
   // The video's own settings; false if the library has none for it.
   bool settings(const std::string& location, VideoSettings& settings) const;
   // Null while the file's identity could still bring a choice. A link's
-  // choices always belong to its address, even after a successful range read.
+  // choices belong to its key, else its address even after a successful range read.
   std::optional<TrackChoices> trackChoices(const std::string& location) const;
   void rememberTracks(const std::string& location, const TrackChoices& changes);
   // Every fingerprinted video (not streams) by its oshash, with the format
@@ -178,9 +181,12 @@ class Library {
   // recorded; any other waits for the next change to read it again. An
   // http(s) link is fingerprinted on a thread of its own, and the link open
   // before it is closed: what waits goes to its content's video once the
-  // fingerprint comes, else to its address. Track choices always stay at
-  // the address.
-  void open(const std::string& location);
+  // fingerprint comes, else to its address. Track choices stay at the address.
+  // A link with a `key` is not fingerprinted: until it closes, its address
+  // is the key's video, which keeps its settings, track choices, resume position
+  // and duration (no plays or rating: no list shows it). For a file the key
+  // changes nothing.
+  void open(const std::string& location, const std::optional<VideoKey>& key = std::nullopt);
   // ... has stopped playing: an open link is no longer awaited or its
   // content's (opened again, it is fingerprinted again). Nothing for
   // anything else.
@@ -290,10 +296,15 @@ class Library {
   };
   struct ByContent {};
   struct ByAddress {};
+  struct ByKey {
+    std::string streamKey;  // its video's (keyStreamKey())
+  };
   struct OpenLink {
     std::string address;
-    std::variant<Fingerprinting, ByContent, ByAddress> by;
+    std::variant<Fingerprinting, ByContent, ByAddress, ByKey> by;
   };
+  // The key's video while the open link is known by one: its stream_key.
+  const std::string* openKey(const std::string& address) const;
   std::optional<OpenLink> openLink_;
   std::unique_ptr<Writer> writer_;
   std::shared_ptr<Checker> checker_;

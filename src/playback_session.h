@@ -3,6 +3,7 @@
 #include "after_video.h"
 #include "decoder_holders.h"
 #include "gesture_input.h"
+#include "open_request.h"
 #include "playback_failure.h"
 #include "video_check.h"
 #include "video_format.h"
@@ -39,6 +40,10 @@ struct PlaybackStatus {
   // While something is open: what it was opened as, before a downloaded
   // copy or a media server's stream took its place.
   const std::string& asked;
+  // ... the id of the key it was opened with, and its request's tag
+  // (OpenRequest); empty if none. Its title is PlaybackSession::title().
+  const std::string& key;
+  const std::string& tag;
   bool open;      // something is
   bool photo;     // ... a photo
   bool video;     // ... a video
@@ -79,10 +84,9 @@ class PlaybackSession {
   // What the command line gave: opened by poll() once the app isn't
   // locked, a Stash scene once Stash's catalog is there too.
   void start(const std::string& file) { startFile = file; }
-  // Opens a video with what is remembered about it. A video given
-  // `startAt` (seconds, 0 or more) starts there, and is not resumed where it
-  // was left.
-  void open(const std::string& requested, double startAt = -1);
+  // Opens a video as asked, with what is remembered about it. A video given
+  // a start starts there, and is not resumed where it was left.
+  void open(const OpenRequest& request);
   // ... chosen in the menu (MenuCommand::OpenFile, OpenFileAt), after open().
   void openedByHand(const MenuCommand& c);
   // Closes the running video or photo and leaves the scene empty, keeping
@@ -135,13 +139,16 @@ class PlaybackSession {
   // Worked out when asked: a command earlier in the frame may have opened
   // or closed a file.
   PlaybackStatus status() const;
+  // What is open is called: the title it was opened with, else a video's
+  // as the player has it (empty until known), a photo's link or file name.
+  std::string title() const;
   // While it opens or doesn't play; `decoder`: why the decoder refused the
   // video (DecoderRescue::busy()).
   LoadingNotice loadingNotice(decoder_holders::Busy decoder) const;
   // What plays has a record of its own: a file, a server's scene, or a
-  // link recognised by its content. Resume, plays and rating need one; any
-  // other link, and a partial download, is kept by its address, with its
-  // settings alone.
+  // link recognised by its content. Plays and rating need one, and resume
+  // one or a key (keepsPosition()); any other link, and a partial download,
+  // is kept by its address, with its settings alone.
   bool recognised() const;
 
  private:
@@ -182,6 +189,14 @@ class PlaybackSession {
   void recordArrived();
   // The format guessed (or what the check made of it), unless one was chosen by hand.
   void applyGuess();
+  // What the format is guessed as, below what the user chose for the video
+  // (applyGuess() keeps that): the one the open was given, else what the
+  // file's name and its size (0 x 0: not known yet) say. A given one is
+  // no guess by size, so the format check leaves it alone.
+  FormatGuess formatGuess(int width, int height, TwoViews views) const;
+  // The open's position is resumed and kept: asked to be, and the video has
+  // a record of its own or its link a key.
+  bool keepsPosition() const;
   // The format check of the open video, a moment after it settles; its
   // answer is kept for the video it looked at, whatever plays by then.
   void pollFormatCheck();
@@ -191,7 +206,7 @@ class PlaybackSession {
   bool wasAtEnd = false;
   int knownWidth = 0, knownHeight = 0;
   TwoViews knownViews = TwoViews::No;
-  FormatGuess guessed;  // from knownWidth x knownHeight
+  FormatGuess guessed;  // formatGuess(knownWidth, knownHeight)
   VideoCheck eyesCheck;
   // The format check of the open video (VideoCheck::Kind::EyesAlike): waiting for its start
   // time, running on the worker, or over for this opening (answered or not).
@@ -224,10 +239,10 @@ class PlaybackSession {
     uint64_t restarts = 0;
   };
   std::optional<NeighborLookup> neighbor;
-  // What the playing video was opened as, before a copy or Stash's stream
-  // took its place: Previous and Next go on from there through a list.
-  std::string openedAs;
-  double openedAt = -1;  // ... and the start it was given (open()'s startAt)
+  // How the playing video was asked for, with what it was opened as before
+  // a copy or Stash's stream took its place: Previous and Next go on from
+  // there through a list.
+  OpenRequest request_;
   // What happens when a video ends: the setting, or Repeat or Shuffle once
   // chosen in this run. Stash's Shuffle play makes it Shuffle until a video
   // is opened by hand or it is chosen again. Shuffle goes round a list once

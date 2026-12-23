@@ -450,8 +450,11 @@ static double nowSeconds() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void VideoPlayer::load(const std::string& path, double start) {
-  load(path, start, 0);
+void VideoPlayer::retry(const std::string& path, double start) {
+  OpenRequest again{path};
+  if (path == path_) again.title = title_;
+  again.start = start;
+  load(again, 0, path == path_ ? tracks_.remembered : TrackChoices{});
 }
 
 void VideoPlayer::roomShown() {
@@ -482,22 +485,19 @@ void VideoPlayer::resetTracks() {
   tracks_ = {};
 }
 
-void VideoPlayer::load(const std::string& path, double start, double leadIn,
+void VideoPlayer::load(const OpenRequest& request, double leadIn,
                        std::optional<TrackChoices> choices) {
   resetTracks();
   tracks_.remembered = std::move(choices);
-  loadMedia(path, start, leadIn);
+  loadMedia(request, leadIn);
 }
 
-void VideoPlayer::retry(const std::string& path, double start) {
-  load(path, start, 0, tracks_.remembered);
-}
-
-void VideoPlayer::loadMedia(const std::string& path, double start, double leadIn) {
+void VideoPlayer::loadMedia(const OpenRequest& request, double leadIn) {
+  const std::string& path = request.path;
   if (sleep_.closeUnsent())
     closeVideoForSleep(false);
   if (export_.close_pending && !videoReleaseComplete()) {
-    sleep_.deferLoad(path, start);
+    sleep_.deferLoad(request);
     startOpening(Postponed{});  // what is loaded isn't what is asked for
     return;
   }
@@ -506,7 +506,8 @@ void VideoPlayer::loadMedia(const std::string& path, double start, double leadIn
   ++sizeRequest_;
   ++loadRequest_;
   path_ = path;
-  lastPosition_ = start;
+  lastPosition_ = request.start.value_or(0);
+  title_ = request.title;
   discChapters_ = false;
   // A partial download here plays through its own reader (partial_stream),
   // so mpv doesn't find the subtitles beside it itself.
@@ -564,12 +565,14 @@ void VideoPlayer::loadMedia(const std::string& path, double start, double leadIn
   baseViewRight_ = !discOptions.empty();
   const bool off = tracks_.remembered && tracks_.remembered->subtitle &&
                    tracks_.remembered->subtitle->source == TrackChoice::Source::Off;
-  std::string startOption = "start=" + std::to_string(start) +
-      ",vid=auto,aid=auto,sid=" + (off ? "no" : "auto") + ",ab-loop-a=no,ab-loop-b=no,pause=" +
+  // Without a start, mpv's own: a live stream's newest part, where start=0
+  // would be its oldest.
+  std::string startOption = (request.start ? "start=" + std::to_string(*request.start) + "," : std::string()) +
+      "vid=auto,aid=auto,sid=" + (off ? "no" : "auto") + ",ab-loop-a=no,ab-loop-b=no,pause=" +
       (leadIn_ || (wasAsleep && sleep_.paused()) ? "yes" : "no") + discOptions;
   // A link is titled by its file name, not by its address and query.
   // %n% quotes n bytes as they are.
-  if (const std::string title = linkTitle(path); !title.empty())
+  if (const std::string title = request.title.empty() ? linkTitle(path) : request.title; !title.empty())
     startOption += ",force-media-title=%" + std::to_string(title.size()) + "%" + title;
   loadFile(bdmv::isDiscImage(path) ? bdmv::mpvUrl(path)
            : localPartial          ? partial_stream::mpvUrl(path)
@@ -1088,7 +1091,9 @@ void VideoPlayer::requestSeek(const SeekQueue::SeekRequest& request) {
 }
 
 void VideoPlayer::sendSeek() {
-  // A lead-in can hide the first decoded frame while a seek lands.
+  // A lead-in can hide the first decoded frame while a seek lands. A live
+  // stream's seeks stay in what its cache holds, and forward go no further
+  // than its newest part; none go while that isn't known.
   if (!seeks_.send(firstFrame_ == FirstFrame::Shown && loaded(), playback_.position, playback_.duration,
                    edge_.dropBeforeSeek(playback_.endReached)))
     return;
@@ -1752,7 +1757,7 @@ void VideoPlayer::runDeferred() {
       if (std::holds_alternative<PlayerSleep::StopLater>(next))
         stop();
       else if (const auto* later = std::get_if<PlayerSleep::LoadLater>(&next))
-        loadMedia(later->path, later->start, 0);
+        loadMedia(later->request, 0);
     } else if (sleep_.giveUpDeferred()) {
       failOpening(Failure::Error);
       std::fprintf(stderr, "Playback failed: previous decoder did not release\n");

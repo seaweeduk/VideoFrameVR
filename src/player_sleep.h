@@ -1,5 +1,6 @@
 #pragma once
 
+#include "open_request.h"
 #include "seek_queue.h"
 
 #include <cstdint>
@@ -100,12 +101,11 @@ class PlayerSleep {
   bool setReleased(bool released);
 
   // A load() or stop() waiting for the release.
-  void deferLoad(const std::string& path, double start);
+  void deferLoad(const OpenRequest& request);
   void deferStop();
   struct NoAction {};
   struct LoadLater {
-    std::string path;
-    double start = 0;
+    OpenRequest request;
   };
   struct StopLater {};
   using Postponed = std::variant<NoAction, LoadLater, StopLater>;

@@ -196,6 +196,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleHideBars: return "ToggleHideBars";
     case C::SetScreenElevation: return "SetScreenElevation";
     case C::ToggleDesktopPreview: return "ToggleDesktopPreview";
+    case C::Open: return "Open";
   }
   return nullptr;
 }
@@ -221,6 +222,25 @@ bool slotValid(int packed) {
 }
 
 // option: the ControllerType << 17 | Gesture::pack().
+// Text an open may carry: at most `most` bytes, with no control character.
+bool plainText(const std::string& text, size_t most) {
+  return text.size() <= most && std::none_of(text.begin(), text.end(), [](char ch) {
+           const auto c = static_cast<unsigned char>(ch);
+           return c < 0x20 || c == 0x7f;
+         });
+}
+
+bool openValid(const OpenRequest& r) {
+  const auto formatValid = [](const VideoFormat& f) {
+    return f.projection < Projection::kCount && f.stereo < StereoLayout::kCount &&
+           f.packing < Packing::kCount;
+  };
+  return !r.path.empty() && r.path.find('\0') == std::string::npos && plainText(r.title, 255) &&
+         (!r.format || formatValid(*r.format)) &&
+         (!r.key || (!r.key->issuer.empty() && !r.key->id.empty() && plainText(r.key->id, 255))) &&
+         (!r.start || within(*r.start, 0, 1e9)) && plainText(r.tag, 64);
+}
+
 bool gestureValid(int option) {
   const int type = option >> 17;
   const Gesture g = Gesture::unpack(option & 0x1ffff);
@@ -312,6 +332,8 @@ bool commandInRange(const MenuCommand& c) {
       return slotValid(c.option);
     case C::AddGesture: case C::ChangeGesture:
       return gestureValid(c.option);
+    case C::Open:
+      return openValid(c.open);
     // Any value: none, or one its handler keeps in range itself.
     case C::None: case C::TogglePause: case C::Seek: case C::SeekTo: case C::CycleLoop:
     case C::ToggleMute:
@@ -358,6 +380,14 @@ bool commandInRange(const MenuCommand& c) {
       return true;
   }
   return false;
+}
+
+OpenRequest openRequest(const MenuCommand& c) {
+  if (c.type == MenuCommand::Open) return c.open;
+  OpenRequest r{c.path};
+  // As DeoVR's remote sends it: a time, or 0 for from the start.
+  if (c.type == MenuCommand::OpenFileAt) r.start = std::max(0.0, c.value);
+  return r;
 }
 
 MenuCommand::Type viewpointCommand(ViewAxis axis) {
