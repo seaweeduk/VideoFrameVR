@@ -147,19 +147,24 @@ can see your sign-in too. See [Media servers and privacy](packaging/release/medi
 
 ### VideoFrameVR Relay
 
-[VideoFrameVR Relay](https://github.com/seaweeduk/VideoFrameVR-Relay) finds
-YouTube and Twitch streams. It's a separate app so its tools can update
-when sites change. You don't need it for files, shares or media servers.
+On Steam Frame, you can watch YouTube and Twitch by setting up Relay directly
+within VideoFrameVR, without a PC. VideoFrameVR downloads and installs Relay
+for you.
+
+[VideoFrameVR Relay](https://github.com/seaweeduk/VideoFrameVR-Relay) can also
+run on your PC, letting you send links and files to your headset.
 
 In **Settings → Relay**, turn on **Use Relay**.
 
-- **Steam Frame without a PC:** Choose **Set up** beside **This Frame**,
-  then **Install** and **Use this Frame**.
-- **PC VR or Steam Frame:** [Get Relay for Windows or Linux](https://github.com/seaweeduk/VideoFrameVR-Relay/releases/latest)
-  to send links and files. In the headset, choose **Add PC**, then **Pair**
+- **Steam Frame:** Choose **Set up** beside **This Frame**, then **Install**
+  and **Use this Frame**.
+- **PC VR or Steam Frame with a PC:** [Download Relay for Windows or Linux](https://github.com/seaweeduk/VideoFrameVR-Relay/releases/latest).
+  In the headset, choose **Add PC**, then **Pair**
   beside your PC. Enter the six digits shown on the PC. Choose **Pair** in
   the headset, then **Pair** on the PC.
-  The connection is encrypted. The PC can see and control what's playing.
+
+The connection to your PC is encrypted. A paired PC can see and control
+what's playing.
 
 ### Updating and uninstalling
 
