@@ -89,15 +89,55 @@ MovieTvResult<Ready> verifyConnection(const MovieTvServer& request, MovieTvBrows
   return reply;
 }
 
+// No saved address led to this server, or none suits its connection choice.
+// A stale one can now belong to another device, which fails its certificate
+// or identity check instead.
+bool missed(const MovieTvResult<Ready>& reply) {
+  const auto* error = std::get_if<MovieTvError>(&reply);
+  return error && (error->reason == Reason::Unreachable || error->reason == Reason::Certificate ||
+                   error->reason == Reason::WrongServer || error->reason == Reason::InvalidReply ||
+                   error->reason == Reason::ModeBlocked);
+}
+
+// A server's router or provider can change its address while we're away.
+// Ask the linked account, then try only what is new under the same checks.
+// The saved addresses stay unless one of the new ones reaches the server.
+MovieTvResult<Ready> findAgain(MovieTvServer server, Clock::time_point& nextLookup, MovieTvBrowse::Cancel cancel) {
+  auto reply = verifyConnection(server, cancel);
+  if (cancel || !missed(reply) || Clock::now() < nextLookup) return reply;
+  const auto& client = *movieTvClient(server.service);
+  auto lookup = client.currentAddresses(server, cancel);
+  // A server that stays off must not become a steady stream of lookups. One
+  // that failed because we're offline can follow as soon as we're back.
+  const auto* error = std::get_if<MovieTvError>(&lookup);
+  if (!error || error->reason != Reason::Unreachable) nextLookup = Clock::now() + std::chrono::minutes(5);
+  if (error) return reply;
+  auto& current = std::get<std::vector<MovieTvEndpoint>>(lookup);
+  const auto tried = std::exchange(server.addresses, {});
+  for (const auto& at : current)
+    if (movieTvPermits(client.service().abilities, server.mode, at.route) &&
+        std::find(tried.begin(), tried.end(), at) == tried.end())
+      server.addresses.push_back(at);
+  if (server.addresses.empty()) return reply;
+  auto moved = verifyConnection(server, cancel);
+  if (missed(moved)) return reply;
+  if (auto* ready = std::get_if<Ready>(&moved)) ready->server.addresses = std::move(current);
+  return moved;
+}
+
 // Only saved servers retry, and only after an unreachable response.
 // Dropping the entry cancels either the timer or the in-flight request.
 struct Reconnect {
   struct StableAfter { Clock::time_point at; };
   std::variant<Clock::time_point, Probe, StableAfter> state;
   std::chrono::seconds delay{2};
+  // Used by one probe at a time. A cancelled one can outlive this entry.
+  std::shared_ptr<Clock::time_point> nextLookup = std::make_shared<Clock::time_point>();
 
   void start(const MovieTvServer& server) {
-    state.emplace<Probe>([server](const auto& cancel) { return verifyConnection(server, cancel); });
+    state.emplace<Probe>([server, nextLookup = nextLookup](const auto& cancel) {
+      return findAgain(server, *nextLookup, cancel);
+    });
   }
 
   void wait() {
@@ -684,12 +724,21 @@ struct MovieTvServers::Impl {
     showChoices(std::move(servers), std::move(preferred));
   }
 
+  // Linking a saved server again starts from how it may already connect.
+  Mode savedMode(const MovieTvServer& offer) const {
+    for (const auto& s : store.servers)
+      if (s.service == offer.service && s.machineId == offer.machineId && s.shared == offer.shared &&
+          (offer.credentials.userId.empty() || s.credentials.userId == offer.credentials.userId))
+        return s.mode;
+    return Mode::Local;
+  }
+
   // Unreachable marks the preferred choice after a failed attempt.
   void showChoices(Candidates servers, std::string preferred, bool unreachable = false) {
     View::Choose list;
     for (const auto& s : servers)
       list.servers.push_back({s.id, s.name, s.shared, s.typed.empty() ? minimumMode(s) : Mode::Local,
-                              unreachable && s.id == preferred});
+                              unreachable && s.id == preferred, savedMode(s)});
     list.preferred = std::move(preferred);
     setup = std::move(servers);
     view.setup = std::move(list);
@@ -829,9 +878,11 @@ struct MovieTvServers::Impl {
         attempt.state = Reconnect::StableAfter{Clock::now() + std::chrono::seconds(30)};
         ready->server.id = old.id;
         ready->server.preferences = old.preferences;
-        if (old.name != ready->server.name || old.loginName != ready->server.loginName) {
+        if (old.name != ready->server.name || old.loginName != ready->server.loginName ||
+            old.addresses != ready->server.addresses) {
           old.name = ready->server.name;
           old.loginName = ready->server.loginName;
+          old.addresses = ready->server.addresses;
           save();
         }
         connect(std::move(*ready));

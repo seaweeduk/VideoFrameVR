@@ -14,8 +14,15 @@ std::string viewerId(const std::string& accountToken, const server_json::json& v
 MovieTvClient::Candidates linkedServers(const server_json::json& resources, const std::string& device,
                                         const std::string& accountToken, const server_json::json& viewer);
 
-// Only the anonymous identity request can try more than one of these.
 using Attempts = std::vector<MovieTvOrigin>;
 MovieTvResult<Attempts> attempts(const MovieTvServer& server);
+
+// Ask every permitted address of a linked server who it is, all at once,
+// without an account or device identifier. Prefers the LAN, then a direct
+// remote route, and tries Plex Relay only if neither leads to the server.
+// If only other devices answer, returns the first for the caller to report.
+// Empty if nothing answers.
+std::optional<MovieTvOrigin> nearest(const Attempts& origins, const std::string& machineId,
+                                     MovieTvBrowse::Cancel cancel);
 
 }  // namespace plex

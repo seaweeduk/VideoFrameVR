@@ -66,8 +66,7 @@ server_http::Candidate candidate(const MovieTvOrigin& origin, const std::string&
                         "X-Plex-Device: Linux", "X-Plex-Platform: " + platform}, origin.resolveIp};
 }
 
-// One worker operation. Try alternate addresses only for the anonymous
-// identity request. Pin every subsequent call to the address that answered.
+// One worker operation, always on one address.
 class Requests {
  public:
   static constexpr long kTimeoutMs = 8000;
@@ -76,10 +75,9 @@ class Requests {
     at_.push_back(candidate({"https://plex.tv", MovieTvRoute::Remote, {}}, device, "Linux", "application/json"));
   }
 
-  Requests(const MovieTvServer& server, Cancel cancel, const plex::Attempts& origins)
+  Requests(const MovieTvServer& server, Cancel cancel, const MovieTvOrigin& origin)
       : cancel_(cancel), unverified_(server.unverifiedHost), typed_(!server.typed.empty()) {
-    for (const auto& origin : origins)
-      at_.push_back(candidate(origin, server.credentials.deviceId, "Linux", "application/json"));
+    at_.push_back(candidate(origin, server.credentials.deviceId, "Linux", "application/json"));
   }
 
   Requests(const MovieTvServer& server, const MovieTvOrigin& origin, Cancel cancel,
@@ -92,7 +90,6 @@ class Requests {
     }
   }
 
-  size_t selected() const { return selected_; }
   void authorize(const std::string& token) {
     at_.front().headers.push_back("X-Plex-Token: " + token);
   }
@@ -168,11 +165,6 @@ class Requests {
       return Error{Reason::TrackUnavailable};
     if (result.status >= 500 || result.status == 408) return Error{Reason::Unreachable};
     if (result.status < 200 || result.status >= 300) return Error{Reason::InvalidReply};
-    if (at_.size() > 1) {
-      selected_ = result.candidate;
-      std::swap(at_.front(), at_[selected_]);
-      at_.resize(1);
-    }
     return body;
   }
 
@@ -190,7 +182,6 @@ class Requests {
   bool typed_ = false;  // Only a manual entry may show the host for a certificate exception.
   bool cloud_ = false;  // The account credential never follows a redirect, even within plex.tv.
   std::vector<server_http::Candidate> at_;
-  size_t selected_ = 0;
   std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl_{nullptr, curl_easy_cleanup};
 };
 
@@ -199,6 +190,7 @@ bool fullViewer(const json& viewer) {
          (!viewer.contains("anonymous") || viewer.at("anonymous") == false);
 }
 
+// A new link passes its approved PIN. A later lookup has only the token.
 MovieTvResult<Candidates> resources(Requests& requests, const std::string& device, const json& pin) {
   const auto token = text(pin, "authToken");
   if (!validToken(token)) return Error{Reason::InvalidReply};
@@ -219,11 +211,10 @@ MovieTvResult<Candidates> resources(Requests& requests, const std::string& devic
   auto servers = plex::linkedServers(list, device, token, viewer);
   if (servers.empty()) return Error{Reason::NoServers};
   // The chooser is transient. Only the verified selection enters the store.
-  if (fullViewer(viewer)) {
-    const auto account = std::make_shared<const std::string>(token);
-    for (auto& server : servers)
-      if (server.shared) server.credentials.plexAccount = account;
-  }
+  const auto account = std::make_shared<const std::string>(token);
+  const bool full = fullViewer(viewer);
+  for (auto& server : servers)
+    if (!server.shared || full) server.credentials.plexAccount = account;
   return servers;
 }
 
@@ -498,11 +489,17 @@ class PlexClient final : public MovieTvClient {
     auto options = plex::attempts(server);
     if (auto* error = std::get_if<Error>(&options)) return *error;
     const auto& origins = std::get<plex::Attempts>(options);
-    Requests requests(server, cancel, origins);
+    auto origin = origins.front();
+    if (origins.size() > 1) {
+      auto found = plex::nearest(origins, server.machineId, cancel);
+      if (!found) return Error{Reason::Unreachable};
+      origin = std::move(*found);
+    }
+    // The check is repeated on the chosen address before it gets the grant.
+    Requests requests(server, cancel, origin);
     auto checked = identity(requests, server.machineId);
     if (auto* error = std::get_if<Error>(&checked)) return *error;
     const auto& info = std::get<json>(checked);
-    const auto& origin = origins[requests.selected()];
 
     bool canDownload = false;
     bool retryDownloadCheck = false;
@@ -535,6 +532,20 @@ class PlexClient final : public MovieTvClient {
     return ready;
   }
 
+  MovieTvResult<std::vector<MovieTvEndpoint>> currentAddresses(const MovieTvServer& server,
+                                                               Cancel cancel) const override {
+    const auto& grant = server.credentials;
+    if (!server.typed.empty() || !grant.plexAccount) return std::vector<MovieTvEndpoint>{};
+    Requests requests(grant.deviceId, cancel);
+    auto reply = resources(requests, grant.deviceId, {{"authToken", *grant.plexAccount}});
+    if (auto* error = std::get_if<Error>(&reply)) return *error;
+    for (auto& offer : std::get<Candidates>(reply))
+      if (offer.machineId == server.machineId && offer.shared == server.shared &&
+          (!offer.shared || offer.credentials.userId == grant.userId))
+        return std::move(offer.addresses);
+    return std::vector<MovieTvEndpoint>{};
+  }
+
   MovieTvResult<MovieTvHome> home(const MovieTvServer& server, const MovieTvOrigin& origin,
                                   Cancel cancel) const override {
     Requests requests(server, origin, cancel);
@@ -547,7 +558,7 @@ class PlexClient final : public MovieTvClient {
     if (cancel || !plex::deleteTarget(server, origin, target) ||
         !plex::authorizedOrigin(server, origin, "Linux", "application/json")) return Error{Reason::DeleteDenied};
     constexpr auto check = Requests::Method::DeleteCheck;
-    Requests requests(server, cancel, {origin});
+    Requests requests(server, cancel, origin);
     auto checked = identity(requests, server.machineId, check);
     if (auto* error = std::get_if<Error>(&checked)) return *error;
     const auto& info = std::get<json>(checked);
@@ -647,7 +658,7 @@ class PlexClient final : public MovieTvClient {
 
     // Even when the bytes might already exist locally, recheck this exact
     // connection, viewer and section. Never try an alternate address here.
-    Requests requests(server, cancel, {origin});
+    Requests requests(server, cancel, origin);
     auto checked = identity(requests, server.machineId);
     if (auto* error = std::get_if<Error>(&checked)) return *error;
     if (server.shared) {

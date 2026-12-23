@@ -165,6 +165,8 @@ void Menu::Impl::MovieTvPages::Login::sync(Impl& m, const View& view) {
       const auto& list = std::get<View::Choose>(setup);
       if (form.server.empty() && !list.preferred.empty()) {
         form.choice = list.preferred;
+        for (const auto& server : list.servers)
+          if (server.id == list.preferred) form.mode = server.mode;
         focus(m, Form::Review);
       } else focus(m, Form::Choosing);
     }

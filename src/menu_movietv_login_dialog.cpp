@@ -226,15 +226,17 @@ void Menu::Impl::MovieTvPages::Login::Sheet::choices(const View::Choose& list) {
     std::string name = server.name;
     if (std::count_if(servers.begin(), servers.end(), same) > 1)
       name = std::to_string(std::count_if(servers.begin(), servers.begin() + i + 1, same)) + " · " + name;
-    auto review = [&m = m, id = server.id] {
+    auto review = [&m = m, id = server.id, mode = server.mode] {
       auto& form = m.settingsPages_.movieTv.form;
       form.choice = id;
-      if (form.server.empty()) form.mode = Mode::Local;
+      if (form.server.empty()) form.mode = mode;
       focus(m, Form::Review);
       return MenuCommand{};
     };
     if (direct) {
-      auto connect = [id = server.id] { return MenuCommand{MenuCommand::ChooseMovieTv, 0, id}; };
+      auto connect = [id = server.id, mode = server.mode] {
+        return MenuCommand{MenuCommand::ChooseMovieTv, 0, id, static_cast<int>(mode)};
+      };
       row(name, detail, {m.text().network.connect, name, connect, false, true}, review);
     } else row(name, detail, {t.review, name, review});
   }

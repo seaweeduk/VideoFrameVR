@@ -7,7 +7,9 @@
 #include <glib.h>
 
 #include <algorithm>
+#include <chrono>
 #include <map>
+#include <memory>
 #include <set>
 #include <string_view>
 #include <utility>
@@ -40,6 +42,8 @@ using server_json::array;
 using server_json::flag;
 using server_json::json;
 using server_json::text;
+using namespace std::chrono_literals;
+using Clock = std::chrono::steady_clock;
 
 constexpr size_t kMaxAddresses = 12;
 constexpr std::string_view kViewerPrefix = "viewer:";
@@ -153,7 +157,8 @@ std::optional<Offer> endpoint(const json& row, bool httpsRequired) {
   return Offer{std::move(result), family};
 }
 
-int priority(const MovieTvEndpoint& at) {
+template <typename At>
+int priority(const At& at) {
   if (at.route == Route::Relay) return 3;
   if (at.route == Route::Remote) return 2;
   return at.base.compare(0, 8, "https://") == 0 ? 0 : 1;
@@ -196,6 +201,136 @@ bool serverResource(const json& row) {
   const auto provides = "," + text(row, "provides") + ",";
   return provides.find(",server,") != provides.npos;
 }
+
+// A remote reply can beat a nearby server that is slow to wake. Give a
+// better route this long from the start before settling for the reply.
+constexpr auto kPreferNear = 750ms;
+constexpr auto kLimit = 20s;
+constexpr size_t kMaxReply = 64 * 1024;
+
+struct Probe {
+  enum class State { Waiting, Running, Missed, Answered, Verified };
+  MovieTvOrigin at;
+  int priority;
+  State state = State::Waiting;
+  std::string body = {};
+  std::shared_ptr<const server_http::FileRequest> request = {};
+  CURL* curl = nullptr;
+};
+
+size_t append(char* data, size_t size, size_t count, void* to) {
+  auto& body = *static_cast<std::string*>(to);
+  const size_t bytes = size * count;
+  if (bytes > kMaxReply - body.size()) return 0;
+  body.append(data, bytes);
+  return bytes;
+}
+
+// At most one transfer per saved address: a numeric retry waits for its
+// name to fail. The list itself is bounded when it is saved.
+class Race {
+ public:
+  Race(const Attempts& origins, const std::string& machineId) : machine_(machineId) {
+    for (const auto& at : origins) probes_.push_back({at, priority(at)});
+  }
+  Race(const Race&) = delete;
+  ~Race() {
+    for (auto& p : probes_) release(p);
+    curl_multi_cleanup(multi_);
+  }
+
+  std::optional<MovieTvOrigin> run(MovieTvBrowse::Cancel cancel) {
+    if (!multi_) return {};
+    const auto began = Clock::now();
+    bool relay = false;
+    start(relay);
+    while (!cancel && Clock::now() - began < kLimit) {
+      int running = 0;
+      if (curl_multi_perform(multi_, &running) != CURLM_OK) return {};
+      collect();
+      const auto* best = find(Probe::State::Verified);
+      const auto* pending = find(Probe::State::Running);
+      if (best && (!pending || pending->priority >= best->priority || Clock::now() - began >= kPreferNear))
+        return best->at;
+      if (!pending) {
+        if (relay) break;
+        start(relay = true);
+        continue;
+      }
+      curl_multi_poll(multi_, nullptr, 0, 50, nullptr);
+    }
+    const auto* other = find(Probe::State::Answered);
+    if (cancel || !other) return {};
+    return other->at;
+  }
+
+ private:
+  // The attempts are in order of preference.
+  const Probe* find(Probe::State state) const {
+    const auto it = std::find_if(probes_.begin(), probes_.end(), [&](const auto& p) { return p.state == state; });
+    return it == probes_.end() ? nullptr : &*it;
+  }
+
+  void start(bool relay) {
+    for (auto& p : probes_)
+      if (p.at.resolveIp.empty() && (p.at.route == Route::Relay) == relay) start(p);
+  }
+
+  void start(Probe& p) {
+    p.state = Probe::State::Missed;
+    p.request = server_http::FileRequest::make({p.at.base, {"Accept: application/json"}, p.at.resolveIp},
+                                               "/identity", {});
+    p.curl = curl_easy_init();
+    if (!p.request || !p.curl || !p.request->start(p.curl)) return;
+    curl_easy_setopt(p.curl, CURLOPT_PRIVATE, &p);
+    curl_easy_setopt(p.curl, CURLOPT_WRITEFUNCTION, append);
+    curl_easy_setopt(p.curl, CURLOPT_WRITEDATA, &p.body);
+    curl_easy_setopt(p.curl, CURLOPT_ACCEPT_ENCODING, "");
+    curl_easy_setopt(p.curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(p.curl, CURLOPT_CONNECTTIMEOUT_MS, 1500L);
+    curl_easy_setopt(p.curl, CURLOPT_TIMEOUT_MS, 8000L);
+    // One stuck name lookup must not hold up the other addresses.
+    curl_easy_setopt(p.curl, CURLOPT_QUICK_EXIT, 1L);
+    if (curl_multi_add_handle(multi_, p.curl) == CURLM_OK) p.state = Probe::State::Running;
+  }
+
+  void release(Probe& p) {
+    if (!p.curl) return;
+    curl_multi_remove_handle(multi_, p.curl);
+    curl_easy_cleanup(std::exchange(p.curl, nullptr));
+  }
+
+  void collect() {
+    int left = 0;
+    while (const auto* message = curl_multi_info_read(multi_, &left)) {
+      if (message->msg != CURLMSG_DONE) continue;
+      const auto code = message->data.result;
+      Probe* p = nullptr;
+      long status = 0, sent = 0;
+      curl_easy_getinfo(message->easy_handle, CURLINFO_PRIVATE, &p);
+      curl_easy_getinfo(p->curl, CURLINFO_RESPONSE_CODE, &status);
+      curl_easy_getinfo(p->curl, CURLINFO_REQUEST_SIZE, &sent);
+      release(*p);
+      const bool missed = !sent && (code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_COULDNT_CONNECT ||
+                                    code == CURLE_OPERATION_TIMEDOUT);
+      p->state = missed ? Probe::State::Missed : Probe::State::Answered;
+      if (code == CURLE_OK && status == 200 && machine(p->body) == machine_) p->state = Probe::State::Verified;
+      const auto next = p + 1;
+      if (missed && next != probes_.data() + probes_.size() && next->at.base == p->at.base &&
+          next->state == Probe::State::Waiting)
+        start(*next);
+    }
+  }
+
+  static std::string machine(const std::string& body) {
+    const auto data = json::parse(body, nullptr, false);
+    return text(server_json::member(data, "MediaContainer"), "machineIdentifier");
+  }
+
+  const std::string& machine_;
+  std::vector<Probe> probes_;  // fixed once made: transfers point into it
+  CURLM* multi_ = curl_multi_init();
+};
 
 }  // namespace
 
@@ -319,6 +454,11 @@ MovieTvResult<Attempts> attempts(const MovieTvServer& server) {
   }
   if (result.empty()) return Error{Reason::ModeBlocked};
   return result;
+}
+
+std::optional<MovieTvOrigin> nearest(const Attempts& origins, const std::string& machineId,
+                                     MovieTvBrowse::Cancel cancel) {
+  return Race(origins, machineId).run(cancel);
 }
 
 }  // namespace plex

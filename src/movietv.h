@@ -415,6 +415,7 @@ struct MovieTvView {
     bool shared = false;
     MovieTvMode minimum = MovieTvMode::Local;  // informs the choice, never changes it
     bool unreachable = false;  // the last attempt with this choice could not reach the server
+    MovieTvMode mode = MovieTvMode::Local;  // selected first: the saved choice for a server linked again
     const std::string& displayName() const { return name; }
   };
   struct Choose {
