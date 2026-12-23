@@ -890,6 +890,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.focusStatus.unavailable = "自动对焦不可用，深度估算器未能启动";
   s.releaseUpdate.offer = "%s 已可用。应用将重启以完成更新。";
   s.releaseUpdate.downloading = "正在下载 %s…";
+  s.releaseUpdate.installing = "正在安装 %s…";
   s.releaseUpdate.restarting = "正在重启以使用 %s…";
   s.releaseUpdate.ready = "重启应用以使用 %s";
   s.releaseUpdate.downloadFailed = "无法安装更新。请检查网络连接和可用空间。";

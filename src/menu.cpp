@@ -296,7 +296,8 @@ void Menu::Impl::updateBeforeSwap(const MenuView& view, const Accent& accent, bo
   const auto& [brightness, contrast, saturation, balance, matchColour, matchBrightness, zoom,
                viewpoint, opacity, sharpen, audioOffsetMs, soundstageWidth, roomEffect, surroundDb, lfeDb,
                audioTrimMs, screen, subtitleSize, subtitleRaise,
-               subtitleDistance, menuNearest, menuDistance, seatedEyeHeight, pointerHue, appFps] =
+               subtitleDistance, menuNearest, menuDistance, seatedEyeHeight, pointerHue, appFps,
+               updateReceived] =
       static_cast<const MenuViewRows&>(view);
   if (brightness != view_.brightness) sliderChanged(MenuCommand::SetBrightness);
   if (contrast != view_.contrast) sliderChanged(MenuCommand::SetContrast);
@@ -351,6 +352,9 @@ void Menu::Impl::updateBeforeSwap(const MenuView& view, const Accent& accent, bo
     currentGeneration_ = library_->generation();
   }
   if (appFps != view_.appFps) stripDirty_ = true;
+  if (updateReceived != view_.updateReceived && dialog_ == Dialog::Update)
+    browserChanged(dialogShown_.y, dialogShown_.y + dialogShown_.h, dialogShown_.x,
+                   dialogShown_.x + dialogShown_.w);
   if (view.battery != view_.battery && strip_.batteryX)  // its own box, kept for it before Quit
     stripChanged(*strip_.batteryX - 4, strip::kTabsY - 4, *strip_.batteryX + batteryRoom() + 4,
                  strip::kTabsY + strip::kTabsH + 4);

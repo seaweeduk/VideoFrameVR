@@ -890,6 +890,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.focusStatus.unavailable = "Automático indisponível (falha ao iniciar estimativa de profundidade)";
   s.releaseUpdate.offer = "%s está disponível. O app reinicia para concluir a atualização.";
   s.releaseUpdate.downloading = "Baixando %s …";
+  s.releaseUpdate.installing = "Instalando %s …";
   s.releaseUpdate.restarting = "Reiniciando com %s …";
   s.releaseUpdate.ready = "Reinicie o app para usar %s";
   s.releaseUpdate.downloadFailed = "Não foi possível instalar. Verifique a conexão e o espaço livre.";

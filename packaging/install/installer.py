@@ -502,14 +502,23 @@ def offline_folders():
 
 # In-app updates: the newest published GitHub release that has an installer file.
 
-def github(url, destination=None):
+def github(url, destination=None, progress=lambda received, total: None):
+    """The JSON at `url`, or its bytes into `destination`; a total of 0 is unknown."""
     request = urllib.request.Request(url, headers={"User-Agent": APP_ID + "-updater"})
     with urllib.request.urlopen(request, timeout=20) as response:
         if not response.url.startswith("https://"):
             raise InstallError("The update address is not secure.")
         if destination is None:
             return json.loads(response.read(4 * 1024 ** 2))
-        shutil.copyfileobj(response, destination)
+        total = int(response.headers.get("Content-Length") or 0)
+        received = reported = 0
+        while block := response.read(64 * 1024):
+            destination.write(block)
+            received += len(block)
+            if time.monotonic() - reported >= 0.5:
+                reported = time.monotonic()
+                progress(received, total)
+        progress(received, total)
 
 
 def newest_release():
@@ -523,7 +532,7 @@ def newest_release():
     raise InstallError("No published release was found.")
 
 
-def stage_delta(asset, staging, base, target):
+def stage_delta(asset, staging, base, target, progress):
     import delta
 
     digest = asset.get("digest")
@@ -534,7 +543,7 @@ def stage_delta(asset, staging, base, target):
         raise ValueError("Unexpected installed release path")
     patch = staging / "update.delta"
     with patch.open("wb") as output:
-        github(asset["browser_download_url"], output)
+        github(asset["browser_download_url"], output, progress)
     sha = hashlib.sha256()
     with patch.open("rb") as source:
         for block in iter(lambda: source.read(1024 ** 2), b""):
@@ -552,7 +561,7 @@ def stage_delta(asset, staging, base, target):
     return extracted, helper, metadata
 
 
-def update(current, release, url):
+def update(current, release, url, progress):
     base, target = current["version"], release["tag_name"]
     name = f"Update-{APP_NAME}-{base}-to-{target}-{machine()}.delta"
     asset = next((a for a in release.get("assets", []) if a.get("name") == name), None)
@@ -563,7 +572,7 @@ def update(current, release, url):
             with tempfile.TemporaryDirectory(prefix=".stage-", dir=ROOT) as temporary:
                 log("Installing " + name)
                 try:
-                    extracted, helper, metadata = stage_delta(asset, Path(temporary), base, target)
+                    extracted, helper, metadata = stage_delta(asset, Path(temporary), base, target, progress)
                 except NotEnoughSpace:
                     raise
                 except Exception as error:
@@ -576,8 +585,12 @@ def update(current, release, url):
         with tempfile.TemporaryDirectory(prefix=".download-", dir=ROOT) as temporary:
             download = Path(temporary) / "installer.desktop"
             with download.open("wb") as output:
-                github(url, output)
+                github(url, output, progress)
             return install_file(download, lambda f: None, target=target)
+
+
+def print_progress(received, total):
+    print(json.dumps({"received": received, "total": total}), flush=True)
 
 
 def helper_command(args):
@@ -596,7 +609,8 @@ def helper_command(args):
             version = release["tag_name"] if newer else version
         else:
             if newer:
-                version = update(current, release, url)
+                version = update(current, release, url,
+                                 print_progress if args.progress else lambda received, total: None)
             status = "ready"
         print(json.dumps({"status": status, "version": version, "message": ""}))
     except Exception as error:
@@ -780,6 +794,8 @@ def main():
                                             "save-diagnostics", "uninstall", "steam-job"))
     parser.add_argument("argument", nargs="?", help="gui, install: installer file; steam-job: add or remove")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--progress", action="store_true",
+                        help="update: a JSON line about twice a second while downloading")
     args = parser.parse_args()
     if args.command in ("check", "update"):
         return helper_command(args)

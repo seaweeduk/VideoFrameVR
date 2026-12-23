@@ -635,9 +635,20 @@ void Menu::Impl::layoutUpdateDialog(DialogLayout& dialog) {
   dialog.line(stashPrinted(state == State::Ready ? t.ready : t.offer, version));
   if (state == State::DownloadFailed)
     dialog.line(t.downloadFailed, Ink::Warn);
-  else if (state == State::Downloading || state == State::Restarting)
-    dialog.line(stashPrinted(state == State::Downloading ? t.downloading : t.restarting, version),
+  else if (state == State::Restarting)
+    dialog.line(stashPrinted(t.restarting, version), Ink::Strong, 3, true);
+  else if (state == State::Downloading) {
+    const uint64_t received = view_.updateReceived, total = view_.updateTotal;
+    dialog.line(stashPrinted(total && received == total ? t.installing : t.downloading, version),
                 Ink::Strong, 3, true);
+    if (total) {
+      dialog.room(kit::kSliderTrackH + 2 * kit::kSpaceTight, [this, received, total](double x, double y, double w) {
+        dialogShown_.barX = x, dialogShown_.barY = y + kit::kSpaceTight, dialogShown_.barW = w;
+        dialogShown_.barAt = static_cast<double>(received) / total;
+      });
+      dialog.line(sizeText(received) + " / " + sizeText(total));
+    }
+  }
   auto close = [this] {
     closeDialog();
     return MenuCommand{};

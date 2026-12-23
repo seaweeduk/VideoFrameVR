@@ -890,6 +890,7 @@ Strings japaneseStrings(const Strings& english) {
   s.focusStatus.unavailable = "自動調整不可（深度推定を開始できませんでした）";
   s.releaseUpdate.offer = "%sが利用可能です。アプリを再起動してアップデートを完了します。";
   s.releaseUpdate.downloading = "%sをダウンロード中…";
+  s.releaseUpdate.installing = "%sをインストール中…";
   s.releaseUpdate.restarting = "%sで再起動中…";
   s.releaseUpdate.ready = "%sを使うにはアプリを再起動してください";
   s.releaseUpdate.downloadFailed = "インストールできません。接続と空き容量を確認してください。";

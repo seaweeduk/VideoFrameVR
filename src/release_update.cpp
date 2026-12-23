@@ -79,6 +79,7 @@ void ReleaseUpdate::download() {
 void ReleaseUpdate::start(State running) {
   if (worker_.valid()) return;
   const bool update = running == State::Downloading;
+  received_ = total_ = 0;
   try {
     worker_ = std::async(std::launch::async, [this, update] { return run(update); });
     state_ = running;
@@ -158,7 +159,8 @@ ReleaseUpdate::Result ReleaseUpdate::run(bool update) {
       posix_spawnattr_setpgroup(&attributes, 0) == 0;
   char* argv[] = {const_cast<char*>(helper_.c_str()),
                   const_cast<char*>(update ? "update" : "check"),
-                  const_cast<char*>("--json"), nullptr};
+                  const_cast<char*>("--json"),
+                  update ? const_cast<char*>("--progress") : nullptr, nullptr};
   pid_t child = -1;
   const int spawned = configured
                           ? posix_spawn(&child, helper_.c_str(), &actions, &attributes, argv, environ)
@@ -168,7 +170,8 @@ ReleaseUpdate::Result ReleaseUpdate::run(bool update) {
   close(output[1]);
   if (spawned != 0) { close(output[0]); return {}; }
   HelperProcess process{child, output[0]};
-  const auto deadline = Clock::now() + (update ? std::chrono::seconds(600) : std::chrono::seconds(30));
+  const auto limit = update ? std::chrono::seconds(600) : std::chrono::seconds(30);
+  auto deadline = Clock::now() + limit;  // an update's starts again with each progress line
   std::string body;
   bool eof = false, failed = false, exited = false;
   int status = 0;
@@ -177,8 +180,17 @@ ReleaseUpdate::Result ReleaseUpdate::run(bool update) {
     char buffer[2048];
     const ssize_t n = read(output[0], buffer, sizeof(buffer));
     if (n > 0) {
-      if (body.size() + static_cast<size_t>(n) > kOutputLimit) { failed = true; break; }
       body.append(buffer, static_cast<size_t>(n));
+      // Progress lines are taken out as they arrive, which leaves the reply.
+      for (size_t end; update && (end = body.find('\n')) != std::string::npos; body.erase(0, end + 1)) {
+        const auto line = nlohmann::json::parse(body.begin(), body.begin() + end, nullptr, false);
+        if (!line.is_object() || !line.contains("received") || !line["received"].is_number_unsigned() ||
+            !line.contains("total") || !line["total"].is_number_unsigned()) break;
+        received_ = line["received"].get<uint64_t>();
+        total_ = line["total"].get<uint64_t>();
+        deadline = Clock::now() + limit;
+      }
+      if (body.size() > kOutputLimit) { failed = true; break; }
     } else if (n == 0) {
       eof = true;
     } else if (errno != EAGAIN && errno != EINTR) {

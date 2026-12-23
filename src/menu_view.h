@@ -212,6 +212,7 @@ struct MenuViewLayout {
   bool showWhatsNew = true;     // What's new opens after updates (Settings::showWhatsNew)
   ReleaseUpdate::State releaseUpdate = ReleaseUpdate::State::Disabled;
   std::string releaseVersion;
+  uint64_t updateTotal = 0;  // its download's bytes, once known: the dialog's progress bar shows
   DiagnosticsExport::State diagnostics = DiagnosticsExport::State::Idle;
   std::string diagnosticsResult;  // Saved: the zip's name. Sent: the sharing code.
   bool crashedLastRun = false;    // until its diagnostics are saved or sent
@@ -251,7 +252,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
                  freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
                  headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
-                 showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
+                 showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
                  relayStatus, twitchMuted, sponsorBlock, appLock,
                  downloadsTo, deletable, skip, timeline, otherServers] = v;
@@ -268,7 +269,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
                     freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
                     headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
-                    showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
+                    showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
                     relayStatus, twitchMuted, sponsorBlock, appLock,
                     downloadsTo, deletable, skip, timeline, *otherServers);
@@ -277,9 +278,9 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
 }
 inline bool operator!=(const MenuViewLayout& a, const MenuViewLayout& b) { return !(a == b); }
 
-// A change of one of these redraws only its own part: a slider's row, or
-// the strip (appFps). Menu::update() names each field: a new one doesn't
-// compile until it says what it redraws.
+// A change of one of these redraws only its own part: a slider's row, the
+// strip (appFps) or the update dialog (updateReceived). Menu::update() names
+// each field: a new one doesn't compile until it says what it redraws.
 struct MenuViewRows {
   // Picture settings of the running video.
   int brightness = 0, contrast = 0, saturation = 0;
@@ -299,6 +300,7 @@ struct MenuViewRows {
   int seatedEyeHeight = 0;      // cm relative to the seat
   int pointerHue = PointerColour{}.hue;  // Settings::pointer's, for Custom
   int appFps = 0;               // frames the app drew in the last second (0 = not known yet)
+  uint64_t updateReceived = 0;  // of updateTotal
 };
 
 // Shown on one page only, which compares them itself (Menu::PageKind's

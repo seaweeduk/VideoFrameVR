@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <future>
 #include <string>
 
@@ -25,6 +26,9 @@ class ReleaseUpdate {
   void restartAtExit();  // Restarting: the launcher starts the new release once the app quits
   State state() const { return state_; }
   const std::string& version() const { return version_; }
+  // Downloading: the bytes here so far and in all; 0 in all until known.
+  uint64_t received() const { return received_; }
+  uint64_t total() const { return total_; }
 
  private:
   struct Result {
@@ -36,6 +40,7 @@ class ReleaseUpdate {
   std::string helper_, launcher_, version_;
   State state_ = State::Disabled;
   std::atomic<bool> stop_{false};
+  std::atomic<uint64_t> received_{0}, total_{0};  // set by the worker
   std::future<Result> worker_;
 };
 
