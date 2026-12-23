@@ -605,7 +605,7 @@ void VideoPlayer::switchSource(const StreamSource& next, const std::string& prev
   // An unsuccessful open restores mpv's global pause value. Keep the
   // pause and start we asked for until a picture actually plays.
   if (!failed() && (!loading() || leadIn_)) again.paused = playback_.paused;
-  if (!again.live) again.start = lastPosition_;
+  if (!again.live) again.start = std::max(0.0, seeks_.destination(lastPosition_));
   reload(again);
 }
 
@@ -950,6 +950,10 @@ void VideoPlayer::setPaused(bool paused) {
     playback_.paused = paused;
     return;
   }
+  if (renewableRefused()) {
+    file_.paused = playback_.paused = paused;
+    return;
+  }
   if (sleep_.setPaused(paused, playback_)) return;
   if (providerInput()) {
     playback_.paused = paused;
@@ -963,6 +967,7 @@ void VideoPlayer::setPaused(bool paused) {
 void VideoPlayer::togglePause() {
   if (providerInput() || (leadIn_ && !failed())) return setPaused(!playback_.paused);
   if (sleep_.togglePause(playback_)) return;
+  if (renewableRefused()) return setPaused(!file_.paused);
   command("cycle pause");
 }
 
@@ -1883,6 +1888,9 @@ void VideoPlayer::pollEvents() {
         break;
     }
   }
+  // While the address is renewed, show what the retry will do. Closing
+  // the refused file can report mpv's global pause in the meantime.
+  if (renewableRefused()) playback_.paused = file_.paused;
   live_.tick(nowSeconds(), current_ && !loading(), playback_.paused);
   runDeferred();
   retryVideoTarget();

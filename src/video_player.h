@@ -353,6 +353,7 @@ class VideoPlayer {
   void timeOutLoad();
   void onLogMessage(const mpv_event* ev, bool readingStream);
   void rememberStreamPosition();
+  bool renewableRefused() const { return renewable() && failure_ == Failure::Refused; }
   void refuseStream();
   void onStartFile(const mpv_event* ev);
   void onFileLoaded();
