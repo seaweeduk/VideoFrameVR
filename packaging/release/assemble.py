@@ -138,6 +138,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "incorporated third-party material retains its applicable notices and license conditions.",
         "This build includes fork modifications as of " + metadata["modification_date"] + ".",
         "Source and library-replacement directions: SOURCE.txt.",
+        (app / "packaging/release/media-servers.txt").read_text(encoding="utf-8").strip(),
         "Noto Sans Condensed Medium/SemiBold, Noto Sans Mono Medium: notofonts/noto-fonts "
         "ffebf8c1ee449e544955a7e813c54f9b73848eac; SIL OFL-1.1; unmodified.",
     ]

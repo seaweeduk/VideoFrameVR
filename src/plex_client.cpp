@@ -1,3 +1,4 @@
+// Copyright © 2026 seaweeduk
 #include "plex_client.h"
 
 #include "movietv_client.h"
