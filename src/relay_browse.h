@@ -20,14 +20,17 @@ struct Grid {
   const Card* find(const std::string& id) const;
 };
 
+enum class Tail { None, Loading, Slow, Retry, Partial, End, More };
+
 struct BrowseView {
   uint64_t visit = 0;
   std::shared_ptr<const Directory> directory;
   const Source* source = nullptr;
   const Section* section = nullptr;
   Destination to;
-  std::string query;  // also shown while visiting a search result
-  bool back = false, more = false;
+  Search search;  // accepted search, or defaults for a new one
+  bool back = false;
+  Tail tail = Tail::None;
   Page::State state = Page::State::Loading;
   std::string message;
   std::shared_ptr<const Grid> grid;
@@ -37,14 +40,15 @@ struct BrowseView {
 using BrowseSnapshot = std::shared_ptr<const BrowseView>;
 
 struct BrowseAction {
-  enum class Type { Source, Section, Search, Enter, Creator, Back, Order, Language, Visible, Retry, More };
+  enum class Type { Source, Section, Search, Enter, Creator, Category, Back, Order, Language, Visible, Retry, More };
   Type type;
   uint64_t visit;
   std::string id;
   // Visible: the first whole card, its distance from the top in rows,
-  // and the end (exclusive) of the visible range.
+  // and the end (exclusive) of the range to keep loaded.
   double offset = 0;
   size_t end = 0;
+  std::optional<Search> search;
 };
 
 // Worker only. One visit per tab, including its own trail. Navigation
@@ -77,6 +81,7 @@ class RelayBrowse {
   };
   struct Tabs {
     std::string selected;
+    std::map<std::string, std::string> remembered;
     std::map<std::string, std::vector<Location>> trails;
     std::vector<std::string> recent;
   };
@@ -91,6 +96,9 @@ class RelayBrowse {
   std::shared_ptr<const Grid> restoring_;
   std::deque<std::shared_ptr<const Grid>> cache_;
   std::vector<Location>& trail();
+  void search(Search next);
+  void retry();
+  void unwind();
   void restore();
   void enter(Location location);
   void load();
@@ -101,9 +109,9 @@ class RelayBrowse {
   enum class Fetch { Idle, Pending, Reading, Waiting };
   Fetch fetch_ = Fetch::Idle;
   uint64_t generation_ = 0, visits_ = 0;
-  bool visible_ = false, dirty_ = false;
+  bool visible_ = false, dirty_ = false, expired_ = false;
   unsigned waits_ = 0;
-  Clock::time_point again_{};
+  Clock::time_point again_{}, slowAt_{};
 };
 
 }  // namespace relay

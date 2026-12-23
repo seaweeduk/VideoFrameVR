@@ -23,7 +23,23 @@ enum class ListLook {
   Section,     // a heading within a list (Offline's To go): semibold, dim, in line with the names
   Counted,     // a piece of a tools row's well: its label, then a count (`detail`), dim
   Badge,       // a label on a card's picture, from its top left corner ("VR · 8K"): not clickable
-  LiveBadge,   // ... a live one's: LIVE after a red dot, as the strip marks it
+  LiveBadge,   // white on red
+  FormatBadge,
+  Viewers,
+  Duration,
+  Category,
+  Channel,
+  ExactChannel,
+  ChannelLive,
+  ChannelLink,
+  Video,
+  LiveResult,
+  RelayTail,
+  SearchShade,
+  Device,
+  Sources,
+  Breadcrumb,
+  GroupTitle,
   Creator,     // a card's channel, with its picture and note
   Opening,     // over a card's picture while its video is looked up: dimmed, "Opening …" on it (or why it
                // can't be played, under a warning icon)

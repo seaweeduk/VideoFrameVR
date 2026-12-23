@@ -147,9 +147,10 @@ struct MenuCommand {
               // a saved or newly discovered PC (empty: cancel the attempt).
               ToggleRelay,  // option 1: confirmed stop of a dependent video, 2: cancel
               ForgetRelay, PairRelayAgain, ChooseRelay,
+              PreferRelay,  // path: saved PC to try first at startup, empty to clear
               // Menu only, no payload. A visit is a navigation press, never a page restore.
               VisitRelay, ChooseLocalRelay, RetryRelayTools, RetryLocalSync, RecoverRelayItem,
-              CheckRelayRelease, InstallRelay, CancelRelayInstall,
+              CheckRelayRelease, InstallRelay, CancelRelayInstall, RemoveLocalRelay,  // confirmed in Settings
               SetRelaySharing,  // path: connected PC id; value: 1 to share or retry, 0 to stop
               RetryRelaySave,  // no payload: retry saving paired PCs and permissions
               OpenRelaySources,  // path: optional item id from the local search list

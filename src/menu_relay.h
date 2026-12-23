@@ -16,19 +16,52 @@
 
 // The page's state, kept for the session while Relay is on.
 struct RelayMenu {
+  enum class Caller { Browser, Settings, Returning };
+  Caller caller = Caller::Browser;
+  struct Devices {
+    enum class View { List, Add, Frame, Computer, Confirm, Forget };
+    View view = View::List;
+    std::string pc;
+    size_t saved = 0, found = 0;
+    std::vector<RelayStatus::Found> discovered;
+    void discover(const std::vector<RelayStatus::Found>& pcs);
+  } devices;
+  struct Mark {
+    Menu::Impl::Icon icon;
+    double x, y;
+  };
+  std::vector<Mark> marks;
+  struct Rule { double x, y, width; };
+  std::vector<Rule> rules;
+  relay::SourcesView summary, presented;
+  struct Panel {
+    std::vector<Rule> rules;
+    double codeY = 0, busyY = 0;
+    std::string address, code;
+    int remaining = 0;
+  } panel;
+  int64_t tick = 0;
   relay::BrowseSnapshot shown;
-  std::string typed;   // the search's words, as typed
+  relay::Search draft;
+  std::string openAxis;  // which option owns the open Relay dropdown
   struct Row {
     int first, end;
-    bool heading;
+    double top, heading;
+    ListLook look;
+    int groupSize = 0;
   };
   std::vector<Row> rows;
   std::vector<int> rowOf;
-  bool grouped = false, children = false;
+  static constexpr double kTailHeight = 96;
+  double height = 0;
+  int results = 0, added = 0;
+  std::string channelPicture;
+  bool children = false;
   bool restore = true;
   ListPlace place;
   std::optional<double> reported;
-  void arrange(const relay::Grid& grid);
+  void arrange(const relay::BrowseView& view);
+  int rowAt(double y) const;
   struct Input {
     relay::SourcesView page;
     int index;
@@ -52,9 +85,16 @@ struct Menu::Impl::RelayPages {
   static void leave(Impl& m);
   static void layout(Impl& m);
   static void drawHeading(Impl& m, cairo_t* cr);
+  static void drawCard(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
+  static void drawTail(const Impl& m, cairo_t* cr, const Button& b);
   static void update(Impl& m, const MenuView& view);  // the page's own part of a new view
   // Each frame: the pictures that came; Relay switched off.
   static void advance(Impl& m);
+  static void drawMarks(const Impl& m, cairo_t* cr);
+  static void layoutDialog(Impl& m);
+  static void drawDialog(Impl& m, cairo_t* cr);
+  static Icon serviceIcon(const std::string& id);
+  static RelayMenu& state(Impl& m);
   // A card's picture key (Button::thumbPath), and what findPicture() and
   // pictureComing() say of one.
   static bool isPicture(const std::string& path);
@@ -69,14 +109,26 @@ struct Menu::Impl::RelayPages {
   static constexpr PageText kText{typed, setText, submitText, stopEditing};
 
  private:
-  static RelayMenu& state(Impl& m);
+  friend class RelayDialog;
+  static void syncDialog(Impl& m);
   static void follow(Impl& m);
   static void report(Impl& m);
+  static std::string named(const char* sentence, const std::string& name);
+  static MenuCommand navigate(Action type, uint64_t visit, std::string id = {});
+  struct Tools;
+  static MenuCommand editSearch(Impl& m, bool clear = false);
   static void layoutTools(Impl& m, const relay::BrowseView& view);
+  static Icon formatIcon(const std::string& id);
+  static std::string formatName(const relay::BrowseView& view, const std::string& id);
+  static std::string resultCount(const Impl& m, const relay::BrowseView& view);
+  static void layoutTail(Impl& m, const relay::BrowseView& view, double y);
+  static void layoutEmptySearch(Impl& m, const relay::BrowseView& view);
   static void layoutHeader(Impl& m, const relay::BrowseView* view);
+  static void layoutTrail(Impl& m, const relay::BrowseView& view, double right, const std::string& status);
   static void layoutChoices(Impl& m, const Button& opener, const std::vector<ToolPiece>& choices);
   static void layoutGrid(Impl& m, const relay::BrowseView& view);
-  static void layoutCard(Impl& m, const relay::Card& item, double x, double y, double w);
+  static void layoutCard(Impl& m, const relay::Card& item, ListLook look, double x, double y, double w);
+  static void layoutExact(Impl& m, const relay::Card& item, Button& b);
   static void layoutBadges(Impl& m, const relay::Card& item, const Button& b);
   static void layoutSources(Impl& m);
   static void clearInput(Impl& m);
@@ -84,19 +136,20 @@ struct Menu::Impl::RelayPages {
   static MenuCommand submitSource(Impl& m, const relay::SourcesView& page, int index, std::string value);
   static void openImportFolder(Impl& m, const std::string& path);
   static void layoutImport(Impl& m);
-  static void wantPictures(Impl& m, const relay::Grid& grid, int first, int end, double pictureW);
-  static void layoutLink(Impl& m);
+  static void wantPictures(Impl& m, const relay::Grid& grid, int first, int end);
+  static void layoutNoticeActions(Impl& m);
   static MenuCommand picker(Impl& m);
   // What the page says instead of a grid, centred where it would be:
   // where the link stands (its code while pairing), or the list's state.
+  enum class Prompt { None, Settings, Search };
   struct Notice {
     Icon icon = Icon::None;
     std::string heading, code, hint;
-    bool settings = false;  // a button to the Relay setting under it
+    Prompt prompt = Prompt::None;
   };
   static Notice notice(const Impl& m);
   struct NoticeBox {
-    double top, headingH, codeH, hintH, hintW, buttonY;
+    double top, headingY, codeY, codeH, hintY, hintW, buttonY;
   };
   static NoticeBox measure(const Impl& m, const Notice& n);
 };

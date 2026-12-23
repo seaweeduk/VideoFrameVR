@@ -2,6 +2,7 @@
 
 #include "deovr_json.h"
 
+#include <algorithm>
 #include <set>
 #include <type_traits>
 
@@ -31,10 +32,25 @@ std::vector<T> choices(const json& object, const char* key, size_t limit) {
     if constexpr (std::is_same_v<T, Source>) {
       item.sections = choices<Section>(entry, "sections", 32);
       if (item.id.empty() || item.sections.empty()) continue;
+      item.search = choices<Scope>(entry, "search", 16);
+      if (item.search.empty()) {
+        // Older peers accept one optional format and no scope.
+        auto& legacy = item.search.emplace_back();
+        auto filters = choices<Choice>(entry, "filters", 32);
+        if (!filters.empty()) legacy.options.push_back({{"format", "Format"}, std::move(filters), true});
+      }
+    } else if constexpr (std::is_same_v<T, Scope>) {
+      if (item.id.empty()) continue;
+      item.options = choices<Axis>(entry, "options", 8);
+    } else if constexpr (std::is_same_v<T, Axis>) {
+      item.choices = choices<Choice>(entry, "choices", 32);
+      if (item.id.empty() || item.choices.empty()) continue;
+      item.remembered = entry.contains("remembered") && entry["remembered"] == true;
     } else if constexpr (std::is_same_v<T, Section>) {
       if (item.id.empty()) continue;
       item.categories = field(entry, "kind") == "categories";
       item.orders = choices<Choice>(entry, "orders", 32);
+      item.scope = field(entry, "scope", 256);
     }
     out.push_back(std::move(item));
     if (out.size() == limit) break;
@@ -57,18 +73,22 @@ std::optional<Card> card(const json& j) {
     c.details = url(j, "details");
     if (c.details.empty()) return {};
     c.channel = field(j, "channel", 512);
-    c.category = field(j, "category", 512);
+    c.format = field(j, "format", 32);
     c.by = field(j, "by");
     c.avatar = url(j, "avatar");
     c.viewers = field(j, "viewers", 100);
+    c.views = field(j, "views", 100);
     if (auto it = j.find("length"); it != j.end() && it->is_number()) {
       const double seconds = it->get<double>();
       if (seconds > 0 && seconds < 1e9) c.length = seconds;
     }
-  } else if (kind == "channel") c.kind = Card::Kind::Channel;
-  else if (kind == "category") c.kind = Card::Kind::Category;
+  } else if (kind == "channel") {
+    c.kind = Card::Kind::Channel;
+    c.exact = j.contains("exact") && j["exact"] == true;
+  } else if (kind == "category") c.kind = Card::Kind::Category;
   else return {};
   c.live = j.contains("live") && j["live"] == true;
+  c.category = field(j, "category", 512);
   c.setup = j.contains("setup") && j["setup"] == true;
   c.picture = url(j, "picture");
   c.note = field(j, "note");
@@ -77,6 +97,27 @@ std::optional<Card> card(const json& j) {
 }
 
 }  // namespace
+
+const Scope* searchScope(const Source& source, const Search& search) {
+  for (const auto& scope : source.search)
+    if (scope.id == search.scope) return &scope;
+  return nullptr;
+}
+
+void selectScope(const Source& source, Search& search, const std::string& id) {
+  search.scope = id;
+  if (!searchScope(source, search)) search.scope = source.search.front().id;
+  // Keep the video's choices while inspecting channel matches. Only send
+  // options advertised for the selected scope.
+  for (const auto& scope : source.search) {
+    for (const auto& axis : scope.options) {
+      auto [it, inserted] = search.options.try_emplace(axis.id, axis.choices.front().id);
+      if (!inserted && std::none_of(axis.choices.begin(), axis.choices.end(),
+                                   [&](const Choice& c) { return c.id == it->second; }))
+        it->second = axis.choices.front().id;
+    }
+  }
+}
 
 std::optional<Directory> readDirectory(std::string_view body) {
   if (body.size() > kPageBytes) return {};
@@ -97,7 +138,21 @@ std::string browseRequest(const Source& source, const Section& section, const De
   const char* kind = to.kind == Kind::Channel ? "channel" : to.kind == Kind::Category ? "category"
                      : to.kind == Kind::Search ? "search" : "root";
   json j = {{"source", source.id}, {"section", section.id}, {"kind", kind}, {"id", to.id},
-            {"query", to.query}, {"order", to.order}, {"language", to.language}, {"cursor", cursor}};
+            {"query", to.search.query}, {"order", to.order}, {"language", to.language}, {"cursor", cursor}};
+  if (to.kind == Kind::Search) {
+    if (to.search.scope.empty()) {
+      auto it = to.search.options.find("format");
+      if (it != to.search.options.end()) j["filter"] = it->second;
+    } else if (const auto* scope = searchScope(source, to.search)) {
+      j["scope"] = scope->id;
+      j["options"] = json::object();
+      for (const auto& axis : scope->options) {
+        auto it = to.search.options.find(axis.id);
+        if (it != to.search.options.end()) j["options"][axis.id] = it->second;
+      }
+    }
+  }
+  if (to.kind == Kind::Channel && to.archive) j["scope"] = "archive";
   if (section.categories && to.kind == Kind::Root) j["recent"] = recent;
   return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
@@ -112,10 +167,13 @@ Page readPage(std::string_view body) {
   if (state == "ready") page.state = Page::State::Ready;
   else if (state == "loading") page.state = Page::State::Loading;
   else if (state == "needs") page.state = Page::State::Needs;
+  else if (state == "expired") page.failure = Page::Failure::Expired;
+  else if (state == "partial" || (state == "failed" && !items->empty())) page.failure = Page::Failure::Partial;
   page.message = field(j, "message");
   page.empty = field(j, "empty");
   page.next = field(j, "next", 16384);
   page.languages = choices<Choice>(j, "languages", 64);
+  page.orders = choices<Choice>(j, "orders", 32);
   for (const auto& item : *items)
     if (auto c = card(item)) page.items.push_back(std::move(*c));
   if (!items->empty() && page.items.empty()) return {};

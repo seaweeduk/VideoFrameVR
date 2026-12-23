@@ -56,7 +56,35 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
   cairo_set_line_width(cr, s * 0.08);
   cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
   switch (icon) {
+    case Icon::YouTube:
+      cairo_set_source_rgba(cr, 1, 0.12, 0.24, a);
+      roundedRect(cr, x, y + s * .15, s, s * .7, s * .16);
+      cairo_fill(cr);
+      cairo_set_source_rgba(cr, 1, 1, 1, a);
+      triangle(cr, x + s * .4, y + s * .33, x + s * .4, y + s * .67, x + s * .69, cy);
+      cairo_fill(cr);
+      break;
+    case Icon::Twitch:
+      beginIcon24(cr, x, y, s);
+      cairo_set_source_rgba(cr, .69, .5, 1, a);
+      cairo_move_to(cr, 4, 1);
+      for (auto [u, v] : {std::pair{23, 1}, {23, 15}, {17, 21}, {12, 21}, {9, 24},
+                          {6, 24}, {6, 21}, {1, 21}, {1, 5}})
+        cairo_line_to(cr, u, v);
+      cairo_close_path(cr);
+      cairo_move_to(cr, 6, 3);
+      for (auto [u, v] : {std::pair{21, 3}, {21, 14}, {18, 17}, {13, 17}, {10, 20}, {10, 17}, {6, 17}})
+        cairo_line_to(cr, u, v);
+      cairo_close_path(cr);
+      cairo_rectangle(cr, 11, 6, 2, 6);
+      cairo_rectangle(cr, 16, 6, 2, 6);
+      cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+      cairo_fill(cr);
+      cairo_restore(cr);
+      break;
     case Icon::Pin:
+    case Icon::Sort:
+    case Icon::Clock:
     case Icon::Shuffle:
     case Icon::Layers:
     case Icon::Film:
@@ -959,6 +987,7 @@ void Menu::Impl::batteryIcon(cairo_t* cr, double x, double y, double w, double h
 // overlap: those are faded through a temporary surface (drawButtons()).
 bool Menu::Impl::onePaint(Icon icon) {
   switch (icon) {
+    case Icon::YouTube:
     case Icon::FolderUp:  // its arrow cut out of the folder
     case Icon::Settings:
     case Icon::Recenter:
@@ -983,6 +1012,8 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Trash:
     case Icon::Power:
     case Icon::Globe:
+    case Icon::Sort:
+    case Icon::Clock:
     case Icon::FormatDome:
     case Icon::ProjFlat:
     case Icon::Proj180:
@@ -1027,6 +1058,7 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Info:
     case Icon::Headset:
     case Icon::Computer:
+    case Icon::Twitch:
     case Icon::StopAtEnd:
     case Icon::Repeat:
     case Icon::PlayNext:
@@ -1046,6 +1078,23 @@ bool Menu::Impl::onePaint(Icon icon) {
 
 void Menu::Impl::iconPath24(cairo_t* cr, Icon icon) {
   switch (icon) {
+    case Icon::Clock:
+      cairo_arc(cr, 12, 12, 9, 0, 2 * M_PI);
+      cairo_move_to(cr, 12, 6);
+      cairo_line_to(cr, 12, 12);
+      cairo_line_to(cr, 16, 14);
+      break;
+    case Icon::Sort:
+      for (int i = 0; i < 3; ++i) {
+        cairo_move_to(cr, 2, 5 + 6 * i);
+        cairo_line_to(cr, 15 - 4 * i, 5 + 6 * i);
+      }
+      cairo_move_to(cr, 18, 7);
+      cairo_line_to(cr, 18, 20);
+      cairo_move_to(cr, 14, 16);
+      cairo_line_to(cr, 18, 20);
+      cairo_line_to(cr, 22, 16);
+      break;
     case Icon::Pin:  // a pushpin
       cairo_move_to(cr, 8, 3);
       cairo_line_to(cr, 16, 3);

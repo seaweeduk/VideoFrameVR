@@ -2,6 +2,7 @@
 #include "menu_style.h"
 
 #include "menu_setup.h"
+#include "menu_relay.h"
 #include "menu_stash_covers.h"
 
 #include <pango/pangocairo.h>
@@ -406,6 +407,7 @@ void Menu::Impl::drawBrowser(cairo_t* cr) {
     heading(*this, cr);
   } else {
     drawGroups(cr);
+    if (relaySettingsShown()) RelayPages::drawMarks(*this, cr);
     if (controlsShown()) drawControls(cr);
   }
 

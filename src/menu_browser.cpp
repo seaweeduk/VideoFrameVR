@@ -48,6 +48,11 @@ void Menu::Impl::RelayPages::layoutImport(Impl& m) {
   for (const auto& ext : input.action().extensions) types += (types.empty() ? "" : "  ") + ext;
   m.contentTitle(input.action().label, dir, right, types);
   m.list_.top = kBrowserToolsY;
+  if (!input.action().hint.empty()) {
+    m.addLabel(kContentLeft + kit::kSpace, m.list_.top, kListWidth, kFileRowH,
+               input.action().hint, kit::kRowSize, true);
+    m.list_.top += kFileRowH;
+  }
   std::vector<ListItem> items;
   for (const auto& file : files.entries()) {
     ListItem row{file.name, false, nullptr};
@@ -60,9 +65,9 @@ void Menu::Impl::RelayPages::layoutImport(Impl& m) {
     };
     items.push_back(std::move(row));
   }
-  m.addList(items, kContentLeft, kFileRowH, static_cast<int>((kListBottom - kBrowserToolsY) / kFileRowH));
+  m.addList(items, kContentLeft, kFileRowH, static_cast<int>((kListBottom - m.list_.top) / kFileRowH));
   if (items.empty())
-    m.addLabel(kContentLeft + kit::kSpace, kBrowserToolsY, kListWidth, kFileRowH,
+    m.addLabel(kContentLeft + kit::kSpace, m.list_.top, kListWidth, kFileRowH,
                files.reading() ? m.text().loading : files.unavailable() ? m.text().folderUnavailable :
                m.text().relay.noImports, kit::kRowSize);
 }

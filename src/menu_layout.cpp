@@ -199,6 +199,7 @@ void Menu::Impl::closeDialog() {
 // The dialog box (DialogLayout) is centred on the browser's page, shown for
 // it if closed.
 void Menu::Impl::layoutDialog() {
+  if (dialog_ == Dialog::Relay) return RelayPages::layoutDialog(*this);
   const Strings& t = text();
   auto close = [this] {
     closeDialog();
@@ -348,6 +349,7 @@ void Menu::Impl::drawDialog(cairo_t* cr) {
       drawText(cr, t.text, x, t.y, w, t.h, t.size, t.bold, false, ink[0], ink[1], ink[2]);
   }
   if (dialog_ == Dialog::WhatsNew) drawWhatsNew(cr);
+  if (dialog_ == Dialog::Relay) RelayPages::drawDialog(*this, cr);
   if (dialog_ == Dialog::ChooseJob || dialog_ == Dialog::EditGesture) drawControlsDialog(cr);
   drawButtons(cr, kBrowser, true);
 }

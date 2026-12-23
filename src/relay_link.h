@@ -29,14 +29,18 @@ struct PlaybackStatus;
 struct RelayInstallStatus {
   enum class Phase {
     Unavailable, Idle, Checking, Offer, Downloading, Verifying, Staged, Current,
-    Restored, NoRelease, Network, Invalid, Storage, Busy
+    Restored, NoRelease, Network, Invalid, Storage, Busy, Removing, Removed, RemovalFailed
   };
   Phase phase = Phase::Unavailable;
   std::string installed, version;
   unsigned mib = 0, percent = 0;
+  bool bundled = false;
+  bool active() const {
+    return !installed.empty() && phase != Phase::Removed && phase != Phase::Removing && phase != Phase::RemovalFailed;
+  }
   bool operator==(const RelayInstallStatus& o) const {
     return phase == o.phase && installed == o.installed && version == o.version &&
-           mib == o.mib && percent == o.percent;
+           mib == o.mib && percent == o.percent && bundled == o.bundled;
   }
 };
 
@@ -63,8 +67,9 @@ struct RelayStatus {
     std::string id, name;
     bool pairAgain = false;
     bool pending = false;
+    bool online = false;
     bool operator==(const Found& o) const {
-      return id == o.id && name == o.name && pairAgain == o.pairAgain && pending == o.pending;
+      return id == o.id && name == o.name && pairAgain == o.pairAgain && pending == o.pending && online == o.online;
     }
   };
   std::vector<Found> saved, found;
@@ -72,9 +77,9 @@ struct RelayStatus {
   std::string preferred;  // the first PC to try on startup
   bool notFound = false;  // Looking: nothing found for a while
   enum class Sync : uint8_t {
-    Unavailable, Approval, Waiting, Offer, Pending, Sending, Current, Conflict, Failed, Storage, TooLarge
+    Approval, Waiting, Offer, Pending, Sending, Current, Conflict, Failed, Storage, TooLarge
   };
-  Sync sync = Sync::Unavailable;
+  Sync sync = Sync::Waiting;
   bool sharing = false;  // permission on this player, independent of the PC's approval
   bool saveFailed = false;
   enum class Local { Hidden, Stopped, Starting, Ready, Idle, Stopping, Failed };
@@ -85,12 +90,14 @@ struct RelayStatus {
   std::string progress;
   bool onDevice = false;  // current choice, independent of where the video plays
   bool confirmStop = false, recover = false;
+  std::shared_ptr<const relay::SourcesPage> summary;  // private setup root while Settings shows
+  std::chrono::steady_clock::time_point codeUntil;
   bool operator==(const RelayStatus& o) const {
     return link == o.link && name == o.name && code == o.code && refusal == o.refusal && found == o.found &&
            notFound == o.notFound && saved == o.saved && selected == o.selected && preferred == o.preferred &&
            sync == o.sync && sharing == o.sharing && saveFailed == o.saveFailed &&
            local == o.local && install == o.install && tools == o.tools && progress == o.progress && onDevice == o.onDevice &&
-           confirmStop == o.confirmStop && recover == o.recover;
+           confirmStop == o.confirmStop && recover == o.recover && summary == o.summary && codeUntil == o.codeUntil;
   }
   bool operator!=(const RelayStatus& o) const { return !(*this == o); }
 };
@@ -268,7 +275,7 @@ class RelayLink {
   bool wasOpen_ = false;
   RelayStatus shown_;
   RelayLists lists_;  // the worker's, as last taken
-  std::shared_ptr<const relay::SourcesPage> sources_;
+  std::shared_ptr<const relay::SourcesPage> sources_, summary_;
   // A card pressed: nothing; its details asked for until they come, a
   // newer press or Relay's open replaces it, or the link drops;
   // then its video waiting to be opened (as an open's, a second after the

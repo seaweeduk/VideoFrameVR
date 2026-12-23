@@ -241,6 +241,9 @@ add_executable(videoframevr
   src/menu_browser.cpp
   src/menu_command.cpp
   src/menu_relay.cpp
+  src/menu_relay_search.cpp
+  src/menu_relay_dialog.cpp
+  src/menu_relay_settings.cpp
   src/menu_relay_sources.cpp
   src/menu_depth.cpp
   src/menu_grab.cpp

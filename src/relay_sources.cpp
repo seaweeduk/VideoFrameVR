@@ -23,15 +23,20 @@ bool number(const json& j, const char* key) {
 bool readAction(const json& row, Action& a) {
   a.id = deovr::text(row, "id");
   a.label = deovr::text(row, "label");
+  a.source = deovr::text(row, "source");
+  a.note = deovr::text(row, "note");
+  a.role = deovr::text(row, "role");
+  a.subject = deovr::text(row, "subject");
+  a.button = deovr::text(row, "button");
   if (a.id.empty() || a.label.empty()) return false;
   if (!row.contains("input")) return true;
   const auto& input = row["input"];
   if (!number(input, "max_bytes") || input["max_bytes"] == 0 || input["max_bytes"] > 2048) return false;
   a.maxBytes = input["max_bytes"];
   const auto kind = deovr::text(input, "kind");
+  a.hint = deovr::text(input, "hint");
   if (kind == "text") {
     a.input = Action::Input::Text;
-    a.hint = deovr::text(input, "hint");
     return true;
   }
   if (kind != "file" || !input.contains("extensions") || !input["extensions"].is_array()) return false;
@@ -45,6 +50,7 @@ bool readAction(const json& row, Action& a) {
 
 bool readPage(const json& v, Page& p) {
   p.title = deovr::text(v, "title");
+  p.source = deovr::text(v, "source");
   p.instructions = deovr::text(v, "instructions");
   if (p.title.empty() || !number(v, "page") || !number(v, "pages") ||
       !v.contains("actions") || !v["actions"].is_array() || v["actions"].size() > 14 ||
@@ -119,18 +125,7 @@ bool RelaySources::send(int fd, State state, const json& command) {
 
 bool RelaySources::update(int fd, const Visit& visit, bool locked,
                           std::optional<SourcesVisit::Submission> submission) {
-  if (state_ == State::Unsupported) return true;
-  if (Clock::now() >= deadline_) {
-    if (state_ != State::Opening) return false;
-    // Older children ignore setup. Close a late open but keep playback.
-    if (!send(fd, State::Unsupported, {{"op", "close"}})) return false;
-    deadline_ = Clock::time_point::max();
-    visit_.reset();
-    auto page = std::make_shared<Page>();
-    page->state = Page::State::UpdateNeeded;
-    page_ = std::move(page);
-    return true;
-  }
+  if (Clock::now() >= deadline_) return false;
   if (state_ == State::Closed && visit) {
     visit_ = visit;
     json open{{"op", "open"}};
@@ -155,12 +150,11 @@ bool RelaySources::update(int fd, const Visit& visit, bool locked,
 }
 
 SourcesView RelaySources::view(const Visit& visit) const {
-  return state_ == State::Unsupported || visit == visit_ ? page_ : nullptr;
+  return visit == visit_ ? page_ : nullptr;
 }
 
 bool RelaySources::event(const json& j) {
-  if (!number(j, "request") || j["request"] != request_ || state_ == State::Closed ||
-      state_ == State::Unsupported) return true;
+  if (!number(j, "request") || j["request"] != request_ || state_ == State::Closed) return true;
   if (!number(j, "revision") || !j.contains("accepted") || !j["accepted"].is_boolean() ||
       !j.contains("keep_alive") || !j["keep_alive"].is_boolean() || !j.contains("view")) return false;
   const uint64_t revision = j["revision"];

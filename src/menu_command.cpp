@@ -222,11 +222,13 @@ const char* commandName(MenuCommand::Type type) {
     case C::ForgetRelay: return "ForgetRelay";
     case C::PairRelayAgain: return "PairRelayAgain";
     case C::ChooseRelay: return "ChooseRelay";
+    case C::PreferRelay: return "PreferRelay";
     case C::VisitRelay: return "VisitRelay";
     case C::ChooseLocalRelay: return "ChooseLocalRelay";
     case C::CheckRelayRelease: return "CheckRelayRelease";
     case C::InstallRelay: return "InstallRelay";
     case C::CancelRelayInstall: return "CancelRelayInstall";
+    case C::RemoveLocalRelay: return "RemoveLocalRelay";
     case C::RetryRelayTools: return "RetryRelayTools";
     case C::RetryLocalSync: return "RetryLocalSync";
     case C::RecoverRelayItem: return "RecoverRelayItem";
@@ -376,7 +378,7 @@ bool commandInRange(const MenuCommand& c) {
   const double v = c.value;
   switch (c.type) {
     case C::ToggleRelay: return c.option == 0;
-    case C::BrowseRelay: return false;
+    case C::BrowseRelay: case C::RemoveLocalRelay: return false;
     case C::CheckRelayRelease: case C::InstallRelay: case C::CancelRelayInstall:
     case C::VisitRelay: case C::ChooseLocalRelay: case C::RetryRelayTools:
     case C::RetryLocalSync: case C::RecoverRelayItem: return false;
@@ -553,7 +555,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl: case C::ToggleControllerModels:
     case C::SetOriginUp: case C::SetOriginRight: case C::ToggleHideBars: case C::GoToLive:
     case C::ToggleDesktopPreview:
-    case C::ForgetRelay: case C::PairRelayAgain: case C::ChooseRelay:
+    case C::ForgetRelay: case C::PairRelayAgain: case C::ChooseRelay: case C::PreferRelay:
     case C::OpenRelayItem: case C::SearchRelay:
       return true;
   }

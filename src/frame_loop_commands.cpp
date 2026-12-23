@@ -331,10 +331,11 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::ClearMovieTvPictures: case MenuCommand::RetryMovieTvSave:
     // RelayLink
     case MenuCommand::BrowseRelay:
-    case MenuCommand::ForgetRelay: case MenuCommand::PairRelayAgain:
+    case MenuCommand::ForgetRelay: case MenuCommand::PairRelayAgain: case MenuCommand::PreferRelay:
     case MenuCommand::ChooseRelay: case MenuCommand::OpenRelayItem: case MenuCommand::SearchRelay:
     case MenuCommand::SetRelaySharing: case MenuCommand::RetryRelaySave:
     case MenuCommand::CheckRelayRelease: case MenuCommand::InstallRelay: case MenuCommand::CancelRelayInstall:
+    case MenuCommand::RemoveLocalRelay:
     case MenuCommand::OpenRelaySources: case MenuCommand::SubmitRelaySource:
     case MenuCommand::CloseRelaySources:
     case MenuCommand::VisitRelay: case MenuCommand::ChooseLocalRelay: case MenuCommand::RetryRelayTools:

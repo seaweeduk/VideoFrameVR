@@ -687,7 +687,9 @@ bool Menu::Impl::buttonFinish(const Button& b, Finish& finish) const {
 void Menu::Impl::buttonInk(const Button& b, double ink[4]) const {
   const Palette& pal = palette();
   Rgba k = pal.text;
-  if (b.piece && !b.selected) {
+  if (b.popup && b.dangerHover) {
+    k = pal.danger;
+  } else if (b.piece && !b.selected) {
     k = pal.textDim;  // a piece in a well, not chosen
   } else if ((b.listRow || b.card || (b.popup && !b.piece)) && b.selected) {
     k = pal.textAccent;  // the playing file, a list's chosen entry (cards also get an outline)
@@ -905,6 +907,10 @@ void Menu::Impl::drawButtonContent(cairo_t* cr, const Button& b, const double in
       constexpr double caret = 24;
       double x = b.x + kit::kSpace;
       const double end = b.x + b.w - kit::kSpace - caret - 12;
+      if (b.icon != Icon::None) {
+        drawIcon(cr, b.icon, x + 13, b.y + b.h / 2, 26, ink[0], ink[1], ink[2]);
+        x += 38;
+      }
       if (b.keySwatch) {  // a key's colour before it
         const double r = 12;
         drawKeySwatch(cr, *b.keySwatch, x + r, b.y + b.h / 2, r);
@@ -1052,14 +1058,6 @@ void Menu::Impl::drawPlainButton(cairo_t* cr, const Button& b, const double ink[
     }
     if (stashCovers_ && !b.thumbPath.empty()) drawStudioMark(cr, b.thumbPath, tx, ty, tw, th);
     drawCoverStrip(cr, b, tx, ty, tw, th);  // under the stars, and the plays
-    if (b.progress > 0) {
-      roundedRect(cr, tx + 6, ty + th - 8, tw - 12, 5, 2);
-      cairo_set_source_rgba(cr, 0, 0, 0, 0.7);
-      cairo_fill(cr);
-      roundedRect(cr, tx + 6, ty + th - 8, std::max(5.0, (tw - 12) * b.progress), 5, 2);
-      setColor(cr, pal.textAccent);
-      cairo_fill(cr);
-    }
     drawOfflineState(cr, b, tx, ty, tw, th);
     // The name in two lines under the picture (the playing one's after
     // its mark), the size and date on the last line; a name that would
@@ -1397,8 +1395,9 @@ void Menu::Impl::drawGroups(cairo_t* cr) {
         const Rgba& c = pal.textAccent;
         drawIcon(cr, g.icon, g.x + kit::kTextInset + 11, g.y + g.titleH / 2, 22, c.r, c.g, c.b);
       }
+      const auto& ink = relaySettingsShown() ? pal.text : pal.textDim;
       drawText(cr, g.title, g.x + kit::kTextInset + lead, g.y, g.w - 2 * kit::kTextInset - lead, g.titleH,
-               kit::kGroupTitleSize, true, false, pal.textDim.r, pal.textDim.g, pal.textDim.b);
+               relaySettingsShown() ? 30 : kit::kGroupTitleSize, true, false, ink.r, ink.g, ink.b);
     }
   }
   cairo_restore(cr);

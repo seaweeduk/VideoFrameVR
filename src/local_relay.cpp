@@ -264,6 +264,12 @@ void LocalRelay::stop(State result) {
 
 void LocalRelay::fail() { stop(State::Failed); }
 
+bool LocalRelay::remove() {
+  if (state_ == State::Hidden || !install_.beginRemoval()) return false;
+  stop(State::Stopped);
+  return true;
+}
+
 LocalRelay::Clock::time_point LocalRelay::nextWake() const {
   if (state_ == State::Stopping) return Clock::now() + 20ms;
   const auto next = install_.busy() ? std::min(Clock::now() + 100ms, sources_.deadline()) : sources_.deadline();
@@ -275,8 +281,9 @@ void LocalRelay::update(Clock::time_point now, bool inUse) {
   if (state_ == State::Stopping) {
     if (reaped()) state_ = result_;
     else if (now >= deadline_) kill(pid_, SIGKILL);
-    return;
+    if (state_ == State::Stopping) return;
   }
+  if (state_ == State::Stopped) install_.finishRemoval();
   if (pid_ < 0) return;
   if (reaped() || (state_ == State::Starting && now >= deadline_) || !drain()) {
     fail();
@@ -293,7 +300,10 @@ void LocalRelay::update(Clock::time_point now, bool inUse) {
 }
 
 LocalRelay::~LocalRelay() {
-  if (pid_ < 0) return;
+  if (pid_ < 0) {
+    install_.finishRemoval();
+    return;
+  }
   // The link can shut down during an import. Give Relay time to acknowledge
   // close and finish the write before EOF, without waiting on a frame.
   const auto until = Clock::now() + kGrace;
@@ -303,9 +313,11 @@ LocalRelay::~LocalRelay() {
   }
   if (state_ != State::Stopping) stop(State::Stopped);
   while (!reaped() && Clock::now() < deadline_) std::this_thread::sleep_for(10ms);
-  if (pid_ < 0) return;
-  kill(pid_, SIGKILL);
-  while (waitpid(pid_, nullptr, 0) < 0 && errno == EINTR) {}
+  if (pid_ >= 0) {
+    kill(pid_, SIGKILL);
+    while (waitpid(pid_, nullptr, 0) < 0 && errno == EINTR) {}
+  }
+  install_.finishRemoval();
 }
 
 }  // namespace relay
