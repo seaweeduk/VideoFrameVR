@@ -181,9 +181,8 @@ void Menu::Impl::MovieTvPages::offlineRow(Impl& m, Button& row, const Offline::D
     append(row.tooltip, m.text().offline.failedSubtitles, "\n");
   if (row.thumbPath.empty()) row.icon = Icon::Video;
   row.selected = copy.locator() == m.view_.currentFile;
-  row.action = [&m, play = copy.play(), present = d.present()] {
+  row.action = [play = copy.play(), present = d.present()] {
     if (!present) return MenuCommand{};
-    m.played_.from = m.page_;
     MenuCommand c{MenuCommand::PlayMovieTv};
     auto movie = std::make_shared<MovieTvPlay>(play);
     movie->offlineOnly = true;
@@ -481,14 +480,11 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
     } else if (!selected->playbackAllowed) {
       y += text(x, y, width, labels.playbackDenied, kit::kRowSize).h + kit::kSpace;
     } else {
-      // Keep the other start choice and the version picker under the pointer.
-      const double loading = m.textWidth(labels.loading, kit::kRowSize, false);
       auto start = [&](const std::string& label, bool fromStart) {
-        const bool busy = here && !open->error && open->play.fromStart == fromStart;
         const double w = m.textWidth(label, kit::kRowSize, false) + (fromStart ? 0 : kit::kGroupTitle);
-        auto& b = button(x, y, std::max(w, loading) + 2 * kit::kSpaceEdge, busy ? labels.loading : label);
+        auto& b = button(x, y, w + 2 * kit::kSpaceEdge, label);
         b.primary = !fromStart;
-        if (b.primary && !busy) b.icon = Icon::Play;
+        if (b.primary) b.icon = Icon::Play;
         b.action = [&menu = m, id = item.id, file = version->id, fromStart] {
           return play(menu, id, file, fromStart);
         };

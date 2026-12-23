@@ -441,9 +441,7 @@ struct MovieTvView {
     std::optional<MovieTvError> error;  // pending until resolution fails or the player takes over
   };
   std::optional<Open> open;
-  bool opening(const std::string& server) const {
-    return open && !open->error && open->play.server == server;
-  }
+  uint64_t opened = 0;  // successful handoffs to the player, including a replay
   std::vector<Server> servers;
   std::vector<MovieTvService> services;
   bool saveFailed = false;

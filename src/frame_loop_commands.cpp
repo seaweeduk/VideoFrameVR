@@ -318,6 +318,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::RenameMovieTv: case MenuCommand::RelinkMovieTv:
     case MenuCommand::ToggleMovieTv: case MenuCommand::RetryMovieTv: case MenuCommand::ForgetMovieTv:
     case MenuCommand::ClearMovieTvPictures: case MenuCommand::RetryMovieTvSave:
+    // MovieTvServers and RelayLink
+    case MenuCommand::CancelOpen:
     // RelayLink
     case MenuCommand::BrowseRelay:
     case MenuCommand::EnterRelayCode:

@@ -109,6 +109,8 @@ void FrameLoop::menuDialogs() {
   quality.pollUserPresets();
 }
 
+bool FrameLoop::opening() const { return movieTv.opening() || relay.opening(); }
+
 void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
                            const FocusSettings& focusSettings, const FocusInput& focusIn) {
   // Filled in place (Menu::nextView()): every field is set below, every
@@ -133,6 +135,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   deoRemote.fill(view);
   relay.fill(view);
   movieTv.fill(view);
+  view.opening = opening() && !appLock.locked() && !menu.setupRunning();
   appLock.fill(view);
   // Not while the decoder's holders are found or it is freed: it opens again then.
   const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());

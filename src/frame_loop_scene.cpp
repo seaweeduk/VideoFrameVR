@@ -356,11 +356,14 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   // Why a video Relay opened can't be played, in its words, as a
   // failed open's reason shows.
   const std::string& unplayable = relay.unplayable();
-  if ((stillLoading || session.streamPending() || (!photo && (player.failed() || player.waiting())) ||
-       !unplayable.empty()) && headValid) {
+  const bool stepLoading = session.showStepLoading(now);
+  if ((stillLoading || session.streamPending() || stepLoading ||
+       (!photo && (player.failed() || player.waiting())) || !unplayable.empty()) && headValid) {
     // Where the picture will be, the size of the messages in front of the eyes.
     if (!unplayable.empty()) {
       loadingText.set(menu, NoticeIcon::Warning, unplayable);
+    } else if (stepLoading) {
+      loadingText.set(menu, NoticeIcon::None, loadingNoticeText(LoadingNotice::Loading));
     } else {
       const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());
       const bool warns = loadingNoticeWarns(notice);

@@ -180,8 +180,6 @@ void Menu::Impl::MovieTvPages::openList(Impl& m, std::string name, MovieTvQuery 
 
 MenuCommand Menu::Impl::MovieTvPages::play(Impl& m, const std::string& item, const std::string& version,
                                            bool fromStart, const MovieTvShow* listing) {
-  // The asynchronous Open closes the panel without going through openVideo().
-  m.played_.from = m.page_;
   MenuCommand c{MenuCommand::PlayMovieTv};
   const auto& path = state(m).stack.path();
   const auto& entry = path.back();
@@ -398,6 +396,9 @@ void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
         ImageCache::clearInactive(cacheDir() / "movietv", before.id);
     }
   }
+  // Until the lookup succeeds, Stop belongs to the previous video's page.
+  if (view.movieTv->opened != m.view_.movieTv->opened && (m.page_ == Page::MovieTv || m.page_ == Page::Offline))
+    m.played_.from = m.page_;
   if (m.page_ == Page::MovieTv && m.movieTv_ && m.movieTv_->stack.update()) {
     m.browserChanged();
     m.dirty_ = true;
@@ -449,7 +450,7 @@ void Menu::Impl::MovieTvPages::layout(Impl& m) {
     }
     const bool unnamed = s->displayName().empty();
     m.contentTitle(unnamed ? service : movieTvServerName(*m.view_.movieTv, *s), "", right,
-                   m.view_.movieTv->opening(s->id) ? m.text().movieTv.loading : unnamed ? "" : service);
+                   unnamed ? "" : service);
   } else
     path(m);
   if (!connected || !connected->home) return;

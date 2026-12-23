@@ -232,7 +232,7 @@ MenuCommand Menu::Impl::submitText() {
     case TextTarget::PresetName:
       return submitPresetName();
     case TextTarget::PageField:
-      if (editingFilter()) return pageText()->submitText(*this);
+      if (textInputActive()) return pageText()->submitText(*this);
       break;
     case TextTarget::Setup:
     case TextTarget::Search:
@@ -243,7 +243,7 @@ MenuCommand Menu::Impl::submitText() {
 }
 
 void Menu::Impl::stopEditing() {
-  if (!editingFilter()) return;
+  if (!textInputActive()) return;
   if (textTarget() == TextTarget::PageField) {
     pageText()->stopEditing(*this);
   } else {

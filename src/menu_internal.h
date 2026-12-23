@@ -195,7 +195,7 @@ struct Menu::Impl {
            (page_ == Page::Info && side_.w > 0 && side_.max > 0);
   }
 
-  bool textInputActive() const { return editingFilter(); }
+  bool textInputActive() const { return dialog_ != Dialog::Opening && editingFilter(); }
   void typeText(const std::string& utf8);
   void backspace();
   void moveCursor(int chars);
@@ -312,6 +312,7 @@ struct Menu::Impl {
  public:
   enum class Dialog { None, ConfirmDelete, Deleting, Error, Deleted, ConfirmQuit,
                       SaveTo, NoRoom, RemoveDownload,  // offline downloads' (menu_offline.cpp)
+                      Opening,  // waiting for playback details
                       Update,  // a newer release (menu_settings.cpp)
                       Diagnostics, DiagnosticsWithRelay,  // send a report or save a local copy
                       // Steam holds the decoder a video needs: free it?
@@ -1922,6 +1923,7 @@ struct Menu::Impl {
   cairo_surface_t* starImage(int size, int fill, StarInk ink) const;
   mutable std::map<int, cairo_surface_t*> starImages_;  // by size, fill and ink
   Dialog dialog_ = Dialog::None;
+  bool cancelOpenArmed_ = false;  // the pointer has been clear of Cancel since it appeared
   std::string dialogPath_;
   std::string dialogError_;
   DeleteInfo deleteInfo_;  // the delete dialog's

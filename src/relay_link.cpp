@@ -239,6 +239,7 @@ bool RelayLink::handle(const MenuCommand& c, const PlaybackSession& session) {
     case MenuCommand::PlayMovieTv:
     case MenuCommand::OpenFileAt:
     case MenuCommand::Open:
+    case MenuCommand::CancelOpen:
     case MenuCommand::PreviousVideo:
     case MenuCommand::NextVideo:
     case MenuCommand::Stop:

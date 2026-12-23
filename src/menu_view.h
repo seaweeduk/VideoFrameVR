@@ -360,6 +360,7 @@ struct LiveBand {
 // Parts whose fields redraw in different ways: Menu::update() (and
 // StashPages::update(), updateControls()) compares them a field at a time.
 struct MenuViewParts {
+  bool opening = false;  // waiting for a playback request the menu can cancel
   const MovieTvView* movieTv = defaultShown<MovieTvView>();
   PlaybackState playback;
   LiveBand liveBand;  // while `live`

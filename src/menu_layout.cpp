@@ -237,13 +237,17 @@ void Menu::Impl::layoutDialog() {
     layoutControlsDialog();
     return;
   }
-  const bool question = dialog_ == Dialog::ConfirmQuit || dialog_ == Dialog::Error ||
-                        dialog_ == Dialog::Deleted || dialog_ == Dialog::GpuMemoryWarning;
-  DialogLayout dialog(*this, question ? DialogLayout::kNarrow : DialogLayout::kWide);
+  const bool narrow = dialog_ == Dialog::ConfirmQuit || dialog_ == Dialog::Error ||
+                      dialog_ == Dialog::Deleted || dialog_ == Dialog::GpuMemoryWarning ||
+                      dialog_ == Dialog::Opening;
+  DialogLayout dialog(*this, narrow ? DialogLayout::kNarrow : DialogLayout::kWide);
   if (dialog_ == Dialog::SaveTo || dialog_ == Dialog::NoRoom || dialog_ == Dialog::RemoveDownload) {
     layoutOfflineDialog(dialog);
   } else if (dialog_ == Dialog::ConfirmDelete || dialog_ == Dialog::Deleting) {
     layoutDeleteDialog(dialog);
+  } else if (dialog_ == Dialog::Opening) {
+    dialog.title(t.relay.opening);
+    dialog.button(textButton(t.cancel, Icon::None, command(MenuCommand::CancelOpen)));
   } else if (dialog_ == Dialog::Update) {
     layoutUpdateDialog(dialog);
   } else if (dialog_ == Dialog::Diagnostics || dialog_ == Dialog::DiagnosticsWithRelay) {
