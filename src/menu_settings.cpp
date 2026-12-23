@@ -4,7 +4,6 @@
 #include "menu_parts.h"
 
 #include "menu_controls.h"
-#include "menu_movietv.h"
 #include "menu_stash.h"
 #include "platform.h"
 #include "settings.h"
@@ -93,8 +92,6 @@ void Menu::Impl::leaveSettings(Impl& m) {
 }
 
 void Menu::Impl::layoutSettings() {
-  if (settingsPages_.section == SettingsSection::MediaServers)
-    MovieTvPages::Login::sync(*this, *view_.movieTv);
   switch (settingsPages_.panel) {
     case SettingsPanel::MovieTvLogin:
       layoutMovieTvLogin();
