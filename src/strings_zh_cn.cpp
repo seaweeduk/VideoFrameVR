@@ -134,6 +134,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.chapter = "章节";
   s.streamQuality = "画质";
   s.bestQuality = "最高画质";
+  s.flatAtThisQuality = "此画质以 2D 播放。选择 VR 画质即可在 VR 中观看。";
   s.tipSearchFolder = "搜索此文件夹";
   s.clear = "清除";
   s.noMatches = "此文件夹中没有匹配“%s”的内容";

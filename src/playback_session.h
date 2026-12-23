@@ -203,13 +203,24 @@ class PlaybackSession {
   // The playing video's record is known now: what it remembers applies,
   // but for the parts the user is changing (RunningVideo::unsavedParts).
   void recordArrived();
-  // The format guessed (or what the check made of it), unless one was chosen by hand.
+  // The format guessed (or what the check made of it), unless one was
+  // chosen by hand (notVrPicture() sets that aside).
   void applyGuess();
+  // The format worked out again for a new open or source: the user's
+  // choice, else a given one at once, else detection once the size is known.
+  void restartFormat();
   // What the format is guessed as, below what the user chose for the video
-  // (applyGuess() keeps that): the one the open was given, else what the
-  // file's name and its size (0 x 0: not known yet) say. A given one is
-  // no guess by size, so the format check leaves it alone.
+  // (applyGuess() keeps that): the one the source or the open was given
+  // (givenFormat()), else what the file's name and its size (0 x 0: not
+  // known yet) say. A given one is no guess by size, so the format check
+  // leaves it alone.
   FormatGuess formatGuess(int width, int height, TwoViews views) const;
+  std::optional<VideoFormat> givenFormat() const;  // the source's, else the open's
+  // The source isn't the VR picture of a video that has one: its sender
+  // marks it flat, or leaves it unmarked beside sources marked VR (a
+  // playlist YouTube makes flat or a stretched sphere). The user's choice
+  // for the video doesn't apply to it, and none is kept from it.
+  bool notVrPicture() const;
   // The open's position is resumed and kept: asked to be, and the video has
   // a record of its own or its link a key.
   bool keepsPosition() const;
@@ -223,6 +234,7 @@ class PlaybackSession {
   int knownWidth = 0, knownHeight = 0;
   TwoViews knownViews = TwoViews::No;
   FormatGuess guessed;  // formatGuess(knownWidth, knownHeight)
+  std::optional<VideoFormat> sourceFormat;  // of the source this open plays (StreamSource::format)
   VideoCheck eyesCheck;
   // The format check of the open video (VideoCheck::Kind::EyesAlike): waiting for its start
   // time, running on the worker, or over for this opening (answered or not).

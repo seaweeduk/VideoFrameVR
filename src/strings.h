@@ -1557,6 +1557,11 @@ struct Strings {
   const char* chapter;
   const char* streamQuality;
   const char* bestQuality;
+  // After a size, when a video's sizes differ in what they show: its VR
+  // picture, or a flat one.
+  const char* streamVr;
+  const char* streamFlat;
+  const char* flatAtThisQuality;  // a VR video opened at a size that is its flat picture
   const char* tipSearchFolder;
   const char* clear;
   const char* noMatches;  // printf format: the search words

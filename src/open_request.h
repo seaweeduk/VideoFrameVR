@@ -2,6 +2,7 @@
 
 #include "video_format.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -22,12 +23,23 @@ struct StreamSource {
   std::string path, sound;
   int requestBytes = 0;
   int lines = 0, fps = 0;
+  // How its picture wraps around the viewer, when its sender says: sizes
+  // of one video can differ (a VR video's smaller sizes can be a flat
+  // picture). Above the open's own format; never stored as the user's choice.
+  std::optional<VideoFormat> format;
+
+  bool flat() const { return format && format->projection == Projection::Flat; }
+  bool vr() const { return format && format->projection != Projection::Flat; }
 };
 
 // One source per size, largest first. A single unsized source can also
 // carry a sound file or request limit.
 struct StreamQualities {
   std::vector<StreamSource> sources;
+
+  bool anyVr() const {
+    return std::any_of(sources.begin(), sources.end(), [](const StreamSource& s) { return s.vr(); });
+  }
 
   const StreamSource& choose(int limit) const {
     for (const auto& source : sources)

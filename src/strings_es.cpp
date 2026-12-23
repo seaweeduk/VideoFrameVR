@@ -134,6 +134,7 @@ Strings spanishStrings(const Strings& english) {
   s.chapter = "Capítulo";
   s.streamQuality = "Calidad";
   s.bestQuality = "Máxima";
+  s.flatAtThisQuality = "En esta calidad se reproduce en 2D. Elige una calidad VR para verlo en VR.";
   s.tipSearchFolder = "Buscar en esta carpeta";
   s.clear = "Borrar";
   s.noMatches = "Sin resultados para \"%s\" en esta carpeta";
