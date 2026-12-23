@@ -28,6 +28,8 @@ using Reason = MovieTvError::Reason;
 using Hls = MovieTvDelivery::Hls;
 constexpr size_t kMaxSegment = 32 * 1024 * 1024;
 constexpr unsigned kMissLimit = 4;
+constexpr auto kRetryFor = 25s;
+constexpr auto kRetryGap = 500ms;
 constexpr int kSocket = SOCK_NONBLOCK | SOCK_CLOEXEC;
 
 bool number(View text, uint64_t& n) {
@@ -162,6 +164,12 @@ struct Response {
     return n;
   }
 
+  // Header and body checks fail a transfer as a write error.
+  bool interrupted(CURLcode code) const {
+    if (headers && status != 200 && status != 206) return status == 502 || status == 503 || status == 504;
+    return code != CURLE_OK && code != CURLE_WRITE_ERROR && code != CURLE_ABORTED_BY_CALLBACK;
+  }
+
   bool valid(const Range& requested) const {
     if (!headers || !type || body.empty()) return false;
     if (status == 206) {
@@ -256,11 +264,11 @@ class Bridge {
   // A segment GET can start a new encoder even when seeking. DELETE can
   // succeed too early if the request has left us but hasn't started it.
   // Drain only dispatched requests to final headers, never their bodies.
-  bool transfer(const std::string& path, const Range& range, Response& r) {
+  CURLcode transfer(const std::string& path, const Range& range, Response& r) {
     auto file = server_http::FileRequest::make(at, path, unverifiedHost);
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), curl_easy_cleanup);
     std::unique_ptr<CURLM, decltype(&curl_multi_cleanup)> multi(curl_multi_init(), curl_multi_cleanup);
-    if (!multi || !curl || !file || !file->start(curl.get())) return false;
+    if (!multi || !curl || !file || !file->start(curl.get())) return CURLE_FAILED_INIT;
     curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl.get(), CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
     curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT_MS, 3500L);
@@ -272,8 +280,8 @@ class Bridge {
     curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, Response::write);
     curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &r);
     if (!range.bytes.empty()) curl_easy_setopt(curl.get(), CURLOPT_RANGE, range.bytes.c_str());
-    if (curl_multi_add_handle(multi.get(), curl.get()) != CURLM_OK) return false;
-    bool ok = false;
+    if (curl_multi_add_handle(multi.get(), curl.get()) != CURLM_OK) return CURLE_FAILED_INIT;
+    auto code = CURLE_FAILED_INIT;
     for (;;) {
       if (state_ == State::Retired && (!r.dispatched || r.headers || Clock::now() >= released_ + 1s)) break;
       int running = 0;
@@ -281,13 +289,13 @@ class Bridge {
       if (!running) {
         int left = 0;
         const auto* done = curl_multi_info_read(multi.get(), &left);
-        ok = done && done->msg == CURLMSG_DONE && done->data.result == CURLE_OK;
+        if (done && done->msg == CURLMSG_DONE) code = done->data.result;
         break;
       }
       if (curl_multi_poll(multi.get(), nullptr, 0, 40, nullptr) != CURLM_OK) break;
     }
     curl_multi_remove_handle(multi.get(), curl.get());
-    return ok;
+    return code;
   }
 
   bool wait(int fd, short event, std::optional<Clock::time_point> until) const {
@@ -329,9 +337,30 @@ class Bridge {
     sendBytes(fd, body, playlist ? until : std::nullopt);
   }
 
+  void expire() {
+    auto expected = State::Serving;
+    if (state_.compare_exchange_strong(expected, State::Expired)) shutdown(listener_, SHUT_RDWR);
+  }
+
+  // The demuxer skips a segment that fails. Wait out a short outage, then
+  // end this input: playback fails where it is instead of jumping ahead.
   void segment(int fd, const std::string& path, const Range& requested) {
-    Response r{state_, received_.get()};
-    const bool ok = transfer(path, requested, r);
+    const auto until = Clock::now() + kRetryFor;
+    for (;;) {
+      Response r{state_, received_.get()};
+      const auto code = transfer(path, requested, r);
+      if (state_ != State::Serving || !r.interrupted(code)) return answer(fd, requested, r, code == CURLE_OK);
+      const auto again = Clock::now() + kRetryGap;
+      wait(fd, POLLIN, again);
+      if (Clock::now() < again) return;  // released, or the player hung up (it can have moved on)
+      if (again > until) {
+        expire();
+        return reply(fd, "502 Bad Gateway");
+      }
+    }
+  }
+
+  void answer(int fd, const Range& requested, const Response& r, bool ok) {
     if (state_ == State::Retired) return;
     if (r.headers && r.status == 401) {
       // A real 401 can arrive after the other worker expired this input.
@@ -345,10 +374,7 @@ class Bridge {
     }
     // After an encoder expires, the demuxer can try the entire remaining
     // playlist in one read. Allow isolated misses, then stop this input only.
-    if (r.headers && (r.status == 404 || r.status == 410) && ++misses_ >= kMissLimit) {
-      auto expected = State::Serving;
-      if (state_.compare_exchange_strong(expected, State::Expired)) shutdown(listener_, SHUT_RDWR);
-    }
+    if (r.headers && (r.status == 404 || r.status == 410) && ++misses_ >= kMissLimit) expire();
     if (r.headers && r.status == 403) return reply(fd, "403 Forbidden");
     if (r.headers && r.status == 416 && r.range.total && !requested.bytes.empty() &&
         !requested.suffix && requested.from >= r.range.total)
