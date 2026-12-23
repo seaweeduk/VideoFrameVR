@@ -15,6 +15,10 @@ Sections, each only if it has lines, in this order: New, Improved, Fixed,
 Removed. Every line starts "- ", then optionally "[Frame] " or "[Desktop] ".
 -->
 
+## 1.0.1 · 2026-12-23
+### Fixed
+- The dialog could close when you tried to enter a Jellyfin, Emby or Plex address manually
+
 ## 1.0.0 · 2026-12-23
 ### New
 - Watch films and TV from Plex, Jellyfin or Emby. Add a server in Settings → Media servers
