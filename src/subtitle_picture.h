@@ -40,11 +40,9 @@ class SubtitleExport {
   // For each render call that draws: mpv hands the subtitles out instead of
   // drawing them into the video while `take`, laid out on a canvas of the
   // given aspect (one eye's picture as shown).
-  subtitle_export* param(bool take, float canvasAspect);
+  subtitle_export* param(bool take, float canvasAspect, int textHeight);
   // Whether param() would ask for something else than the last one did.
-  bool changes(bool take, float canvasAspect) const {
-    return export_.take != (take ? 1 : 0) || export_.canvas_w != canvasWidth(canvasAspect);
-  }
+  bool changes(bool take, float canvasAspect, int textHeight) const;
   // After that call.
   void taken();
   // This mpv knows the parameter: once true after a call, it stays.
@@ -52,8 +50,6 @@ class SubtitleExport {
   const SubtitlePicture& picture() const { return picture_; }
 
  private:
-  static int canvasWidth(float aspect);
-
   subtitle_export export_{};
   bool handled_ = false;
   int64_t change_ = -1;

@@ -164,6 +164,7 @@ add_executable(videoframevr
   src/depth_estimator.cpp
   src/diagnostics.cpp
   src/direct_depth.cpp
+  src/direct_mipmaps.cpp
   src/direct_pipelines.cpp
   src/bars_follow.cpp
   src/bars_probe.cpp
@@ -481,6 +482,7 @@ foreach(shader IN ITEMS
     key_distance.frag
     key_reach.frag
     depth_patch.frag
+    direct_mip.frag
     bars_probe.frag
     hdr_peak_reduce.frag
     sky.frag
@@ -547,6 +549,20 @@ foreach(variant
     screen_hdr:screen.frag:HDR
     screen_sharpen_hdr:screen.frag:SHARPEN+HDR
     screen_tp10_hdr:screen.frag:TP10+HDR
+    screen_tp10_sharp:screen.frag:TP10+SHARPEN
+    screen_tp10_sharp_hdr:screen.frag:TP10+SHARPEN+HDR
+    screen_mip:screen.frag:DIRECT_MIP
+    screen_mip_hdr:screen.frag:DIRECT_MIP+HDR
+    screen_mip_tp10:screen.frag:DIRECT_MIP+TP10
+    screen_mip_tp10_hdr:screen.frag:DIRECT_MIP+TP10+HDR
+    screen_mip_tp10_sharp:screen.frag:DIRECT_MIP+TP10+SHARPEN
+    screen_mip_tp10_sharp_hdr:screen.frag:DIRECT_MIP+TP10+SHARPEN+HDR
+    screen_mip_sharp:screen.frag:DIRECT_MIP+SHARPEN
+    screen_mip_sharp_hdr:screen.frag:DIRECT_MIP+HDR+SHARPEN
+    direct_mip_tp10:direct_mip.frag:TP10
+    direct_mip_ycbcr:direct_mip.frag:YCBCR
+    direct_mip_hdr:direct_mip.frag:HDR
+    direct_mip_tp10_hdr:direct_mip.frag:TP10+HDR
     surround_hdr:surround.frag:HDR
     surround_tp10_hdr:surround.frag:TP10+HDR
     depth_patch_tp10:depth_patch.frag:TP10

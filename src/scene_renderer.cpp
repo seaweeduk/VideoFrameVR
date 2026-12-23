@@ -130,12 +130,13 @@ void SceneRenderer::setDirectVideo(DirectVideo* direct) {
   participants_[1] = direct;
   if (direct && direct->tp10SetLayout() &&
       pipelines_.initTp10(direct->tp10SetLayout(), direct->tp10MaskSetLayout())) {
-    direct->setTp10Mask(keyMask_.maskView(), pipelines_.sampler(Pipelines::kVideoBase));
+    direct->setTp10Extra(DirectVideo::kMask, keyMask_.maskView(), pipelines_.sampler(Pipelines::kVideoBase));
     direct->enableTp10(pipelines_.sampler(Pipelines::kVideoBase));
   }
   if (direct && direct->q08cSetLayouts() && pipelines_.initQ08c(direct->q08cSetLayouts()))
     direct->enableQ08c();
   if (direct && pipelines_.initHdr()) direct->enableHdr();
+  if (direct) direct->setDirectMipmaps(mipmaps_.init(*gpu_, *direct, pipelines_));
 }
 
 void SceneRenderer::timestamp(GpuContext::FrameSlot& slot, Timestamp t,
@@ -183,6 +184,13 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
   uploader_->record(cmd, slot.index);
   for (FrameParticipant* p : participants_)
     if (p) p->recordAcquires(cmd);
+  if (video && video->texture && video->texture->yuv && video->mipmaps) {
+    const Texture& t = *video->texture;
+    video->mipmaps = direct_->directMipmaps() && video->format.flatMono() &&
+                     !(t.width % 2 || t.height % 2) && mipmaps_.record(slot, *t.yuv, video->shown);
+  }
+  if (mipmaps_.set() && (!video || !video->mipmaps || !video->texture || !video->texture->yuv))
+    mipmaps_.release();
   timestamp(slot, kUploaded, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
   // The colour key's mask, before any pass reads it.
   if (video && !testPattern_) drawKeyMask(cmd, *video, scene.clear, eyes, matrices);
@@ -313,6 +321,7 @@ void SceneRenderer::frameAbandoned() {
   for (FrameParticipant* p : participants_)
     if (p) p->frameAbandoned();
   keyMask_.frameAbandoned();
+  mipmaps_.abandoned();
 }
 
 void SceneRenderer::drawKeyMask(VkCommandBuffer cmd, const VideoDraw& v, ClearMode clear,
@@ -412,17 +421,18 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
   const Pipelines::SamplerId sampler =
       v.mipmaps && !yuv ? Pipelines::kVideoTrilinear : Pipelines::kVideoBase;
   const Texture* chroma = yuv ? &yuv->chroma() : nullptr;
-  // keyMask: with the colour key's mask (KeyMask) as set 1.
+  // The small room light capture keeps its own sampling pattern.
+  const bool reduced = yuv && v.mipmaps && !roomCapture;
   auto bind = [&](VkPipeline pipeline, bool keyMask = false) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     if (src.tp10) {
-      direct_->bindTp10(cmd, keyMask ? pipelines_.tp10KeyLayout() : pipelines_.tp10Layout(), *yuv,
-                        keyMask);
+      const unsigned extra = reduced ? mipmaps_.tp10Set() : keyMask ? DirectVideo::kMask : DirectVideo::kNoExtra;
+      direct_->bindTp10(cmd, extra ? pipelines_.tp10KeyLayout() : pipelines_.tp10Layout(), *yuv, extra);
       return;
     }
     if (src.q08c >= 0) pipelines_.bindQ08c(cmd, src.q08c, *v.texture);
     else pipelines_.bindTextures(cmd, v.texture, sampler, chroma);
-    if (keyMask) pipelines_.bindKeyMask(cmd, src.q08c, keyMask_.set());
+    if (reduced || keyMask) pipelines_.bindExtra(cmd, src.q08c, reduced ? mipmaps_.set() : keyMask_.set());
   };
   // The general pipelines.
   const MaskColours colours = v.seeThrough.maskColours;
@@ -447,7 +457,9 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
     const bool singleTap = (src.tp10 || src.q08c >= 0) && p.mode[2] == 1 && sharpen <= 0.0f &&
                            v.adjust[0] == 0.0f && v.adjust[1] == 0.0f && v.adjust[2] == 0.0f;
     bind(roomCapture ? pipelines_.roomCapture(src.tp10, src.q08c, hdr)
+         : reduced   ? pipelines_.screenMip(src.surround, hdr, sharpen > 0.0f, pass)
          : singleTap ? pipelines_.screenTap(src.q08c, hdr, yuv->singleTp10Band(), pass)
+         : src.tp10 && sharpen > 0.0f ? pipelines_.screenTp10Sharp(hdr, pass)
          : hdr       ? pipelines_.screenHdr(src.tp10, sharpen > 0.0f, pass)
                      : general(true, false, false));
     pushEye(cmd, eye);

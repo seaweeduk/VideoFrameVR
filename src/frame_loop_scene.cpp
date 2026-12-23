@@ -174,6 +174,7 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
                                   packedMask(running.currentFile, running.video), running.format,
                                   running.video, !photo && player.tvGammaImage(), keyPicking);
   player.setFrameRead(!photo && focusIn.seeThrough.readsFrame());
+  player.setFlatMovie(running.format.flatMono());
   // A second layer not found yet (by the keyframe check, which may not
   // have run or answered): looked for while the video plays.
   const bool probeWanted =

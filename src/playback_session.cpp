@@ -198,6 +198,7 @@ void PlaybackSession::open(const OpenRequest& request) {
   passthrough.videoChanged(isLink(path) || isPartialDownload(path));
   videoChanged();
   running.applyVideoSettings();
+  player.setFlatMovie(running.format.flatMono());  // choose the capture before opening the decoder
   const StreamSource source =
       request_.qualities ? request_.qualities->choose(settings.streamHeight) : StreamSource{path};
   sourceFormat = source.format;

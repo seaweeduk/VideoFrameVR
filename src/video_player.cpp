@@ -1662,15 +1662,23 @@ void VideoPlayer::setSubtitlesInFrame(bool visible) {
   updateSubtitleVisibility();
 }
 
-// mpv hands out only the subtitles it shows: picture subtitles it hands out
-// are visible to it whether or not it would draw them.
+bool VideoPlayer::exportSubtitles() const {
+  if (pictureSubtitle_) return true;
+  if (!subtitlesInFrame_ || !directMipmaps() || exportRefused_) return false;
+  return std::any_of(playback_.tracks.begin(), playback_.tracks.end(),
+                     [](const Track& t) { return t.type == "sub" && t.selected; });
+}
+
+// mpv hands out only the subtitles it considers visible.
 void VideoPlayer::updateSubtitleVisibility() {
-  if (takesSubtitles() != subtitlesTaken_) {
-    subtitlesTaken_ = takesSubtitles();
-    if (subtitlesTaken_) std::printf("Subtitles: picture subtitles, drawn by the app\n");
+  const bool take = takesSubtitles();
+  if (take != subtitlesTaken_) {
+    subtitlesTaken_ = take;
+    if (subtitlesTaken_)
+      std::printf("Subtitles: %s, drawn by the app\n", pictureSubtitle_ ? "picture subtitles" : "rendered text");
     updateSubtitlePos();
   }
-  const bool visible = subtitlesInFrame_ || takesSubtitles();
+  const bool visible = subtitlesInFrame_ || take;
   if (visible == subtitlesVisible_) return;
   subtitlesVisible_ = visible;
   setProperty(mpv_, "sub-visibility", visible ? "yes" : "no");
@@ -1682,16 +1690,18 @@ void VideoPlayer::setSubtitleCanvas(float eyeAspect) {
 }
 
 void VideoPlayer::redrawForSubtitles() {
-  if ((pictureSubtitle_ || subtitlesOut_) && video_.valid() && !loading() &&
-      subtitles_.changes(pictureSubtitle_, subtitleCanvas_))
+  const bool take = exportSubtitles();
+  if ((take || subtitlesOut_) && video_.valid() && !loading() &&
+      subtitles_.changes(take, subtitleCanvas_, pictureSubtitle_ ? 0 : height_))
     framePending_ = true;
 }
 
 subtitle_export* VideoPlayer::subtitleParam() {
-  subtitlesPassed_ = pictureSubtitle_ || subtitlesOut_;
+  const bool take = exportSubtitles();
+  subtitlesPassed_ = take || subtitlesOut_;
   if (!subtitlesPassed_) return nullptr;
-  subtitlesOut_ = pictureSubtitle_;
-  return subtitles_.param(pictureSubtitle_, subtitleCanvas_);
+  subtitlesOut_ = take;
+  return subtitles_.param(take, subtitleCanvas_, pictureSubtitle_ ? 0 : height_);
 }
 
 void VideoPlayer::subtitlesTaken() {
@@ -1720,7 +1730,7 @@ void VideoPlayer::updateSubtitlePos() {
   // sub-pos: 100 = the bottom edge, smaller = higher up (percent of the frame's height).
   // mpv moves picture subtitles by it too before it hands them out; those
   // the app draws stay where the disc puts them, also in a hidden bar.
-  const float hidden = takesSubtitles() ? 0.0f : subtitleFloor_;
+  const float hidden = pictureSubtitle_ && takesSubtitles() ? 0.0f : subtitleFloor_;
   const double pos = std::clamp(100.0 - subtitleRaise_ - 100.0 * hidden, 0.0, 150.0);
   if (pos == subtitlePos_) return;
   subtitlePos_ = pos;
@@ -2596,9 +2606,18 @@ void VideoPlayer::setMipmaps(bool enabled) {
               mipmaps_ ? "trilinear mipmaps" : "full-size level, over each pixel's footprint");
   // Paused, no new frame would make them; the scene samples them from now on.
   if (mipmaps_) {
-    updateMipmaps(video_.current());
-    updateMipmaps(video_.newest());
+    if (!directCurrent_) updateMipmaps(video_.current());
+    if (video_.deferred()) updateMipmaps(video_.newest());
+    if (!directMipmaps() && (directCurrent_ || directPending_)) framePending_ = true;
   }
+  redrawForSubtitles();
+}
+
+void VideoPlayer::setFlatMovie(bool flat) {
+  if (flat == flatMovie_) return;
+  flatMovie_ = flat;
+  updateCapture();
+  if (mipmaps_ && !flat && (directCurrent_ || directPending_)) framePending_ = true;
 }
 
 void VideoPlayer::setPipelined(bool enabled, double frameSeconds) {
@@ -2745,7 +2764,8 @@ void VideoPlayer::updateKeyedHdr() {
 // (another file, a seek that reopens it). With either capture layout, mpv
 // draws from the converter's buffers so GL never holds the decoder's own.
 void VideoPlayer::updateCapture() {
-  const bool q08c = direct_ && direct_->acceptsQ08c() && !mipmaps_;
+  const bool q08c = direct_ && direct_->acceptsQ08c() &&
+                    (!mipmaps_ || (flatMovie_ && direct_->directMipmaps()));
   if (q08c == q08cCapture_ || !mpv_) return;
   q08cCapture_ = q08c;
   setProperty(mpv_, "hwdec-v4l2-q08c", q08c ? "yes" : "no");
@@ -2759,15 +2779,19 @@ void VideoPlayer::dropDirect() {
   ++pictureVersion_;
 }
 
-// Only where the eye shaders show the frame as mpv would draw it: no
-// mipmaps to make, no transfer conversion (HDR, TV gamma), no subtitles in
-// the frame, no mask or key reading HDR video. DirectVideo::supported()
-// checks the rest per frame.
+bool VideoPlayer::directMipmaps() const {
+  return mipmaps_ && flatMovie_ && direct_ && direct_->directMipmaps() &&
+         width_ > 0 && height_ > 0 && width_ % 2 == 0 && height_ % 2 == 0;
+}
+
+// Only where the eye shaders can reproduce mpv's picture. DirectVideo
+// checks the remaining colour and buffer requirements per frame.
 bool VideoPlayer::wantExport() const {
+  if (mipmaps_ && !directMipmaps()) return false;
   // mpv's conversion to the target transfer is skipped for frames handed out:
   // the eye shaders do TV gamma's of BT.1886 and PQ's and HLG's tone mapping
   // instead.
-  if (!direct_ || !direct_->available() || mipmaps_ || exportRefused_ || keyedHdr_ ||
+  if (!direct_ || !direct_->available() || exportRefused_ || keyedHdr_ ||
       sourceTrc_.empty() || (targetTrc_ != sourceTrc_ && directTransfer() == VideoTransfer::Sdr))
     return false;
   return !subtitlesInFrame_ || takesSubtitles() || !subtitleSelected_;
@@ -2929,7 +2953,7 @@ void VideoPlayer::render() {
     // mpv hands the frame out, else (exported -1) draws nothing: it is drawn
     // below, from mpv's current frame. It only checks the target's size.
     export_.request = 1;
-    export_.accept_q10c = direct_->acceptsQ10c() && !sharpened_ && !compressedRefused_;
+    export_.accept_q10c = direct_->acceptsQ10c() && (!sharpened_ || mipmaps_) && !compressedRefused_;
     export_.accept_q08c = direct_->acceptsQ08c() && !compressedRefused_;
     export_.exported = 0;
     mpv_opengl_fbo fbo{static_cast<int>(video_.backFramebuffer()), width_, height_, GL_SRGB8_ALPHA8};

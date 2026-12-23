@@ -199,7 +199,9 @@ class VideoPlayer {
   // from its full-size level only (bilinear); they are
   // made for each new frame only while on.
   void setMipmaps(bool enabled);
-  // Sharpening on: mpv converts Q10C frames to P010 for the eye shaders.
+  // A flat, mono movie can keep its decoded frame as mip level zero.
+  void setFlatMovie(bool flat);
+  // Without mipmaps, sharpening needs Q10C frames converted to P010.
   void setSharpened(bool sharpened);
   // A mask or key reads the running video's frames (SeeThrough::readsFrame):
   // the scene reads no HDR frames handed out (DirectVideo), so mpv draws HDR
@@ -391,12 +393,15 @@ class VideoPlayer {
   void sendPicture();  // to mpv: picture_, or none with plainPicture_
   void releaseTarget();
   bool wantExport() const;
-  // A picture subtitle track is selected and mpv hands its pictures out.
-  bool takesSubtitles() const { return pictureSubtitle_ && subtitles_.handled(); }
+  bool directMipmaps() const;
+  // Also take mpv's rendered text on a direct movie, so enabling a
+  // subtitle track doesn't force the whole video through mpv's renderer.
+  bool exportSubtitles() const;
+  bool takesSubtitles() const { return exportSubtitles() && subtitles_.handled(); }
   void updateSubtitleVisibility();
   void updateSubtitlePos();
   // The parameter for a render call that draws, or nullptr: mpv is asked
-  // only while a picture subtitle track is selected, and once after it so
+  // only while the app draws the subtitles, and once after it so
   // that mpv draws subtitles itself again.
   subtitle_export* subtitleParam();
   // Paused, mpv draws only when asked: one more call for a new track or canvas.
@@ -650,6 +655,7 @@ class VideoPlayer {
   bool displaySync_ = false;  // asked mpv to count headset refreshes per picture
   double pipelineDelay_ = 0, audioOffset_ = 0;  // seconds: mpv's audio-delay is the first less the second
   bool mipmaps_ = true;
+  bool flatMovie_ = false;
   bool sharpened_ = false;
   bool frameRead_ = false;
   bool keyedHdr_ = false;  // frameRead_ with HDR video: mpv draws it (wantExport())
