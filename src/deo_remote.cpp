@@ -425,13 +425,13 @@ void DeoRemote::fill(MenuView& view) const { view.remoteControlStatus = shown_; 
 
 std::string DeoRemote::reportedPath(const Frame& frame) const {
   const PlaybackStatus& s = frame.status;
-  // What was asked to open, as it was asked, as DeoVR reports it, whatever
+  // What was asked to open, by its public name if it has one, whatever
   // plays in its place (a copy downloaded here). A scene streamed from a
   // media server by the app's own address, which means nothing to a
   // client: by the server's path of its file, which a funscript player
   // matches on; empty while the server's scenes don't have it.
-  if (isStashScene(s.asked)) return frame.catalog ? stashFilePathAt(*frame.catalog, s.asked) : std::string();
-  return s.asked.empty() ? s.file : s.asked;
+  if (isStashScene(s.reportPath)) return frame.catalog ? stashFilePathAt(*frame.catalog, s.reportPath) : std::string();
+  return s.reportPath;
 }
 
 void DeoRemote::update(const Frame& frame, CommandInbox& inbox) {
@@ -450,12 +450,12 @@ void DeoRemote::update(const Frame& frame, CommandInbox& inbox) {
   // server's scenes do. A scene they don't have (now) keeps the path it was
   // told by; one they never had is told by what was asked.
   bool newPath = false;
-  if (s.open && (s.asked != reportedFor_ || frame.catalog != reportedCatalog_)) {
-    const bool told = s.asked == reportedFor_;
-    reportedFor_ = s.asked;
+  if (s.open && (s.reportPath != reportedFor_ || frame.catalog != reportedCatalog_)) {
+    const bool told = s.reportPath == reportedFor_;
+    reportedFor_ = s.reportPath;
     reportedCatalog_ = frame.catalog;
     std::string path = reportedPath(frame);
-    if (path.empty()) path = told ? reported_ : s.asked;
+    if (path.empty()) path = told ? reported_ : s.reportPath;
     newPath = path != reported_;
     if (newPath) reported_ = std::move(path);
   }

@@ -306,6 +306,12 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
     // AV1 where the decoder takes it (8K AV1 plays at about 28 fps in software).
     hardwareAv1_ = kStandaloneHeadset && decoderTakesAv1();
     mpv_set_option_string(mpv_, "hwdec-codecs", hardwareAv1_ ? "h264,hevc,av1" : "h264,hevc");
+    decodes_ = {{"h264", "hevc"}, true};
+    if (hardwareAv1_) decodes_.codecs.push_back("av1");
+  } else {
+    // mpv's own hardware decoding (or software, asked for), with software
+    // behind it: a PC plays all four.
+    decodes_ = {{"h264", "hevc", "vp9", "av1"}, hwdec != "no"};
   }
   if (hwdec.rfind("nvdec", 0) == 0) {
     // Spare decoder frames beyond the video's reference frames, each a full

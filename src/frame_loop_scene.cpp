@@ -3,6 +3,7 @@
 #include "accent.h"
 #include "app_lock.h"
 #include "autofocus.h"
+#include "relay_link.h"
 #include "controller_state.h"
 #include "controller_view.h"
 #include "decoder_rescue.h"
@@ -342,11 +343,21 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   subtitlesFrame.loading = loading;
   subtitlesFrame.picture = videoImage && !photo;
   subtitles.addTo(scene, subtitlesFrame);
-  if ((stillLoading || (!photo && (player.failed() || player.waiting()))) && headValid) {
+  // Why a video Relay opened can't be played, in its words, as a
+  // failed open's reason shows.
+  const std::string& unplayable = relay.unplayable();
+  if ((stillLoading || (!photo && (player.failed() || player.waiting())) || !unplayable.empty()) && headValid) {
     // Where the picture will be, the size of the messages in front of the eyes.
-    const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());
-    loadingText.set(menu, loadingNoticeWarns(notice) ? NoticeIcon::Warning : NoticeIcon::None,
-                    loadingNoticeText(notice));
+    if (!unplayable.empty()) {
+      loadingText.set(menu, NoticeIcon::Warning, unplayable);
+    } else {
+      const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());
+      const bool warns = loadingNoticeWarns(notice);
+      std::string text = loadingNoticeText(notice);
+      // Relay's line about the video, under the sign; never under a failure.
+      if (!warns && !relay.notice().empty()) text += "\n" + relay.notice();
+      loadingText.set(menu, warns ? NoticeIcon::Warning : NoticeIcon::None, text);
+    }
     constexpr float kAt = 2.0f, kScale = kAt / notice_place::kNear * notice_place::kScale;
     const Vec3 center = headPos + transformDir(frame, {0.0f, 0.0f, -kAt});
     overlays.push_back(loadingText.item(translation(center) * frame, kScale));

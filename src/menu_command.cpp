@@ -190,6 +190,10 @@ const char* commandName(MenuCommand::Type type) {
     case C::CycleLoop: return "CycleLoop";
     case C::StepRating: return "StepRating";
     case C::ToggleRemoteControl: return "ToggleRemoteControl";
+    case C::ToggleRelay: return "ToggleRelay";
+    case C::ForgetRelay: return "ForgetRelay";
+    case C::PairRelayAgain: return "PairRelayAgain";
+    case C::ChooseRelay: return "ChooseRelay";
     case C::ToggleControllerModels: return "ToggleControllerModels";
     case C::SetOriginUp: return "SetOriginUp";
     case C::SetOriginRight: return "SetOriginRight";
@@ -378,6 +382,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl: case C::ToggleControllerModels:
     case C::SetOriginUp: case C::SetOriginRight: case C::ToggleHideBars: case C::GoToLive:
     case C::ToggleDesktopPreview:
+    case C::ToggleRelay: case C::ForgetRelay: case C::PairRelayAgain: case C::ChooseRelay:
       return true;
   }
   return false;

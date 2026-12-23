@@ -111,7 +111,8 @@ status has `"failed": true` and a `reason`: `unreachable` (its server
 wasn't reached), `refused` (the server answered with an error),
 `not_video` (what arrived isn't a video, such as a web page),
 `decoder_refused` (the headset's decoder refused it), `gpu_memory` (not
-enough GPU memory for its picture) or `other`.
+enough GPU memory for its picture) or `other`. `buffering` is true while a
+video that has started waits for data (`moving` stays true then).
 
 `{"command": "Open", "path": ...}` opens a file or a link with what the
 script knows about it, each field optional: `title` (shown in place of the

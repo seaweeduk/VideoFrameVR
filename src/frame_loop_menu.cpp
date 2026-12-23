@@ -7,6 +7,7 @@
 #include "controller_guide.h"
 #include "controller_state.h"
 #include "decoder_rescue.h"
+#include "relay_link.h"
 #include "deo_remote.h"
 #include "diagnostics.h"
 #include "eye_evidence.h"
@@ -126,6 +127,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.softwareDecoding = softwareSince && now - *softwareSince >= 1.0;
   view.scriptStatus = scripts.status();
   deoRemote.fill(view);
+  relay.fill(view);
   appLock.fill(view);
   // Not while the decoder's holders are found or it is freed: it opens again then.
   const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());

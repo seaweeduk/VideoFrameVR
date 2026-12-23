@@ -1405,6 +1405,35 @@ struct RemoteControlStrings {
   const char* failed;
 };
 
+// VideoFrameVR Relay (relay_link.h): Settings' group, its rows, and
+// what the headset says of it. `name` is the program's, in every sentence
+// that names it; the PC's name is the one it gave.
+struct RelayStrings {
+  const char* name;
+  const char* section;  // Settings' section: the program's short name, kept in every language
+  const char* use;   // printf: the program's name
+  const char* hint;  // printf: the program's name; what it does, and that it pairs once
+  // Where the link stands (RelayStatus), shown while it is on.
+  const char* looking;     // printf: the PC's name, or the program's
+  const char* notFound;    // printf: PC or program name; what to check
+  const char* several;     // printf: the program's name; choose a PC
+  const char* savedPcs;
+  const char* newPcs;
+  const char* morePcs;
+  const char* pair;
+  const char* connecting;  // printf: the PC's name
+  const char* pairing;     // printf: the PC's name; the code shows under it
+  const char* confirm;     // printf: the program's name; under the code
+  const char* connected;   // printf: the PC's name
+  const char* lost;        // printf: the PC's name
+  const char* refused;     // printf: the PC's name (it gave no reason)
+  const char* timedOut;    // the code wasn't confirmed in time
+  const char* tryAgain;    // a button, after those two
+  const char* forget;
+  const char* forgetHint;
+  const char* pairAgain;   // printf: the program's name; a notice while Settings doesn't show
+};
+
 // The app lock (app_lock.h): Settings' group and its row, and the PIN's page.
 struct AppLockStrings {
   const char* group;  // also the PIN's page's title
@@ -1762,6 +1791,7 @@ struct Strings {
   WhatsNewStrings whatsNew;
   ScriptStrings scripts;
   RemoteControlStrings remoteControl;
+  RelayStrings relay;
   AppLockStrings appLock;
   JobStrings jobs;
   ControlsPageStrings controlsPage;

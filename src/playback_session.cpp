@@ -718,10 +718,13 @@ PlaybackStatus PlaybackSession::status() const {
   }
   static const std::string none;
   const bool live = video && this->live();
-  return {running.currentFile, request_.path,
-          open && request_.key ? request_.key->id : none, open ? request_.tag : none, open, photo,
+  const std::string& asked = request_.path.empty() ? running.currentFile : request_.path;
+  return {running.currentFile, request_.path, request_.reportPath.empty() ? asked : request_.reportPath,
+          open && request_.key ? request_.key->id : none, open && request_.key ? request_.key->issuer : none,
+          open ? request_.tag : none, open, photo,
           video, known ? p.position : 0, known ? p.duration : 0, p.paused, ended, loading, failure,
-          player.seeking(), playing, playing && !player.seeking(), live, live && player.live().atLive(),
+          player.seeking(), playing, playing && !player.seeking(), video && !loading && player.waiting(),
+          live, live && player.live().atLive(),
           live && known ? player.live().behind() : std::nullopt};
 }
 

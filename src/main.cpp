@@ -5,6 +5,7 @@
 #include "command_inbox.h"
 #include "control_socket.h"
 #include "controller_view.h"
+#include "relay_link.h"
 #include "deo_remote.h"
 #include "direct_depth.h"
 #include "direct_video.h"
@@ -368,7 +369,7 @@ int run(Options opts) {
   if (!subtitles.init(uploader)) return 1;
   // "Loading …" shown instead of the video while a file opens, or why it
   // doesn't play. Drawn once before playback starts.
-  NoticeCanvas loadingText(1);
+  NoticeCanvas loadingText(2);  // a line from Relay under it
   if (!loadingText.init(uploader)) return 1;
   loadingText.set(menu, NoticeIcon::None, strings().loading);
   SeekPreview seekPreview;
@@ -471,6 +472,7 @@ int run(Options opts) {
   ControlSocket control;
   if (!opts.control.empty()) control.listen(opts.control);
   DeoRemote deoRemote;  // other apps' remote control (deo_remote.h): nothing runs while off
+  RelayLink relay;  // VideoFrameVR Relay on the PC (relay_link.h): nothing runs while off
   AppLock appLock{settings};  // locked from the start if a PIN is set
   KeyboardInput keys{inbox, running, appLock};
   glfwSetWindowUserPointer(input, &keys);
@@ -552,7 +554,7 @@ int run(Options opts) {
                   autofocus, maskProbe, maskProbeReady, maskProbeDirect, maskProbeDirectReady,
                   keyPick, focusTargets, eyeEvidence, gazeGuard, focusMarker, thumbnailer, photoPreloader,
                   library, libraryIndex, offline, stash, scripts, stashCommands, pipelineVideo,
-                  running, inbox, control, deoRemote, appLock, keys, deletion, passthrough,
+                  running, inbox, control, deoRemote, relay, appLock, keys, deletion, passthrough,
                   menuGrab, screenControl, gestureInput, gestureHost, turnDrag, viewpointStick,
                   recentering, floorCentre, roomSeats, lastFrameTime, samplingLog, panel, menuDepth, startPage,
                   setupPlacement, setupIntro, hints, setupBanner, panelFades, controllerView,

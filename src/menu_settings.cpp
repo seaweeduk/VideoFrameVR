@@ -6,6 +6,7 @@
 #include "settings.h"
 #include "value_ranges.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <utility>
@@ -22,6 +23,8 @@
 // page never scrolls (the debug fit check says where it would).
 
 namespace {
+
+constexpr int kRelayCodeSize = 44;  // the pairing code, larger than a page's title
 
 // Subtitles' distance: centimetres, said in metres.
 std::string metres(int cm, bool unit = true) {
@@ -50,6 +53,13 @@ std::string remoteControlText(const RemoteControlStrings& t, const RemoteControl
   if (s.address.empty()) std::snprintf(text, sizeof(text), t.port, deo::kPort);
   else std::snprintf(text, sizeof(text), t.listening, s.address.c_str(), deo::kPort);
   return std::string(text) + " · " + apps;
+}
+
+// One of Relay's sentences with a name in it.
+std::string named(const char* sentence, const std::string& name) {
+  char text[512];
+  std::snprintf(text, sizeof(text), sentence, name.c_str());
+  return text;
 }
 
 }  // namespace
@@ -85,7 +95,7 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
   PageLayout page(*this, t.settings);
   // The servers' section is named for every kind, whichever is in use.
   // By SettingsSection, in its order.
-  page.sections({t.general, t.controlsPage.section, mediaServerNames(), t.scripts.group},
+  page.sections({t.general, t.controlsPage.section, mediaServerNames(), t.scripts.group, t.relay.section},
                 static_cast<int>(section),
                 [this](int i) {
                   StashPages::leaveSettings(*this);
@@ -104,6 +114,10 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
   }
   if (section == SettingsSection::Scripts) {
     layoutScriptSettings(page);
+    return;
+  }
+  if (section == SettingsSection::Relay) {
+    layoutRelaySettings(page);
     return;
   }
 #ifndef NDEBUG
@@ -397,6 +411,96 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
   layoutHelpGroup(page, 2);
 }
 
+// VideoFrameVR Relay (relay_link.h), a program on the PC as Stash or
+// XBVR and Intiface Central are, with a section of its own as they have: the
+// switch; while on, where the link stands in one line, the code to confirm
+// while pairing, the PCs to choose from, and Forget once paired.
+void Menu::Impl::layoutRelaySettings(PageLayout& page) {
+  using Link = RelayStatus::Link;
+  const RelayStrings& t = text().relay;
+  const std::string app = t.name;
+  GroupLayout group = page.group(0, app);
+  group.toggle(named(t.use, app), view_.relay, command(MenuCommand::ToggleRelay)).tip(named(t.hint, app));
+  if (!view_.relay) {
+    group.note(named(t.hint, app));
+    return;
+  }
+  const RelayStatus& s = view_.relayStatus;
+  const std::string pc = s.name.empty() ? app : s.name;
+  switch (s.link) {
+    case Link::Off:
+    case Link::Looking:
+      if (s.selected.empty() && (!s.saved.empty() || !s.found.empty()))
+        group.status(Lamp::None, named(t.several, app));
+      else if (s.notFound) group.status(Lamp::Failed, named(t.notFound, pc));
+      else group.status(Lamp::Busy, named(t.looking, pc));
+      break;
+    case Link::Connecting: group.status(Lamp::Busy, named(t.connecting, pc)); break;
+    case Link::ShowingCode: {
+      group.status(Lamp::Busy, named(t.pairing, pc));
+      // The code, large, as Relay shows it.
+      const GroupLayout::Box box = group.room(kit::kRowH + kit::kSpaceTight);
+      std::string code;
+      for (char digit : s.code) {
+        if (!code.empty()) code += "\u2009";
+        code += digit;
+      }
+      addLabel(box.x + kit::kSpace, box.y, box.w - 2 * kit::kSpace, box.h, code, kRelayCodeSize);
+      group.note(named(t.confirm, app), true);
+      break;
+    }
+    case Link::Connected: group.status(Lamp::Ok, named(t.connected, pc)); break;
+    case Link::WaitingToRetry: group.status(Lamp::Busy, named(t.lost, pc)); break;
+    case Link::Refused:
+      group.status(Lamp::Failed, s.refusal ? (s.refusal->empty() ? named(t.refused, pc) : *s.refusal) : t.timedOut,
+                   {{t.tryAgain, "", command(MenuCommand::PairRelayAgain)}});
+      break;
+  }
+  // Keep names in the wrapping part of each row. Actions carry the id,
+  // never a position that discovery could change under the pointer.
+  auto computers = [&](bool saved, const std::vector<RelayStatus::Found>& pcs, size_t& index) {
+    if (pcs.empty()) {
+      index = 0;
+      return;
+    }
+    GroupLayout list = page.group(saved ? 1 : 2, saved ? t.savedPcs : t.newPcs);
+    constexpr size_t perPage = 3;
+    const size_t last = (pcs.size() - 1) / perPage;
+    index = std::min(index, last);
+    for (size_t i = index * perPage; i < std::min(pcs.size(), (index + 1) * perPage); ++i) {
+      const auto& item = pcs[i];
+      const bool selected = item.id == s.selected;
+      auto send = [id = item.id](MenuCommand::Type type) {
+        return [id, type] {
+          MenuCommand c{type};
+          c.path = id;
+          return c;
+        };
+      };
+      std::vector<Action> actions;
+      if (!selected)
+        actions.push_back({saved ? text().network.connect : t.pair, item.name, send(MenuCommand::ChooseRelay)});
+      if (saved) actions.push_back({t.forget, t.forgetHint, send(MenuCommand::ForgetRelay)});
+      const Lamp lamp = !selected ? Lamp::None : s.link == Link::Connected ? Lamp::Ok
+                                              : s.link == Link::Refused ? Lamp::Failed : Lamp::Busy;
+      list.status(lamp, item.name, actions);
+    }
+    if (last) {
+      auto turn = [this, &index](size_t to) {
+        return [this, &index, to] {
+          index = to;
+          dirty_ = true;
+          return MenuCommand{};
+        };
+      };
+      list.buttons({{text().back, "", turn(index ? index - 1 : 0), !index},
+                    {t.morePcs, "", turn(index + 1), index == last}});
+    }
+  };
+  computers(true, s.saved, settingsPages_.savedPcsPage);
+  computers(false, s.found, settingsPages_.newPcsPage);
+}
+
 // Help: What's new (if this build has notes for this device), and the logs
 // and settings saved for a bug report, and how that went.
 void Menu::Impl::layoutHelpGroup(PageLayout& page, int column) {
@@ -461,6 +565,18 @@ void Menu::Impl::checkSettingsFit() {
   v.scriptStatus.link = ScriptLink::NoDevice;
   fitCase_ = " (Funscripts, every row)";
   layoutSettingsSection(SettingsSection::Scripts);
+  // Relay: pairing, and three PCs to choose from, with a long name
+  // a PC could give.
+  v.relay = true;
+  using Link = RelayStatus::Link;
+  const std::string pc = "Workstation-Livingroom-2026";
+  v.relayStatus = {Link::ShowingCode, pc, "4821", std::nullopt, {}, {}, "a", false};
+  fitCase_ = " (Relay, pairing)";
+  layoutSettingsSection(SettingsSection::Relay);
+  v.relayStatus = {Link::Looking, {}, {}, std::nullopt, {{"a", pc}, {"b", pc}, {"c", pc}},
+                   {{"d", pc}, {"e", pc}, {"f", pc}}, {}, true};
+  fitCase_ = " (Relay, several found)";
+  layoutSettingsSection(SettingsSection::Relay);
   // Controls: every controller type as a list (its longest), with the
   // notice, on a page of its own so the one shown keeps its state.
   std::unique_ptr<ControlsPage> controls = std::move(controls_);

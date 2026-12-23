@@ -10,6 +10,7 @@
 #include "controls.h"
 #include "decoder_rescue.h"
 #include "deletion.h"
+#include "relay_link.h"
 #include "deo_remote.h"
 #include "direct_depth.h"
 #include "direct_video.h"
@@ -159,9 +160,15 @@ bool FrameLoop::poll() {
   if (opened && setupBanner && !isPhotoFile(running.currentFile)) hideSetupBanner();
   session.countPlay(opened);
 
-  deoRemote.update({settings.remoteControl, session.status(), menu.setupRunning() || appLock.locked(),
-                    stash ? stash->catalog().get() : nullptr},
-                   inbox);
+  // What the remotes are told, before their commands run.
+  const PlaybackStatus told = session.status();
+  const bool refuse = menu.setupRunning() || appLock.locked();
+  deoRemote.update({settings.remoteControl, told, refuse, stash ? stash->catalog().get() : nullptr}, inbox);
+  relay.update({settings.relay, told, session.title(), refuse, player.decodes(),
+                panel.open && menu.relaySettingsShown()}, inbox);
+  // Pairing needed again: said once, unless Settings shows it.
+  if (std::string said = relay.takeSaid(); !said.empty() && !(panel.open && menu.settingsShown()))
+    say(std::move(said));
   control.update(inbox, {session, player, panel.open, appLock.locked()});
   for (MenuCommand c; inbox.take(c);) execute(c);
 

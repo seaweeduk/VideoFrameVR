@@ -41,4 +41,7 @@ struct OpenRequest {
   // The caller's name for this request, echoed by the status while it is
   // what is open.
   std::string tag;
+  // What remotes may see instead of a private playback address.
+  // Empty: report the requested path as usual.
+  std::string reportPath;
 };

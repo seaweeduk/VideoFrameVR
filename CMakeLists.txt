@@ -109,7 +109,10 @@ add_executable(videoframevr
   src/gesture_input.cpp
   src/density_map.cpp
   src/deo_protocol.cpp
+  src/relay_link.cpp
+  src/relay_worker.cpp
   src/deo_remote.cpp
+  src/deovr_details.cpp
   src/depth_estimator.cpp
   src/diagnostics.cpp
   src/direct_depth.cpp
@@ -243,6 +246,7 @@ add_executable(videoframevr
   src/quality.cpp
   src/refresh_rate.cpp
   src/smb_discovery.cpp
+  src/mdns.cpp
   src/pixel_path.cpp
   src/read_ahead.cpp
   src/release_update.cpp
