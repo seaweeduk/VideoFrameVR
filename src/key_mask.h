@@ -30,7 +30,7 @@ static_assert(sizeof(KeyMaskPush) == 80, "KeyMaskPush must match shaders/key_mas
 // earlier frames stored, which nothing reads. Made once at startup, so its
 // descriptors never change: the passes, both images and their
 // framebuffers, and the eye pipelines' set 1 for it (or a Q10C frame's,
-// DirectVideo::setTp10Mask).
+// DirectVideo::setTp10Extra).
 class KeyMask {
  public:
   static constexpr uint32_t kSize = 2048;  // video.glsl's kKeyMaskSize

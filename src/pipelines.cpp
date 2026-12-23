@@ -40,6 +40,16 @@
 #include "shaders/screen_sharpen_hdr.frag.h"
 #include "shaders/screen_tp10.frag.h"
 #include "shaders/screen_tp10_hdr.frag.h"
+#include "shaders/screen_tp10_sharp.frag.h"
+#include "shaders/screen_tp10_sharp_hdr.frag.h"
+#include "shaders/screen_mip.frag.h"
+#include "shaders/screen_mip_hdr.frag.h"
+#include "shaders/screen_mip_sharp.frag.h"
+#include "shaders/screen_mip_sharp_hdr.frag.h"
+#include "shaders/screen_mip_tp10.frag.h"
+#include "shaders/screen_mip_tp10_hdr.frag.h"
+#include "shaders/screen_mip_tp10_sharp.frag.h"
+#include "shaders/screen_mip_tp10_sharp_hdr.frag.h"
 #include "shaders/surround_hdr.frag.h"
 #include "shaders/surround_tp10_hdr.frag.h"
 #include "shaders/surround.frag.h"
@@ -241,6 +251,10 @@ constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
      {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque, kSingleBandTap, Target::Both}},
     {kDirectScreenHdr, "screen (TP10, HDR)",
      {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque, {}, Target::Both}},
+    {kDirectScreenSharp, "screen (TP10, sharpened)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_sharp_frag, kStrip, kBlended, {}, Target::Both}},
+    {kDirectScreenSharpHdr, "screen (TP10, sharpened, HDR)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_sharp_hdr_frag, kStrip, kOpaque, {}, Target::Both}},
     {kDirectSurroundHdr, "surround (TP10, HDR)",
      {kSurroundVertex, kSpirv_surround_tp10_hdr_frag, kTriangles, kOpaque, kGeneral}},
     {kDirectEquirectHdr, "surround (TP10, HDR, 180 or 360)",
@@ -416,6 +430,39 @@ bool Pipelines::initHdr() {
   std::vector<Job> jobs;
   addRecipes(jobs, kHdrRecipes, hdr_, layout_, keyLayout_);
   addRoomCapture(jobs, kHdrRecipes[kHdrScreen].desc, capture_[1], layout_);
+  return createAll(jobs);
+}
+
+bool Pipelines::initMipmaps(bool tp10, bool q08c, bool hdr) {
+  std::vector<Job> jobs;
+  for (int i = kPlanes; i < kSourceCount; ++i) {
+    const auto source = static_cast<SurroundSource>(i);
+    if ((source == kTp10 && !tp10) || (source >= kYcbcr && !q08c)) continue;
+    const auto layout = source == kTp10   ? tp10KeyLayout_
+                        : source >= kYcbcr ? q08cKeyLayout_[i - kYcbcr]
+                                           : keyLayout_;
+    const auto constants = Constants{}.set(kScreenPass, kOrdinary).set(kSource, sourceConstant(source));
+    auto addScreen = [&](Shader shader, bool high, bool sharp) {
+      addVariants(jobs, {kSpirv_screen_vert, shader, kStrip, high ? kOpaque : kBlended,
+                         constants, Target::Both},
+                  "screen (direct mipmaps)", mip_[i][high][sharp], layout);
+    };
+    if (source == kTp10) {
+      addScreen(kSpirv_screen_mip_tp10_frag, false, false);
+      addScreen(kSpirv_screen_mip_tp10_sharp_frag, false, true);
+      if (hdr) {
+        addScreen(kSpirv_screen_mip_tp10_hdr_frag, true, false);
+        addScreen(kSpirv_screen_mip_tp10_sharp_hdr_frag, true, true);
+      }
+    } else {
+      addScreen(kSpirv_screen_mip_frag, false, false);
+      addScreen(kSpirv_screen_mip_sharp_frag, false, true);
+      if (hdr && source == kPlanes) {
+        addScreen(kSpirv_screen_mip_hdr_frag, true, false);
+        addScreen(kSpirv_screen_mip_sharp_hdr_frag, true, true);
+      }
+    }
+  }
   return createAll(jobs);
 }
 
@@ -823,7 +870,7 @@ void Pipelines::bindQ08c(VkCommandBuffer cmd, int siting, const Texture& frame) 
                              writes);
 }
 
-void Pipelines::bindKeyMask(VkCommandBuffer cmd, int q08cSiting, VkDescriptorSet set) const {
+void Pipelines::bindExtra(VkCommandBuffer cmd, int q08cSiting, VkDescriptorSet set) const {
   vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                           q08cSiting >= 0 ? q08cKeyLayout_[q08cSiting] : keyLayout_, 1, 1, &set, 0,
                           nullptr);

@@ -166,7 +166,7 @@ class Pipelines {
   // The same for Q08C decoder frames (DirectVideo), sampled through a Y'CbCr
   // sampler: a set for each chroma siting, whose immutable sampler is in its
   // set layout (setLayouts, kQ08cSitings push sets'; binding 1 unused).
-  // Unlike Q10C these can also be sharpened in place.
+  // Unlike Q10C these can also be sharpened in place in surround video.
   bool initQ08c(const VkDescriptorSetLayout* setLayouts);
   VkPipeline q08c(int siting, bool screen, bool maskFirst, MaskColours colours, bool colourKey,
                   bool sharpen, EyePass pass) const {
@@ -181,14 +181,23 @@ class Pipelines {
   // Q10C frame's are made with the others for it (initTp10()). HDR frames are
   // 10-bit, never Q08C, and a colour key on them is left to mpv.
   bool initHdr();
+  // Direct flat video: the same two-set layouts as the colour key,
+  // with the reduced levels instead of the mask.
+  bool initMipmaps(bool tp10, bool q08c, bool hdr);
+  VkPipeline screenMip(SurroundSource source, bool hdr, bool sharpen, EyePass pass) const {
+    return mip_[source][hdr][sharpen].get(pass);
+  }
   // A Q08C or Q10C frame with anti-shimmer off. Only Q10C can be HDR.
   VkPipeline screenTap(int q08c, bool hdr, bool singleBand, EyePass pass) const {
     if (q08c >= 0) return q08c_[q08c][kDirectScreenTap].get(pass);
     if (singleBand) return tp10_[hdr ? kDirectScreenBandHdr : kDirectScreenBand].get(pass);
     return tp10_[hdr ? kDirectScreenTapHdr : kDirectScreenTap].get(pass);
   }
-  // The screen for an HDR decoder frame: a Q10C one's or the planes' (only
-  // they are sharpened, as in SDR).
+  // A Q10C frame can stay on screen on pause after switching mipmaps off.
+  VkPipeline screenTp10Sharp(bool hdr, EyePass pass) const {
+    return tp10_[hdr ? kDirectScreenSharpHdr : kDirectScreenSharp].get(pass);
+  }
+  // The screen for an HDR decoder frame: a Q10C one's or the planes'.
   VkPipeline screenHdr(bool tp10, bool sharpen, EyePass pass) const {
     if (tp10) return tp10_[kDirectScreenHdr].get(pass);
     return hdr_[sharpen ? kHdrScreenSharpen : kHdrScreen].get(pass);
@@ -210,9 +219,9 @@ class Pipelines {
   }
   // Pushes a Q08C frame's image for the pipelines of its siting.
   void bindQ08c(VkCommandBuffer cmd, int siting, const Texture& frame) const;
-  // Binds the colour key's mask (KeyMask::set) as set 1 for a colour-keyed
-  // pipeline of the scene's layout, or of a Q08C siting's (-1: the scene's).
-  void bindKeyMask(VkCommandBuffer cmd, int q08cSiting, VkDescriptorSet set) const;
+  // Binds the mask or reduced video as set 1 of the scene's layout or
+  // a Q08C siting's (-1: the scene's).
+  void bindExtra(VkCommandBuffer cmd, int q08cSiting, VkDescriptorSet set) const;
   // Q08C or TP10, opaque 180 with the density map, no flip or picture effects.
   VkPipeline frontHemisphere(SurroundSource source) const { return front_[source]; }
   VkPipeline correctedFront(SurroundSource source) const { return correctedFront_[source]; }
@@ -291,6 +300,8 @@ class Pipelines {
     kDirectScreenBand,
     kDirectScreenBandHdr,
     kDirectScreenHdr,
+    kDirectScreenSharp,
+    kDirectScreenSharpHdr,
     kDirectSurroundHdr,
     kDirectEquirectHdr,
     kDirectEquirectHdrLook,
@@ -373,6 +384,7 @@ class Pipelines {
   Variants q08cSharpTap_[kQ08cSitings];
   Variants q08cSharpDisplay_[kQ08cSitings];
   Variants hdr_[kHdrCount];
+  Variants mip_[kSourceCount][2][2] = {};  // source, HDR, sharpened
   VkPipeline capture_[2] = {}, captureTp10_[2] = {};  // SDR, HDR
   VkPipeline captureQ08c_[kQ08cSitings] = {};
   // Per finish; for the eye pass and the plain one.

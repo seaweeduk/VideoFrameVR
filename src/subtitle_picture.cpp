@@ -22,6 +22,19 @@ bool usable(const subtitle_export_part& s) {
   return s.bitmap && s.w > 0 && s.h > 0 && s.dw > 0 && s.dh > 0 && s.stride >= s.w * 4;
 }
 
+struct Canvas {
+  int w, h;
+};
+
+// Text is rasterised by mpv at the movie's resolution where it fits the
+// atlas. Picture subtitles keep their original reference canvas.
+Canvas canvas(float aspect, int textHeight) {
+  if (!std::isfinite(aspect) || aspect <= 0) aspect = 16.0f / 9.0f;
+  const int limit = static_cast<int>(kSubtitlePictureMax / std::max(1.0f, aspect));
+  const int h = textHeight > 0 ? std::clamp(textHeight, 1, std::max(1, limit)) : kCanvasHeight;
+  return {static_cast<int>(std::clamp(std::lround(h * aspect), 64L, 8192L)), h};
+}
+
 }  // namespace
 
 bool isPictureSubtitle(const std::string& codec) {
@@ -39,15 +52,16 @@ SubtitleExport::SubtitleExport() {
   export_.size = sizeof(export_);
 }
 
-int SubtitleExport::canvasWidth(float aspect) {
-  if (!std::isfinite(aspect) || aspect <= 0) aspect = 16.0f / 9.0f;
-  return static_cast<int>(std::clamp(std::lround(kCanvasHeight * aspect), 64L, 8192L));
+bool SubtitleExport::changes(bool take, float aspect, int textHeight) const {
+  const auto c = canvas(aspect, textHeight);
+  return export_.take != (take ? 1 : 0) || export_.canvas_w != c.w || export_.canvas_h != c.h;
 }
 
-subtitle_export* SubtitleExport::param(bool take, float canvasAspect) {
+subtitle_export* SubtitleExport::param(bool take, float canvasAspect, int textHeight) {
+  const auto c = canvas(canvasAspect, textHeight);
   export_.take = take ? 1 : 0;
-  export_.canvas_h = kCanvasHeight;
-  export_.canvas_w = canvasWidth(canvasAspect);
+  export_.canvas_h = c.h;
+  export_.canvas_w = c.w;
   export_.handled = 0;
   return &export_;
 }

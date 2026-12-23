@@ -300,7 +300,8 @@ bool DirectVideo::initTp10() {
   tp10SetSize_ = (tp10SetSize_ + align - 1) / align * align;
   tp10MaskOffset_ = tp10SetSize_ * kMaxBuffers;
   VkBufferCreateInfo bufferInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-  bufferInfo.size = tp10MaskOffset_ + maskSetSize;
+  extraStride_ = (maskSetSize + align - 1) / align * align;
+  bufferInfo.size = tp10MaskOffset_ + extraStride_ * (1 + GpuContext::kFramesInFlight);
   bufferInfo.usage = VK_BUFFER_USAGE_RESOURCE_DESCRIPTOR_BUFFER_BIT_EXT |
                      VK_BUFFER_USAGE_SAMPLER_DESCRIPTOR_BUFFER_BIT_EXT |
                      VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
@@ -328,14 +329,14 @@ bool DirectVideo::initTp10() {
   return tp10Address_ != 0;
 }
 
-void DirectVideo::setTp10Mask(VkImageView view, VkSampler sampler) {
+void DirectVideo::setTp10Extra(unsigned set, VkImageView view, VkSampler sampler) {
   if (!tp10Map_) return;
   const VkDescriptorImageInfo image{sampler, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   VkDescriptorGetInfoEXT get{VK_STRUCTURE_TYPE_DESCRIPTOR_GET_INFO_EXT};
   get.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
   get.data.pCombinedImageSampler = &image;
   getDescriptor_(gpu_->device(), &get, tp10DescriptorSize_,
-                 tp10Map_ + tp10MaskOffset_ + tp10MaskBinding_);
+                 tp10Map_ + tp10MaskOffset_ + (set - 1) * extraStride_ + tp10MaskBinding_);
 }
 
 void DirectVideo::enableTp10(VkSampler sampler) {
@@ -484,7 +485,7 @@ void DirectVideo::retireStillFramebuffers() {
 }
 
 void DirectVideo::bindTp10(VkCommandBuffer cmd, VkPipelineLayout layout, const DirectFrame& frame,
-                           bool keyMask) const {
+                           unsigned extra) const {
   VkDescriptorBufferBindingInfoEXT binding{VK_STRUCTURE_TYPE_DESCRIPTOR_BUFFER_BINDING_INFO_EXT};
   binding.address = tp10Address_;
   binding.usage = VK_BUFFER_USAGE_RESOURCE_DESCRIPTOR_BUFFER_BIT_EXT |
@@ -492,8 +493,8 @@ void DirectVideo::bindTp10(VkCommandBuffer cmd, VkPipelineLayout layout, const D
   bindDescriptorBuffers_(cmd, 1, &binding);
   const uint32_t indices[2] = {0, 0};
   const VkDeviceSize offsets[2] = {tp10SetSize_ * static_cast<VkDeviceSize>(frame.buffer_->slot),
-                                   tp10MaskOffset_};
-  setDescriptorBufferOffsets_(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, keyMask ? 2 : 1,
+                                   extra ? tp10MaskOffset_ + (extra - 1) * extraStride_ : 0};
+  setDescriptorBufferOffsets_(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, extra ? 2 : 1,
                               indices, offsets);
 }
 

@@ -105,10 +105,12 @@ class DirectVideo : public FrameParticipant {
   // without), for the pipelines for them; then enableTp10() once those
   // exist, with the sampler the descriptors take (bilinear, one level).
   VkDescriptorSetLayout tp10SetLayout() const { return tp10SetLayout_; }
-  // ... and of the colour key's mask's set (KeyMask), in the same buffer;
-  // setTp10Mask() writes it once.
+  // Set 1 holds one extra image. The colour key's mask is fixed; the
+  // reduced video image can change size, so give each frame slot a copy.
   VkDescriptorSetLayout tp10MaskSetLayout() const { return tp10MaskSetLayout_; }
-  void setTp10Mask(VkImageView view, VkSampler sampler);
+  static constexpr unsigned kNoExtra = 0, kMask = 1;
+  static unsigned mipSet(int slot) { return 2 + static_cast<unsigned>(slot); }
+  void setTp10Extra(unsigned set, VkImageView view, VkSampler sampler);
   void enableTp10(VkSampler sampler);
   // Whether mpv can hand out Q10C frames as the decoder wrote them.
   bool acceptsQ10c() const { return tp10Sampler_ != VK_NULL_HANDLE; }
@@ -126,10 +128,12 @@ class DirectVideo : public FrameParticipant {
   void enableHdr();
   // Whether mpv can hand out HDR frames (10-bit PQ or HLG).
   bool acceptsHdr() const { return hdrPipelines_; }
-  // Binds a tp10() frame's descriptors as set 0 of layout (Pipelines::tp10Layout),
-  // and with keyMask the colour key's mask as set 1 (Pipelines::tp10KeyLayout).
+  void setDirectMipmaps(bool ready) { directMipmaps_ = ready; }
+  bool directMipmaps() const { return directMipmaps_; }
+  // Binds a tp10() frame's descriptors as set 0, and optionally the mask
+  // or the reduced video as set 1 (Pipelines::tp10KeyLayout).
   void bindTp10(VkCommandBuffer cmd, VkPipelineLayout layout, const DirectFrame& frame,
-                bool keyMask = false) const;
+                unsigned extra = kNoExtra) const;
   // Work outside the frames sampling a frame (DirectDepth): it is kept from
   // pin() until unpin() with the submission's frame timeline value, which
   // takes its planes over and back as recordAcquires() and recordReleases(),
@@ -250,7 +254,7 @@ class DirectVideo : public FrameParticipant {
   uint8_t* tp10Map_ = nullptr;
   VkDeviceAddress tp10Address_ = 0;
   VkDeviceSize tp10SetSize_ = 0, tp10Binding_[2] = {};
-  VkDeviceSize tp10MaskOffset_ = 0, tp10MaskBinding_ = 0;  // the mask's set, after the frames' sets
+  VkDeviceSize tp10MaskOffset_ = 0, tp10MaskBinding_ = 0, extraStride_ = 0;
   size_t tp10DescriptorSize_ = 0;
   std::vector<bool> tp10Slots_;
   PFN_vkGetDescriptorEXT getDescriptor_ = nullptr;
@@ -264,6 +268,7 @@ class DirectVideo : public FrameParticipant {
   bool q08cLayouts_ = false;    // initQ08c() made them all
   bool q08c_ = false;           // enableQ08c()
   bool hdrPipelines_ = false;   // enableHdr() made the measurement's too
+  bool directMipmaps_ = false;
 
   uint64_t serials_ = 0;  // the last DirectFrame::serial()
   int brightness_ = 0, contrast_ = 0, saturation_ = 0;

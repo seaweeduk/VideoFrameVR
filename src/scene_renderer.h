@@ -2,6 +2,7 @@
 
 #include "aurora.h"
 #include "controller_pass.h"
+#include "direct_mipmaps.h"
 #include "flat_screen.h"
 #include "frame_scene.h"
 #include "gpu_context.h"
@@ -223,6 +224,7 @@ class SceneRenderer {
   Uploader* uploader_ = nullptr;
   EyeTargets* targets_ = nullptr;
   Pipelines pipelines_;
+  DirectMipmaps mipmaps_;
   KeyMask keyMask_;
   ControllerPass controllers_;
   ViewLight viewLight_;

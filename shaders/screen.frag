@@ -14,6 +14,9 @@ layout(constant_id = 3) const bool kSingleBand = false;
 layout(set = 0, binding = 0) uniform sampler2D tex;
 #endif
 layout(set = 0, binding = 1) uniform sampler2D chromaTex;  // kYuv
+#ifdef DIRECT_MIP
+layout(set = 1, binding = 0) uniform sampler2D reduced;
+#endif
 layout(constant_id = 0) const int kScreenPass = 0;
 const int kRoomCapture = 1, kMounted = 2;
 // What tex holds (video.glsl's kSource...); -1: an image or planes, from the
@@ -49,11 +52,27 @@ vec2 roomOffset() {
 // with the gradients dx, dy: through the mipmaps, or without them over the
 // pixel's footprint.
 vec3 picture(vec2 uv, vec2 m, vec2 dx, vec2 dy, EyeData e, uint flags) {
+#ifdef DIRECT_MIP
+  // The decoder owns level zero. The other levels start at half size,
+  // so textureGrad selects the right pair without a bias. Only the first
+  // octave needs a blend across the two images. Use the shorter axis for
+  // that transition so the screen keeps its detail at an angle.
+  vec2 p = e.stereo.zw + clamp(uv, m, 1.0 - m) * e.stereo.xy;
+  vec2 x = dx * e.stereo.xy, y = dy * e.stereo.xy;
+  vec2 size = videoSize(tex, chromaTex);
+  vec2 a = x * size, b = y * size;
+  float span2 = min(dot(a, a), dot(b, b));
+  if (span2 >= 4.0) return textureGrad(reduced, p, x, y).rgb;
+  vec3 full = videoTap(tex, chromaTex, p, source(), pc.draw.yuv, pc.draw.yuvMatrix);
+  if (span2 <= 1.0) return full;
+  return mix(full, textureGrad(reduced, p, x, y).rgb, 0.5 * log2(span2));
+#else
   if (kSource == kSourceYcbcr || baseLevel(flags))
     return footprintSample(tex, chromaTex, source(), pc.draw.yuv, pc.draw.yuvMatrix, uv, dx, dy,
                            e.stereo, m, 1.0 - m, int(pc.draw.mode.z));
   vec2 eyeUv = e.stereo.zw + clamp(uv, m, 1.0 - m) * e.stereo.xy;
   return textureGrad(tex, eyeUv, dx * e.stereo.xy, dy * e.stereo.xy).rgb;
+#endif
 }
 
 vec3 baseTap(vec2 uv, vec2 m, vec4 stereo) {
@@ -103,9 +122,11 @@ void main() {
     uv += dx * offset.x + dy * offset.y;
   }
   vec3 c = kSingleTap ? baseTap(uv, m, e.stereo) : picture(uv, m, dx, dy, e, flags);
+#ifndef DIRECT_MIP
   if (kScreenPass == kMounted && pc.draw.mode.x != 0u &&
       (kSingleTap || (pc.draw.mode.z == 1u && (kSource == kSourceYcbcr || baseLevel(flags)))))
     c = letterbox(c, m, dx, dy, e.stereo);
+#endif
   if (!kSingleTap) c = adjustPicture(c, pc.draw.adjust.xyz);
   c = applyLook(c, e, flags, gl_FragCoord.xy);
 #ifdef SHARPEN

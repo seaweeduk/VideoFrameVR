@@ -75,6 +75,20 @@ vec3 hdrKnee(vec3 l, vec3 q, vec2 tone) {
   return mix(l * (peak * tone.y / max(mapped.a, 1e-6)), mapped.rgb, blend);
 }
 
+// Tone-mapped BT.2020 to linear BT.709, desaturating out-of-gamut colours.
+vec3 hdrGamut(vec3 c) {
+  c = mat3(1.660491, -0.1245505, -0.0181508, -0.5876411, 1.1328999, -0.1005789, -0.0728499,
+           -0.0083494, 1.1187297) * c;
+  float low = min(min(c.r, c.g), c.b);
+  if (low < 0.0) {
+    float luma = dot(c, vec3(0.212639, 0.7151687, 0.0721923));
+    c = mix(c, vec3(luma), low / (low - luma));
+  }
+  float high = max(max(c.r, c.g), c.b);
+  if (high > 1.0) c /= high;
+  return clamp(c, 0.0, 1.0);
+}
+
 // e: PQ or (hlg) HLG signals (BT.2020); tone: HdrTone (the knee's light and
 // the slope). Linear BT.709, 0..1.
 vec3 hdrToSdr(vec3 e, vec2 tone, bool hlg) {
@@ -87,16 +101,7 @@ vec3 hdrToSdr(vec3 e, vec2 tone, bool hlg) {
     if (hlg) q = pow(l / kPqWhite, vec3(kPqM1));
     c = tone.x < 0.0 ? hdrClip(c, -tone.x) : hdrKnee(l, q, tone);
   }
-  c = mat3(1.660491, -0.1245505, -0.0181508, -0.5876411, 1.1328999, -0.1005789, -0.0728499,
-           -0.0083494, 1.1187297) * c;
-  float low = min(min(c.r, c.g), c.b);
-  if (low < 0.0) {
-    float luma = dot(c, vec3(0.212639, 0.7151687, 0.0721923));
-    c = mix(c, vec3(luma), low / (low - luma));
-  }
-  float high = max(max(c.r, c.g), c.b);
-  if (high > 1.0) c /= high;
-  return clamp(c, 0.0, 1.0);
+  return hdrGamut(c);
 }
 
 // mpv dithers the 8-bit image it draws (dither-depth=8), whose steps would

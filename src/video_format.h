@@ -41,6 +41,8 @@ struct VideoFormat {
   Projection projection = Projection::Flat;
   StereoLayout stereo = StereoLayout::Mono;
   Packing packing = Packing::Auto;
+
+  bool flatMono() const { return projection == Projection::Flat && stereo == StereoLayout::Mono; }
 };
 
 const char* projectionName(Projection p);
