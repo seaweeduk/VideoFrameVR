@@ -138,6 +138,9 @@ class Backend {
   // After the poll: handles what arrived (revents: fd's); false if the
   // connection broke.
   virtual bool service(short revents) = 0;
+  // Whether it awaits replies with no stream open: the worker then doesn't
+  // sleep, as they have deadlines.
+  virtual bool busy() const { return false; }
   // A job just ran.
   virtual void jobDone() {}
 
@@ -155,7 +158,8 @@ class Connection {
 
   const std::string root;
 
-  // Any thread.
+  // Any thread. Whatever gives the worker something to do notifies it after:
+  // idle, it sleeps until then.
   void notify();
   void post(std::function<void()> job, bool priority = false);
   // Runs `fn` as a job and returns what it returns.
@@ -168,8 +172,8 @@ class Connection {
 
   // The worker thread's.
   Backend& backend() { return *backend_; }
-  // Polls for up to `timeout` ms, keeping streams filled; false if the
-  // connection broke.
+  // Polls for up to `timeout` ms (-1: until something happens), keeping
+  // streams filled; false if the connection broke.
   bool pump(int timeout = 20);
   // Ends the connection. retry: its streams reconnect (for up to 10 s), else
   // they fail.

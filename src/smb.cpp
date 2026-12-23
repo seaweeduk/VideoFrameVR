@@ -354,6 +354,8 @@ class Smb : public Backend {
     return !ctx_ || (smb2_service(ctx_, revents) >= 0 && !listsBroken_);
   }
 
+  bool busy() const override { return awaited_ != 0; }
+
   void jobDone() override { serviceTree_ = 0; }
 
  private:
