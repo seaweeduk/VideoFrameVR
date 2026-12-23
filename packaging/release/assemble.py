@@ -156,6 +156,15 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
                 shutil.copy2(file, destination / file.name)
         if not any(destination.iterdir()):
             raise RuntimeError("Missing Rust crate license: " + crate.name)
+        # Some crates put the copyright line only in their source headers.
+        credits = {line.removeprefix("// ") for path in (crate / "src").rglob("*.rs")
+                   for line in leading_comment(path).splitlines()
+                   if line.startswith(("// Copyright ", "// Portions Copyright "))}
+        if credits:
+            (destination / "SOURCE-CREDITS").write_text("\n".join(sorted(credits)) + "\n", encoding="utf-8")
+    # The static library also includes Rust code outside Cargo.lock.
+    shutil.copy2(app / "packaging/release/rust-stdlib.txt", licenses / "rust-stdlib.txt")
+    notices.append("Rust standard library and dependencies: share/licenses/rust-stdlib.txt.")
     destination = licenses / "ltc"
     destination.mkdir()
     for name in ["LICENSE", "NOTICE", "README.md"]:
