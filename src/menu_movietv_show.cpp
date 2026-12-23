@@ -30,8 +30,10 @@ std::string episodeNumber(const MovieTvItem& item) {
   return "S" + std::to_string(item.season) + " · E" + std::to_string(item.episode);
 }
 
-bool resume(const MovieTvItem& item) {
-  return !item.watched && item.position > 0;
+// Where finishing clears the position, a watched episode only has one from
+// being watched again. Elsewhere it can be left over from an earlier time.
+bool resume(const MovieTvAbilities& can, const MovieTvItem& item) {
+  return item.position > 0 && (!item.watched || can.completion == MovieTvAbilities::Completion::WatchedAtZero);
 }
 
 std::string pictureKey(MovieTvMenu& menu, const MovieTvItem& item, Kind kind, double w) {
@@ -108,13 +110,14 @@ struct Menu::Impl::MovieTvPages::ShowLayout {
   double primary(double y) {
     const auto* item = show.next();
     if (!item) return textX;
-    std::string label = resume(*item) ? t.resume : show.title.nextEpisode ? t.nextEpisode : t.play;
+    const bool resumes = resume(can, *item);
+    std::string label = resumes ? t.resume : show.title.nextEpisode ? t.nextEpisode : t.play;
     label += "   " + episodeNumber(*item);
-    if (resume(*item)) label += "  ·  " + formatTime(item->position);
+    if (resumes) label += "  ·  " + formatTime(item->position);
     // The server's recommendation can belong to a different season from
     // the one on screen. Only the fallback comes from the displayed rows.
     const auto* listing = show.title.nextEpisode ? nullptr : &show;
-    Button& b = action(label, textX, y, [&m = m, id = item->id, start = item->watched, listing] {
+    Button& b = action(label, textX, y, [&m = m, id = item->id, start = item->watched && !resumes, listing] {
       return play(m, id, {}, start, listing);
     });
     b.icon = Icon::Play;
@@ -123,7 +126,7 @@ struct Menu::Impl::MovieTvPages::ShowLayout {
     b.tooltip = item->title;
     b.w += strip::kTabIcon + strip::kTabIconGap;
     double x = b.x + b.w;
-    if (resume(*item)) {
+    if (resumes) {
       x += kit::kSpace;
       const auto& start = action(t.fromStart, x, y, [&m = m, id = item->id, listing] {
         return play(m, id, {}, true, listing);
@@ -315,14 +318,15 @@ struct Menu::Impl::MovieTvPages::ShowLayout {
     b.on = show.next() && show.next()->id == item.id;
     const bool toggle = can.watched && !item.id.empty();
     b.icon = item.watched && !toggle ? Icon::Check : Icon::Film;
-    if (resume(item) && item.duration > 0)
+    const bool resumes = resume(can, item);
+    if (resumes && item.duration > 0)
       b.inner = (kEpisodeStillW - 2 * kit::kSpaceTight) * std::min(1.0, item.position / item.duration);
-    b.tooltip = resume(item) ? std::string(t.resume) + " · " + formatTime(item.position) : t.play;
+    b.tooltip = resumes ? std::string(t.resume) + " · " + formatTime(item.position) : t.play;
     const double nameW = episodeW - m.textWidth(b.byline, kit::kRowSize, false) - kEpisodeInset -
                          (b.on ? kPlayMarkW : 0);
     if (m.shortened(item.title, kit::kRowSize, nameW, 1)) b.tooltip = item.title + "\n" + b.tooltip;
     if (item.watched) b.tooltip += std::string("\n") + t.watched;
-    b.action = [&m = m, &show = show, id = item.id, start = item.watched] {
+    b.action = [&m = m, &show = show, id = item.id, start = item.watched && !resumes] {
       return play(m, id, {}, start, &show);
     };
     m.buttons_.push_back(std::move(b));
