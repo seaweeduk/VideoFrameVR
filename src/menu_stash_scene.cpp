@@ -525,14 +525,27 @@ void StashPages::SceneDetails::addTags() {
   cy = rows * rowStep;
 }
 
-// Title; studio, release date, code and director; the cast; the details.
+// Title; server, studio, release date, code and director; the cast; the details.
 void StashPages::SceneDetails::about() {
   Impl& m = this->m;  // as its actions capture it
   const std::string title = s->displayTitle();
   const Wrapped tw = wrapped(measure, title, kit::kTitleSize, kTextW, 2);
   text(kRightX, cy, kTextW, tw.height, title, kit::kTitleSize, false, 2);
   cy += tw.height + 8;
-  double x = kRightX;
+  Button source;
+  source.panel = kBrowser;
+  source.part = PartKind::Tab;
+  source.bare = source.on = true;
+  source.icon = mediaServerIcon(st.kind);
+  source.label = base.stash.group;
+  source.fontSize = kit::kWellSize;
+  source.x = kRightX - kit::kSpace;
+  source.y = cy;
+  source.w = 2 * kit::kSpace + strip::kTabIcon + strip::kTabIconGap +
+             m.textWidth(source.label, source.fontSize, false);
+  source.h = 48;
+  column.push_back(source);
+  double x = source.x + source.w;
   if (s->studio >= 0) {
     const StashStudio& studio = c->studios()[s->studio];
     Button b = actionButton(

@@ -39,6 +39,27 @@ bool StashCommands::handle(const MenuCommand& c) {
       saveSettings(settings);
       restart();
       break;
+    case MenuCommand::ForgetServer: {
+      const auto kind = static_cast<ServerKind>(static_cast<int>(c.value));
+      if (settings.stash.kind == kind) {
+        if (settings.stash.url.empty()) break;
+        StashSettings cleared;
+        cleared.kind = kind;
+        cleared.card = settings.stash.card;
+        settings.stash = std::move(cleared);
+        menu.findStashFolders(false);
+        if (stash) restart();
+      } else {
+        auto& others = settings.otherServers;
+        const auto it = std::find_if(others.begin(), others.end(), [kind](const StashSettings& s) {
+          return s.kind == kind && !s.url.empty();
+        });
+        if (it == others.end()) break;
+        others.erase(it);
+      }
+      saveSettings(settings);
+      break;
+    }
     case MenuCommand::SetStashServer: {
       // The URL, then the API key; its value, the kind of server it is,
       // whose setup becomes the one in use.
@@ -59,6 +80,7 @@ bool StashCommands::handle(const MenuCommand& c) {
       // The server this kind had, however its address was typed.
       const bool sameServer =
           !url.empty() && StashAddress(url).server == StashAddress(changed.url).server;
+      if (!sameServer) changed.writeBack = false;
       // Its certificate accepted unverified (option 1) for its host alone.
       std::string unverifiedHost = (c.option & 1) && !url.empty() ? stashHost(url) : std::string();
       // Found to be another kind than its fields were for (option 2):
@@ -66,21 +88,15 @@ bool StashCommands::handle(const MenuCommand& c) {
       // key and whether its certificate is verified; at another, nothing
       // is sent to it unasked.
       if (c.option & 2) {
-        if (sameServer) {
-          key = changed.apiKey;
-          unverifiedHost = changed.unverifiedHost;
-        } else {
-          changed.writeBack = false;
-        }
+        key = sameServer ? changed.apiKey : std::string();
+        if (sameServer) unverifiedHost = changed.unverifiedHost;
       }
       changed.url = url;
       changed.apiKey = key;
       if (!url.empty()) changed.enabled = true;
       changed.card = changed.card && url.empty();  // set up: no "Use Stash?" card
       changed.unverifiedHost = std::move(unverifiedHost);
-      if (changed.url != settings.stash.url || changed.apiKey != settings.stash.apiKey ||
-          changed.kind != settings.stash.kind || changed.enabled != settings.stash.enabled ||
-          changed.unverifiedHost != settings.stash.unverifiedHost) {
+      if (changed != settings.stash) {
         // Another server than this kind had: none of the last one's
         // folders, where its own are here is looked for after its first
         // sync, and one found in a single place is used without asking. A
@@ -179,8 +195,5 @@ void StashCommands::connectInSetup(const MenuCommand& c) {
 
 void StashCommands::fill(MenuView& view) const {
   view.stash = &settings.stash;
-  view.serversSetUp = 0;
-  for (const MediaServer* server : mediaServers())
-    if (serverSetUp(settings.stash, settings.otherServers, server->kind()))
-      view.serversSetUp |= 1u << static_cast<int>(server->kind());
+  view.otherServers = &settings.otherServers;
 }

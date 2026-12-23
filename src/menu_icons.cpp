@@ -1,6 +1,8 @@
 #include "menu_internal.h"
 #include "menu_style.h"
 
+#include "media_server.h"
+
 #include <pango/pangocairo.h>
 
 namespace {
@@ -43,6 +45,14 @@ void ellipse(cairo_t* cr, double cx, double cy, double rx, double ry, double fro
 }
 
 }  // namespace
+
+Menu::Impl::Icon Menu::Impl::mediaServerIcon(ServerKind kind) {
+  switch (kind) {
+    case ServerKind::Stash: return Icon::Stash;
+    case ServerKind::Xbvr: return Icon::Xbvr;
+  }
+  return Icon::Storage;
+}
 
 // Draws an icon in colour r, g, b centered at (cx, cy) in an s-sized box;
 // one drawn in one paint (onePaint()) can be drawn at alpha a. SkipBack
@@ -485,6 +495,58 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
       else
         cairo_stroke(cr);
       cairo_restore(cr);
+      break;
+    }
+    case Icon::Stash:
+      beginIcon24(cr, x, y, s);
+      setColor(cr, hexColour(0xebb594), a);
+      // Open flaps, with the mouth of the box cut out.
+      cairo_move_to(cr, 0, 9.3);
+      cairo_line_to(cr, 2, 6.7);
+      cairo_line_to(cr, 12, 3.8);
+      cairo_line_to(cr, 22, 6.7);
+      cairo_line_to(cr, 24, 9.3);
+      cairo_line_to(cr, 15.3, 12.3);
+      cairo_line_to(cr, 13, 9.6);
+      cairo_line_to(cr, 11, 9.6);
+      cairo_line_to(cr, 8.7, 12.3);
+      cairo_close_path(cr);
+      cairo_move_to(cr, 5, 6.7);
+      cairo_line_to(cr, 12, 4.7);
+      cairo_line_to(cr, 19, 6.7);
+      cairo_line_to(cr, 12, 8.7);
+      cairo_close_path(cr);
+      for (double side : {-1.0, 1.0}) {
+        cairo_move_to(cr, 12 + side * 10, 11);
+        cairo_line_to(cr, 12 + side * 3, 13.4);
+        cairo_line_to(cr, 12 + side * .5, 10.5);
+        cairo_line_to(cr, 12 + side * .5, 20.2);
+        cairo_line_to(cr, 12 + side * 10, 16.3);
+        cairo_close_path(cr);
+      }
+      cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+      cairo_fill(cr);
+      cairo_restore(cr);
+      break;
+    case Icon::Xbvr: {
+      // Fit the ink to the same proportions even in the navigation column.
+      PangoLayout* layout = pango_cairo_create_layout(cr);
+      PangoFontDescription* font = pango_font_description_from_string("Noto Sans Bold");
+      pango_font_description_set_absolute_size(font, 64 * PANGO_SCALE);
+      pango_layout_set_font_description(layout, font);
+      pango_layout_set_text(layout, mediaServer(ServerKind::Xbvr).name(), -1);
+      PangoRectangle ink;
+      pango_layout_get_pixel_extents(layout, &ink, nullptr);
+      if (ink.width > 0 && ink.height > 0) {
+        cairo_translate(cr, cx, cy);
+        cairo_scale(cr, s / ink.width, .31 * s / ink.height);
+        cairo_move_to(cr, -ink.x - ink.width * .5, -ink.y - ink.height * .5);
+        pango_cairo_layout_path(cr, layout);
+        cairo_set_source_rgba(cr, 1, 1, 1, a);
+        cairo_fill(cr);
+      }
+      pango_font_description_free(font);
+      g_object_unref(layout);
       break;
     }
     case Icon::Plex:
@@ -1093,6 +1155,8 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::StarFilled:
     case Icon::Search:
     case Icon::Library:
+    case Icon::Stash:
+    case Icon::Xbvr:
     case Icon::Plex:
     case Icon::Jellyfin:
     case Icon::Pin:
@@ -1176,7 +1240,7 @@ void Menu::Impl::iconPath24(cairo_t* cr, Icon icon) {
       cairo_line_to(cr, 20, 17);
       cairo_line_to(cr, 17, 20);
       break;
-    case Icon::Layers:  // three layers, as Stash's own mark
+    case Icon::Layers:  // three layers
       for (const double y : {7.0, 12.0, 17.0}) {
         cairo_move_to(cr, 3, y);
         cairo_line_to(cr, 12, y - 4);

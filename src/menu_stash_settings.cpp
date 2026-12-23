@@ -1,13 +1,11 @@
 #include "menu_parts.h"
 
+#include "menu_server_settings.h"
 #include "menu_stash.h"
 #include "menu_sources.h"
 #include "stash.h"
 
-// The media server in the navigation column and on the Settings page: its
-// section (Home, Scenes, Performers, Studios and the pinned lists),
-// Settings' section for it (which kind is used, its server, its folders
-// here, sending to it), and the server's fields typed in with the keyboard.
+// The active library in navigation, its saved setup and the connection editor.
 
 std::string stashAgo(int64_t when) {
   const StashStrings& t = strings().stash;
@@ -81,7 +79,7 @@ Menu::Impl::NavSource StashPages::source(Impl& m) {
   const bool allPins = scenes && st.showsFull(StashFull::Pins);
   const int pin = allPins ? -1 : shownPin(m);
   const Page page = m.page_;
-  NavSource source{"stash", t.group, Icon::Layers, {
+  NavSource source{"stash", t.group, mediaServerIcon(st.kind), {
       {"home", t.navHome, Icon::Home, page == Page::StashHome, [&m] { showHome(m); }},
       {"scenes", t.navScenes, Icon::Film, scenes && !allPins && !st.pinShown(), [&m] { showOwnScenes(m); }},
       {"performers", t.navPerformers, Icon::People,
@@ -113,7 +111,7 @@ void StashPages::layoutCard(Impl& m, double x, double w, double bottom) {
     return command(MenuCommand::StashCard)();
   };
   // Its title as a section of the navigation, a place's height.
-  Button& title = m.navRow(t.useStash, Menu::Impl::Icon::Layers, false, y + 6, false, nullptr);
+  Button& title = m.navRow(t.useStash, Icon::Stash, false, y + 6, false, nullptr);
   title.w = w - kPlaceRowH - 8;
   title.h = kPlaceRowH;
   title.action = connect;
@@ -130,54 +128,89 @@ void StashPages::layoutCard(Impl& m, double x, double w, double bottom) {
   m.buttons_.push_back(go);
 }
 
-// Opens a kind's server fields with the keyboard, at `field` (the API key's
-// opens at the user name while there is no key: signing in gets it). A kind
-// that isn't the one in use starts with none, and stays unused until its
-// fields are saved.
+// A saved server's Sign in action can skip the address. Opening the editor
+// leaves the active server and the caller's selection alone.
 void StashPages::editServer(Impl& m, int field, ServerKind kind) {
   if (!m.stashMenu_) attach(m);
   StashMenu& st = state(m);
-  const StashSettings& now = *m.view_.stash;
-  const bool inUse = now.kind == kind;
-  st.draft = {inUse ? now.url : std::string(), inUse ? now.apiKey : std::string(), "", ""};
-  st.draftUnverified = inUse && now.unverified() ? now.unverifiedHost : std::string();
+  const auto* saved = savedServer(*m.view_.stash, *m.view_.otherServers, kind);
+  st.draft[kStashAddress] = saved ? saved->url : std::string();
+  st.draftUnverified = saved && saved->unverified() ? saved->unverifiedHost : std::string();
   st.draftKind = kind;
-  st.showPassword = false;
-  st.save.edit();
   st.foundOther.clear();
-  st.field = field == 1 && st.draft[1].empty() ? kStashUser : field;
-  // A server without a login has only its address.
-  if (!mediaServer(kind).abilities().signIn) st.field = 0;
+  serverStep(m, saved && mediaServer(kind).abilities().signIn ? field : kStashAddress);
   st.typing = StashMenu::Typing::Server;
   m.editing_ = true;
   m.settingsPages_.panel = Menu::Impl::SettingsPanel::ServerEditor;
   m.pageScroll_ = 0;
-  m.settingsPages_.section = Menu::Impl::SettingsSection::Stash;  // where Save and Cancel go back to
+  m.settingsPages_.section = SettingsSection::MediaServers;
 }
 
 void StashPages::editServer(Impl& m, int field) { editServer(m, field, m.view_.stash->kind); }
 
-// The choice at the top of the section: no server (-1), or a kind (its
-// place in mediaServers()). One with a server set up is used at once, its
-// setup as it was left; one without opens its fields, and is used once they
-// are saved.
-MenuCommand StashPages::chooseServer(Impl& m, int index) {
-  leaveSettings(m);
-  if (index < 0) return command(MenuCommand::UseServer, -1)();
-  const ServerKind kind = mediaServers()[index]->kind();
-  const StashSettings& now = *m.view_.stash;
-  if (now.enabled && now.kind == kind) return {};
-  if (m.view_.serversSetUp >> static_cast<int>(kind) & 1)
-    return command(MenuCommand::UseServer, static_cast<int>(kind))();
-  editServer(m, 0, kind);
-  return {};
+// Both enabling a saved setup and finishing the editor can switch the
+// active library. Confirm the actual kind found by the server check.
+MenuCommand StashPages::connectServer(Impl& m, MenuCommand command) {
+  const auto kind = static_cast<ServerKind>(static_cast<int>(command.value));
+  const StashSettings& current = *m.view_.stash;
+  if (current.enabled && !current.url.empty() && current.kind != kind) {
+    m.settingsPages_.pendingServer = std::move(command);
+    m.openDialog(Dialog::ConfirmLibrary, "");
+    return {};
+  }
+  return acceptServer(m, std::move(command));
 }
 
-namespace {
+MenuCommand StashPages::acceptServer(Impl& m, MenuCommand command) {
+  const auto kind = static_cast<ServerKind>(static_cast<int>(command.value));
+  if (m.stashMenu_) {
+    state(m).foundOther.clear();
+    if (command.type == MenuCommand::SetStashServer && (command.option & 2))
+      state(m).foundOther = mediaServer(kind).name();
+  }
+  if (savedServer(*m.view_.stash, *m.view_.otherServers, kind))
+    m.settingsPages_.servers.manage(kind);
+  m.pageScroll_ = 0;
+  m.dirty_ = true;
+  return command;
+}
+
+void StashPages::forgetServer(Impl& m, ServerKind kind) {
+  m.settingsPages_.pendingServer = {MenuCommand::ForgetServer, static_cast<double>(kind)};
+  m.openDialog(Dialog::ConfirmLibrary, "");
+}
+
+void StashPages::confirmServer(Impl& m) {
+  const auto& pending = m.settingsPages_.pendingServer;
+  const bool switching = pending.type != MenuCommand::ForgetServer;
+  const auto& t = m.text();
+  const auto& s = t.stashSetup;
+  const auto kind = static_cast<ServerKind>(static_cast<int>(pending.value));
+  const char* name = mediaServer(kind).name();
+  auto close = [&m] { m.closeDialog(); return MenuCommand{}; };
+  DialogLayout dialog(m, 800);
+  dialog.title(stashPrinted(switching ? s.switchTitle : t.network.forgetTitle, name), mediaServerIcon(kind), close);
+  if (switching)
+    dialog.line(stashPrinted(s.switchHint, mediaServer(m.view_.stash->kind).name()));
+  else
+    dialog.line(s.forgetHint);
+  dialog.button(m.textButton(t.cancel, Icon::None, close));
+  auto confirm = m.textButton(switching ? stashPrinted(s.switchTo, name) : t.movieTv.forget, Icon::None,
+                              [&m, switching] {
+    auto command = std::move(m.settingsPages_.pendingServer);
+    m.closeDialog();
+    if (switching) return acceptServer(m, std::move(command));
+    auto& page = m.settingsPages_.servers;
+    page.showList(page.page);
+    return command;
+  }, switching);
+  confirm.danger = !switching;
+  dialog.button(std::move(confirm));
+}
 
 // Sending to Stash: "1 rating and 3 plays", "2 ratings", "1 play"; a count
 // of none is left out.
-std::string sendCounts(int ratings, int plays) {
+std::string StashPages::sendCounts(int ratings, int plays) {
   const StashWriteBackStrings& t = strings().stashWriteBack;
   auto count = [](int n, const char* one, const char* many) {
     return n == 0 ? std::string() : n == 1 ? std::string(one) : stashPrinted(many, n);
@@ -186,38 +219,22 @@ std::string sendCounts(int ratings, int plays) {
                      strings().stash.and_);
 }
 
-}  // namespace
-
-// What Settings' section shows: which kind is used; with one, its server,
-// and once it runs how it syncs, what it shows, its folders here and
-// sending to it.
+// Connection, sync and write-back status belong to the active library only.
 StashSettingsShown StashPages::settingsShown(Impl& m) {
   const StashStrings& t = strings().stash;
   const StashSettings& s = *m.view_.stash;
   StashSettingsShown shown;
-  shown.enabled = s.enabled;
-  shown.abilities = mediaServer(s.kind).abilities();
+  if (!s.enabled || !m.stash_) return shown;
   if (m.stashMenu_ && !state(m).foundOther.empty())
     shown.foundOther = stashPrinted(strings().stashSetup.foundOther, state(m).foundOther);
-  if (!s.enabled) return shown;
-  const auto& kinds = mediaServers();
-  for (size_t i = 0; i < kinds.size(); ++i)
-    if (kinds[i]->kind() == s.kind) shown.chosen = static_cast<int>(i) + 1;
-  if (!m.stashMenu_) attach(m);
-  shown.url = s.url;
-  shown.apiKey = s.apiKey.empty() ? t.apiKeyNone : t.apiKeySet;
-  if (!m.stash_) return shown;
   shown.connected = true;
-  shownFolders(m, shown);
-  shown.covers = s.covers;
-  shown.titles = s.titles;
-  shown.malePerformers = s.malePerformers;
 
   // What the copy in use holds, and how the last sync went.
   const StashStatus& status = m.stash_->status();
   const StashCatalog* c = catalog(m);
   if (c) {
     const StashCatalogStats& stats = c->stats();
+    shown.scenes = stashScenes(stats.stashScenes);
     shown.counts =
         stats.streamed > 0
             ? stashPrinted(t.statusStreamed, stashNumber(stats.stashScenes), stashNumber(stats.listed),
@@ -241,24 +258,23 @@ StashSettingsShown StashPages::settingsShown(Impl& m) {
   shown.signIn = problem == StashProblem::NeedsSignIn || problem == StashProblem::KeyRefused;
   if (const StashStatus::Syncing* syncing = status.syncing()) {
     shown.state = stashSyncStep(*syncing);
-    shown.lamp = static_cast<int>(Lamp::Busy);
+    shown.lamp = Lamp::Busy;
   } else if (shown.certificate) {
     shown.state = strings().stashSetup.untrustedStatus;
-    shown.lamp = static_cast<int>(Lamp::Failed);
-  } else if (!error.empty()) {
+    shown.lamp = Lamp::Failed;
+  } else if (failed || !error.empty()) {
     shown.state = error;
-    shown.lamp = static_cast<int>(Lamp::Failed);
+    shown.lamp = Lamp::Failed;
   } else if (synced) {
     shown.state = stashPrinted(t.synced, stashAgo(status.lastSync > 0 ? status.lastSync : c->syncedAt()),
                                c ? c->version() : status.version);
-    shown.lamp = static_cast<int>(Lamp::Ok);
+    shown.lamp = Lamp::Ok;
   } else {
     shown.state = c ? t.notSynced : t.loadingCopy;
   }
   shown.firstSync = !c && shown.syncing;
 
   // Write-back: what waits or was sent, and what went wrong.
-  shown.writeBack = s.writeBack;
   if (const StashWriteBack* writeBack = s.writeBack ? m.stash_->writeBack() : nullptr) {
     const StashWriteBackStrings& wb = strings().stashWriteBack;
     const StashWriteBackStatus& a = writeBack->status();
@@ -271,259 +287,186 @@ StashSettingsShown StashPages::settingsShown(Impl& m) {
   return shown;
 }
 
-// Settings' section: which kind of server is used (or none) and, with one,
-// its server, how it syncs and Sync now, what it shows; its folders here;
-// and sending to it.
-void StashPages::layoutSettings(Impl& m, Menu::Impl::PageLayout& page, const StashSettingsShown& shown) {
-  using Action = Menu::Impl::Action;
-  const StashStrings& t = strings().stash;
-  const StashSetupStrings& ts = strings().stashSetup;
-  Menu::Impl::GroupLayout stash = page.group(0, mediaServerNames());
-  std::vector<std::string> kinds{strings().off};
-  for (const MediaServer* server : mediaServers()) kinds.push_back(server->name());
-  stash.choice({}, kinds, shown.chosen, [&m](int i) { return chooseServer(m, i - 1); })
-      .tip(t.tipUse);
-  if (!shown.foundOther.empty()) stash.note(shown.foundOther, true);
-  if (!shown.enabled) {
-    stash.note(t.offHint);
-    return;
-  }
-  auto edit = [&m](int field) {
-    return [&m, field] {
-      editServer(m, field);
-      return MenuCommand{};
-    };
-  };
-  // The server's fields, tapped: they open with the keyboard.
-  // A server without a login has no key to show.
-  const bool keyed = shown.abilities.signIn;
-  const StashStrings& own = stashOwnStrings().stash;  // the key is Stash's
-  if (keyed) stash.labelsFor({t.server, own.apiKey});
-  else stash.labelsFor({t.server});
-  const bool noServer = shown.url.empty();
-  stash.field(t.server, noServer ? std::string(ts.serverHint) : shown.url, edit(0), noServer)
-      .tip(noServer ? std::string(t.tipFields[0]) : shown.url + "\n" + t.tipFields[0]);
-  if (keyed) stash.field(own.apiKey, shown.apiKey, edit(1)).tip(own.tipFields[1]);
-  if (!shown.connected) {
-    stash.note(t.setupHint);
-    return;
-  }
-  std::vector<Action> actions;
-  if (shown.signIn && keyed)
-    actions.push_back({strings().network.signIn, "", edit(kStashUser), false, true});
-  Action sync{t.syncNow, t.tipSync, command(MenuCommand::SyncStash), shown.syncing};
-  if (shown.certificate) {
-    sync.tooltip = ts.untrustedTip;
-    sync.action = [&m] {
-      m.openDialog(Menu::Impl::Dialog::StashCertificate, stashHost(m.view_.stash->url));
-      return MenuCommand{};
-    };
-  }
-  actions.push_back(sync);
-  stash.status(static_cast<Lamp>(shown.lamp), shown.state, actions);
-  if (!shown.counts.empty()) stash.note(shown.counts, true);
-  if (shown.firstSync) stash.note(ts.firstSync, true);
-  stash.toggle(t.covers, shown.covers, command(MenuCommand::ToggleStashCovers));
-  stash.toggle(t.titles, shown.titles, command(MenuCommand::ToggleStashTitles));
-  stash.toggle(t.malePerformers, shown.malePerformers,
-               command(MenuCommand::ToggleStashMalePerformers));
+Menu::Impl::Action StashPages::syncAction(Impl& m, const StashSettingsShown& shown) {
+  const auto& t = m.text();
+  if (!shown.certificate)
+    return {t.stash.syncNow, t.stash.tipSync, command(MenuCommand::SyncStash), shown.syncing};
+  return {t.stash.syncNow, t.stashSetup.untrustedTip, [&m] {
+    m.openDialog(Dialog::StashCertificate, stashHost(m.view_.stash->url));
+    return MenuCommand{};
+  }};
+}
 
-  // Its library folders, once a sync has listed them: what having one here
-  // is for, then each one's place here (or that it plays from the server)
-  // with Choose…, and the other places its videos were found in, with Use.
-  if (!shown.folders.empty()) {
-    const StashFoldersStrings& tf = strings().stashFolders;
-    Menu::Impl::GroupLayout folders = page.group(1, t.folders);
-    folders.note(t.foldersHint, false, 3);
-    for (const StashSettingsShown::Folder& f : shown.folders) {
-      if (!f.name.empty()) folders.note(f.name, true, 1);
-      auto choose = [&m, folder = f.folder] {
-        m.chooseStashFolder(folder);
+void StashPages::savedRow(Impl& m, GroupLayout& group, const StashSettings& saved,
+                          const StashSettingsShown& shown, bool selected) {
+  const auto& t = m.text();
+  const auto kind = saved.kind;
+  const auto* name = mediaServer(kind).name();
+  auto lamp = ServerLamp::Idle;
+  std::string detail = t.off;
+  std::vector<Action> actions;
+  if (saved.enabled) {
+    detail = shown.state.empty() ? t.movieTv.connecting : shown.state;
+    if (shown.signIn) {
+      lamp = ServerLamp::Failed;
+      detail = t.movieTv.signInRequired;
+      actions.push_back({t.network.signIn, shown.state, [&m, kind] {
+        m.settingsPages_.servers.manage(kind);
+        m.openList_.close();
+        editServer(m, kStashUser, kind);
+        return MenuCommand{};
+      }});
+    } else if (shown.lamp == Lamp::Failed) {
+      lamp = ServerLamp::Failed;
+      auto retry = syncAction(m, shown);
+      retry.label = t.movieTv.retry;
+      if (!shown.certificate) retry.tooltip = detail;
+      actions.push_back(std::move(retry));
+    } else if (shown.lamp == Lamp::Ok) {
+      lamp = ServerLamp::Online;
+      detail = t.movieTv.connected;
+    } else {
+      lamp = ServerLamp::Busy;
+      if (shown.connected && !shown.syncing) actions.push_back(syncAction(m, shown));
+    }
+  }
+  actions.push_back(ServerSettings::manage(m, kind, name));
+  ServerSettings::row(m, group, mediaServerIcon(kind), name, detail, lamp, selected, actions);
+}
+
+void StashPages::manageServer(Impl& m, PageLayout& page, const StashSettings& saved,
+                              const StashSettingsShown& shown) {
+  const ServerKind kind = saved.kind;
+  const char* name = mediaServer(kind).name();
+  const auto& t = m.text();
+  const auto& setup = t.stashSetup;
+  auto group = ServerSettings::details(m, page, name);
+  ServerSettings::toggle(m, group, t.movieTv.enabled, saved.enabled, [&m, kind, on = saved.enabled] {
+    if (on) return MenuCommand{MenuCommand::UseServer, -1};
+    return connectServer(m, {MenuCommand::UseServer, static_cast<double>(kind)});
+  });
+  const bool signIn = saved.enabled && shown.signIn;
+  ServerSettings::linkRow(m, group, Icon::Storage, setup.address, saved.url,
+                          {signIn ? t.network.signIn : setup.edit, saved.url, [&m, kind, signIn] {
+    editServer(m, signIn ? kStashUser : kStashAddress, kind);
+    return MenuCommand{};
+  }});
+  if (!saved.enabled) {
+    group.note(stashPrinted(setup.offHint, name), true);
+  } else if (signIn) {
+    group.note(shown.state.empty() ? t.movieTv.signInRequired : shown.state, true, 4);
+  } else if (shown.connected) {
+    auto open = [&m](Dialog dialog) {
+      return [&m, dialog] {
+        m.openDialog(dialog, "");
         return MenuCommand{};
       };
-      const bool here = !f.here.empty();
-      folders.field({}, here ? f.here : f.fromServer, choose, !here)
-          .tip(f.tooltip)
-          .endButton({here ? tf.change : tf.choose, tf.tipChoose, choose});
-      for (const std::string& line : f.lines) folders.note(line, true);
-      for (const StashSettingsShown::Use& use : f.uses)
-        folders.status(Lamp::None, use.text,
-                       {{tf.use, use.tooltip,
-                         [&m, folder = use.folder, map = use.map] {
-                           return m.stashFolders(m.stash_->foldersWith(folder, map));
-                         },
-                         false, use.first}});
-    }
-    if (!shown.looking.empty()) folders.note(shown.looking, true);
+    };
+    ServerSettings::linkRow(m, group, Icon::Library, shown.scenes.empty() ? t.stash.navScenes : shown.scenes,
+                            shown.state, syncAction(m, shown));
+    ServerSettings::linkRow(m, group, Icon::Folder, t.stash.folders, folderSummary(m),
+                            {setup.chooseFolders, t.stash.foldersHint, open(Dialog::StashFolders)});
+    const auto display = stashJoined({saved.covers ? setup.covers : setup.thumbnails,
+                                      saved.titles ? setup.titles : setup.fileNames});
+    ServerSettings::linkRow(m, group, Icon::Settings, setup.display, display,
+                            {setup.edit, "", open(Dialog::StashDisplay)});
+    const auto& status = shown.writeBackLine;
+    ServerSettings::linkRow(m, group, Icon::ArrowRight, t.stashWriteBack.group,
+                            status.empty() ? (saved.writeBack ? t.on : t.off) : status,
+                            {t.movieTv.review, status, open(Dialog::StashSend)});
+    if (shown.firstSync) group.note(setup.firstSync, true);
+    else if (!shown.foundOther.empty()) group.note(shown.foundOther, true);
   }
-
-  // Sending ratings and plays to Stash: the switch, the backup it needs
-  // first, and while on what waits or was sent, and the one-off send.
-  const StashWriteBackStrings& wb = strings().stashWriteBack;
-  Menu::Impl::GroupLayout send = page.group(2, wb.group);
-  const bool basic = shown.abilities.ratingsAndWatchedOnly();
-  send.toggle(basic ? wb.toggleBasic : wb.toggle, shown.writeBack,
-              command(MenuCommand::ToggleStashWriteBack))
-      .tip(basic ? wb.tipToggleBasic : wb.tipToggle);
-  send.note(basic ? wb.hintBasic : wb.hint, false, 6);
-  if (!shown.writeBack) return;
-  if (!shown.writeBackLine.empty()) send.note(shown.writeBackLine, true);
-  send.buttons({{wb.sendAll, wb.tipSendAll, [&m] {
-                   m.settingsPages_.panel = Menu::Impl::SettingsPanel::SendPanel;
-                   state(m).sendList = false;
-                   m.pageScroll_ = 0;
-                   m.stash_->planSend();
-                   return MenuCommand{};
-                 }}});
+  ServerSettings::footer(m, group, kind);
 }
 
-#ifndef NDEBUG
-// Every row the section can have at once, each at its longest: connected,
-// signing in after a long reason, two folders each with its line and
-// another place, the search under way, sending on with an error.
-StashSettingsShown StashPages::fullestSettings() {
-  const StashStrings& t = strings().stash;
-  const StashFoldersStrings& tf = strings().stashFolders;
-  const StashWriteBackStrings& wb = strings().stashWriteBack;
-  StashSettingsShown s;
-  s.enabled = s.connected = true;
-  s.chosen = 1;
-  s.abilities.signIn = s.abilities.editTags = s.abilities.deleteFiles = s.abilities.playTimes = true;
-  s.url = "https://server.example.com:9999";
-  s.apiKey = t.apiKeySet;
-  s.foundOther = stashPrinted(strings().stashSetup.foundOther, "Stash");
-  for (const char* folder : {"/media/raid/vr", "/media/raid/vr-new"}) {
-    StashSettingsShown::Folder& f = s.folders.emplace_back();
-    f.folder = f.name = folder;
-    f.here = "SanDisk 512/vr";
-    f.fromServer = tf.fromServer;
-    f.lines = {tf.folderRest};
-    f.uses.push_back({stashPrinted(tf.alsoIn, "Videos/Stash/vr-new"), "", folder, {}, false});
-  }
-  s.looking = stashPrinted(tf.lookingFolders, 2, 2);
-  s.lamp = static_cast<int>(Lamp::Failed);
-  s.state = strings().stashSetup.publicRefused;
-  s.counts = stashPrinted(t.statusStreamed, stashNumber(34540), stashNumber(31910),
-                          stashNumber(2630), stashNumber(11870), stashNumber(12040));
-  s.signIn = s.firstSync = true;
-  s.writeBack = true;
-  s.writeBackLine = stashPrinted(wb.waiting, sendCounts(40, 120)) + " · " + strings().stashSetup.refused;
-  return s;
-}
-#endif
-
-// A kind's server fields, the one typed into outlined blue: the server,
-// and where it may have a login the user name and password to sign in
-// with, and the API key. Save and sync keeps them (and syncs), signing in
-// first with a password typed; Cancel or Hide leaves everything as it was.
-// The keyboard takes the bottom of the page.
+// Keep the keyboard in place when the server asks for a login.
 void StashPages::layoutServerEditor(Impl& m) {
   StashMenu& st = state(m);
-  // The kind the fields are for names them, whichever is in use.
-  const Strings& text = stringsNamed(mediaServer(st.draftKind).name());
-  const StashStrings& t = text.stash;
-  const NetworkStrings& tn = strings().network;
-  const double x0 = columnX(0), w = 3 * kColumnW + 2 * kGap;
-  const double x = x0 + kGroupPad, inner = w - 2 * kGroupPad;
-  double y = firstRow(kPagePad);
-  constexpr double labelW = 380, h = 56, step = 66, eyeW = 120;
-  const bool signing = st.save.connecting();
-  // One without a login has no user name, password or key to type.
-  const bool keyed = mediaServer(st.draftKind).abilities().signIn;
-  for (const int i : {0, kStashUser, kStashPassword, 1}) {
-    if (!keyed && i != 0) continue;
-    const bool password = i == kStashPassword;
-    // The key is Stash's own.
-    const StashStrings& named = i == 1 ? stashOwnStrings().stash : t;
-    m.addLabel(x + 12, y, labelW - 12, h, i < 2 ? named.fieldNames[i] : tn.fields[i - 1]);
-    const bool active = st.field == i;
-    std::string shown = st.draft[i];
-    if (password && !st.showPassword) {
-      shown.clear();
-      for (const char c : st.draft[i])
-        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) shown += "•";
-    }
-    Button b = m.textButton(shown, Menu::Impl::Icon::None, [&m, i] {
-      state(m).field = i;
-      return MenuCommand{};
-    });
-    // The server's address, before anything is typed: an example.
-    if (i == 0) b.example = text.stashSetup.serverHint;
-    b.panel = kBrowser;
-    b.x = x + labelW;
-    b.y = y;
-    b.w = inner - labelW - (password ? eyeW + kGap : 0);
-    b.h = h;
-    b.field = true;
-    b.on = active;
-    b.caret = active ? std::optional<int>(m.caret()) : std::nullopt;
-    b.radius = 12;
-    b.fontSize = Menu::Impl::kTextSize;
-    b.part = PartKind::Stash, b.look = static_cast<int>(StashLook::Field);
-    if (i < 2) b.tooltip = named.tipFields[i];
-    m.buttons_.push_back(b);
-    if (password) {
-      Button eye = m.textButton(st.showPassword ? strings().hide : tn.show, Menu::Impl::Icon::None, [&m] {
-        state(m).showPassword = !state(m).showPassword;
-        return MenuCommand{};
-      });
-      eye.panel = kBrowser;
-      eye.x = x + inner - eyeW;
-      eye.y = y;
-      eye.w = eyeW;
-      eye.h = h;
-      m.buttons_.push_back(eye);
-    }
-    y += step;
-  }
-  if (keyed) {
-    m.addLabel(x + 12, y, inner - 12, 0, stashOwnStrings().stashSetup.signInHint, kHintSize, true, 2);
-    y += hintHeight(2);
-  }
-  if (const std::optional<std::string> error = st.save.error()) {
-    m.addLabel(x + 12, y, inner - 12, 0, *error, kHintSize, false, 1);
-    y += hintHeight(1);
-  }
-  y += 8;
-  const char* waiting = st.draft[kStashPassword].empty() ? strings().setup.connecting : tn.signingIn;
-  Button save = m.textButton(signing ? waiting : t.save, Menu::Impl::Icon::None,
-                             [&m] { return saveServer(m); }, true);
-  save.panel = kBrowser;
-  save.x = x + inner - save.w;
-  save.y = y;
-  save.h = h;
-  save.disabled = signing;
-  m.buttons_.push_back(save);
-  Button cancel = m.textButton(strings().cancel, Menu::Impl::Icon::None, [&m] {
+  const MediaServer& server = mediaServer(st.draftKind);
+  const Strings& text = stringsNamed(server.name());
+  const NetworkStrings& network = text.network;
+  const bool address = st.field == kStashAddress;
+  const bool busy = st.save.connecting();
+  const std::string title = address ? text.stash.editTitle : stashPrinted(network.signInTitle, server.name());
+  auto cancel = [&m] {
     stopEditing(m);
     return MenuCommand{};
-  });
-  cancel.panel = kBrowser;
-  cancel.x = save.x - kGap - cancel.w;
-  cancel.y = y;
-  cancel.h = h;
-  m.buttons_.push_back(cancel);
-  // One accepted unverified: Verify certificate, with a warning sign (its
-  // tooltip says which), which Save then checks.
+  };
+  constexpr double width = 940, right = kPageCenterX + width / 2;
+  PageLayout page(m, text.settings, text.movieTv.mediaServers);
+  auto group = page.groupAt(0, right - width, PageLayout::kTop, width, title);
+  m.groups_.back().icon = mediaServerIcon(st.draftKind);
+  Button& close = m.addRound(Icon::Close, text.cancel, cancel, right - kit::kGroupTitle - kit::kGroupPadX,
+                             PageLayout::kTop, kit::kGroupTitle);
+  close.panel = kBrowser;
+  close.bare = true;
+
+  auto field = [&](int i, const char* label) {
+    const auto line = group.room(34);
+    m.addLabel(line.x + kit::kSpace, line.y, line.w - 2 * kit::kSpace, line.h, label, kit::kRowSize);
+    Field f;
+    f.typing = st.field == i;
+    f.action = [&m, i] {
+      state(m).field = i;
+      return MenuCommand{};
+    };
+    if (i == kStashPassword && !st.showPassword) {
+      for (const char c : st.draft[i])
+        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) f.text += "•";
+    } else {
+      f.text = st.draft[i];
+    }
+    if (i == kStashAddress) f.example = f.tooltip = text.stashSetup.serverHint;
+    if (i == kStashPassword) {
+      f.inner = st.showPassword ? text.hide : network.show;
+      f.innerAction = [&m] {
+        state(m).showPassword = !state(m).showPassword;
+        return MenuCommand{};
+      };
+    }
+    const auto box = group.room(kit::kRowH);
+    m.addField(box.x + kit::kSpace, box.y, box.w - 2 * kit::kSpace, f);
+  };
+  if (address) {
+    field(kStashAddress, text.stashSetup.address);
+    group.note(text.setup.addressText);
+  } else {
+    group.note(st.draft[kStashAddress], true, 1);
+    field(kStashUser, network.fields[1]);
+    field(kStashPassword, network.fields[2]);
+    if (!st.save.error()) group.note(text.stashSetup.signInHint, true, 2);
+  }
   if (draftUnverified(m)) {
-    const StashSetupStrings& ts = text.stashSetup;
-    Button verify = m.textButton(ts.verify, Menu::Impl::Icon::None, [&m] {
+    Button& verify = group.button(text.stashSetup.verify, [&m] {
       state(m).draftUnverified.clear();
       state(m).save.edit();
       m.dirty_ = true;
       return MenuCommand{};
-    });
-    verify.panel = kBrowser;
-    verify.part = PartKind::Stash, verify.look = static_cast<int>(StashLook::Warning);
-    verify.x = x;
-    verify.y = y;
-    verify.w = std::min(m.textWidth(ts.verify, Menu::Impl::kTextSize, false) + 82, cancel.x - kGap - x);
-    verify.h = h;
-    verify.tooltip = stashPrinted(ts.unverified, st.draftUnverified);
-    m.buttons_.push_back(verify);
+    }).control();
+    verify.part = PartKind::Stash;
+    verify.look = static_cast<int>(StashLook::Warning);
+    verify.w += 42;
+    verify.tooltip = stashPrinted(text.stashSetup.unverified, st.draftUnverified);
   }
-  y += h + 16;
-  m.addGroup(x0, kPagePad, w, y - kPagePad, t.editTitle);
+  if (const auto error = st.save.error())
+    group.note(*error, true, 3).control().lamp = static_cast<int>(Lamp::Failed);
+
+  const bool blocked = busy || !st.canSubmitServer();
+  Action back{text.cancel, "", cancel};
+  if (!address) back = {text.back, "", [&m] {
+    serverStep(m, kStashAddress);
+    return MenuCommand{};
+  }};
+  const char* go = address ? network.connect : network.signIn;
+  if (busy) go = address ? text.setup.connecting : network.signingIn;
+  const size_t first = m.buttons_.size();
+  group.buttons({back, {go, "", [&m] { return saveServer(m); }, blocked, true}});
+  const Button& last = m.buttons_.back();
+  const double shift = right - kit::kSpaceEdge - last.x - last.w;
+  for (size_t i = first; i < m.buttons_.size(); ++i)
+    if (m.buttons_[i].y == last.y) m.buttons_[i].x += shift;
+  group.room(8);
   m.layoutKeyboard();
 }
 
@@ -538,119 +481,14 @@ void StashPages::layoutCertificateDialog(Impl& m, std::vector<Menu::Impl::Button
   Menu::Impl::Button connect = m.textButton(strings().stashSetup.connectUnverified, Menu::Impl::Icon::None, [&m] {
     const std::string host = m.dialogPath_;
     m.closeDialog();
-    const bool editing = m.settingsPages_.panel == Menu::Impl::SettingsPanel::ServerEditor;
-    if (!editing) editServer(m, 0);
+    const bool editing = m.settingsPages_.panel == SettingsPanel::ServerEditor;
+    const std::string& url = editing ? state(m).draft[kStashAddress] : m.view_.stash->url;
+    if (host.empty() || stashHost(url) != host) return MenuCommand{};
+    if (!editing) editServer(m, kStashAddress);
     state(m).draftUnverified = host;
     state(m).save.edit();
-    return editing ? saveServer(m) : serverCommand(m);
+    return editing ? saveServer(m) : serverCommand(m, savedKey(m));
   });
   connect.danger = true;
   row.push_back(connect);
-}
-
-// "Send my ratings and plays": what it would send (counts, what is left
-// out and why), Dry run listing it scene by scene, Send, and Close; then
-// what it sent. The page scrolls when the list is long.
-bool StashPages::layoutSendPanel(Impl& m) {
-  if (!m.stash_ || !m.stash_->writeBack()) return false;
-  StashMenu& st = state(m);
-  const StashWriteBackStrings& t = strings().stashWriteBack;
-  const StashSendPlan& plan = m.stash_->writeBack()->sendPlan();
-  using State = StashSendPlan::State;
-  const double x0 = columnX(0), w = 3 * kColumnW + 2 * kGap;
-  const double x = x0 + kGroupPad, inner = w - 2 * kGroupPad;
-  double y = firstRow(kPagePad);
-  auto line = [&](const std::string& text, bool dim, int lines) {
-    m.addLabel(x + 12, y, inner - 12, 0, text, kHintSize, dim, lines);
-    y += hintHeight(lines);
-  };
-  const bool sendable = plan.state == State::Ready && (plan.scenes > 0 || plan.waiting > 0);
-  switch (plan.state) {
-    case State::None:
-    case State::Checking: line(t.checking, false, 1); break;
-    case State::Ready:
-      if (plan.scenes > 0)
-        line(stashPrinted(t.ready, sendCounts(plan.ratings, plan.plays), stashScenes(plan.scenes)),
-             false, 1);
-      else
-        line(t.nothing, false, 1);
-      if (plan.found > 0) line(stashPrinted(t.found, stashNumber(plan.found)), true, 1);
-      if (plan.waiting > 0) line(stashPrinted(t.waitingToo, stashNumber(plan.waiting)), true, 1);
-      line(mediaServer(m.view_.stash->kind).abilities().ratingsAndWatchedOnly() ? t.rulesBasic
-                                                                                : t.rules,
-           true, 2);
-      if (sendable) line(t.backup, true, 1);
-      break;
-    case State::Sending: line(t.sending, false, 1); break;
-    case State::Done:
-      line(plan.sentRatings || plan.sentPlays
-               ? stashPrinted(t.done, sendCounts(plan.sentRatings, plan.sentPlays))
-               : strings().stashScene.nothingSent,
-           false, 1);
-      break;
-    case State::Failed: line(stashPrinted(t.failed, plan.error), false, 2); break;
-  }
-  y += 8;
-
-  constexpr double h = 56;
-  double right = x + inner;
-  auto add = [&](Button b) {
-    b.panel = kBrowser;
-    b.x = right - b.w;
-    b.y = y;
-    b.h = h;
-    right = b.x - kGap;
-    m.buttons_.push_back(b);
-  };
-  if (sendable)
-    add(m.textButton(t.send, Menu::Impl::Icon::None, [&m] {
-      m.stash_->sendPlanned();
-      state(m).sendList = false;
-      return MenuCommand{};
-    }, true));
-  add(m.textButton(plan.state == State::Ready ? strings().cancel : t.close, Menu::Impl::Icon::None, [&m] {
-    m.settingsPages_.panel = Menu::Impl::SettingsPanel::Sections;
-    m.stash_->closeSend();
-    m.dirty_ = true;
-    return MenuCommand{};
-  }));
-  const bool listed = plan.state == State::Ready && plan.scenes > 0;
-  if (listed) {
-    add(m.textButton(st.sendList ? t.hideList : t.dryRun, Menu::Impl::Icon::None, [&m] {
-      state(m).sendList = !state(m).sendList;
-      m.dirty_ = true;
-      return MenuCommand{};
-    }, st.sendList));
-    m.buttons_.back().tooltip = t.tipDryRun;
-  }
-  y += h + 16;
-
-  // The dry run: each scene with what would be sent to it.
-  if (listed && st.sendList) {
-    constexpr int kMaxListed = 150;
-    int shown = 0, left = 0;
-    for (const StashSendPlan::Item& item : plan.items) {
-      if (item.stars <= 0 && item.plays <= 0) continue;
-      if (shown == kMaxListed) {
-        ++left;
-        continue;
-      }
-      std::string what;
-      if (item.stars > 0)
-        what = stashPrinted(t.rating, stashPrinted("%g", item.stars),
-                            item.stashRating100 < 0
-                                ? std::string(t.none)
-                                : stashPrinted("★ %g", item.stashRating100 / 20.0));
-      if (item.plays > 0)
-        what = stashJoined({what, item.plays == 1 ? t.play : stashPrinted(t.plays, item.plays)});
-      m.addLabel(x + 12, y, inner * 0.62 - 12, 34, item.name, kHintSize, false, 1);
-      m.addLabel(x + inner * 0.62, y, inner * 0.38, 34, what, kHintSize, true, 1);
-      y += 36;
-      ++shown;
-    }
-    if (left > 0) line(stashPrinted(t.more, stashNumber(left)), true, 1);
-    y += 8;
-  }
-  m.addGroup(x0, kPagePad, w, y - kPagePad, t.title);
-  return true;
 }

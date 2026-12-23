@@ -361,12 +361,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.screenResetHint = "Padrão: 300 cm de altura, 300 cm de distância, sem elevação, curvatura 1";
 
   s.stash.group = "Stash";
-  s.stash.offHint = "Explore por artista, tag ou estúdio. Desligado: nada é enviado ou salvo.";
   s.stash.setupHint = "Defina um servidor para sincronizar.";
-  s.stash.server = "Servidor";
-  s.stash.apiKey = "Chave API";
-  s.stash.apiKeyNone = "Nenhuma";
-  s.stash.apiKeySet = "Definida";
   s.stash.folders = "Reproduzir de uma pasta";
   s.stash.foldersHint = "Opcional. Os vídeos que você também tem aqui têm busca mais rápida.";
   s.stash.covers = "Capas do Stash como miniaturas";
@@ -385,9 +380,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stash.daysAgo = "há %d dias";
   s.stash.oneDayAgo = "há 1 dia";
   s.stash.editTitle = "Servidor Stash";
-  s.stash.fieldNames[0] = "Servidor";
-  s.stash.fieldNames[1] = "Chave API (se exigida)";
-  s.stash.save = "Salvar e sincronizar";
   s.stash.navHome = "Início";
   s.stash.navScenes = "Cenas";
   s.stash.navPerformers = "Artistas";
@@ -427,7 +419,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stash.noFilters = "Todas as cenas. Use filtros para refinar.";
   s.stash.moreChips = "+%d mais";
   s.stash.loading = "Carregando Stash …";
-  s.stash.noCatalog = "Ainda sem cópia do Stash. Veja o motivo em Configurações";
+  s.stash.noCatalog = "Sem cópia do Stash. Veja o motivo em Configurações → Servidores de mídia";
   s.stash.noScenes = "Nenhuma cena com estes filtros";
   s.stash.sections[0] = "Artistas";
   s.stash.sections[1] = "Tags";
@@ -625,9 +617,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stash.pinFromScenes = "Fixar em Cenas";
   s.stash.noPins = "Listas fixadas em Cenas aparecem aqui.";
   s.stash.searchStash = "Buscar no Stash";
-  s.stash.tipUse = "Explorar cenas no seu servidor Stash.";
-  s.stash.tipFields[0] = "Endereço do Stash, como server.example.com ou 192.168.1.20:9999.";
-  s.stash.tipFields[1] = "Chave API, apenas se o servidor Stash exigir.";
   s.stash.tipSync = "Atualizar catálogo local a partir do Stash.";
   s.stash.tipPin = "Salvar estes filtros como lista fixada.";
   s.stash.tipShuffle = "Reproduzir estas cenas em ordem aleatória.";
@@ -667,7 +656,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashScene.director = "Direção: %s";
   s.stashScene.ageThen = "aos %d anos";
   s.stashScene.noPerformers = "O Stash não informa artistas para esta cena";
-  s.stashScene.onlyMen = "O Stash só informa homens. Exiba em Configurações → Stash";
+  s.stashScene.onlyMen = "Só homens. Exiba em Configurações → Servidores de mídia";
   s.stashScene.moreText = "Mais";
   s.stashScene.lessText = "Menos";
   s.stashScene.tags = "Tags";
@@ -721,7 +710,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashWriteBack.hint = "Envia novas notas, reproduções e alterações de tags, e exclui no Stash os arquivos que você excluir aqui; sem importar de volta. Antes, pare o Stash, copie ~/.stash/stash-go.sqlite e -wal/-shm como backup e reinicie o Stash.";
   s.stashWriteBack.waiting = "Aguardando envio: %s";
   s.stashWriteBack.sent = "Enviado nesta sessão: %s";
-  s.stashWriteBack.sendAll = "Enviar notas e histórico …";
   s.stashWriteBack.title = "Enviar notas e histórico ao Stash";
   s.stashWriteBack.group = "Enviar ao Stash";
   s.stashWriteBack.checking = "Comparando biblioteca com Stash …";
@@ -733,7 +721,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashWriteBack.sending = "Enviando …";
   s.stashWriteBack.done = "Enviado: %s.";
   s.stashWriteBack.failed = "Envio incompleto: %s";
-  s.stashWriteBack.backup = "Faça backup do banco do Stash antes (veja Configurações → Stash).";
+  s.stashWriteBack.backup = "Faça backup do banco do Stash antes (veja Configurações → Servidores de mídia).";
   s.stashWriteBack.dryRun = "Simular";
   s.stashWriteBack.hideList = "Ocultar lista";
   s.stashWriteBack.send = "Enviar";
@@ -744,7 +732,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashWriteBack.ratings = "%d notas";
   s.stashWriteBack.play = "1 reprodução";
   s.stashWriteBack.plays = "%d reproduções";
-  s.stashWriteBack.more = "… e mais %s";
   s.stashWriteBack.tipToggle = "Enviar novas notas, reproduções e alterações de tags ao Stash, e excluir lá os arquivos que você excluir aqui. Faça backup antes.";
   s.stashWriteBack.tipSendAll = "Revisar notas e reproduções existentes antes de enviar ao Stash.";
   s.stashWriteBack.tipDryRun = "Prévia da transferência sem enviar nada.";
@@ -1130,7 +1117,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.presets.replaceWarning = "Você já tem uma predefinição chamada \"%s\". Substituir grava por cima dela.";
   s.presets.item = "%s: %s";
   s.presets.separator = ", ";
-  s.stashSetup.signInHint = "O Stash tem login? Entre com ele em vez de digitar a chave API. A chave é obtida automaticamente; a senha não é salva.";
+  s.stashSetup.signInHint = "Entre uma vez. Sua senha não será salva.";
   s.stashSetup.wrongLogin = "O Stash não aceitou esse usuário e senha.";
   s.stashSetup.connecting = "Conectando ao Stash …";
   s.stashSetup.downloading = "Baixando seu Stash … %s MB";
@@ -1166,6 +1153,23 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashSetup.untrustedTip = "O certificado do Stash não é confiável. Escolha se quer conectar mesmo assim.";
   s.stashSetup.foundOther = "Quem responde neste endereço é o %s, então foi ele o configurado.";
   s.stashSetup.orKind = " ou ";
+  s.stashSetup.enterAddress = "Digitar endereço";
+  s.stashSetup.manageSaved = "Gerenciar servidor salvo";
+  s.stashSetup.address = "Endereço do servidor";
+  s.stashSetup.edit = "Editar";
+  s.stashSetup.chooseFolders = "Escolher pastas";
+  s.stashSetup.linkedFolders = "Pastas vinculadas: %d de %d";
+  s.stashSetup.streamingOnly = "Só streaming";
+  s.stashSetup.display = "Exibição da biblioteca";
+  s.stashSetup.covers = "Capas";
+  s.stashSetup.thumbnails = "Miniaturas";
+  s.stashSetup.titles = "Títulos";
+  s.stashSetup.fileNames = "Nomes de arquivos";
+  s.stashSetup.switchTitle = "Mudar para o %s?";
+  s.stashSetup.switchHint = "Só um servidor pode ficar ativo. O %s será desativado. As duas configurações continuarão salvas.";
+  s.stashSetup.switchTo = "Mudar para o %s";
+  s.stashSetup.offHint = "Ative o %s para navegar e sincronizar.";
+  s.stashSetup.forgetHint = "Remover deste dispositivo a conexão salva e os vínculos com as pastas. Seus vídeos ficam onde estão.";
   s.setup.putOnHeadset = "Coloque o headset";
   s.setup.startsWhenWorn = "A configuração começa assim que você colocá-lo.";
   s.setup.setUpLater = "Configurar depois";
@@ -1254,7 +1258,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.setup.stoppedAnswering = "O Stash parou de responder durante a primeira sincronização. Verifique se ele está em execução e tente novamente.";
   s.setup.stoppedAnsweringShort = "O Stash parou de responder.";
   s.setup.tryAgain = "Tentar de novo";
-  s.setup.stashSettings = "Configurações do Stash";
+  s.setup.stashSettings = "Servidores de mídia";
   s.setup.typeHint = "SMB: Windows e a maioria dos NAS. SFTP: computadores em que você entra com SSH.";
   s.setup.userHint = "Sua conta nele";
   s.setup.methodKey[0] = "Chave do headset";
@@ -1334,7 +1338,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.deletion.stashUnsure = "O Stash não pôde identificar qual arquivo é este; continua listado até executar Clean.";
   s.deletion.stashKeptHere = "O Stash excluiu o arquivo dele; este foi mantido.";
   s.deletion.deletedTitle = "Excluído";
-  s.deletion.tipNeedsSendToStash = "Ative \"Enviar notas, histórico e tags\" em Configurações para excluir cenas reproduzidas pelo Stash";
+  s.deletion.tipNeedsSendToStash = "Para excluir cenas reproduzidas pelo Stash, ative \"Enviar ao Stash\" em Configurações → Servidores de mídia";
   s.deletion.tipStashDown = "O Stash não está respondendo";
   s.afterVideo.choices[0] = "Parar no final";
   s.afterVideo.choices[1] = "Repetir este vídeo";
@@ -1559,8 +1563,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.movieTv.quickPrompt = "Abra o Quick Connect em um dispositivo conectado a %s.";
   s.movieTv.addMediaServer = "Adicionar um servidor de mídia";
   s.movieTv.addAnother = "Adicionar servidor";
-  s.movieTv.linkAccount = "Vincular sua conta do %s";
-  s.movieTv.findService = "Buscar um servidor %s";
   s.movieTv.find = "Buscar servidor";
   s.movieTv.connectedCount = "Conectados: %s";
   s.movieTv.offline = "Offline";

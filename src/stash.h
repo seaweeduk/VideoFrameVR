@@ -49,7 +49,7 @@ class Stash {
   bool imagesArrived() const { return imagesArrived_; }
   // One hover preview, kept only while pointed at. No disk cache.
   StashPreview& preview() { return *preview_; }
-  // Settings → Stash's Covers, Titles and male performers switches,
+  // Library display's Covers, Titles and male performers switches,
   // changed while running.
   void setCovers(bool on);
   void setTitles(bool on);

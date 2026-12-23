@@ -361,12 +361,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.screenResetHint = "默认：高 300 厘米，距离 300 厘米，不升高，曲率 1";
 
   s.stash.group = "Stash";
-  s.stash.offHint = "按演员、标签或片商浏览 Stash。关闭后不发送或保存数据。";
   s.stash.setupHint = "设置服务器以开始同步。";
-  s.stash.server = "服务器";
-  s.stash.apiKey = "API 密钥";
-  s.stash.apiKeyNone = "无";
-  s.stash.apiKeySet = "已设置";
   s.stash.folders = "从文件夹播放";
   s.stash.foldersHint = "可选。本机也有的视频跳转更快。";
   s.stash.covers = "用 Stash 封面作缩略图";
@@ -385,9 +380,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stash.daysAgo = "%d 天前";
   s.stash.oneDayAgo = "1 天前";
   s.stash.editTitle = "Stash 服务器";
-  s.stash.fieldNames[0] = "服务器";
-  s.stash.fieldNames[1] = "API 密钥（如需）";
-  s.stash.save = "保存并同步";
   s.stash.navHome = "首页";
   s.stash.navScenes = "场景";
   s.stash.navPerformers = "演员";
@@ -427,7 +419,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stash.noFilters = "显示所有场景。可用筛选缩小范围。";
   s.stash.moreChips = "+%d 项";
   s.stash.loading = "正在加载 Stash…";
-  s.stash.noCatalog = "尚无 Stash 副本，请在设置中查看原因";
+  s.stash.noCatalog = "尚无 Stash 副本，请在设置 → 媒体服务器中查看原因";
   s.stash.noScenes = "没有符合筛选条件的场景";
   s.stash.sections[0] = "演员";
   s.stash.sections[1] = "标签";
@@ -625,9 +617,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stash.pinFromScenes = "在场景页固定列表";
   s.stash.noPins = "在场景页固定的列表会显示在这里。";
   s.stash.searchStash = "搜索 Stash";
-  s.stash.tipUse = "浏览 Stash 服务器上的场景。";
-  s.stash.tipFields[0] = "Stash 地址，例如 server.example.com 或 192.168.1.20:9999。";
-  s.stash.tipFields[1] = "API 密钥，仅在 Stash 服务器要求时填写。";
   s.stash.tipSync = "从 Stash 更新本地目录。";
   s.stash.tipPin = "将这些筛选条件保存为固定列表。";
   s.stash.tipShuffle = "随机播放这些场景。";
@@ -667,7 +656,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashScene.director = "导演：%s";
   s.stashScene.ageThen = "当时 %d 岁";
   s.stashScene.noPerformers = "Stash 未列出此场景的演员";
-  s.stashScene.onlyMen = "Stash 仅列出男性，可在设置 → Stash 中开启显示";
+  s.stashScene.onlyMen = "仅有男演员，可在设置 → 媒体服务器中开启显示";
   s.stashScene.moreText = "展开";
   s.stashScene.lessText = "收起";
   s.stashScene.tags = "标签";
@@ -721,7 +710,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashWriteBack.hint = "发送新增评分、播放记录和标签修改，并在 Stash 中删除此处删除的文件；不接收数据。发送前请停止 Stash，备份 ~/.stash/stash-go.sqlite 及其 -wal/-shm 文件，再重启 Stash。";
   s.stashWriteBack.waiting = "%s待发送";
   s.stashWriteBack.sent = "本次启动以来已发送 %s";
-  s.stashWriteBack.sendAll = "发送评分和播放记录…";
   s.stashWriteBack.title = "向 Stash 发送评分和播放记录";
   s.stashWriteBack.group = "发送到 Stash";
   s.stashWriteBack.checking = "正在比对媒体库与 Stash…";
@@ -733,7 +721,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashWriteBack.sending = "正在发送…";
   s.stashWriteBack.done = "已发送 %s。";
   s.stashWriteBack.failed = "部分内容未发送：%s";
-  s.stashWriteBack.backup = "请先备份 Stash 数据库，详见设置 → Stash。";
+  s.stashWriteBack.backup = "请先备份 Stash 数据库，详见设置 → 媒体服务器。";
   s.stashWriteBack.dryRun = "模拟发送";
   s.stashWriteBack.hideList = "隐藏列表";
   s.stashWriteBack.send = "发送";
@@ -744,7 +732,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashWriteBack.ratings = "%d 个评分";
   s.stashWriteBack.play = "1 次播放";
   s.stashWriteBack.plays = "%d 次播放";
-  s.stashWriteBack.more = "…另有 %s 项";
   s.stashWriteBack.tipToggle = "向 Stash 发送新增评分、播放记录和标签修改，并在 Stash 中删除此处删除的文件。请先备份 Stash。";
   s.stashWriteBack.tipSendAll = "发送前检查已有评分和播放记录。";
   s.stashWriteBack.tipDryRun = "预览待发送内容，不实际发送。";
@@ -1130,7 +1117,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.presets.replaceWarning = "已有名为“%s”的预设。替换将覆盖它。";
   s.presets.item = "%s：%s";
   s.presets.separator = "，";
-  s.stashSetup.signInHint = "Stash 设有登录密码？直接登录即可，无需手动输入 API 密钥。密钥会自动获取，密码不会保存。";
+  s.stashSetup.signInHint = "只需登录一次。不会保存你的密码。";
   s.stashSetup.wrongLogin = "Stash 不接受该用户名和密码。";
   s.stashSetup.connecting = "正在连接 Stash…";
   s.stashSetup.downloading = "正在下载 Stash 数据… %s MB";
@@ -1166,6 +1153,23 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashSetup.untrustedTip = "Stash 的证书不受信任。选择是否仍要连接。";
   s.stashSetup.foundOther = "该地址响应的是 %s，已按它设置。";
   s.stashSetup.orKind = " 或 ";
+  s.stashSetup.enterAddress = "输入地址";
+  s.stashSetup.manageSaved = "管理已保存的服务器";
+  s.stashSetup.address = "服务器地址";
+  s.stashSetup.edit = "编辑";
+  s.stashSetup.chooseFolders = "选择文件夹";
+  s.stashSetup.linkedFolders = "已关联 %d / %d 个文件夹";
+  s.stashSetup.streamingOnly = "仅串流播放";
+  s.stashSetup.display = "媒体库显示";
+  s.stashSetup.covers = "封面";
+  s.stashSetup.thumbnails = "缩略图";
+  s.stashSetup.titles = "标题";
+  s.stashSetup.fileNames = "文件名";
+  s.stashSetup.switchTitle = "切换到 %s？";
+  s.stashSetup.switchHint = "一次只能启用一个服务器。%s 将停用，两套设置都会保留。";
+  s.stashSetup.switchTo = "切换到 %s";
+  s.stashSetup.offHint = "启用 %s 即可浏览和同步。";
+  s.stashSetup.forgetHint = "将从本设备移除已保存的连接和文件夹关联。视频仍保留在原处。";
   s.setup.putOnHeadset = "请戴上头显";
   s.setup.startsWhenWorn = "戴上后即开始设置。";
   s.setup.setUpLater = "稍后设置";
@@ -1254,7 +1258,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.setup.stoppedAnswering = "Stash 在首次同步期间停止响应。请确认其正在运行，然后重试。";
   s.setup.stoppedAnsweringShort = "Stash 停止响应。";
   s.setup.tryAgain = "重试";
-  s.setup.stashSettings = "Stash 设置";
+  s.setup.stashSettings = "媒体服务器";
   s.setup.typeHint = "SMB：Windows 和大多数 NAS。SFTP：通过 SSH 登录的电脑。";
   s.setup.userHint = "该电脑上的账户";
   s.setup.methodKey[0] = "此头显的密钥";
@@ -1334,7 +1338,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.deletion.stashUnsure = "Stash 无法确定这是哪个文件；运行 Clean 前仍会显示。";
   s.deletion.stashKeptHere = "Stash 已删除其文件，本地文件已保留。";
   s.deletion.deletedTitle = "已删除";
-  s.deletion.tipNeedsSendToStash = "在“设置”中开启“向 Stash 发送评分、播放记录和标签”后，才可删除从 Stash 播放的场景";
+  s.deletion.tipNeedsSendToStash = "要删除从 Stash 播放的场景，请在设置 → 媒体服务器中开启“发送到 Stash”";
   s.deletion.tipStashDown = "Stash 无响应";
   s.afterVideo.choices[0] = "播完后停止";
   s.afterVideo.choices[1] = "重复播放此视频";
@@ -1557,8 +1561,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.movieTv.quickPrompt = "在已登录 %s 的设备上打开 Quick Connect。";
   s.movieTv.addMediaServer = "添加媒体服务器";
   s.movieTv.addAnother = "添加服务器";
-  s.movieTv.linkAccount = "关联你的 %s 账号";
-  s.movieTv.findService = "查找 %s 服务器";
   s.movieTv.find = "查找服务器";
   s.movieTv.connectedCount = "已连接 %s 台";
   s.movieTv.offline = "离线";

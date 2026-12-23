@@ -119,13 +119,14 @@ Menu::Impl::Action Menu::Impl::MovieTvPages::relink(Impl& m, const std::string& 
   const bool busy = std::holds_alternative<View::Linking>(setup) || std::holds_alternative<View::Code>(setup) ||
                     std::holds_alternative<View::Choose>(setup);
   return {can.addressPassword ? t.signInAgain : t.linkAgain, "", [&m, serverId] {
-    MovieTvSettings next;
-    const auto* row = next.selectSaved(*m.view_.movieTv, serverId);
+    MediaServersPage next;
+    const auto* row = selectSaved(next, *m.view_.movieTv, serverId);
     if (!row || !std::holds_alternative<View::NeedsSignIn>(row->connection)) return MenuCommand{};
-    next.service = row->service;
     if (m.page_ != Page::Settings) m.showSettings();
-    m.settingsPages_.section = SettingsSection::MovieTv;
-    m.settingsPages_.movieTv = std::move(next);
+    m.settingsPages_.section = SettingsSection::MediaServers;
+    m.settingsPages_.servers = std::move(next);
+    m.settingsPages_.movieTv = {};
+    m.settingsPages_.movieTv.service = row->service;
     return MenuCommand{MenuCommand::RelinkMovieTv, 0, serverId};
   }, busy, true};
 }

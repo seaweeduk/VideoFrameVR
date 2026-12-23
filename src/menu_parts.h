@@ -358,8 +358,8 @@ class Menu::Impl::DialogLayout {
   DialogLayout(const DialogLayout&) = delete;
   DialogLayout& operator=(const DialogLayout&) = delete;
 
-  // Its title; `icon` before it, red (a warning).
-  void title(const std::string& text, Icon icon = Icon::None);
+  // Its title, optionally with a leading icon and a trailing close button.
+  void title(const std::string& text, Icon icon = Icon::None, std::function<MenuCommand()> close = {});
   // A line, over as many as it takes up to `lines`.
   void line(const std::string& text, Ink ink = Ink::Dim, int lines = 3, bool bold = false);
   // A key (or a fingerprint) in the monospace font, its label before it.

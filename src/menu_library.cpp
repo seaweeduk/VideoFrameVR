@@ -344,7 +344,7 @@ Menu::Impl::FirstSync Menu::Impl::firstSync() const {
   return s.failed() ? FirstSync::Failed : FirstSync::None;
 }
 
-// Running: its step, as Settings → Stash words it. Failed: the sync's own
+// Running: its step, as Media servers words it. Failed: the sync's own
 // error, but plain words for Stash no longer answering; `line` as the line
 // above the pins says it.
 std::string Menu::Impl::firstSyncText(bool line) const {

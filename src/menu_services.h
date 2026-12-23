@@ -32,6 +32,7 @@ struct RemoteJob {
 // Stash's Save signing in (StashMenu::signingIn).
 struct StashSignIn {
   bool ok = false, refused = false;
+  bool needsSignIn = false;  // the address check found a login
   bool untrusted = false;  // failed on a certificate that isn't trusted
   std::string host;        // ... the server's, as Save sent it
   std::string url;  // where Stash answered, if it did

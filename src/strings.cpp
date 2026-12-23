@@ -394,12 +394,7 @@ constexpr Strings englishStrings() {
   s.resetSeatHeight = "Reset height";
   s.screenResetHint = "Defaults: 300 cm high, 300 cm away, not raised, curve 1";
   s.stash.group = "Stash";
-  s.stash.offHint = "Browse Stash by performer, tag or studio. Off: nothing sent or stored.";
   s.stash.setupHint = "Set a server to start syncing.";
-  s.stash.server = "Server";
-  s.stash.apiKey = "API key";
-  s.stash.apiKeyNone = "None";
-  s.stash.apiKeySet = "Set";
   s.stash.folders = "Play from a folder";
   s.stash.foldersHint = "Optional. Videos you also have here seek faster.";
   s.stash.covers = "Stash covers as thumbnails";
@@ -418,9 +413,6 @@ constexpr Strings englishStrings() {
   s.stash.daysAgo = "%d days ago";
   s.stash.oneDayAgo = "1 day ago";
   s.stash.editTitle = "Stash server";
-  s.stash.fieldNames[0] = "Server";
-  s.stash.fieldNames[1] = "API key (only if Stash has one)";
-  s.stash.save = "Save and sync";
   s.stash.navHome = "Home";
   s.stash.navScenes = "Scenes";
   s.stash.navPerformers = "Performers";
@@ -460,7 +452,7 @@ constexpr Strings englishStrings() {
   s.stash.noFilters = "All scenes. Use filters to narrow them down.";
   s.stash.moreChips = "+%d more";
   s.stash.loading = "Loading your Stash …";
-  s.stash.noCatalog = "No copy of your Stash yet – Settings shows why";
+  s.stash.noCatalog = "No Stash copy yet. See Settings → Media servers for details.";
   s.stash.noScenes = "No scenes match these filters";
   s.stash.sections[0] = "Performers";
   s.stash.sections[1] = "Tags";
@@ -658,9 +650,6 @@ constexpr Strings englishStrings() {
   s.stash.pinFromScenes = "Pin from Scenes";
   s.stash.noPins = "Lists pinned on the Scenes page appear here.";
   s.stash.searchStash = "Search Stash";
-  s.stash.tipUse = "Browse scenes from your Stash server.";
-  s.stash.tipFields[0] = "Stash's address, like server.example.com or 192.168.1.20:9999.";
-  s.stash.tipFields[1] = "API key, only if your Stash server requires one.";
   s.stash.tipSync = "Refresh the local catalog from Stash.";
   s.stash.tipPin = "Save these filters as a pinned list.";
   s.stash.tipShuffle = "Play these scenes in random order.";
@@ -711,7 +700,7 @@ constexpr Strings englishStrings() {
   s.stashScene.director = "dir. %s";
   s.stashScene.ageThen = "%d then";
   s.stashScene.noPerformers = "Stash lists no performers for this scene";
-  s.stashScene.onlyMen = "Stash lists only men here – Settings → Stash can show them";
+  s.stashScene.onlyMen = "Only men listed. Show them in Settings → Media servers";
   s.stashScene.moreText = "More";
   s.stashScene.lessText = "Less";
   s.stashScene.tags = "Tags";
@@ -764,7 +753,6 @@ constexpr Strings englishStrings() {
   s.stashWriteBack.hint = "Send new ratings, plays and tag edits, and delete in Stash the files you delete here; nothing comes back. Before sending, stop Stash, back up ~/.stash/stash-go.sqlite and its -wal/-shm files, then restart Stash.";
   s.stashWriteBack.waiting = "%s waiting to be sent";
   s.stashWriteBack.sent = "Sent %s since VideoFrameVR started";
-  s.stashWriteBack.sendAll = "Send my ratings and plays …";
   s.stashWriteBack.title = "Send my ratings and plays to Stash";
   s.stashWriteBack.checking = "Comparing your library with Stash …";
   s.stashWriteBack.ready = "%s to send, for %s.";
@@ -775,7 +763,7 @@ constexpr Strings englishStrings() {
   s.stashWriteBack.sending = "Sending …";
   s.stashWriteBack.done = "Sent %s.";
   s.stashWriteBack.failed = "Not everything was sent: %s";
-  s.stashWriteBack.backup = "Back up Stash's database first (see Settings → Stash).";
+  s.stashWriteBack.backup = "Back up Stash's database first (see Settings → Media servers).";
   s.stashWriteBack.dryRun = "Dry run";
   s.stashWriteBack.hideList = "Hide the list";
   s.stashWriteBack.send = "Send";
@@ -786,7 +774,6 @@ constexpr Strings englishStrings() {
   s.stashWriteBack.ratings = "%d ratings";
   s.stashWriteBack.play = "1 play";
   s.stashWriteBack.plays = "%d plays";
-  s.stashWriteBack.more = "… and %s more";
   s.stashWriteBack.tipToggle = "Send new ratings, plays and tag edits to Stash, and delete there the files you delete here. Back up Stash first.";
   s.stashWriteBack.tipSendAll = "Review existing ratings and plays before sending them to Stash.";
   s.stashWriteBack.tipDryRun = "Preview what would be sent without sending it.";
@@ -1171,7 +1158,7 @@ constexpr Strings englishStrings() {
   s.presets.replaceWarning = "You have a preset called “%s”. Replace saves over it.";
   s.presets.item = "%s: %s";
   s.presets.separator = ", ";
-  s.stashSetup.signInHint = "Stash has a login? Sign in with it instead of typing the API key. The key is fetched for you; the password isn't kept.";
+  s.stashSetup.signInHint = "Sign in once. Your password isn’t saved.";
   s.stashSetup.wrongLogin = "Stash didn't accept that user name and password.";
   s.stashSetup.connecting = "Connecting to Stash …";
   s.stashSetup.downloading = "Downloading your Stash … %s MB";
@@ -1207,6 +1194,23 @@ constexpr Strings englishStrings() {
   s.stashSetup.untrustedTip = "Stash's certificate isn't trusted. Choose whether to connect anyway.";
   s.stashSetup.foundOther = "%s answers at this address, so that's what was set up.";
   s.stashSetup.orKind = " or ";
+  s.stashSetup.enterAddress = "Enter address";
+  s.stashSetup.manageSaved = "Manage saved server";
+  s.stashSetup.address = "Server address";
+  s.stashSetup.edit = "Edit";
+  s.stashSetup.chooseFolders = "Choose folders";
+  s.stashSetup.linkedFolders = "%d of %d folders linked";
+  s.stashSetup.streamingOnly = "Streaming only";
+  s.stashSetup.display = "Library display";
+  s.stashSetup.covers = "Covers";
+  s.stashSetup.thumbnails = "Thumbnails";
+  s.stashSetup.titles = "Titles";
+  s.stashSetup.fileNames = "File names";
+  s.stashSetup.switchTitle = "Switch to %s?";
+  s.stashSetup.switchHint = "Only one can be active. %s will turn off. Both setups stay saved.";
+  s.stashSetup.switchTo = "Switch to %s";
+  s.stashSetup.offHint = "Turn on %s to browse and sync.";
+  s.stashSetup.forgetHint = "Remove the saved connection and folder links from this device. Your videos stay where they are.";
   s.setup.putOnHeadset = "Put on your headset";
   s.setup.startsWhenWorn = "Setup starts as soon as you're wearing it.";
   s.setup.setUpLater = "Set up later";
@@ -1295,7 +1299,7 @@ constexpr Strings englishStrings() {
   s.setup.stoppedAnswering = "Stash stopped answering during its first sync. Check it's running, then try again.";
   s.setup.stoppedAnsweringShort = "Stash stopped answering.";
   s.setup.tryAgain = "Try again";
-  s.setup.stashSettings = "Stash settings";
+  s.setup.stashSettings = "Media servers";
   s.setup.typeHint = "SMB: Windows and most NAS drives. SFTP: computers you sign in to with SSH.";
   s.setup.userHint = "Your account on it";
   s.setup.methodKey[0] = "This headset's key";
@@ -1375,7 +1379,7 @@ constexpr Strings englishStrings() {
   s.deletion.stashUnsure = "Stash wasn't sure which file this is; it lists it until Clean.";
   s.deletion.stashKeptHere = "Stash deleted its file; this one was kept.";
   s.deletion.deletedTitle = "Deleted";
-  s.deletion.tipNeedsSendToStash = "Turn on Send to Stash in Settings to delete scenes played from Stash";
+  s.deletion.tipNeedsSendToStash = "To delete scenes played from Stash, turn on Send to Stash in Settings → Media servers";
   s.deletion.tipStashDown = "Stash isn't answering";
   s.afterVideo.choices[0] = "Stop at the end";
   s.afterVideo.choices[1] = "Repeat this video";
@@ -1662,8 +1666,6 @@ constexpr Strings englishStrings() {
   s.movieTv.mediaServers = "Media servers";
   s.movieTv.addMediaServer = "Add a media server";
   s.movieTv.addAnother = "Add server";
-  s.movieTv.linkAccount = "Link your %s account";
-  s.movieTv.findService = "Find %s on your network";
   s.movieTv.find = "Find server";
   s.movieTv.connectedCount = "%s connected";
   s.movieTv.offline = "Offline";
@@ -2206,7 +2208,6 @@ void setServerName(const std::string& name) {
   serverName = name.empty() ? std::string(kServerName) : name;
   current = named(language, serverName);
 }
-const std::string& serverNameShown() { return serverName; }
 const Strings& stashOwnStrings() { return *language.load(); }
 const Strings& stringsNamed(const char* name) { return *named(language, name); }
 const char* shownLanguageCode() {

@@ -968,13 +968,23 @@ Menu::Impl::PageLayout::PageLayout(Impl& menu, UnderHeader, const std::string& n
 
 Menu::Impl::DialogLayout::DialogLayout(Impl& menu, double width) : menu_(menu), w_(width) {}
 
-void Menu::Impl::DialogLayout::title(const std::string& text, Icon icon) {
+void Menu::Impl::DialogLayout::title(const std::string& text, Icon icon, std::function<MenuCommand()> close) {
   const Palette& pal = menu_.palette();
   const Rgba warn = hexColour(0xff8a85);
   DialogShown::Text t{text, kPad, y_, w_ - 2 * kPad, kTitleH, kTitleSize, true,
                       {pal.text.r, pal.text.g, pal.text.b, 1}, 1, false, icon};
   if (icon != Icon::None) {  // its ink is the icon's; the title's is white
     t.ink[0] = warn.r, t.ink[1] = warn.g, t.ink[2] = warn.b;
+  }
+  if (close) {
+    t.w -= kButtonH + kit::kSpaceTight;
+    rooms_.emplace_back(y_, [&m = menu_, close = std::move(close)](double x, double y, double w) {
+      auto& b = m.addRound(Icon::Close, m.text().whatsNew.close, close, x + w - kButtonH,
+                           y + (kTitleH - kButtonH) / 2, kButtonH);
+      b.panel = kBrowser;
+      b.popup = b.bare = true;
+      b.radius = kit::kCorner;
+    });
   }
   texts_.push_back(t);
   y_ += kTitleH + kTitleGap;

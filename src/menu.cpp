@@ -25,7 +25,7 @@ bool sameTracks(const std::vector<Track>& a, const std::vector<Track>& b) {
   });
 }
 
-// What Settings' Stash section and the "Use Stash?" card show of the media
+// What Media servers and the "Use Stash?" card show of the media
 // server's setup: a server let go of (Stash off) redraws nothing else.
 auto stashShown(const StashSettings& s) {
   return std::tie(s.card, s.enabled, s.kind, s.url, s.apiKey, s.folders, s.covers, s.titles,
@@ -361,6 +361,12 @@ void Menu::Impl::updateBeforeSwap(const MenuView& view, const Accent& accent, bo
 
 void Menu::Impl::commitView(const MenuView& view, const Accent& accent, bool changed, bool playing, bool ticked) {
   const AppLockView lockWas = view_.appLock;
+  // An editor can finish between snapshots. Select the new setup only once
+  // it is in the list, including when discovery found another kind.
+  if (settingsPageShown() && settingsPages_.section == SettingsSection::MediaServers &&
+      settingsPages_.panel == SettingsPanel::Sections && view.stash->enabled && !view.stash->url.empty() &&
+      (view.stash->kind != view_.stash->kind || view_.stash->url.empty() || !view_.stash->enabled))
+    settingsPages_.servers.manage(view.stash->kind);
   if (&view == &nextView_) std::swap(view_, nextView_);
   else view_ = view;
   viewCopies_.take(view_);

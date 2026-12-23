@@ -23,12 +23,7 @@ enum class ViewAxis : uint8_t;  // viewpoint.h
 struct StashStrings {
   // Settings.
   const char* group;
-  const char* offHint;
   const char* setupHint;
-  const char* server;
-  const char* apiKey;
-  const char* apiKeyNone;
-  const char* apiKeySet;
   const char* folders;      // the group of the server's folders here
   const char* foldersHint;  // ... what choosing one is for
   const char* covers;
@@ -47,8 +42,6 @@ struct StashStrings {
   const char* daysAgo;       // printf: days
   const char* oneDayAgo;
   const char* editTitle;
-  const char* fieldNames[2];  // URL, API key
-  const char* save;
   // Navigation.
   const char* navHome;
   const char* navScenes;
@@ -197,8 +190,6 @@ struct StashStrings {
   const char* pinFromScenes;
   const char* noPins;
   const char* searchStash;
-  const char* tipUse;
-  const char* tipFields[2];
   const char* tipSync;
   const char* tipPin;
   const char* tipShuffle;
@@ -219,7 +210,6 @@ struct StashWriteBackStrings {
   const char* hint;
   const char* waiting;  // printf: ratings and plays, "2 ratings and 1 play"
   const char* sent;     // printf: ratings and plays
-  const char* sendAll;
   const char* title;
   const char* checking;
   const char* ready;       // printf: ratings and plays, scenes
@@ -241,11 +231,10 @@ struct StashWriteBackStrings {
   const char* ratings;  // printf: ratings
   const char* play;
   const char* plays;  // printf: plays
-  const char* more;   // printf: items not listed
   const char* tipToggle;
   const char* tipSendAll;
   const char* tipDryRun;
-  const char* group;  // Settings → Stash: the group with the switch and the one-off send
+  const char* group;  // Settings → Media servers: the group with the switch and the one-off send
   // toggle, hint, rules and tipToggle for a server that takes only a rating
   // and that a scene was watched (ServerAbilities::ratingsAndWatchedOnly()).
   const char* toggleBasic;
@@ -778,6 +767,23 @@ struct StashSetupStrings {
   // Between the kinds of server where a sentence names them all, as no
   // server is set up yet: "Stash or XBVR".
   const char* orKind;
+  const char* enterAddress;
+  const char* manageSaved;
+  const char* address;
+  const char* edit;
+  const char* chooseFolders;
+  const char* linkedFolders;  // printf: linked folders, total folders
+  const char* streamingOnly;
+  const char* display;
+  const char* covers;
+  const char* thumbnails;
+  const char* titles;
+  const char* fileNames;
+  const char* switchTitle;  // printf: server to turn on
+  const char* switchHint;   // printf: server to turn off
+  const char* switchTo;     // printf: server to turn on
+  const char* offHint;      // printf: server to turn on
+  const char* forgetHint;
 };
 
 // First-run setup (docs/alpha/first-run.md, menu_setup.cpp).
@@ -1618,8 +1624,6 @@ struct MovieTvStrings {
   const char* mediaServers;
   const char* addMediaServer;
   const char* addAnother;
-  const char* linkAccount;  // %s: service name
-  const char* findService;
   const char* find;
   const char* connectedCount;  // %s: number of connected servers
   const char* offline;
@@ -2211,7 +2215,6 @@ void setLanguage(const std::string& code);
 // written, another server's ("XBVR"), or every kind's ("Stash or XBVR")
 // while none is set up. Main thread; strings read before keep their text.
 void setServerName(const std::string& name);
-const std::string& serverNameShown();  // ... as set
 // The strings as they are written, naming Stash: for what only Stash has
 // (its login and API key), whichever server strings() names. Main thread.
 const Strings& stashOwnStrings();

@@ -302,7 +302,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetMatchColour: case MenuCommand::SetMatchBrightness:
     case MenuCommand::ToggleAutoPassthrough: case MenuCommand::ToggleKeyGreen:
     // StashCommands
-    case MenuCommand::UseServer: case MenuCommand::SetStashServer:
+    case MenuCommand::UseServer: case MenuCommand::ForgetServer: case MenuCommand::SetStashServer:
     case MenuCommand::SetStashFolders: case MenuCommand::ToggleStashCovers:
     case MenuCommand::ToggleStashTitles: case MenuCommand::ToggleStashMalePerformers:
     case MenuCommand::SyncStash: case MenuCommand::ToggleStashWriteBack:

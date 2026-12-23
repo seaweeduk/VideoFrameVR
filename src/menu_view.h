@@ -227,6 +227,8 @@ struct MenuViewLayout {
   // from Stash's stream: Send to Stash off, or Stash not answering.
   enum class Deletable : uint8_t { No, Yes, NeedsSendToStash, StashDown } deletable = Deletable::No;
   std::optional<SkipOffer> skip;
+  // The other media server setups, including those switched off (MenuViewCopies).
+  const std::vector<StashSettings>* otherServers = defaultShown<std::vector<StashSettings>>();
 };
 // Every field, in order: one added to MenuViewLayout and not named here
 // doesn't compile.
@@ -248,7 +250,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
                  relayStatus, appLock,
-                 downloadsTo, deletable, skip] = v;
+                 downloadsTo, deletable, skip, otherServers] = v;
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                     packedAlpha, maskFormat, maskLayers,
@@ -265,7 +267,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
                     relayStatus, appLock,
-                    downloadsTo, deletable, skip);
+                    downloadsTo, deletable, skip, *otherServers);
   };
   return fields(a) == fields(b);
 }
@@ -372,7 +374,6 @@ struct MenuViewParts {
 // itself.
 struct MenuViewQuiet {
   bool hardwareAv1 = false;  // the headset's decoder takes AV1 (SteamOS 0.5.10)
-  unsigned serversSetUp = 0;    // a bit per ServerKind with a server set up, in use or not
 };
 
 // Everything the menu shows about the app. No fields of its own: each is in
@@ -385,6 +386,7 @@ struct MenuView : MenuViewLayout, MenuViewRows, MenuViewPage, MenuViewParts, Men
 struct MenuViewCopies {
   MovieTvView movieTv;
   StashSettings stash;
+  std::vector<StashSettings> otherServers;
   ControlMap controls;
   GestureMap gestures;
   RelayLists relayLists;
@@ -392,6 +394,7 @@ struct MenuViewCopies {
   void point(MenuView& view) {
     view.movieTv = &movieTv;
     view.stash = &stash;
+    view.otherServers = &otherServers;
     view.controls.map = &controls;
     view.controls.gestures = &gestures;
     view.relayLists = &relayLists;
@@ -400,6 +403,7 @@ struct MenuViewCopies {
   void take(MenuView& view) {
     if (view.movieTv->revision != movieTv.revision) movieTv = *view.movieTv;
     if (*view.stash != stash) stash = *view.stash;
+    if (*view.otherServers != otherServers) otherServers = *view.otherServers;
     if (*view.controls.map != controls) controls = *view.controls.map;
     if (*view.controls.gestures != gestures) gestures = *view.controls.gestures;
     if (*view.relayLists != relayLists) relayLists = *view.relayLists;

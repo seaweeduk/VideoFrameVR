@@ -361,12 +361,7 @@ Strings japaneseStrings(const Strings& english) {
   s.screenResetHint = "初期値：高さ300 cm、距離300 cm、上下位置0、湾曲度1";
 
   s.stash.group = "Stash";
-  s.stash.offHint = "出演者・タグ・スタジオでStashを検索。オフでは送信も保存もしません。";
   s.stash.setupHint = "サーバーを設定すると同期を開始。";
-  s.stash.server = "サーバー";
-  s.stash.apiKey = "APIキー";
-  s.stash.apiKeyNone = "なし";
-  s.stash.apiKeySet = "設定済み";
   s.stash.folders = "フォルダから再生";
   s.stash.foldersHint = "任意です。この端末にもある動画はシークが速くなります。";
   s.stash.covers = "Stashのカバーをサムネイルに使う";
@@ -385,9 +380,6 @@ Strings japaneseStrings(const Strings& english) {
   s.stash.daysAgo = "%d日前";
   s.stash.oneDayAgo = "1日前";
   s.stash.editTitle = "Stashサーバー";
-  s.stash.fieldNames[0] = "サーバー";
-  s.stash.fieldNames[1] = "APIキー（必要な場合のみ）";
-  s.stash.save = "保存して同期";
   s.stash.navHome = "ホーム";
   s.stash.navScenes = "シーン";
   s.stash.navPerformers = "出演者";
@@ -427,7 +419,7 @@ Strings japaneseStrings(const Strings& english) {
   s.stash.noFilters = "全シーンを表示中。条件で絞り込めます。";
   s.stash.moreChips = "他%d件";
   s.stash.loading = "Stashを読み込み中…";
-  s.stash.noCatalog = "Stashのコピーはまだありません。設定で原因を確認";
+  s.stash.noCatalog = "Stashのコピーはまだありません。設定 → メディアサーバーで原因を確認";
   s.stash.noScenes = "条件に一致するシーンはありません";
   s.stash.sections[0] = "出演者";
   s.stash.sections[1] = "タグ";
@@ -625,9 +617,6 @@ Strings japaneseStrings(const Strings& english) {
   s.stash.pinFromScenes = "シーン画面で固定";
   s.stash.noPins = "シーン画面で固定したリストがここに表示されます。";
   s.stash.searchStash = "Stashを検索";
-  s.stash.tipUse = "Stashサーバーのシーンを閲覧。";
-  s.stash.tipFields[0] = "Stashのアドレス（例：server.example.com や 192.168.1.20:9999）。";
-  s.stash.tipFields[1] = "Stashサーバーが要求する場合のみAPIキーを入力。";
   s.stash.tipSync = "Stashからローカルカタログを更新。";
   s.stash.tipPin = "この絞り込み条件を固定リストとして保存。";
   s.stash.tipShuffle = "対象シーンをランダムな順番で再生。";
@@ -667,7 +656,7 @@ Strings japaneseStrings(const Strings& english) {
   s.stashScene.director = "監督：%s";
   s.stashScene.ageThen = "当時%d歳";
   s.stashScene.noPerformers = "このシーンの出演者はStashに登録されていません";
-  s.stashScene.onlyMen = "男性のみ登録済み。設定 → Stashで表示できます";
+  s.stashScene.onlyMen = "男性のみ。設定 → メディアサーバーで表示できます";
   s.stashScene.moreText = "もっと見る";
   s.stashScene.lessText = "折りたたむ";
   s.stashScene.tags = "タグ";
@@ -721,7 +710,6 @@ Strings japaneseStrings(const Strings& english) {
   s.stashWriteBack.hint = "新しい評価、再生履歴、タグの変更を送信し、ここで削除したファイルをStashでも削除します。受信はしません。事前にStashを停止し、~/.stash/stash-go.sqliteと-wal/-shmをバックアップしてStashを再起動。";
   s.stashWriteBack.waiting = "%sが送信待ち";
   s.stashWriteBack.sent = "起動後に%sを送信済み";
-  s.stashWriteBack.sendAll = "評価と再生履歴を送信…";
   s.stashWriteBack.title = "評価と再生履歴をStashに送信";
   s.stashWriteBack.group = "Stashに送信";
   s.stashWriteBack.checking = "ライブラリとStashを比較中…";
@@ -733,7 +721,7 @@ Strings japaneseStrings(const Strings& english) {
   s.stashWriteBack.sending = "送信中…";
   s.stashWriteBack.done = "%sを送信しました。";
   s.stashWriteBack.failed = "一部を送信できませんでした：%s";
-  s.stashWriteBack.backup = "先にStashのDBをバックアップしてください（設定 → Stash）。";
+  s.stashWriteBack.backup = "先にStashのDBをバックアップしてください（設定 → メディアサーバー）。";
   s.stashWriteBack.dryRun = "送信内容を確認";
   s.stashWriteBack.hideList = "リストを隠す";
   s.stashWriteBack.send = "送信";
@@ -744,7 +732,6 @@ Strings japaneseStrings(const Strings& english) {
   s.stashWriteBack.ratings = "評価%d件";
   s.stashWriteBack.play = "再生1回";
   s.stashWriteBack.plays = "再生%d回";
-  s.stashWriteBack.more = "…他%s件";
   s.stashWriteBack.tipToggle = "新しい評価、再生履歴、タグの変更をStashに送信し、ここで削除したファイルをStashでも削除します。先にStashをバックアップ。";
   s.stashWriteBack.tipSendAll = "既存の評価と再生履歴を確認してからStashに送信。";
   s.stashWriteBack.tipDryRun = "実際には送信せず、送信予定の内容を確認。";
@@ -1130,7 +1117,7 @@ Strings japaneseStrings(const Strings& english) {
   s.presets.replaceWarning = "「%s」という名前のプリセットがすでにあります。置き換えると上書きされます。";
   s.presets.item = "%s：%s";
   s.presets.separator = "、";
-  s.stashSetup.signInHint = "Stashにログイン設定がありますか？APIキーを手入力する代わりにサインインすると、キーを自動取得します（パスワードは保存されません）。";
+  s.stashSetup.signInHint = "サインインは一度だけです。パスワードは保存しません。";
   s.stashSetup.wrongLogin = "ユーザー名またはパスワードがStashに拒否されました。";
   s.stashSetup.connecting = "Stashに接続中…";
   s.stashSetup.downloading = "Stashのデータをダウンロード中… %s MB";
@@ -1166,6 +1153,23 @@ Strings japaneseStrings(const Strings& english) {
   s.stashSetup.untrustedTip = "Stashの証明書が信頼されていません。それでも接続するかを選べます。";
   s.stashSetup.foundOther = "このアドレスで応答したのは %s のため、そちらを設定しました。";
   s.stashSetup.orKind = "または";
+  s.stashSetup.enterAddress = "アドレスを入力";
+  s.stashSetup.manageSaved = "保存済みサーバーを管理";
+  s.stashSetup.address = "サーバーのアドレス";
+  s.stashSetup.edit = "編集";
+  s.stashSetup.chooseFolders = "フォルダを選択";
+  s.stashSetup.linkedFolders = "リンク済みのフォルダ：%d / %d";
+  s.stashSetup.streamingOnly = "ストリーミングのみ";
+  s.stashSetup.display = "ライブラリの表示";
+  s.stashSetup.covers = "カバー";
+  s.stashSetup.thumbnails = "サムネイル";
+  s.stashSetup.titles = "題名";
+  s.stashSetup.fileNames = "ファイル名";
+  s.stashSetup.switchTitle = "%sに切り替えますか？";
+  s.stashSetup.switchHint = "同時に使えるのは1つだけです。%sはオフになります。両方の設定は残ります。";
+  s.stashSetup.switchTo = "%sに切り替える";
+  s.stashSetup.offHint = "閲覧と同期には%sをオンにしてください。";
+  s.stashSetup.forgetHint = "このデバイスから保存済みの接続情報とフォルダへのリンクを削除します。動画は元の場所に残ります。";
   s.setup.putOnHeadset = "ヘッドセットを装着してください";
   s.setup.startsWhenWorn = "装着するとすぐにセットアップが始まります。";
   s.setup.setUpLater = "あとで設定";
@@ -1254,7 +1258,7 @@ Strings japaneseStrings(const Strings& english) {
   s.setup.stoppedAnswering = "初回同期中にStashの応答が止まりました。Stashが起動しているか確認してから再試行してください。";
   s.setup.stoppedAnsweringShort = "Stashの応答が止まりました。";
   s.setup.tryAgain = "再試行";
-  s.setup.stashSettings = "Stashの設定";
+  s.setup.stashSettings = "メディアサーバー";
   s.setup.typeHint = "SMB：Windows とほとんどの NAS。SFTP：SSH でサインインする PC。";
   s.setup.userHint = "そのPCのアカウント";
   s.setup.methodKey[0] = "ヘッドセットのキー";
@@ -1334,7 +1338,7 @@ Strings japaneseStrings(const Strings& english) {
   s.deletion.stashUnsure = "Stashでどのファイルか特定できませんでした。Cleanを実行するまで残ります。";
   s.deletion.stashKeptHere = "Stash側のファイルは削除されましたが、ここのファイルは残されました。";
   s.deletion.deletedTitle = "削除完了";
-  s.deletion.tipNeedsSendToStash = "Stashから再生中のシーンを削除するには、設定で「評価・再生履歴・タグをStashに送信」をオンにしてください";
+  s.deletion.tipNeedsSendToStash = "Stashから再生するシーンを削除するには、設定 → メディアサーバーで「Stashに送信」をオンにしてください";
   s.deletion.tipStashDown = "Stashが応答していません";
   s.afterVideo.choices[0] = "最後で停止";
   s.afterVideo.choices[1] = "この動画をリピート";
@@ -1559,8 +1563,6 @@ Strings japaneseStrings(const Strings& english) {
   s.movieTv.quickPrompt = "%s にログイン済みの端末で Quick Connect を開いてください。";
   s.movieTv.addMediaServer = "メディアサーバーを追加";
   s.movieTv.addAnother = "サーバーを追加";
-  s.movieTv.linkAccount = "%s アカウントを連携";
-  s.movieTv.findService = "%s サーバーを検索";
   s.movieTv.find = "サーバーを検索";
   s.movieTv.connectedCount = "%s 台に接続中";
   s.movieTv.offline = "オフライン";

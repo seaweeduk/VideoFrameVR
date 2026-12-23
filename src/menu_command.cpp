@@ -136,6 +136,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleMenuTilt: return "ToggleMenuTilt";
     case C::SetMenuDistance: return "SetMenuDistance";
     case C::UseServer: return "UseServer";
+    case C::ForgetServer: return "ForgetServer";
     case C::SetStashServer: return "SetStashServer";
     case C::SetStashFolders: return "SetStashFolders";
     case C::ToggleStashCovers: return "ToggleStashCovers";
@@ -460,6 +461,8 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kPercent);
     case C::UseServer:
       return within(v, -1, static_cast<int>(ServerKind::Xbvr));
+    case C::ForgetServer:
+      return within(v, 0, static_cast<int>(ServerKind::Xbvr)) && v == static_cast<int>(v);
     case C::SetStashServer: case C::SetupStash:
       return within(v, 0, static_cast<int>(ServerKind::Xbvr));
     case C::SetStashFormat:

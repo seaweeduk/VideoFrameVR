@@ -278,6 +278,7 @@ add_executable(videoframevr
   src/menu_services.cpp
   src/menu_scripts.cpp
   src/menu_search.cpp
+  src/menu_server_settings.cpp
   src/menu_settings.cpp
   src/menu_movietv.cpp
   src/menu_movietv_filters.cpp
@@ -312,6 +313,7 @@ add_executable(videoframevr
   src/menu_stash_filters.cpp
   src/menu_stash_results.cpp
   src/menu_stash_settings.cpp
+  src/menu_stash_options.cpp
   src/menu_stash_folders.cpp
   src/menu_stash_studios.cpp
   src/motion.cpp

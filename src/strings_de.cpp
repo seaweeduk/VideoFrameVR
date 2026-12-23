@@ -361,12 +361,7 @@ Strings germanStrings(const Strings& english) {
   s.screenResetHint = "Standard: 300 cm hoch, 300 cm entfernt, nicht angehoben, Krümmung 1";
 
   s.stash.group = "Stash";
-  s.stash.offHint = "Stash nach Darstellern, Tags oder Studio durchsuchen. Aus: nichts senden oder speichern.";
   s.stash.setupHint = "Zum Abgleich einen Server angeben.";
-  s.stash.server = "Server";
-  s.stash.apiKey = "API-Key";
-  s.stash.apiKeyNone = "Keiner";
-  s.stash.apiKeySet = "Gesetzt";
   s.stash.folders = "Aus einem Ordner abspielen";
   s.stash.foldersHint = "Optional. Videos, die du auch hier hast, spulen schneller.";
   s.stash.covers = "Stash-Cover als Vorschaubilder";
@@ -385,9 +380,6 @@ Strings germanStrings(const Strings& english) {
   s.stash.daysAgo = "vor %d Tagen";
   s.stash.oneDayAgo = "vor 1 Tag";
   s.stash.editTitle = "Stash-Server";
-  s.stash.fieldNames[0] = "Server";
-  s.stash.fieldNames[1] = "API-Schlüssel (falls nötig)";
-  s.stash.save = "Speichern und abgleichen";
   s.stash.navHome = "Übersicht";
   s.stash.navScenes = "Szenen";
   s.stash.navPerformers = "Darsteller";
@@ -427,7 +419,7 @@ Strings germanStrings(const Strings& english) {
   s.stash.noFilters = "Alle Szenen. Mit Filtern eingrenzen.";
   s.stash.moreChips = "+%d weitere";
   s.stash.loading = "Stash wird geladen …";
-  s.stash.noCatalog = "Noch keine Stash-Kopie. Grund unter Einstellungen";
+  s.stash.noCatalog = "Noch keine Stash-Kopie. Grund unter Einstellungen → Medienserver";
   s.stash.noScenes = "Keine Szenen für diese Filter";
   s.stash.sections[0] = "Darsteller";
   s.stash.sections[1] = "Tags";
@@ -625,9 +617,6 @@ Strings germanStrings(const Strings& english) {
   s.stash.pinFromScenes = "Unter Szenen anheften";
   s.stash.noPins = "Unter Szenen angeheftete Listen erscheinen hier.";
   s.stash.searchStash = "Stash suchen";
-  s.stash.tipUse = "Szenen auf deinem Stash-Server durchsuchen.";
-  s.stash.tipFields[0] = "Stash-Adresse, z. B. server.example.com oder 192.168.1.20:9999.";
-  s.stash.tipFields[1] = "API-Schlüssel, nur falls dein Stash-Server einen verlangt.";
   s.stash.tipSync = "Lokalen Katalog aus Stash aktualisieren.";
   s.stash.tipPin = "Diese Filter als angeheftete Liste speichern.";
   s.stash.tipShuffle = "Diese Szenen in zufälliger Reihenfolge abspielen.";
@@ -667,7 +656,7 @@ Strings germanStrings(const Strings& english) {
   s.stashScene.director = "Regie: %s";
   s.stashScene.ageThen = "damals %d";
   s.stashScene.noPerformers = "Stash nennt keine Darsteller für diese Szene";
-  s.stashScene.onlyMen = "Stash nennt nur Männer. Anzeigen unter Einstellungen → Stash";
+  s.stashScene.onlyMen = "Nur Männer. Anzeigen unter Einstellungen → Medienserver";
   s.stashScene.moreText = "Mehr";
   s.stashScene.lessText = "Weniger";
   s.stashScene.tags = "Tags";
@@ -721,7 +710,6 @@ Strings germanStrings(const Strings& english) {
   s.stashWriteBack.hint = "Neue Bewertungen, Wiedergaben und Tag-Änderungen senden und hier gelöschte Dateien auch in Stash löschen; kein Rückimport. Vorher Stash stoppen, ~/.stash/stash-go.sqlite samt -wal/-shm sichern, dann Stash neu starten.";
   s.stashWriteBack.waiting = "Noch zu senden: %s";
   s.stashWriteBack.sent = "%s seit Programmstart gesendet";
-  s.stashWriteBack.sendAll = "Bewertungen und Verlauf senden …";
   s.stashWriteBack.title = "Bewertungen und Verlauf an Stash senden";
   s.stashWriteBack.group = "An Stash senden";
   s.stashWriteBack.checking = "Bibliothek wird mit Stash verglichen …";
@@ -733,7 +721,7 @@ Strings germanStrings(const Strings& english) {
   s.stashWriteBack.sending = "Wird gesendet …";
   s.stashWriteBack.done = "%s gesendet.";
   s.stashWriteBack.failed = "Nicht alles gesendet: %s";
-  s.stashWriteBack.backup = "Zuerst Stash-Datenbank sichern (siehe Einstellungen → Stash).";
+  s.stashWriteBack.backup = "Zuerst Stash-Datenbank sichern (siehe Einstellungen → Medienserver).";
   s.stashWriteBack.dryRun = "Probelauf";
   s.stashWriteBack.hideList = "Liste ausblenden";
   s.stashWriteBack.send = "Senden";
@@ -744,7 +732,6 @@ Strings germanStrings(const Strings& english) {
   s.stashWriteBack.ratings = "%d Bewertungen";
   s.stashWriteBack.play = "1 Wiedergabe";
   s.stashWriteBack.plays = "%d Wiedergaben";
-  s.stashWriteBack.more = "… und %s weitere";
   s.stashWriteBack.tipToggle = "Neue Bewertungen, Wiedergaben und Tag-Änderungen an Stash senden und hier gelöschte Dateien dort löschen. Stash vorher sichern.";
   s.stashWriteBack.tipSendAll = "Vorhandene Bewertungen und Wiedergaben vor dem Senden an Stash prüfen.";
   s.stashWriteBack.tipDryRun = "Vorschau der Übertragung, ohne etwas zu senden.";
@@ -1130,7 +1117,7 @@ Strings germanStrings(const Strings& english) {
   s.presets.replaceWarning = "Es gibt schon eine Voreinstellung „%s“. Ersetzen speichert darüber.";
   s.presets.item = "%s: %s";
   s.presets.separator = ", ";
-  s.stashSetup.signInHint = "Stash hat ein Login? Melde dich damit an, statt den API-Schlüssel einzutippen. Der Schlüssel wird automatisch abgerufen; das Passwort wird nicht gespeichert.";
+  s.stashSetup.signInHint = "Melde dich einmal an. Dein Passwort wird nicht gespeichert.";
   s.stashSetup.wrongLogin = "Stash hat diesen Benutzernamen und dieses Passwort nicht akzeptiert.";
   s.stashSetup.connecting = "Verbinde mit Stash …";
   s.stashSetup.downloading = "Stash wird geladen … %s MB";
@@ -1166,6 +1153,23 @@ Strings germanStrings(const Strings& english) {
   s.stashSetup.untrustedTip = "Das Zertifikat von Stash ist nicht vertrauenswürdig. Wähle, ob du trotzdem verbinden willst.";
   s.stashSetup.foundOther = "Unter dieser Adresse antwortet %s, also wurde das eingerichtet.";
   s.stashSetup.orKind = " oder ";
+  s.stashSetup.enterAddress = "Adresse eingeben";
+  s.stashSetup.manageSaved = "Gespeicherten Server verwalten";
+  s.stashSetup.address = "Serveradresse";
+  s.stashSetup.edit = "Bearbeiten";
+  s.stashSetup.chooseFolders = "Ordner wählen";
+  s.stashSetup.linkedFolders = "%d von %d Ordnern verknüpft";
+  s.stashSetup.streamingOnly = "Nur Streaming";
+  s.stashSetup.display = "Bibliotheksansicht";
+  s.stashSetup.covers = "Cover";
+  s.stashSetup.thumbnails = "Vorschaubilder";
+  s.stashSetup.titles = "Titel";
+  s.stashSetup.fileNames = "Dateinamen";
+  s.stashSetup.switchTitle = "Zu %s wechseln?";
+  s.stashSetup.switchHint = "Nur ein Server kann aktiv sein. %s wird deaktiviert. Beide Konfigurationen bleiben gespeichert.";
+  s.stashSetup.switchTo = "Zu %s wechseln";
+  s.stashSetup.offHint = "Aktiviere %s zum Durchsuchen und Synchronisieren.";
+  s.stashSetup.forgetHint = "Gespeicherte Verbindung und Ordnerverknüpfungen von diesem Gerät entfernen. Deine Videos bleiben, wo sie sind.";
   s.setup.putOnHeadset = "Setz dein Headset auf";
   s.setup.startsWhenWorn = "Die Einrichtung startet, sobald du es trägst.";
   s.setup.setUpLater = "Später einrichten";
@@ -1254,7 +1258,7 @@ Strings germanStrings(const Strings& english) {
   s.setup.stoppedAnswering = "Stash hat beim ersten Abgleich nicht mehr geantwortet. Prüfe, ob es läuft, und versuche es erneut.";
   s.setup.stoppedAnsweringShort = "Stash antwortet nicht mehr.";
   s.setup.tryAgain = "Erneut versuchen";
-  s.setup.stashSettings = "Stash-Einstellungen";
+  s.setup.stashSettings = "Medienserver";
   s.setup.typeHint = "SMB: Windows und die meisten NAS. SFTP: Computer mit Anmeldung per SSH.";
   s.setup.userHint = "Dein Konto dort";
   s.setup.methodKey[0] = "Headset-Schlüssel";
@@ -1334,7 +1338,7 @@ Strings germanStrings(const Strings& english) {
   s.deletion.stashUnsure = "Stash konnte die Datei nicht eindeutig zuordnen; sie bleibt bis Clean gelistet.";
   s.deletion.stashKeptHere = "Stash hat seine Datei gelöscht; diese hier wurde behalten.";
   s.deletion.deletedTitle = "Gelöscht";
-  s.deletion.tipNeedsSendToStash = "„Bewertungen, Verlauf und Tags senden“ in den Einstellungen aktivieren, um aus Stash gestreamte Szenen zu löschen";
+  s.deletion.tipNeedsSendToStash = "Zum Löschen von Szenen aus Stash unter Einstellungen → Medienserver „An Stash senden“ aktivieren";
   s.deletion.tipStashDown = "Stash antwortet nicht";
   s.afterVideo.choices[0] = "Am Ende anhalten";
   s.afterVideo.choices[1] = "Dieses Video wiederholen";
@@ -1559,8 +1563,6 @@ Strings germanStrings(const Strings& english) {
   s.movieTv.quickPrompt = "Öffne Quick Connect auf einem bei %s angemeldeten Gerät.";
   s.movieTv.addMediaServer = "Medienserver hinzufügen";
   s.movieTv.addAnother = "Server hinzufügen";
-  s.movieTv.linkAccount = "%s-Konto verknüpfen";
-  s.movieTv.findService = "%s-Server suchen";
   s.movieTv.find = "Server suchen";
   s.movieTv.connectedCount = "%s verbunden";
   s.movieTv.offline = "Offline";

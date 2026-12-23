@@ -1,13 +1,12 @@
 #include "menu_movietv_settings.h"
 
 #include "menu_movietv.h"
-#include "menu_parts.h"
+#include "menu_server_settings.h"
 #include "server_http.h"
 #include "stash_http.h"
 #include "stream_provider.h"
 
 #include <algorithm>
-#include <cmath>
 
 namespace {
 
@@ -181,179 +180,24 @@ std::string movieTvConnectionText(const View::Connection& connection) {
   return t.signInRequired;
 }
 
+const View::Server* Menu::Impl::MovieTvPages::selectSaved(MediaServersPage& page, const View& view,
+                                                        const std::string& id) {
+  for (const auto& server : view.servers) {
+    if (server.id != id) continue;
+    page.manage(id);
+    return &server;
+  }
+  return nullptr;
+}
+
 struct Menu::Impl::MovieTvSection {
   using State = MovieTvSettings;
-  using ServerRow = State::ServerRow;
-  using Box = GroupLayout::Box;
-  static constexpr double kHead = 84, kSaved = 144, kPicker = 136;
-  static constexpr double kButton = 56, kInset = 24;
-
-  static auto back(Impl& m, size_t page) {
-    return [&m, page] {
-      m.settingsPages_.movieTv.showList(page);
-      m.openList_.close();
-      m.pageScroll_ = 0;
-      m.dirty_ = true;
-      return MenuCommand{};
-    };
-  }
 
   static auto start(Impl& m, const std::string& service, bool again = false) {
     return [&m, service, again] {
       const auto* item = serviceFor(*m.view_.movieTv, service);
       return item ? MovieTvPages::Login::start(m, *item, again) : MenuCommand{};
     };
-  }
-
-  static Button& button(Impl& m, const Action& a, double right, double cy, double limit, Icon icon = Icon::None) {
-    auto b = m.textButton(a.label, icon, a.action, a.primary);
-    b.panel = kBrowser;
-    b.fontSize = kit::kRowSize;
-    b.h = kButton;
-    const double width = m.textWidth(b.label, b.fontSize, false) + 40 + (icon == Icon::None ? 0 : 38);
-    b.w = std::min(width, limit);
-    b.x = right - b.w;
-    b.y = cy - b.h / 2;
-    b.radius = kit::kCorner;
-    b.disabled = a.disabled;
-    b.tooltip = width > limit ? b.label : a.tooltip;
-    m.buttons_.push_back(std::move(b));
-    return m.buttons_.back();
-  }
-
-  static GroupLayout panel(Impl& m, PageLayout& page, int column, double x, double w,
-                           const std::string& title, const Action& action = {}, const std::string& note = {}) {
-    const double y = m.pageTop_ + PageLayout::kTop;
-    auto group = page.groupAt(column, x, y, w, "");
-    group.room(kHead - kit::kGroupTitle - kit::kSpaceTight);
-    double right = x + w - 32;
-    if (action.action) {
-      auto& b = button(m, action, x + w - kInset, y + kHead / 2, w / 2);
-      b.bare = true;
-      right = b.x - kit::kSpace;
-    } else if (!note.empty()) {
-      const double width = std::min(w / 2, m.textWidth(note, 24, false) + 2);
-      m.addLabel(right - width, y, width, kHead, note, 24, true);
-      right -= width + kit::kSpace;
-    }
-    m.settingsPages_.movieTv.shown.headings.push_back({x + 32, y, right - x - 32, title});
-    return group;
-  }
-
-  static void rule(Impl& m, const Box& box) {
-    m.settingsPages_.movieTv.shown.rules.push_back({box.x + kit::kSpace, box.y, box.w - 2 * kit::kSpace});
-  }
-
-  static void row(Impl& m, GroupLayout& group, const std::string& service, const std::string& name,
-                  const std::string& detail, ServerRow::Status status, bool selected,
-                  const std::vector<Action>& actions) {
-    const double h = status == ServerRow::Picker ? kPicker : kSaved;
-    const auto box = group.room(h - kit::kSpaceTight);
-    rule(m, box);
-    double right = box.x + box.w - 34;
-    for (auto it = actions.rbegin(); it != actions.rend(); ++it) {
-      auto& b = button(m, *it, right, box.y + h / 2, (box.w - 380) / actions.size());
-      right = b.x - kit::kSpace;
-    }
-    m.settingsPages_.movieTv.shown.rows.push_back({box.x, box.y, box.w, right - box.x - 102,
-                                                   service, name, detail, status, selected});
-  }
-
-  static void picker(Impl& m, GroupLayout& group, bool first) {
-    const auto& services = m.view_.movieTv->services;
-    const auto& t = m.text().movieTv;
-    if (!first) {
-      for (const auto& item : services) {
-        const bool link = !item.abilities.discovery && !item.abilities.linkSite.empty();
-        row(m, group, item.id, item.name, State::named(link ? t.linkAccount : t.findService, item.name),
-            ServerRow::Picker, false, {{link ? t.link : t.find, "", start(m, item.id)}});
-      }
-      return;
-    }
-    const auto box = group.room(312 + 2 * kInset);
-    rule(m, box);
-    const double width = (box.w - kInset * (services.size() + 1)) / services.size();
-    double x = box.x + kInset;
-    for (const auto& item : services) {
-      const bool link = !item.abilities.discovery && !item.abilities.linkSite.empty();
-      auto b = m.textButton("", serviceIcon(item.id), start(m, item.id));
-      b.panel = kBrowser;
-      b.caption = item.name;
-      b.detail = State::named(link ? t.linkAccount : t.findService, item.name);
-      b.x = x;
-      b.y = box.y + kInset;
-      b.w = width;
-      b.h = box.h - 2 * kInset;
-      b.radius = kit::kCorner;
-      m.buttons_.push_back(std::move(b));
-      x += width + kInset;
-    }
-  }
-
-  static void saved(Impl& m, GroupLayout& group, const View::Server& server, bool selected) {
-    const auto& t = m.text().movieTv;
-    const auto& view = *m.view_.movieTv;
-    const auto* service = serviceFor(view, server.service);
-    const auto& connection = server.connection;
-    auto message = movieTvConnectionText(connection);
-    auto status = ServerRow::Failed;
-    std::vector<Action> actions;
-    if (const auto* connected = std::get_if<View::Connected>(&connection)) {
-      status = ServerRow::Online;
-      if (service && service->abilities.connectionModes) {
-        const auto route = connected->route;
-        if (route == MovieTvRoute::Relay)
-          message = State::named(t.relayRoute, std::to_string(service->abilities.relayKbps / 1000));
-        else
-          message += std::string(" · ") + (route == MovieTvRoute::Lan ? t.localRoute : t.remoteRoute);
-        if (route != MovieTvRoute::Lan && !server.typed)
-          actions.push_back({t.retry, t.retryLocal, send(MenuCommand::RetryMovieTv, server.id)});
-      }
-    } else if (std::holds_alternative<View::SignedOut>(connection)) {
-      status = ServerRow::Idle;
-    } else if (std::holds_alternative<View::Probing>(connection)) {
-      status = ServerRow::Busy;
-    } else if (std::holds_alternative<View::NeedsSignIn>(connection)) {
-      if (service) actions.push_back(MovieTvPages::relink(m, server.id, service->abilities));
-    } else {
-      actions.push_back({t.retry, message, send(MenuCommand::RetryMovieTv, server.id)});
-      if (const auto* away = std::get_if<View::Away>(&connection);
-          away && away->error.reason == MovieTvError::Reason::Unreachable)
-        message = t.offline;
-    }
-    const auto name = movieTvServerName(view, server);
-    actions.push_back({t.manage, name, [&m, id = server.id] {
-      m.settingsPages_.movieTv.selectSaved(*m.view_.movieTv, id);
-      m.openList_.close();
-      m.dirty_ = true;
-      return MenuCommand{};
-    }});
-    row(m, group, server.service, name, (service ? service->name : server.service) + " · " + message,
-        status, selected, actions);
-  }
-
-  static void list(Impl& m, GroupLayout& group, const View::Server* managed) {
-    const auto& t = m.text().movieTv;
-    auto& state = m.settingsPages_.movieTv;
-    const auto& servers = m.view_.movieTv->servers;
-    const size_t first = state.page * State::kPerPage;
-    const size_t end = std::min(servers.size(), first + State::kPerPage);
-    for (size_t i = first; i < end; ++i) saved(m, group, servers[i], &servers[i] == managed);
-    const auto box = group.room(88);
-    rule(m, box);
-    auto& add = button(m, {t.addAnother, "", [&m] {
-      m.settingsPages_.movieTv.addServer();
-      m.openList_.close();
-      m.pageScroll_ = 0;
-      m.dirty_ = true;
-      return MenuCommand{};
-    }}, 0, box.y + 46, box.w - 32, Icon::Plus);
-    add.x = box.x + kit::kSpace;
-    add.part = PartKind::Dialog;
-    add.bare = add.on = true;
-    if (servers.size() > State::kPerPage)
-      group.buttons({{m.text().back, "", back(m, state.page ? state.page - 1 : 0), !first},
-                     {t.moreServers, "", back(m, state.page + 1), end == servers.size()}});
   }
 
   // These lists open at the right edge of the page. Grow to the left,
@@ -386,14 +230,8 @@ struct Menu::Impl::MovieTvSection {
     }
   }
 
-  // Each setting starts below a divider, with the switch or selector centred
-  // in the row. Notes extend the row before the next divider.
-  static void beginRow(Impl& m, GroupLayout& group) {
-    rule(m, group.room(19));
-  }
-
   static Button select(Impl& m, GroupLayout& group, Dropdown list, const char* label, const std::string& value) {
-    beginRow(m, group);
+    ServerSettings::beginRow(m, group);
     const auto first = m.buttons_.size();
     auto& b = group.select(label, value, [&m, list] {
       m.openList_.toggle(list);
@@ -402,10 +240,10 @@ struct Menu::Impl::MovieTvSection {
     m.buttons_[first].x += kit::kSpaceTight;
     b.opens = list;
     b.fontSize = kit::kRowSize;
-    const double right = b.x + b.w - kInset;
-    b.w = std::min(b.w - kInset, m.textWidth(value, b.fontSize, false) + 76);
+    const double right = b.x + b.w - ServerSettings::kInset;
+    b.w = std::min(b.w - ServerSettings::kInset, m.textWidth(value, b.fontSize, false) + 76);
     b.x = right - b.w;
-    b.h = kButton;
+    b.h = ServerSettings::kButton;
     b.y -= 2;
     return b;
   }
@@ -477,17 +315,16 @@ struct Menu::Impl::MovieTvSection {
 
   static void confirm(Impl& m, GroupLayout& group, const std::string& id, bool downloads) {
     const auto& t = m.text().movieTv;
-    beginRow(m, group);
+    ServerSettings::beginRow(m, group);
     group.note(downloads ? t.forgetDownloads : t.forgetHint, true, 6);
     auto cancel = [&m, id] {
-      m.settingsPages_.movieTv.selectSaved(*m.view_.movieTv, id);
+      MovieTvPages::selectSaved(m.settingsPages_.servers, *m.view_.movieTv, id);
       m.dirty_ = true;
       return MenuCommand{};
     };
     auto forget = [&m, id](bool remove) {
-      auto& state = m.settingsPages_.movieTv;
-      const auto* managed = std::get_if<State::Manage>(&state.panel);
-      if (!managed || !managed->confirming || managed->id != id) return MenuCommand{};
+      auto& state = m.settingsPages_.servers;
+      if (!state.confirming(id)) return MenuCommand{};
       state.showList(state.page);
       return MenuCommand{MenuCommand::ForgetMovieTv, 0, id, remove ? 1 : 0};
     };
@@ -497,177 +334,86 @@ struct Menu::Impl::MovieTvSection {
     group.buttons(actions).control().danger = true;
     group.room(12);
   }
-
-  static void manage(Impl& m, PageLayout& page, const View::Server& server, double x, double w) {
-    const auto& t = m.text().movieTv;
-    auto& state = m.settingsPages_.movieTv;
-    const auto& view = *m.view_.movieTv;
-    const auto* service = serviceFor(view, server.service);
-    const auto& id = server.id;
-    auto rename = [&m, id, alias = server.alias] {
-      auto& form = m.settingsPages_.movieTv.form;
-      form = {};
-      form.server = id;
-      form.alias = alias;
-      m.settingsPages_.panel = SettingsPanel::MovieTvLogin;
-      m.pageScroll_ = 0;
-      m.openList_.close();
-      MovieTvPages::Login::focus(m, Form::Rename);
-      return MenuCommand{};
-    };
-    const bool confirming = std::get<State::Manage>(state.panel).confirming;
-    const auto name = movieTvServerName(view, server);
-    auto group = panel(m, page, 1, x, w, name, confirming ? Action{} : Action{t.rename, name, rename});
-    if (confirming) return confirm(m, group, id, service && service->abilities.downloads);
-    beginRow(m, group);
-    const bool enabled = !std::holds_alternative<View::SignedOut>(server.connection);
-    auto& toggle = group.toggle(t.enabled, enabled, send(MenuCommand::ToggleMovieTv, id)).control();
-    toggle.x += kit::kSpaceTight;
-    toggle.w -= kit::kSpaceWide;
-    group.room(15);
-    if (std::holds_alternative<View::Away>(server.connection) || std::holds_alternative<View::TooOld>(server.connection))
-      group.note(movieTvConnectionText(server.connection), true, 6);
-    group.labelsFor({t.connections, m.text().defaultQuality});
-    if (service && service->abilities.connectionModes) connections(m, group, server, service->abilities);
-    if (service && service->abilities.streamQuality && server.preferences) quality(m, group, server);
-
-    rule(m, group.room(12));
-    std::vector<Action> actions;
-    if (service && !std::holds_alternative<View::NeedsSignIn>(server.connection))
-      actions.push_back({service->abilities.linkSite.empty() ? t.signInAgain : t.linkAgain, "", start(m, server.service, true)});
-    actions.push_back({t.clearPictures, t.clearHint, send(MenuCommand::ClearMovieTvPictures, id)});
-    const auto first = m.buttons_.size();
-    group.buttons(actions);
-    for (size_t i = first; i < m.buttons_.size(); ++i) {
-      auto& b = m.buttons_[i];
-      b.x += kit::kSpaceTight;
-      b.part = PartKind::Dialog;
-      b.on = true;
-      b.h = kButton;
-      b.y -= 2;
-    }
-    group.room(6);
-    const auto box = group.room(92);
-    rule(m, box);
-    auto& forget = button(m, {t.forget, "", [&m, id] {
-      auto* managed = std::get_if<State::Manage>(&m.settingsPages_.movieTv.panel);
-      if (managed && managed->id == id) managed->confirming = true;
-      m.dirty_ = true;
-      return MenuCommand{};
-    }}, 0, box.y + 48, box.w / 2);
-    forget.x = box.x + kInset;
-    forget.part = PartKind::Dialog;
-    forget.bare = forget.dangerHover = true;
-    button(m, {m.text().done, "", back(m, state.page), false, true},
-           box.x + box.w - kInset, box.y + 48, box.w / 2 - 2 * kInset);
-  }
-
-  static const View::Server* current(Impl& m) {
-    auto& state = m.settingsPages_.movieTv;
-    const auto& view = *m.view_.movieTv;
-    if (const auto* added = std::get_if<View::Added>(&view.setup)) {
-      if (state.shownAdded != added->id && state.selectSaved(view, added->id)) {
-        state.shownAdded = added->id;
-        m.openList_.close();
-        m.pageScroll_ = 0;
-      }
-    } else {
-      state.shownAdded.reset();
-    }
-    if (view.servers.empty()) {
-      if (std::holds_alternative<State::Manage>(state.panel)) m.openList_.close();
-      state.showList(0);
-      return nullptr;
-    }
-    state.page = std::min(state.page, (view.servers.size() - 1) / State::kPerPage);
-    if (const auto* managed = std::get_if<State::Manage>(&state.panel)) {
-      for (size_t i = 0; i < view.servers.size(); ++i) {
-        if (view.servers[i].id != managed->id) continue;
-        state.page = i / State::kPerPage;
-        return &view.servers[i];
-      }
-      state.showList(state.page);
-      m.openList_.close();
-    }
-    return nullptr;
-  }
 };
 
-void Menu::Impl::leaveMovieTvSettings() {
-  settingsPages_.movieTv = {};
-  cursor_ = {};
-  editing_ = false;
-  if (!std::holds_alternative<View::Idle>(view_.movieTv->setup))
-    queueCommand({MenuCommand::CancelMovieTv});
+void Menu::Impl::MovieTvPages::serverChoices(Impl& m, std::vector<Tile>& choices) {
+  const auto& t = m.text().movieTv;
+  for (const auto& item : m.view_.movieTv->services) {
+    const auto hint = item.abilities.discovery ? t.find : t.link;
+    choices.push_back({serviceIcon(item.id), item.name, hint, "", false, MovieTvSection::start(m, item.id)});
+  }
 }
 
-void Menu::Impl::layoutMovieTvSettings(PageLayout& page) {
-  auto& state = settingsPages_.movieTv;
-  state.shown.rules.clear();
-  state.shown.headings.clear();
-  state.shown.rows.clear();
-  const auto& view = *view_.movieTv;
-  if (view.services.empty()) return;
-  const auto& t = text().movieTv;
-  const auto* managed = MovieTvSection::current(*this);
-  const double x = PageLayout::columnX(0);
-  constexpr double full = 3 * PageLayout::kColumnW + 2 * kit::kSpace;
-  const double w = managed ? std::round(full * .522) : full;
-  const bool adding = view.servers.empty() || std::holds_alternative<MovieTvSettings::Add>(state.panel);
-  Action back;
-  std::string count;
-  if (adding) {
-    if (!view.servers.empty()) back = {text().back, "", MovieTvSection::back(*this, state.page)};
+void Menu::Impl::MovieTvPages::savedRow(Impl& m, GroupLayout& group, const View::Server& server, bool selected) {
+  const auto& t = m.text().movieTv;
+  const auto& view = *m.view_.movieTv;
+  const auto* service = serviceFor(view, server.service);
+  const auto& connection = server.connection;
+  auto message = movieTvConnectionText(connection);
+  auto lamp = ServerLamp::Failed;
+  std::vector<Action> actions;
+  if (const auto* connected = std::get_if<View::Connected>(&connection)) {
+    lamp = ServerLamp::Online;
+    if (service && service->abilities.connectionModes) {
+      const auto route = connected->route;
+      if (route == MovieTvRoute::Relay)
+        message = MovieTvSettings::named(t.relayRoute, std::to_string(service->abilities.relayKbps / 1000));
+      else
+        message += std::string(" · ") + (route == MovieTvRoute::Lan ? t.localRoute : t.remoteRoute);
+      if (route != MovieTvRoute::Lan && !server.typed)
+        actions.push_back({t.retry, t.retryLocal, send(MenuCommand::RetryMovieTv, server.id)});
+    }
+  } else if (std::holds_alternative<View::SignedOut>(connection)) {
+    lamp = ServerLamp::Idle;
+  } else if (std::holds_alternative<View::Probing>(connection)) {
+    lamp = ServerLamp::Busy;
+  } else if (std::holds_alternative<View::NeedsSignIn>(connection)) {
+    if (service) actions.push_back(relink(m, server.id, service->abilities));
   } else {
-    const auto connected = std::count_if(view.servers.begin(), view.servers.end(), [](const auto& server) {
-      return std::holds_alternative<View::Connected>(server.connection);
-    });
-    count = MovieTvSettings::named(t.connectedCount, std::to_string(connected));
+    actions.push_back({t.retry, message, send(MenuCommand::RetryMovieTv, server.id)});
+    if (const auto* away = std::get_if<View::Away>(&connection);
+        away && away->error.reason == MovieTvError::Reason::Unreachable)
+      message = t.offline;
   }
-  auto group = MovieTvSection::panel(*this, page, 0, x, w, adding ? t.addMediaServer : t.savedServers, back, count);
-  if (adding) MovieTvSection::picker(*this, group, view.servers.empty());
-  else MovieTvSection::list(*this, group, managed);
-  const auto* error = std::get_if<MovieTvError>(&view.setup);
-  if (view.saveFailed || (error && error->reason == MovieTvError::Reason::SaveFailed))
-    group.status(Lamp::Failed, t.saveFailed, {{t.retrySave, "", command(MenuCommand::RetryMovieTvSave)}});
-  if (managed) MovieTvSection::manage(*this, page, *managed, x + w + 20, full - w - 20);
+  const auto name = movieTvServerName(view, server);
+  actions.push_back(ServerSettings::manage(m, server.id, name));
+  ServerSettings::row(m, group, serviceIcon(server.service), name,
+                      (service ? service->name : server.service) + " · " + message, lamp, selected, actions);
 }
 
-void Menu::Impl::drawMovieTvSettings(cairo_t* cr) const {
-  using Row = MovieTvSettings::ServerRow;
-  const auto& shown = settingsPages_.movieTv.shown;
-  const auto& pal = palette();
-  cairo_save(cr);
-  cairo_rectangle(cr, 0, list_.top, kBrowserWidth, list_.bottom - list_.top);
-  cairo_clip(cr);
-  cairo_translate(cr, 0, -pageScroll_);
-  for (const auto& line : shown.rules) cairo_rectangle(cr, line.x, line.y, line.w, 1.5);
-  setColor(cr, pal.rule);
-  cairo_fill(cr);
-  for (const auto& heading : shown.headings)
-    drawText(cr, heading.text, heading.x, heading.y, heading.w, MovieTvSection::kHead,
-             30, true, false, pal.text.r, pal.text.g, pal.text.b);
-  for (const auto& row : shown.rows) {
-    const bool picker = row.status == Row::Picker;
-    const double height = picker ? MovieTvSection::kPicker : MovieTvSection::kSaved;
-    if (row.selected) {
-      roundedRect(cr, row.x + 16, row.y + 14, row.w - 32, height - 26, kit::kCorner);
-      setColor(cr, pal.accentSoft);
-      cairo_fill(cr);
-    }
-    const double cy = row.y + height / 2, x = row.x + 102;
-    drawIcon(cr, serviceIcon(row.service), row.x + 60, cy, 50);
-    drawText(cr, row.name, x, cy - 38, row.textWidth, 42, 28, true, false, pal.text.r, pal.text.g, pal.text.b);
-    if (!picker) {
-      const auto& lamp = row.status == Row::Online ? pal.ok : row.status == Row::Busy ? pal.gold :
-                         row.status == Row::Failed ? pal.danger : pal.faint;
-      cairo_arc(cr, x + 6, cy + 22, 6.5, 0, 2 * M_PI);
-      setColor(cr, lamp);
-      cairo_fill(cr);
-    }
-    const auto ink = row.status == Row::Failed ? pal.textDanger : row.status == Row::Online ? pal.text : pal.textDim;
-    const double pad = picker ? 0 : 24;
-    drawText(cr, row.detail, x + pad, cy + 3, row.textWidth - pad, 38, 24, false, false, ink.r, ink.g, ink.b);
-  }
-  cairo_restore(cr);
+void Menu::Impl::MovieTvPages::manageServer(Impl& m, PageLayout& page, const View::Server& server) {
+  const auto& t = m.text().movieTv;
+  const auto& view = *m.view_.movieTv;
+  const auto* service = serviceFor(view, server.service);
+  const auto& id = server.id;
+  auto rename = [&m, id, alias = server.alias] {
+    auto& form = m.settingsPages_.movieTv.form;
+    form = {};
+    form.server = id;
+    form.alias = alias;
+    m.settingsPages_.panel = SettingsPanel::MovieTvLogin;
+    m.pageScroll_ = 0;
+    m.openList_.close();
+    Login::focus(m, Form::Rename);
+    return MenuCommand{};
+  };
+  const bool confirming = m.settingsPages_.servers.confirming(id);
+  const auto name = movieTvServerName(view, server);
+  auto group = ServerSettings::details(m, page, name, confirming ? Action{} : Action{t.rename, name, rename});
+  if (confirming) return MovieTvSection::confirm(m, group, id, service && service->abilities.downloads);
+  const bool enabled = !std::holds_alternative<View::SignedOut>(server.connection);
+  ServerSettings::toggle(m, group, t.enabled, enabled, send(MenuCommand::ToggleMovieTv, id));
+  if (std::holds_alternative<View::Away>(server.connection) || std::holds_alternative<View::TooOld>(server.connection))
+    group.note(movieTvConnectionText(server.connection), true, 6);
+  group.labelsFor({t.connections, m.text().defaultQuality});
+  if (service && service->abilities.connectionModes) MovieTvSection::connections(m, group, server, service->abilities);
+  if (service && service->abilities.streamQuality && server.preferences) MovieTvSection::quality(m, group, server);
+
+  std::vector<Action> actions;
+  if (service && !std::holds_alternative<View::NeedsSignIn>(server.connection))
+    actions.push_back({service->abilities.linkSite.empty() ? t.signInAgain : t.linkAgain, "",
+                       MovieTvSection::start(m, server.service, true)});
+  actions.push_back({t.clearPictures, t.clearHint, send(MenuCommand::ClearMovieTvPictures, id)});
+  ServerSettings::actions(m, group, actions);
+  ServerSettings::footer(m, group, id);
 }

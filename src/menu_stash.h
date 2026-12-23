@@ -205,8 +205,8 @@ struct StashPerformersState : StashPerformersBrowse {
 // The Studios page's own state and a studio page's (menu_stash_studios.cpp).
 struct StashStudiosPage;
 
-// The server editor's sign-in fields, after the address and the API key.
-constexpr int kStashUser = 2, kStashPassword = 3;
+// The focused field also determines which form is on screen.
+constexpr int kStashAddress = 0, kStashUser = 1, kStashPassword = 2;
 
 // The Stash pages' state for the session: what they browse (StashBrowse),
 // and how they show it.
@@ -222,14 +222,13 @@ struct StashMenu : StashBrowse {
   // What the keyboard types into.
   enum class Typing { Search, FullSearch, PinName, Server, Performers, Studios, Tags } typing =
       Typing::Search;
-  // Server: which of the fields, and their text: the URL and the API key
-  // (as SetStashServer sends them), then the user name and password to
-  // sign in with (never kept).
-  int field = 0;
-  std::array<std::string, 4> draft;
+  // Server address and, when requested, a one-time login.
+  int field = kStashAddress;
+  std::array<std::string, 3> draft;
+  bool signingIn() const { return field == kStashUser || field == kStashPassword; }
+  bool canSubmitServer() const;
   bool notHere = false;  // the results say Stash's videos aren't here (layoutNotHere())
-  // The kind of server the fields are for: the one in use, or one chosen
-  // that has none yet.
+  // The editor can also be opened for a saved server that is off.
   ServerKind draftKind = ServerKind::Stash;
   bool showPassword = false;
   // Save's sign-in (MenuServices::signInStash()): Connecting, with the
@@ -303,10 +302,9 @@ struct StashMenu : StashBrowse {
   // pins: from Rename (startRename()) to endRename(); none meanwhile.
   std::optional<int> renaming;
 
-  // "Send my ratings and plays" (menu_stash_settings.cpp, open as
-  // SettingsPanel::SendPanel): its dry run listed; what it last showed of
-  // the write-back, to redraw when that changes.
-  bool sendList = false;
+  size_t firstFolder = 0;  // keep the page when returning from the folder picker
+  // First scene of the dry run, or the summary when no page is selected.
+  std::optional<size_t> previewStart;
   bool shownWriteBack = false;  // there was one: its status, and its send's state and error
   StashWriteBackStatus shownWriteBackStatus;
   StashSendPlan::State shownSendState = StashSendPlan::State::None;
@@ -322,15 +320,12 @@ struct StashMenu : StashBrowse {
   } sceneApart;
 };
 
-// What Settings' Stash section shows (StashPages::settingsShown()), kept
-// apart from its layout so that the debug fit check can show every row.
+enum class Lamp;
+
+// Live details for the active library. Other saved setups only have an address.
 struct StashSettingsShown {
-  bool enabled = false;
-  int chosen = 0;  // the choice of server: 0 none, else 1 + the kind's place in mediaServers()
   std::string foundOther;  // the last Save set up another kind than was chosen
   bool connected = false;  // Stash runs (Menu::stash_); else only its server
-  ServerAbilities abilities;  // what the server set up can do: rows it can't use aren't shown
-  std::string url, apiKey;
   // A row of Stash's library folders: its field, what was found about it,
   // and the other places its videos are in, each with Use.
   struct Use {
@@ -352,11 +347,9 @@ struct StashSettingsShown {
   std::string looking;  // the search for them under way
   // The connection: its lamp (Lamp, menu_parts.h), what it says, and what
   // the copy in use holds.
-  int lamp = 0;
-  std::string state, counts;
+  Lamp lamp{};
+  std::string state, scenes, counts;
   bool syncing = false, signIn = false, certificate = false, firstSync = false;
-  bool covers = false, titles = false, malePerformers = false;
-  bool writeBack = false;
   std::string writeBackLine;  // what waits or was sent, and what went wrong
 };
 
@@ -373,14 +366,21 @@ struct Menu::Impl::StashPages {
   static void update(Impl& m);  // each frame
   static NavSource source(Impl& m);
   static void layoutCard(Impl& m, double x, double w, double bottom);  // "Use Stash?"
-  // Settings' section (menu_stash_settings.cpp): which kind of server is
-  // used, then with one its server and its state, its folders, and sending
-  // to it.
+  // Settings > Media servers, alongside movie and TV servers.
   static StashSettingsShown settingsShown(Impl& m);
-  static void layoutSettings(Impl& m, Menu::Impl::PageLayout& page, const StashSettingsShown& shown);
-#ifndef NDEBUG
-  static StashSettingsShown fullestSettings();  // every row it can have, for the fit check
-#endif
+  static Action syncAction(Impl& m, const StashSettingsShown& shown);
+  static void savedRow(Impl& m, GroupLayout& group, const StashSettings& saved,
+                       const StashSettingsShown& shown, bool selected);
+  static void manageServer(Impl& m, PageLayout& page, const StashSettings& saved, const StashSettingsShown& shown);
+  static void layoutOptions(Impl& m);
+  static void optionRow(Impl& m, DialogLayout& box, const std::string& text, const Action& action,
+                        const std::string& folder = {});
+  static void pages(DialogLayout& box, size_t first, size_t perPage, size_t count,
+                    std::function<void(size_t)> show);
+  static MenuCommand connectServer(Impl& m, MenuCommand command);
+  static MenuCommand acceptServer(Impl& m, MenuCommand command);
+  static void forgetServer(Impl& m, ServerKind kind);
+  static void confirmServer(Impl& m);
   // Its fields over the keyboard, in place of the Settings page
   // (SettingsPanel::ServerEditor, open while the keyboard is).
   static void layoutServerEditor(Impl& m);
@@ -390,12 +390,8 @@ struct Menu::Impl::StashPages {
   // A kind's server fields, with the keyboard: the one in use, or `kind`.
   static void editServer(Impl& m, int field);
   static void editServer(Impl& m, int field, ServerKind kind);
-  // The section's choice of server: none (-1), or a kind by its place in
-  // mediaServers().
-  static MenuCommand chooseServer(Impl& m, int index);
-  // The one-off send in place of the Settings page (SettingsPanel::SendPanel);
-  // false while Stash is off or takes no ratings and plays (the sections).
-  static bool layoutSendPanel(Impl& m);
+  static void reviewSend(Impl& m);
+  static std::string sendCounts(int ratings, int plays);
   // Settings' section left, or another server chosen in it: a Save under
   // way saves nothing, and what the last one found is no longer said.
   static void leaveSettings(Impl& m);
@@ -411,10 +407,12 @@ struct Menu::Impl::StashPages {
   static constexpr PageText kText{typed, setText, submitText, stopEditing, [](const Impl& m) {
     return m.stashMenu_ && (m.stashPage() || m.page_ == Page::Settings);
   }};
+  static std::string savedKey(Impl& m);
+  static void serverStep(Impl& m, int field);
   static MenuCommand saveServer(Impl& m);     // Save and sync
   // ... the fields as SetStashServer takes them; `other`: found to be
   // another kind than they were for.
-  static MenuCommand serverCommand(Impl& m, bool other = false);
+  static MenuCommand serverCommand(Impl& m, const std::string& key, bool other = false);
   static void endSave(Impl& m);
   // Whether the server typed has its certificate accepted unverified.
   static bool draftUnverified(Impl& m);
@@ -512,7 +510,7 @@ struct Menu::Impl::StashPages {
   // What its rows do (attach()).
   static StashBrowse::Host browseHost(Impl& m);
   // menu_stash_folders.cpp
-  // The Folders rows Settings shows (settingsShown()).
+  static std::string folderSummary(Impl& m);
   static void shownFolders(Impl& m, StashSettingsShown& shown);
   static bool layoutNotHere(Impl& m, double x, double& y, double w);
   static void showScenes(Impl& m);

@@ -3,6 +3,7 @@
 #include "file_util.h"
 #include "menu_stash.h"
 #include "stash.h"
+#include "stash_http.h"
 
 #include <algorithm>
 #include <ctime>
@@ -23,8 +24,6 @@ void StashPages::attach(Impl& m) {
       kind != m.stashMenu_->kind) {
     std::string foundOther = std::move(m.stashMenu_->foundOther);  // Settings still says so
     *m.stashMenu_ = StashMenu();
-    Menu::Impl::SettingsPanel& panel = m.settingsPages_.panel;  // the send panel was the last one's
-    if (panel == Menu::Impl::SettingsPanel::SendPanel) panel = Menu::Impl::SettingsPanel::Sections;
     m.stashMenu_->kind = kind;
     m.stashMenu_->foundOther = std::move(foundOther);
   }
@@ -58,7 +57,7 @@ void StashPages::leaveSettings(Impl& m) {
   if (!m.stashMenu_) return;
   StashMenu& st = state(m);
   st.foundOther.clear();
-  st.save.edit();
+  if (m.settingsPages_.panel == SettingsPanel::ServerEditor) endSave(m);
 }
 
 void StashPages::showPerformerAgain(Impl& m) { showPerformer(m, state(m).performer); }
@@ -129,11 +128,7 @@ void StashPages::update(Impl& m) {
     else if (scenes)
       m.browserChanged(m.list_.top - 4, m.list_.bottom + 4);  // ratings and plays
   }
-  // Write-back's state, shown in the Settings group and the send panel.
-  if (m.settingsPages_.panel == Menu::Impl::SettingsPanel::SendPanel && !settings) {
-    m.settingsPages_.panel = Menu::Impl::SettingsPanel::Sections;
-    m.stash_->closeSend();
-  }
+  // Write-back status in Settings and the review dialog.
   const StashWriteBack* w = m.stash_->writeBack();
   const auto shown = [&](const StashWriteBackStatus& a, const StashSendPlan& p) {
     const StashWriteBackStatus& b = st.shownWriteBackStatus;
@@ -201,15 +196,16 @@ void StashPages::setText(Impl& m, const std::string& text) {
       if (st.renaming) st.pins[*st.renaming].name = text;
       break;
     case StashMenu::Typing::Server: {
+      if (text == st.draft[st.field] || text.find_first_of("\r\n") != std::string::npos) return;
       const bool unverified = draftUnverified(m);
-      // A change drops Save's request ("Connecting …" on its button) or the
-      // error under the fields.
-      const bool changed = text != st.draft[st.field];
-      const bool dropped = changed && (st.save.connecting() || st.save.error());
-      if (changed) st.save.edit();
+      const bool ready = st.canSubmitServer();
+      const bool dropped = st.save.connecting() || st.save.error();
+      st.save.edit();
       st.draft[st.field] = text;
-      m.typedChanged();
-      if (dropped || draftUnverified(m) != unverified) m.dirty_ = true;  // ... or Verify certificate comes or goes
+      if (dropped || ready != st.canSubmitServer() || draftUnverified(m) != unverified)
+        m.dirty_ = true;
+      else
+        m.typedChanged();
       return;
     }
     case StashMenu::Typing::Performers:
@@ -234,27 +230,50 @@ void StashPages::setText(Impl& m, const std::string& text) {
   m.dirty_ = true;
 }
 
+bool StashMenu::canSubmitServer() const {
+  if (draft[kStashAddress].find_first_not_of(" \t") == std::string::npos) return false;
+  return !signingIn() || (!draft[kStashUser].empty() && !draft[kStashPassword].empty());
+}
+
+// A saved key belongs to one exact address, even on an inactive server.
+std::string StashPages::savedKey(Impl& m) {
+  const StashMenu& st = state(m);
+  const auto* saved = savedServer(*m.view_.stash, *m.view_.otherServers, st.draftKind);
+  return saved && saved->url == st.draft[kStashAddress] ? saved->apiKey : std::string();
+}
+
+// Only the address and the certificate choice survive Back.
+void StashPages::serverStep(Impl& m, int field) {
+  StashMenu& st = state(m);
+  endSave(m);
+  st.field = field;
+  m.dirty_ = true;
+}
+
 // The server's fields as SetStashServer takes them: the URL and the API key,
 // one per line (not the user name and password), with the kind of server it
 // was found to be; the editor closes.
-MenuCommand StashPages::serverCommand(Impl& m, bool other) {
+MenuCommand StashPages::serverCommand(Impl& m, const std::string& key, bool other) {
   StashMenu& st = state(m);
   MenuCommand c;
   c.type = MenuCommand::SetStashServer;
-  c.path = st.draft[0] + "\n" + st.draft[1];
+  c.path = st.draft[kStashAddress] + "\n";
+  if (!other && mediaServer(st.draftKind).abilities().signIn) c.path += key;
   c.option = (draftUnverified(m) ? 1 : 0) | (other ? 2 : 0);
   c.value = static_cast<int>(st.draftKind);
   endSave(m);
   closeServerEditor(m);
-  return c;
+  return connectServer(m, std::move(c));
 }
 
-// Save done with (saved, or the editor left): a request dropped, an error
-// gone, and the password typed for it forgotten.
+// Drop the request and any credentials, including the keyboard's last copy.
 void StashPages::endSave(Impl& m) {
   StashMenu& st = state(m);
   st.save.edit();
+  st.draft[kStashUser].clear();
   st.draft[kStashPassword].clear();
+  st.showPassword = false;
+  m.cursor_ = {};
 }
 
 std::optional<std::string> StashMenu::ServerSave::error() const {
@@ -272,8 +291,8 @@ std::optional<StashSignIn> StashMenu::ServerSave::answer() {
 
 bool StashPages::draftUnverified(Impl& m) {
   const StashMenu& st = state(m);
-  return !st.draftUnverified.empty() && !st.draft[0].empty() &&
-         stashHost(st.draft[0]) == st.draftUnverified;
+  return !st.draftUnverified.empty() && !st.draft[kStashAddress].empty() &&
+         stashHost(st.draft[kStashAddress]) == st.draftUnverified;
 }
 
 // Enter (or Done): the search keeps its words, a pinned list its new name,
@@ -292,28 +311,23 @@ MenuCommand StashPages::submitText(Impl& m) {
   return {};
 }
 
-// Save and sync: a new address is looked for as setup's Connect does
-// (https, http, the server's port), as the kind its fields are for and then
-// as each other (findServer()), and saved as it answered, else as typed; so
-// is one that answered the last sync as another kind might. With a password
-// typed, a server with a login is signed in to there and its key saved with
-// the rest (updateSignIn()). A certificate that isn't trusted saves
-// nothing: a dialog says so, and offers to connect without verifying it.
-// Verifying it again is looked for the same way.
+// As in first-run setup, a new address must answer before it can replace
+// the saved server. Recheck the address if certificate trust changed or
+// the last sync suggested a different kind of server.
 MenuCommand StashPages::saveServer(Impl& m) {
   StashMenu& st = state(m);
-  if (st.save.connecting()) return {};
+  if (st.save.connecting() || !st.canSubmitServer()) return {};
   const StashSettings& now = *m.view_.stash;
   const bool inUse = now.kind == st.draftKind;
   const bool unverified = draftUnverified(m);
   const StashStatus::Failed* failed = m.stash_ ? m.stash_->status().failed() : nullptr;
-  const bool other = failed && failed->otherAnswered;
-  const bool moved = !inUse || st.draft[0] != now.url || unverified != now.unverified() || other;
-  if (st.draft[kStashPassword].empty() && !moved) return serverCommand(m);
+  const bool moved = !inUse || st.draft[kStashAddress] != now.url ||
+                     unverified != now.unverified() || (failed && failed->otherAnswered);
+  if (!st.signingIn() && !moved) return serverCommand(m, savedKey(m));
   auto done = std::make_shared<std::promise<StashMenu::SignIn>>();
   st.save.connect(done->get_future());
-  m.services_.signInStash(done, moved, unverified, st.draftKind, st.draft[0], st.draft[kStashUser],
-                          st.draft[kStashPassword]);
+  m.services_.signInStash(done, moved, unverified, st.draftKind, st.draft[kStashAddress],
+                          st.draft[kStashUser], st.draft[kStashPassword]);
   m.dirty_ = true;
   return {};
 }
@@ -326,25 +340,34 @@ void StashPages::updateSignIn(Impl& m) {
   if (!answer) return;
   const StashMenu::SignIn& r = *answer;
   m.dirty_ = true;
-  if (!r.url.empty()) st.draft[0] = r.url;
+  if (!r.url.empty()) st.draft[kStashAddress] = r.url;
   if (r.untrusted) {
     m.openDialog(Menu::Impl::Dialog::StashCertificate, r.host);
     return;
   }
   if (!r.ok) {
-    st.save.fail(r.refused ? stashOwnStrings().stashSetup.wrongLogin : r.error);
+    const auto& t = stringsNamed(mediaServer(st.draftKind).name()).stashSetup;
+    st.save.fail(r.refused ? t.wrongLogin : r.error.empty() ? t.unreachable : r.error);
     return;
   }
-  // Another kind answered than the fields were for: that one is set up,
-  // and Settings says so.
+  // The switch, including any notice about it, still needs confirmation.
   const bool other = r.kind != st.draftKind;
+  if (other) {
+    // Adding one kind must never silently replace the other kind's setup.
+    const auto* saved = savedServer(*m.view_.stash, *m.view_.otherServers, r.kind);
+    if (saved && StashAddress(saved->url).server != StashAddress(st.draft[kStashAddress]).server) {
+      st.save.fail(m.text().movieTv.wrongServer);
+      return;
+    }
+  }
   st.draftKind = r.kind;
-  // Signed in: empty, Stash has no login and a key would be refused. A
-  // server without logins has no key.
-  if (!st.draft[kStashPassword].empty() || !mediaServer(r.kind).abilities().signIn)
-    st.draft[1] = r.apiKey;
-  m.queueCommand(serverCommand(m, other));
-  if (other) st.foundOther = mediaServer(r.kind).name();
+  // Like first-run setup, ask for a login before saving a protected server.
+  const auto key = st.signingIn() ? r.apiKey : savedKey(m);
+  if (r.needsSignIn && !st.signingIn() && key.empty()) {
+    serverStep(m, kStashUser);
+    return;
+  }
+  m.queueCommand(serverCommand(m, key, other));
 }
 
 // Escape (or Hide): the same, but the server's fields are left as they were.

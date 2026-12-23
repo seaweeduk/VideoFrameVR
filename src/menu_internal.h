@@ -62,10 +62,10 @@ typedef struct _PangoLayout PangoLayout;
 class StashCatalog;
 class StashCovers;
 struct StashMenu;
+struct StashSettingsShown;
 struct RelayMenu;
 struct InfoMenu;
 struct MovieTvMenu;
-struct StashSettingsShown;
 struct SetupMenu;
 struct MenuHints;
 struct ControlsPage;
@@ -299,14 +299,12 @@ struct Menu::Impl {
                     Slideshow, JumpTop, JumpBottom, Grid, MenuLines, Focus, Audio, Subtitles, Chapters, StreamQuality,
                     LoopPart, List, Star, Info,
                     StarFilled, Search, Library, Video, Pin, MoveUp, MoveDown,
-                    Plex, Jellyfin, Emby,
+                    Stash, Xbvr, Plex, Jellyfin, Emby,
                     Download, Check, Card, Storage, Close, Pencil, Plus,
                     Refresh, Arrow, ArrowRight, Chevron, Caret, Trigger, Controller, Warning,
                     Headset, Computer, YouTube, Twitch,
                     StopAtEnd, Repeat, PlayNext, Shuffle,  // by AfterVideo
                     Home, Usb, ChevronLeft, ArrowUp, ArrowDown,
-                    // Stash's section in the navigation: its mark (three
-                    // layers), scenes (a film frame), performers, studios
                     Layers, Film, People, Building };
  public:
   enum class Dialog { None, ConfirmDelete, Deleting, Error, Deleted, ConfirmQuit,
@@ -323,6 +321,7 @@ struct Menu::Impl {
                       // Stash's certificate isn't trusted: connect without
                       // verifying it? (menu_stash_settings.cpp)
                       StashCertificate, Relay,
+                      ConfirmLibrary, StashDisplay, StashFolders, StashSend, StashReview,
                       // An SFTP server's (menu_network.cpp): signed in with the
                       // password as its key was refused, its key changed, and
                       // Forget for a key login (and with the server not answering).
@@ -517,16 +516,18 @@ struct Menu::Impl {
   struct Action;
   struct Field;
   // Settings' sections, in the order the page's well shows them. Never stored.
-  enum class SettingsSection { General, Controls, Stash, Scripts, Relay, MovieTv };
-  // The sections, a form over the keyboard, or Stash's ratings and plays being sent.
-  enum class SettingsPanel : uint8_t { Sections, ScriptAddress, ServerEditor, SendPanel, MovieTvLogin };
+  enum class SettingsSection { General, Controls, MediaServers, Relay, Scripts };
+  // The sections or a form above the keyboard.
+  enum class SettingsPanel : uint8_t { Sections, ScriptAddress, ServerEditor, MovieTvLogin };
   static void leaveSettings(Impl& m);
+  struct ServerSettings;
   struct MovieTvSection;
   static Icon serviceIcon(const std::string& id);
-  void drawMovieTvSettings(cairo_t* cr) const;
-  void layoutMovieTvSettings(PageLayout& page);
+  static Icon mediaServerIcon(ServerKind kind);
+  void drawServerSettings(cairo_t* cr) const;
+  void layoutMediaServers(PageLayout& page);
   void layoutMovieTvLogin();
-  void leaveMovieTvSettings();
+  void leaveMediaServers();
   static const PageText kMovieTvText;
   // The app lock (app_lock.h, menu_app_lock.cpp): Settings' group, and the
   // PIN's page, shown alone while locked or for Settings' steps, with its
@@ -539,11 +540,10 @@ struct Menu::Impl {
   struct PinPad {
     std::string typed;
   } pinPad_;
-  // `stash`: what the Stash section shows, if not what it shows now (the fit check).
-  void layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash = nullptr);
+  void layoutSettingsSection(SettingsSection section);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
   void layoutRelaySettings(PageLayout& page);      // VideoFrameVR Relay's switch and link
-  void showStashSettings();  // Settings, opened on its Stash section
+  void showStashSettings(bool folders = false);
   // Funscripts played on a device (menu_scripts.cpp): Settings' Funscripts
   // section, and Intiface's address being typed, alone on the page over the
   // keyboard.
@@ -646,11 +646,60 @@ struct Menu::Impl {
     bool operator==(const PresetNameCheck& o) const { return kind == o.kind && preset == o.preset; }
   };
   PresetNameCheck checkPresetName() const;
+  enum class ServerLamp { None, Idle, Online, Busy, Failed };
+  struct MediaServersPage {
+    using Selection = std::variant<std::string, ServerKind>;
+    struct List {};
+    struct Manage {
+      Selection id;
+      bool confirming = false;
+
+      template<class T> bool matches(const T& key) const {
+        const auto* selected = std::get_if<T>(&id);
+        return selected && *selected == key;
+      }
+    };
+    struct Add {};
+    std::variant<List, Manage, Add> panel;
+    static constexpr size_t kPerPage = 5;
+    size_t page = 0;
+
+    void showList(size_t next) {
+      page = next;
+      panel = List{};
+    }
+    void addServer() { panel = Add{}; }
+    void manage(Selection id) { panel = Manage{std::move(id)}; }
+    const Manage* managed() const { return std::get_if<Manage>(&panel); }
+    void askForget(const Selection& id) {
+      auto* current = std::get_if<Manage>(&panel);
+      if (current && current->id == id) current->confirming = true;
+    }
+    bool confirming(const Selection& id) const {
+      const auto* current = managed();
+      return current && current->id == id && current->confirming;
+    }
+
+    struct Rule { double x, y, w; };
+    struct Heading { double x, y, w; std::string text; };
+    struct Row {
+      double x, y, w, textWidth;
+      Icon icon;
+      std::string name, detail;
+      ServerLamp lamp;
+      bool selected;
+    };
+    std::vector<Rule> rules;
+    std::vector<Heading> headings;
+    std::vector<Row> rows;
+  };
   // The settings pages' (Settings, Video settings, Stereo focus): the
   // sections shown and picked, the Preset group as laid out, and what is
   // typed or asked on them.
   struct SettingsPages {
     SettingsSection section = SettingsSection::General;
+    MediaServersPage servers;
+    MenuCommand pendingServer;  // switch or forget, only while ConfirmLibrary is open
     MovieTvSettings movieTv;
     SettingsPanel panel = SettingsPanel::Sections;
     std::string scriptAddress;  // typed, in its panel
