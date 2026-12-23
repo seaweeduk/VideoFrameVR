@@ -1374,7 +1374,9 @@ void VideoPlayer::failVideoResume(const char* reason) {
 }
 
 void VideoPlayer::updatePresentation(bool running, bool visible) {
-  if (!mpv_ || failed()) return;
+  if (!mpv_) return;
+  // What replaces a failed video starts only while visible.
+  if (failed()) return sleep_.setActive(visible);
   const bool ready = current_ && !loading() && !playback_.endReached;
   sleep_.updateVisibility(running, visible, ready, playback_);
   setPresentationActive(visible);
