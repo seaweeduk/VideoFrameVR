@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Stereo focus: a page like Video settings, built from the menu's parts, in
 // three columns: what holds for all videos (stereo focus on or off, what
 // aims it, its marker in the view, the viewer's IPD), the running video's

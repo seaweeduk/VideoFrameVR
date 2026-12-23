@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Local-only Steam Linux Runtime release builder. No deployment or network publication."""
 import argparse
 import datetime

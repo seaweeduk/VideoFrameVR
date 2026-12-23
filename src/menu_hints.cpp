@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The one-line hints after first-run setup (hints.h): each line with the
 // glyphs and names of the controls it is about, as the app binds them;
 // and the messages over the video (notices.h) in the same pill.

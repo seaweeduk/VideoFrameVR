@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Release entry point. Copy beside bin/, lib/ and share/ in the SLR 4 bundle.
 # This deliberately does not share the experimental Frame launcher's profile.
 set -euo pipefail

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 /* Handing decoded frames from the Frame's private mpv to the app instead of
  * drawing them (docs/vulkan-renderer.md, section 11). Shared, as C, by the
  * app and packaging/frame/mpv-v4l2-reset.patch: the app passes a struct

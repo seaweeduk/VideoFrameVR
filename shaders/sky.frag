@@ -1,4 +1,6 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
 
 // The background behind the flat screen: a calm night sky with a faint
 // aurora, rendered once at startup into a cubemap, a face per draw

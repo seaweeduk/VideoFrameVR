@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Release metadata, notices, fonts and matching source delivery."""
 import gzip
 import hashlib

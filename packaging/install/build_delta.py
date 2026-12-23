@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Build an incremental update from a published app archive and a new installer."""
 
 import argparse

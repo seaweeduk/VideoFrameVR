@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 # CHANGELOG.md's format, which the app's What's new reads (src/whats_new.cpp).
 #
 # check_changelog(<file> <version>): with a release's version, a plain

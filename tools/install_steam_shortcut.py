@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Register a native non-Steam shortcut and its artwork, using only stdlib.
 
 Steam must be closed because it rewrites shortcuts.vdf from memory on exit.

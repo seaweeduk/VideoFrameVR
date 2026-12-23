@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 /* Picture subtitles (Blu-ray PGS, DVD VobSub, DVB) handed to the app instead
  * of drawn into the video. Shared, as C, by the app and
  * packaging/mpv/mpv-subtitle-export.patch: the app passes a struct

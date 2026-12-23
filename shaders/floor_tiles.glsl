@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The tiled floor around the floor's origin, as SteamVR lays it: 5 cm tiles
 // out to 3.5 m, shrinking over the last 0.5 m, each a little brighter or
 // darker and tilted than its neighbours. Positions are in the floor's own

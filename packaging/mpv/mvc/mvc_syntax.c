@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 /* Parameter set and slice header syntax for the MVC rewrite (clause 7.3,
  * with the MVC additions of G.7.3), and the bit writer.
  */

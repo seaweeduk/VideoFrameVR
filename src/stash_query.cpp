@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // StashCatalog::query(): the Scenes page's filter, facet counts and order,
 // on bit sets of the catalog's scenes.
 

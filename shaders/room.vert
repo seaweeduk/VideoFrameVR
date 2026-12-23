@@ -1,4 +1,6 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
 
 layout(push_constant) uniform Push {
   layout(offset = 0) mat4 clipFromRoom;

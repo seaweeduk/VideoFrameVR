@@ -1,4 +1,6 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
 
 // Falling snow around Snow Lodge. The phase wraps after 128 s, so each speed
 // here must be a whole number. The porch and the lanterns match the room's.

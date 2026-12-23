@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Settings' Controls: the controllers in use as SteamVR
 // draws them, a label for each control with a line to it. A button's label
 // is raised: pressed, a chooser for its job opens. The controls that can't

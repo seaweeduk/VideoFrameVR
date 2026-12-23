@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Reconstruct a release tar and installer helper from a verified update download."""
 
 import gzip

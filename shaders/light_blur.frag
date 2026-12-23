@@ -1,4 +1,6 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
 
 // One pass of the blur down the screen's picture (ScreenLight), SteamVR's:
 // nine taps along one axis, as five bilinear samples of one level, in

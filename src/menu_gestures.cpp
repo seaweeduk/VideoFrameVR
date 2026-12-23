@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Settings' Controls, its Gestures view: the gestures' list under the
 // controllers, and the editor a row or Add gesture opens: first the buttons
 // (held on the controller, then let go), then the value.

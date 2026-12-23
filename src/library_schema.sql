@@ -1,3 +1,6 @@
+-- SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+-- SPDX-License-Identifier: GPL-3.0-only
+
 -- The media library, schema version 1, built into the app. Later versions
 -- add numbered migrations; this file stays the version 1 starting point.
 

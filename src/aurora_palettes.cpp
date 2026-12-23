@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
+
 // SteamVR's built-in Aurora palettes and its Rainbow Speed.
 //
 // The OkHSL conversions below (toOklab to fromOkhsl) are adapted from

@@ -1,4 +1,7 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 #extension GL_GOOGLE_include_directive : require
 
 // The picture's light in Afterglow, added over the sky

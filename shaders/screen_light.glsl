@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The screen's light on the near floor's tiles (src/screen_light.h), in one
 // image: the diffuse light, part of SteamVR's map of 512 x 512 texels over
 // 20 m, at the image's corner; beside it each eye's specular light, a texel

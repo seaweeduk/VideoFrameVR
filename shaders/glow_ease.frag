@@ -1,4 +1,6 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
 
 // The picture's glow a step toward its capture (PictureGlow), texel for
 // texel: each glow texel's 4 x 4 capture texels averaged (four bilinear

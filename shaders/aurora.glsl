@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // SteamVR's environment light: four colours spread around the horizon by
 // direction, the room's light, which its sky, horizon and floor are lit by
 // (shaders/aurora.frag). Include common.glsl first.

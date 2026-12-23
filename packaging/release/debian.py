@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Resolve the reviewed Debian supplement from checksum-pinned snapshot indices.
 
 No apt upgrade, maintainer scripts or host package manager is involved. The SDK

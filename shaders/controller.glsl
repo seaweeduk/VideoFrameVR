@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A controller part's draw block, shared by controller.vert and
 // controller.frag. Its eye data is one cell's: the eye's view through the
 // part of its image the controller is in (ControllerPass). In this pass
