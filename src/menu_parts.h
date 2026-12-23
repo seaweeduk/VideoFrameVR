@@ -316,10 +316,11 @@ class Menu::Impl::StripLayout {
     std::string label, sub, tooltip;
     bool chosen = false;
     std::function<MenuCommand()> action;
+    bool optionalDetail = false;  // can move to the tooltip if the label needs the room
   };
   // A list open above its opener (a button of the controls' row), in the
   // pop finish, the chosen item with a dot; in columns if it is long.
-  void list(const Button& opener, const std::vector<Item>& items);
+  void list(const Button& opener, const std::vector<Item>& items, bool balanceColumns = false);
 
  private:
   Impl& menu_;

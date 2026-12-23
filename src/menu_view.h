@@ -9,6 +9,7 @@
 #include "app_lock.h"
 #include "colour_balance.h"
 #include "relay_link.h"
+#include "movietv.h"
 #include "control_map.h"
 #include "deo_remote.h"
 #include "diagnostics.h"
@@ -23,6 +24,7 @@
 #include "release_update.h"
 #include "script_player.h"
 #include "stash_settings.h"
+#include "title_timeline.h"
 #include "video_format.h"
 #include "video_memory.h"
 
@@ -35,6 +37,7 @@
 #include <vector>
 
 class Presets;
+struct StreamView;
 struct UserPreset;
 
 // Match the room's switch (room_light.h): not offered, the room not shown,
@@ -152,6 +155,7 @@ struct MenuViewLayout {
   // liveBand's.
   bool live = false;
   std::shared_ptr<const StreamQualities> streamQualities;
+  std::shared_ptr<const StreamView> stream;
   int streamHeight = 0;  // the current source, also when Best had to fall back
   bool streamBest = true;
   int videoWidth = 0, videoHeight = 0;
@@ -221,6 +225,7 @@ struct MenuViewLayout {
   // (nothing open, a link), shown, or shown disabled for a scene played
   // from Stash's stream: Send to Stash off, or Stash not answering.
   enum class Deletable : uint8_t { No, Yes, NeedsSendToStash, StashDown } deletable = Deletable::No;
+  std::optional<SkipOffer> skip;
 };
 // Every field, in order: one added to MenuViewLayout and not named here
 // doesn't compile.
@@ -230,7 +235,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                  packedAlpha, maskFormat, maskLayers,
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
-                 streaming, recordless, live, streamQualities, streamHeight, streamBest, videoWidth, videoHeight, environment,
+                 streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
                  playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                  roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                  spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
@@ -242,12 +247,12 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
                  relayStatus, appLock,
-                 downloadsTo, deletable] = v;
+                 downloadsTo, deletable, skip] = v;
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                     packedAlpha, maskFormat, maskLayers,
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
-                    streaming, recordless, live, streamQualities, streamHeight, streamBest, videoWidth, videoHeight, environment,
+                    streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
                     playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                     roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                     spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
@@ -259,7 +264,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
                     relayStatus, appLock,
-                    downloadsTo, deletable);
+                    downloadsTo, deletable, skip);
   };
   return fields(a) == fields(b);
 }
@@ -341,6 +346,7 @@ struct LiveBand {
 // Parts whose fields redraw in different ways: Menu::update() (and
 // StashPages::update(), updateControls()) compares them a field at a time.
 struct MenuViewParts {
+  const MovieTvView* movieTv = defaultShown<MovieTvView>();
   PlaybackState playback;
   LiveBand liveBand;  // while `live`
   VideoFormat format;
@@ -371,12 +377,14 @@ struct MenuView : MenuViewLayout, MenuViewRows, MenuViewPage, MenuViewParts, Men
 // drawing what it was handed, as with the rest of the view; copied only
 // when they change.
 struct MenuViewCopies {
+  MovieTvView movieTv;
   StashSettings stash;
   ControlMap controls;
   GestureMap gestures;
   RelayLists relayLists;
   // `view` pointed at these.
   void point(MenuView& view) {
+    view.movieTv = &movieTv;
     view.stash = &stash;
     view.controls.map = &controls;
     view.controls.gestures = &gestures;
@@ -384,6 +392,7 @@ struct MenuViewCopies {
   }
   // `view`'s taken (where they changed), and `view` pointed at these.
   void take(MenuView& view) {
+    if (view.movieTv->revision != movieTv.revision) movieTv = *view.movieTv;
     if (*view.stash != stash) stash = *view.stash;
     if (*view.controls.map != controls) controls = *view.controls.map;
     if (*view.controls.gestures != gestures) gestures = *view.controls.gestures;

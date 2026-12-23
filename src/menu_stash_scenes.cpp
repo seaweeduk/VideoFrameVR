@@ -590,7 +590,7 @@ void StashPages::layoutResults(Impl& m, double top, double right) {
   }
   // A page's own pictures the results didn't ask for with their covers (a
   // full list shows).
-  std::vector<StashImages::Request> pictures = m.stashCovers_->takeFirst();
+  std::vector<ImageCache::Request> pictures = m.stashCovers_->takeFirst();
   if (!pictures.empty()) m.stash_->images().want(pictures);
   if (editing) m.layoutKeyboard();
 }

@@ -79,11 +79,11 @@ class StashCovers {
   void want(const std::vector<std::string>& paths, int coverWidth, size_t shown, int logoWidth);
   // A page's own pictures (a performer's portrait), asked for before the
   // covers by the next want() only, whether covers are on or not.
-  void wantFirst(std::vector<StashImages::Request> requests) { first_ = std::move(requests); }
+  void wantFirst(std::vector<ImageCache::Request> requests) { first_ = std::move(requests); }
   bool wantsFirst() const { return !first_.empty(); }
   // ... and those not asked for yet, taken back.
-  std::vector<StashImages::Request> takeFirst() {
-    std::vector<StashImages::Request> requests = std::move(first_);
+  std::vector<ImageCache::Request> takeFirst() {
+    std::vector<ImageCache::Request> requests = std::move(first_);
     first_.clear();
     return requests;
   }
@@ -109,5 +109,5 @@ class StashCovers {
   int madeThisFrame_ = 0;
   bool logosWaiting_ = false;
   double waitingTop_ = 0, waitingBottom_ = 0;
-  std::vector<StashImages::Request> first_;
+  std::vector<ImageCache::Request> first_;
 };

@@ -1,6 +1,7 @@
 #include "menu_parts.h"
 
 #include "menu_list_parts.h"
+#include "menu_movietv.h"
 
 #include "file_util.h"
 #include "menu_stash.h"  // stashNumber
@@ -11,6 +12,8 @@
 
 #include <cmath>
 #include <cstdarg>
+#include <set>
+#include <string_view>
 
 // Offline downloads in the menu (docs/alpha/offline-downloads.md): the
 // Offline place after the Library, the status of a video on its row or tile
@@ -68,9 +71,23 @@ bool queued(const Offline& offline, const Offline::Download& d) {
 const char* failedText(const OfflineStrings& t, Offline::Failure why) {
   switch (why) {
     case Offline::Failure::NoRoom: return t.failedNoRoom;
+    case Offline::Failure::Denied: return t.failedDenied;
+    case Offline::Failure::Incompatible: return t.failedIncompatible;
+    case Offline::Failure::TrackUnavailable: return t.failedSubtitles;
     case Offline::Failure::Gone: break;
   }
   return t.failedGone;
+}
+
+const char* waitingText(const OfflineStrings& t, Offline::Wait why, const Offline::Download& download) {
+  switch (why) {
+    case Offline::Wait::Drive: return t.waitingDrive;
+    case Offline::Wait::Broken: return t.restarting;
+    case Offline::Wait::Unreadable: return t.waitingUnreadable;
+    case Offline::Wait::SignIn: return strings().movieTv.signIn;
+    case Offline::Wait::Server: return download.movie ? strings().movieTv.waitDirect : t.waitingServer;
+  }
+  return t.waitingServer;
 }
 
 // What a download shows, for a redraw key.
@@ -86,6 +103,12 @@ std::string stateKey(const Offline& offline, const Offline::Download& d) {
 }
 
 int64_t doneAt(const Offline::Download& d) { return std::get<Offline::Done>(d.state).at; }
+
+const Offline::Download* byId(const Offline& offline, int64_t id) {
+  for (const auto& d : offline.downloads())
+    if (d.id == id) return &d;
+  return nullptr;
+}
 
 }  // namespace
 
@@ -194,6 +217,19 @@ std::string timeLeft(double seconds) {
   return printed(t.hours, minutes / 60, minutes % 60);
 }
 
+std::string progressText(const Offline& offline, const Offline::Download& d, const std::string& drive,
+                         bool compact = false) {
+  const auto& t = strings().offline;
+  const std::string copied = sizeText(d.copied), total = sizeText(d.size);
+  if (offline.paused(d))
+    return printed(offline.pausedAll() ? t.paused : t.pausedPlaying, percentOf(d), copied.c_str(), total.c_str());
+  if (!compact && d.speed > 0 && d.size > d.copied)
+    return printed(t.copying, percentOf(d), copied.c_str(), total.c_str(),
+                   sizeText(static_cast<uint64_t>(d.speed)).c_str(),
+                   timeLeft((d.size - d.copied) / d.speed).c_str(), drive.c_str());
+  return printed(t.copyingStart, percentOf(d), copied.c_str(), total.c_str(), drive.c_str());
+}
+
 // Bytes a drive can take now, after what is queued for it.
 uint64_t roomOn(const Offline& offline, const Offline::Drive& d) {
   const uint64_t taken = offline.pending(d.root) + kSpare;
@@ -206,35 +242,47 @@ uint64_t roomOn(const Offline& offline, const Offline::Drive& d) {
 // question where downloads go; else to the drive chosen.
 MenuCommand Menu::Impl::startDownload(const std::string& path) {
   if (!offline_ || !downloadable(path)) return {};
-  downloads_.ask = {};
-  downloads_.ask.path = path;
-  downloads_.ask.size = sizeFor(path);
-  downloads_.ask.oshash = oshashFor(path);
+  Button b;
+  b.label = baseName(path);
+  if (stashCovers_) describeFromStash(b, path);
+  OfflineAsk ask;
+  ask.name = b.label;
+  ask.size = sizeFor(path);
+  ask.enqueue = [this, path, size = ask.size, hash = oshashFor(path)](const auto& root) {
+    services_.addDownload(path, size, hash, root);
+  };
+  return chooseDrive(std::move(ask));
+}
+
+MenuCommand Menu::Impl::chooseDrive(OfflineAsk ask) {
+  downloads_.ask = std::move(ask);
   const bool removable = std::any_of(offline_->drives().begin(), offline_->drives().end(),
-                                     [](const Offline::Drive& d) { return !d.internal; });
+                                      [](const Offline::Drive& d) { return !d.internal; });
   if (view_.downloadsTo.empty() && removable) {
-    openDialog(Dialog::SaveTo, path);
+    openDialog(Dialog::SaveTo, "");
     return {};
   }
   return downloadTo(downloadRoot());
 }
 
 // Queues the download for the drive, or says it won't fit (and where it would).
-MenuCommand Menu::Impl::downloadTo(const std::string& root) {
-  const OfflineAsk ask = downloads_.ask;
+MenuCommand Menu::Impl::downloadTo(std::string root) {
+  auto& ask = downloads_.ask;
   const Offline::Drive* drive = offline_->drive(root);
-  if (drive && ask.size > 0 && ask.size > roomOn(*offline_, *drive)) {
-    downloads_.ask.root = root;
-    downloads_.ask.other.clear();
+  if (!ask.enqueue) return {};
+  if (drive && ask.size > roomOn(*offline_, *drive)) {
+    ask.root = root;
+    ask.other.clear();
     for (const Offline::Drive& d : offline_->drives())  // internal storage first
       if (d.root != root && ask.size <= roomOn(*offline_, d)) {
-        downloads_.ask.other = d.root;
+        ask.other = d.root;
         break;
       }
-    openDialog(Dialog::NoRoom, ask.path);
+    openDialog(Dialog::NoRoom, "");
     return {};
   }
-  services_.addDownload(ask.path, ask.size, ask.oshash, root);
+  ask.enqueue(root);
+  ask = {};
   dirty_ = true;
   return {};
 }
@@ -259,10 +307,7 @@ void Menu::Impl::offlineChanged() {
   if (page_ == Page::Offline) browserChanged(0, list_.top - 4);  // the summary and the drives
   for (const Button& b : buttons_) {
     if (b.panel != kBrowser) continue;
-    const Offline::Download* d = nullptr;
-    if (b.downloadId)
-      for (const Offline::Download& x : offline_->downloads())
-        if (x.id == b.downloadId) d = &x;
+    const auto* d = b.downloadId ? byId(*offline_, b.downloadId) : nullptr;
     if (!d && !b.offlinePath.empty() &&
         (b.part != PartKind::Offline || b.look != static_cast<int>(OfflineLook::Drive)))
       d = downloadOf(b.offlinePath);
@@ -414,11 +459,12 @@ std::string offlineSummary(const Offline& offline) {
   const OfflineStrings& t = strings().offline;
   int toGo = 0, here = 0;
   uint64_t left = 0, kept = 0;
+  std::set<std::string_view> files;
   double speed = 0;
   for (const Offline::Download& d : offline.downloads()) {
     if (d.done()) {
       here += d.present();
-      if (d.present()) kept += d.size;
+      if (d.present() && files.insert(d.path).second) kept += d.size;
       continue;
     }
     ++toGo;
@@ -552,7 +598,9 @@ void Menu::Impl::layoutOfflinePage() {
     const std::string source = !e.d ? std::string()
                                : isStashSource(e.d->source) ? stashSourceLocator(e.d->source)
                                                             : e.d->source;
-    if (e.d)
+    if (e.d && e.d->movie)
+      items.back().thumbPath = MovieTvPages::offlinePicture(*e.d);
+    else if (e.d)
       items.back().thumbPath =
           e.d->present() && (source.empty() || offline_->serverDown(source)) ? e.d->path : source;
     if (at <= first || from >= end) continue;
@@ -586,16 +634,16 @@ void Menu::Impl::layoutOfflinePage() {
     row.downloadId = d.id;
     row.part = PartKind::Offline;
     row.look = static_cast<int>(e.units == 2 ? OfflineLook::Running : OfflineLook::Row);
-    row.label = baseName(d.source);
     setThumbnailOrIcon(row, items.back());
-    const std::string fileName = stashCovers_ ? describeFromStash(row, d.source) : "";
-    if (!fileName.empty()) row.tooltip = fileName;
-    const std::string play = d.present() ? d.path : source;  // none: Stash's other server
-    row.selected = !play.empty() && (play == view_.currentFile || d.source == view_.currentFile);
-    row.action = [this, play] {
-      if (play.empty()) return MenuCommand{};
-      return openVideo(play);
-    };
+    if (d.movie) {
+      MovieTvPages::offlineRow(*this, row, d);
+    } else {
+      row.label = baseName(d.source);
+      if (stashCovers_) row.tooltip = describeFromStash(row, d.source);
+      const std::string play = d.present() ? d.path : source;  // none: Stash's other server
+      row.selected = !play.empty() && (play == view_.currentFile || d.source == view_.currentFile);
+      row.action = [this, play] { return play.empty() ? MenuCommand{} : openVideo(play); };
+    }
     buttons_.push_back(row);
     const size_t rowIndex = buttons_.size() - 1;
     const int64_t id = d.id;
@@ -603,13 +651,15 @@ void Menu::Impl::layoutOfflinePage() {
     if (e.units == 1) {  // Remove or Cancel, round, while it is pointed at
       const bool remove = d.done();
       Button& button = addRound(remove ? Icon::Trash : Icon::Close, remove ? t.tipRemove : t.tipCancel,
-                                [this, id, remove, source = d.source] {
+                                [this, id, remove, source = d.source,
+                                 name = d.movie ? row.label + " · " + row.byline : row.label] {
                                   if (!remove) {
                                     services_.cancelDownload(id);
                                     return MenuCommand{};
                                   }
                                   downloads_.ask = {};
                                   downloads_.ask.id = id;
+                                  downloads_.ask.name = name;
                                   openDialog(Dialog::RemoveDownload, source);
                                   return MenuCommand{};
                                 },
@@ -685,9 +735,7 @@ void Menu::Impl::drawDownloadRow(cairo_t* cr, const Button& b, const double ink[
   const OfflineStrings& t = text().offline;
   const Palette& pal = palette();
   const double dim[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
-  const Offline::Download* d = nullptr;
-  for (const Offline::Download& x : offline_->downloads())
-    if (x.id == b.downloadId) d = &x;
+  const auto* d = byId(*offline_, b.downloadId);
   if (!d) return;
   const bool gone = d->done() && !d->present();
   if (gone) cairo_push_group(cr);
@@ -697,18 +745,7 @@ void Menu::Impl::drawDownloadRow(cairo_t* cr, const Button& b, const double ink[
   double end = b.x + b.w - kit::kSpace - b.inner;  // where the name may reach
   if (static_cast<OfflineLook>(b.look) == OfflineLook::Running) {
     const bool paused = offline_->paused(*d);
-    const std::string drive = driveName(d->root, false);
-    const std::string copied = sizeText(d->copied), total = sizeText(d->size);
-    std::string line;
-    if (paused)
-      line = printed(offline_->pausedAll() ? t.paused : t.pausedPlaying, percentOf(*d), copied.c_str(),
-                     total.c_str());
-    else if (d->speed > 0 && d->size > d->copied)
-      line = printed(t.copying, percentOf(*d), copied.c_str(), total.c_str(),
-                     sizeText(static_cast<uint64_t>(d->speed)).c_str(),
-                     timeLeft((d->size - d->copied) / d->speed).c_str(), drive.c_str());
-    else
-      line = printed(t.copyingStart, percentOf(*d), copied.c_str(), total.c_str(), drive.c_str());
+    const auto line = progressText(*offline_, *d, driveName(d->root, false));
     drawRowLead(cr, b, ink, end, b.y + 6, 40);
     drawProgressBar(cr, nameX, b.y + 52, end - nameX, d->fraction(), paused);
     drawText(cr, line, nameX, b.y + 64, end - nameX, 36, kit::kGroupTitleSize, false, false, dim[0],
@@ -742,12 +779,7 @@ void Menu::Impl::drawDownloadRow(cairo_t* cr, const Button& b, const double ink[
     if (queued(*offline_, *d)) {
       state = printed(t.queuedSize, sizeText(d->size).c_str());
     } else if (const auto* w = std::get_if<Offline::Waiting>(&d->state)) {
-      switch (w->why) {
-        case Offline::Wait::Drive: state = t.waitingDrive; break;
-        case Offline::Wait::Broken: state = t.restarting; break;
-        case Offline::Wait::Unreadable: state = t.waitingUnreadable; break;
-        case Offline::Wait::Server: state = t.waitingServer; break;
-      }
+      state = waitingText(t, w->why, *d);
       if (d->size) state += " · " + sizeText(d->size);
     } else if (const auto* f = std::get_if<Offline::Failed>(&d->state)) {
       state = failedText(t, f->why);
@@ -853,14 +885,14 @@ void Menu::Impl::drawOfflineButton(cairo_t* cr, const Button& b, const double in
       drawText(cr, free, b.x + pad, b.y + 140, b.w - 2 * pad, 36, 24, false, false, 1, 1, 1);
       return;
     }
-    case OfflineLook::Box: {  // the Info tab's: "Offline", then Download or the state
-      const Offline::Download* own = downloadOf(b.offlinePath);
+    case OfflineLook::Box: {  // "Offline", then Download or the state
+      const auto* own = b.downloadId ? byId(*offline_, b.downloadId) : downloadOf(b.offlinePath);
+      if (!own && b.downloadId) return;
       drawFinish(cr, Finish::Sunk, b.x, b.y, b.w, b.h, b.radius);
       const double pad = 20;
       drawText(cr, t.nav, b.x + pad, b.y + 10, b.w - 2 * pad, 40, 26, true, false, 1, 1, 1);
       std::string line;
       Rgba lineInk = pal.textDim;
-      bool bar = false;
       if (!own) {
         const uint64_t bytes = sizeFor(b.offlinePath);
         line = bytes ? std::string(t.download) + " · " + sizeText(bytes) : t.download;
@@ -870,48 +902,23 @@ void Menu::Impl::drawOfflineButton(cairo_t* cr, const Button& b, const double in
                  lineInk.r, lineInk.g, lineInk.b);
         return;
       }
-      const std::string copied = sizeText(own->copied), total = sizeText(own->size);
-      const bool paused = offline_->paused(*own);
-      const auto queuedLine = [&] { line = printed(t.queuedSize, total.c_str()); };
-      std::visit(
-          Visit{[&](Offline::Queued) { queuedLine(); },
-                [&](Offline::Copying) {
-                  bar = true;
-                  line = own->speed > 0 && own->size > own->copied
-                             ? printed(t.copying, percentOf(*own), copied.c_str(), total.c_str(),
-                                       sizeText(static_cast<uint64_t>(own->speed)).c_str(),
-                                       timeLeft((own->size - own->copied) / own->speed).c_str(),
-                                       driveName(own->root, false).c_str())
-                             : printed(t.copyingStart, percentOf(*own), copied.c_str(), total.c_str(),
-                                       driveName(own->root, false).c_str());
-                },
-                [&](Offline::Held) {
-                  if (!paused) return queuedLine();
-                  bar = true;
-                  line = printed(offline_->pausedAll() ? t.paused : t.pausedPlaying, percentOf(*own),
-                                 copied.c_str(), total.c_str());
-                },
-                [&](Offline::Waiting w) {
-                  switch (w.why) {
-                    case Offline::Wait::Drive: line = t.waitingDrive; break;
-                    case Offline::Wait::Unreadable: line = t.waitingUnreadable; break;
-                    case Offline::Wait::Server:
-                    case Offline::Wait::Broken: line = t.waitingServer; break;
-                  }
-                },
-                [&](Offline::Failed f) {
-                  line = failedText(t, f.why);
-                  lineInk = pal.danger;
-                },
-                [&](Offline::Done done) {
-                  line = done.present ? printed(t.downloaded, driveName(own->root, true).c_str()) : t.missing;
-                  if (done.present) drawOfflineTick(cr, b.x + pad + 12, b.y + 74, 24);
-                }},
-          own->state);
+      if (running(*offline_, *own)) {
+        line = progressText(*offline_, *own, driveName(own->root, false), b.downloadId != 0);
+        drawProgressBar(cr, b.x + pad, b.y + b.h - 28, b.w - 2 * pad, own->fraction(), offline_->paused(*own));
+      } else if (queued(*offline_, *own)) {
+        line = printed(t.queuedSize, sizeText(own->size).c_str());
+      } else if (const auto* w = std::get_if<Offline::Waiting>(&own->state)) {
+        line = waitingText(t, w->why, *own);
+      } else if (const auto* f = std::get_if<Offline::Failed>(&own->state)) {
+        line = failedText(t, f->why);
+        lineInk = pal.danger;
+      } else if (own->done()) {
+        line = own->present() ? printed(t.downloaded, driveName(own->root, true).c_str()) : t.missing;
+        if (own->present()) drawOfflineTick(cr, b.x + pad + 12, b.y + 74, 24);
+      }
       const double lineX = own->present() ? b.x + pad + 36 : b.x + pad;
       drawText(cr, line, lineX, b.y + 54, b.x + b.w - pad - lineX, 40, 22, false, false, lineInk.r,
                lineInk.g, lineInk.b);
-      if (bar) drawProgressBar(cr, b.x + pad, b.y + b.h - 28, b.w - 2 * pad, own->fraction(), paused);
       return;
     }
     case OfflineLook::None:
@@ -919,8 +926,8 @@ void Menu::Impl::drawOfflineButton(cairo_t* cr, const Button& b, const double in
   }
 }
 
-void Menu::Impl::addOfflineBox(const std::string& path, double x, double y, double w, double h) {
-  if (!offline_ || (!downloadOf(path) && !downloadable(path))) return;
+void Menu::Impl::addOfflineBox(const std::string& path, double x, double y, double w, double h, int64_t id) {
+  if (!offline_ || (!id && !downloadOf(path) && !downloadable(path))) return;
   Button b;
   b.panel = kBrowser;
   b.x = x;
@@ -931,12 +938,13 @@ void Menu::Impl::addOfflineBox(const std::string& path, double x, double y, doub
   b.bare = true;
   b.part = PartKind::Offline, b.look = static_cast<int>(OfflineLook::Box);
   b.offlinePath = path;
-  b.action = [this, path] {
-    if (!downloadOf(path)) return startDownload(path);
+  b.downloadId = id;
+  b.action = [this, path, id] {
+    if (!id && !downloadOf(path)) return startDownload(path);
     showOffline();
     return MenuCommand{};
   };
-  b.tooltip = downloadOf(path) ? text().offline.tipShow : "";
+  b.tooltip = id || downloadOf(path) ? text().offline.tipShow : "";
   buttons_.push_back(b);
 }
 
@@ -948,24 +956,21 @@ void Menu::Impl::layoutOfflineDialog(DialogLayout& dialog) {
   const OfflineStrings& t = base.offline;
   auto close = [this] {
     closeDialog();
+    downloads_.ask = {};
     return MenuCommand{};
   };
   if (!offline_) {
     dialog.button(textButton(base.cancel, Icon::None, close));
     return;
   }
-  const std::string name = [&] {
-    Button b;
-    b.label = baseName(dialogPath_);
-    if (stashCovers_) describeFromStash(b, dialogPath_);
-    return b.label;
-  }();
+  const auto& name = downloads_.ask.name;
   dialog.button(textButton(base.cancel, Icon::None, close));
   if (dialog_ == Dialog::SaveTo) {
     dialog.title(t.saveToTitle);
     dialog.line(downloads_.ask.size ? name + " · " + sizeText(downloads_.ask.size) : name, Ink::Strong, 2);
     // One press picks the drive, remembers it and downloads there.
     const std::vector<Offline::Drive>& drives = offline_->drives();
+    if (drives.empty()) return;
     constexpr double cardH = 190;
     dialog.room(cardH + kit::kSpace, [this, drives](double x, double y, double w) {
       const double gap = kit::kSpace;
@@ -1011,15 +1016,11 @@ void Menu::Impl::layoutOfflineDialog(DialogLayout& dialog) {
                                      sizeText(roomOn(*offline_, *other)).c_str()),
                              driveIcon(*other), [this] {
                                closeDialog();
-                               const OfflineAsk& a = downloads_.ask;
-                               services_.addDownload(a.path, a.size, a.oshash, a.other);
-                               return MenuCommand{};
+                               return downloadTo(downloads_.ask.other);
                              },
                              true));
   } else if (dialog_ == Dialog::RemoveDownload) {
-    const Offline::Download* d = nullptr;
-    for (const Offline::Download& x : offline_->downloads())
-      if (x.id == downloads_.ask.id) d = &x;
+    const auto* d = byId(*offline_, downloads_.ask.id);
     dialog.title(t.removeTitle);
     if (d)
       dialog.line(printed(t.removeWhat, name.c_str(), sizeText(d->size).c_str(),

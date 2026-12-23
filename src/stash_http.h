@@ -1,6 +1,6 @@
 #pragma once
 
-#include <curl/curl.h>
+#include "server_http.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -50,11 +50,7 @@ struct StashAddress {
 // same on Stash's port 9999. Each made whole as StashAddress makes it.
 std::vector<std::string> stashTries(const std::string& typed);
 
-struct StashReply {
-  CURLcode code = CURLE_FAILED_INIT;
-  long status = 0;
-  bool elsewhere = false;  // redirected to another host: not followed
-};
+using StashReply = server_http::Reply;
 
 // Performs a request set up on `curl` but for its URL, proxy and redirects,
 // at address.base() + path (path and query, from "/"). Without a proxy for a

@@ -234,7 +234,8 @@ def build(args):
                                                  else "not applicable")}
         metadata["patches"] += [{"path": str(path.relative_to(work / "app")), "sha256": sha256(path),
                                  "applied": True}
-                                for path in sorted((work / "app/packaging/libsmb2").glob("*.patch"))]
+                                for directory in ("libsmb2", "mpv")
+                                for path in sorted((work / "app/packaging" / directory).glob("*.patch"))]
         source_name = f"videoframevr-source-{args.version}-{args.arch}.tar.gz"
         source = assemble(bundle, work / "app", work, root, cache, extras, metadata, source_name)
         manifest(bundle)

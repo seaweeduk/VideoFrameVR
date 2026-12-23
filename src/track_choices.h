@@ -20,6 +20,7 @@ struct TrackChoice {
   std::string file;
 
   static TrackChoice describe(const Track& track);
+  bool matches(const TrackChoice& candidate) const;
   const Track* match(const std::vector<Track>& tracks, const char* type) const;
 };
 

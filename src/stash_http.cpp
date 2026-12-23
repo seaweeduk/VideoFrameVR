@@ -3,11 +3,8 @@
 #include "run_log.h"  // urlHost
 #include "strings.h"
 
-#include <arpa/inet.h>
-
 #include <algorithm>
 #include <cctype>
-#include <cstring>
 #include <map>
 #include <mutex>
 
@@ -51,11 +48,6 @@ std::string pathOf(const std::string& url) {
   return url.substr(start, url.find_first_of("?#", start) - start);
 }
 
-bool sameHost(const std::string& a, const std::string& b) {
-  const std::string host = lower(urlHost(a));
-  return !host.empty() && host == lower(urlHost(b));
-}
-
 // What Stash (or a proxy in front of it) answers with; anything else is
 // something else answering at that address.
 bool answeredAsStash(const StashReply& r) {
@@ -70,10 +62,6 @@ bool hasPort(const std::string& authority) {
   const size_t bracket = hostPort.rfind(']');
   const size_t colon = hostPort.rfind(':');
   return colon != std::string::npos && (bracket == std::string::npos || colon > bracket);
-}
-
-bool redirect(long status) {
-  return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 }
 
 }  // namespace
@@ -128,35 +116,11 @@ std::string StashAddress::pathOn(const std::string& url) const {
 }
 
 bool StashAddress::privateHost() const {
-  const std::string host = lower(urlHost(server));
-  if (host.empty()) return false;
-  in_addr v4{};
-  if (inet_pton(AF_INET, host.c_str(), &v4) == 1) {
-    const uint32_t a = ntohl(v4.s_addr);
-    auto in = [a](uint32_t net, int bits) { return (a >> (32 - bits)) == (net >> (32 - bits)); };
-    return in(0x0A000000, 8) || in(0xAC100000, 12) || in(0xC0A80000, 16) ||  // RFC 1918
-           in(0x64400000, 10) ||                                             // Tailscale, CGNAT
-           in(0x7F000000, 8) || in(0xA9FE0000, 16);                          // loopback, link-local
-  }
-  in6_addr v6{};
-  if (inet_pton(AF_INET6, host.c_str(), &v6) == 1) {
-    const uint8_t* b = v6.s6_addr;
-    static const uint8_t loopback[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
-    return std::memcmp(b, loopback, 16) == 0 || (b[0] & 0xFE) == 0xFC ||  // unique local
-           (b[0] == 0xFE && (b[1] & 0xC0) == 0x80);                       // link-local
-  }
-  return host == "localhost" || host.find('.') == std::string::npos || endsWith(host, ".local") ||
-         endsWith(host, ".ts.net") || endsWith(host, ".localhost");
+  return server_http::detail::privateHost(lower(urlHost(server)));
 }
 
 void stashSetUp(CURL* curl, const StashAddress& address) {
-  curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
-  curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
-  if (address.privateHost()) curl_easy_setopt(curl, CURLOPT_PROXY, "");
-  if (address.unverified) {
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-  }
+  server_http::detail::setUp(curl, address.privateHost(), address.unverified);
 }
 
 StashReply stashPerform(CURL* curl, const StashAddress& address, const std::string& path,
@@ -164,25 +128,8 @@ StashReply stashPerform(CURL* curl, const StashAddress& address, const std::stri
                         const std::function<CURLcode(CURL*)>& perform) {
   stashSetUp(curl, address);
   auto run = [&](std::string base) {
-    StashReply r;
-    std::string url = base + path;
-    for (int hop = 0;; ++hop) {
-      curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-      if (restart) restart();
-      r.code = perform ? perform(curl) : curl_easy_perform(curl);
-      r.status = 0;
-      curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &r.status);
-      if (r.code != CURLE_OK || !redirect(r.status) || hop == 5) return r;
-      const char* location = nullptr;
-      curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &location);
-      if (!location) return r;
-      const std::string target = location;
-      if (!sameHost(target, url)) {
-        r.elsewhere = true;
-        return r;
-      }
-      if (!pathChange && pathOf(target) != pathOf(url)) return r;
-      if (r.status == 303) curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
+    auto sameHostRedirect = [&](const std::string& url, const std::string& target) {
+      if (!pathChange && pathOf(target) != pathOf(url)) return false;
       // The same request at another address (http → https): later ones
       // go there at once.
       const std::string rest = url.substr(std::min(base.size(), url.size()));
@@ -190,12 +137,15 @@ StashReply stashPerform(CURL* curl, const StashAddress& address, const std::stri
         base = target.substr(0, target.size() - rest.size());
         remember(address.server, base);
       }
-      url = target;
-    }
+      return true;
+    };
+    return server_http::detail::run(curl, base + path, restart, perform, sameHostRedirect);
   };
   const std::string base = address.base();
   const StashReply first = run(base);
-  if (address.fallback.empty() || base != address.server || answeredAsStash(first)) return first;
+  if (address.fallback.empty() || base != address.server || answeredAsStash(first) ||
+      first.code == CURLE_ABORTED_BY_CALLBACK)
+    return first;
   const StashReply other = run(address.fallback);
   if (answeredAsStash(other)) remember(address.server, address.fallback);
   return other;

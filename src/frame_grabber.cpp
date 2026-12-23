@@ -69,7 +69,7 @@ bool FrameGrabber::init(GlInterop& interop, const std::string& hwdec, int maxWid
     return false;
   }
   remote::addTo(mpv_, true);
-  addStashStreams(mpv_, true);
+  addServerStreams(mpv_, true);
   bdmv::addTo(mpv_, true);
   // Observed rather than read: reading waits while mpv opens a decoder
   // (about 0.2 s), and this runs on the thread that draws the headset's frames.

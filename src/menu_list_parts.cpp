@@ -340,12 +340,20 @@ double Menu::Impl::toolsSort(double x, double y, const std::vector<SortField>& f
   value.h = h;
   value.fontSize = kit::kWellSize;
   value.w = textWidth(value.label, kit::kWellSize, false) + 2 * kit::kSpace + 24 + 12;
+  // Field names can come from a server. Leave room for the other tools.
+  constexpr double maxWidth = kPageWidth / 4;
+  if (value.w > maxWidth) {
+    value.tooltip = value.label;
+    value.w = maxWidth;
+  }
   value.radius = kit::kCorner;
   buttons_.push_back(value);
   x += value.w;
   if (up >= 0) {
     x += kit::kSpaceTight;
-    Button& direction = addRound(up ? Icon::ArrowUp : Icon::ArrowDown, upTip, std::move(turn), x, y, h);
+    const Icon icon = fields[chosen].turnIcon;
+    Button& direction = addRound(icon == Icon::None ? (up ? Icon::ArrowUp : Icon::ArrowDown) : icon,
+                                 upTip, std::move(turn), x, y, h);
     direction.panel = kBrowser;
     direction.bare = true;
     direction.iconSize = 26;
@@ -357,6 +365,7 @@ double Menu::Impl::toolsSort(double x, double y, const std::vector<SortField>& f
     constexpr double kPopPad = 12;
     double w = 300 - 2 * kPopPad;
     for (const SortField& f : fields) w = std::max(w, textWidth(f.label, kit::kRowSize, false) + 72);
+    w = std::min(w, kContentRight - value.x - 2 * kPopPad);
     for (size_t i = 0; i < fields.size(); ++i) {
       const auto choose = fields[i].choose;
       Button e = textButton(fields[i].label, Icon::None,
@@ -374,6 +383,7 @@ double Menu::Impl::toolsSort(double x, double y, const std::vector<SortField>& f
       e.y = y + h + kit::kSpaceTight + kPopPad + i * (strip::kListItemH + kit::kSpacePiece);
       e.w = w;
       e.h = strip::kListItemH;
+      if (textWidth(e.label, e.fontSize, false) + 72 > w) e.tooltip = e.label;
       buttons_.push_back(e);
     }
   }
@@ -576,9 +586,7 @@ bool Menu::Impl::listFade(int edge, const CurvedPanel& on, CurvedPanel& part, co
     return true;
   }
   shown.on = false;
-  if (page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
-      !stashListPage() && page_ != Page::Relay)
-    return false;
+  if (!listMoves()) return false;
   if (!panelShown(kBrowser) || list_.count <= list_.rows || network_.form.kind != SmbForm::Kind::None ||
       dialog_ != Dialog::None || heldFade() > 0)
     return false;

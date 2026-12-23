@@ -1,0 +1,368 @@
+#pragma once
+
+#include "title_timeline.h"
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+struct StreamPreferences;
+struct StreamQuality;
+struct VideoKey;
+
+// A mode limits which routes to try. Only a connected server has a route.
+enum class MovieTvMode { Local = 0, Direct = 1, Relay = 2 };
+enum class MovieTvRoute { Lan, Remote, Relay };
+
+// What a server offers this user. A client describes its own sign-in, so
+// adding one doesn't add a case to the menu.
+struct MovieTvAbilities {
+  std::string linkSite;  // where to enter the code, if linking is offered
+  bool addressToken = false;
+  bool ratings = false, watched = false;
+  bool collections = false, playlists = false;
+  bool segments = false, seekImages = false;
+  bool downloads = false;  // protocol support; the connection grants individual sections
+  bool connectionModes = false;  // otherwise the client chooses its direct address without a mode
+  int relayKbps = 0;  // zero: no relay option
+  bool deletion = false;  // protocol support only
+  enum class Subtitles { None, Temporary, ViewerSelection };
+  Subtitles subtitles = Subtitles::None;  // protocol support, not permission to change a viewer's account
+  bool directFallbackOnly = false;
+  bool discovery = false;
+};
+
+struct MovieTvService {
+  std::string id, name;
+  MovieTvAbilities abilities;
+};
+
+// A blank name restores the reported name. Invalid input must not reset it.
+std::optional<std::string> parseMovieTvAlias(const std::string& text);
+
+struct MovieTvLogin {
+  std::string service, address, token, unverifiedHost;
+  std::string nearby;  // optional suggestion ID for a link code
+};
+
+// Position identifies an occurrence, even when the same episode appears
+// twice. Some servers additionally identify the entry itself.
+struct MovieTvPlaylistEntry {
+  std::string playlist, entry;
+  int position = 0;
+};
+
+// The same episode can appear in several seasons. These are the two list
+// queries for Next and Previous, not the episode's own parent IDs.
+struct MovieTvEpisodeList {
+  std::string show, season;
+};
+
+struct MovieTvPlay {
+  std::string server, item, version;  // no version: use the server's first choice
+  bool fromStart = false;
+  std::optional<MovieTvPlaylistEntry> playlist;
+  bool offlineOnly = false;  // an Offline row must never fall back to streaming
+  std::optional<MovieTvEpisodeList> episodes;
+
+  VideoKey key(const std::string& service) const;  // after choosing the physical item and version
+};
+
+struct MovieTvChange {
+  struct Rating { float stars; };  // zero clears
+  struct Watched { bool value; };
+  std::string item;
+  std::variant<Rating, Watched> value;
+};
+
+// A card has an identity even when the server hasn't sent any playable
+// files yet. All ids belong to the signed-in server that supplied the card.
+struct MovieTvItem {
+  enum class Type { Movie, Show, Season, Episode, Video, Collection, Playlist, Person, Tag };
+  Type type = Type::Movie;
+  std::string id, title;
+  std::string showId, seasonId, showTitle;
+  int year = 0, season = 0, episode = 0;
+  bool watched = false;
+  double position = 0, duration = 0;  // seconds in the original
+  std::string poster, landscape;      // client image references, never signed URLs
+  std::string summary, date;          // on episode rows and detail pages
+  float userRating = 0;               // 0 or half-star steps up to 5
+  std::string sortTitle;
+  std::optional<MovieTvPlaylistEntry> playlist;
+  std::string section, tagKind;  // scope of a tag or collection
+  std::string role;
+  bool cast = false, director = false, writer = false;
+  std::optional<uint64_t> playCount;  // title detail, including repeat views
+  std::optional<int64_t> progressChangedMs;  // UTC, only if the progress edit itself is dated
+};
+
+struct MovieTvQuery {
+  enum class Source { Library, Seasons, Episodes, Collections, Collection, Playlists, Playlist, Person, Tag, Credits };
+  Source source = Source::Library;
+  std::string id;   // library, show or season
+  std::string sort;
+  bool descending = false;
+  std::map<std::string, std::vector<std::string>> filters;
+  std::string section, tagKind, name;
+};
+
+struct MovieTvStrings;
+using MovieTvLabel = const char* MovieTvStrings::*;
+
+struct MovieTvSort {
+  std::string id, title;
+  bool descending = false;  // default direction
+  bool alphabetic = false;
+  bool random = false;
+  MovieTvLabel label = nullptr;  // translated here instead of using the server's title
+};
+
+struct MovieTvChoice {
+  std::string id, title;
+  MovieTvLabel label = nullptr;
+};
+
+struct MovieTvFilter {
+  enum class Mode { One, Many, Toggle };
+  std::string id, title;
+  Mode mode = Mode::Many;
+  MovieTvLabel label = nullptr;
+  std::vector<MovieTvChoice> choices;  // empty: ask the server when opened
+};
+
+struct MovieTvLetter {
+  std::string title;
+  int count = 0;  // in ascending title order, with the current filters
+};
+
+struct MovieTvPage {
+  int offset = 0, total = 0;
+  std::vector<MovieTvItem> items;
+  std::vector<MovieTvSort> sorts;
+  std::vector<MovieTvFilter> filters;
+};
+
+struct MovieTvTrack {
+  enum class Type { Video, Audio, Subtitle };
+  Type type = Type::Video;
+  std::string id, name, codec, language;
+  std::optional<int> index;
+  bool selected = false, external = false;
+  std::string reference;  // client-local subtitle reference
+  std::string profile, transfer;  // codec profile and colour transfer, when known
+  int bitDepth = 0, channels = 0, dolbyVisionProfile = 0;
+  double fps = 0;
+  std::string title;  // original track title, not the server's display label
+  bool forced = false;
+  std::optional<bool> hearingImpaired, visualImpaired;
+};
+
+struct MovieTvPart {
+  std::string id, name;  // basename only
+  uint64_t bytes = 0;
+  double duration = 0;
+  std::vector<MovieTvTrack> tracks;
+  std::string previewIndex;  // client reference, empty if no supported index
+  std::string downloadRef;  // transient client reference for the original, never a credential
+  bool selectedBurnOnly = false;  // only the server-selected subtitle can be burned without a write
+};
+
+struct MovieTvVersion {
+  std::string id, container, video, audio, frameRate;
+  int width = 0, height = 0, channels = 0, kbps = 0;
+  double duration = 0;
+  std::vector<MovieTvPart> parts;
+  bool mvc = false;  // positive evidence for this version only
+  bool canPlayOffline = false;  // title page only, independent of the server's download grant
+  bool canDelete = false;  // transient grant for this exact version
+};
+
+struct MovieTvTitle {
+  MovieTvItem item;
+  std::string imdb, tmdb, tvdb, ageRating, studio;
+  std::vector<std::string> genres;
+  std::optional<double> critics, audience;  // out of ten
+  std::vector<MovieTvVersion> versions;
+  std::optional<MovieTvItem> nextEpisode;
+  std::vector<MovieTvItem> people, tags;
+  TitleTimeline timeline;
+  const MovieTvItem* playItem(const MovieTvVersion&) const { return &item; }
+};
+
+struct MovieTvDeleteTarget {
+  std::string server, row, item, version;  // opened row and selected physical item can differ
+  bool operator==(const MovieTvDeleteTarget& other) const {
+    return server == other.server && row == other.row && item == other.item && version == other.version;
+  }
+};
+
+struct MovieTvDeletePlan {
+  enum class Scope { Files, MatchingSidecars, PossibleFolder };
+  MovieTvItem item;
+  std::string version, part, video;  // exact server path, not the display basename
+  uint64_t bytes = 0;
+  Scope scope = Scope::Files;
+  std::string folder;  // PossibleFolder only
+  std::vector<std::string> otherFiles, sidecars;  // additional targets vs known companions
+  std::string revision;  // library, membership, file validators and scope, not playback state
+};
+
+// Only the connection that supplied a review can consume it. Neither a
+// command nor a retained button keeps that connection alive.
+class MovieTvDeleteReview {
+ public:
+  const MovieTvDeleteTarget target;
+  const MovieTvDeletePlan plan;
+
+ private:
+  friend class MovieTvAccess;
+  std::weak_ptr<class MovieTvAccess> owner_;
+  MovieTvDeleteReview(MovieTvDeleteTarget, MovieTvDeletePlan, std::weak_ptr<MovieTvAccess>);
+  MovieTvDeleteReview(const MovieTvDeleteReview&) = delete;
+};
+
+using MovieTvReview = std::shared_ptr<MovieTvDeleteReview>;
+
+struct MovieTvShelf {
+  enum class Layout { Continue, RecentMovies, RecentShows, Posters, Wide };
+  Layout layout = Layout::Posters;
+  std::string id, title;
+  std::vector<MovieTvItem> items;
+};
+
+struct MovieTvLibrary {
+  enum class Type { Movies, Shows, Videos };
+  Type type = Type::Movies;
+  std::string id, title;
+};
+
+struct MovieTvHome {
+  std::vector<MovieTvLibrary> libraries;
+  std::vector<MovieTvShelf> shelves;
+};
+
+// A fresh title after a write or playback, and its parent when an episode
+// changed the show's progress. The server decides the next episode.
+struct MovieTvUpdate {
+  MovieTvItem item;
+  std::optional<MovieTvItem> show, nextEpisode;
+};
+
+// The client classifies failures. Only the menu puts them into words.
+struct MovieTvError {
+  enum class Reason { Unreachable, Refused, Certificate, TooOld, WrongServer, InvalidAddress,
+                      UseLink, NoServers, Expired, InvalidReply, SaveFailed, NoDirectPlay, NoVersions,
+                      MultipleParts, PlaybackDenied, NoTranscode, VideoCopyFailed, OriginalRequired,
+                      TrackUnavailable, ModeBlocked, RouteLimit, RouteUnsupported,
+                      DeleteDenied, DeleteChanged, DeleteUnknown, WrongAccount };
+  Reason reason;
+  std::string detail;  // required version or certificate host, never the response body
+};
+
+template <typename T>
+using MovieTvResult = std::variant<T, MovieTvError>;
+
+// These calls block. A page worker or the player can fetch the same window.
+struct MovieTvBrowse {
+  using Cancel = const std::atomic<bool>&;
+  std::function<MovieTvResult<MovieTvPage>(const MovieTvQuery&, int offset, int limit, Cancel)> page;
+  std::function<MovieTvResult<MovieTvTitle>(const std::string& id, Cancel)> title;
+  std::function<MovieTvResult<std::vector<MovieTvLetter>>(const MovieTvQuery&, Cancel)> letters;
+  std::function<MovieTvResult<std::vector<MovieTvChoice>>(const MovieTvQuery&, const std::string&, Cancel)> choices;
+  std::function<MovieTvResult<std::vector<MovieTvShelf>>(const std::string&, int, Cancel)> search;
+  std::function<MovieTvResult<MovieTvReview>(const MovieTvDeleteTarget&, Cancel)> prepareDelete;
+};
+
+// Each cache worker gets its own fetcher. Offline downloads use it once.
+struct MovieTvPictures {
+  using Fetch = std::function<std::string(const std::string&, int, int, MovieTvBrowse::Cancel)>;
+  std::function<Fetch()> worker;
+  explicit operator bool() const { return bool(worker); }
+  std::string operator()(const std::string& ref, int width, int height, MovieTvBrowse::Cancel cancel) const {
+    return worker()(ref, width, height, cancel);
+  }
+};
+
+// This is all the menu receives. Credentials and the addresses returned
+// by the account service stay with the owner.
+struct MovieTvView {
+  struct SignedOut {};
+  struct Probing {};
+  struct Connected {
+    std::shared_ptr<const MovieTvHome> home;
+    // For the image workers. The client supplies the origin and headers.
+    MovieTvPictures picture;
+    MovieTvBrowse browse;
+    std::shared_ptr<const MovieTvUpdate> update;
+    std::vector<std::string> downloadSections;
+    MovieTvRoute route = MovieTvRoute::Lan;
+    struct Deletion {
+      enum class Stage { Pending, Reloading, Done, ReloadFailed };
+      MovieTvDeleteTarget target;
+      Stage stage;
+      std::optional<MovieTvError> error;  // result of deletion, independent of the Home read
+    };
+    std::shared_ptr<const Deletion> deletion;
+  };
+  struct Away { MovieTvError error; };
+  struct NeedsSignIn {};
+  struct TooOld { std::string minimum; };
+  using Connection = std::variant<SignedOut, Probing, Connected, Away, NeedsSignIn, TooOld>;
+  struct Server {
+    std::string id, service, name;
+    Connection connection;
+    uint64_t cleared = 0;  // Clear pictures, including while away
+    std::shared_ptr<const StreamPreferences> preferences;
+    MovieTvMode mode = MovieTvMode::Local;
+    bool typed = false, shared = false;
+    std::shared_ptr<const std::vector<StreamQuality>> presets;  // full list for settings, independent of the title
+    std::string alias;
+    const std::string& displayName() const { return alias.empty() ? name : alias; }
+  };
+
+  struct Idle {};
+  struct Linking {};
+  struct Code { std::string code; };
+  struct Nearby {
+    struct Suggestion {
+      std::string id, name;
+      std::string address;  // display only, host and port; selection still uses the opaque ID
+    };
+    std::string service;
+    std::vector<Suggestion> choices;
+  };
+  struct Choice {
+    std::string id, name;
+    bool shared = false;
+    MovieTvMode minimum = MovieTvMode::Local;  // informs the choice, never changes it
+    bool unreachable = false;  // the last attempt with this choice could not reach the server
+    const std::string& displayName() const { return name; }
+  };
+  struct Choose {
+    std::vector<Choice> servers;
+    std::string preferred;  // open this choice for review; still requires confirmation
+  };
+  struct Added { std::string id; };
+  using Setup = std::variant<Idle, Nearby, Linking, Code, Choose, Added, MovieTvError>;
+  Setup setup;
+  std::optional<std::string> relink;  // saved row targeted by this setup, absent for Add
+  struct Open {
+    MovieTvPlay play;
+    std::optional<MovieTvError> error;  // pending until resolution fails or the player takes over
+  };
+  std::optional<Open> open;
+  bool opening(const std::string& server) const {
+    return open && !open->error && open->play.server == server;
+  }
+  std::vector<Server> servers;
+  std::vector<MovieTvService> services;
+  bool saveFailed = false;
+  uint64_t revision = 0;
+};

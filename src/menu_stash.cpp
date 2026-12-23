@@ -160,10 +160,10 @@ void StashPages::update(Impl& m) {
   }
 }
 
-const std::string& Menu::Impl::stashText() const {
+const std::string& StashPages::typed(const Impl& m) {
   static const std::string none;
-  if (!stashMenu_) return none;
-  const StashMenu& st = *stashMenu_;
+  if (!m.stashMenu_) return none;
+  const StashMenu& st = *m.stashMenu_;
   switch (st.typing) {
     case StashMenu::Typing::Search:
       return st.list.text;

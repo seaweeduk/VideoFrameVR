@@ -202,9 +202,8 @@ void Menu::Impl::paintBrowserFrame(cairo_t* cr) {
 }
 
 MenuFinishes::Flat Menu::Impl::scrollBand() const {
-  if (page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
-      !stashPage() && page_ != Page::Relay)
-    return {};
+  // Info's Stash column needs a flat band too, but doesn't shift the list.
+  if (!listMoves() && !stashPage()) return {};
   if (page_ == Page::Files && network_.form.kind != SmbForm::Kind::None) return {};
   MenuFinishes::Flat band{list_.top - 2, list_.bottom};
   if (side_.w > 0) {
@@ -841,9 +840,7 @@ void Menu::Impl::DrawnAsBegun::swap() {
 // would take most of a frame. False if the list can't be moved: something is
 // over it, or it moved by a part of a pixel or by more than it shows.
 bool Menu::Impl::shiftList() {
-  if ((page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
-       !stashListPage() && page_ != Page::Relay) ||
-      dialog_ != Dialog::None || holding<RatingPress>() || !list_.drawn)
+  if (!listMoves() || dialog_ != Dialog::None || holding<RatingPress>() || !list_.drawn)
     return false;
   if (tooltip_ >= 0 && tooltip_ < static_cast<int>(buttons_.size()) &&
       buttons_[tooltip_].panel == kBrowser)
@@ -860,6 +857,19 @@ bool Menu::Impl::shiftList() {
   const int x0 = static_cast<int>(std::floor(list_.left - kListShadowX));
   const int x1 = static_cast<int>(std::ceil(list_.right - kListRightCut));
   canvases_[kBrowser].shiftUp(x0, y0, x1, y1, up);
+  // A stationary overlay moved along with the pixels beneath it. Repaint
+  // its old and new footprints, not the intervening rows on a fast scroll.
+  if (list_.fixed) {
+    const auto& box = *list_.fixed;
+    const int first = std::max(y0, int(std::floor(box.y0 - up)));
+    const int last = std::min(y1, int(std::ceil(box.y1 - up)));
+    if (first <= box.y1 && last >= box.y0) {
+      drawBrowserPart(std::min(first, box.y0), std::max(last, box.y1), box.x0, box.x1);
+    } else {
+      if (first < last) drawBrowserPart(first, last, box.x0, box.x1);
+      drawBrowserPart(box.y0, box.y1, box.x0, box.x1);
+    }
+  }
   if (up > 0)
     drawBrowserPart(static_cast<int>(std::floor(y1 - up)), y1, x0, x1);
   else

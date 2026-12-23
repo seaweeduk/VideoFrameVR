@@ -1,0 +1,178 @@
+#pragma once
+
+#include "decodes.h"
+#include "movietv.h"
+#include "movietv_offline.h"
+#include "movietv_preview.h"
+#include "movietv_stream.h"
+#include "playback_reporter.h"
+#include "stream_provider.h"
+
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <utility>
+
+// An account can get a new token without changing the identity of any of
+// its titles or the directory holding its pictures.
+struct MovieTvCredentials {
+  std::string userId, deviceId, token;
+  std::string grantBinding;  // detects a changed grant after the client verified the viewer
+  // Only for plex.tv checks on a linked share. Never a media server token.
+  std::shared_ptr<const std::string> plexAccount = {};
+};
+
+// Saved discovery data. The base includes any port and server sub-path.
+struct MovieTvEndpoint {
+  std::string base;
+  MovieTvRoute route;
+  std::string advertisedIp;
+};
+
+// One verified connection, never saved. Keep the hostname even when the
+// successful attempt used a numeric address in place of DNS.
+struct MovieTvOrigin {
+  std::string base;
+  MovieTvRoute route;
+  std::string resolveIp;
+  bool ownerDeletion = false;  // connection hint only; verify again for each review and write
+};
+
+// Clients without modes can use either direct route regardless of the saved mode.
+bool movieTvPermits(const MovieTvAbilities&, MovieTvMode, MovieTvRoute);
+
+struct MovieTvServer {
+  std::string id;  // local to this profile, independent of address and server name
+  std::string service, machineId, name;
+  MovieTvCredentials credentials;
+  bool enabled = true;
+  using Mode = MovieTvMode;
+  Mode mode = Mode::Local;
+  std::vector<MovieTvEndpoint> addresses;  // empty for a typed address
+  std::string typed, unverifiedHost;
+  StreamPreferences preferences;
+  bool shared = false;
+  std::optional<StreamPresets> presets = {};  // verified suggestions for this connection only; empty list means none
+  std::string alias;  // local display only; name is the last name reported by the server
+};
+
+struct MovieTvDelivery {
+  MovieTvFile file;  // original identity, verified origin and subtitle request base
+  struct Hls {
+    std::string path;  // playable input without account credentials
+    StreamOutput output;
+    StreamLease lease;
+    enum class Scope { Part, Title };
+    Scope scope = Scope::Part;  // Title only for a verified joined stream
+    uint16_t tunnelPort = 0;  // loopback only, lifetime held by lease
+  };
+  std::optional<Hls> hls;  // absent: open file through the original reader
+  std::vector<StreamQuality> qualities;  // choices for this version
+};
+
+// One download attempt, including the fresh detail used to authorize it.
+// The request and its headers stay on the worker.
+struct MovieTvOriginal {
+  MovieTvTitle title;
+  MovieTvFile file;
+};
+
+// Stateless protocol implementations. Each blocking call runs on a worker
+// with its own account snapshot and cancellation flag.
+class MovieTvClient {
+ public:
+  virtual ~MovieTvClient() = default;
+  virtual const MovieTvService& service() const = 0;
+  // Local only, including before connect. Explicit presets in display order.
+  virtual StreamPresets presets(const MovieTvServer& server) const = 0;
+  using Candidates = std::vector<MovieTvServer>;
+  using ShowCode = std::function<void(std::string)>;
+  // A link code returns the account's servers. A typed address returns
+  // one candidate. Neither is saved until connect verifies its identity.
+  virtual MovieTvResult<Candidates> signIn(const MovieTvLogin& login, const std::string& deviceId,
+                                            ShowCode show, const std::atomic<bool>& cancel) const = 0;
+  // Unverified suggestions. For link codes, base is display-only and
+  // machineId can only select a server returned by the account.
+  struct Found { std::string base, machineId, name; };
+  virtual MovieTvResult<std::vector<Found>> discover(MovieTvBrowse::Cancel cancel) const;
+  struct Ready {
+    MovieTvServer server;  // with the verified server and account identity
+    MovieTvOrigin origin;
+    MovieTvHome home;
+    std::vector<std::string> downloadSections;
+    // No offer on an inconclusive connection check. A previously queued
+    // original can still run the full permission check on its worker.
+    bool retryDownloadCheck = false;
+  };
+  virtual MovieTvResult<Ready> connect(MovieTvServer server, const std::atomic<bool>& cancel) const = 0;
+  virtual MovieTvResult<MovieTvHome> home(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                          MovieTvBrowse::Cancel cancel) const = 0;
+  virtual std::optional<MovieTvError> change(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                              const MovieTvChange& change, MovieTvBrowse::Cancel cancel) const = 0;
+  // Called both to show the review and to revalidate it under the title lock.
+  virtual MovieTvResult<MovieTvDeletePlan> prepareDelete(
+      const MovieTvServer&, const MovieTvOrigin&, const MovieTvHome&,
+      const MovieTvDeleteTarget&, MovieTvBrowse::Cancel) const {
+    return MovieTvError{MovieTvError::Reason::DeleteDenied};
+  }
+  // One request on this origin. A lost reply is DeleteUnknown, never retried.
+  virtual std::optional<MovieTvError> deleteItem(
+      const MovieTvServer&, const MovieTvOrigin&, const MovieTvDeleteTarget&, MovieTvBrowse::Cancel) const {
+    return MovieTvError{MovieTvError::Reason::DeleteDenied};
+  }
+  virtual std::optional<MovieTvError> report(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                              const MovieTvPlay& play, const PlaybackReporter::Report& event,
+                                              MovieTvBrowse::Cancel cancel) const = 0;
+  virtual std::optional<MovieTvError> saveProgress(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                                   const MovieTvPlay& play, const MovieTvEdit& edit,
+                                                   MovieTvBrowse::Cancel cancel) const = 0;
+  virtual MovieTvResult<MovieTvPage> page(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                          const MovieTvHome& home, const MovieTvQuery& query,
+                                          int offset, int limit, MovieTvBrowse::Cancel cancel) const = 0;
+  virtual MovieTvResult<MovieTvTitle> title(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                           const MovieTvHome& home, const std::string& id,
+                                           MovieTvBrowse::Cancel cancel) const = 0;
+  virtual MovieTvResult<std::vector<MovieTvLetter>> letters(
+      const MovieTvServer&, const MovieTvOrigin&, const MovieTvHome&, const MovieTvQuery&,
+      MovieTvBrowse::Cancel) const = 0;
+  virtual MovieTvResult<std::vector<MovieTvChoice>> choices(
+      const MovieTvServer&, const MovieTvOrigin&, const MovieTvHome&, const MovieTvQuery&,
+      const std::string&, MovieTvBrowse::Cancel) const = 0;
+  virtual MovieTvResult<std::vector<MovieTvShelf>> search(
+      const MovieTvServer&, const MovieTvOrigin&, const MovieTvHome&, const std::string&, int,
+      MovieTvBrowse::Cancel) const = 0;
+  virtual MovieTvResult<MovieTvDelivery> negotiate(
+      const MovieTvServer& server, const MovieTvOrigin& origin,
+      const MovieTvTitle& title, const StreamRequest& request,
+      const Decodes& decodes, const StreamCleanup& cleanup,
+      MovieTvBrowse::Cancel cancel) const = 0;
+  // Recheck the grant and route on every attempt, even to reuse existing bytes.
+  virtual MovieTvResult<MovieTvFile> download(
+      const MovieTvServer& server, const MovieTvOrigin& origin, const MovieTvTitle& title,
+      const std::string& version, const Decodes& decodes, MovieTvBrowse::Cancel cancel) const = 0;
+  // Bind the chosen version once. Only the returned reader does I/O.
+  using Preview = std::function<MovieTvPreview::Result(
+      const MovieTvServer&, const MovieTvOrigin&, const MovieTvPart&,
+      int64_t localMs, MovieTvBrowse::Cancel)>;
+  virtual Preview preview(const MovieTvPlay&) const { return {}; }
+  virtual SubtitleSearch::Result<SubtitleSearch::Hits> findSubtitles(
+      const MovieTvServer&, const MovieTvOrigin&, const MovieTvPlay&, const MovieTvPart&,
+      const std::string&, MovieTvBrowse::Cancel) const {
+    return SubtitleSearch::Error::Unavailable;
+  }
+  virtual SubtitleSearch::Result<SubtitleFile> fetchSubtitle(
+      const MovieTvServer&, const MovieTvOrigin&, const MovieTvPlay&, const MovieTvPart&,
+      const SubtitleHit&, MovieTvBrowse::Cancel) const {
+    return SubtitleSearch::Error::Unavailable;
+  }
+  virtual MovieTvResult<std::string> picture(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                             const std::string& ref, int width, int height,
+                                             const std::atomic<bool>& cancel) const = 0;
+  // Optional transport reuse for one worker on one verified connection.
+  using PictureWorker = std::function<MovieTvResult<std::string>(
+      const MovieTvServer&, const MovieTvOrigin&, const std::string&, int, int, MovieTvBrowse::Cancel)>;
+  virtual PictureWorker pictureWorker() const { return {}; }
+};
+
+const std::vector<const MovieTvClient*>& movieTvClients();
+const MovieTvClient* movieTvClient(const std::string& service);

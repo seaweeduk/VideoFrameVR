@@ -8,6 +8,7 @@
 #include "controller_state.h"
 #include "decoder_rescue.h"
 #include "relay_link.h"
+#include "movietv_servers.h"
 #include "deo_remote.h"
 #include "diagnostics.h"
 #include "eye_evidence.h"
@@ -128,6 +129,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.scriptStatus = scripts.status();
   deoRemote.fill(view);
   relay.fill(view);
+  movieTv.fill(view);
   appLock.fill(view);
   // Not while the decoder's holders are found or it is freed: it opens again then.
   const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());
@@ -144,6 +146,11 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   roomSeats.fill(view);
   sound.fill(view);
   session.fill(view);
+  // The strip shown during a held seek has no pointer. With the menu
+  // closed only the separate prompt can take a press.
+  if (!panel.open || !input.focused || !headValid || !videoImage || appLock.locked() ||
+      menu.setupRunning() || stickSeek.stripShown(now))
+    view.skip.reset();
   passthrough.fill(view, blended, roomMatching, now);
   pictureBars.fill(view);
   quality.fill(view);
@@ -165,6 +172,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
       focusIn.headValid
           ? 5 * static_cast<int>(std::lround(2000.0f * length(focusIn.rightEye - focusIn.leftEye)))
           : 0;
+  const auto stripSkip = view.skip;
   menu.update(view);
   for (MenuCommand c = menu.takeCommand(); c.type != MenuCommand::None; c = menu.takeCommand()) execute(c);
   if (opts.startMenu == StartMenu::Seek && panel.open && !hitPanel) {
@@ -219,7 +227,14 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
     }
     eyeEvidence.update(seen);
   }
-  if (clicked) execute(menu.click());
+  if (clicked) {
+    const MenuCommand command = menu.click();
+    // Buttons come from the last drawing. The offer may have gone
+    // away or changed while the controller was pulling the trigger.
+    if (command.type != MenuCommand::SkipSegment ||
+        (stripSkip && stripSkip->generation == command.skipGeneration && menu.heldFade() == 0))
+      execute(command);
+  }
   // Sliders and lists follow the pointer while the trigger stays down; a
   // list's row is clicked on letting go, if the list was not dragged.
   if (moving) {

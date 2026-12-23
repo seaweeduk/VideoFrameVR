@@ -4,6 +4,7 @@
 #include "focus_settings.h"
 #include "library.h"
 #include "menu.h"
+#include "menu_player_tools.h"
 #include "playback_state.h"
 #include "running_video.h"
 #include "see_through.h"
@@ -79,7 +80,13 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
       break;
     }
     case Job::NextAudioTrack:
-    case Job::Subtitles: trackJob(job, p, action); break;
+    case Job::Subtitles:
+      if (context.stream && (streamTracks(*context.stream) ||
+          (job == Job::Subtitles && context.stream->search && context.stream->search->retained)))
+        streamTrackJob(job, *context.stream, action);
+      else
+        trackJob(job, p, action);
+      break;
     case Job::Mute: switching(said.sound, p.muted); break;
     case Job::Passthrough:
       if (!passthroughAvailable) {
@@ -213,6 +220,83 @@ void ButtonJobs::trackJob(Job job, const PlaybackState& p, JobAction& action) {
   } else {
     action.said = said.noSubtitles;
   }
+}
+
+void ButtonJobs::streamTrackJob(Job job, const StreamView& stream, JobAction& action) {
+  const auto& t = strings();
+  const bool audio = job == Job::NextAudioTrack;
+  const auto& tracks = audio ? stream.choices.audio : stream.choices.subtitles;
+  // Two presses while the server answers step twice, or undo a toggle.
+  const auto& target = stream.pending ? *stream.pending : stream.selected;
+  size_t next = 0;
+  if (audio) {
+    if (tracks.size() <= 1) {
+      action.said = t.jobs.noOtherAudio;
+      return;
+    }
+    for (size_t i = 0; i < tracks.size(); ++i)
+      if (tracks[i].id == target.audio) next = (i + 1) % tracks.size();
+    action.command = changeStream({stream.generation, StreamChange::Audio{tracks[next].id}});
+  } else {
+    const auto& playback = player.playback();
+    // A controller toggle can only reuse the confirmed file. It never
+    // searches or redeems a result, even after a change of input.
+    if (stream.search && stream.search->retained) {
+      const auto& search = *stream.search;
+      const auto& row = *search.retained;
+      if (search.selected || search.pending == row.id) {
+        lastStreamSubtitle.reset();
+        action.command = changeStream({stream.generation, StreamChange::Subtitle{}});
+        action.said = printed(t.jobs.switched, t.subtitles, t.off);
+        return;
+      }
+      const auto chosen = std::find_if(playback.tracks.begin(), playback.tracks.end(), [](const Track& tr) {
+        return tr.type == "sub" && tr.selected;
+      });
+      if (!target.subtitle && chosen == playback.tracks.end() &&
+          (!lastStreamSubtitle || lastStreamSubtitle->generation != stream.generation)) {
+        using Pick = StreamChange::Search;
+        action.command = changeStream({stream.generation, Pick{search.revision, Pick::Action::Pick, row.id}});
+        action.said = printed(t.jobs.switched, t.subtitles, streamTrackName(row, 1).c_str());
+        return;
+      }
+      if (!streamTracks(stream)) {
+        if (chosen != playback.tracks.end())
+          lastStreamSubtitle = SavedSubtitle{stream.generation, SavedSubtitle::File{player.loadCount(), chosen->id}};
+        return trackJob(job, playback, action);
+      }
+    }
+    const Track* file = streamFileSubtitle(stream, playback);
+    if (target.subtitle || file) {
+      if (target.subtitle) lastStreamSubtitle = SavedSubtitle{stream.generation, *target.subtitle};
+      else lastStreamSubtitle = SavedSubtitle{stream.generation, SavedSubtitle::File{player.loadCount(), file->id}};
+      action.command = changeStream({stream.generation, StreamChange::Subtitle{}});
+      action.said = changingStreamText(printed(t.jobs.switched, t.subtitles, t.off));
+      return;
+    }
+    if (lastStreamSubtitle && lastStreamSubtitle->generation == stream.generation) {
+      const auto& saved = lastStreamSubtitle->source;
+      if (const auto* id = std::get_if<std::string>(&saved)) {
+        for (size_t i = 0; i < tracks.size(); ++i)
+          if (tracks[i].id == *id) next = i;
+      } else if (const auto& local = std::get<SavedSubtitle::File>(saved);
+                 stream.playing && player.loadCount() == local.load) {
+        for (const auto& track : playback.tracks) {
+          if (track.type != "sub" || track.id != local.id) continue;
+          action.command = {MenuCommand::SelectSubtitle, static_cast<double>(track.id)};
+          action.said = printed(t.jobs.switched, t.subtitles, trackName(track, t).c_str());
+          return;
+        }
+      }
+    }
+    if (tracks.empty()) {
+      action.said = t.jobs.noSubtitles;
+      return;
+    }
+    action.command = changeStream({stream.generation, StreamChange::Subtitle{tracks[next].id}});
+  }
+  const auto name = streamTrackName(tracks[next], next + 1);
+  action.said = changingStreamText(printed(t.jobs.switched, audio ? t.sound.group : t.subtitles, name.c_str()));
 }
 
 void ButtonJobs::seeThroughJob(const Context& context, JobAction& action) const {

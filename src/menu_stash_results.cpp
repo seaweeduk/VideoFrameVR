@@ -1,5 +1,6 @@
 #include "menu_style.h"
 
+#include "menu_grid.h"
 #include "menu_list_parts.h"
 #include "menu_stash.h"
 #include "menu_stash_covers.h"
@@ -21,7 +22,7 @@ using namespace scenes_page;
 void StashPages::wantThumbnails(Impl& m, int first, int end, int page, double pictureW) {
   if (!m.thumbnailer_ || (!m.view_.thumbnails && !m.stashCoversShown())) {
     if (m.thumbnailer_) m.thumbnailer_->want({}, 0);
-    std::vector<StashImages::Request> pictures = m.stashCovers_->takeFirst();
+    std::vector<ImageCache::Request> pictures = m.stashCovers_->takeFirst();
     if (!pictures.empty()) m.stash_->images().want(pictures);
     return;
   }
@@ -79,7 +80,7 @@ StashPages::Button StashPages::sceneCard(const Impl& m, const StashCatalog& c, c
 }
 
 double StashPages::cardHeight(double w) {
-  return kCardIn + std::round((w - 2 * kCardIn) * 9 / 16) + kCardNameGap + 3 * kCardLine + kit::kSpace;
+  return CardGrid::wideHeight(w);
 }
 
 void StashPages::addSceneCard(Impl& m, const Button& card, const StashScene& s) {
@@ -98,27 +99,21 @@ void StashPages::layoutGrid(Impl& m, double x0, double top) {
   StashMenu& st = state(m);
   const StashCatalog& c = *catalog(m);
   const int columns = gridColumns(x0, m.list_.right);
-  const double cardW = m.gridCellWidth(x0, columns, kTileGap);
-  const double rowH = cardHeight(cardW) + kTileGap;
   const std::vector<int>& scenes = st.result.scenes;
   const int count = static_cast<int>(scenes.size());
   m.list_.top = top;
-  int first, end;
-  m.gridRows(count, columns, rowH, first, end);
   const bool history = st.history.size() == c.scenes().size();
-  for (int i = first; i < end; ++i) {
-    const int cell = i - first, index = scenes[i];
+  auto addCard = [&](int i, CardGrid::Cell cell) {
+    const int index = scenes[i];
     const StashScene& s = c.scenes()[index];
     Button b = sceneCard(m, c, s, history ? st.history[index].plays : 0,
-                         history ? st.history[index].rating : 0,
-                         x0 + (cell % columns) * (cardW + kTileGap),
-                         top + (cell / columns - m.list_.fraction) * rowH, cardW);
+                         history ? st.history[index].rating : 0, cell.x, cell.y, cell.w);
     b.scrolls = true;
     b.action = [&m, path = b.offlinePath] { return open(m, path, false); };
     addSceneCard(m, b, s);
-  }
-  wantThumbnails(m, first, end, m.list_.rows * columns, cardW - 2 * kCardIn);
-  m.addScrollbar();
+  };
+  const CardGrid grid = CardGrid::layout(m, count, x0, columns, kTileGap, cardHeight, addCard);
+  wantThumbnails(m, grid.first, grid.end, grid.page, grid.width - 2 * kCardIn);
 }
 
 // Rating, plays, release date and length; further apart where their

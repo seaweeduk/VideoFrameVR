@@ -435,6 +435,11 @@ struct Library::Checker {
   }
 };
 
+struct Library::TrackIndex {
+  std::mutex mutex;
+  std::unordered_map<std::string, std::shared_ptr<const TrackChoices>> byKey;
+};
+
 Library::Library() = default;
 
 Library::~Library() {
@@ -613,6 +618,11 @@ bool Library::load() {
     files_.clear();
     bySize_.clear();
     return false;
+  }
+  trackIndex_ = std::make_shared<TrackIndex>();
+  for (const auto& [id, choices] : tracks_) {
+    const auto& key = videos_.at(id).streamKey;
+    if (key.rfind("key:", 0) == 0) trackIndex_->byKey.emplace(key, choices);
   }
   writer_->thread = std::thread([w = writer_.get()] { w->run(); });
   checker_ = std::make_shared<Checker>();
@@ -973,6 +983,26 @@ bool Library::known(const std::string& location) const {
   return available_ && !location.empty() && videoAt(keyOf(location), byAddress(location)) != nullptr;
 }
 
+Library::KeyedTracks Library::keyedTracks() const {
+  KeyedTracks handle;
+  handle.index_ = trackIndex_;
+  return handle;
+}
+
+TrackChoices Library::KeyedTracks::get(const VideoKey& key) const {
+  const auto index = index_.lock();
+  if (!index) return {};
+  const auto name = keyStreamKey(key);
+  std::shared_ptr<const TrackChoices> saved;
+  {
+    std::lock_guard lock(index->mutex);
+    const auto it = index->byKey.find(name);
+    if (it == index->byKey.end()) return {};
+    saved = it->second;
+  }
+  return *saved;
+}
+
 std::optional<TrackChoices> Library::trackChoices(const std::string& location) const {
   if (!available_ || location.empty()) return TrackChoices{};
   int64_t id;
@@ -1004,6 +1034,33 @@ void Library::rememberTracks(const std::string& location, const TrackChoices& ch
   // Don't queue these behind a link's fingerprint or redirect them to its content.
   const auto it = byStream_.find(location);
   apply(it != byStream_.end() ? it->second : addVideo("", location), c);
+}
+
+void Library::forgetSubtitle(const std::string& location) {
+  if (!available_ || !openKey(location)) return;
+  const auto* video = videoAt(location, true);
+  if (!video) return;
+  const auto id = video->record.id;
+  const auto it = tracks_.find(id);
+  if (it == tracks_.end() || !it->second->subtitle) return;
+  setTracks(id, {it->second->audio, {}});
+  writeVideo(id);
+}
+
+void Library::setTracks(int64_t id, TrackChoices choices) {
+  const auto& v = videos_.at(id);
+  std::shared_ptr<const TrackChoices> saved;
+  if (choices.empty()) {
+    tracks_.erase(id);
+  } else {
+    saved = std::make_shared<TrackChoices>(std::move(choices));
+    tracks_[id] = saved;
+    if (!v.oshash.empty()) hasFileTracks_ = true;
+  }
+  if (v.streamKey.rfind("key:", 0) != 0) return;
+  std::lock_guard lock(trackIndex_->mutex);
+  if (saved) trackIndex_->byKey[v.streamKey] = std::move(saved);
+  else trackIndex_->byKey.erase(v.streamKey);
 }
 
 bool Library::awaited(const std::string& location) const {
@@ -1270,12 +1327,10 @@ void Library::apply(int64_t id, const Change& c) {
   Video& v = videos_.at(id);
   overlay(v.record, c);
   if (!c.tracks.empty()) {
-    auto& kept = tracks_[id];
-    auto next = std::make_shared<TrackChoices>();
-    if (kept) *next = *kept;
-    next->merge(c.tracks);
-    kept = std::move(next);
-    if (!v.oshash.empty()) hasFileTracks_ = true;
+    TrackChoices next;
+    if (const auto it = tracks_.find(id); it != tracks_.end()) next = *it->second;
+    next.merge(c.tracks);
+    setTracks(id, std::move(next));
   }
   const bool carry = c.carryOver && (!c.carriedRecord || c.carriedRecord == id);
   if (c.settingsParts || carry) {

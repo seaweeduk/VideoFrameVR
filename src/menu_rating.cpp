@@ -57,6 +57,7 @@ Menu::Impl::RatingDrag Menu::Impl::ratingControl(const Button& control) const {
   RatingDrag d;
   d.path = control.ratingPath;
   d.video = control.ratingVideo;
+  d.command = control.ratingCommand;
   d.panel = control.panel;
   d.x = control.x;
   d.y = control.y;
@@ -89,7 +90,7 @@ void Menu::Impl::startRating(const Button& control, std::optional<ListDrag> list
   const bool here = pointed.active && pointed.is(d);
   // These stars, let go of by the other hand just now: theirs is the rating
   // that kept, not the one they were laid out with.
-  if (handedOver && here) d.saved = pointed.rating == pointed.saved ? 0 : pointed.rating;
+  if (handedOver && here && !d.command) d.saved = pointed.rating == pointed.saved ? 0 : pointed.rating;
   d.rating = ratingAtPointer(d, here ? pointed.rating : 0);
   if (pointed.active && !here) ratingChanged(pointed);
   pointed.active = false;
@@ -113,7 +114,7 @@ MenuCommand Menu::Impl::dragRating(bool held) {
     letGoOfStars();
     ratingChanged(d);
     if (on) {
-      rate(d.path, d.video, d.rating == d.saved ? 0 : d.rating);
+      rate(d.path, d.video, d.rating == d.saved ? 0 : d.rating, d.command);
       ratingHover_ = d;  // still pointed at, where it was let go
       ratingHover_.active = true;
     }
@@ -157,7 +158,8 @@ bool Menu::Impl::clearRatingAtPointer() {
   const int index = buttonAt(pointerPanel_, pointerX_, pointerY_);
   if (index < 0 || buttons_[index].ratingPath.empty()) return false;
   letGoOfStars();
-  rate(buttons_[index].ratingPath, buttons_[index].ratingVideo, 0);
+  const auto& b = buttons_[index];
+  rate(b.ratingPath, b.ratingVideo, 0, b.ratingCommand);
   return true;
 }
 
@@ -169,8 +171,10 @@ void Menu::Impl::stepRating(const std::string& file, int halves) {
   rate(file, 0, std::clamp(library_->record(file).rating + 0.5f * halves, 0.0f, 5.0f));
 }
 
-// Into the library; the strip and the browser show it from there at once.
-void Menu::Impl::rate(const std::string& path, int64_t video, float rating) {
+void Menu::Impl::rate(const std::string& path, int64_t video, float rating, RatingCommand command) {
+  // A reset or a handover has no return channel. Queue the command for
+  // all three gestures and let its owner supply the saved rating.
+  if (command) return queueCommand(command(*this, path, rating));
   if (!library_ || (path.empty() && !video)) return;
   const VideoRecord now = video ? library_->video(video) : library_->record(path);
   if (now.rating == rating) return;  // unchanged: nothing to write

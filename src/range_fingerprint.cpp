@@ -2,6 +2,7 @@
 
 #include "stash_http.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -19,16 +20,6 @@ bool startsWithNoCase(std::string_view text, std::string_view start) {
       return false;
   return true;
 }
-
-// What an answer's headers say: its file's size (Content-Range's) and its
-// strong ETag. Each answer's own: a redirect's are forgotten.
-struct Headers : HttpRange {
-  uint64_t length = 0;
-  // Content-Range read whole ("bytes FROM-TO/TOTAL"), for a plain link's.
-  bool range = false;   // ... it was one
-  std::string etag;
-  std::string anyEtag;  // weak or strong
-};
 
 // The digits `text` starts with, into `n` without overflow; `text` moves
 // past them.
@@ -64,32 +55,58 @@ bool readRange(std::string_view text, HttpRange& h) {
   return true;
 }
 
-size_t readHeader(char* data, size_t size, size_t count, void* to) {
-  auto& h = *static_cast<Headers*>(to);
-  const size_t n = size * count;
-  std::string_view line(data, n);
-  if (startsWithNoCase(line, "HTTP/")) {
-    h = {};
-  } else if (startsWithNoCase(line, "content-range:")) {
-    const size_t slash = line.find('/');
-    if (slash != std::string_view::npos) h.length = std::strtoull(std::string(line.substr(slash + 1)).c_str(), nullptr, 10);
-    h.range = readRange(line.substr(14), h);
-  } else if (startsWithNoCase(line, "etag:")) {
-    line.remove_prefix(5);
-    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.front()))) line.remove_prefix(1);
-    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.remove_suffix(1);
-    if (line.size() <= 256) h.anyEtag = line;
-    // A weak one can't be If-Range's.
-    if (line.size() >= 2 && line.size() <= 256 && line.front() == '"' && line.back() == '"') h.etag = line;
-  }
-  return n;
-}
-
 int abortedByCancel(void* cancel, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
   return static_cast<const std::atomic<bool>*>(cancel)->load() ? 1 : 0;
 }
 
 }  // namespace
+
+size_t DownloadRange::header(char* data, size_t size, size_t count, void* to) {
+  auto& h = *static_cast<DownloadRange*>(to);
+  const size_t n = size * count;
+  std::string_view line(data, n);
+  auto value = [&] {
+    auto v = line.substr(line.find(':') + 1);
+    while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) v.remove_prefix(1);
+    while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) v.remove_suffix(1);
+    return v;
+  };
+  if (startsWithNoCase(line, "HTTP/")) {
+    h = {};
+  } else if (startsWithNoCase(line, "content-range:")) {
+    if (h.total) h.invalid = true;
+    const size_t slash = line.find('/');
+    if (slash != std::string_view::npos) h.length = std::strtoull(std::string(line.substr(slash + 1)).c_str(), nullptr, 10);
+    if (!readRange(line.substr(14), h)) h.invalid = true;
+  } else if (startsWithNoCase(line, "etag:")) {
+    line = value();
+    if (!h.anyEtag.empty() || line.size() > 256) h.invalid = true;
+    if (line.size() <= 256) h.anyEtag = line;
+    // A weak one can't be If-Range's.
+    if (line.size() >= 2 && line.size() <= 256 && line.front() == '"' && line.back() == '"') h.etag = line;
+    if (line.substr(0, 2) == "W/") line.remove_prefix(2);
+    if (line.size() < 2 || line.front() != '"' || line.back() != '"' ||
+        std::any_of(line.begin() + 1, line.end() - 1, [](unsigned char c) {
+          return c <= ' ' || c == '"' || c == 127;
+        })) h.invalid = true;
+  } else if (startsWithNoCase(line, "last-modified:")) {
+    if (!h.modified.empty() || value().size() != 29) h.invalid = true;
+    else h.modified = value();
+  } else if (startsWithNoCase(line, "content-type:")) {
+    const auto type = value();
+    if (!startsWithNoCase(type, "video/") && !startsWithNoCase(type, "application/octet-stream") &&
+        !startsWithNoCase(type, "application/x-matroska")) h.invalid = true;
+  } else if (startsWithNoCase(line, "content-encoding:") && value() != "identity") {
+    h.invalid = true;
+  }
+  return n;
+}
+
+bool DownloadRange::matches(const std::string& ifRange, int64_t mtime) const {
+  if (invalid || !total || ifRange.empty()) return false;
+  if (mtime > 0 && modified != httpDate(mtime)) return false;
+  return ifRange.front() == '"' ? etag == ifRange : etag.empty() && modified == ifRange;
+}
 
 size_t HttpRange::header(char* data, size_t size, size_t count, void* range) {
   auto& h = *static_cast<HttpRange*>(range);
@@ -112,11 +129,15 @@ std::string httpDate(int64_t seconds) {
   return text;
 }
 
-RangeAnswer rangeFingerprint(CURL* curl, curl_slist*& headers, const RangePerform& perform, bool anyServer) {
+namespace {
+enum class Source { Stash, Link, Download };
+
+RangeAnswer fingerprint(CURL* curl, const DownloadPerform& perform, Source source) {
+  const bool anyServer = source != Source::Stash;
   RangeAnswer answer;
-  Headers h;
+  DownloadRange h;
   std::string bytes;
-  curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, readHeader);
+  curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, DownloadRange::header);
   curl_easy_setopt(curl, CURLOPT_HEADERDATA, &h);
   // A range was asked for.
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<kEnd>);
@@ -126,15 +147,14 @@ RangeAnswer rangeFingerprint(CURL* curl, curl_slist*& headers, const RangePerfor
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 3000L);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 10000L);
   auto get = [&](uint64_t from, uint64_t to) {
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     curl_easy_setopt(curl, CURLOPT_RANGE, (std::to_string(from) + "-" + std::to_string(to)).c_str());
     const long status = perform(curl, [&] {
       bytes.clear();
       h = {};
-    });
+    }, answer.ifRange);
     // Any server may answer another range than the one asked for.
     if (anyServer && status == 206 &&
-        (!h.range || h.total != h.length || h.from != from || h.to != std::min(to, h.length - 1)))
+        (!h.total || h.total != h.length || h.from != from || h.to != std::min(to, h.length - 1)))
       return 0L;
     return status;
   };
@@ -156,13 +176,17 @@ RangeAnswer rangeFingerprint(CURL* curl, curl_slist*& headers, const RangePerfor
   if (anyServer && bytes.compare(0, 7, "#EXTM3U") == 0) return answer;  // a playlist, not the video
   if (answer.firstStatus == 206 && chunk && bytes.size() >= static_cast<size_t>(chunk)) {
     std::string ends = bytes.substr(0, chunk);
-    if (anyServer && !etag.empty()) headers = curl_slist_append(headers, ("If-Range: " + etag).c_str());
-    else if (date >= 0) headers = curl_slist_append(headers, ("If-Range: " + httpDate(date)).c_str());
+    if (anyServer && !etag.empty()) answer.ifRange = etag;
+    else if (date >= 0) answer.ifRange = httpDate(date);
+    if (source == Source::Download && (size > INT64_MAX || !h.matches(answer.ifRange, date))) return answer;
     // The second answer must not say the file is another: another ETag
     // (weak or strong), date or address.
     const auto sameFile = [&] {
       curl_off_t secondDate = -1;
       curl_easy_getinfo(curl, CURLINFO_FILETIME_T, &secondDate);
+      if (source == Source::Download)
+        return h.matches(answer.ifRange, date) && h.anyEtag == anyEtag && secondDate == date &&
+               address() == firstAddress;
       return (h.anyEtag.empty() || h.anyEtag == anyEtag) && (secondDate < 0 || date < 0 || secondDate == date) &&
              address() == firstAddress;
     };
@@ -175,6 +199,23 @@ RangeAnswer rangeFingerprint(CURL* curl, curl_slist*& headers, const RangePerfor
     }
   }
   return answer;
+}
+}  // namespace
+
+RangeAnswer rangeFingerprint(CURL* curl, const DownloadPerform& perform) {
+  return fingerprint(curl, perform, Source::Download);
+}
+
+RangeAnswer rangeFingerprint(CURL* curl, curl_slist*& headers, const RangePerform& perform, bool anyServer) {
+  return fingerprint(curl, [&](CURL* c, const auto& restart, const std::string& ifRange) {
+    if (!ifRange.empty()) {
+      auto* list = curl_slist_append(headers, ("If-Range: " + ifRange).c_str());
+      if (!list) return 0L;
+      headers = list;
+    }
+    curl_easy_setopt(c, CURLOPT_HTTPHEADER, headers);
+    return perform(c, restart);
+  }, anyServer ? Source::Link : Source::Stash);
 }
 
 bool isHttpLink(const std::string& url) {

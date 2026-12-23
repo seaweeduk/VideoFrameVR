@@ -1,6 +1,8 @@
 #include "stash_stream.h"
 
+#include "location.h"
 #include "media_server.h"
+#include "movietv_source.h"
 #include "range_fingerprint.h"
 #include "read_ahead.h"
 
@@ -17,6 +19,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <variant>
 #include <vector>
@@ -64,6 +67,9 @@ std::atomic<int> opening{0};
 
 struct Stream : ReadAhead {
   const char* name = "";  // the server's kind, for the log
+  std::shared_ptr<MovieTvSource> movie;
+  std::string ifRange;  // MovieTv downloads only, never playback
+  int64_t mtime = 0;
   StashAddress address;
   std::string path;
   curl_slist* headers = nullptr;  // the key's
@@ -73,6 +79,7 @@ struct Stream : ReadAhead {
   std::mutex mutex;
   std::condition_variable cv;
   std::atomic<bool> cancelled{false};
+  bool stopped() const { return cancelled || (movie && !movie->active()); }
   // Under the mutex. Reading: requests go out. Retrying: a connection
   // dropped or the server erred, and requests go again from where they
   // stopped, until `until`. Failed: for good, as an HTTP error, or as the
@@ -81,12 +88,18 @@ struct Stream : ReadAhead {
   struct Retrying {
     Clock::time_point until;
   };
-  enum class Failure { Http, SourceChanged };
+  enum class Failure { Http, SourceChanged, Denied };
   struct Failed {
     Failure why;
   };
   std::variant<Reading, Retrying, Failed> link;
-  Clock::time_point retryAt{};  // no request starts before this (just after one dropped)
+  // A successful sibling can clear Retrying, but mustn't undo a server's
+  // limit. Only a MovieTv download can switch to one request at a time.
+  struct Backoff {
+    Clock::time_point retryAt{};
+    bool serial = false;
+  };
+  std::optional<Backoff> backoff;
   bool failed() const { return std::holds_alternative<Failed>(link); }
   void fail(Failure why, long status) {
     link = Failed{why};
@@ -116,6 +129,15 @@ class Service {
     CURL* curl;
     std::shared_ptr<Stream> stream;
     ReadAhead::Block* block;
+    DownloadRange range{};
+    uint64_t from;
+    int hops = 0;
+
+    bool matches() const {
+      return range.from == from && range.to == block->offset + block->bytes.size() - 1 &&
+             range.total == stream->length &&
+             (stream->ifRange.empty() || range.matches(stream->ifRange, stream->mtime));
+    }
   };
   CURLM* multi_ = curl_multi_init();
   std::mutex mutex_;
@@ -131,9 +153,18 @@ class Service {
     const size_t n = size * count;
     long status = 0;
     curl_easy_getinfo(t.curl, CURLINFO_RESPONSE_CODE, &status);
-    if (status != 206 || t.stream->cancelled || n > b.bytes.size() - b.filled) return 0;
+    if (t.stream->stopped()) return 0;
+    if (t.stream->movie && t.stream->ifRange.empty() && status >= 300 && status < 400) return n;
+    if (status != 206 || n > b.bytes.size() - b.filled) return 0;
+    if (t.stream->movie && b.offset + b.filled == t.from && !t.matches()) return 0;
     memcpy(b.bytes.data() + b.filled, data, n);  // readers wait for done
     b.filled += n;
+    // mpv sees completed blocks in bursts. Count bytes here as they
+    // arrive, on the single service thread, excluding preview readers.
+    if (t.stream->movie && !t.stream->background) {
+      if (auto& bytes = t.stream->movie->received)
+        bytes->store(bytes->load(std::memory_order_relaxed) + n, std::memory_order_relaxed);
+    }
     return n;
   }
   void start(const std::shared_ptr<Stream>& s, ReadAhead::Block& b) {
@@ -141,11 +172,27 @@ class Service {
     if (!idle_.empty()) idle_.pop_back();
     if (!curl) return;
     curl_easy_reset(curl);  // keeps its connection
-    auto& t = transfers_[curl] = {curl, s, &b};
-    stashSetUp(curl, s->address);
-    curl_easy_setopt(curl, CURLOPT_URL, (s->address.base() + s->path).c_str());
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, s->headers);
-    const std::string range = std::to_string(b.offset + b.filled) + "-" +
+    auto& t = transfers_[curl] = {curl, s, &b, {}, b.offset + b.filled};
+    if (s->movie) {
+      if (!s->movie->request->start(curl)) {
+        transfers_.erase(curl);
+        idle_.push_back(curl);
+        s->fail(Stream::Failure::Http, 0);
+        return;
+      }
+      if (s->ifRange.empty()) {
+        curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, HttpRange::header);
+        curl_easy_setopt(curl, CURLOPT_HEADERDATA, static_cast<HttpRange*>(&t.range));
+      } else {
+        curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, DownloadRange::header);
+        curl_easy_setopt(curl, CURLOPT_HEADERDATA, &t.range);
+      }
+    } else {
+      stashSetUp(curl, s->address);
+      curl_easy_setopt(curl, CURLOPT_URL, (s->address.base() + s->path).c_str());
+      curl_easy_setopt(curl, CURLOPT_HTTPHEADER, s->headers);
+    }
+    const std::string range = std::to_string(t.from) + "-" +
                               std::to_string(b.offset + b.bytes.size() - 1);
     curl_easy_setopt(curl, CURLOPT_RANGE, range.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write);
@@ -160,21 +207,48 @@ class Service {
   }
   void finish(CURL* curl, CURLcode code) {
     const auto it = transfers_.find(curl);
-    const Transfer t = it->second;
-    transfers_.erase(it);
+    auto& active = it->second;
     long status = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
     curl_multi_remove_handle(multi_, curl);
+    auto& s = *active.stream;
+    if (s.movie && !s.stopped()) {
+      if (status == 401) s.movie->refuse();  // outside the stream lock, once across all readers
+      if (s.ifRange.empty() && code == CURLE_OK && s.movie->request->redirect(curl, status, active.hops)) {
+        ++active.hops;
+        if (curl_multi_add_handle(multi_, curl) == CURLM_OK) return;
+      }
+    }
+    const Transfer t = active;
+    transfers_.erase(it);
     idle_.push_back(curl);
-    auto& s = *t.stream;
     auto& b = *t.block;
     std::lock_guard lock(s.mutex);
     b.pending = false;
-    if (s.cancelled || s.failed()) return;
+    if (s.stopped() || s.failed()) {
+      s.cv.notify_all();
+      return;
+    }
     const auto now = Clock::now();
-    if (status == 206 && b.filled == b.bytes.size()) {
+    const bool download = !s.ifRange.empty();
+    if (download && (status == 402 || status == 403)) {
+      s.fail(Stream::Failure::Denied, status);
+    } else if (download && (status == 416 || status == 412 ||
+               (status == 206 && (!t.matches() || (b.filled == b.bytes.size() && code != CURLE_OK))))) {
+      s.fail(Stream::Failure::SourceChanged, status);
+    } else if (s.movie && status == 206 && (code == CURLE_WRITE_ERROR ||
+        (code == CURLE_OK && b.filled != b.bytes.size()))) {
+      s.fail(Stream::Failure::SourceChanged, status);
+    } else if (status == 206 && b.filled == b.bytes.size()) {
       b.done = true;
       s.link = Stream::Reading{};
+    } else if (download && (status == 503 || status == 509)) {
+      // A busy server may accept a single range. Leave a second refusal
+      // or a bandwidth limit to the Offline queue's longer server wait.
+      if (status == 509 || (s.backoff && s.backoff->serial))
+        s.fail(Stream::Failure::Http, status);
+      else
+        s.backoff = Stream::Backoff{now + std::chrono::seconds(1), true};
     } else if (status == 206 || status == 0 || status >= 500) {
       // A dropped connection or a server error: again from where it stopped,
       // for up to 10 s.
@@ -185,7 +259,8 @@ class Service {
         std::fprintf(stderr, "%s stream: %s (HTTP %ld), reconnecting\n", s.name,
                      curl_easy_strerror(code), status);
       }
-      s.retryAt = now + std::chrono::milliseconds(250);
+      if (!s.backoff) s.backoff.emplace();
+      s.backoff->retryAt = std::max(s.backoff->retryAt, now + std::chrono::milliseconds(250));
     } else {
       s.fail(status == 200 ? Stream::Failure::SourceChanged : Stream::Failure::Http, status);
     }
@@ -201,7 +276,7 @@ class Service {
       }
       auto over = [](Stream& s) {
         std::lock_guard lock(s.mutex);
-        return s.cancelled || s.failed();
+        return s.stopped() || s.failed();
       };
       for (auto it = transfers_.begin(); it != transfers_.end();) {
         if (!over(*it->second.stream)) { ++it; continue; }
@@ -215,6 +290,7 @@ class Service {
       long timeout = streams_.empty() ? 60000 : 1000;
       for (auto& s : streams_) {
         std::lock_guard lock(s->mutex);
+        if (s->stopped()) continue;
         if (!s->background) {
           if (s->windows.empty()) s->seek(s->position);
           s->retire();
@@ -222,13 +298,24 @@ class Service {
         } else if (opening) {
           continue;
         }
-        if (now < s->retryAt) {
-          timeout = std::min<long>(timeout, std::chrono::duration_cast<std::chrono::milliseconds>(
-                                                s->retryAt - now).count() + 1);
-          continue;
+        if (s->backoff) {
+          if (now < s->backoff->retryAt) {
+            timeout = std::min<long>(timeout, std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                  s->backoff->retryAt - now).count() + 1);
+            continue;
+          }
+          if (s->backoff->serial) {
+            // Drain any request already in flight, even one past the gap.
+            // This reader never seeks: unfinished blocks are in file order.
+            if (std::any_of(s->blocks.begin(), s->blocks.end(), [](const auto& b) { return b.pending; })) continue;
+            auto next = std::find_if(s->blocks.begin(), s->blocks.end(), [](const auto& b) { return !b.done; });
+            if (next != s->blocks.end() && !s->stopped()) start(s, *next);
+            continue;
+          }
+          s->backoff.reset();
         }
         for (auto& b : s->blocks)
-          if (!b.pending && !b.done) start(s, b);
+          if (!b.pending && !b.done && !s->stopped() && !s->failed()) start(s, b);
       }
       int running = 0, left = 0;
       curl_multi_perform(multi_, &running);
@@ -269,30 +356,26 @@ int backgroundReader, fileReader;  // seek previews', FFmpeg's (thumbnails)
 struct MpvStream {
   std::shared_ptr<Stream> stream;
   std::atomic<bool>* failed;
+  std::function<bool()> interrupted;
 };
-int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
+bool openScene(const char* uri, const std::shared_ptr<Stream>& s) {
   Named named;
-  if (!locatorNamed(uri, named)) return MPV_ERROR_LOADING_FAILED;
+  if (!locatorNamed(uri, named)) return false;
   const long long id = named.scene;
   Server server;
   {
     std::lock_guard lock(servedMutex);
     server = served;
   }
-  if (!server.number || server.number != named.number) return MPV_ERROR_LOADING_FAILED;
-  auto s = std::make_shared<Stream>();
+  if (!server.number || server.number != named.number) return false;
   s->name = server.kind->name();
   s->address = server.address;
   s->path = server.kind->streamPath(named.scene, named.file);
   s->headers = server.keyHeader();
-  s->background = data == &backgroundReader || data == &fileReader;
-  // Seek previews' requests are as asked; FFmpeg's half a block at least:
-  // fewer round trips, about as many bytes as SMB's (measured).
-  if (s->background) s->chunk = data == &fileReader ? ReadAhead::kBlock / 2 : 0;
   // Its size, from one byte's range; stashPerform() also learns where the
   // server answers.
   CURL* curl = curl_easy_init();
-  if (!curl) return MPV_ERROR_LOADING_FAILED;
+  if (!curl) return false;
   curl_easy_setopt(curl, CURLOPT_HTTPHEADER, s->headers);
   curl_easy_setopt(curl, CURLOPT_RANGE, "0-0");
   curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, contentRange);
@@ -308,10 +391,27 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
   if (reply.code != CURLE_OK || reply.status != 206 || !s->length) {
     std::fprintf(stderr, "%s stream: scene %lld didn't open: %s (HTTP %ld)\n", s->name, id,
                  curl_easy_strerror(reply.code), reply.status);
+    return false;
+  }
+  return true;
+}
+
+int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
+  auto s = std::make_shared<Stream>();
+  s->background = data == &backgroundReader || data == &fileReader;
+  // Seek previews' requests are as asked; FFmpeg's half a block at least:
+  // fewer round trips, about as many bytes as SMB's (measured).
+  if (s->background) s->chunk = data == &fileReader ? ReadAhead::kBlock / 2 : 0;
+  if (isMovieTvItem(uri)) {
+    s->movie = movieTvSource(uri);
+    if (!s->movie) return MPV_ERROR_LOADING_FAILED;
+    s->name = "Media server";
+    s->length = s->movie->length;
+  } else if (!openScene(uri, s)) {
     return MPV_ERROR_LOADING_FAILED;
   }
   service().add(s);
-  auto* p = new MpvStream{s, s->background ? nullptr : static_cast<std::atomic<bool>*>(data)};
+  auto* p = new MpvStream{s, s->background ? nullptr : static_cast<std::atomic<bool>*>(data), {}};
   if (p->failed) *p->failed = false;
   info->cookie = p;
   info->read_fn = [](void* cookie, char* out, uint64_t count) -> int64_t {
@@ -321,7 +421,8 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
     // As SMB's: FFmpeg's whole grown buffer at a time would read on past
     // where a file whose audio is stored apart jumps away.
     if (!s.background) count = std::min<uint64_t>(count, 128 * 1024);
-    while (!s.cancelled && !s.failed()) {
+    while (!s.stopped() && !s.failed()) {
+      if (p.interrupted && p.interrupted()) return -1;
       if (s.position >= s.length) return 0;
       if (const size_t n = s.take(out, count)) {
         lock.unlock();
@@ -340,13 +441,14 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
       }
       s.cv.wait_for(lock, std::chrono::milliseconds(50));
     }
-    if (s.failed() && !s.cancelled && p.failed) *p.failed = true;
+    if (p.failed && !s.cancelled && (s.failed() ||
+        (s.movie && s.movie->state == MovieTvSource::State::Refused))) *p.failed = true;
     return -1;
   };
   info->seek_fn = [](void* cookie, int64_t offset) -> int64_t {
     auto& s = *static_cast<MpvStream*>(cookie)->stream;
     std::lock_guard lock(s.mutex);
-    if (offset < 0 || s.cancelled || s.failed()) return -1;
+    if (offset < 0 || s.stopped() || s.failed()) return -1;
     if (uint64_t(offset) != s.position) {
       if (s.background) s.position = offset;
       else s.seek(offset);
@@ -420,14 +522,17 @@ FileFingerprint stashSceneFile(std::string_view location) {
   return id && it != knownFiles.end() ? it->second : FileFingerprint();
 }
 
-void addStashStreams(mpv_handle* mpv, bool background, std::atomic<bool>* failed) {
-  mpv_stream_cb_add_ro(mpv, "stashscene", background ? static_cast<void*>(&backgroundReader) : failed,
-                       openMpv);
+void addServerStreams(mpv_handle* mpv, bool background, std::atomic<bool>* failed) {
+  void* data = background ? static_cast<void*>(&backgroundReader) : failed;
+  mpv_stream_cb_add_ro(mpv, "stashscene", data, openMpv);
+  mpv_stream_cb_add_ro(mpv, "movietvitem", data, openMpv);
 }
 
-bool openStashScene(const std::string& locator, mpv_stream_cb_info& info) {
+bool openServerStream(const std::string& locator, mpv_stream_cb_info& info, std::function<bool()> interrupted) {
   std::string uri = locator;
-  return openMpv(&fileReader, uri.data(), &info) == 0;
+  if (openMpv(&fileReader, uri.data(), &info) != 0) return false;
+  static_cast<MpvStream*>(info.cookie)->interrupted = std::move(interrupted);
+  return true;
 }
 
 namespace {
@@ -547,12 +652,38 @@ std::unique_ptr<StashReader> StashReader::open(const std::string& source, uint64
   return reader;
 }
 
+std::unique_ptr<StashReader> StashReader::open(const MovieTvFile& file, uint64_t offset,
+                                               const MovieTvFingerprint& fingerprint) {
+  const auto& print = fingerprint.print;
+  if (!print.size || print.size > INT64_MAX || offset > print.size || print.oshash.empty() ||
+      fingerprint.ifRange.empty()) return {};
+  auto at = file.at;
+  at.headers.push_back("If-Range: " + fingerprint.ifRange);
+  auto movie = std::make_shared<MovieTvSource>();
+  movie->request = server_http::FileRequest::make(at, file.path, file.unverifiedHost);
+  if (!movie->request) return {};
+  movie->onRefused = file.onRefused;
+  auto s = std::make_shared<Stream>();
+  s->name = "Media server";
+  s->movie = std::move(movie);
+  s->ifRange = fingerprint.ifRange;
+  s->mtime = print.mtime;
+  s->length = print.size;
+  s->position = offset;
+  s->chunk = 4 * ReadAhead::kBlock;
+  std::unique_ptr<StashReader> reader(new StashReader);
+  reader->impl_ = std::make_unique<Impl>();
+  reader->impl_->stream = s;
+  service().add(s);
+  return reader;
+}
+
 StashReader::~StashReader() { cancel(); }
 
 int64_t StashReader::read(void* out, uint64_t count) {
   auto& s = *impl_->stream;
   std::unique_lock lock(s.mutex);
-  while (!s.cancelled && !s.failed()) {
+  while (!s.stopped() && !s.failed()) {
     if (s.position >= s.length) return 0;
     if (const size_t n = s.take(out, count)) {
       lock.unlock();
@@ -576,4 +707,11 @@ bool StashReader::changed() const {
   std::lock_guard lock(s.mutex);
   const auto* failed = std::get_if<Stream::Failed>(&s.link);
   return failed && failed->why == Stream::Failure::SourceChanged;
+}
+
+bool StashReader::denied() const {
+  auto& s = *impl_->stream;
+  std::lock_guard lock(s.mutex);
+  const auto* failed = std::get_if<Stream::Failed>(&s.link);
+  return failed && failed->why == Stream::Failure::Denied;
 }

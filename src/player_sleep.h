@@ -113,6 +113,10 @@ class PlayerSleep {
   struct StopLater {};
   using Postponed = std::variant<NoAction, LoadLater, StopLater>;
   bool deferred() const { return !std::holds_alternative<NoAction>(postponed_); }
+  const PlayerLoad* deferredLoad() const {
+    const auto* load = std::get_if<LoadLater>(&postponed_);
+    return load ? &load->request : nullptr;
+  }
   Postponed takeDeferred();
   // It waited too long: dropped.
   bool giveUpDeferred();

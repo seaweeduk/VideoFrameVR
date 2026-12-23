@@ -3,6 +3,7 @@
 #include "file_util.h"
 #include "library.h"
 #include "library_index.h"
+#include "location.h"
 #include "media_server.h"
 #include "menu.h"
 #include "offline.h"
@@ -62,14 +63,20 @@ bool Deletion::request(const MenuCommand& c, const std::string& currentFile,
     return false;
   }
   if (std::holds_alternative<Deleting>(stage_)) return false;
+  // A server title has no deletable source here. Its association can
+  // be removed by ID in Offline, even when it shares the video.
+  const auto* d = offline_.find(c.path);
+  if (isMovieTvItem(c.path) || c.path.compare(0, 8, "movietv:") == 0 || (d && d->movie)) {
+    menu_.cancelDelete();
+    return false;
+  }
   info_ = {};
   info_.file = c.path;
   info_.name = std::filesystem::path(c.path).filename().string();
   info_.photo = isPhotoFile(c.path);
   expected_.clear();
   // A downloaded copy plays instead of its source (openVideo).
-  if (const Offline::Download* d = offline_.find(c.path);
-      d && d->present() && d->path == c.path) {
+  if (d && d->present() && d->path == c.path) {
     info_.source = d->source;
     info_.copyRoot = d->root;
     info_.size = d->size;
@@ -157,9 +164,10 @@ void Deletion::confirm(const MenuCommand& c, const std::string& currentFile) {
     offline_.cancel(d->id);
   closeVideo();
   if (c.value > 0) {  // only the downloaded copy
-    offline_.remove(copy_);
-    library_.forgetFile(c.path);
-    libraryIndex_.deleted(c.path);
+    if (offline_.remove(copy_)) {
+      library_.forgetFile(c.path);
+      libraryIndex_.deleted(c.path);
+    }
     std::printf("Delete: a downloaded copy: deleted\n");
     menu_.deleteEnded(std::string());
     return;
@@ -251,8 +259,7 @@ void Deletion::poll() {
         library_.forgetFile(target);
         libraryIndex_.deleted(target);
       }
-      if (!info_.source.empty()) {
-        offline_.remove(copy_);
+      if (!info_.source.empty() && offline_.remove(copy_)) {
         library_.forgetFile(info_.file);
         libraryIndex_.deleted(info_.file);
       }

@@ -26,6 +26,7 @@ class ControllerView;
 class DecoderRescue;
 class Deletion;
 class RelayLink;
+class MovieTvServers;
 class DeoRemote;
 class DiagnosticsExport;
 class DirectDepth;
@@ -174,6 +175,7 @@ struct FrameLoopParts {
   ControlSocket& control;
   DeoRemote& deoRemote;
   RelayLink& relay;
+  MovieTvServers& movieTv;
   AppLock& appLock;
   KeyboardInput& keys;
   Deletion& deletion;

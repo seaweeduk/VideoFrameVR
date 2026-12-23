@@ -407,7 +407,7 @@ cairo_surface_t* StashCovers::logo(const std::string& path, int w, int h, int& p
 cairo_surface_t* StashCovers::studioLogo(const StashStudio& studio, int w, int h, int& pad,
                                          bool& none, double top, double bottom) {
   pad = kShadowPad;
-  const StashImages::Request request = Stash::logoRequest(studio, w);
+  const ImageCache::Request request = Stash::logoRequest(studio, w);
   none = studio.image.empty() || stash_.images().failed(request);
   if (none) return nullptr;
   const std::string key = studio.image + " " + std::to_string(w) + "x" + std::to_string(h);
@@ -440,7 +440,7 @@ cairo_surface_t* StashCovers::studioLogo(const StashStudio& studio, int w, int h
 
 void StashCovers::want(const std::vector<std::string>& paths, int coverWidth, size_t shown,
                        int logoWidth) {
-  std::vector<StashImages::Request> requests = std::move(first_);
+  std::vector<ImageCache::Request> requests = std::move(first_);
   first_.clear();
   std::set<int> studios;
   auto logos = [&] {

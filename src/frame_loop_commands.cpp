@@ -3,6 +3,7 @@
 #include "app_lock.h"
 #include "colour_balance.h"
 #include "relay_link.h"
+#include "movietv_servers.h"
 #include "control_map.h"
 #include "controls.h"
 #include "decoder_rescue.h"
@@ -138,10 +139,14 @@ void FrameLoop::finishSetup(SetupEnd end) {
 
 void FrameLoop::execute(const MenuCommand& c) {
   if (appLock.handle(c)) return;  // its own, and while locked all but a few
+  // A newer play press cancels the other source's pending lookup too.
+  if (c.type == MenuCommand::PlayMovieTv || c.type == MenuCommand::OpenRelayItem || c.type == MenuCommand::Quit)
+    session.cancelPendingOpen();
+  const bool handled = movieTv.handle(c);
   if (c.type == MenuCommand::None) return;
   if (c.type == MenuCommand::ToggleRelay && !relay.allowToggle(c, session)) return;
   if (relay.handle(c) || applySettingCommand(c, settings) || paired.handle(c, settings) ||
-      quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
+      handled || quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
       running.handle(c, passthrough, session.status().open) || passthrough.handle(c) ||
       stashCommands.handle(c) || keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
       seekPreview.handle(c, settings) || pictureBars.handle(c) || roomSeats.handle(c, now))
@@ -265,11 +270,12 @@ void FrameLoop::execute(const MenuCommand& c) {
     // PlaybackSession
     case MenuCommand::TogglePause: case MenuCommand::SetPaused: case MenuCommand::Stop:
     case MenuCommand::Seek: case MenuCommand::FrameStep: case MenuCommand::StepRating:
-    case MenuCommand::SeekTo: case MenuCommand::CycleLoop: case MenuCommand::GoToLive:
+    case MenuCommand::SeekTo: case MenuCommand::SkipSegment:
+    case MenuCommand::CycleLoop: case MenuCommand::GoToLive:
     case MenuCommand::PreviousVideo: case MenuCommand::NextVideo: case MenuCommand::SetProjection:
     case MenuCommand::SetStereo: case MenuCommand::SetPacking: case MenuCommand::SetSlideshow:
-    case MenuCommand::SetAfterVideo: case MenuCommand::SetStreamHeight: case MenuCommand::SelectAudio:
-    case MenuCommand::SelectSubtitle: case MenuCommand::LoadSubtitle:
+    case MenuCommand::SetAfterVideo: case MenuCommand::SetStreamHeight: case MenuCommand::ChangeStream:
+    case MenuCommand::SelectAudio: case MenuCommand::SelectSubtitle: case MenuCommand::LoadSubtitle:
     case MenuCommand::RequestDelete: case MenuCommand::CancelDelete: case MenuCommand::DeleteFile:
     // RunningVideo
     case MenuCommand::SetVideoAudioTrim: case MenuCommand::SetVideoDialogueBoost:
@@ -311,6 +317,15 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::ToggleSeekPreview:
     // PictureBars
     case MenuCommand::ToggleHideBars:
+    // MovieTvServers
+    case MenuCommand::DiscoverMovieTv:
+    case MenuCommand::DeleteMovieTv:
+    case MenuCommand::PlayMovieTv: case MenuCommand::RateMovieTv: case MenuCommand::MarkMovieTv:
+    case MenuCommand::SetMovieTvStream: case MenuCommand::SetMovieTvMode: case MenuCommand::DownloadMovieTv:
+    case MenuCommand::SignInMovieTv: case MenuCommand::ChooseMovieTv: case MenuCommand::CancelMovieTv:
+    case MenuCommand::RenameMovieTv: case MenuCommand::RelinkMovieTv:
+    case MenuCommand::ToggleMovieTv: case MenuCommand::RetryMovieTv: case MenuCommand::ForgetMovieTv:
+    case MenuCommand::ClearMovieTvPictures: case MenuCommand::RetryMovieTvSave:
     // RelayLink
     case MenuCommand::ForgetRelay: case MenuCommand::PairRelayAgain:
     case MenuCommand::ChooseRelay: case MenuCommand::OpenRelayItem: case MenuCommand::SearchRelay:

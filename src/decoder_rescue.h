@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <future>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -55,7 +56,13 @@ class DecoderRescue {
   Stage stage = Stage::Idle;
   void startFreeing();
   void ask();
-  void openAgain(uint64_t& marker);
+  void openAgain(bool afterFree);
+  void acknowledge();
+  struct Retry {
+    uint64_t token;
+    bool afterFree;
+  };
+  std::optional<Retry> pending;
 
   std::string path;      // the video refused
   double at = 0;         // ... where

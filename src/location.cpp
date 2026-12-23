@@ -12,6 +12,25 @@
 namespace {
 
 constexpr size_t kMaxName = 255;
+constexpr std::string_view kMovieTv = "movietvitem://";
+
+// The dot between item and version must be unambiguous, even for opaque
+// ids. Leave the filename's dots alone so the extension is still visible.
+std::string locatorPart(std::string_view text, bool name = false) {
+  constexpr char hex[] = "0123456789ABCDEF";
+  std::string out;
+  for (const unsigned char c : text) {
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+        c == '-' || c == '_' || c == '~' || (name && c == '.')) {
+      out += c;
+    } else {
+      out += '%';
+      out += hex[c >> 4];
+      out += hex[c & 15];
+    }
+  }
+  return out;
+}
 
 int hexValue(char c) {
   if (c >= '0' && c <= '9') return c - '0';
@@ -152,6 +171,16 @@ bool isStream(const std::string& location) {
 }
 
 bool isLink(const std::string& location) { return isStream(location) && !isStashScene(location); }
+
+bool isMovieTvItem(std::string_view location) { return location.substr(0, kMovieTv.size()) == kMovieTv; }
+
+std::string movieTvLocator(std::string_view serverId, std::string_view item,
+                           std::string_view version, std::string_view fileName) {
+  if (serverId.empty() || item.empty() || version.empty() || fileName.empty() ||
+      checkedName(std::string(fileName)) != fileName) return {};
+  return std::string(kMovieTv) + locatorPart(serverId) + "/" + locatorPart(item) + "." +
+         locatorPart(version) + "/" + locatorPart(fileName, true);
+}
 
 std::string linkFileName(const std::string& location) {
   if (!isLink(location)) return {};

@@ -1,0 +1,20 @@
+# Both architectures: finish cancellation before releasing the stream cookie.
+--- a/stream/stream_cb.c
++++ b/stream/stream_cb.c
+@@ -48,12 +48,15 @@
+ static void s_close(stream_t *s)
+ {
+     struct priv *p = s->priv;
++    // Synchronize with any in-flight cancel before close_fn frees the cookie.
++    if (p->cancel)
++        mp_cancel_set_cb(p->cancel, NULL, NULL);
+     p->info.close_fn(p->info.cookie);
+ }
+
+ static int open_cb(stream_t *stream)
+ {
+-    struct priv *p = talloc_ptrtype(stream, p);
++    struct priv *p = talloc_zero_ptrtype(stream, p);
+     stream->priv = p;
+
+     bstr bproto = mp_split_proto(bstr0(stream->url), NULL);

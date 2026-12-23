@@ -24,15 +24,22 @@ void DecoderRescue::ask() {
   if (settings.freeDecoder) startFreeing();
 }
 
-// The refused video opens again where it was; `marker` remembers that opening.
-void DecoderRescue::openAgain(uint64_t& marker) {
+void DecoderRescue::openAgain(bool afterFree) {
   stage = Stage::Idle;
-  marker = player.loadCount() + 1;  // load() counts one more
-  player.reopen(at);
+  pending = Retry{player.reopen(at, afterFree), afterFree};
+}
+
+// A cancelled worker or a dropped deferred load never owns a load number.
+void DecoderRescue::acknowledge() {
+  if (!pending || player.retryPending(pending->token)) return;
+  if (pending->token == player.retryToken())
+    (pending->afterFree ? retry : unloaded) = player.loadCount();
+  pending.reset();
 }
 
 void DecoderRescue::update(const Frame& frame) {
   if (!kStandaloneHeadset) return;
+  acknowledge();
   const auto ready = [](const auto& f) {
     return f.valid() && f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
   };
@@ -76,7 +83,7 @@ void DecoderRescue::update(const Frame& frame) {
     if (!current || running.currentFile != path)
       stage = Stage::Idle;
     else if (free)
-      openAgain(unloaded);
+      openAgain(false);
     else
       ask();
   }
@@ -95,7 +102,7 @@ void DecoderRescue::update(const Frame& frame) {
   if (stage == Stage::Freeing && ready(freed)) {
     freed.get();
     stage = Stage::Idle;
-    if (current && running.currentFile == path) openAgain(retry);
+    if (current && running.currentFile == path) openAgain(true);
   }
   // Another video, or none: the question is gone with it.
   if ((stage == Stage::Ask || stage == Stage::Asked) && !current) {
@@ -105,6 +112,7 @@ void DecoderRescue::update(const Frame& frame) {
 }
 
 void DecoderRescue::opened(bool opened) {
+  acknowledge();
   // Played after freeing the decoder: a later refusal (after a sleep) is
   // handled again from the start.
   if (opened && player.loadCount() == retry) retry = 0;

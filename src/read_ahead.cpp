@@ -1,19 +1,32 @@
 #include "read_ahead.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstring>
 #include <utility>
 
 namespace {
-// How many blocks window `w` lacks to be read two ahead of where it was last
-// read, up to `length`: what queue() adds.
-std::ptrdiff_t lacking(const ReadAhead& r, const ReadAhead::Window& w, uint64_t length) {
-  if (w.next >= length) return 0;
-  const auto ahead = std::count_if(r.blocks.begin(), r.blocks.end(), [&](auto& b) {
-    return b.window == w.id && b.generation == r.generation && b.offset + b.bytes.size() > w.at;
-  });
-  return ahead < 2 ? 2 - ahead : 0;
+// A short forward seek can leave a gap before w.next, even when it has
+// reached EOF. Count only contiguous blocks, including reads in flight.
+struct Gap {
+  uint64_t offset, end;
+  int blocks;
+};
+Gap lacking(const ReadAhead& r, const ReadAhead::Window& w, uint64_t length) {
+  uint64_t at = w.at;
+  for (int left = 2; left > 0 && at < length; --left) {
+    uint64_t next = at, end = length;
+    for (const auto& b : r.blocks) {
+      if (b.window != w.id || b.generation != r.generation) continue;
+      if (b.offset > at) end = std::min(end, b.offset);
+      else if (b.offset + b.bytes.size() > at) {
+        next = b.offset + b.bytes.size();
+        break;
+      }
+    }
+    if (next == at) return {at, end, left};
+    at = next;
+  }
+  return {};
 }
 }  // namespace
 
@@ -30,8 +43,8 @@ void ReadAhead::seek(uint64_t offset) {
   Window w = it != windows.end() ? *it : Window{++windowIds, offset, offset};
   if (it != windows.end()) windows.erase(it);
   else if (windows.size() == kWindows) windows.erase(windows.begin());
-  w.at = std::min(w.at, offset);
-  if (offset > w.next) w.at = w.next = offset;  // skipped past what it read ahead
+  w.at = offset;
+  w.next = std::max(w.next, offset);
   windows.push_back(w);
 }
 
@@ -49,12 +62,14 @@ void ReadAhead::retire() {
 
 void ReadAhead::queue(uint64_t chunk, uint64_t length) {
   for (auto w = windows.rbegin(); w != windows.rend(); ++w) {
-    for (auto lacks = lacking(*this, *w, length); lacks > 0 && w->next < length; --lacks) {
-      const size_t n = std::min(chunk, length - w->next);
+    auto gap = lacking(*this, *w, length);
+    for (; gap.blocks > 0 && gap.offset < gap.end; --gap.blocks) {
+      const size_t n = std::min(chunk, gap.end - gap.offset);
       std::vector<uint8_t> bytes = std::exchange(spare, {});
       bytes.resize(n);
-      blocks.push_back({this, generation, w->id, w->next, std::move(bytes)});
-      w->next += n;
+      blocks.push_back({this, generation, w->id, gap.offset, std::move(bytes)});
+      gap.offset += n;
+      w->next = std::max(w->next, gap.offset);
     }
   }
 }
@@ -73,5 +88,5 @@ size_t ReadAhead::take(void* out, uint64_t count) {
 
 bool ReadAhead::wantsBlocks(uint64_t length) const {
   return std::any_of(windows.begin(), windows.end(),
-                     [&](const Window& w) { return lacking(*this, w, length) > 0; });
+                     [&](const Window& w) { return lacking(*this, w, length).blocks > 0; });
 }

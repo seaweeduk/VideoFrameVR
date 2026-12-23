@@ -1,6 +1,7 @@
 #include "menu_parts.h"
 
 #include "menu_stash.h"
+#include "menu_sources.h"
 #include "stash.h"
 
 // The media server in the navigation column and on the Settings page: its
@@ -73,43 +74,29 @@ std::string stashJoined(const std::vector<std::string>& parts, const char* betwe
   return out;
 }
 
-// After Library and Offline: Stash, a section as they are, its pages
-// and then the pinned lists as places under it, as far as there is room,
-// the last row then opening all of them. A label cut off shows in full in
-// its tooltip.
-void StashPages::layoutNavigation(Impl& m, double y, double bottom) {
+Menu::Impl::NavSource StashPages::source(Impl& m) {
   StashMenu& st = state(m);
   const StashStrings& t = strings().stash;
   const bool scenes = m.page_ == Menu::Impl::Page::StashScenes;
   const bool allPins = scenes && st.showsFull(StashFull::Pins);
   const int pin = allPins ? -1 : shownPin(m);
-  auto row = [&](const std::string& label, Menu::Impl::Icon icon, bool chosen, bool place,
-                 std::function<void()> open) {
-    Button& b = m.navRow(label, icon, chosen, y, place, std::move(open));
-    if (m.textWidth(label, b.fontSize, false) > m.navLabelWidth(b)) b.tooltip = label;
-    y += b.h + kit::kSpacePiece;
-  };
-  const Menu::Impl::Page page = m.page_;
-  row(t.group, Menu::Impl::Icon::Layers, false, false, [&m] { showHome(m); });
-  row(t.navHome, Menu::Impl::Icon::Home, page == Menu::Impl::Page::StashHome, true, [&m] { showHome(m); });
-  row(t.navScenes, Menu::Impl::Icon::Film, scenes && !allPins && !st.pinShown(), true,
-      [&m] { showOwnScenes(m); });
-  row(t.navPerformers, Menu::Impl::Icon::People,
-      page == Menu::Impl::Page::StashPerformers || page == Menu::Impl::Page::StashPerformer, true,
-      [&m] { showPerformers(m); });
-  row(t.navStudios, Menu::Impl::Icon::Building,
-      page == Menu::Impl::Page::StashStudios || page == Menu::Impl::Page::StashStudio, true,
-      [&m] { showStudios(m); });
-  // The last needs no gap after it.
-  const int fit =
-      std::max(0, static_cast<int>((bottom - y + kit::kSpacePiece) / (kPlaceRowH + kit::kSpacePiece)));
+  const Page page = m.page_;
+  NavSource source{"stash", t.group, Icon::Layers, {
+      {"home", t.navHome, Icon::Home, page == Page::StashHome, [&m] { showHome(m); }},
+      {"scenes", t.navScenes, Icon::Film, scenes && !allPins && !st.pinShown(), [&m] { showOwnScenes(m); }},
+      {"performers", t.navPerformers, Icon::People,
+       page == Page::StashPerformers || page == Page::StashPerformer, [&m] { showPerformers(m); }},
+      {"studios", t.navStudios, Icon::Building,
+       page == Page::StashStudios || page == Page::StashStudio, [&m] { showStudios(m); }}}, 1};
   const int count = static_cast<int>(st.pins.size());
-  const int shown = count <= fit ? count : std::max(0, fit - 1);
+  const int shown = std::min(8, count);
   for (int i = 0; i < shown; ++i)
-    row(st.pins[i].name, Menu::Impl::Icon::Pin, pin == i, true, [&m, i] { openPin(m, i); });
-  if (shown < count && fit > 0)
-    row(stashPrinted(t.allPins, count), Menu::Impl::Icon::Pin, allPins || pin >= shown, true,
-        [&m] { showFull(m, StashFull::Pins); });
+    source.pages.push_back({"pin:" + st.pins[i].name, st.pins[i].name, Icon::Pin, scenes && pin == i,
+                            [&m, i] { openPin(m, i); }});
+  if (shown < count)
+    source.pages.push_back({"pins", stashPrinted(t.allPins, count), Icon::Pin, allPins || (scenes && pin >= shown),
+                            [&m] { showFull(m, StashFull::Pins); }});
+  return source;
 }
 
 // After first-run setup's Not now, with no server set up: one "Use Stash?"

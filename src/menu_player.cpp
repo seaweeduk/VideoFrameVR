@@ -1,57 +1,57 @@
 #include "menu_parts.h"
+#include "menu_player_tools.h"
 #include "menu_style.h"
 
 #include "menu_stash.h"
 #include "platform.h"
+#include "skip_prompt.h"
 
 #include <pango/pangocairo.h>
 
 #include <ctime>
 #include <random>
 
-// The playback strip: along the top the clock,
-// the tabs that open the larger panels above it and what is playing; across
-// the strip a band that is the timeline, with the file name and the time on
-// it; under it the tools on the left, the transport in the middle, then
-// what happens at the end of a video, delete and the volume on the right.
-// It is always there while the menu is open and never moves.
+// The playback strip stays put while the menu is open. Below the tabs
+// and timeline sit the tools (menu_player_tools.cpp) and transport.
 
 namespace {
 
-// Whether a video's sizes differ in what they show: some VR, some a flat
-// picture (StreamSource::format).
-bool mixedPictures(const StreamQualities& qualities) {
-  const auto& sources = qualities.sources;
-  return qualities.anyVr() &&
-         std::any_of(sources.begin(), sources.end(), [](const StreamSource& s) { return s.flat(); });
-}
-
-// Its size, and when the video's sizes differ in what they show, which.
-std::string qualityLabel(const StreamSource& source, bool mixed, const Strings& t) {
-  std::string label = std::to_string(source.lines) + "p" + (source.fps > 30 ? std::to_string(source.fps) : "");
-  if (mixed && source.format) label += std::string(" ") + (source.flat() ? t.streamFlat : t.streamVr);
-  return label;
-}
-
-std::string upper(std::string s) {
-  std::transform(s.begin(), s.end(), s.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-  return s;
-}
-
-// The headset's battery as its number shows it, and below what it turns red
-// while not charging.
+// The battery turns red below kBatteryLow while not charging.
 std::string percentText(const BatteryLevel& battery) { return std::to_string(battery.percent) + " %"; }
 constexpr int kBatteryLow = 20;
 
-// The codecs the Frame decodes in hardware: AV1 too where its decoder takes it.
-bool hardwareCodec(const std::string& codec, bool av1) {
-  return codec == "h264" || codec == "hevc" || (av1 && codec == "av1");
+std::string softwareReason(const MenuView& view, const Strings& t) {
+  const auto& codec = view.playback.videoCodec;
+  const bool supported = codec == "h264" || codec == "hevc" || (codec == "av1" && view.hardwareAv1);
+  if (!kStandaloneHeadset || supported) return t.softwareDecoding.unavailable;
+  char reason[256];
+  std::snprintf(reason, sizeof(reason), t.softwareDecoding.noHardware, stripCodec(codec).c_str());
+  return reason;
 }
 
-// Whether an A-B loop is set: both points, apart (mpv ignores a loop whose
-// points are equal).
-bool loopSet(const PlaybackState& p) { return p.loopStart && p.loopEnd && *p.loopStart != *p.loopEnd; }
+// A provider announces only an output that has shown a picture. Keep it
+// visible during negotiation, and drop the codec and rate first if tight.
+std::vector<std::string> summaries(const MenuView& view) {
+  const auto& p = view.playback;
+  std::string size, codec, rate;
+  if (view.stream) {
+    if (!view.stream->playing) return {};
+    size = streamOutputText(*view.stream->playing);
+  } else if (view.videoWidth > 0) {
+    size = std::to_string(view.videoWidth) + " × " + std::to_string(view.videoHeight);
+  }
+  if (!p.videoCodec.empty() && !view.photo)
+    codec = stripCodec(p.videoCodec) + (p.pixelFormat.find("10") != std::string::npos ? " 10-bit" : "");
+  if (p.fps > 0 && !view.photo) {
+    char fps[32];
+    std::snprintf(fps, sizeof(fps), "%.3g fps", p.fps);
+    rate = fps;
+  }
+  auto pair = [](const std::string& a, const std::string& b) {
+    return a.empty() ? b : b.empty() ? a : a + " · " + b;
+  };
+  return {pair(pair(size, codec), rate), pair(size, rate), view.stream ? size : rate};
+}
 
 // The loop's part on the band: a bracket at its start and one at its end,
 // lighter between them, a little shorter than the band. With only its start
@@ -64,7 +64,7 @@ void drawLoopPart(cairo_t* cr, const PlaybackState& p) {
     return onPixel(std::clamp(kLeft + (kRight - kLeft) * t / p.duration, kLeft + in, kRight - in));
   };
   // mpv loops between the two, whichever comes first.
-  const bool both = loopSet(p);
+  const bool both = stripLoopSet(p);
   const double x0 = at(both ? std::min(*p.loopStart, *p.loopEnd) : *p.loopStart);
   const double x1 = both ? at(std::max(*p.loopStart, *p.loopEnd)) : x0;
   // Inside the band: a bracket's arms at its ends go no further.
@@ -137,7 +137,6 @@ void Menu::Impl::layoutMain() {
 // or closing it if it is open; labels; what is playing; Quit at the end.
 void Menu::Impl::layoutStripTop(StripLayout& strip) {
   const Strings& t = text();
-  const PlaybackState& p = view_.playback;
   using namespace strip;
   strip.beginTabs(kLeft + kInset + textWidth("00:00", kClockSize, false) + kit::kSpace);
   auto tab = [&](Icon icon, const char* label, bool open, std::function<void()> show) -> Button& {
@@ -179,19 +178,6 @@ void Menu::Impl::layoutStripTop(StripLayout& strip) {
   if (view_.appFps > 0)
     strip_.infoRight -= textWidth(std::to_string(view_.appFps) + " FPS", kInfoSize, false) + kit::kSpace;
 
-  // What is playing: "5760 × 2880 · HEVC 10-bit · 59.9 fps" (the format is on
-  // the video settings).
-  std::string size, codec, rate;
-  if (view_.videoWidth > 0)
-    size = std::to_string(view_.videoWidth) + " × " + std::to_string(view_.videoHeight);
-  if (!p.videoCodec.empty() && !view_.photo)
-    codec = upper(p.videoCodec) + (p.pixelFormat.find("10") != std::string::npos ? " 10-bit" : "");
-  if (p.fps > 0 && !view_.photo) {  // photos report a meaningless 1 fps
-    char fps[32];
-    std::snprintf(fps, sizeof(fps), "%.3g fps", p.fps);
-    rate = fps;
-  }
-
   // Labels after the tabs, where they fit: software decoding in red, its
   // reason in the tooltip; a found update, or else a crash the run before,
   // as the way to its button in Settings, in the summary's place.
@@ -202,18 +188,11 @@ void Menu::Impl::layoutStripTop(StripLayout& strip) {
     strip_.infoX += width + kit::kSpace;
     return &b;
   };
+  if (view_.skip)
+    chip(skipLabel(*view_.skip, t), false, [offer = *view_.skip] { return skipCommand(offer); });
   if (view_.softwareDecoding) {
-    if (Button* b = chip(t.softwareDecoding.label, true, [] { return MenuCommand{}; })) {
-      // The Frame decodes only H.264 and HEVC in hardware.
-      if (kStandaloneHeadset && !hardwareCodec(p.videoCodec, view_.hardwareAv1)) {
-        char reason[256];
-        std::snprintf(reason, sizeof(reason), t.softwareDecoding.noHardware,
-                      upper(p.videoCodec).c_str());
-        b->tooltip = reason;
-      } else {
-        b->tooltip = t.softwareDecoding.unavailable;
-      }
-    }
+    if (Button* b = chip(t.softwareDecoding.label, true, [] { return MenuCommand{}; }))
+      b->tooltip = softwareReason(view_, t);
   }
   // The video's funscript: red while no device plays it, and the way to
   // its settings.
@@ -241,15 +220,9 @@ void Menu::Impl::layoutStripTop(StripLayout& strip) {
                              else showPage(Page::Settings);
                              return MenuCommand{};
                            });
-  // What is playing in the room left, without the codec, then the size, if
-  // it doesn't fit.
   strip_.infoText.clear();
   if (!notice) {
-    for (const auto& parts : {std::vector<std::string>{size, codec, rate},
-                              std::vector<std::string>{size, rate}, std::vector<std::string>{rate}}) {
-      std::string text;
-      for (const std::string& s : parts)
-        if (!s.empty()) text += (text.empty() ? "" : " · ") + s;
+    for (const auto& text : summaries(view_)) {
       if (textWidth(text, kInfoSize, false) <= strip_.infoRight - strip_.infoX) {
         strip_.infoText = text;
         break;
@@ -402,139 +375,10 @@ void Menu::Impl::layoutTransport(StripLayout& strip) {
   }
 }
 
-// The tools left of the transport: recenter, the running video's rating,
-// the audio track, subtitles and chapters, each opening its list above it,
-// and Loop part.
-void Menu::Impl::layoutTools(StripLayout& strip) {
-  const Strings& t = text();
-  const PlaybackState& p = view_.playback;
-  double x = strip::kLeft;
-  auto tool = [&](Icon icon, const std::string& tip, std::function<MenuCommand()> action,
-                  bool on) -> Button& {
-    Button& b = strip.round(x, icon, tip, std::move(action), on);
-    x += b.w + strip::kButtonGap;
-    return b;
-  };
-  std::vector<std::pair<Dropdown, size_t>> opens;  // each list and its opener
-  auto listTool = [&](Icon icon, const std::string& tip, Dropdown d) {
-    Button& b = tool(icon, tip, [this, d] {
-      openList_.toggle(d);
-      return MenuCommand{};
-    }, openList_.is(d));
-    b.opens = d;
-    opens.emplace_back(d, buttons_.size() - 1);
-  };
-  tool(Icon::Recenter, t.recenter, command(MenuCommand::Recenter), false);
-  // A link is its content's video only while it plays: its stars rate that
-  // video by its id, so stars let go of after it closes don't rate the
-  // address, and wait for the record (its first play makes it).
-  if (!view_.currentFile.empty() && !view_.recordless && !view_.photo && library_ &&
-      library_->available() && (!view_.streaming || current_.id)) {
-    Button& stars = strip.stars(x, view_.currentFile, current_.rating);
-    if (view_.streaming) stars.ratingVideo = current_.id;
-    x += StripLayout::kStarsW + strip::kButtonGap;
-  }
-
-  const auto& qualities = view_.streamQualities;
-  const bool mixed = qualities && mixedPictures(*qualities);
-  if (qualities && qualities->sources.size() > 1)
-    listTool(Icon::StreamQuality,
-             std::string(t.streamQuality) + ": " + qualityLabel(qualities->choose(view_.streamHeight), mixed, t),
-             Dropdown::StreamQuality);
-
-  // The selected tracks, named in the tooltips. The audio and subtitle lists
-  // are only there when there is something to choose from.
-  const Track* audio = nullptr;
-  const Track* subtitle = nullptr;
-  int audioTracks = 0;
-  bool anySubtitles = false;
-  for (const Track& track : p.tracks) {
-    if (track.type == "audio") ++audioTracks;
-    anySubtitles = anySubtitles || track.type == "sub";
-    if (track.selected && track.type == "audio") audio = &track;
-    if (track.selected && track.type == "sub") subtitle = &track;
-  }
-  if (audioTracks > 1 && !view_.photo) {
-    std::string label = audio ? audioFormat(p, *audio, t) : t.noAudio;
-    if (audio) label += " (" + std::string(t.track) + " " + std::to_string(audio->id) + ")";
-    listTool(Icon::Audio, label, Dropdown::Audio);
-  }
-  if (anySubtitles && !view_.photo) {
-    listTool(Icon::Subtitles,
-             std::string(t.subtitles) + ": " + (subtitle ? trackName(*subtitle) : std::string(t.off)),
-             Dropdown::Subtitles);
-  }
-  // Not a live stream's: its times aren't a timeline's.
-  if (p.chapters.size() > 1 && !view_.photo && !view_.live) {
-    listTool(Icon::Chapters,
-             std::string(t.chapter) + " " + std::to_string(std::max(0, p.chapter) + 1) + "/" +
-                 std::to_string(p.chapters.size()),
-             Dropdown::Chapters);
-  }
-  // Loop part, where there is a timeline to loop on (a live stream's isn't
-  // one): its tooltip says what the next press does; lit while a loop is set.
-  if (!view_.photo && !view_.live && p.duration > 0) {
-    const char* tip = !p.loopStart ? t.tipLoopFrom : !p.loopEnd ? t.tipLoopTo : t.tipLoopOff;
-    tool(Icon::LoopPart, tip, command(MenuCommand::CycleLoop), loopSet(p));
-  }
-
-  // The open list, above its button.
-  const auto open = std::find_if(opens.begin(), opens.end(),
-                                 [&](const auto& o) { return openList_.is(o.first); });
-  if (open == opens.end()) return;
-  const Button opener = buttons_[open->second];
-  std::vector<StripLayout::Item> items;
-  auto item = [&](const std::string& label, const std::string& sub, bool chosen,
-                  std::function<MenuCommand()> action) {
-    StripLayout::Item e;
-    e.label = label;
-    e.sub = sub;
-    e.chosen = chosen;
-    e.action = [this, action] {
-      openList_.close();
-      return action();
-    };
-    items.push_back(e);
-  };
-  if (openList_.is(Dropdown::StreamQuality)) {
-    const auto& best = view_.streamBest ? qualities->choose(view_.streamHeight) : qualities->sources.front();
-    item(t.bestQuality, qualityLabel(best, mixed, t), view_.streamBest, command(MenuCommand::SetStreamHeight, 0));
-    for (const auto& source : qualities->sources)
-      item(qualityLabel(source, mixed, t), "", !view_.streamBest && source.lines == view_.streamHeight,
-           command(MenuCommand::SetStreamHeight, source.lines));
-  } else if (openList_.is(Dropdown::Chapters)) {
-    // Up to 15 chapters around the current one.
-    const int count = static_cast<int>(p.chapters.size());
-    const int first = std::clamp(p.chapter - 7, 0, std::max(0, count - 15));
-    for (int i = first; i < std::min(count, first + 15); ++i) {
-      const Chapter& c = p.chapters[i];
-      item(std::to_string(i + 1) + "." + (c.title.empty() ? "" : "  " + c.title),
-           formatTime(c.time), i == p.chapter, command(MenuCommand::SeekTo, c.time));
-    }
-  } else if (openList_.is(Dropdown::Audio)) {
-    for (const Track& track : p.tracks)
-      if (track.type == "audio")
-        item(trackName(track), upper(track.codec), track.selected,
-             command(MenuCommand::SelectAudio, static_cast<double>(track.id)));
-  } else {
-    item(t.off, "", subtitle == nullptr, command(MenuCommand::SelectSubtitle, 0));
-    for (const Track& track : p.tracks)
-      if (track.type == "sub")
-        item(trackName(track), "", track.selected,
-             command(MenuCommand::SelectSubtitle, static_cast<double>(track.id)));
-    item(std::string(t.subtitleFromFile) + " …", "", false, [this] {
-      openFiles(FileKind::Subtitle);
-      return MenuCommand{};
-    });
-  }
-  strip.list(opener, items);
-}
-
 // The tabs' panel "Main menu": the browser where it was last.
 void Menu::Impl::showBrowser() {
   if (showListPage(lastBrowserPage_)) return;
-  // The Relay page goes with its setting.
-  showPage(lastBrowserPage_ == Page::Relay ? Page::Files : lastBrowserPage_);
+  showPage(kPages[static_cast<int>(lastBrowserPage_)].fallback);
 }
 
 void Menu::Impl::showPlayedFrom() {
@@ -572,16 +416,6 @@ bool Menu::Impl::showListPage(Page page) {
   if (!kind.showAgain || ((kind.is & PageKind::kStash) && !(stash_ && stashMenu_))) return false;
   return kind.showAgain(*this);
 }
-
-std::string trackName(const Track& track, const Strings& t) {
-  std::string s = !track.title.empty() ? track.title
-                  : !track.lang.empty() ? track.lang
-                                        : std::string(t.track) + " " + std::to_string(track.id);
-  if (!track.title.empty() && !track.lang.empty()) s += " (" + track.lang + ")";
-  return s;
-}
-
-std::string Menu::Impl::trackName(const Track& track) const { return ::trackName(track, text()); }
 
 double Menu::Impl::seekLineY() const { return strip::kBandY + strip::kBandH / 2; }
 
@@ -777,7 +611,7 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
     }
     drawAccentFill(cr, x, kBandY, w * fraction, kBandH, 0.92, kit::kCorner, w);
     if (p.loopStart && !view_.live) drawLoopPart(cr, p);
-    if (p.chapters.size() > 1 && !view_.live) {
+    if (stripChapters(p) && !view_.live) {
       for (const Chapter& c : p.chapters)
         if (c.time > 0 && c.time < p.duration)
           cairo_rectangle(cr, std::clamp(x + w * c.time / p.duration, x + kit::kCorner, x + w - kit::kCorner) - 1,

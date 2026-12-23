@@ -2,6 +2,7 @@
 #include "menu_style.h"
 
 #include "menu_relay.h"
+#include "menu_movietv.h"
 #include "menu_controls.h"
 #include "menu_setup.h"
 #include "menu_stash.h"
@@ -267,6 +268,7 @@ Menu::Impl::ViewChanges Menu::Impl::compareView(const MenuView& view) {
                        a.loopEnd != b.loopEnd;
   // Its bar (pointed to seek) and Go to live come and go.
   const bool changed =
+      view.movieTv->revision != view_.movieTv->revision ||
       la.start.has_value() != lb.start.has_value() || la.offer != lb.offer ||
       la.behind.has_value() != lb.behind.has_value() || la.ended != lb.ended ||
       (!view.live && std::abs(a.duration - b.duration) > 0.5) || a.title != b.title ||
@@ -467,6 +469,7 @@ void Menu::Impl::pollFoldersAndLibrary() {
 void Menu::Impl::update(const MenuView& view) {
   const auto [accent, ticked, playing, changed] = compareView(view);
   updateBeforeSwap(view, accent, changed);
+  MovieTvPages::advance(*this, view);
   commitView(view, accent, changed, playing, ticked);
   advanceBackgroundWork();
   pollFoldersAndLibrary();

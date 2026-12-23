@@ -22,6 +22,10 @@ void MenuServices::addDownload(const std::string& location, uint64_t size, const
   offline->add(location, size, oshash, root);
 }
 
+void MenuServices::addMovie(const MovieTvPlay& play, const MovieTvTitle& title, const std::string& root) const {
+  offline->addMovie(play, title, root);
+}
+
 void MenuServices::cancelDownload(int64_t id) const { offline->cancel(id); }
 
 void MenuServices::removeDownload(int64_t id) const { offline->remove(id); }

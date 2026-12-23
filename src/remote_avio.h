@@ -13,9 +13,9 @@ extern "C" {
 
 struct AVFormatContext;
 
-// Background input for FFmpeg from a remote file, a Stash scene, the first
-// clip of a disc image or a signed HTTP link. Keep it alive until after
-// close_input().
+// Background input for FFmpeg from a remote file (remote.h), a server stream
+// (stash_stream.h), or a disc image's main title (bluray.h: its first clip,
+// local or remote). Keep it alive until after close_input().
 class RemoteAvio {
  public:
   RemoteAvio();
@@ -29,7 +29,8 @@ class RemoteAvio {
   static int read(void* opaque, uint8_t* out, int count);
   static int64_t seek(void* opaque, int64_t offset, int whence);
   int64_t size() const;
-  // Scene and disc clips use mpv's callbacks. None for a plain local file.
+  // What it reads: a remote file, or a scene's or a disc's clip through its
+  // callbacks; none for a local file.
   std::variant<std::monostate, std::unique_ptr<remote::File>, mpv_stream_cb_info, std::unique_ptr<Http>> source_;
   AVIOContext* io_ = nullptr;
   AVIOInterruptCB interrupt_{};
