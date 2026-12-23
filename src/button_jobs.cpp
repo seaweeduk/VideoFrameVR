@@ -201,12 +201,13 @@ void ButtonJobs::trackJob(Job job, const PlaybackState& p, JobAction& action) {
     }
   } else if (chosen >= 0) {
     lastSubtitle = tracks[chosen]->id;
+    subtitleLoad = player.loadCount();
     c = {MenuCommand::SelectSubtitle, 0};
     action.said = printed(said.switched, words.subtitles, words.off);
   } else if (!tracks.empty()) {
     const Track* on = tracks[0];
     for (const Track* t : tracks)
-      if (t->id == lastSubtitle) on = t;
+      if (subtitleLoad == player.loadCount() && t->id == lastSubtitle) on = t;
     c = {MenuCommand::SelectSubtitle, static_cast<double>(on->id)};
     action.said = printed(said.switched, words.subtitles, trackName(*on, words).c_str());
   } else {

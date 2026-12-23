@@ -87,6 +87,7 @@ class ButtonJobs {
   // opacity, each video's last see-through value however it was set, for
   // this run (by its library id, else where it is).
   int64_t lastSubtitle = 0;
+  uint64_t subtitleLoad = 0;
   std::unordered_map<std::string, int> lastSeeThrough;
   std::string seeThroughFile;
   int seeThroughSeen = 100;

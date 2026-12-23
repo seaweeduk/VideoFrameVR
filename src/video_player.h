@@ -7,6 +7,7 @@
 #include "seek_queue.h"
 #include "spatial_output.h"
 #include "subtitle_picture.h"
+#include "track_choices.h"
 #include "video_format.h"
 #include "video_export.h"
 #include "video_texture.h"
@@ -47,7 +48,14 @@ class VideoPlayer {
   // Opens a file, from `start` seconds on (mpv's start option: no visible seek).
   void load(const std::string& path, double start = 0);
   // A lead-in holds sound and picture together from the first room frame.
-  void load(const std::string& path, double start, double leadIn);
+  void load(const std::string& path, double start, double leadIn,
+            std::optional<TrackChoices> choices = TrackChoices{});
+  // A decoder retry keeps this open's choices, not its track numbers.
+  void retry(const std::string& path, double start);
+  // The file's identity arrived after load(). An intervening user choice wins.
+  void restoreTracks(TrackChoices choices);
+  // Only explicit selections confirmed by the player since the last call.
+  std::optional<TrackChoices> takeTrackChanges();
   void roomShown();
   double leadInRemaining() const;
   bool showLoadingNotice() const;
@@ -286,6 +294,16 @@ class VideoPlayer {
   void retryVideoTarget();
   void stopFailedPlayback();
   void addSidecarSubtitles();
+  bool submitSubtitle(uint64_t reply, const char** cmd);
+  void resetTracks();
+  void loadMedia(const std::string& path, double start, double leadIn);
+  void updateTracks(std::vector<Track> tracks);
+  void applyTrackChoices();
+  bool waitingForTracks() const;
+  void attachSubtitle(const std::string& path, bool restoring);
+  struct Selection;
+  void selectTrack(Selection& pick, int64_t id);
+  void selectionReply(const mpv_event* ev);
   bool updateVideoSize(const mpv_node& params, bool preparing = false);
   void logPixelPath(int64_t displayW, int64_t displayH, int maxSize, int levels);
   void updateMipmaps(SharedImage* image);
@@ -319,7 +337,7 @@ class VideoPlayer {
   void returnFrames();
   void giveBackFrames();
   // Sends a loadfile command; its reply names mpv's playlist entry for it.
-  void loadFile(const char** cmd);
+  void loadFile(std::string url, std::string options);
   void requestSeek(const SeekQueue::SeekRequest& request);
   void sendSeek();       // the waiting request, if nothing holds it back
   bool videoReleaseComplete();
@@ -370,6 +388,26 @@ class VideoPlayer {
     std::string url, title, lang;
   };
   std::future<std::vector<Sidecar>> sidecarSubtitles_;
+  // One entry per accepted sub-add, even after cancellation or a new pick.
+  std::vector<uint64_t> subtitleAdds_;
+  // One request per kind. Only its own tagged reply can advance it; an
+  // observed track change (including mpv's defaults) never counts as a pick.
+  struct Selection {
+    enum class Stage { Initial, Queued, RestoreFile, AddFile, Select, Done };
+    Stage stage = Stage::Initial;
+    uint64_t reply = 0;
+    int64_t id = 0;
+    std::string file;
+    bool attaching() const { return stage == Stage::RestoreFile || stage == Stage::AddFile; }
+  };
+  struct TrackSelection {
+    std::optional<TrackChoices> remembered;
+    TrackChoices changes;
+    Selection audio, subtitle;
+    std::vector<std::string> files;  // subtitles added by hand this load
+    size_t sidecars = 0;  // outstanding sub-add replies
+  } tracks_;
+  uint64_t trackRequest_ = 0;
   bool hardwareAv1_ = false;  // hwdec-codecs includes AV1
   std::atomic<bool> remoteFailed_{false};  // a remote file's read, or Stash's stream
   // Why playback failed: the last file didn't close in time (the load goes
@@ -416,11 +454,16 @@ class VideoPlayer {
   SubtitleExport subtitles_;
   std::optional<double> cacheWaitSince_;  // seconds, steady clock: mpv paused for its cache
   // How far the file of the last load() got: nothing asked (stop()); the
-  // load postponed while the slept decoder lets go (PlayerSleep); loadfile
+  // load postponed while the slept decoder lets go (PlayerSleep) or the
+  // last file's subtitle additions finish (Draining); loadfile
   // sent; mpv answered it (countedEntry_); started it; loaded it, and it
   // stays loaded while it plays. Times are seconds, steady clock.
   struct Idle {};
   struct Postponed {};
+  struct Draining {
+    double at;
+    std::string url, options;
+  };
   struct Sent {
     double at;
   };
@@ -435,8 +478,9 @@ class VideoPlayer {
   struct Loaded {
     double at;
     bool restarted = false, sized = false, positionKnown = false;
+    bool trackListPending = true;  // prefer this load's own reply to an observation
   };
-  using Opening = std::variant<Idle, Postponed, Sent, Answered, Started, Loaded>;
+  using Opening = std::variant<Idle, Postponed, Draining, Sent, Answered, Started, Loaded>;
   Opening opening_;
   // A file opened paused for a lead-in. playback_.paused is the user's
   // choice, applied once this load (not the previous file) reaches Loaded.
@@ -457,9 +501,11 @@ class VideoPlayer {
   // Postponed, as between a loadfile and its file loading, nothing of it is
   // known, and the commands that would reach the last file are refused.
   bool lastFileOnly() const {
-    return std::holds_alternative<Idle>(opening_) || std::holds_alternative<Postponed>(opening_);
+    return std::holds_alternative<Idle>(opening_) || postponed();
   }
-  bool postponed() const { return std::holds_alternative<Postponed>(opening_); }
+  bool postponed() const {
+    return std::holds_alternative<Postponed>(opening_) || std::holds_alternative<Draining>(opening_);
+  }
   void forgetLastFile();
   // The new file's first frame: waited for (loading()); drawn, and shown from
   // the next showRendered() on; shown, or waited for no longer.

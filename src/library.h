@@ -3,6 +3,7 @@
 #include "folder_listing.h"
 #include "oshash.h"
 #include "remote.h"  // remote::Entry
+#include "track_choices.h"
 #include "video_memory.h"  // VideoSettings
 
 #include <atomic>
@@ -49,8 +50,9 @@ struct LibraryChange {
   bool carryOver = false;  // ... and those from videos.conf, for a video without any
   VideoSettings carriedValue;
   int64_t carriedRecord = 0;
+  TrackChoices tracks;
   bool empty() const {
-    return !rating && plays == 0 && !resume && !duration && !settingsParts && !carryOver;
+    return !rating && plays == 0 && !resume && !duration && !settingsParts && !carryOver && tracks.empty();
   }
   void merge(const LibraryChange& later);
   // The settings a video gets from this, if it has `own` (null: none).
@@ -63,7 +65,7 @@ struct LibraryChange {
 // link, by its address, so a moved or renamed file keeps its history and
 // copies of one file share it. An http(s) link is known by its content
 // while it is open, once its fingerprint (range_fingerprint.h) says what
-// that is; by its address a link keeps its settings alone. So does a
+// that is; by its address a link keeps settings and track choices. So does a
 // browser's unfinished download (isPartialDownload()), under its path: it is
 // never fingerprinted, as its content keeps changing. Records earlier
 // versions kept for YouTube videos ("youtube:<id>") stay in the file as
@@ -123,6 +125,10 @@ class Library {
   VideoRecord video(int64_t id) const;
   // The video's own settings; false if the library has none for it.
   bool settings(const std::string& location, VideoSettings& settings) const;
+  // Null while the file's identity could still bring a choice. A link's
+  // choices always belong to its address, even after a successful range read.
+  std::optional<TrackChoices> trackChoices(const std::string& location) const;
+  void rememberTracks(const std::string& location, const TrackChoices& changes);
   // Every fingerprinted video (not streams) by its oshash, with the format
   // chosen for it in the player, if one was.
   std::unordered_map<std::string, std::optional<VideoFormat>> formatsByHash() const;
@@ -172,7 +178,8 @@ class Library {
   // recorded; any other waits for the next change to read it again. An
   // http(s) link is fingerprinted on a thread of its own, and the link open
   // before it is closed: what waits goes to its content's video once the
-  // fingerprint comes, else to its address, which keeps its settings alone.
+  // fingerprint comes, else to its address. Track choices always stay at
+  // the address.
   void open(const std::string& location);
   // ... has stopped playing: an open link is no longer awaited or its
   // content's (opened again, it is fingerprinted again). Nothing for
@@ -245,6 +252,9 @@ class Library {
   uint64_t generation_ = 0;
   int64_t lastId_ = 0;  // the highest video id: new ones count on from it
   std::unordered_map<int64_t, Video> videos_;
+  // Only videos with explicit choices. Each queued write shares an immutable snapshot.
+  std::unordered_map<int64_t, std::shared_ptr<const TrackChoices>> tracks_;
+  bool hasFileTracks_ = false;  // only choices keyed by content can require a fingerprint
   std::unordered_map<std::string, int64_t> byHash_, byStream_;  // video ids
   std::unordered_map<std::string, File> files_;                 // by path
   std::unordered_map<std::string, std::string> located_;        // locate()'s oshashes
