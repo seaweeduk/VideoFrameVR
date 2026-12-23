@@ -25,6 +25,10 @@ constexpr uint32_t kColumns = 576, kRows = 324;
 // (hdr_peak_reduce.frag's): fewer, larger blocks leave the GPU waiting on
 // each pixel's reads.
 constexpr uint32_t kReducedColumns = 32, kReducedRows = 18;
+// hdr_peak_reduce.frag's kBlock, which it takes two pixels at a time.
+constexpr uint32_t kBlock = 18;
+static_assert(kColumns == kReducedColumns * kBlock && kRows == kReducedRows * kBlock && kBlock % 2 == 0,
+              "hdr_peak_reduce.frag's blocks");
 constexpr int kSlots = 3;  // measurements in flight at most
 constexpr VkDeviceSize kSlotBytes = kReducedColumns * kReducedRows * 2 * sizeof(float);
 // Measurements at most about this many a second: every frame up to 31 fps,
@@ -124,15 +128,16 @@ HdrPeak::~HdrPeak() {
   std::vector<VkPipelineLayout> layouts{layout_, tp10Layout_, reduceLayout_};
   std::vector<VkRenderPass> passes{pass_, reducePass_};
   std::vector<VkFramebuffer> framebuffers{framebuffer_, reduceFramebuffer_};
-  VkSampler sampler = sampler_;
+  VkSampler sampler = sampler_, gridSampler = gridSampler_;
   VkDescriptorSetLayout setLayout = setLayout_;
-  gpu_->retire([d, pipelines, layouts, passes, sampler, setLayout, framebuffers] {
+  gpu_->retire([d, pipelines, layouts, passes, sampler, gridSampler, setLayout, framebuffers] {
     for (VkPipeline p : pipelines)
       if (p) vkDestroyPipeline(d, p, nullptr);
     for (VkPipelineLayout l : layouts)
       if (l) vkDestroyPipelineLayout(d, l, nullptr);
     if (setLayout) vkDestroyDescriptorSetLayout(d, setLayout, nullptr);
     if (sampler) vkDestroySampler(d, sampler, nullptr);
+    if (gridSampler) vkDestroySampler(d, gridSampler, nullptr);
     for (VkFramebuffer f : framebuffers)
       if (f) vkDestroyFramebuffer(d, f, nullptr);
     for (VkRenderPass p : passes)
@@ -199,6 +204,13 @@ bool HdrPeak::initReduce() {
                            "HDR peak sums pass") ||
       !createOffscreenFramebuffer(gpu, reducePass_, reduced_.view, kReducedColumns, kReducedRows,
                                   reduceFramebuffer_, "HDR peak sums framebuffer"))
+    return false;
+  VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+  sampler.magFilter = sampler.minFilter = VK_FILTER_NEAREST;
+  sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+  sampler.addressModeU = sampler.addressModeV = sampler.addressModeW =
+      VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+  if (!gpu.check(vkCreateSampler(gpu.device(), &sampler, nullptr, &gridSampler_), "HDR peak grid sampler"))
     return false;
   VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   info.setLayoutCount = 1;
@@ -359,7 +371,7 @@ void HdrPeak::recordReduce(VkCommandBuffer cmd, int slot) {
   vkCmdSetViewport(cmd, 0, 1, &viewport);
   vkCmdSetScissor(cmd, 0, 1, &begin.renderArea);
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, reducePipeline_);
-  VkDescriptorImageInfo grid{sampler_, image_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+  VkDescriptorImageInfo grid{gridSampler_, image_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
   write.dstBinding = 0;
   write.descriptorCount = 1;
