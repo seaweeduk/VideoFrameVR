@@ -20,7 +20,7 @@
  };
  
  struct avio_cookie {
-@@ -275,6 +277,16 @@ typedef struct lavf_priv {
+@@ -275,6 +277,17 @@ typedef struct lavf_priv {
  
      AVDictionary *av_opts;
  
@@ -33,11 +33,12 @@
 +    int num_mvc_dep_q, num_mvc_base_q;
 +    int64_t mvc_dep_pos;    // the last dependent view packet's
 +    bool mvc_eof;
++    int mvc_preroll;        // remaining allowance for leading base packets
 +
      // Proxying nested streams.
      struct nested_stream *nested;
      int num_nested;
-@@ -639,6 +651,38 @@ static void guess_and_set_vobsub_name(st
+@@ -639,6 +652,41 @@ static void guess_and_set_vobsub_name(st
      talloc_free(tmp);
  }
  
@@ -50,7 +51,10 @@
 +
 +static bool is_mvc_ts_stream(lavf_priv_t *priv, AVStream *st, int pid)
 +{
++    // Exclude ordinary AVC (0x1b) on the same PID. A registration
++    // descriptor can replace the MVC stream type (0x20) in codec_tag.
 +    return st->id == pid && st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO &&
++           (pid != MVC_DEPENDENT_PID || st->codecpar->codec_tag != 0x1b) &&
 +           matches_avinputformat_name(priv, "mpegts");
 +}
 +
@@ -59,7 +63,7 @@
 +{
 +    if (!is_mvc_ts_stream(priv, st, MVC_DEPENDENT_PID))
 +        return false;
-+    if (priv->mvc_ts && st->codecpar->codec_id == AV_CODEC_ID_NONE)
++    if (priv->mvc_ts && st->codecpar->codec_id == AV_CODEC_ID_BIN_DATA)
 +        return true;
 +    // Found too late to be joined; its packets aren't usable alone.
 +    if (st->codecpar->codec_id != AV_CODEC_ID_H264)
@@ -76,7 +80,7 @@
  static void select_tracks(struct demuxer *demuxer, int start)
  {
      lavf_priv_t *priv = demuxer->priv;
-@@ -655,6 +699,13 @@ static void select_tracks(struct demuxer
+@@ -655,6 +703,13 @@ static void select_tracks(struct demuxer
          }
          st->discard = selected ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
      }
@@ -90,7 +94,7 @@
  }
  
  static inline const uint8_t *mp_av_stream_get_side_data(const AVStream *st,
-@@ -775,6 +826,12 @@ static void handle_new_stream(demuxer_t
+@@ -775,6 +830,12 @@ static void handle_new_stream(demuxer_t
          break;
      }
      case AVMEDIA_TYPE_VIDEO: {
@@ -103,7 +107,7 @@
          sh = demux_alloc_sh_stream(STREAM_VIDEO);
  
          if ((st->disposition & AV_DISPOSITION_ATTACHED_PIC) &&
-@@ -835,6 +892,14 @@ static void handle_new_stream(demuxer_t
+@@ -835,6 +896,14 @@ static void handle_new_stream(demuxer_t
          // AVI uses decode-order indices as DTS and needs the compensation.
          sh->codec->avi_dts = matches_avinputformat_name(priv, "avi");
  
@@ -118,7 +122,7 @@
          break;
      }
      case AVMEDIA_TYPE_SUBTITLE: {
-@@ -1467,6 +1532,8 @@ static int demux_open_lavf(demuxer_t *de
+@@ -1467,6 +1536,8 @@ static int demux_open_lavf(demuxer_t *de
  
      demuxer->priv = priv;
      priv->stream = demuxer->stream;
@@ -127,21 +131,21 @@
  
      priv->opts = mp_get_config_group(priv, demuxer->global, &demux_lavf_conf);
      struct demux_lavf_opts *lavfdopts = priv->opts;
-@@ -1619,6 +1686,21 @@ static int demux_open_lavf(demuxer_t *de
+@@ -1619,6 +1690,21 @@ static int demux_open_lavf(demuxer_t *de
  
      priv->avfc = avfc;
  
-+    // A 3D Blu-ray's dependent view (stream type 0x20) holds no picture
-+    // FFmpeg's H.264 parser recognizes, so it would join all of it into one
-+    // packet: take its PES packets as they are instead (no codec, no
-+    // parser). The base view's packets are what the parser makes them.
++    // Keep the dependent view's PES packets intact. The H.264 parser
++    // would join them all into one packet, and NONE lets the TS demuxer
++    // guess a codec (sometimes audio). BIN_DATA avoids both while the
++    // stream stays video. The base view still uses the H.264 parser.
 +    for (int n = 0; n < avfc->nb_streams; n++) {
 +        AVStream *st = avfc->streams[n];
 +        if (is_mvc_ts_stream(priv, st, MVC_DEPENDENT_PID) &&
 +            st->codecpar->codec_id == AV_CODEC_ID_H264)
 +        {
 +            MP_VERBOSE(demuxer, "3D (MVC) transport stream.\n");
-+            st->codecpar->codec_id = AV_CODEC_ID_NONE;
++            st->codecpar->codec_id = AV_CODEC_ID_BIN_DATA;
 +            priv->mvc_ts = true;
 +        }
 +    }
@@ -149,7 +153,7 @@
      bool probeinfo = lavfdopts->probeinfo != 0;
      switch (lavfdopts->probeinfo) {
      case -2: probeinfo = priv->avfc->nb_streams == 0; break;
-@@ -1662,6 +1744,17 @@ static int demux_open_lavf(demuxer_t *de
+@@ -1662,6 +1748,17 @@ static int demux_open_lavf(demuxer_t *de
      }
 
      add_new_streams(demuxer);
@@ -167,7 +171,7 @@
      build_editions(demuxer);
  #if LIBAVFORMAT_VERSION_INT >= AV_VERSION_INT(60, 19, 100)
      handle_stream_groups(demuxer);
-@@ -1750,6 +1843,133 @@ fail:
+@@ -1750,6 +1847,138 @@ fail:
      return -1;
  }
  
@@ -186,6 +190,7 @@
 +    priv->num_mvc_dep_q = priv->num_mvc_base_q = 0;
 +    priv->mvc_dep_pos = -1;
 +    priv->mvc_eof = false;
++    priv->mvc_preroll = 0;
 +}
 +
 +// Whether a base view's packet starts an IDR picture.
@@ -204,12 +209,19 @@
 +}
 +
 +// The next base view's packet, joined with the dependent view's of the same
-+// DTS (or alone, which the decoder treats as damage).
++// DTS, or alone if there is no match.
 +static bool mvc_join(lavf_priv_t *priv, AVPacket *pkt)
 +{
 +    while (priv->num_mvc_base_q) {
 +        AVPacket *base = priv->mvc_base_q[0];
 +        AVPacket *dep = priv->num_mvc_dep_q ? priv->mvc_dep_q[0] : NULL;
++        if (!dep && !priv->mvc_eof && priv->num_mvc_base_q < MVC_MAX_WAITING)
++            return false;
++        // Seeking into a dependent extent skips its first pictures. The
++        // following base extent starts at the beginning. Only that leading
++        // run before the first dependent DTS is expected to lack a match.
++        if (!dep || priv->mvc_eof || base->dts == AV_NOPTS_VALUE || base->dts >= dep->dts)
++            priv->mvc_preroll = 0;
 +        if (dep && dep->dts == base->dts) {
 +            // It may go on in the next packet (read_frame()): whole once
 +            // another one starts.
@@ -225,9 +237,6 @@
 +            av_packet_free(&priv->mvc_dep_q[0]);
 +            MP_TARRAY_REMOVE_AT(priv->mvc_dep_q, priv->num_mvc_dep_q, 0);
 +            continue;
-+        } else if (!dep && !priv->mvc_eof &&
-+                   priv->num_mvc_base_q < MVC_MAX_WAITING) {
-+            return false;
 +        }
 +        av_packet_move_ref(pkt, base);
 +        av_packet_free(&priv->mvc_base_q[0]);
@@ -301,7 +310,7 @@
  static bool demux_lavf_read_packet(struct demuxer *demux,
                                     struct demux_packet **mp_pkt)
  {
-@@ -1764,7 +1984,7 @@ static bool demux_lavf_read_packet(struc
+@@ -1764,7 +1993,7 @@ static bool demux_lavf_read_packet(struc
  
      AVPacket *pkt = av_packet_alloc();
      MP_HANDLE_OOM(pkt);
@@ -310,7 +319,7 @@
      update_read_stats(demux);
      if (r < 0) {
          av_packet_free(&pkt);
-@@ -1804,6 +2024,20 @@ static bool demux_lavf_read_packet(struc
+@@ -1804,6 +2033,20 @@ static bool demux_lavf_read_packet(struc
          return true; // don't signal EOF if skipping a packet
      }
  
@@ -331,7 +340,18 @@
      // Never send additional frames for streams that are a single frame.
      if (stream->image && priv->format_hack.first_frame_only && pkt->pos != 0) {
          av_packet_free(&pkt);
-@@ -1895,6 +2129,8 @@ static void demux_drop_buffers_lavf(demu
+@@ -1824,6 +2067,10 @@ static bool demux_lavf_read_packet(struc
+     dp->duration = pkt->duration * av_q2d(st->time_base);
+     dp->pos = pkt->pos;
+     dp->keyframe = pkt->flags & AV_PKT_FLAG_KEY;
++    if (priv->mvc_preroll && pkt->stream_index == priv->mvc_base) {
++        dp->mvc_preroll = true;
++        priv->mvc_preroll--;
++    }
+     dp->is_wrapped_avframe = st->codecpar->codec_id == AV_CODEC_ID_WRAPPED_AVFRAME;
+     if (dp->is_wrapped_avframe) {
+         mp_require(dp->buffer);
+@@ -1895,6 +2142,8 @@ static void demux_drop_buffers_lavf(demu
      lavf_priv_t *priv = demuxer->priv;
      if (!priv->stream || priv->stream->seekable)
          av_seek_frame(priv->avfc, -1, 0, 1);
@@ -340,7 +360,7 @@
      demux_flush(demuxer);
      if (priv->stream)
          stream_drop_buffers(priv->stream);
-@@ -1980,6 +2216,21 @@ static void demux_seek_lavf(demuxer_t *d
+@@ -1980,6 +2229,22 @@ static void demux_seek_lavf(demuxer_t *d
          }
      }
  
@@ -353,6 +373,7 @@
 +    {
 +        AVStream *st = priv->avfc->streams[priv->mvc_dep];
 +        seek_stream = priv->mvc_dep;
++        priv->mvc_preroll = MVC_MAX_WAITING;
 +        if (avsflags & AVSEEK_FLAG_BACKWARD)
 +            seek_pts_av -= MVC_SEEK_BACK * AV_TIME_BASE;
 +        seek_pts_av = av_rescale(seek_pts_av, st->time_base.den,
@@ -362,7 +383,7 @@
      int r = av_seek_frame(priv->avfc, seek_stream, seek_pts_av, avsflags);
      if (r < 0 && (avsflags & AVSEEK_FLAG_BACKWARD)) {
          // When seeking before the beginning of the file, and seeking fails,
-@@ -2008,6 +2259,7 @@ static void demux_close_lavf(demuxer_t *
+@@ -2008,6 +2273,7 @@ static void demux_close_lavf(demuxer_t *
  {
      lavf_priv_t *priv = demuxer->priv;
      if (priv) {
@@ -370,6 +391,25 @@
          // This will be a dangling pointer; but see below.
          AVIOContext *leaking = priv->avfc ? priv->avfc->pb : NULL;
          avformat_close_input(&priv->avfc);
+--- a/demux/packet.h
++++ b/demux/packet.h
+@@ -47,5 +47,6 @@ typedef struct demux_packet {
+     bool keyframe;
++    bool mvc_preroll : 1;   // base view before the first dependent DTS after a seek
+
+     // backward playback
+     bool back_restart : 1;  // restart point (reverse and return previous frames)
+     bool back_preroll : 1;  // initial discarded frame for smooth decoder reinit
+--- a/demux/packet.c
++++ b/demux/packet.c
+@@ -202,6 +202,7 @@ void demux_packet_copy_attribs(struct demux_packet *dst, struct demux_packet *src)
+     dst->codec = src->codec;
+     dst->back_restart = src->back_restart;
+     dst->back_preroll = src->back_preroll;
++    dst->mvc_preroll = src->mvc_preroll;
+     dst->keyframe = src->keyframe;
+     dst->stream = src->stream;
+ }
 --- a/demux/stheader.h
 +++ b/demux/stheader.h
 @@ -162,6 +162,7 @@ struct mp_codec_params {
@@ -822,9 +862,7 @@
 +#include "video/decode/mvc/mvc_rewrite.h"
 +#include "vd_mvc.h"
 +
-+// Access units whose timestamps are kept until their pictures are decoded:
-+// the rewrite holds up to 16, the decoder's reorder delay and pipeline some
-+// more.
++// Keep timestamps across the rewrite's 16 held units and decoder reordering.
 +#define AU_RING 256
 +
 +// Access units dropped in a row (no dependent view, or no usable restart
@@ -1043,6 +1081,8 @@
 +    }
 +    if (!queue_pictures(m, pics, count))
 +        st = MVC_NO_MEMORY;
++    if (st == MVC_DROPPED && pkt->mvc_preroll)
++        return true; // Keep any parameter sets without counting a lost pair.
 +    if (st == MVC_OK) {
 +        if (!count) // Held pictures and preroll don't establish recovery yet.
 +            return true;
