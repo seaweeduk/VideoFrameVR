@@ -1615,6 +1615,18 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.looking = "正在查找%s…";
   s.relay.notFound = "找不到%s。请检查它是否已在电脑上运行，以及两者是否在同一网络中。";
   s.relay.several = "请选择要与%s一起使用的电脑。";
+  s.relay.devices = "设备";
+  s.relay.both = "可以只设置一台设备，也可以两台都设置。";
+  s.relay.setup = "开始设置";
+  s.relay.manage = "管理";
+  s.relay.open = "打开 Relay";
+  s.relay.addPc = "添加电脑";
+  s.relay.chooseDevice = "选择设备，查看可用的视频来源。";
+  s.relay.starting = "正在启动 Relay…";
+  s.relay.expired = "验证码已过期。";
+  s.relay.settings = "Relay 设置";
+  s.relay.localSources = "来源 · 这台 Frame";
+  s.relay.removeChannel = "移除";
   s.relay.morePcs = "更多电脑";
   s.relay.choosePc = "选择电脑";
   s.relay.chooseRelay = "选择 Relay";
@@ -1649,6 +1661,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.localPending = "订阅更改尚未同步。";
   s.relay.preferred = "%s（首选）";
   s.relay.prefer = "设为首选";
+  s.relay.preferHint = "Relay 启动时，如果这台电脑可用，会优先连接到这台电脑。";
+  s.relay.connectToShare = "连接到%s后即可共享订阅。";
   s.relay.subscriptions = "订阅";
   s.relay.share = "共享订阅";
   s.relay.shareHint = "合并两个列表，每次连接时同步新增和取消的订阅。与这台电脑配对的所有头显都能看到它的列表。请仅与同住的家人共享。";
@@ -1699,6 +1713,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.end = "已显示全部结果";
   s.relay.broadcasts = "全部直播回放";
   s.relay.watching = "%s 人正在观看";
+  s.relay.browseFailed = "无法加载此页面。";
   s.relay.sources = "来源";
   s.relay.sourceOptions = "来源选项";
   s.relay.closeSources = "关闭来源";

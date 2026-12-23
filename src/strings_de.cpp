@@ -1617,6 +1617,19 @@ Strings germanStrings(const Strings& english) {
   s.relay.looking = "Suche %s …";
   s.relay.notFound = "%s nicht gefunden. Prüfe, ob es auf deinem PC läuft und ob beide im selben Netzwerk sind.";
   s.relay.several = "Wähle einen PC für %s.";
+  s.relay.devices = "Geräte";
+  s.relay.both = "Richte eines oder beide ein.";
+  s.relay.setup = "Einrichten";
+  s.relay.manage = "Verwalten";
+  s.relay.open = "Relay öffnen";
+  s.relay.addPc = "PC hinzufügen";
+  s.relay.pc = "PC";
+  s.relay.chooseDevice = "Wähle ein Gerät, um seine Quellen zu sehen.";
+  s.relay.starting = "Relay wird gestartet…";
+  s.relay.expired = "Dieser Code ist abgelaufen.";
+  s.relay.settings = "Relay-Einstellungen";
+  s.relay.localSources = "Quellen · Dieses Frame";
+  s.relay.removeChannel = "Entfernen";
   s.relay.morePcs = "Weitere PCs";
   s.relay.choosePc = "PC auswählen";
   s.relay.chooseRelay = "Relay auswählen";
@@ -1651,6 +1664,8 @@ Strings germanStrings(const Strings& english) {
   s.relay.localPending = "Änderungen an den Abos stehen noch aus.";
   s.relay.preferred = "%s (bevorzugt)";
   s.relay.prefer = "Zuerst versuchen";
+  s.relay.preferHint = "Beim Start von Relay diesen PC verwenden, wenn er verfügbar ist.";
+  s.relay.connectToShare = "Verbinde dich mit %s, um Abos zu teilen.";
   s.relay.subscriptions = "Abos";
   s.relay.share = "Abos teilen";
   s.relay.shareHint = "Beide Listen zusammenführen und bei jeder Verbindung neue und entfernte Abos abgleichen. "
@@ -1706,6 +1721,7 @@ Strings germanStrings(const Strings& english) {
   s.relay.end = "Ende der Ergebnisse";
   s.relay.broadcasts = "Alle Übertragungen";
   s.relay.watching = "%s Zuschauer";
+  s.relay.browseFailed = "Diese Seite konnte nicht geladen werden.";
   s.relay.sources = "Quellen";
   s.relay.sourceOptions = "Quellenoptionen";
   s.relay.closeSources = "Quellen schließen";

@@ -1617,6 +1617,19 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.looking = "%sを探しています…";
   s.relay.notFound = "%sが見つかりません。PCで起動しているか、両方が同じネットワークにあるか確認してください。";
   s.relay.several = "%sで使用するPCを選んでください。";
+  s.relay.devices = "デバイス";
+  s.relay.both = "どちらか一方、または両方を設定してください。";
+  s.relay.setup = "セットアップ";
+  s.relay.manage = "管理";
+  s.relay.open = "Relayを開く";
+  s.relay.addPc = "PCを追加";
+  s.relay.pc = "PC";
+  s.relay.chooseDevice = "デバイスを選ぶと、そのデバイスのソースが表示されます。";
+  s.relay.starting = "Relayを起動中…";
+  s.relay.expired = "このコードの有効期限が切れました。";
+  s.relay.settings = "Relayの設定";
+  s.relay.localSources = "ソース · このFrame";
+  s.relay.removeChannel = "削除";
   s.relay.morePcs = "他のPC";
   s.relay.choosePc = "PCを選択";
   s.relay.chooseRelay = "Relayを選択";
@@ -1651,6 +1664,8 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.localPending = "登録の変更が保留中です。";
   s.relay.preferred = "%s（優先）";
   s.relay.prefer = "優先する";
+  s.relay.preferHint = "Relayの起動時に、このPCが利用可能なら優先して接続します。";
+  s.relay.connectToShare = "チャンネル登録を共有するには、%sに接続してください。";
   s.relay.subscriptions = "チャンネル登録";
   s.relay.share = "チャンネル登録を共有";
   s.relay.shareHint = "両方のリストを統合し、接続するたびに登録や解除を反映します。"
@@ -1702,6 +1717,7 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.end = "結果は以上です";
   s.relay.broadcasts = "すべての配信";
   s.relay.watching = "%s 人が視聴中";
+  s.relay.browseFailed = "このページを読み込めませんでした。";
   s.relay.sources = "ソース";
   s.relay.sourceOptions = "ソースの設定";
   s.relay.closeSources = "ソースを閉じる";
