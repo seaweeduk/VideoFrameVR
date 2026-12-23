@@ -1,0 +1,33 @@
+Media servers and privacy
+
+VideoFrameVR can look for Plex, Jellyfin and Emby servers on your local
+network. When you link a Plex account, VideoFrameVR sends Plex.tv a device
+identifier, app and platform details and a request for the servers available
+to your account. It can contact Plex.tv again to refresh connection details.
+When you connect to a shared Plex server or download from it, VideoFrameVR
+may also contact Plex.tv to check your Plex Pass and download permissions.
+If you use Plex Relay, your stream passes through Plex. See Plex's privacy
+policy at https://www.plex.tv/about/privacy-legal/.
+
+Your server receives sign-in and device information, searches, requests for
+artwork, subtitles and media, and playback reports including what you watch
+and where you stop. The server operator may see this activity. If you use
+HTTP, others on the network may also see your sign-in details and activity.
+
+VideoFrameVR stores server addresses, account and device identifiers and
+access tokens on this device so you can reconnect. It also saves artwork,
+downloads and playback progress locally. When you reconnect, it can sync
+offline progress with your server. Forget server removes the saved sign-in
+for that server and cancels unfinished downloads. You can choose whether
+to keep offline copies and progress. Forgetting a server does not erase
+its record of your activity.
+
+If you choose Send to developer in Share logs, VideoFrameVR uploads an
+encrypted report with recent logs and selected playback settings. Logs
+from a local VideoFrameVR Relay may include video titles, IDs and channel
+names. The uploaded report expires after seven days.
+
+Plex, Plex Pass, Plex.tv and Plex Media Server are trademarks of Plex and
+used under a license. The Emby name and logo belong to Emby, LLC.
+VideoFrameVR is an independent client and is not affiliated with or
+endorsed by Plex, the Jellyfin Project or Emby, LLC.
