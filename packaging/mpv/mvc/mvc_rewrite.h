@@ -12,8 +12,10 @@
  *
  * Input: one access unit per call holding both views' NAL units (base view
  * first or not), Annex B or length-prefixed, as an MKV block or a transport
- * stream's two views joined by DTS give it. NAL units the rewrite doesn't
- * need (SEI, delimiters, Blu-ray's type 24, end of sequence) are dropped.
+ * stream's two views joined by DTS give it. While waiting to start, an
+ * immediate recovery point SEI can identify an independently decodable
+ * pair. The rewrite emits it as a new IDR period and omits any B pictures
+ * that precede it in display order. SEI is not passed through.
  *
  * Output: pictures in decoding order, each in Annex B with an access unit
  * delimiter first and, before an IDR, the SPS and PPSs it needs. The decoder
@@ -48,8 +50,8 @@
  * copy in one IDR period) make mvc_rewrite return MVC_UNSUPPORTED from then
  * on: play the base view as 2D (an H.264 decoder ignores the dependent
  * view's NAL units). A damaged access unit (unparsable header, missing view
- * or picture, frame_num gap, lost reference) returns MVC_DROPPED, as does
- * everything after it until the next IDR access unit.
+ * or picture, frame_num gap, lost reference) returns MVC_DROPPED. Pairs
+ * skipped until the next IDR or usable recovery point return MVC_WAITING.
  *
  * Cost, measured on a 1080p 3D Blu-ray on one desktop core (i7-12700K):
  * 30 to 50 us per access unit (median), under 0.15 ms for 99%, 0.3 ms at
@@ -81,9 +83,10 @@ struct mvc_picture {
 
 enum mvc_status {
     MVC_OK,           // the access unit was taken
-    MVC_DROPPED,      // it was dropped: damaged, or waiting for an IDR
+    MVC_DROPPED,      // damaged
+    MVC_WAITING,      // skipped a pair while waiting for a restart point
     MVC_UNSUPPORTED,  // can't be rewritten: play the base view in 2D
-    MVC_NO_MEMORY,    // it was dropped; the next IDR resyncs
+    MVC_NO_MEMORY,    // dropped; the next restart point resyncs
 };
 
 struct mvc_rewriter;
@@ -109,8 +112,8 @@ enum mvc_status mvc_rewrite(struct mvc_rewriter *r, const uint8_t *data,
 void mvc_rewriter_flush(struct mvc_rewriter *r, const struct mvc_picture **out,
                         int *count);
 
-// Seek: forget all pictures, held ones too, and wait for the next IDR access
-// unit. Parameter sets already seen are kept.
+// Seek: forget all pictures, held ones too, and wait for the next IDR or
+// usable recovery point. Parameter sets already seen are kept.
 void mvc_rewriter_reset(struct mvc_rewriter *r);
 
 // Why the last call returned MVC_UNSUPPORTED or MVC_DROPPED (static text).
