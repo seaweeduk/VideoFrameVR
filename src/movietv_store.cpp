@@ -4,6 +4,7 @@
 #include "file_util.h"
 #include "server_http.h"
 #include "server_json.h"
+#include "skip_mode.h"
 
 #include <glib.h>
 #include <sys/stat.h>
@@ -114,6 +115,9 @@ MovieTvServer readServer(const json& j) {
   if (cap != j.end() && cap->is_number_unsigned() && cap->get<uint64_t>() <= kMaxStreamKbps)
     s.preferences.capKbps = cap->get<int>();
   if (auto quality = streamQualityFromName(text(j, "quality"))) s.preferences.quality = *quality;
+  parseSkipMode(text(j, "skipIntro"), s.skip.intro);
+  parseSkipMode(text(j, "skipCredits"), s.skip.credits);
+  s.skip.creditsSeen = flag(j, "creditsSeen");
   return s;
 }
 
@@ -132,10 +136,12 @@ json writeServer(const MovieTvServer& s) {
           {"grantBinding", s.credentials.grantBinding}, {"shared", s.shared},
           {"enabled", s.enabled}, {"mode", mode}, {"addresses", std::move(addresses)}, {"typed", s.typed},
           {"unverifiedHost", s.unverifiedHost}, {"qualityCap", s.preferences.capKbps},
-          {"quality", streamQualityName(s.preferences.quality)}};
+          {"quality", streamQualityName(s.preferences.quality)},
+          {"skipIntro", skipModeName(s.skip.intro)}, {"skipCredits", skipModeName(s.skip.credits)}};
   if (linkedShare(s) && s.credentials.plexAccount) j["plexAccount"] = *s.credentials.plexAccount;
   if (!s.alias.empty()) j["alias"] = s.alias;
   if (!s.loginName.empty()) j["loginName"] = s.loginName;
+  if (s.skip.creditsSeen) j["creditsSeen"] = true;
   return j;
 }
 

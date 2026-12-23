@@ -220,6 +220,7 @@ struct MenuViewLayout {
   RemoteControlStatus remoteControlStatus;  // ... and how it is doing
   bool relay = false;          // VideoFrameVR Relay (Settings::relay) ...
   RelayStatus relayStatus;  // ... and where the link stands
+  SkipMode twitchMuted = SkipMode::Floating;
   AppLockView appLock;          // the app lock: a PIN set, what its page asks for (app_lock.h)
   std::string downloadsTo;      // Settings::downloadsTo
   // The strip's delete button (docs/alpha/delete-file.md): not shown
@@ -227,6 +228,7 @@ struct MenuViewLayout {
   // from Stash's stream: Send to Stash off, or Stash not answering.
   enum class Deletable : uint8_t { No, Yes, NeedsSendToStash, StashDown } deletable = Deletable::No;
   std::optional<SkipOffer> skip;
+  std::shared_ptr<const TitleTimeline> timeline;
   // The other media server setups, including those switched off (MenuViewCopies).
   const std::vector<StashSettings>* otherServers = defaultShown<std::vector<StashSettings>>();
 };
@@ -249,8 +251,8 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                 relayStatus, appLock,
-                 downloadsTo, deletable, skip, otherServers] = v;
+                 relayStatus, twitchMuted, appLock,
+                 downloadsTo, deletable, skip, timeline, otherServers] = v;
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                     packedAlpha, maskFormat, maskLayers,
@@ -266,8 +268,8 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                    relayStatus, appLock,
-                    downloadsTo, deletable, skip, *otherServers);
+                    relayStatus, twitchMuted, appLock,
+                    downloadsTo, deletable, skip, timeline, *otherServers);
   };
   return fields(a) == fields(b);
 }

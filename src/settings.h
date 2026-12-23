@@ -11,6 +11,7 @@
 #include "performance_preset.h"
 #include "script_player.h"
 #include "stash_settings.h"
+#include "title_timeline.h"
 #include "video_section.h"
 
 #include <iosfwd>

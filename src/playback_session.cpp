@@ -51,7 +51,12 @@ PlaybackSession::PlaybackSession(VideoPlayer& player, Settings& settings, Librar
       stash(stash), scripts(scripts), running(running), menu(menu), notices(notices),
       photoPreloader(photoPreloader), seekPreview(seekPreview), deletion(deletion),
       passthrough(passthrough), stickSeek(stickSeek), gestureInput(gestureInput),
-      gestureHost(gestureHost), controlInput(controlInput), movieTv(movieTv), afterChosen(settings.afterVideo) {
+      gestureHost(gestureHost), controlInput(controlInput), movieTv(movieTv),
+      skip_([this](TitleSegment::Kind kind) {
+        if (kind == TitleSegment::Kind::Muted) return this->settings.twitchMuted;
+        return stream_ ? this->movieTv.skipMode(stream_->server(), kind) : SkipMode::Floating;
+      }),
+      afterChosen(settings.afterVideo) {
   applyAfterVideo();
 }
 
@@ -154,6 +159,7 @@ void PlaybackSession::open(const OpenRequest& request) {
   nextPhoto = {};
   running.saveUnsaved();
   keepResume();  // as the outgoing video's own request asked
+  if (request.stream) movieTv.noteMarkers(*request.stream);
   if (request.movie) reporter_.open(request.movie->report, request.movie->checkpoint);
   else reporter_.stop();
   library.close(running.currentFile);
@@ -233,6 +239,8 @@ void PlaybackSession::open(const OpenRequest& request) {
     applyAfterVideo();
     load.tracks = request.tracks;
     if (stream_) load = stream_->load();
+    else load.timeline = request_.timeline;
+    if (load.start.value_or(0) > 0) skip_.seeked();
     player.load(load, inCinema() ? leadIn : 0,
                 !stream_ && ordinaryTracks(request) ? library.trackChoices(path) : TrackChoices{});
     previewInput(load);
@@ -308,37 +316,26 @@ bool PlaybackSession::streamPending() const {
   return stream_ && stream_->view()->pending.has_value();
 }
 
-void PlaybackSession::SegmentSkip::update(const TitleTimeline& timeline, std::optional<double> position) {
-  if (!position) return hide();
-  if (stage != Stage::Idle && contains(*position)) return;
-  reset();
-  // mpv can report the exact seek target, then settle on a frame up to
-  // 5 ms earlier. Don't offer another skip that lands on the same frame.
-  constexpr double kExactSeekTolerance = 0.005;
-  for (const auto& s : timeline.segments) {
-    if (s.begin > *position) break;
-    if (*position < s.end - kExactSeekTolerance) {
-      segment = s;
-      ++generation;
-      stage = Stage::Offered;
-      break;
-    }
-  }
-}
-
 bool PlaybackSession::skipReady(const PlaybackStatus& current) const {
-  return current.video && !current.live && !current.ended && !current.loading && !current.seeking &&
-         !current.buffering && current.failure == PlaybackFailure::None && player.positionKnown() &&
-         !player.asleep() && !stickSeek.active() && !stickSeek.held() && !neighbor && !movieTv.opening() &&
-         stream_ && stream_->view()->playing && !streamPending() && stream_->connected();
+  // A link's last muted block may need clipping to the actual recording.
+  return current.video && !current.live && current.duration > 0 && !current.ended && !current.loading &&
+         !current.seeking && !current.buffering && current.failure == PlaybackFailure::None && player.positionKnown() &&
+         !player.asleep() && !stickSeek.active() && !stickSeek.held() && !menu.dragging() &&
+         !(gestureInput.changing() && gestureInput.gesture().value == GestureValue::Scrub) &&
+         !neighbor && !movieTv.opening() &&
+         (!stream_ || (stream_->view()->playing && !streamPending() && stream_->connected()));
 }
 
 std::optional<SkipOffer> PlaybackSession::skipOffer() const {
-  if (skip_.stage != SegmentSkip::Stage::Offered) return {};
   // An earlier command this frame may already have sought or changed inputs.
-  const auto current = status();
-  if (!skipReady(current) || !skip_.contains(current.position)) return {};
-  return SkipOffer{skip_.segment.kind, skip_.generation};
+  auto offer = skip_.offer(player.playback().position);
+  if (!offer || !skipReady(status())) return {};
+  return offer;
+}
+
+void PlaybackSession::skipTo(double target) {
+  resumeWait = ResumeWait::None;
+  player.seekTo(target, true);
 }
 
 void PlaybackSession::pollStream(double now) {
@@ -554,14 +551,12 @@ bool PlaybackSession::handle(const MenuCommand& c) {
       userSeeked();
       player.seekBy(c.value);
       break;
-    case MenuCommand::SkipSegment:
-      if (const auto offer = skipOffer(); offer && offer->generation == c.skipGeneration) {
-        userSeeked();
-        const auto& p = player.playback();
-        const double target = skip_.take(p.duration);
-        if (target > p.position) player.seekTo(target, true);
-      }
+    case MenuCommand::SkipSegment: {
+      const auto current = status();
+      if (!skipReady(current)) break;
+      if (auto target = skip_.click(c.skipGeneration, current.position)) skipTo(*target);
       break;
+    }
     case MenuCommand::SeekTo: {
       userSeeked();
       // Chapters, and short jumps along the seek bar, land exactly; a long
@@ -720,17 +715,20 @@ void PlaybackSession::countPlay(bool opened) {
       retry && glfwGetTime() >= retry->rearmAt && status().moving)
     streamRetry = Original{};
   if (stream_ && opened) stream_->picture(player, movieTv);
-  if (request_.movie) {
+  const auto& timeline = stream_ ? stream_->load().timeline : request_.timeline;
+  if (request_.movie || timeline) {
     const auto current = status();
-    if (stream_ && stream_->load().timeline) {
-      const auto& timeline = *stream_->load().timeline;
-      if (!timeline.segments.empty())
-        skip_.update(timeline, skipReady(current) ? std::optional{current.position} : std::nullopt);
+    if (request_.movie) {
+      const auto refresh = player.streamRefresh();
+      reporter_.update({current, opened, player.positionKnown(), opened && stream_ ? stream_->target() : nullptr,
+                        refresh && refresh->partEnded});
+      if (stream_ && current.ended && !current.seeking && !current.buffering) stream_->ended(player);
     }
-    const auto refresh = player.streamRefresh();
-    reporter_.update({current, opened, player.positionKnown(), opened && stream_ ? stream_->target() : nullptr,
-                      refresh && refresh->partEnded});
-    if (stream_ && current.ended && !current.seeking && !current.buffering) stream_->ended(player);
+    if (timeline && !timeline->segments.empty() && resumeWait == ResumeWait::None && skipReady(current)) {
+      const auto& p = player.playback();
+      const bool advancing = current.moving && !p.loopStart && !p.loopEnd && afterVideo() != AfterVideo::Repeat;
+      if (auto target = skip_.update(*timeline, {current.position, current.duration, advancing})) skipTo(*target);
+    }
   }
   if (stream_) stream_->saveTrackChanges(player, library, running.currentFile);
   else if (auto changes = player.takeTrackChanges(); changes && ordinaryTracks(request_))
@@ -803,10 +801,12 @@ void PlaybackSession::pollRecord(bool libraryChanged) {
   // A user seek or more than three seconds of playback ends this open's resume.
   // It goes to the keyframe before the point: an exact seek would decode
   // from there to the point first, seconds on the Frame at 8K.
+  if (resumeWait != ResumeWait::None && videoOpened && glfwGetTime() - videoOpenedAt >= 3)
+    resumeWait = ResumeWait::None;
   if (resumeWait == ResumeWait::Due && videoOpened) {
     resumeWait = ResumeWait::None;
-    if (settings.resume && resumeAt > 0 && glfwGetTime() - videoOpenedAt < 3 &&
-        player.playback().position < 3) {
+    if (settings.resume && resumeAt > 0 && player.playback().position < 3) {
+      skip_.seeked();
       player.seekTo(resumeAt, false);
       std::printf("Resuming at %s\n", clockTime(resumeAt).c_str());
     }
@@ -1097,6 +1097,7 @@ void PlaybackSession::fill(MenuView& view) const {
   view.streamQualities = running.currentFile.empty() ? nullptr : request_.qualities;
   view.stream = streamView();
   view.movieAbout = request_.movie && !running.currentFile.empty() ? request_.movie->about : nullptr;
+  view.timeline = request_.timeline;
   view.skip = skipOffer();
   view.streamHeight = player.source().lines;
   view.streamBest = !settings.streamHeight;

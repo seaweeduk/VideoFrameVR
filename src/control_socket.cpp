@@ -244,6 +244,15 @@ const char* modeName(StreamMode mode) {
   return "";
 }
 
+const char* skipKind(TitleSegment::Kind kind) {
+  switch (kind) {
+    case TitleSegment::Kind::Intro: return "intro";
+    case TitleSegment::Kind::Credits: return "credits";
+    case TitleSegment::Kind::Muted: return "muted";
+  }
+  return "";
+}
+
 // The wire view contains only the ids needed for changes, never a load or
 // even the display names and codecs in the menu's choice list.
 nlohmann::ordered_json streamJson(const StreamView& view) {
@@ -299,8 +308,7 @@ nlohmann::ordered_json statusJson(const ControlSocket::Status& from) {
   if (!from.locked) {
     if (const auto stream = from.session.streamView()) j["stream"] = streamJson(*stream);
     if (const auto skip = from.session.skipOffer())
-      j["skip"] = {{"kind", skip->kind == MovieTvSegment::Kind::Intro ? "intro" : "credits"},
-                   {"generation", skip->generation}};
+      j["skip"] = {{"kind", skipKind(skip->kind)}, {"generation", skip->generation}};
   }
   j["loadCount"] = from.player.loadCount();
   if (from.player.counting()) {
@@ -458,6 +466,14 @@ void ControlSocket::answer(Client& client, const char* begin, const char* end, C
     if (line.size() != 3 + answer.size() || alias == line.end() || !alias->is_string())
       return fail("expected a saved server and a name");
     c.movieTvAlias = std::make_shared<const std::string>(alias->get<std::string>());
+  }
+  if (c.type == MenuCommand::SetMovieTvSkipIntro || c.type == MenuCommand::SetMovieTvSkipCredits ||
+      c.type == MenuCommand::SetTwitchMuted) {
+    const auto mode = line.find("option");
+    const size_t fields = c.type == MenuCommand::SetTwitchMuted ? 2 : 3;
+    if (line.size() != fields + answer.size() || mode == line.end() || !mode->is_number_integer())
+      return fail(c.type == MenuCommand::SetTwitchMuted ? "expected a skip option"
+                                                      : "expected a saved server and a skip option");
   }
   if (c.type == MenuCommand::SkipSegment) {
     const auto generation = line.find("generation");

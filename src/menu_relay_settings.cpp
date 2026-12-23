@@ -212,7 +212,7 @@ void Menu::Impl::RelaySettingsLayout::sources(Group& group) {
       return;
     }
     size_t shown = 0;
-    for (size_t i = 0; i < summary->actions.size() && shown < 5; ++i) {
+    for (size_t i = 0; i < summary->actions.size() && shown < 3; ++i) {
       const auto& a = summary->actions[i];
       if (a.source.empty() || a.input != relay::SourcesPage::Action::Input::None) continue;
       ++shown;
@@ -278,6 +278,8 @@ void Menu::Impl::RelaySettingsLayout::layout(M::PageLayout& page) {
     m.addLabel(head.x + head.w - label - 24, y, label, 84, name, 25, true);
   }
   sources(right);
+  auto muted = page.groupAt(1, x + w + kit::kSpace, page.bottom(1) + kit::kSpace, full - w, m.text().twitchMuted);
+  m.layoutTwitchMuted(muted);
 }
 
 void RelayMenu::Devices::discover(const std::vector<RelayStatus::Found>& pcs) {

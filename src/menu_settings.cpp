@@ -5,6 +5,7 @@
 #include "menu_stash.h"
 #include "platform.h"
 #include "settings.h"
+#include "skip_mode.h"
 #include "value_ranges.h"
 
 #include <algorithm>
@@ -440,6 +441,43 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
   }
   if (report) page.tightGap(2);
   layoutHelpGroup(page, 2);
+}
+
+const char* Menu::Impl::skipModeLabel(SkipMode mode) const {
+  switch (mode) {
+    case SkipMode::Floating: return text().skipFloating;
+    case SkipMode::Bar: return text().skipBar;
+    case SkipMode::Automatic: return text().skipAutomatic;
+    case SkipMode::Off: return text().off;
+  }
+  return "";
+}
+
+std::vector<Menu::Impl::Button> Menu::Impl::skipModeOptions(SkipMode current, MenuCommand::Type type,
+                                                           const std::string& server) {
+  std::vector<Button> entries;
+  for (auto mode : kSkipModes) {
+    const bool chosen = mode == current;
+    auto pick = [this, type, server, mode, chosen] {
+      openList_.close();
+      return chosen ? MenuCommand{} : MenuCommand{type, 0, server, static_cast<int>(mode)};
+    };
+    auto b = textButton(skipModeLabel(mode), Icon::None, pick, chosen);
+    if (mode == SkipMode::Floating) b.tooltip = text().skipFloatingHint;
+    entries.push_back(std::move(b));
+  }
+  return entries;
+}
+
+void Menu::Impl::layoutTwitchMuted(GroupLayout& group) {
+  const auto mode = view_.twitchMuted;
+  auto& opener = group.select("", skipModeLabel(mode), [this] {
+    openList_.toggle(Dropdown::TwitchMuted);
+    return MenuCommand{};
+  }, openList_.is(Dropdown::TwitchMuted)).control();
+  opener.opens = Dropdown::TwitchMuted;
+  if (mode == SkipMode::Floating) opener.tooltip = text().skipFloatingHint;
+  if (opener.latched) addDropdownBelow(Button(opener), skipModeOptions(mode, MenuCommand::SetTwitchMuted), true);
 }
 
 // Help: What's new (if this build has notes for this device), and the logs

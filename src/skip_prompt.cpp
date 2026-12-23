@@ -1,20 +1,19 @@
 #include "skip_prompt.h"
 
-#include "haptics.h"
+#include "flat_screen.h"
 #include "menu_style.h"
-#include "vr_input.h"
-#include "vr_space.h"
 
 #include <pango/pangocairo.h>
 
+#include <algorithm>
+
 namespace {
 
-constexpr int kWidth = 384;  // capacity; show only the measured button
+constexpr int kWidth = 480;  // capacity for translated labels; show only the measured width
 constexpr int kHeight = kit::kStripRowH;
-constexpr float kCorner = kit::kCorner;
+constexpr double kShow = 8.0, kFade = 0.35;
 
-// The strip's accent chip on its own opaque backing, one transport
-// button high so there's room for the ray to move during the pull.
+// The strip's accent chip on its own opaque backing.
 int drawChip(CairoCanvas& canvas, const char* label, const Accent& accent) {
   canvas.clear();
   cairo_t* cr = canvas.cr();
@@ -30,7 +29,7 @@ int drawChip(CairoCanvas& canvas, const char* label, const Accent& accent) {
   pango_layout_get_pixel_size(layout, &w, &h);
   const int width = w + 2 * kit::kTextInset;
   const Palette pal = paletteFor(accentColours(accent));
-  roundedRect(cr, 0, 0, width, kHeight, kCorner);
+  roundedRect(cr, 0, 0, width, kHeight, kit::kCorner);
   setColor(cr, pal.panel);
   cairo_fill_preserve(cr);
   setColor(cr, pal.accentSoft);
@@ -43,10 +42,46 @@ int drawChip(CairoCanvas& canvas, const char* label, const Accent& accent) {
   return width;
 }
 
+// Use the view when the prompt appeared so it stays put as the viewer
+// looks around. Limit the corner to about 30° right and 18° down.
+Mat4 promptPlace(const VideoDraw& video, Vec3 head, const Mat4& view, int width) {
+  using namespace menu_geometry;
+  constexpr Vec3 corner{0.58f, -0.33f, -1.0f};
+  if (video.format.projection == Projection::Flat) {
+    const ScreenSurface screen = shownSurface(video.screen, video.shown);
+    float x, y;
+    if (screen.hit(head, transformDir(view, corner), x, y)) {
+      // Work in metres on the visible picture, including a cinema's
+      // screen mount and the current seat. Leave one label height clear.
+      const float w = screen.width(), h = screen.height();
+      x = std::clamp(x, -w / 2, w / 2);
+      y = std::clamp(y, -h / 2, h / 2);
+      const float distance = length(screen.point(x, y) - head);
+      const float pixel = std::min({distance / (kDistance * kPixelsPerMeter),
+                                    w / (width + 2 * kHeight), h / (3 * kHeight)});
+      const float right = std::max(0.0f, w / 2 - (width * 0.5f + kHeight) * pixel);
+      const float top = std::max(0.0f, h / 2 - 1.5f * kHeight * pixel);
+      x = std::clamp(x, -right, right);
+      y = std::clamp(y, -top, top);
+      const float bend = screen.radius() > 0 ? x / screen.radius() : 0;
+      return translation(screen.point(x, y)) * video.screen.rotation() * rotationY(-bend) *
+             scaling(width * pixel, kHeight * pixel, 1);
+    }
+  }
+  // Surround video has no screen edge.
+  return translation(head + transformDir(view, corner * kDistance)) * view *
+         scaling(width / kPixelsPerMeter, kHeight / kPixelsPerMeter, 1);
+}
+
 }  // namespace
 
 const char* skipLabel(SkipOffer offer, const Strings& text) {
-  return offer.kind == MovieTvSegment::Kind::Intro ? text.skipIntro : text.skipCredits;
+  switch (offer.kind) {
+    case TitleSegment::Kind::Intro: return text.skipIntro;
+    case TitleSegment::Kind::Credits: return text.skipCredits;
+    case TitleSegment::Kind::Muted: return text.skipMuted;
+  }
+  return "";
 }
 
 MenuCommand skipCommand(SkipOffer offer) {
@@ -59,102 +94,23 @@ bool SkipPrompt::init(Uploader& uploader) {
   return canvas_.init(uploader, kWidth, kHeight, menu_geometry::kRasterScale);
 }
 
-void SkipPrompt::hide() {
-  stage_ = Stage::Hidden;
-  pointer_.reset();
-}
+void SkipPrompt::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame, double now, bool menuOpen) {
+  // Buffering can temporarily withdraw the offer. Only another generation
+  // starts a new timer, and opening the menu retires the current prompt.
+  const auto& offer = frame.offer;
+  if (offer && (!window_ || window_->generation != offer->generation))
+    window_ = Window{offer->generation, now + kShow + kFade, {}};
+  if (menuOpen && window_) window_->until = std::min(window_->until, now);
+  if (!offer || !offer->floating || !frame.video || now >= window_->until) return;
 
-void SkipPrompt::place(const Frame& frame, MenuPanels menu) {
-  using namespace menu_geometry;
-  offer_ = *frame.offer;
-  const int width = drawChip(canvas_, skipLabel(offer_, strings()), frame.accent);
-  // Place once, not head-locked. Keep the left edge outside the central
-  // subtitle area and the bottom above the normal caption line.
-  menu.placeInFrontOf(frame.head, frame.menuAt);
-  panel_.axis = menu.anchor;
-  panel_.orientation = menu.orientation;
-  panel_.scale = menu.scale;
-  panel_.radius = kRadius - kLayerStep;
-  panel_.pixelScale = kRasterScale;
-  panel_.left = (kPageWidth / 2 - width) / kPixelsPerMeter;
-  panel_.right = panel_.left + kWidth / kPixelsPerMeter;
-  panel_.u1 = static_cast<float>(width) / kWidth;
-  panel_.bottom = kStripBottom + (kStripBodyHeight + kit::kRowStep) / kPixelsPerMeter;
-  panel_.top = panel_.bottom + kHeight / kPixelsPerMeter;
-  stage_ = Stage::Placed;
-}
-
-bool SkipPrompt::hit(Vec3 from, Vec3 dir, Vec3& dot) const {
-  float u, v, distance;
-  if (!panel_.hit(from, dir, u, v, distance)) return false;
-  // Ignore the transparent corners.
-  const float dx = std::max(0.0f, kCorner - kWidth * std::min(u, panel_.u1 - u));
-  const float dy = std::max(0.0f, kCorner - kHeight * std::min(v, 1 - v));
-  if (dx * dx + dy * dy > kCorner * kCorner) return false;
-  dot = from + dir * distance;
-  return true;
-}
-
-unsigned SkipPrompt::update(const Frame& frame, const ControllerState& input, const MenuPanels& menu,
-                            Haptics& haptics) {
-  // A continuing Choose already belongs to something else (e.g. a
-  // surround drag). A new one may be any single button mapped to Choose.
-  bool tracked = false;
-  for (int i = 0; i < 2; ++i) {
-    const HandState& h = input.hands[i];
-    tracked |= h.poseValid && !(frame.lost & (1u << i));
-    if (h.grip || (h.select && !h.selectPressed) ||
-        (h.controls && (!h.selectPressed || (h.controls & (h.controls - 1)))) ||
-        std::max(std::abs(h.stickX), std::abs(h.stickY)) >= HeldSeek::kPress) {
-      hide();
-      return 0;
-    }
-  }
-  if (!frame.offer || !input.focused || !tracked || menu.open) {
-    hide();
-    return 0;
-  }
-  if (stage_ == Stage::Hidden || !(offer_ == *frame.offer) || canvas_.takeLost()) {
-    hide();
-    place(frame, menu);
-  }
-  if (stage_ != Stage::Visible) return 0;
-
-  unsigned presses = 0;
-  std::optional<Pointer> pointer;
-  for (int i : {frame.activeHand, 1 - frame.activeHand}) {
-    const HandState& h = input.hands[i];
-    Vec3 dot;
-    if (!h.poseValid || (frame.lost & (1u << i)) || !hit(h.aimPosition, h.pointDir, dot)) continue;
-    if (!pointer) pointer = Pointer{i, h.aimPosition, dot};
-    if (h.selectPressed) {
-      presses |= 1u << i;
-      haptics.pulse(i, 0.2f, 0, 20);
-    }
-  }
-  if (pointer && (!pointer_ || pointer_->hand != pointer->hand))
-    haptics.feel(Feel::Enter, pointer->hand);
-  pointer_ = pointer;
-  if (presses) hide();
-  return presses;
-}
-
-std::optional<SkipPrompt::Pointer> SkipPrompt::addTo(std::vector<OverlayDraw>& overlays) {
-  if (stage_ == Stage::Hidden || !canvas_.texture()) return {};
+  auto& placed = window_->placement;
+  if (canvas_.takeLost() || !placed)
+    placed = Placement{frame.head, frame.view, drawChip(canvas_, skipLabel(*offer, strings()), frame.accent)};
+  if (!canvas_.texture()) return;
   PanelItem item;
   item.texture = canvas_.texture();
-  item.curved = panel_;
-  if (pointer_) {
-    // Light the rim without washing out the label over a bright scene.
-    PanelHover& hover = item.hover.emplace();
-    hover.radius = kCorner;
-    hover.rect[2] = kWidth * panel_.u1;
-    hover.rect[3] = kHeight;
-    hover.ring = true;
-    hover.fill[0] = hover.fill[1] = hover.fill[2] = 255;
-    hover.fill[3] = 196;
-  }
+  item.uv[1] = static_cast<float>(placed->width) / kWidth;
+  item.model = promptPlace(*frame.video, placed->head, placed->view, placed->width);
+  item.opacity = static_cast<float>(std::min(1.0, (window_->until - now) / kFade));
   overlays.push_back(item);
-  stage_ = Stage::Visible;
-  return pointer_;
 }

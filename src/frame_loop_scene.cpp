@@ -401,6 +401,14 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   panelFrame.rayDir = rayDir;
   panelFrame.hitPanel = hitPanel;
   panelFrame.hitPoint = hitPoint;
+  panelFrame.skip.offer = session.skipOffer();
+  if (panelFrame.skip.offer && headValid && videoImage && !peeking && !keyPicking &&
+      !appLock.locked() && !menu.setupRunning() && !stickSeek.stripShown(now)) {
+    panelFrame.skip.video = &video;
+    panelFrame.skip.head = headPos;
+    panelFrame.skip.view = menuAt;
+    panelFrame.skip.accent = settings.accent;
+  }
   if (appLock.locked()) {  // the PIN's page and the pointer, nothing else
     overlays.clear();
     scene.onPicture.clear();

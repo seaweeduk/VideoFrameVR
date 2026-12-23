@@ -7,7 +7,7 @@
 #include "movietv_job.h"
 #include "movietv_playback.h"
 #include "playback_failure.h"
-#include "title_timeline.h"
+#include "segment_skip.h"
 #include "video_check.h"
 #include "video_format.h"
 
@@ -130,7 +130,7 @@ class PlaybackSession {
   // A seek of the user's cancels resume and can revisit a skipped segment.
   void userSeeked() {
     resumeWait = ResumeWait::None;
-    skip_.reset();
+    skip_.seeked();
   }
   void keepResume();
   // The command, if it is one of these; false for any other.
@@ -217,6 +217,7 @@ class PlaybackSession {
   void pollStream(double now);
   void previewInput(const PlayerLoad& load);
   bool skipReady(const PlaybackStatus& current) const;
+  void skipTo(double target);
   // Another video, or none: what the last one had going on ends.
   void videoChanged();
   bool inCinema() const;
@@ -305,26 +306,7 @@ class PlaybackSession {
   OpenRequest request_;
   std::unique_ptr<StreamSwitch> stream_;
   PlaybackReporter reporter_;
-  // A skip can land just inside the same interval, especially when paused.
-  // Keep it taken until playback leaves it or the user seeks again.
-  struct SegmentSkip {
-    enum class Stage { Idle, Offered, Taken };
-    Stage stage = Stage::Idle;
-    uint64_t generation = 0;
-    MovieTvSegment segment{};
-    void reset() { stage = Stage::Idle; }
-    void hide() { if (stage == Stage::Offered) reset(); }
-    double take(double duration) {
-      stage = Stage::Taken;
-      // The title can outlast the last HLS picture. Leave a short playable
-      // tail so Play from pause reaches EOF through normal playback.
-      if (segment.kind == MovieTvSegment::Kind::Credits && segment.end == duration)
-        return duration - 0.1;
-      return segment.end;
-    }
-    bool contains(double position) const { return segment.begin <= position && position < segment.end; }
-    void update(const TitleTimeline& timeline, std::optional<double> position);
-  } skip_;
+  SegmentSkip skip_;
   // What happens when a video ends: the setting, or Repeat or Shuffle once
   // chosen in this run. Stash's Shuffle play makes it Shuffle until a video
   // is opened by hand or it is chosen again. Shuffle goes round a list once

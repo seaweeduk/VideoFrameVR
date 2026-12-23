@@ -33,7 +33,7 @@ void markers(TitleTimeline& timeline, const MovieTvPart& part, double begin, con
   // A partial list can hide a conflicting interval.
   if (rows.size() > 64 - timeline.segments.size() || integer(data, "StartIndex") != 0 ||
       integer(data, "TotalRecordCount") != int(rows.size())) return;
-  using Kind = MovieTvSegment::Kind;
+  using Kind = TitleSegment::Kind;
   for (const auto& row : rows) {
     const auto type = text(row, "Type");
     if ((type != "Intro" && type != "Outro") || text(row, "ItemId") != part.id) continue;

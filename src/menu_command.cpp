@@ -200,6 +200,8 @@ const char* commandName(MenuCommand::Type type) {
     case C::FavoriteMovieTv: return "FavoriteMovieTv";
     case C::SetMovieTvStream: return "SetMovieTvStream";
     case C::SetMovieTvMode: return "SetMovieTvMode";
+    case C::SetMovieTvSkipIntro: return "SetMovieTvSkipIntro";
+    case C::SetMovieTvSkipCredits: return "SetMovieTvSkipCredits";
     case C::ChooseMovieTv: return "ChooseMovieTv";
     case C::CancelMovieTv: return "CancelMovieTv";
     case C::ToggleMovieTv: return "ToggleMovieTv";
@@ -220,6 +222,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::StepRating: return "StepRating";
     case C::ToggleRemoteControl: return "ToggleRemoteControl";
     case C::ToggleRelay: return "ToggleRelay";
+    case C::SetTwitchMuted: return "SetTwitchMuted";
     case C::ForgetRelay: return "ForgetRelay";
     case C::PairRelayAgain: return "PairRelayAgain";
     case C::ChooseRelay: return "ChooseRelay";
@@ -512,6 +515,9 @@ bool commandInRange(const MenuCommand& c) {
       return movieId(c.path) && (c.option == 0 || c.option == 1);
     case C::CancelMovieTv: case C::RetryMovieTvSave:
       return c.path.empty() && !c.option && !v && !c.login && !c.movie && !c.stream && !c.streamSetting;
+    case C::SetMovieTvSkipIntro: case C::SetMovieTvSkipCredits: case C::SetTwitchMuted:
+      return (c.type == C::SetTwitchMuted ? c.path.empty() : localId(c.path)) && !v &&
+             c.option >= 0 && c.option <= static_cast<int>(SkipMode::Off);
     case C::SkipSegment:
       return c.skipGeneration != 0 && c.value == 0 && c.option == 0 && c.path.empty();
     // Any value: none, or one its handler keeps in range itself.

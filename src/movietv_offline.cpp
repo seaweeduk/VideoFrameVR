@@ -53,7 +53,7 @@ namespace movie_download {
 namespace {
 
 using namespace server_json;
-using Kind = MovieTvSegment::Kind;
+using Kind = TitleSegment::Kind;
 using Type = MovieTvItem::Type;
 
 bool label(const std::string& s) {

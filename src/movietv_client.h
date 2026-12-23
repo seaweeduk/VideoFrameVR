@@ -37,6 +37,7 @@ struct MovieTvOrigin {
   MovieTvRoute route;
   std::string resolveIp;
   bool ownerDeletion = false;  // connection hint only; verify again for each review and write
+  bool noSegmentProviders = false;  // settings hint only; always read the title's own markers
 };
 
 // Clients without modes can use either direct route regardless of the saved mode.
@@ -57,6 +58,7 @@ struct MovieTvServer {
   std::optional<StreamPresets> presets = {};  // verified suggestions for this connection only; empty list means none
   std::string alias;  // local display only; name is the last name reported by the server
   std::string loginName;  // optional hint from a verified login, never a viewer ID
+  MovieTvSkip skip;
 };
 
 struct MovieTvDelivery {

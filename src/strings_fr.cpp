@@ -9,6 +9,13 @@ Strings frenchStrings(const Strings& english) {
   s.goToLive = "Revenir au direct";
   s.skipIntro = "Passer l’intro";
   s.skipCredits = "Passer le générique";
+  s.skipMuted = "Passer la partie sans son";
+  s.twitchMuted = "Passages sans son sur Twitch";
+  s.skipFloating = "Message flottant";
+  s.skipFloatingHint = "Un message s’affiche pendant 8 secondes au maximum. Pour passer la séquence, utilisez le bouton de la barre de lecture.";
+  s.skipBar = "Barre de lecture uniquement";
+  s.skipIntroProvider = "Jellyfin a besoin d’une extension comme Intro Skipper pour repérer les génériques de début.";
+  s.skipAutomatic = "Passer automatiquement";
   s.liveEnded = "Diffusion terminée";
   s.waitingDownload = "En attente du téléchargement …";
   s.playbackFailed = "Impossible de lire cette vidéo. Essayez un autre fichier.";

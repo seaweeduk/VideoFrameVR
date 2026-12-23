@@ -9,6 +9,13 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.goToLive = "Ir para o ao vivo";
   s.skipIntro = "Pular abertura";
   s.skipCredits = "Pular créditos";
+  s.skipMuted = "Pular trecho silenciado";
+  s.twitchMuted = "Trechos silenciados na Twitch";
+  s.skipFloating = "Aviso flutuante";
+  s.skipFloatingHint = "Um aviso aparece por até 8 segundos. Para pular, use o botão na barra de reprodução.";
+  s.skipBar = "Só na barra de reprodução";
+  s.skipIntroProvider = "O Jellyfin precisa de um plugin como o Intro Skipper para marcar as introduções.";
+  s.skipAutomatic = "Pular automaticamente";
   s.liveEnded = "Transmissão encerrada";
   s.waitingDownload = "Aguardando o download …";
   s.playbackFailed = "Não foi possível reproduzir este vídeo. Tente outro arquivo.";

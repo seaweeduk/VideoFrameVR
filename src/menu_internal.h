@@ -336,6 +336,7 @@ struct Menu::Impl {
                         DownloadsTo,  // the drive offline downloads go to
                         Environment, PlaybackEnvironment,  // what surrounds the flat screen
                         MovieTvQuality, MovieTvConnections,
+                        SkipIntro, SkipCredits, TwitchMuted,
                         RelaySources, RelaySections, RelayFilters, RelayOrder, RelayLanguage };
   // File browser order (folders always come first).
   using SortMode = FolderListing::Order;
@@ -543,6 +544,9 @@ struct Menu::Impl {
   void layoutSettingsSection(SettingsSection section);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
   void layoutRelaySettings(PageLayout& page);      // VideoFrameVR Relay's switch and link
+  void layoutTwitchMuted(GroupLayout& group);
+  const char* skipModeLabel(SkipMode mode) const;
+  std::vector<Button> skipModeOptions(SkipMode current, MenuCommand::Type type, const std::string& server = {});
   void showStashSettings(bool folders = false);
   // Funscripts played on a device (menu_scripts.cpp): Settings' Funscripts
   // section, and Intiface's address being typed, alone on the page over the

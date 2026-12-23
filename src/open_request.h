@@ -141,6 +141,8 @@ struct OpenRequest {
   bool hardwareOnly = false;  // on the headset, play only through its decoder
   std::shared_ptr<const MovieTvPlayback> movie;
   std::optional<InitialTracks> tracks;
+  // Markers for a link belong to the title, across quality and URL changes.
+  std::shared_ptr<const TitleTimeline> timeline;
   // A negotiated input instead of static qualities. Its tracks belong to
   // the input. The session releases the initial input when it switches.
   std::shared_ptr<const StreamOpen> stream;

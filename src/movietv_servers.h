@@ -22,6 +22,8 @@ class MovieTvServers {
   bool opening() const;
   void shutdown();
   std::shared_ptr<const StreamPreferences> preferences(const std::string& id) const;
+  SkipMode skipMode(const std::string& server, TitleSegment::Kind kind) const;
+  void noteMarkers(const StreamOpen& stream);
   void set(const StreamSetting& setting);
   std::optional<MovieTvError> takeError();
   std::optional<MovieTvResult<OpenRequest>> takeOpen(bool blocked);

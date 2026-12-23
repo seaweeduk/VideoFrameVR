@@ -109,10 +109,10 @@ std::shared_ptr<const TitleTimeline> timelineFor(TitleTimeline timeline, double 
 
   auto& marks = timeline.segments;
   if (!segments) marks.clear();
-  marks.erase(std::remove_if(marks.begin(), marks.end(), [duration](const MovieTvSegment& s) {
+  marks.erase(std::remove_if(marks.begin(), marks.end(), [duration](const TitleSegment& s) {
     return !(s.begin >= 0 && s.begin < s.end && s.end <= duration);
   }), marks.end());
-  const auto key = [](const MovieTvSegment& s) { return std::tie(s.begin, s.end, s.kind); };
+  const auto key = [](const TitleSegment& s) { return std::tie(s.begin, s.end, s.kind); };
   std::sort(marks.begin(), marks.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
   marks.erase(std::unique(marks.begin(), marks.end(), [&](const auto& a, const auto& b) {
     return key(a) == key(b);

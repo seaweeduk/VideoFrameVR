@@ -20,6 +20,12 @@ struct VideoKey;
 enum class MovieTvMode { Local = 0, Direct = 1, Relay = 2 };
 enum class MovieTvRoute { Lan, Remote, Relay };
 
+struct MovieTvSkip {
+  SkipMode intro = SkipMode::Floating;
+  SkipMode credits = SkipMode::Floating;
+  bool creditsSeen = false;  // at least one validated credits marker on this server
+};
+
 // What a server offers this user. A client describes its own sign-in, so
 // adding one doesn't add a case to the menu.
 struct MovieTvAbilities {
@@ -214,7 +220,7 @@ struct MovieTvPart {
   std::string container;
   int width = 0, height = 0, kbps = 0;  // this file's picture and total rate, zero if unknown
   std::vector<Chapter> chapters;  // file seconds before placement on the title timeline
-  std::vector<MovieTvSegment> segments;  // file seconds, like chapters
+  std::vector<TitleSegment> segments;  // file seconds, like chapters
 };
 
 struct MovieTvVersion {
@@ -357,6 +363,7 @@ struct MovieTvView {
     std::shared_ptr<const MovieTvUpdate> update;
     std::vector<std::string> downloadSections;
     MovieTvRoute route = MovieTvRoute::Lan;
+    bool noSegmentProviders = false;
     struct Deletion {
       enum class Stage { Pending, Reloading, Done, ReloadFailed };
       MovieTvDeleteTarget target;
@@ -378,6 +385,7 @@ struct MovieTvView {
     bool typed = false, shared = false;
     std::shared_ptr<const std::vector<StreamQuality>> presets;  // full list for settings, independent of the title
     std::string alias;
+    MovieTvSkip skip;
     const std::string& displayName() const { return alias.empty() ? name : alias; }
   };
 
