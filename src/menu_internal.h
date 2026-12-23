@@ -274,7 +274,7 @@ struct Menu::Impl {
                     Mute, Folder, FolderUp, Settings, Recenter, Trash, Power,
                     Globe, FormatDome, ProjFlat, Proj180, Proj360,
                     Fisheye180, Fisheye190, Fisheye200, Cube, StereoMono, StereoSbs, StereoTb,
-                    Slideshow, JumpTop, JumpBottom, Grid, MenuLines, Focus, Audio, Subtitles, Chapters,
+                    Slideshow, JumpTop, JumpBottom, Grid, MenuLines, Focus, Audio, Subtitles, Chapters, StreamQuality,
                     LoopPart, List, Star, Info,
                     StarFilled, Search, Library, Video, Pin, MoveUp, MoveDown,
                     Download, Check, Card, Storage, Close, Pencil, Plus,
@@ -306,7 +306,7 @@ struct Menu::Impl {
 
  private:
   // Small choice menus opened by their button.
-  enum class Dropdown { Slideshow, AfterVideo, Audio, Subtitles, Chapters, Sort, Language,
+  enum class Dropdown { Slideshow, AfterVideo, Audio, Subtitles, Chapters, StreamQuality, Sort, Language,
                         Presets,  // the user's own presets (menu_presets.cpp)
                         KeyBackground,  // what the background key removes
                         DownloadsTo,  // the drive offline downloads go to

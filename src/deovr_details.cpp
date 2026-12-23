@@ -1,8 +1,11 @@
 #include "deovr_details.h"
 
 #include "deovr_json.h"
+#include "value_ranges.h"
 
 #include <cmath>
+#include <limits>
+#include <map>
 #include <optional>
 
 namespace deovr {
@@ -31,19 +34,38 @@ std::optional<VideoFormat> format(const json& details) {
   return f;
 }
 
-// Of `encodings[].videoSources[]`, the address to play: the first encoding
-// this device decodes, its source with the most lines.
-std::string bestSource(const json& encodings, const std::vector<std::string>& codecs) {
+int positive(const json& object, const char* key, int most) {
+  const auto it = object.find(key);
+  if (it == object.end() || !it->is_number()) return 0;
+  const double n = it->get<double>();
+  return n > 0 && n <= most ? static_cast<int>(std::round(n)) : 0;
+}
+
+std::shared_ptr<const StreamQualities> qualities(const json& encodings, const std::vector<std::string>& codecs) {
   if (!encodings.is_array()) return {};
+  std::map<int, StreamSource, std::greater<int>> sizes;
   for (const json& encoding : encodings) {
     if (!encoding.is_object()) continue;
     std::string codec = lower(text(encoding, "name"));
     if (codec == "h265") codec = "hevc";
     if (!codec.empty() && std::find(codecs.begin(), codecs.end(), codec) == codecs.end()) continue;
-    std::string best = bestVideoSource(encoding);
-    if (!best.empty()) return best;
+    const auto sources = encoding.find("videoSources");
+    if (sources == encoding.end() || !sources->is_array()) continue;
+    for (const auto& source : *sources) {
+      const json& extra = ours(source);
+      StreamSource s{text(source, "url"), text(extra, "sound")};
+      if (!link(s.path) || (extra.contains("sound") && !link(s.sound))) continue;
+      s.requestBytes = positive(extra, "requestBytes", std::numeric_limits<int>::max());
+      s.lines = positive(source, "resolution", value_range::kStreamHeight.most);
+      s.fps = positive(extra, "fps", 1000);
+      sizes.try_emplace(s.lines, std::move(s));  // first playable encoding at this size wins
+    }
   }
-  return {};
+  if (sizes.empty()) return {};
+  if (sizes.size() > 1) sizes.erase(0);  // unknown size is a fallback, not a choice
+  auto result = std::make_shared<StreamQualities>();
+  for (auto& entry : sizes) result->sources.push_back(std::move(entry.second));
+  return result;
 }
 
 }  // namespace
@@ -64,7 +86,8 @@ std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const s
   if (r.path.empty()) {
     const auto encodings = details.find("encodings");
     if (encodings != details.end()) {
-      r.path = bestSource(*encodings, codecs);
+      r.qualities = qualities(*encodings, codecs);
+      if (r.qualities) r.path = r.qualities->sources.front().path;
       // Sources there, none this device decodes.
       if (r.path.empty() && encodings->is_array() && !encodings->empty()) return Unplayable{"unsupported", {}, title};
     }

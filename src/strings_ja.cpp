@@ -132,6 +132,8 @@ Strings japaneseStrings(const Strings& english) {
   s.subtitleRaise = "高さ";
   s.subtitleDistance = "距離 (180°/360°)";
   s.chapter = "チャプター";
+  s.streamQuality = "画質";
+  s.bestQuality = "最高画質";
   s.tipSearchFolder = "このフォルダを検索";
   s.clear = "クリア";
   s.noMatches = "このフォルダに「%s」に一致する項目はありません";

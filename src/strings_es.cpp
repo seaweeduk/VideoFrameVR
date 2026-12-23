@@ -132,6 +132,8 @@ Strings spanishStrings(const Strings& english) {
   s.subtitleRaise = "Altura";
   s.subtitleDistance = "Distancia (180°/360°)";
   s.chapter = "Capítulo";
+  s.streamQuality = "Calidad";
+  s.bestQuality = "Máxima";
   s.tipSearchFolder = "Buscar en esta carpeta";
   s.clear = "Borrar";
   s.noMatches = "Sin resultados para \"%s\" en esta carpeta";

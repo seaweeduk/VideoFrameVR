@@ -1555,6 +1555,8 @@ struct Strings {
   const char* subtitleRaise;
   const char* subtitleDistance;
   const char* chapter;
+  const char* streamQuality;
+  const char* bestQuality;
   const char* tipSearchFolder;
   const char* clear;
   const char* noMatches;  // printf format: the search words

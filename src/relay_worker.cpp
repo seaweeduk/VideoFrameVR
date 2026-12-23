@@ -3,6 +3,7 @@
 #include "app_dirs.h"
 #include "file_util.h"
 #include "mdns.h"
+#include "platform.h"
 
 #include <arpa/inet.h>
 #include <curl/curl.h>
@@ -780,6 +781,10 @@ void Worker::sendHello() {
                 {"device", {{"id", store_.device()}, {"name", s_.deviceName}, {"app", VIDEOFRAMEVR_VERSION},
                             {"os", systemName()}}},
                 {"decode", {{"codecs", s_.decodes.codecs}, {"via", s_.decodes.hardware ? "hardware" : "software"}}}};
+  hello["decode"]["separateAudio"] = true;
+  hello["decode"]["tenBit"] = s_.decodes.tenBit;
+  hello["decode"]["hdr"] = true;  // PQ and HLG are tone mapped to the display
+  if (kStandaloneHeadset) hello["decode"]["maxHeight"] = 4320;
   // The token only to the PC it was made by (or its last address).
   if (const Pairing* p = store_.pairing(l.target.id)) hello["token"] = p->token;
   if (!socket_.send(hello.dump(-1, ' ', false, json::error_handler_t::replace)))

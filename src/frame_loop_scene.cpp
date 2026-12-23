@@ -236,7 +236,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   double hoverFraction = 0;
   if (panel.open && !loading && !running.currentFile.empty() && menu.seekHover(hoverFraction)) {
     SeekPreview::Playing playing;
-    playing.location = running.currentFile;
+    playing.location = player.path();
     playing.duration = player.playback().duration;
     playing.format = running.format;
     playing.views = player.playback().views;

@@ -298,6 +298,7 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
     } else {
       nextOpen_ = now + kOpenGap;
       opened_ = Asked{pending_->tag, pending_->path};
+      pending_->hardwareOnly = true;
       // The address can carry the pairing token, even after this link closes.
       pending_->reportPath = "relay:";
       if (pending_->key) pending_->reportPath += pending_->key->id;

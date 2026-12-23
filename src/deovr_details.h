@@ -24,8 +24,8 @@ struct Unplayable {
 };
 
 // What the details open. `codecs`: what this device plays (DeoVR's
-// encoding names; HEVC as "hevc" or "h265"): of the encodings, the first one
-// in one of them, at its largest; an address as `path` wins. The key, if
+// encoding names; HEVC as "hevc"): keep the first playable encoding at
+// each size. An address as `path` wins. The key, if
 // the details give one, is `keyIssuer`'s. Only http(s) addresses open.
 std::variant<OpenRequest, Unplayable> readDetails(std::string_view json, const std::string& keyIssuer,
                                                   const std::vector<std::string>& codecs);

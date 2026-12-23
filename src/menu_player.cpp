@@ -18,6 +18,10 @@
 
 namespace {
 
+std::string qualityLabel(const StreamSource& source) {
+  return std::to_string(source.lines) + "p" + (source.fps > 30 ? std::to_string(source.fps) : "");
+}
+
 std::string upper(std::string s) {
   std::transform(s.begin(), s.end(), s.begin(),
                  [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
@@ -420,6 +424,11 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
     x += StripLayout::kStarsW + strip::kButtonGap;
   }
 
+  const auto& qualities = view_.streamQualities;
+  if (qualities && qualities->sources.size() > 1)
+    listTool(Icon::StreamQuality, std::string(t.streamQuality) + ": " + qualityLabel(qualities->choose(view_.streamHeight)),
+             Dropdown::StreamQuality);
+
   // The selected tracks, named in the tooltips. The audio and subtitle lists
   // are only there when there is something to choose from.
   const Track* audio = nullptr;
@@ -474,7 +483,13 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
     };
     items.push_back(e);
   };
-  if (openList_.is(Dropdown::Chapters)) {
+  if (openList_.is(Dropdown::StreamQuality)) {
+    const auto& best = view_.streamBest ? qualities->choose(view_.streamHeight) : qualities->sources.front();
+    item(t.bestQuality, qualityLabel(best), view_.streamBest, command(MenuCommand::SetStreamHeight, 0));
+    for (const auto& source : qualities->sources)
+      item(qualityLabel(source), "", !view_.streamBest && source.lines == view_.streamHeight,
+           command(MenuCommand::SetStreamHeight, source.lines));
+  } else if (openList_.is(Dropdown::Chapters)) {
     // Up to 15 chapters around the current one.
     const int count = static_cast<int>(p.chapters.size());
     const int first = std::clamp(p.chapter - 7, 0, std::max(0, count - 15));

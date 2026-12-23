@@ -387,6 +387,25 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
       cairo_stroke(cr);
       cairo_restore(cr);
       break;
+    case Icon::StreamQuality: {
+      // Six broad teeth in outline, distinct from the solid Settings gear.
+      beginIcon24(cr, x, y, s);
+      cairo_translate(cr, 12, 12);
+      cairo_move_to(cr, -2.5, -7);
+      for (int i = 0; i < 6; ++i) {
+        cairo_line_to(cr, -1.9, -9.8);
+        cairo_line_to(cr, 1.9, -9.8);
+        cairo_line_to(cr, 2.5, -7);
+        cairo_rotate(cr, M_PI / 3);
+        cairo_line_to(cr, -2.5, -7);
+      }
+      cairo_close_path(cr);
+      cairo_new_sub_path(cr);
+      cairo_arc(cr, 0, 0, 3.1, 0, 2 * M_PI);
+      cairo_stroke(cr);
+      cairo_restore(cr);
+      break;
+    }
     case Icon::Chapters:
       // A bookmark.
       beginIcon24(cr, x, y, s);
@@ -980,6 +999,7 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Grid:
     case Icon::MenuLines:
     case Icon::Subtitles:
+    case Icon::StreamQuality:
     case Icon::Chapters:
     case Icon::LoopPart:
     case Icon::List:

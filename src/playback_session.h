@@ -191,6 +191,8 @@ class PlaybackSession {
   void stepRating(int halves);
   // The A-B loop a step on (MenuCommand::CycleLoop), and what it does said.
   void cycleLoop();
+  void chooseStreamHeight(int lines);
+  void switchStream(const StreamSource& next);
   // Another video, or none: what the last one had going on ends.
   void videoChanged();
   bool inCinema() const;
