@@ -669,6 +669,18 @@ Strings frenchStrings(const Strings& english) {
   s.stash.yearOrder[1] = "Plus anciennes d'abord";
 
   s.info.tab = "Infos";
+  s.info.localFile = "Fichier local";
+  s.info.networkFile = "Fichier réseau";
+  s.info.directLink = "Lien direct";
+  s.info.fileName = "Nom";
+  s.info.details = "Détails de lecture";
+  s.info.overview = "Retour à la fiche";
+  s.info.original = "Fichier d’origine";
+  s.info.playing = "Lecture en cours";
+  s.info.delivery = "Mode de lecture";
+  s.info.director = "Réalisation";
+  s.info.directors = "Réalisation";
+  s.info.genres = "Genres";
   s.info.video = "Vidéo";
   s.info.file = "Fichier";
   s.info.bitrate = "Débit moyen";

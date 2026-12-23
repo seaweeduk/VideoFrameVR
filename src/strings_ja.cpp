@@ -669,6 +669,18 @@ Strings japaneseStrings(const Strings& english) {
   s.stash.yearOrder[1] = "古い順";
 
   s.info.tab = "情報";
+  s.info.localFile = "ローカルファイル";
+  s.info.networkFile = "ネットワーク上のファイル";
+  s.info.directLink = "直接リンク";
+  s.info.fileName = "名前";
+  s.info.details = "再生の詳細";
+  s.info.overview = "概要に戻る";
+  s.info.original = "元のファイル";
+  s.info.playing = "再生中";
+  s.info.delivery = "再生方式";
+  s.info.director = "監督";
+  s.info.directors = "監督";
+  s.info.genres = "ジャンル";
   s.info.video = "映像";
   s.info.file = "ファイル";
   s.info.bitrate = "平均ビットレート";

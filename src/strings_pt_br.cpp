@@ -669,6 +669,18 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stash.yearOrder[1] = "Mais antigos primeiro";
 
   s.info.tab = "Info";
+  s.info.localFile = "Arquivo local";
+  s.info.networkFile = "Arquivo de rede";
+  s.info.directLink = "Link direto";
+  s.info.fileName = "Nome";
+  s.info.details = "Detalhes da reprodução";
+  s.info.overview = "Voltar à visão geral";
+  s.info.original = "Arquivo original";
+  s.info.playing = "Em reprodução";
+  s.info.delivery = "Modo de reprodução";
+  s.info.director = "Direção";
+  s.info.directors = "Direção";
+  s.info.genres = "Gêneros";
   s.info.video = "Vídeo";
   s.info.file = "Arquivo";
   s.info.bitrate = "Taxa de bits média";

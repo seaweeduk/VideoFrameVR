@@ -669,6 +669,18 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stash.yearOrder[1] = "从旧到新";
 
   s.info.tab = "信息";
+  s.info.localFile = "本地文件";
+  s.info.networkFile = "网络文件";
+  s.info.directLink = "直接链接";
+  s.info.fileName = "名称";
+  s.info.details = "播放详情";
+  s.info.overview = "返回概览";
+  s.info.original = "原始文件";
+  s.info.playing = "正在播放";
+  s.info.delivery = "播放方式";
+  s.info.director = "导演";
+  s.info.directors = "导演";
+  s.info.genres = "类型";
   s.info.video = "视频";
   s.info.file = "文件";
   s.info.bitrate = "平均码率";

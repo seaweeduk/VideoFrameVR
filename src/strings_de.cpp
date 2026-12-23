@@ -669,6 +669,18 @@ Strings germanStrings(const Strings& english) {
   s.stash.yearOrder[1] = "Älteste zuerst";
 
   s.info.tab = "Info";
+  s.info.localFile = "Lokale Datei";
+  s.info.networkFile = "Netzwerkdatei";
+  s.info.directLink = "Direktlink";
+  s.info.fileName = "Name";
+  s.info.details = "Wiedergabedetails";
+  s.info.overview = "Zurück zur Übersicht";
+  s.info.original = "Originaldatei";
+  s.info.playing = "Aktuelle Wiedergabe";
+  s.info.delivery = "Wiedergabeart";
+  s.info.director = "Regie";
+  s.info.directors = "Regie";
+  s.info.genres = "Genres";
   s.info.video = "Video";
   s.info.file = "Datei";
   s.info.bitrate = "Mittlere Bitrate";
