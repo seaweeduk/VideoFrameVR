@@ -19,24 +19,19 @@ double nowSeconds() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void setPause(mpv_handle* mpv, bool paused) {
+int setPause(mpv_handle* mpv, bool paused) {
   const char* text = paused ? "yes" : "no";
-  mpv_set_property_async(mpv, 0, "pause", MPV_FORMAT_STRING, &text);
+  return mpv_set_property_async(mpv, 0, "pause", MPV_FORMAT_STRING, &text);
 }
 
 }  // namespace
 
 bool PlayerSleep::togglePause(PlaybackState& shown) {
-  if (videoSleep_ != VideoSleep::Awake) {
-    sleepPaused_ = !sleepPaused_;
-    shown.paused = sleepPaused_;
-    return true;
-  }
-  return false;
+  return setPaused(!sleepPaused_, shown);
 }
 
 bool PlayerSleep::setPaused(bool paused, PlaybackState& shown) {
-  if (videoSleep_ != VideoSleep::Awake) {
+  if (holdsPause()) {
     sleepPaused_ = paused;
     shown.paused = sleepPaused_;
     return true;
@@ -130,7 +125,39 @@ void PlayerSleep::cancel() {
   videoSleep_ = VideoSleep::Awake;
   if (released()) export_.close_pending = 0;
   resumeSeek_ = 0;
-  hiddenSince_.reset();
+  if (visibility_ == Visibility::Held) visibility_ = Visibility::Grace;
+}
+
+void PlayerSleep::updateVisibility(bool running, bool visible, bool ready, const PlaybackState& playback) {
+  if (visible) {
+    if (visibility_ == Visibility::Visible) return;
+    const bool resume = visibility_ == Visibility::Held && !sleepPaused_ && ready;
+    if (resume && setPause(mpv_, false) < 0) return;
+    std::printf("Video visible after %.0f ms, resume=%d\n", (nowSeconds() - *hiddenSince_) * 1000, resume);
+    visibility_ = Visibility::Visible;
+    hiddenSince_.reset();
+    return;
+  }
+
+  if (visibility_ == Visibility::Visible) {
+    hiddenSince_ = nowSeconds();
+    visibility_ = Visibility::Grace;
+    std::printf("Video hidden\n");
+  }
+  if (!running) {
+    if (visibility_ != Visibility::Stopped)
+      std::printf("Video session stopped after %.0f ms hidden\n", (nowSeconds() - *hiddenSince_) * 1000);
+    visibility_ = Visibility::Stopped;
+    return;
+  }
+  if (visibility_ == Visibility::Stopped) visibility_ = Visibility::Grace;
+  if (visibility_ != Visibility::Grace || !awake() || !ready) return;
+  const double elapsed = nowSeconds() - *hiddenSince_;
+  if (elapsed < 1.0) return;
+  if (!playback.paused && setPause(mpv_, true) < 0) return;
+  sleepPaused_ = playback.paused;
+  visibility_ = Visibility::Held;
+  std::printf("Video held after %.0f ms hidden, already paused=%d\n", elapsed * 1000, sleepPaused_);
 }
 
 void PlayerSleep::setActive(bool active) {
@@ -138,18 +165,8 @@ void PlayerSleep::setActive(bool active) {
   presentationActive_ = active;
 }
 
-bool PlayerSleep::shown() {
-  hiddenSince_.reset();
-  return videoSleep_ == VideoSleep::Closed;
-}
-
 bool PlayerSleep::timedOut() const {
   return videoSleep_ != VideoSleep::Awake && nowSeconds() - sleepActionAt_ > 10;
-}
-
-bool PlayerSleep::hidden() {
-  if (!hiddenSince_) hiddenSince_ = nowSeconds();
-  return videoSleep_ == VideoSleep::Awake && nowSeconds() - *hiddenSince_ >= 0.25;
 }
 
 PlayerSleep::Reply PlayerSleep::reply(uint64_t userdata, int error, uint64_t load) {
