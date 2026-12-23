@@ -1388,6 +1388,9 @@ Strings frenchStrings(const Strings& english) {
   s.relay.savedPcs = "PC appairés";
   s.relay.newPcs = "Nouveaux PC";
   s.relay.morePcs = "Autres PC";
+  s.relay.choosePc = "Choisir un PC";
+  s.relay.preferred = "%s (préféré)";
+  s.relay.prefer = "Essayer en premier";
   s.relay.pair = "Appairer";
   s.relay.connecting = "Connexion à %s …";
   s.relay.pairing = "Appairage avec %s";

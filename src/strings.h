@@ -1417,6 +1417,9 @@ struct RelayStrings {
   const char* looking;     // printf: the PC's name, or the program's
   const char* notFound;    // printf: PC or program name; what to check
   const char* several;     // printf: the program's name; choose a PC
+  const char* choosePc;
+  const char* preferred;   // printf: the PC to try first
+  const char* prefer;
   const char* savedPcs;
   const char* newPcs;
   const char* morePcs;

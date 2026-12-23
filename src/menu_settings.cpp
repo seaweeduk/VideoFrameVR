@@ -427,17 +427,23 @@ void Menu::Impl::layoutRelaySettings(PageLayout& page) {
   }
   const RelayStatus& s = view_.relayStatus;
   const std::string pc = s.name.empty() ? app : s.name;
+  const Action cancel{text().cancel, "", command(MenuCommand::ChooseRelay)};
+  const Action retry{text().network.tryAgain, "", command(MenuCommand::PairRelayAgain)};
   switch (s.link) {
     case Link::Off:
     case Link::Looking:
-      if (s.selected.empty() && (!s.saved.empty() || !s.found.empty()))
-        group.status(Lamp::None, named(t.several, app));
+      if (s.selected.empty() && !s.saved.empty())
+        group.status(Lamp::None, named(t.several, app), {retry});
+      else if (!s.selected.empty())
+        group.status(s.notFound ? Lamp::Failed : Lamp::Busy, named(s.notFound ? t.notFound : t.looking, pc),
+                     {retry, cancel});
+      else if (!s.found.empty()) group.status(Lamp::None, named(t.several, app));
       else if (s.notFound) group.status(Lamp::Failed, named(t.notFound, pc));
       else group.status(Lamp::Busy, named(t.looking, pc));
       break;
-    case Link::Connecting: group.status(Lamp::Busy, named(t.connecting, pc)); break;
+    case Link::Connecting: group.status(Lamp::Busy, named(t.connecting, pc), {cancel}); break;
     case Link::ShowingCode: {
-      group.status(Lamp::Busy, named(t.pairing, pc));
+      group.status(Lamp::Busy, named(t.pairing, pc), {cancel});
       // The code, large, as Relay shows it.
       const GroupLayout::Box box = group.room(kit::kRowH + kit::kSpaceTight);
       std::string code;
@@ -450,10 +456,10 @@ void Menu::Impl::layoutRelaySettings(PageLayout& page) {
       break;
     }
     case Link::Connected: group.status(Lamp::Ok, named(t.connected, pc)); break;
-    case Link::WaitingToRetry: group.status(Lamp::Busy, named(t.lost, pc)); break;
+    case Link::WaitingToRetry: group.status(Lamp::Busy, named(t.lost, pc), {retry, cancel}); break;
     case Link::Refused:
       group.status(Lamp::Failed, s.refusal ? (s.refusal->empty() ? named(t.refused, pc) : *s.refusal) : t.timedOut,
-                   {{t.tryAgain, "", command(MenuCommand::PairRelayAgain)}});
+                   {{t.tryAgain, "", command(MenuCommand::PairRelayAgain)}, cancel});
       break;
   }
   // Keep names in the wrapping part of each row. Actions carry the id,
@@ -479,11 +485,14 @@ void Menu::Impl::layoutRelaySettings(PageLayout& page) {
       };
       std::vector<Action> actions;
       if (!selected)
-        actions.push_back({saved ? text().network.connect : t.pair, item.name, send(MenuCommand::ChooseRelay)});
+        actions.push_back({!saved ? t.pair : item.pairAgain ? t.tryAgain : text().network.connect,
+                           item.name, send(MenuCommand::ChooseRelay)});
+      else if (s.link == Link::Connected && item.id != s.preferred)
+        actions.push_back({t.prefer, item.name, send(MenuCommand::ChooseRelay)});
       if (saved) actions.push_back({t.forget, t.forgetHint, send(MenuCommand::ForgetRelay)});
       const Lamp lamp = !selected ? Lamp::None : s.link == Link::Connected ? Lamp::Ok
                                               : s.link == Link::Refused ? Lamp::Failed : Lamp::Busy;
-      list.status(lamp, item.name, actions);
+      list.status(lamp, item.id == s.preferred ? named(t.preferred, item.name) : item.name, actions);
     }
     if (last) {
       auto turn = [this, &index](size_t to) {
@@ -570,11 +579,11 @@ void Menu::Impl::checkSettingsFit() {
   v.relay = true;
   using Link = RelayStatus::Link;
   const std::string pc = "Workstation-Livingroom-2026";
-  v.relayStatus = {Link::ShowingCode, pc, "4821", std::nullopt, {}, {}, "a", false};
+  v.relayStatus = {Link::ShowingCode, pc, "4821", std::nullopt, {}, {}, "a", {}, false};
   fitCase_ = " (Relay, pairing)";
   layoutSettingsSection(SettingsSection::Relay);
   v.relayStatus = {Link::Looking, {}, {}, std::nullopt, {{"a", pc}, {"b", pc}, {"c", pc}},
-                   {{"d", pc}, {"e", pc}, {"f", pc}}, {}, true};
+                   {{"d", pc}, {"e", pc}, {"f", pc}}, {}, "a", true};
   fitCase_ = " (Relay, several found)";
   layoutSettingsSection(SettingsSection::Relay);
   // Controls: every controller type as a list (its longest), with the

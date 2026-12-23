@@ -1388,6 +1388,9 @@ Strings germanStrings(const Strings& english) {
   s.relay.savedPcs = "Gekoppelte PCs";
   s.relay.newPcs = "Neue PCs";
   s.relay.morePcs = "Weitere PCs";
+  s.relay.choosePc = "PC auswählen";
+  s.relay.preferred = "%s (bevorzugt)";
+  s.relay.prefer = "Zuerst versuchen";
   s.relay.pair = "Koppeln";
   s.relay.connecting = "Verbinde mit %s …";
   s.relay.pairing = "Kopplung mit %s";

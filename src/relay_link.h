@@ -21,9 +21,8 @@ struct MenuCommand;
 struct MenuView;
 struct PlaybackStatus;
 
-// Where the link to VideoFrameVR Relay stands, for Settings: a view of
-// the worker's state (relay_worker.h), taken at most four times a
-// second.
+// The worker's state for the menu. Link and PC changes show at once,
+// discovery updates at most four times a second.
 struct RelayStatus {
   enum class Link : uint8_t {
     Off,             // the setting is off
@@ -43,14 +42,16 @@ struct RelayStatus {
   // holds only PCs that still need a code.
   struct Found {
     std::string id, name;
-    bool operator==(const Found& o) const { return id == o.id && name == o.name; }
+    bool pairAgain = false;
+    bool operator==(const Found& o) const { return id == o.id && name == o.name && pairAgain == o.pairAgain; }
   };
   std::vector<Found> saved, found;
   std::string selected;  // the PC in the status line, including while pairing
+  std::string preferred;  // the first PC to try on startup
   bool notFound = false;  // Looking: nothing found for a while
   bool operator==(const RelayStatus& o) const {
     return link == o.link && name == o.name && code == o.code && refusal == o.refusal && found == o.found &&
-           notFound == o.notFound && saved == o.saved && selected == o.selected;
+           notFound == o.notFound && saved == o.saved && selected == o.selected && preferred == o.preferred;
   }
   bool operator!=(const RelayStatus& o) const { return !(*this == o); }
 };
