@@ -365,6 +365,16 @@ void Menu::Impl::commitView(const MenuView& view, const Accent& accent, bool cha
   viewCopies_.take(view_);
   view_.accent = accent;
   followAppLock(lockWas);
+  if (view_.opening && !setup_ && !pinPageShown() && dialog_ == Dialog::None) {
+    cancelDrag();
+    dropListPress();  // cancelDrag lets a list glide
+    keyboard_.keyDown.reset();
+    closeKeyPopup();
+    cancelOpenArmed_ = false;
+    openDialog(Dialog::Opening, "");
+  } else if (!view_.opening && dialog_ == Dialog::Opening) {
+    closeDialog();
+  }
   // This video goes with the video (changed: the page is laid out again).
   if (view_.currentFile.empty() && settingsPages_.videoSection == VideoSection::ThisVideo)
     settingsPages_.videoSection = VideoSection::Display;

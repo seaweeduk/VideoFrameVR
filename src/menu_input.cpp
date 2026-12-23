@@ -110,8 +110,14 @@ void Menu::Impl::updateHover() {
   // The highlight is drawn by the panel shader, so hovering needs no redraw;
   // only a tooltip appearing or going away does.
   // A list dragged or gliding under the pointer flashes no rows.
-  const int hovered =
+  int hovered =
       pointerPanel_ >= 0 && !listDragging() ? buttonAt(pointerPanel_, pointerX_, pointerY_) : -1;
+  // If Cancel appeared under the pointer, a second press on the card
+  // must not hit it. Wait for the new layout and a pointer clear of it.
+  if (dialog_ == Dialog::Opening && !cancelOpenArmed_) {
+    cancelOpenArmed_ = !dirty_ && hovered < 0;
+    hovered = -1;
+  }
   if (hovered != hovered_) {
     // A button shown only on hover (and its row) appears or goes.
     for (const int i : {hovered_, hovered})
@@ -284,6 +290,7 @@ void Menu::Impl::hideTooltipWhileScrolling() {
 }
 
 MenuCommand Menu::Impl::click() {
+  if (dialog_ == Dialog::Opening && !cancelOpenArmed_) return {};
   if (pointerPanel_ == kBrowser && bands_) return {};
   if (pointerPanel_ == kSetup && setup_ && setup_->row >= 0) return {};
   if (pointerPanel_ < 0) return {};
@@ -384,6 +391,7 @@ MenuCommand Menu::Impl::drag(bool held) {
     pressSpot_ = {};
     pressChanged(spot);
   }
+  if (dialog_ == Dialog::Opening) return {};
   if (keyboard_.keyDown) keyHeld(held);
   if (keyboard_.popup && keyboard_.popup->held && !held) {
     // Let go after holding a key: over one of its popup's keys, that one;
@@ -516,6 +524,7 @@ void Menu::Impl::cancelDrag() {
 }
 
 void Menu::Impl::scroll(double rows) {
+  if (dialog_ == Dialog::Opening) return;
   if (setupShown()) {  // the browser under it stays as it was
     SetupPages::scroll(*this, rows);
     return;

@@ -422,7 +422,9 @@ void PlaybackSession::step(int step, bool atEnd) {
   const bool replaced = neighbor && neighbor->why == For::End;
   if (replaced) neighbor->why = For::Step;
   if (running.currentFile.empty()) return;
-  const int steps = neighbor && neighbor->why == For::Step && !replaced ? neighbor->step + step : step;
+  const bool continuing = neighbor && neighbor->why == For::Step && !replaced;
+  const int steps = continuing ? neighbor->step + step : step;
+  const double showAt = continuing ? neighbor->showAt : glfwGetTime() + 0.5;
   if (request_.movie && request_.movie->neighbor) {
     neighbor.reset();
     if (!steps) return;
@@ -430,7 +432,7 @@ void PlaybackSession::step(int step, bool atEnd) {
         [next = request_.movie->neighbor, steps, order = movieOrder](const auto& cancel) {
           return next(steps, cancel, order);
         });
-    neighbor = NeighborLookup{atEnd ? For::End : For::Step, std::move(lookup), steps, player.counts().restarts};
+    neighbor = NeighborLookup{atEnd ? For::End : For::Step, std::move(lookup), steps, player.counts().restarts, showAt};
     return;
   }
   if (isLink(running.currentFile)) {
@@ -444,7 +446,7 @@ void PlaybackSession::step(int step, bool atEnd) {
     neighbor = NeighborLookup{atEnd ? For::End : For::Step,
                               mediaNeighbor(running.currentFile, steps, false,
                                             {shuffle ? shuffleSeed : 0, playStartFile, atEnd}),
-                              steps, player.counts().restarts};
+                              steps, player.counts().restarts, showAt};
     return;
   }
   if (!next.empty()) {

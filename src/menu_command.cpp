@@ -247,6 +247,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetScreenElevation: return "SetScreenElevation";
     case C::ToggleDesktopPreview: return "ToggleDesktopPreview";
     case C::Open: return "Open";
+    case C::CancelOpen: return "CancelOpen";
     case C::GoToLive: return "GoToLive";
   }
   return nullptr;
@@ -518,6 +519,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::ToggleRoomReflections: case C::ToggleReduceLoud: case C::ResetVideoAudio:
     case C::PreviousVideo: case C::NextVideo: case C::Recenter:
     case C::SelectAudio: case C::SelectSubtitle: case C::LoadSubtitle:
+    case C::CancelOpen:
     case C::ToggleFloatingSubtitles: case C::RequestDelete: case C::CancelDelete: case C::Quit:
     case C::ResetPicture: case C::Paste: case C::SetAccent: case C::SetAccentHue:
     case C::SetAccentBrightness: case C::SetAccentSaturation: case C::SetPointerColour:

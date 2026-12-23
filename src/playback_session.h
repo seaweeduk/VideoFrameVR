@@ -115,6 +115,9 @@ class PlaybackSession {
   void close();
   // `atEnd`: a video's end going on with the next one, not Previous or Next.
   void step(int step, bool atEnd = false);
+  bool showStepLoading(double now) const {
+    return neighbor && neighbor->why == NeighborLookup::For::Step && now >= neighbor->showAt;
+  }
   // A new card press wins over a pending step or stream switch.
   void cancelPendingOpen();
   std::shared_ptr<const StreamView> streamView() const;
@@ -294,6 +297,7 @@ class PlaybackSession {
     std::variant<std::future<std::string>, std::unique_ptr<Lookup>> found;
     int step = 0;
     uint64_t restarts = 0;
+    double showAt = 0;  // Manual steps share one delay while they add up.
     bool take(MovieTvPlayback::Neighbor& result);
   };
   std::optional<NeighborLookup> neighbor;

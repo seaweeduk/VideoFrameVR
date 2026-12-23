@@ -141,6 +141,7 @@ struct MenuCommand {
               SetScreenElevation,  // the flat screen's elevation, value: centimetres
               ToggleDesktopPreview,  // no payload: headset view or black in the PC window
               Open,  // a video, as `open` asks
+              CancelOpen,  // no payload: cancel the menu's pending playback request
               GoToLive,  // no payload: the open live stream to its newest part
               // VideoFrameVR Relay: ForgetRelay takes a saved PC's id in
               // path (empty: selected PC); ChooseRelay takes the id of

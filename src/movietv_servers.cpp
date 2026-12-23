@@ -1003,6 +1003,7 @@ std::optional<MovieTvResult<OpenRequest>> MovieTvServers::takeOpen(bool blocked)
     return {};
   if (auto* request = std::get_if<OpenRequest>(&result); request && request->stream &&
       !request->stream->provider.connected()) result = MovieTvError{Reason::Unreachable};
+  if (std::holds_alternative<OpenRequest>(result)) ++impl_->view.opened;
   impl_->finishOpen(std::get_if<MovieTvError>(&result));
   return result;
 }
@@ -1016,6 +1017,9 @@ bool MovieTvServers::handle(const MenuCommand& c) {
     case MenuCommand::NextVideo: case MenuCommand::PreviousVideo: case MenuCommand::OpenRelayItem:
       impl_->finishOpen();
       return false;
+    case MenuCommand::CancelOpen:
+      if (opening()) impl_->finishOpen();
+      return true;
     case MenuCommand::PlayMovieTv:
       if (c.movie && commandInRange(c)) impl_->startOpen(*c.movie);
       return true;

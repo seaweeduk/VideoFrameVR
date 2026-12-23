@@ -485,9 +485,9 @@ void ControlSocket::answer(Client& client, const char* begin, const char* end, C
     c.open.path = std::move(c.path);
     if (const char* error = readOpen(line, c.open)) return fail(error);
   }
-  // Deleting is the menu's dialog's, which opens before RequestDelete is sent
-  // and is confirmed by a person.
-  if (c.type == MenuCommand::RequestDelete || c.type == MenuCommand::DeleteFile ||
+  // Only the menu's dialogs can cancel an open or confirm a deletion.
+  if (c.type == MenuCommand::CancelOpen ||
+      c.type == MenuCommand::RequestDelete || c.type == MenuCommand::DeleteFile ||
       c.type == MenuCommand::CancelDelete || c.type == MenuCommand::DeleteMovieTv)
     return fail("not over the socket");
   if (!commandInRange(c)) return fail("value or option out of range");

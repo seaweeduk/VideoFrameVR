@@ -267,6 +267,7 @@ class FrameLoop : private FrameLoopParts {
   void pointAtMenu(const HandState& hand);
   FocusOutput findFocus(FocusInput& focusIn, const FocusSettings& focusSettings);
   void menuDialogs();
+  bool opening() const;
   void updateMenu(const ControllerState& input, const HandState& hand,
                   const FocusSettings& focusSettings, const FocusInput& focusIn);
   void showHints(const ControllerState& input);

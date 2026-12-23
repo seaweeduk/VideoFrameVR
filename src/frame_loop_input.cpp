@@ -135,13 +135,13 @@ const JobInput& FrameLoop::readControllers() {
                                                : nullptr);
     }
   } else {
-    MenuOpeningInput opening;
-    opening.headValid = headValid;
-    opening.startPage = startPage.waiting();
-    opening.videoEnded = session.menuAtEnd;
-    opening.pressed = menuPressed || app.toggleMenu;
-    opening.keyPicking = keyPick.picking();
-    switch (menuOpening(opening)) {
+    MenuOpeningInput request;
+    request.headValid = headValid;
+    request.startPage = startPage.waiting();
+    request.videoEnded = session.menuAtEnd;
+    request.pressed = menuPressed || app.toggleMenu;
+    request.keyPicking = keyPick.picking();
+    switch (menuOpening(request)) {
       case MenuOpening::StartPage:
         panel.open = true;
         panel.placeInFrontOf(headPos, menuAt);
@@ -149,7 +149,8 @@ const JobInput& FrameLoop::readControllers() {
         break;
       case MenuOpening::AtVideoEnd:
         session.menuAtEnd = false;
-        menu.showPlayedFrom();
+        // Keep the page under the opening dialog if the previous video ends.
+        if (!opening()) menu.showPlayedFrom();
         if (!panel.open && !menuDepth.waiting()) menuDepth.place({headPos, menuAt, now});
         break;
       case MenuOpening::CancelKeyPick:
@@ -161,8 +162,7 @@ const JobInput& FrameLoop::readControllers() {
         } else if (menuDepth.waiting()) {
           menuDepth.cancel();  // pressed again before it opened
         } else {
-          // Always open on the player page; sub pages (search, files) keep their state.
-          menu.showMainPage();
+          if (!opening()) menu.showMainPage();
           menuDepth.place({headPos, menuAt, now, headValid, menuPressed});
         }
         break;
@@ -190,6 +190,7 @@ void FrameLoop::runJobs(const JobInput& jobs) {
     const Job job = static_cast<Job>(j);
     const int hand = jobs.pressedBy(job);
     if (hand < 0 || job == Job::Recenter || job == Job::Choose) continue;
+    if ((job == Job::PreviousVideo || job == Job::NextVideo) && opening()) continue;
     haptics.pulse(hand, 0.2f, 0.014);
     const JobInfo& info = jobInfo(job);
     const JobStrings& said = strings().jobs;

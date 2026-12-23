@@ -155,6 +155,10 @@ class RelayLink {
   static bool isYouTube(const VideoKey& key);
   std::optional<std::future<std::shared_ptr<const StreamQualities>>> refresh(const VideoKey& key);
   void fill(MenuView& view) const;
+  // Only a pressed card can be cancelled from the menu.
+  bool opening() const {
+    return std::holds_alternative<LookingUp>(press_) || std::holds_alternative<Answered>(press_);
+  }
   // Forget, Try again, the PC chosen of several, a card pressed and
   // a search. Sees playback choices before the session consumes them so a
   // late card answer can't undo a newer choice.

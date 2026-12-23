@@ -79,11 +79,9 @@ void Menu::Impl::MovieTvPages::path(Impl& m) {
   // returns to the actual page of origin, including the server's home.
   const auto* grid = std::get_if<MovieTvStack::Grid>(&entries.back().screen);
   double end = kContentRight;
-  const bool opening = !std::holds_alternative<MovieTvFilm>(entries.back().screen) &&
-                       m.view_.movieTv->opening(state(m).serverId);
-  if (opening || (grid && grid->list.known())) {
-    std::string status = opening ? m.text().movieTv.loading : stashNumber(grid->list.total());
-    if (!opening && !grid->list.query().filters.empty() && grid->list.unfiltered() &&
+  if (grid && grid->list.known()) {
+    std::string status = stashNumber(grid->list.total());
+    if (!grid->list.query().filters.empty() && grid->list.unfiltered() &&
         *grid->list.unfiltered() >= grid->list.total()) {
       char count[128];
       std::snprintf(count, sizeof(count), m.text().movieTv.filteredCount, status.c_str(),
