@@ -14,6 +14,8 @@
 
 class Library;
 class Offline;
+struct MovieTvPlay;
+struct MovieTvTitle;
 struct VideoRecord;
 
 // A sign-in on a thread of its own, or for SFTP the connect job (probe,
@@ -56,6 +58,7 @@ struct MenuServices {
   // The download queue (Offline's add(), cancel(), remove(), retry() and pauseAll()).
   void addDownload(const std::string& location, uint64_t size, const std::string& oshash,
                    const std::string& root) const;
+  void addMovie(const MovieTvPlay& play, const MovieTvTitle& title, const std::string& root) const;
   void cancelDownload(int64_t id) const;
   void removeDownload(int64_t id) const;
   void retryDownload(int64_t id) const;

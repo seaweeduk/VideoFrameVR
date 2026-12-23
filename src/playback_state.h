@@ -1,5 +1,6 @@
 #pragma once
 
+#include "title_timeline.h"
 #include "video_format.h"
 
 #include <cstdint>
@@ -28,11 +29,6 @@ struct MediaInfo {
   int64_t bytes = 0;
   int sampleRate = 0;
   std::string container, channels, transfer;
-};
-
-struct Chapter {
-  double time = 0;  // seconds
-  std::string title;
 };
 
 struct PlaybackState {

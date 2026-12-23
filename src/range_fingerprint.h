@@ -25,12 +25,23 @@ struct HttpRange {
   static size_t header(char* data, size_t size, size_t count, void* range);
 };
 
+// Downloads check the same response headers for probes and read-ahead
+// blocks. A new status line starts a new set of headers.
+struct DownloadRange : HttpRange {
+  uint64_t length = 0;  // total as read by the legacy server reader
+  std::string etag, anyEtag, modified;
+  bool invalid = false;
+  static size_t header(char* data, size_t size, size_t count, void* range);
+  bool matches(const std::string& ifRange, int64_t mtime) const;
+};
+
 // What the two requests found: the fingerprint (no oshash if there is
 // none), and the first answer's status and whether it had a byte in it.
 struct RangeAnswer {
   FileFingerprint print;
   long firstStatus = 0;
   bool firstEmpty = true;
+  std::string ifRange;
 };
 // Runs one request on `curl`, set up for it but for its URL where the
 // caller sets that: calls `restart` before each try (a redirect followed
@@ -45,6 +56,11 @@ using RangePerform = std::function<long(CURL* curl, const std::function<void()>&
 // (weak or strong), date or final address the second time. Blocks: worker
 // threads only.
 RangeAnswer rangeFingerprint(CURL* curl, curl_slist*& headers, const RangePerform& perform, bool anyServer);
+
+// Authenticated downloads supply their own complete candidate headers.
+// The third argument is the If-Range value, empty on the first probe.
+using DownloadPerform = std::function<long(CURL*, const std::function<void()>&, const std::string&)>;
+RangeAnswer rangeFingerprint(CURL* curl, const DownloadPerform& perform);
 
 // An http:// or https:// link: one linkFingerprint() reads.
 bool isHttpLink(const std::string& url);

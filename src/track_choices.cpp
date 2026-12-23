@@ -80,8 +80,16 @@ TrackChoice TrackChoice::describe(const Track& track) {
   return choice;
 }
 
+bool TrackChoice::matches(const TrackChoice& t) const {
+  return source != Source::Off && (!lang.empty() || !codec.empty() || !title.empty()) &&
+         source == t.source && forced == t.forced && commentary == t.commentary &&
+         (!hearingImpaired || hearingImpaired == t.hearingImpaired) &&
+         (!visualImpaired || visualImpaired == t.visualImpaired) &&
+         lang == t.lang && codec == t.codec && title == t.title &&
+         (!channels || !t.channels || channels == t.channels);
+}
+
 const Track* TrackChoice::match(const std::vector<Track>& tracks, const char* type) const {
-  if (source == Source::Off || (lang.empty() && codec.empty() && title.empty())) return nullptr;
   const std::string url = file.empty() ? std::string() : remote::mpvUrl(file, true);
   const Track* found = nullptr;
   for (const Track& track : tracks) {
@@ -89,13 +97,7 @@ const Track* TrackChoice::match(const std::vector<Track>& tracks, const char* ty
     // A browsed correction can have the same name and metadata as a sidecar.
     // Leave it to the player to reopen the chosen file when it isn't here.
     if (!url.empty() && track.externalFile != url) continue;
-    const TrackChoice t = describe(track);
-    if (source != t.source || forced != t.forced || commentary != t.commentary ||
-        (hearingImpaired && hearingImpaired != t.hearingImpaired) ||
-        (visualImpaired && visualImpaired != t.visualImpaired) ||
-        lang != t.lang || codec != t.codec || title != t.title ||
-        (channels && t.channels && channels != t.channels))
-      continue;
+    if (!matches(describe(track))) continue;
     if (found) return nullptr;
     found = &track;
   }

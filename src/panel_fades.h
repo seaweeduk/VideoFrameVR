@@ -4,6 +4,7 @@
 #include "controller_state.h"
 #include "frame_scene.h"
 #include "menu_feel.h"
+#include "skip_prompt.h"
 #include "xmath.h"
 
 #include <array>
@@ -18,7 +19,7 @@ class SetupPlacement;
 
 // The menu's panels as drawn: the strip and the browser each fading in and
 // out, setup's panel, the seek preview with the strip and the pointer's
-// laser; or, with the menu closed, a held seek's strip alone.
+// laser; or, with the menu closed, a held seek's strip or a Skip button.
 class PanelFades {
  public:
   // What else is going on this frame.
@@ -66,6 +67,8 @@ class PanelFades {
   // closed since the last frame. Opened, the dot starts loose.
   enum class MenuChange { None, Opened, Closed };
   MenuChange followMenu();
+  // After gestures, before a trigger off the menu takes the picture.
+  unsigned pointSkip(const SkipPrompt::Frame& frame, const ControllerState& input, Haptics& haptics);
 
   // Each frame before drawing: the panels shown now; `seekStrip`: a held
   // seek's strip shows (StickSeek::stripShown()).
@@ -113,6 +116,7 @@ class PanelFades {
   bool wasAdjusting = false;
   Ease dip;  // how black the whole view is while the menu moves
   CairoCanvas black;
+  SkipPrompt skip;
   // This frame: the strip and the browser shown; a held seek's strip with the
   // menu closed, in place of the menu's (which goes at once).
   bool panelOn[2] = {false, false};

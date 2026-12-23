@@ -412,6 +412,11 @@ MenuCommand Menu::Impl::drag(bool held) {
   }
   if (holding<ValuePress>()) return dragValue(held);
   if (holding<SliderPress>()) return dragSlider(held);
+  if (auto* bar = std::get_if<PopupScrollPress>(&press_)) {
+    if (!held || !openList_.any()) press_ = {};
+    else if (pointerPanel_ == kBrowser) bar->move();
+    return {};
+  }
   if (holding<ScrollbarPress>()) {
     if (!held) {
       press_ = {};
@@ -527,8 +532,10 @@ void Menu::Impl::scroll(double rows) {
   }
   if (overSide())
     scrollSide(rows * kFileRowH);  // as fast as a list's rows
-  else
+  else {
+    list_.stickAt = steadySeconds();
     scrollRows(rows);
+  }
 }
 
 void Menu::Impl::scrollPixels(double pixels) {
@@ -537,6 +544,7 @@ void Menu::Impl::scrollPixels(double pixels) {
 
 void Menu::Impl::scrollRows(double rows) {
   if (!listOpen() || rows == 0) return;
+  if (openList_.any() && pageKind().scrollPopup && pageKind().scrollPopup(*this, rows)) return;
   if (dialog_ == Dialog::WhatsNew) {  // its notes, as fast as settings rows
     scrollWhatsNew(rows * kSettingStep);
     return;
@@ -575,8 +583,7 @@ void Menu::Impl::setListPosition(double position) {
   list_.setPosition(position);
   listMovedAt_ = steadySeconds();
   hideTooltipWhileScrolling();
-  if (page_ == Page::Files || page_ == Page::Library || page_ == Page::Offline || networkList() ||
-      stashListPage() || page_ == Page::Relay)
+  if (listMoves())
     list_.moved = true;
   else
     browserChanged(list_.top - 4, list_.bottom + 4);  // only the list moved

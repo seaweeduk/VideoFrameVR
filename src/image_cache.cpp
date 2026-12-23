@@ -1,7 +1,9 @@
 #include "stash_images.h"
 
 #include "media_server.h"
+#include "movietv.h"
 #include "frame_scaler.h"
+#include "file_util.h"
 
 #include <cairo.h>
 #include <curl/curl.h>
@@ -32,26 +34,23 @@ extern "C" {
 #include <variant>
 
 namespace fs = std::filesystem;
-using Kind = StashImages::Kind;
+using Kind = ImageCache::Kind;
 
 namespace {
 
 constexpr int kTiers[] = {256, 512, 1024, 2048};  // widths of the sized copies
 constexpr int kDownloaders = 3;
 constexpr int kResizers = 2;
-// About eighty 1024-pixel covers, or a thousand of the list's 256-pixel
-// ones: a few screens of the grid either way, so scrolling back is instant.
-// Wanted images stay even beyond it.
-constexpr size_t kMemoryBudget = 192u << 20;
 constexpr size_t kMaxDownload = 64u << 20;
 constexpr int kMaxSide = 16384;  // larger originals are not decoded
 constexpr auto kOfflinePause = std::chrono::seconds(30);
 constexpr const char* kJpegQuality = "90";
 
-// StashImages stopped whose workers are not yet gone.
+// Image caches stopped whose workers are not yet gone.
 std::mutex stoppingMutex;
 std::condition_variable stopped;
 int stopping = 0;
+int clearing = 0;
 
 const char* folderOf(Kind kind) {
   switch (kind) {
@@ -65,13 +64,23 @@ char letterOf(Kind kind) {
   switch (kind) {
     case Kind::Cover: return 'c';
     case Kind::Performer: return 'p';
-    default: return 's';
+    case Kind::Studio: return 's';
+    case Kind::Poster: return 'v';
+    case Kind::Landscape: return 'l';
+    case Kind::Backdrop: return 'b';
   }
+  return '?';
 }
 
 bool plainName(const std::string& s) {
   return !s.empty() && s.size() <= 64 &&
          std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isalnum(c); });
+}
+
+std::string hashOf(const std::string& text) {
+  char hex[17];
+  std::snprintf(hex, sizeof(hex), "%016zx", std::hash<std::string>()(text));
+  return hex;
 }
 
 // The URL's t (Stash's image version), else a hash of the URL.
@@ -83,9 +92,7 @@ std::string versionOf(const std::string& url) {
     const std::string t = url.substr(start, url.find_first_of("&#", start) - start);
     if (plainName(t)) return t;
   }
-  char hex[17];
-  std::snprintf(hex, sizeof(hex), "%016zx", std::hash<std::string>()(url));
-  return hex;
+  return hashOf(url);
 }
 
 // Stash's placeholder for an object without an image.
@@ -100,8 +107,9 @@ int tierFor(int width) {
 // One image at one size, for the workers.
 struct Job {
   Kind kind = Kind::Cover;
-  std::string id, version, url;  // url: as Stash gave it
+  std::string id, version, url;
   int tier = 0;
+  int height = 0;     // server-sized images: height for this tier
   int width = 0;      // a cover: the width shown, which the copy in memory fits (fitCover())
   bool crop = false;  // a 3D video's cover: its left eye if it is a raw frame
   int videoWidth = 0, videoHeight = 0;
@@ -109,7 +117,13 @@ struct Job {
 
   std::string entry() const { return std::string(1, letterOf(kind)) + "/" + id; }
   std::string image() const { return entry() + "@" + version; }  // the downloaded file
-  std::string picture() const { return image() + (crop ? "/l" : ""); }  // what is shown
+  std::string picture() const {
+    if (!crop) return image();
+    // The same server artwork can appear on different video versions.
+    // Only one might match the raw frame dimensions.
+    if (kind == Kind::Cover) return image() + "/l";
+    return image() + "/l" + std::to_string(videoWidth) + "x" + std::to_string(videoHeight);
+  }
   std::string key() const {
     return picture() + "#" + std::to_string(tier) + (width ? "/" + std::to_string(width) : "");
   }
@@ -545,7 +559,47 @@ bool decodeJpeg(const std::string& data, std::vector<uint32_t>& pixels, int& wid
   return true;
 }
 
-struct StashImages::State {
+bool decodePreviewJpeg(const std::string& data, std::vector<uint32_t>& pixels,
+                       int& width, int& height) {
+  int w, h;
+  if (data.size() > (1u << 20) || sniff(data) != Format::Jpeg || !jpegSize(data, w, h) ||
+      w > kMaxSide || h > kMaxSide || w * h > 1280 * 1280)
+    return false;
+  return decodeJpeg(data, pixels, width, height) && width == w && height == h;
+}
+
+// Over budget, the least recently used pictures go (each is touched when
+// read), down to 90% so it isn't trimmed again with every new one; also
+// temporary files a crash left. The bytes the cache then holds.
+uintmax_t trimImageFiles(const fs::path& dir, uintmax_t budget) {
+  struct File {
+    fs::file_time_type used;
+    uintmax_t bytes;
+    fs::path path;
+  };
+  std::vector<File> files;
+  uintmax_t total = 0;
+  std::error_code ec, e;
+  for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+    if (it->path().extension() == ".tmp") {
+      fs::remove(it->path(), e);
+      continue;
+    }
+    File f{it->last_write_time(e), it->file_size(e), it->path()};
+    if (e) continue;
+    total += f.bytes;
+    files.push_back(std::move(f));
+  }
+  if (total <= budget) return total;
+  std::sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.used < b.used; });
+  for (const File& f : files) {
+    if (total <= budget / 10 * 9) break;
+    if (fs::remove(f.path, e)) total -= f.bytes;
+  }
+  return total;
+}
+
+struct ImageCache::State {
   // A sized copy on disk.
   struct DiskCopy {
     bool crop = false;
@@ -592,8 +646,20 @@ struct StashImages::State {
     uint64_t used = 0;
   };
 
+  // Server-sized images need just one file per request. No local tiers,
+  // separate download queue or original to keep alongside the copy.
+  struct ServerSized {
+    MovieTvPictures pictures;
+    uintmax_t diskBudget = 0;
+    std::mutex writes;  // workers only: serializes writes and trims
+    uintmax_t bytes = 0;
+    std::atomic<bool> cancel{false};  // clear or stop
+    enum class Clear { Idle, Pending, Running };
+    Clear clear = Clear::Idle;  // under State::mutex
+  };
+  std::optional<ServerSized> sized;
   fs::path root;
-  const MediaServer* kind = nullptr;  // none: images at their own addresses, as they are
+  const MediaServer* kind = nullptr;  // Stash or XBVR only
   size_t budget = kMemoryBudget;
   StashAddress address;
   std::string apiKey;
@@ -608,7 +674,7 @@ struct StashImages::State {
   std::condition_variable resizeWake, downloadWake;
   std::deque<Job> wanted, prefetching;
   std::set<std::string> wantedKeys;  // Job::key() of the last want()
-  // Picture → the Job::key() a resizer is on; none when it prefetches.
+  // Work key → the Job::key() a resizer is on; none when it prefetches.
   std::map<std::string, std::optional<std::string>> busy;
   std::map<std::string, std::variant<Download, Failed>> downloads;  // by Job::image()
   // The queued downloads' images in the order they go, by stage: Wanted, Prefetch.
@@ -638,15 +704,19 @@ struct StashImages::State {
   }
 
   bool makeJob(const Request& r, bool prefetch, Job& job) const;
+  // With server sizing, the full image and its left eye share the same disk write.
+  std::string workKey(const Job& job) const { return sized ? job.image() : job.picture(); }
   const Copy* best(const std::string& picture, int width) const;
   bool satisfied(const Job& job) const;
   void evict();
+  void releaseMemory();
 
   void scan();
   bool findCopy(const Job& job, DiskCopy& copy);
   std::string findOriginal(const Job& job);
   bool takeJob(Job& job);
   void resizeLoop();
+  std::optional<Result> loadSized(const Job& job, MovieTvPictures::Fetch& fetch);
   void process(const Job& job);
   bool joinDownload(const Job& job);
   void queueDownload(const Job& job);
@@ -659,15 +729,38 @@ struct StashImages::State {
   void downloadLoop();
 };
 
-bool StashImages::State::makeJob(const Request& r, bool prefetch, Job& job) const {
-  if (r.url.empty() || (kind && isPlaceholder(r.url)) || !plainName(r.id)) return false;
+int ImageCache::Request::height() const {
+  if (width <= 0 || width > kMaxSide) return 0;
+  if (kind == Kind::Poster) return (width * 3 + 1) / 2;
+  if (kind == Kind::Landscape || kind == Kind::Backdrop) return (width * 9 + 8) / 16;
+  return 0;
+}
+
+bool ImageCache::State::makeJob(const Request& r, bool prefetch, Job& job) const {
+  if (r.url.empty()) return false;
   job.kind = r.kind;
-  job.id = r.id;
-  job.version = kind ? versionOf(r.url) : r.id;
+  const bool serverSized =
+      r.kind == Kind::Poster || r.kind == Kind::Landscape || r.kind == Kind::Backdrop;
+  if (serverSized != sized.has_value()) return false;
+  if (sized) {
+    const int height = r.height();
+    if (!height || height > kMaxSide || r.url.size() < 2 || r.url.front() != '/' ||
+        r.url[1] == '/' || r.url.find_first_of("\\\r\n\0", 0, 4) != std::string::npos)
+      return false;
+    job.id = hashOf(r.url);
+    job.version = std::to_string(r.width);
+    job.tier = r.width;
+    job.height = height;
+  } else {
+    if ((kind && isPlaceholder(r.url)) || !plainName(r.id)) return false;
+    job.id = r.id;
+    job.version = kind ? versionOf(r.url) : r.id;
+    job.tier = tierFor(r.width);
+    job.width = r.kind == Kind::Cover && !prefetch ? r.width : 0;
+  }
   job.url = r.url;
-  job.tier = tierFor(r.width);
-  job.width = r.kind == Kind::Cover && !prefetch ? r.width : 0;
-  job.crop = kind && r.kind == Kind::Cover && r.stereo && r.videoWidth > 0 && r.videoHeight > 0;
+  job.crop = (sized || (kind && r.kind == Kind::Cover)) && r.stereo &&
+             r.videoWidth > 0 && r.videoHeight > 0;
   job.videoWidth = r.videoWidth;
   job.videoHeight = r.videoHeight;
   job.prefetch = prefetch;
@@ -676,8 +769,8 @@ bool StashImages::State::makeJob(const Request& r, bool prefetch, Job& job) cons
 
 // ---- GL thread ----
 
-StashImages::StashImages(fs::path root, ServerKind kind, const std::string& url,
-                         std::string apiKey, bool unverified)
+ImageCache::ImageCache(fs::path root, ServerKind kind, const std::string& url,
+                       std::string apiKey, bool unverified)
     : state_(std::make_unique<State>()) {
   state_->root = std::move(root);
   state_->kind = &mediaServer(kind);
@@ -685,17 +778,70 @@ StashImages::StashImages(fs::path root, ServerKind kind, const std::string& url,
   state_->apiKey = std::move(apiKey);
 }
 
-StashImages::StashImages(fs::path root, size_t memoryBudget) : state_(std::make_unique<State>()) {
+ImageCache::ImageCache(fs::path root, size_t memoryBudget) : state_(std::make_unique<State>()) {
   state_->root = std::move(root);
   state_->budget = memoryBudget;
 }
 
-StashImages::~StashImages() {
+ImageCache::ImageCache(fs::path root, const std::string& serverId, MovieTvPictures pictures,
+                       uintmax_t diskBudget, size_t memoryBudget)
+    : ImageCache(root / hashOf(serverId), memoryBudget) {
+  auto& sized = state_->sized.emplace();
+  sized.pictures = std::move(pictures);
+  sized.diskBudget = diskBudget;
+}
+
+void ImageCache::State::releaseMemory() {
+  for (auto& [picture, copies] : memory)
+    for (Copy& c : copies) cairo_surface_destroy(c.surface);
+  memory.clear();
+  memoryBytes = 0;
+}
+
+void ImageCache::clear() {
+  State& s = *state_;
+  if (!s.sized) return;
+  {
+    std::lock_guard<std::mutex> lock(s.mutex);
+    s.sized->cancel = true;
+    if (s.sized->clear == State::ServerSized::Clear::Idle)
+      s.sized->clear = State::ServerSized::Clear::Pending;
+    s.wanted.clear();
+    s.wantedKeys.clear();
+    s.prefetching.clear();
+    for (auto& [picture, key] : s.busy) key.reset();  // don't join a cancelled job
+    s.finished.clear();
+    s.unavailable.clear();
+  }
+  s.resizeWake.notify_all();
+  s.wantedRequests.clear();
+  s.shownUnavailable.clear();
+  s.releaseMemory();
+}
+
+void ImageCache::clearInactive(const fs::path& root, const std::string& serverId) {
+  {
+    std::lock_guard<std::mutex> lock(stoppingMutex);
+    ++clearing;
+  }
+  queueConfigWork([folder = root / hashOf(serverId)] {
+    std::unique_lock<std::mutex> lock(stoppingMutex);
+    stopped.wait(lock, [] { return stopping == 0; });
+    lock.unlock();
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+    lock.lock();
+    --clearing;
+    lock.unlock();
+    stopped.notify_all();
+  });
+}
+
+ImageCache::~ImageCache() {
   stop();
   State& s = *state_;
   for (std::thread& t : s.threads) t.join();
-  for (auto& [picture, copies] : s.memory)
-    for (State::Copy& c : copies) cairo_surface_destroy(c.surface);
+  s.releaseMemory();
   {
     std::lock_guard<std::mutex> lock(stoppingMutex);
     --stopping;
@@ -703,12 +849,13 @@ StashImages::~StashImages() {
   stopped.notify_all();
 }
 
-void StashImages::stop() {
+void ImageCache::stop() {
   State& s = *state_;
   {
     std::lock_guard<std::mutex> lock(s.mutex);
     if (s.quit) return;
     s.quit = true;
+    if (s.sized) s.sized->cancel = true;
   }
   s.resizeWake.notify_all();
   s.downloadWake.notify_all();
@@ -719,17 +866,21 @@ void StashImages::stop() {
   stopped.notify_all();  // its own scan() may be waiting
 }
 
-void StashImages::start() {
+void ImageCache::start() {
   static std::once_flag curlInit;
   std::call_once(curlInit, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
   av_log_set_level(AV_LOG_QUIET);  // FFmpeg messages could name files
   State& s = *state_;
+  if (s.sized) {
+    for (int i = 0; i < kDownloaders; ++i) s.threads.emplace_back(&State::resizeLoop, &s);
+    return;
+  }
   for (int i = 0; i < kResizers; ++i) s.threads.emplace_back(&State::resizeLoop, &s);
   for (int i = 0; i < kDownloaders; ++i) s.threads.emplace_back(&State::downloadLoop, &s);
 }
 
 // The smallest copy at least `width` wide, else the widest.
-const StashImages::State::Copy* StashImages::State::best(const std::string& picture, int width) const {
+const ImageCache::State::Copy* ImageCache::State::best(const std::string& picture, int width) const {
   const auto it = memory.find(picture);
   if (it == memory.end()) return nullptr;
   const Copy* best = nullptr;
@@ -744,7 +895,7 @@ const StashImages::State::Copy* StashImages::State::best(const std::string& pict
 // The job's own tier is in memory (or the original's width, if no wider; a
 // cover's copy fitted to the job's width). A wider copy shows meanwhile, but scaling it down costs more with every
 // redraw (a list's row: 1.4 ms from 1024 pixels, 0.27 ms from 256).
-bool StashImages::State::satisfied(const Job& job) const {
+bool ImageCache::State::satisfied(const Job& job) const {
   const auto it = memory.find(job.picture());
   if (it == memory.end()) return false;
   return std::any_of(it->second.begin(), it->second.end(), [&](const Copy& c) {
@@ -753,7 +904,7 @@ bool StashImages::State::satisfied(const Job& job) const {
   });
 }
 
-cairo_surface_t* StashImages::find(const Request& request) const {
+cairo_surface_t* ImageCache::find(const Request& request) const {
   State& s = *state_;
   Job job;
   if (!s.makeJob(request, false, job)) return nullptr;
@@ -763,13 +914,13 @@ cairo_surface_t* StashImages::find(const Request& request) const {
   return copy->surface;
 }
 
-bool StashImages::failed(const Request& request) const {
+bool ImageCache::failed(const Request& request) const {
   const State& s = *state_;
   Job job;
   return !s.makeJob(request, false, job) || s.failed.count(job.image()) || s.shownUnavailable.count(job.image());
 }
 
-void StashImages::want(const std::vector<Request>& requests) {
+void ImageCache::want(const std::vector<Request>& requests) {
   State& s = *state_;
   // Views ask again with every layout (while scrolling, every frame), mostly
   // for the same.
@@ -804,7 +955,7 @@ void StashImages::want(const std::vector<Request>& requests) {
         stillUnavailable.insert(job.image());
         continue;
       }
-      const auto working = s.busy.find(job.picture());
+      const auto working = s.busy.find(s.workKey(job));
       if (finished.count(job.key()) ||
           (working != s.busy.end() && working->second == job.key()) || s.joinDownload(job))
         continue;
@@ -815,7 +966,7 @@ void StashImages::want(const std::vector<Request>& requests) {
   s.resizeWake.notify_all();
 }
 
-void StashImages::prefetch(const std::vector<Request>& requests) {
+void ImageCache::prefetch(const std::vector<Request>& requests) {
   State& s = *state_;
   std::deque<Job> jobs;
   std::set<std::string> keys;
@@ -840,7 +991,7 @@ void freePixels(void* pixels) { delete static_cast<std::vector<uint32_t>*>(pixel
 
 }  // namespace
 
-bool StashImages::update() {
+bool ImageCache::update() {
   State& s = *state_;
   std::vector<State::Result> results;
   std::vector<std::string> failures;
@@ -897,7 +1048,7 @@ bool StashImages::update() {
 
 // Over budget, the longest unused surfaces go, except those shown for the
 // wanted images.
-void StashImages::State::evict() {
+void ImageCache::State::evict() {
   if (memoryBytes <= budget) return;
   // By surface: a Copy's address is taken by the next one when it is erased.
   std::set<const cairo_surface_t*> keep;
@@ -936,15 +1087,19 @@ void StashImages::State::evict() {
 // ---- Worker threads ----
 
 // Reads what the cache folder holds, once, before the first job. Leftover
-// temporary files and older versions go. Waits first for StashImages stopped
+// temporary files and older versions go. Waits first for image caches stopped
 // before (Stash switched off and on, or another server) to be gone: they
 // may still be writing files there.
-void StashImages::State::scan() {
+void ImageCache::State::scan() {
   {
     std::unique_lock<std::mutex> lock(stoppingMutex);
-    stopped.wait(lock, [&] { return stopping == 0 || quit; });
+    stopped.wait(lock, [&] { return (stopping == 0 && !clearing) || quit; });
   }
   if (quit) return;
+  if (sized) {
+    if (!sized->cancel) sized->bytes = trimImageFiles(root, sized->diskBudget);
+    return;
+  }
   if (!kind) {  // kept for the session alone
     std::error_code ec;
     fs::remove_all(root, ec);
@@ -1011,7 +1166,7 @@ void StashImages::State::scan() {
 
 // The copy to show for a job: the tier's own, or a full one no wider.
 // Called with the mutex held.
-bool StashImages::State::findCopy(const Job& job, DiskCopy& copy) {
+bool ImageCache::State::findCopy(const Job& job, DiskCopy& copy) {
   const auto it = disk.find(job.entry());
   if (it == disk.end() || it->second.version != job.version) return false;
   for (const DiskCopy& c : it->second.copies)
@@ -1023,7 +1178,7 @@ bool StashImages::State::findCopy(const Job& job, DiskCopy& copy) {
 }
 
 // Called with the mutex held.
-std::string StashImages::State::findOriginal(const Job& job) {
+std::string ImageCache::State::findOriginal(const Job& job) {
   const auto it = disk.find(job.entry());
   return it != disk.end() && it->second.version == job.version ? it->second.original : std::string();
 }
@@ -1032,10 +1187,10 @@ std::string StashImages::State::findOriginal(const Job& job) {
 // prefetched; its duplicates among the wanted go (prefetch() made its list
 // without any: going through thousands here, with the mutex held, would
 // keep the GL thread waiting). Called with the mutex held.
-bool StashImages::State::takeJob(Job& job) {
+bool ImageCache::State::takeJob(Job& job) {
   for (std::deque<Job>* queue : {&wanted, &prefetching}) {
     for (auto it = queue->begin(); it != queue->end(); ++it) {
-      if (busy.count(it->picture())) continue;
+      if (busy.count(workKey(*it))) continue;
       job = std::move(*it);
       queue->erase(it);
       if (queue == &wanted) {
@@ -1050,28 +1205,96 @@ bool StashImages::State::takeJob(Job& job) {
   return false;
 }
 
-void StashImages::State::resizeLoop() {
+void ImageCache::State::resizeLoop() {
+  using Clear = ServerSized::Clear;
+  MovieTvPictures::Fetch fetch;
   while (true) {
     Job job;
+    std::string working;
     {
       std::unique_lock<std::mutex> lock(mutex);
-      resizeWake.wait(lock, [&] { return quit || takeJob(job); });
+      resizeWake.wait(lock, [&] {
+        if (sized && sized->clear != Clear::Idle)
+          return sized->clear == Clear::Pending && busy.empty();
+        return quit || takeJob(job);
+      });
+      if (sized && sized->clear == Clear::Pending) {
+        // No old writer can put a file back after the clear. New requests
+        // queue as usual while this worker has the folder to itself.
+        sized->clear = Clear::Running;
+        lock.unlock();
+        std::call_once(scanned, [this] { scan(); });
+        std::error_code ec;
+        fs::remove_all(root, ec);
+        sized->bytes = 0;
+        lock.lock();
+        sized->cancel = quit.load();
+        sized->clear = Clear::Idle;
+        resizeWake.notify_all();
+        continue;
+      }
       if (quit) return;
-      busy[job.picture()] = job.prefetch ? std::nullopt : std::optional<std::string>(job.key());
+      working = workKey(job);
+      busy[working] = job.prefetch ? std::nullopt : std::optional<std::string>(job.key());
     }
     std::call_once(scanned, [this] { scan(); });
-    process(job);
+    std::optional<Result> result;
+    if (sized) result = loadSized(job, fetch);
+    else process(job);
     {
       std::lock_guard<std::mutex> lock(mutex);
-      busy.erase(job.picture());
+      busy.erase(working);
+      // Publish or discard together with retiring the job. A new want()
+      // must never join a job whose result was already discarded.
+      if (sized && !sized->cancel && !job.prefetch && wantedKeys.count(job.key())) {
+        if (result) finished.push_back(std::move(*result));
+        else unavailable.insert(job.image());
+      }
     }
     resizeWake.notify_all();  // a job held back for this picture may go now
   }
 }
 
+// One worker owns this image from disk lookup through download and decode.
+// Store the response itself, even for a prefetch. A full disk must not
+// prevent a wanted picture from being shown.
+std::optional<ImageCache::State::Result> ImageCache::State::loadSized(
+    const Job& job, MovieTvPictures::Fetch& fetch) {
+  if (sized->cancel) return std::nullopt;
+  const auto file = root / (letterOf(job.kind) + job.id + "-" + job.version);
+  std::error_code ec;
+  if (job.prefetch && (!sized->diskBudget || fs::exists(file, ec))) return std::nullopt;
+  Result result;
+  result.picture = job.picture();
+  result.key = job.key();
+  std::string data;
+  if (readFile(file, data) && sizeOriginal(data, job, result.pixels, result.full)) {
+    fs::last_write_time(file, fs::file_time_type::clock::now(), ec);
+    return result;
+  }
+  if (!data.empty()) {  // damaged
+    std::lock_guard<std::mutex> lock(sized->writes);
+    if (fs::remove(file, ec)) sized->bytes -= std::min<uintmax_t>(data.size(), sized->bytes);
+    data.clear();
+  }
+  if (sized->cancel || !sized->pictures) return std::nullopt;
+  if (!fetch) fetch = sized->pictures.worker();
+  data = fetch(job.url, job.tier, job.height, sized->cancel);
+  if (sized->cancel || data.empty() || data.size() > kMaxDownload) return std::nullopt;
+  if (job.prefetch ? formatOf(data, job.kind) == Format::Unknown
+                   : !sizeOriginal(data, job, result.pixels, result.full))
+    return std::nullopt;
+  if (data.size() <= sized->diskBudget) {
+    std::lock_guard<std::mutex> lock(sized->writes);
+    if (writeFile(file, data)) sized->bytes += data.size();
+    if (sized->bytes > sized->diskBudget) sized->bytes = trimImageFiles(root, sized->diskBudget);
+  }
+  return result;
+}
+
 // Shows a job's copy, making it from the original first if need be, and
 // fetching the original first if need be.
-void StashImages::State::process(const Job& job) {
+void ImageCache::State::process(const Job& job) {
   DiskCopy copy;
   std::string original;
   {
@@ -1155,7 +1378,7 @@ void StashImages::State::process(const Job& job) {
 // Adds a job to the download of its image if one is queued or under way,
 // or drops it if its image failed. False if neither. Called with the mutex
 // held.
-bool StashImages::State::joinDownload(const Job& job) {
+bool ImageCache::State::joinDownload(const Job& job) {
   const auto it = downloads.find(job.image());
   if (it == downloads.end()) return false;
   if (std::holds_alternative<Failed>(it->second)) return true;  // update() tells the GL thread
@@ -1175,7 +1398,7 @@ bool StashImages::State::joinDownload(const Job& job) {
   return true;
 }
 
-void StashImages::State::queueDownload(const Job& job) {
+void ImageCache::State::queueDownload(const Job& job) {
   {
     std::lock_guard<std::mutex> lock(mutex);
     if (joinDownload(job)) return;
@@ -1189,7 +1412,7 @@ void StashImages::State::queueDownload(const Job& job) {
 
 // Wanted downloads nobody waits for any more are dropped, unless under way.
 // Called with the mutex held.
-void StashImages::State::dropUnwanted() {
+void ImageCache::State::dropUnwanted() {
   for (auto it = wantedDownloads.begin(); it != wantedDownloads.end();) {
     const auto d = downloads.find(*it);
     auto& waiting = std::get<Download>(d->second).jobs;
@@ -1207,14 +1430,14 @@ void StashImages::State::dropUnwanted() {
 
 // Queued prefetches are dropped; one under way goes on. Called with the
 // mutex held.
-void StashImages::State::dropPrefetches() {
+void ImageCache::State::dropPrefetches() {
   for (const std::string& image : prefetchDownloads) downloads.erase(image);
   prefetchDownloads.clear();
 }
 
 // The next queued download, the wanted before the prefetched, now under
 // way. Called with the mutex held.
-bool StashImages::State::takeDownload(Job& job) {
+bool ImageCache::State::takeDownload(Job& job) {
   std::deque<std::string>& queue = !wantedDownloads.empty() ? wantedDownloads : prefetchDownloads;
   if (queue.empty()) return false;
   Download& d = std::get<Download>(downloads.at(queue.front()));
@@ -1226,7 +1449,7 @@ bool StashImages::State::takeDownload(Job& job) {
 
 // The jobs that waited for a download, once it has ended; none if its image
 // failed meanwhile. Called with the mutex held.
-std::vector<Job> StashImages::State::endDownload(const std::string& image) {
+std::vector<Job> ImageCache::State::endDownload(const std::string& image) {
   std::vector<Job> jobs;
   const auto it = downloads.find(image);
   if (it == downloads.end() || std::holds_alternative<Failed>(it->second)) return jobs;
@@ -1236,7 +1459,7 @@ std::vector<Job> StashImages::State::endDownload(const std::string& image) {
 }
 
 // Called with the mutex held.
-bool StashImages::State::failedImage(const std::string& image) const {
+bool ImageCache::State::failedImage(const std::string& image) const {
   const auto it = downloads.find(image);
   return it != downloads.end() && std::holds_alternative<Failed>(it->second);
 }
@@ -1244,7 +1467,7 @@ bool StashImages::State::failedImage(const std::string& image) const {
 // The job's image could not be had: it is not fetched again this session,
 // the jobs waiting for it go, and update() tells the GL thread. Called with
 // the mutex held.
-void StashImages::State::failImage(const Job& job) {
+void ImageCache::State::failImage(const Job& job) {
   const std::string image = job.image();
   const auto [it, added] = downloads.try_emplace(image, Failed{});
   if (!added) {
@@ -1263,7 +1486,7 @@ void StashImages::State::failImage(const Job& job) {
   failures.push_back(image);
 }
 
-void StashImages::State::downloadLoop() {
+void ImageCache::State::downloadLoop() {
   CURL* curl = curl_easy_init();
   curl_slist* headers = kind ? kind->authorized(nullptr, apiKey) : nullptr;
   while (true) {

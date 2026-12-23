@@ -41,9 +41,9 @@ struct RelayMenu {
   std::map<std::string, ListPlace> places;
   bool placePending = true;
   uint64_t generation = 0;  // the lists' (RelayLists::generation) last laid out
-  // The cards' pictures, each from its own address (StashImages' second
-  // kind), made as they are first wanted; what was last asked of it.
-  std::unique_ptr<StashImages> pictures;
+  // The cards' pictures, each from its own address, made as they are first
+  // wanted; what was last asked of the cache.
+  std::unique_ptr<ImageCache> pictures;
   std::vector<std::string> wanted;
   int wantedWidth = 0;
 };
@@ -66,11 +66,13 @@ struct Menu::Impl::RelayPages {
   static bool isPicture(const std::string& path);
   static cairo_surface_t* picture(const Impl& m, const std::string& path, double w);
   static bool pictureComing(const Impl& m, const std::string& path);
-  // The search (TextTarget::Relay).
+  static constexpr PictureSource kPictures{isPicture, picture, pictureComing};
+  // The search.
   static const std::string& typed(const Impl& m);
   static void setText(Impl& m, const std::string& text);
   static MenuCommand submitText(Impl& m);
   static void stopEditing(Impl& m);
+  static constexpr PageText kText{typed, setText, submitText, stopEditing};
 
  private:
   static RelayMenu& state(Impl& m);

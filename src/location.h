@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 
 // What a location is, told from its address alone (no file system or
 // network). A file: a path, or a remote locator (remote.h; smb:// and
@@ -13,8 +14,15 @@
 
 // A link or a Stash scene.
 bool isStream(const std::string& location);
-// A link: a scene from Stash plays as its file does.
+// Includes movietvitem://, which uses a version key. A scene from Stash
+// plays as its file does, so isn't a link.
 bool isLink(const std::string& location);
+
+bool isMovieTvItem(std::string_view location);
+// The original file's name is kept for format detection. A locator alone
+// grants no access: only MovieTvStream registers what to read.
+std::string movieTvLocator(std::string_view serverId, std::string_view item,
+                           std::string_view version, std::string_view fileName);
 
 // A link's file name, for showing and guessing from, the first of: the one
 // a filename or response-content-disposition parameter in its query names

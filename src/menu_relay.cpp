@@ -3,6 +3,7 @@
 #include "app_dirs.h"
 #include "relay_link.h"
 #include "deovr_lists.h"
+#include "menu_grid.h"
 #include "menu_list_parts.h"
 #include "menu_style.h"
 
@@ -49,9 +50,9 @@ std::string addressId(const std::string& url) {
   return text;
 }
 
-StashImages::Request pictureRequest(const std::string& url, int width) {
-  StashImages::Request r;
-  r.kind = StashImages::Kind::Cover;
+ImageCache::Request pictureRequest(const std::string& url, int width) {
+  ImageCache::Request r;
+  r.kind = ImageCache::Kind::Cover;
   r.id = addressId(url);
   r.url = url;
   r.width = width;
@@ -59,10 +60,6 @@ StashImages::Request pictureRequest(const std::string& url, int width) {
 }
 
 int pictureWidth(double w) { return static_cast<int>(std::ceil(w * menu_geometry::kRasterScale)); }
-
-double cardHeight(double w) {
-  return kCardIn + std::round((w - 2 * kCardIn) * 9 / 16) + kCardNameGap + 3 * kCardLine + kit::kSpace;
-}
 
 const deovr::Lists* listsOf(const MenuView& view) {
   return view.relay && view.relayStatus.link == RelayStatus::Link::Connected
@@ -359,9 +356,6 @@ void Menu::Impl::RelayPages::layoutGrid(Impl& m, const deovr::List& list) {
   RelayMenu& st = state(m);
   const RelayStrings& t = m.text().relay;
   constexpr int columns = kGalleryColumns;
-  const double x0 = m.list_.left;
-  const double cardW = m.gridCellWidth(x0, columns, kGalleryGap);
-  const double rowH = cardHeight(cardW) + kGalleryGap;
   const int count = static_cast<int>(list.items.size());
   std::vector<std::string> ids;
   ids.reserve(list.items.size());
@@ -374,17 +368,14 @@ void Menu::Impl::RelayPages::layoutGrid(Impl& m, const deovr::List& list) {
     else
       m.list_.setPosition(0);
   }
-  int first, end;
-  m.gridRows(count, columns, rowH, first, end);
-  for (int i = first; i < end; ++i) {
+  auto addCard = [&](int i, CardGrid::Cell cell) {
     const deovr::Item& item = list.items[i];
-    const int cell = i - first;
     Button b;
     b.panel = kBrowser;
-    b.x = x0 + (cell % columns) * (cardW + kGalleryGap);
-    b.y = m.list_.top + (cell / columns - m.list_.fraction) * rowH;
-    b.w = cardW;
-    b.h = cardHeight(cardW);
+    b.x = cell.x;
+    b.y = cell.y;
+    b.w = cell.w;
+    b.h = cell.h;
     b.radius = kCardCorner;
     b.card = true;
     b.scrolls = true;
@@ -397,7 +388,7 @@ void Menu::Impl::RelayPages::layoutGrid(Impl& m, const deovr::List& list) {
       b.icon = Icon::Video;
     else
       b.thumbPath = kPictureKey + item.picture;
-    if (m.shortened(b.label, kit::kRowSize, cardW - 2 * kit::kSpace, b.byline.empty() ? 2 : 1))
+    if (m.shortened(b.label, kit::kRowSize, b.w - 2 * kit::kSpace, b.byline.empty() ? 2 : 1))
       b.tooltip = b.label;
     b.action = [id = item.id] {
       MenuCommand c{MenuCommand::OpenRelayItem};
@@ -448,9 +439,10 @@ void Menu::Impl::RelayPages::layoutGrid(Impl& m, const deovr::List& list) {
       veil.scrolls = true;
       m.buttons_.push_back(veil);
     }
-  }
-  wantPictures(m, list, first, end, m.list_.rows * columns, cardW - 2 * kCardIn);
-  m.addScrollbar();
+  };
+  const CardGrid grid =
+      CardGrid::layout(m, count, m.list_.left, columns, kGalleryGap, CardGrid::wideHeight, addCard);
+  wantPictures(m, list, grid.first, grid.end, grid.page, grid.width - 2 * kCardIn);
   st.places[list.id] = m.listPlace(ids, columns);
 }
 
@@ -473,12 +465,12 @@ void Menu::Impl::RelayPages::wantPictures(Impl& m, const deovr::List& list, int 
   const int width = pictureWidth(pictureW);
   if (urls == st.wanted && width == st.wantedWidth) return;
   if (!st.pictures) {
-    st.pictures = std::make_unique<StashImages>(cacheDir() / "relay", kPictureBudget);
+    st.pictures = std::make_unique<ImageCache>(cacheDir() / "relay", kPictureBudget);
     st.pictures->start();
   }
   st.wanted = urls;
   st.wantedWidth = width;
-  std::vector<StashImages::Request> requests;
+  std::vector<ImageCache::Request> requests;
   requests.reserve(urls.size());
   for (const std::string& url : urls) requests.push_back(pictureRequest(url, width));
   st.pictures->want(requests);
@@ -676,7 +668,7 @@ void Menu::Impl::RelayPages::advance(Impl& m) {
   if (!m.view_.relay) {
     // Off: the pictures go, on a thread of their own as Stash's do (its
     // workers may be in a download).
-    if (std::unique_ptr<StashImages> pictures = std::move(st.pictures)) {
+    if (std::unique_ptr<ImageCache> pictures = std::move(st.pictures)) {
       pictures->stop();
       try {
         std::thread([p = std::move(pictures)]() mutable { p.reset(); }).detach();

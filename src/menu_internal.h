@@ -26,6 +26,7 @@
 #include "menu_command.h"
 #include "menu_geometry.h"
 #include "menu_list_parts.h"
+#include "menu_movietv_settings.h"
 #include "menu_services.h"
 #include "menu_view.h"
 #include "remote.h"
@@ -62,6 +63,7 @@ class StashCatalog;
 class StashCovers;
 struct StashMenu;
 struct RelayMenu;
+struct MovieTvMenu;
 struct StashSettingsShown;
 struct SetupMenu;
 struct MenuHints;
@@ -239,13 +241,26 @@ struct Menu::Impl {
                     Info,  // the playing video, with its scene when matched
                     Pin,  // the app lock's PIN asked for (menu_app_lock.cpp)
                     Relay,  // Relay's lists, while it is on (menu_relay.cpp)
+                    MovieTv,
                     Count };  // kPages' size, not a page
+  struct PageText {
+    const std::string& (*typed)(const Impl&);
+    void (*setText)(Impl&, const std::string&);
+    MenuCommand (*submitText)(Impl&);
+    void (*stopEditing)(Impl&);
+    bool (*available)(const Impl&) = nullptr;  // e.g. Info only has tag search with Stash
+  };
+  struct PictureSource {
+    bool (*owns)(const std::string& key);
+    cairo_surface_t* (*find)(const Impl&, const std::string& key, double w);
+    bool (*coming)(const Impl&, const std::string& key);
+  };
   // What each page is and does, by Page (kPages, menu_layout.cpp).
   struct PageKind {
     Page page;  // the build checks that kPages holds every page once, in order
     enum : unsigned {
       kGrouped = 1,       // groupedPage()
-      kList = 2,          // a scrolling list or grid (listOpen())
+      kList = 2,          // a scrolling list or grid (listOpen(), listMoves())
       kStash = 4,         // stashPage()
       kPictures = 8,      // picturesAlone()
       kThumbnails = 16,   // shows the thumbnailer's pictures (update())
@@ -265,7 +280,13 @@ struct Menu::Impl {
     // every row it can show at once (pageAloneTop()), with Advanced settings
     // on or off.
     double (*aloneBottom)(Impl&, bool advanced);
+    const PageText* text = nullptr;
+    const PictureSource* pictures = nullptr;
+    Page fallback = page;  // Main menu when showAgain declines
+    bool (*scrollPopup)(Impl&, double rows) = nullptr;
   };
+  // Network can show a form in place of its list.
+  bool listMoves() const { return pageIs(PageKind::kList) && (page_ != Page::Network || networkList()); }
   static const PageKind kPages[];
   const PageKind& pageKind() const { return kPages[static_cast<int>(page_)]; }
   bool pageIs(unsigned flags) const { return (pageKind().is & flags) == flags; }
@@ -307,10 +328,12 @@ struct Menu::Impl {
  private:
   // Small choice menus opened by their button.
   enum class Dropdown { Slideshow, AfterVideo, Audio, Subtitles, Chapters, StreamQuality, Sort, Language,
+                        Path, Filters,
                         Presets,  // the user's own presets (menu_presets.cpp)
                         KeyBackground,  // what the background key removes
                         DownloadsTo,  // the drive offline downloads go to
                         Environment, PlaybackEnvironment,  // what surrounds the flat screen
+                        MovieTvQuality, MovieTvCap,
                         RelayLists };  // the Relay page's lists whose tabs don't fit
   // File browser order (folders always come first).
   using SortMode = FolderListing::Order;
@@ -340,6 +363,7 @@ struct Menu::Impl {
                // `detail` at its right end
     Toggle,  // a switch: the label, and a pill that is blue while `on`
   };
+  using RatingCommand = MenuCommand (*)(Impl&, const std::string&, float);
   struct Button {
     int panel = kMain;
     double x = 0, y = 0, w = 0, h = 0;
@@ -425,6 +449,7 @@ struct Menu::Impl {
     // videos by their id (a video's path may change meanwhile).
     std::string ratingPath;
     int64_t ratingVideo = 0;
+    RatingCommand ratingCommand = nullptr;  // route the rating by item id instead of writing the library
     float rating = 0;
     bool side = false;  // in the side column (side_): scrolls with it, cut off at its edges
     int stashIcon = 0;    // a Stash part's StashIcon
@@ -487,16 +512,16 @@ struct Menu::Impl {
   struct Tile;
   struct Action;
   struct Field;
-  // Settings' sections, in the order the page's well shows them: General,
-  // Controls (menu_controls.cpp), Stash (menu_stash_settings.cpp),
-  // Funscripts (menu_scripts.cpp) and VideoFrameVR Relay
-  // (layoutRelaySettings()). Never stored; the well picks them by
-  // their index.
-  enum class SettingsSection { General, Controls, Stash, Scripts, Relay };
-  // What Settings shows: its sections, or one panel alone on the page:
-  // Intiface's address or Stash's server being typed in (over the
-  // keyboard), or Stash's ratings and plays being sent.
-  enum class SettingsPanel : uint8_t { Sections, ScriptAddress, ServerEditor, SendPanel };
+  // Settings' sections, in the order the page's well shows them. Never stored.
+  enum class SettingsSection { General, Controls, Stash, Scripts, Relay, MovieTv };
+  // The sections, a form over the keyboard, or Stash's ratings and plays being sent.
+  enum class SettingsPanel : uint8_t { Sections, ScriptAddress, ServerEditor, SendPanel, MovieTvLogin };
+  static void leaveSettings(Impl& m);
+  struct MovieTvSection;
+  void layoutMovieTvSettings(PageLayout& page);
+  void layoutMovieTvLogin();
+  void leaveMovieTvSettings();
+  static const PageText kMovieTvText;
   // The app lock (app_lock.h, menu_app_lock.cpp): Settings' group, and the
   // PIN's page, shown alone while locked or for Settings' steps, with its
   // number pad and the digits typed so far, as dots. The page follows what
@@ -624,6 +649,7 @@ struct Menu::Impl {
   struct SettingsPages {
     SettingsSection section = SettingsSection::General;
     size_t savedPcsPage = 0, newPcsPage = 0;
+    MovieTvSettings movieTv;
     SettingsPanel panel = SettingsPanel::Sections;
     std::string scriptAddress;  // typed, in its panel
     VideoSection videoSection = VideoSection::Display;
@@ -676,6 +702,8 @@ struct Menu::Impl {
   double focusBottom(bool advanced, bool check);
   bool groupedPage() const { return pageIs(PageKind::kGrouped); }
   void layoutNavigation();
+  double layoutShortcuts(double y, const std::vector<const Places::Place*>& places, int capacity);
+  struct NavSource;
   LibraryIndex* index_ = nullptr;
   std::vector<std::string> indexPins_;  // the pins the index was last given
   void pinsChanged();
@@ -693,7 +721,11 @@ struct Menu::Impl {
   // renamed there), how far they are scrolled and where its parts were laid out.
   struct Navigation {
     Places places;
-    int placeOffset = 0;
+    // The last source stays open on other pages, unless the places need its room.
+    std::optional<std::string> lastSource;
+    std::map<std::string, std::string> lastPage;
+    bool filesLast = true;
+    int placeOffset = 0, sourceOffset = 0, pageOffset = 0;
     double lineY = 0;  // the line under the places
     std::optional<double> stashCardY;  // the "Use Stash?" card's top, if shown (StashPages::layoutCard())
     std::optional<PlaceRename> placeRename;  // the place being renamed
@@ -760,9 +792,10 @@ struct Menu::Impl {
   const Offline* offline_ = nullptr;
   // The download a dialog asks about: the video, and the drives.
   struct OfflineAsk {
-    std::string path, oshash, root, other;
+    std::string name, root, other;
     uint64_t size = 0;
     int64_t id = 0;
+    std::function<void(const std::string& root)> enqueue;
   };
   // What the menu last saw of the downloads, the dialog's, and the Offline
   // place's own.
@@ -797,7 +830,8 @@ struct Menu::Impl {
   void drawDriveTile(cairo_t* cr, const Button& b, const double ink[4]) const;
   void drawDownloadRow(cairo_t* cr, const Button& b, const double ink[4]) const;
   MenuCommand startDownload(const std::string& path);
-  MenuCommand downloadTo(const std::string& root);
+  MenuCommand chooseDrive(OfflineAsk ask);
+  MenuCommand downloadTo(std::string root);
   std::string downloadRoot() const;
   std::string driveName(const Offline::Drive& d, bool full) const;
   std::string driveName(const std::string& root, bool full) const;
@@ -807,9 +841,11 @@ struct Menu::Impl {
   // a RelayMenu, made as it first shows.
  public:
   struct RelayPages;
+  struct MovieTvPages;
 
  private:
   std::unique_ptr<RelayMenu> relay_;
+  std::unique_ptr<MovieTvMenu> movieTv_;
   // Where an open dialog's box or list hides the panel's page under it,
   // whatever that is (x, y, w, h: inside its rounded corners, its fill
   // opaque); false if none is open on it.
@@ -870,7 +906,7 @@ struct Menu::Impl {
   bool shiftWhatsNew();
   bool overWhatsNewNotes() const;
   // Info's offline box: Download, or the state.
-  void addOfflineBox(const std::string& path, double x, double y, double w, double h);
+  void addOfflineBox(const std::string& path, double x, double y, double w, double h, int64_t id = 0);
   // The tab "Main menu": the browser where it was last.
   void showBrowser();
   Page lastBrowserPage_ = Page::Files;
@@ -931,21 +967,17 @@ struct Menu::Impl {
   void drawKeyboard(cairo_t* cr) const;  // its well (its keys are buttons)
   // Redraws a key, its shadow around it.
   void keyChanged(double x, double y, double w);
-  // The field typed into: setup's (setupText()), the SMB form's, a place's
-  // name, a preset's name, the funscript address, Stash's (stashText()), the
-  // Relay page's search, or else the folder's (or the library's)
-  // search. filterText(), setFilter(), submitText() and stopEditing() each
-  // do what theirs does.
-  enum class TextTarget { Setup, SmbForm, PlaceName, PresetName, ScriptAddress, Stash, Relay, Search };
+  // A form takes precedence over the page's fields and the file searches.
+  enum class TextTarget { Setup, SmbForm, PlaceName, PresetName, PageField, Search };
+  const PageText* pageText() const;
   TextTarget textTarget() const {
     if (setupShown() && setupText()) return TextTarget::Setup;
     if (network_.form.kind != SmbForm::Kind::None) return TextTarget::SmbForm;
     if (page_ == Page::Places) return TextTarget::PlaceName;
     if (page_ == Page::VideoSettings && settingsPages_.presetChange.naming()) return TextTarget::PresetName;
-    if (page_ == Page::Settings && settingsPages_.panel == SettingsPanel::ScriptAddress)
-      return TextTarget::ScriptAddress;
-    if (page_ == Page::Relay) return TextTarget::Relay;
-    return stashTextPage() ? TextTarget::Stash : TextTarget::Search;
+    const PageText* field = pageText();
+    if (field && (!field->available || field->available(*this))) return TextTarget::PageField;
+    return TextTarget::Search;
   }
   // Typing into it: the keyboard shows (under the search's results). In
   // setup, only into its own fields.
@@ -1087,6 +1119,9 @@ struct Menu::Impl {
   };
   struct ValuePress {};
   struct ScrollbarPress {};
+  struct PopupScrollPress {
+    std::function<void()> move;  // follow the bar pressed, even outside its column
+  };
   struct RatingPress {
     std::optional<ListDrag> list;
   };
@@ -1096,7 +1131,7 @@ struct Menu::Impl {
     std::function<MenuCommand()> action;  // the row pressed: clicked if let go unmoved
   };
   using Press = std::variant<std::monostate, SeekPress, VolumePress, SliderPress, ValuePress, ScrollbarPress,
-                             ListDrag, RatingPress, TreePress>;
+                             PopupScrollPress, ListDrag, RatingPress, TreePress>;
   Press press_;
   template <typename T>
   bool holding() const { return std::holds_alternative<T>(press_); }
@@ -1151,8 +1186,9 @@ struct Menu::Impl {
   // its clip, and what that painted of the box is kept in shownPictures_.
   cairo_surface_t* pictureOf(cairo_t* cr, const std::string& path, double x, double y, double w,
                              double h) const;
-  // Whether a picture of path may still come: its Stash cover, or a frame
-  // thumbnail not tried yet. Without one, its box shows the video icon.
+  // A page's key selects its source even after leaving the page. Other
+  // paths use the video's Stash cover, then its frame thumbnail.
+  static const PictureSource* pictureSource(const std::string& key);
   bool pictureComing(const std::string& path) const;
   cairo_surface_t* findPicture(const std::string& path, double w) const;
   struct ShownPicture {
@@ -1644,6 +1680,14 @@ struct Menu::Impl {
   // The strip's: what its top row shows of what is playing, and where; the
   // clock's minute and the band, as drawn (its volume or seek bar held: press_).
   struct Strip {
+    size_t qualityPage = 0;
+    struct SubtitleList;
+    struct SubtitleNav {
+      enum class Pane { Tracks, Search, Languages };
+      Pane pane = Pane::Tracks;
+      uint64_t generation = 0;
+      size_t tracks = 0, results = 0;
+    } subtitles;
     std::string infoText;  // what is playing, along the strip's top
     double infoX = 0, infoRight = 0;  // ... from, to (the frame rate's after it)
     std::optional<long> clockMinute;  // the minute the strip's clock shows
@@ -1745,6 +1789,7 @@ struct Menu::Impl {
     bool active = false;  // ratingHover_'s: pointed at
     std::string path;
     int64_t video = 0;  // rated by the library's id instead, if not 0
+    RatingCommand command = nullptr;
     int panel = kMain;
     double x = 0, y = 0, w = 0, h = 0;  // the control
     bool card = false;                  // ... on a picture's strip
@@ -1771,7 +1816,7 @@ struct Menu::Impl {
   void startRating(const Button& control, std::optional<ListDrag> list);
   MenuCommand dragRating(bool held);
   void pointAtRating(int hovered);
-  void rate(const std::string& path, int64_t video, float rating);
+  void rate(const std::string& path, int64_t video, float rating, RatingCommand command = nullptr);
   void ratingChanged(const RatingDrag& control);
   // What ratingChanged() redraws of the browser for these stars: x0, y0, x1, y1.
   void ratingBox(const RatingDrag& control, double box[4]) const;
@@ -1822,6 +1867,8 @@ struct Menu::Impl {
     double right = 1560;  // right edge of the list (left of the scroll bar)
     double left = 0;      // ... and its left edge on the browser
     bool moved = false;   // only its position changed since the last redraw
+    double stickAt = 0;   // last scroll by stick, not dragging or jumping
+    std::optional<Damage> fixed;  // stationary overlay inside the moving rows
     std::optional<double> drawn;  // where the browser's texture shows the list, if known
     double remainder = 0; // scrolling of less than a texture pixel, kept for the next
     // Scrolled `position` rows down: offset whole rows and a fraction of the next.
@@ -1840,6 +1887,7 @@ struct Menu::Impl {
   // as many as fit above list_.bottom, at least one), scrolling by rows: the
   // first and last (exclusive) cell to lay out.
   void gridRows(int count, int columns, double rowH, int& first, int& end, int rows = 0);
+  struct CardGrid;
   // A list of rows (not cards) with the keyboard up under it ends on its
   // last whole row (list_.rows of list_.rowHeight from list_.top).
   void endOnWholeRow();
@@ -2124,6 +2172,7 @@ struct Menu::Impl {
   struct SortField {
     std::string label;
     std::function<MenuCommand()> choose;
+    Icon turnIcon = Icon::None;  // replaces the direction arrow for a different action
   };
   double toolsSort(double x, double y, const std::vector<SortField>& fields, int chosen, int up,
                    const std::string& upTip, std::function<MenuCommand()> turn);
@@ -2185,15 +2234,9 @@ struct Menu::Impl {
  private:
   Stash* stash_ = nullptr;
   std::unique_ptr<StashMenu> stashMenu_;
-  // Stash's text fields: the scenes' and its lists' searches, a pinned
-  // list's name, the server's settings, the Info tab's tag search.
-  bool stashTextPage() const {
-    return stashMenu_ && (stashPage() || page_ == Page::Settings);
-  }
   // Stash's pages with a scrolling list or grid (and a side column).
   bool stashListPage() const { return pageIs(PageKind::kStash | PageKind::kList); }
   bool stashPage() const { return pageIs(PageKind::kStash) || (page_ == Page::Info && stash_); }
-  const std::string& stashText() const;
 
   // First-run setup's pages, laid out and drawn by SetupPages (menu_setup.h)
   // while setup_ is set; the Stash step's field typed into, if any.

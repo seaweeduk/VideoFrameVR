@@ -163,7 +163,7 @@ struct Menu::Impl::InfoLayout {
     const auto& p = v.playback;
     const int64_t bytes = v.streaming ? 0 : std::max<int64_t>(0, p.media.bytes);
     const auto& path = v.currentFile;
-    const bool link = isLink(path);
+    const bool link = isLink(path) && !isMovieTvItem(path);
     const auto file = stashJoined({containerName(p.media.container, link ? linkFileName(path) : path),
                                    p.duration > 0 ? formatTime(p.duration) : "", sizeText(bytes)});
     if (link && file.empty()) return;
@@ -177,7 +177,8 @@ struct Menu::Impl::InfoLayout {
       m.addLabel(kLeft + inset, y + 78, w, 34,
                  stashJoined({t.info.totalBitrate, bitrate(8.0 * bytes / p.duration)}), kHintSize, true);
     }
-    const std::string location = isStashScene(path) ? t.stashScene.fromStash : path;
+    const std::string location = isMovieTvItem(path) ? linkFileName(path)
+                                 : isStashScene(path) ? t.stashScene.fromStash : path;
     m.addLabel(kLeft + inset, y + (matched ? 76 : h - 88), w, 0, location, kHintSize, true, 2);
     if (!v.streaming) m.addOfflineBox(path, kLeft, kOfflineY, kCoverWidth, kOfflineH);
   }
@@ -251,7 +252,7 @@ void Menu::Impl::drawInfo(cairo_t* cr) {
     drawThumbnail(cr, path, kLeft, kPagePad, kCoverWidth, kCoverH, kit::kCorner);
   }
   if (scene) return;  // the scene supplies its own title
-  const std::string title = isLink(path) ? linkTitle(path) : !view_.playback.title.empty()
+  const std::string title = isLink(path) && !isMovieTvItem(path) ? linkTitle(path) : !view_.playback.title.empty()
                                   ? view_.playback.title : path.substr(path.rfind('/') + 1);
   const auto& c = palette().text;
   drawText(cr, title, kRightX, kPagePad, kDetailsW, kit::kPageHeaderH, kit::kTitleSize, true, false,

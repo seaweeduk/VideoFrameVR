@@ -38,7 +38,7 @@ void SeekQueue::add(const SeekRequest& request) {
 }
 
 bool SeekQueue::send(bool ready, double position, double duration, bool dropFirst,
-                     const Bounds& within) {
+                     const Bounds& within, double inputBegin) {
   const double now = nowSeconds();
   if (seekStage_ != SeekStage::None && now - seekSentAt_ > kSeekGiveUp) {
     if (timing_)
@@ -72,7 +72,8 @@ bool SeekQueue::send(bool ready, double position, double duration, bool dropFirs
   // Every digit the double needs: a keyframe's time rounded to six decimals
   // falls just before it, and a keyframe seek then goes to the one before.
   char amount[64];
-  *std::to_chars(amount, amount + sizeof amount - 1, r.amount, std::chars_format::fixed).ptr = '\0';
+  const double local = r.absolute ? r.amount - inputBegin : r.amount;
+  *std::to_chars(amount, amount + sizeof amount - 1, local, std::chars_format::fixed).ptr = '\0';
   const char* flags = !r.absolute ? "relative+keyframes" : r.exact ? "absolute+exact" : "absolute+keyframes";
   const char* cmd[] = {"seek", amount, flags, nullptr};
   if (dropFirst) {  // asynchronous too: mpv runs both in order

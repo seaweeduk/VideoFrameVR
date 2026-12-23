@@ -3,9 +3,12 @@
 #include "control_map.h"
 #include "environment.h"
 #include "focus_settings.h"
+#include "movietv.h"
 #include "refresh_rate.h"
 #include "server_kind.h"
 #include "stash_settings.h"
+#include "stream_provider.h"
+#include "strings.h"
 #include "value_ranges.h"
 #include "video_format.h"
 #include "viewpoint.h"
@@ -21,6 +24,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::TogglePause: return "TogglePause";
     case C::Seek: return "Seek";
     case C::SeekTo: return "SeekTo";
+    case C::SkipSegment: return "SkipSegment";
     case C::ToggleMute: return "ToggleMute";
     case C::PreviousVideo: return "PreviousVideo";
     case C::NextVideo: return "NextVideo";
@@ -67,6 +71,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetSlideshow: return "SetSlideshow";
     case C::SetAfterVideo: return "SetAfterVideo";
     case C::SetStreamHeight: return "SetStreamHeight";
+    case C::ChangeStream: return "ChangeStream";
     case C::SetPlaybackEnvironment: return "SetPlaybackEnvironment";
     case C::SetEnvironment: return "SetEnvironment";
     case C::UseRecommendedSeat: return "UseRecommendedSeat";
@@ -181,6 +186,24 @@ const char* commandName(MenuCommand::Type type) {
     case C::RestoreGestures: return "RestoreGestures";
     case C::ToggleMenu: return "ToggleMenu";
     case C::SetPin: return "SetPin";
+    case C::DiscoverMovieTv: return "DiscoverMovieTv";
+    case C::SignInMovieTv: return "SignInMovieTv";
+    case C::PlayMovieTv: return "PlayMovieTv";
+    case C::DownloadMovieTv: return "DownloadMovieTv";
+    case C::DeleteMovieTv: return "DeleteMovieTv";
+    case C::RateMovieTv: return "RateMovieTv";
+    case C::MarkMovieTv: return "MarkMovieTv";
+    case C::SetMovieTvStream: return "SetMovieTvStream";
+    case C::SetMovieTvMode: return "SetMovieTvMode";
+    case C::ChooseMovieTv: return "ChooseMovieTv";
+    case C::CancelMovieTv: return "CancelMovieTv";
+    case C::ToggleMovieTv: return "ToggleMovieTv";
+    case C::RenameMovieTv: return "RenameMovieTv";
+    case C::RelinkMovieTv: return "RelinkMovieTv";
+    case C::RetryMovieTv: return "RetryMovieTv";
+    case C::ForgetMovieTv: return "ForgetMovieTv";
+    case C::ClearMovieTvPictures: return "ClearMovieTvPictures";
+    case C::RetryMovieTvSave: return "RetryMovieTvSave";
     case C::ChangePin: return "ChangePin";
     case C::RemovePin: return "RemovePin";
     case C::CancelPin: return "CancelPin";
@@ -262,6 +285,44 @@ bool openValid(const OpenRequest& r) {
          (!r.start || within(*r.start, 0, 1e9)) && plainText(r.tag, 64);
 }
 
+bool changeValid(const StreamChange& change) {
+  if (!change.generation) return false;
+  if (const auto* quality = std::get_if<StreamQuality>(&change.value)) return quality->valid();
+  if (const auto* audio = std::get_if<StreamChange::Audio>(&change.value)) return !audio->id.empty();
+  if (const auto* search = std::get_if<StreamChange::Search>(&change.value)) {
+    using Action = StreamChange::Search::Action;
+    const auto& value = search->value;
+    switch (search->action) {
+      case Action::Language:
+        for (int i = 1; i < languageCount(); ++i)
+          if (value == subtitleLanguageCode(i)) return true;
+        return false;
+      case Action::Pick:
+        return !value.empty() && plainText(value, 255) && value.find_first_of("/\\") == std::string::npos;
+      case Action::Native:
+      case Action::Direct:
+      case Action::Cancel: return value.empty();
+    }
+  }
+  const auto* sub = std::get_if<StreamChange::Subtitle>(&change.value);
+  return sub && (!sub->id || !sub->id->empty());
+}
+
+bool movieId(const std::string& id) {
+  return !id.empty() && plainText(id, 1024) && id.find_first_of("/\\") == std::string::npos;
+}
+
+bool localId(const std::string& id) {
+  return id.size() == 32 && id.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+bool settingValid(const StreamSetting& setting) {
+  if (setting.server.empty()) return false;
+  if (const auto* quality = std::get_if<StreamQuality>(&setting.value)) return quality->valid();
+  const auto* cap = std::get_if<StreamSetting::Cap>(&setting.value);
+  return cap && cap->kbps >= 0 && cap->kbps <= kMaxStreamKbps;
+}
+
 bool gestureValid(int option) {
   const int type = option >> 17;
   const Gesture g = Gesture::unpack(option & 0x1ffff);
@@ -287,6 +348,10 @@ bool commandInRange(const MenuCommand& c) {
       return indexBelow(v, static_cast<int>(StereoLayout::kCount));
     case C::SetStreamHeight:
       return within(v, value_range::kStreamHeight) && v == static_cast<int>(v);
+    case C::ChangeStream:
+      return c.stream && !c.streamSetting && changeValid(*c.stream);
+    case C::SetMovieTvStream:
+      return c.streamSetting && !c.stream && settingValid(*c.streamSetting);
     case C::SetVolume:
       return within(v, value_range::kVolume);
     case C::StepVolume:
@@ -363,6 +428,54 @@ bool commandInRange(const MenuCommand& c) {
       return gestureValid(c.option);
     case C::Open:
       return openValid(c.open);
+    case C::DeleteMovieTv:
+      return c.movieDelete && !c.movie && c.path.empty() && !c.option && !v;
+    case C::RateMovieTv: case C::MarkMovieTv:
+      if (c.type == C::RateMovieTv ? !within(v, 0, 5) || int(2 * v) != 2 * v : v != 0 && v != 1)
+        return false;
+      [[fallthrough]];
+    case C::PlayMovieTv: case C::DownloadMovieTv: {
+      if (!c.movie || c.movie->server.empty() || c.movie->item.empty()) return false;
+      const auto& p = *c.movie;
+      if (c.type == C::DownloadMovieTv || p.offlineOnly) {
+        if (!movieId(p.server) || !movieId(p.item) || !movieId(p.version) || p.playlist || c.option || v)
+          return false;
+        if (p.offlineOnly) return c.type == C::PlayMovieTv && c.path.empty();
+        return !p.fromStart && !c.path.empty() && c.path.front() == '/' && plainText(c.path, 4096);
+      }
+      return !p.playlist || (c.type == C::PlayMovieTv && !p.playlist->playlist.empty() &&
+                             p.playlist->position >= 0);
+    }
+    case C::DiscoverMovieTv: case C::SignInMovieTv: {
+      if (!c.login || !movieId(c.login->service) || c.login->service.find(' ') != std::string::npos ||
+          !c.path.empty() || v || c.movie || c.stream || c.streamSetting || c.movieTvAlias ||
+          c.movieDelete || c.skipGeneration) return false;
+      const auto& login = *c.login;
+      if (login.address.empty())
+        return login.token.empty() && login.unverifiedHost.empty() && !c.option &&
+               (login.nearby.empty() || (c.type == C::SignInMovieTv && localId(login.nearby)));
+      if (c.type == C::DiscoverMovieTv || !login.nearby.empty()) return false;
+      return plainText(login.address, 4096) && login.address.find_first_not_of(' ') != std::string::npos &&
+             plainText(login.token, 8192) && login.token.find_first_not_of(' ') != std::string::npos &&
+             c.option >= 0 && c.option <= static_cast<int>(MovieTvMode::Direct);
+    }
+    case C::RenameMovieTv:
+      if (c.option || !c.movieTvAlias || !parseMovieTvAlias(*c.movieTvAlias)) return false;
+      [[fallthrough]];
+    case C::RelinkMovieTv: case C::ChooseMovieTv: case C::SetMovieTvMode:
+      if (c.type == C::RelinkMovieTv && (c.option || c.movieTvAlias || c.movieDelete || c.skipGeneration)) return false;
+      // Locally generated record IDs, never a server's own identifier.
+      return localId(c.path) && !c.login && !c.movie && !c.stream && !c.streamSetting && !v &&
+             c.option >= 0 && c.option <= static_cast<int>(MovieTvMode::Relay);
+    case C::ToggleMovieTv: case C::RetryMovieTv:
+    case C::ClearMovieTvPictures:
+      return movieId(c.path) && !c.option && !v;
+    case C::ForgetMovieTv:
+      return movieId(c.path) && (c.option == 0 || c.option == 1);
+    case C::CancelMovieTv: case C::RetryMovieTvSave:
+      return true;
+    case C::SkipSegment:
+      return c.skipGeneration != 0 && c.value == 0 && c.option == 0 && c.path.empty();
     // Any value: none, or one its handler keeps in range itself.
     case C::None: case C::TogglePause: case C::Seek: case C::SeekTo: case C::CycleLoop:
     case C::ToggleMute:

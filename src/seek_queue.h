@@ -37,7 +37,7 @@ class SeekQueue {
   // a request `within` sends nowhere, or a distance it turns round or
   // stops, is dropped.
   bool send(bool ready, double position, double duration, bool dropFirst = false,
-            const Bounds& within = {});
+            const Bounds& within = {}, double inputBegin = 0);
   // mpv's frame-back-step, which goes as an exact seek does. True if sent.
   bool stepBack(double position);
   void reset();
@@ -54,6 +54,7 @@ class SeekQueue {
   bool busy() const { return seekStage_ != SeekStage::None || waitingSeek_; }
   bool onItsWay() const { return seekStage_ != SeekStage::None; }
   bool started() const { return seekStage_ == SeekStage::Started; }
+  bool exact() const { return onItsWay() && seekExact_; }
   // Seeks sent so far: the last one's number.
   uint64_t count() const { return seekCount_; }
   // Where the seek on its way and the one waiting take the video from

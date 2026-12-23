@@ -11,6 +11,8 @@
 #include "decoder_rescue.h"
 #include "deletion.h"
 #include "relay_link.h"
+#include "movietv_servers.h"
+#include "menu_movietv_settings.h"
 #include "deo_remote.h"
 #include "direct_depth.h"
 #include "direct_video.h"
@@ -83,6 +85,7 @@ bool FrameLoop::runFrame() {
   if (!poll()) return false;
 
   if (!xr.isRunning()) {
+    seekPreview.hide();
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     return true;
   }
@@ -178,6 +181,17 @@ bool FrameLoop::poll() {
   // The library's background results; the playing file's record may be
   // among them.
   session.pollRecord(library.poll());
+  movieTv.update();
+  if (auto error = movieTv.takeError()) say(movieTvErrorText(*error));
+  if (auto result = movieTv.takeOpen(appLock.locked() || menu.setupRunning())) {
+    if (const auto* error = std::get_if<MovieTvError>(&*result)) {
+      say(movieTvErrorText(*error));
+    } else {
+      MenuCommand command{MenuCommand::Open};
+      command.open = std::get<OpenRequest>(std::move(*result));
+      execute(command);
+    }
+  }
   if (stash) stash->poll();
   session.poll(appLock.locked());
 
@@ -205,7 +219,9 @@ bool FrameLoop::poll() {
   if (stash) stash->setVideoOpen(status.video);
   // Downloads and new thumbnails wait while a video plays.
   const bool videoPlaying = status.video && !status.paused;
-  offline.setPlaying(videoPlaying);
+  // A paused seek needs bandwidth until its picture arrives. A sleeping
+  // player can hold a seek until wake without reading anything.
+  offline.setPlaying(videoPlaying || (status.video && status.seeking && !player.asleep()));
   thumbnailer.setPlaying(videoPlaying);
   std::vector<Offline::Download> downloaded;
   offline.poll(downloaded);
@@ -284,6 +300,9 @@ bool FrameLoop::startFrame() {
     player.render();
     pictureBars.look();
   }
+  if (!shouldRender || appLock.locked() || player.asleep()) seekPreview.hide();
+  else if (!panel.open || player.loading() || !player.positionKnown() || player.seeking())
+    seekPreview.hide(true);
   seekPreview.poll(player.playback());
   photoPreloader.update();
   timer.lap(FrameTimer::Mpv);

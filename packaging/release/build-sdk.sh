@@ -141,6 +141,7 @@ patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-mvc.patch
 cp /src/src/subtitle_export.h "$mpv_source/video/out/"
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-subtitle-export.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-spatial.patch
+patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-stream-close.patch
 if [[ $arch == aarch64 ]]; then
   patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-v4l2-reset.patch
   patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-v4l2-hardware-only.patch

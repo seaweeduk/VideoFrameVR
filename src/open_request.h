@@ -2,11 +2,16 @@
 
 #include "video_format.h"
 
+#include <cstdint>
 #include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+struct MovieTvPlayback;
+struct StreamOpen;
+struct TitleTimeline;
 
 // A lasting name for a video whose address changes (a signed link made
 // again at each lookup), given by the program that opens it. The library
@@ -49,6 +54,23 @@ struct StreamQualities {
   }
 };
 
+struct SubtitleFile {
+  std::string url;  // readable locator or absolute path, valid through retries
+  std::string title, lang;
+  bool selected = false;
+  std::shared_ptr<const void> backing;  // keep an anonymous file open through retries
+  std::string streamId;  // original server subtitle id, never a search result id
+  std::string searchId;  // local handle for this watch; both ids empty for a browsed file
+  std::string locator;  // browsed path before conversion to an mpv URL
+};
+
+// Indices count all streams in the original file, including video.
+// No audio choice means automatic. No subtitle choice means Off.
+struct InitialTracks {
+  std::optional<int> audioIndex, subtitleIndex;
+  std::vector<SubtitleFile> external;
+};
+
 // What the player needs for one load and its retries. The session keeps
 // the identity of the video and the other qualities.
 struct PlayerLoad {
@@ -58,7 +80,18 @@ struct PlayerLoad {
   bool live = false;
   bool paused = false;
   bool hardwareOnly = false;
-  bool renewable = false;  // a recorded YouTube video from Relay, including its playlists
+  std::optional<InitialTracks> tracks;
+  double titleDuration = 0;  // seconds, 0: use the player's duration
+  struct Part {
+    double begin, end;  // title seconds, [begin, end), final part includes titleDuration
+    bool contains(double t, double duration) const;
+  };
+  std::optional<Part> part;  // only for a part-local input of a multipart title
+  bool refreshOnWake = false;
+  uint64_t retryToken = 0;  // the player's retry, carried through a deferred load
+  std::shared_ptr<const TitleTimeline> timeline;
+  uint16_t tunnelPort = 0;  // this input's loopback CONNECT listener, if needed
+  bool renewable = false;
   std::string preview;
 
   // Keep background reads small and within the site's limit. Zero uses
@@ -103,6 +136,11 @@ struct OpenRequest {
   // When present, path still identifies the original request, whichever
   // address is playing. Shared with the menu; never copied per frame.
   std::shared_ptr<const StreamQualities> qualities;
-  bool audioFallback = false;  // Relay had to leave out sizes with separate sound
+  bool audioFallback = false;
   bool hardwareOnly = false;  // on the headset, play only through its decoder
+  std::shared_ptr<const MovieTvPlayback> movie;
+  std::optional<InitialTracks> tracks;
+  // A negotiated input instead of static qualities. Its tracks belong to
+  // the input. The session releases the initial input when it switches.
+  std::shared_ptr<const StreamOpen> stream;
 };

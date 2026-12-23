@@ -2,8 +2,10 @@
 
 #include "command_inbox.h"
 #include "menu_command.h"
+#include "movietv.h"
 #include "playback_session.h"
 #include "server_json.h"
+#include "stream_provider.h"
 #include "video_player.h"
 
 #include <poll.h>
@@ -97,6 +99,109 @@ const char* readOpen(const json& line, OpenRequest& r) {
   return nullptr;
 }
 
+// Only the command, its target, one change and the optional reply id.
+bool readStream(const json& line, MenuCommand& c) {
+  if (line.size() != (line.contains("id") ? 4u : 3u)) return false;
+  const auto quality = streamQualityFromName(server_json::text(line, "quality"));
+  if (c.type == MenuCommand::ChangeStream) {
+    const auto generation = line.find("generation");
+    if (generation == line.end() || !generation->is_number_unsigned()) return false;
+    auto change = std::make_shared<StreamChange>();
+    change->generation = generation->get<uint64_t>();
+    if (quality) {
+      change->value = *quality;
+    } else if (line.contains("audio")) {
+      change->value = StreamChange::Audio{server_json::text(line, "audio")};
+    } else if (line.contains("subtitle")) {
+      StreamChange::Subtitle sub;
+      if (!line["subtitle"].is_null()) sub.id = server_json::text(line, "subtitle");
+      change->value = std::move(sub);
+    } else {
+      return false;
+    }
+    c.stream = std::move(change);
+  } else {
+    auto setting = std::make_shared<StreamSetting>();
+    setting->server = server_json::text(line, "server");
+    if (quality) {
+      setting->value = *quality;
+    } else {
+      const auto cap = line.find("capKbps");
+      if (cap == line.end() || !cap->is_number_unsigned() || cap->get<uint64_t>() > INT_MAX) return false;
+      setting->value = StreamSetting::Cap{cap->get<int>()};
+    }
+    c.streamSetting = std::move(setting);
+  }
+  return true;
+}
+
+// One target and one policy. Never let a malformed typed login become
+// a request for a link code, or a missing edit silently select Local.
+bool readConnection(const json& line, MenuCommand& c, size_t replyFields) {
+  using C = MenuCommand;
+  const auto option = line.find("option");
+  if (option != line.end() && !option->is_number_integer()) return false;
+  const size_t fields = 1 + replyFields + line.count("option");
+  if (c.type == C::DiscoverMovieTv || c.type == C::SignInMovieTv) {
+    auto login = std::make_shared<MovieTvLogin>();
+    login->service = server_json::text(line, "service");
+    if (c.type == C::DiscoverMovieTv) {
+      if (line.size() != 2 + replyFields) return false;
+    } else if (line.contains("nearby")) {
+      login->nearby = server_json::text(line, "nearby");
+      if (line.size() != fields + 2 || login->nearby.empty()) return false;
+    } else if (line.contains("address") || line.contains("token")) {
+      if (line.size() != fields + 3) return false;
+      login->address = server_json::text(line, "address");
+      login->token = server_json::text(line, "token");
+      if (login->address.empty() || login->token.empty()) return false;
+    } else if (line.size() != fields + 1) {
+      return false;
+    }
+    c.login = std::move(login);
+    return true;
+  }
+  if (c.type == C::SetMovieTvMode && option == line.end()) return false;
+  if (c.type == C::CancelMovieTv || c.type == C::RetryMovieTvSave)
+    return line.size() == 1 + replyFields;
+  return line.size() == fields + 1 && !c.path.empty();
+}
+
+const char* modeName(StreamMode mode) {
+  switch (mode) {
+    case StreamMode::DirectPlay: return "direct";
+    case StreamMode::Remux: return "remux";
+    case StreamMode::AudioConversion: return "audio";
+    case StreamMode::Transcode: return "transcode";
+  }
+  return "";
+}
+
+// The wire view contains only the ids needed for changes, never a load or
+// even the display names and codecs in the menu's choice list.
+nlohmann::ordered_json streamJson(const StreamView& view) {
+  using Object = nlohmann::ordered_json;
+  const auto selection = [](const StreamSelection& s) {
+    return Object{{"quality", streamQualityName(s.quality)},
+                  {"audio", s.audio ? Object(*s.audio) : nullptr},
+                  {"subtitle", s.subtitle ? Object(*s.subtitle) : nullptr}};
+  };
+  Object out;
+  out["generation"] = view.generation;
+  out["selected"] = selection(view.selected);
+  out["pending"] = view.pending ? selection(*view.pending) : nullptr;
+  out["playing"] = nullptr;
+  if (const auto& p = view.playing)
+    out["playing"] = {{"mode", modeName(p->mode)}, {"width", p->width}, {"height", p->height}};
+  out["qualities"] = Object::array();
+  for (const auto q : view.choices.qualities) out["qualities"].push_back(streamQualityName(q));
+  out["audio"] = Object::array();
+  for (const auto& track : view.choices.audio) out["audio"].push_back(track.id);
+  out["subtitles"] = Object::array();
+  for (const auto& track : view.choices.subtitles) out["subtitles"].push_back(track.id);
+  return out;
+}
+
 // The struct's fields by their names; paths as they are, for the user's own script.
 nlohmann::ordered_json statusJson(const ControlSocket::Status& from) {
   const PlaybackStatus s = from.session.status();
@@ -124,6 +229,12 @@ nlohmann::ordered_json statusJson(const ControlSocket::Status& from) {
   j["moving"] = s.moving;
   j["menuOpen"] = from.menuOpen;
   j["locked"] = from.locked;
+  if (!from.locked) {
+    if (const auto stream = from.session.streamView()) j["stream"] = streamJson(*stream);
+    if (const auto skip = from.session.skipOffer())
+      j["skip"] = {{"kind", skip->kind == MovieTvSegment::Kind::Intro ? "intro" : "credits"},
+                   {"generation", skip->generation}};
+  }
   j["loadCount"] = from.player.loadCount();
   if (from.player.counting()) {
     const VideoPlayer::Counts& counts = from.player.counts();
@@ -265,7 +376,7 @@ void ControlSocket::answer(Client& client, const char* begin, const char* end, C
     return;
   }
   MenuCommand c;
-  if (!commandType(name.c_str(), c.type)) return fail("unknown command");
+  if (!commandType(name.c_str(), c.type) || name != commandName(c.type)) return fail("unknown command");
   c.value = server_json::number<double>(line, "value");
   const double option = server_json::number<double>(line, "option");
   if (!(std::abs(c.value) <= kMaxValue)) return fail("value out of range");
@@ -273,6 +384,59 @@ void ControlSocket::answer(Client& client, const char* begin, const char* end, C
     return fail("option is not a whole number");
   c.option = static_cast<int>(option);
   c.path = server_json::text(line, "path");
+  if (c.type == MenuCommand::RelinkMovieTv && line.size() != 2 + answer.size())
+    return fail("expected only a saved server and optional reply id");
+  if (c.type == MenuCommand::RenameMovieTv) {
+    const auto alias = line.find("name");
+    if (line.size() != 3 + answer.size() || alias == line.end() || !alias->is_string())
+      return fail("expected a saved server and a name");
+    c.movieTvAlias = std::make_shared<const std::string>(alias->get<std::string>());
+  }
+  if (c.type == MenuCommand::SkipSegment) {
+    const auto generation = line.find("generation");
+    if (line.size() != 2 + answer.size() || generation == line.end() ||
+        !generation->is_number_unsigned())
+      return fail("expected only the skip generation and optional reply id");
+    c.skipGeneration = generation->get<uint64_t>();
+  }
+  if ((c.type == MenuCommand::ChangeStream || c.type == MenuCommand::SetMovieTvStream) && !readStream(line, c))
+    return fail("expected one stream choice and its target");
+  if ((c.type == MenuCommand::DiscoverMovieTv || c.type == MenuCommand::SignInMovieTv ||
+       c.type == MenuCommand::ChooseMovieTv ||
+       c.type == MenuCommand::SetMovieTvMode || c.type == MenuCommand::RetryMovieTv ||
+       c.type == MenuCommand::ToggleMovieTv || c.type == MenuCommand::ClearMovieTvPictures ||
+       c.type == MenuCommand::CancelMovieTv || c.type == MenuCommand::RetryMovieTvSave ||
+       c.type == MenuCommand::ForgetMovieTv) && !readConnection(line, c, answer.size()))
+    return fail("invalid server connection fields");
+  if (c.type == MenuCommand::ForgetMovieTv && c.option != 0)
+    return fail("removing downloads requires confirmation in the menu");
+  if (c.type == MenuCommand::PlayMovieTv || c.type == MenuCommand::DownloadMovieTv ||
+      c.type == MenuCommand::RateMovieTv || c.type == MenuCommand::MarkMovieTv) {
+    for (const char* key : {"route", "address", "token", "unverifiedHost", "login", "grant"})
+      if (line.contains(key)) return fail("unexpected connection field");
+    if (c.type == MenuCommand::DownloadMovieTv && line.size() != 5 + answer.size())
+      return fail("expected only server, item, version, drive path and optional reply id");
+    if ((c.type == MenuCommand::RateMovieTv || c.type == MenuCommand::MarkMovieTv) && !line.contains("value"))
+      return fail("Missing value");
+    for (const auto* key : {"offlineOnly", "fromStart"})
+      if (line.contains(key) && (c.type != MenuCommand::PlayMovieTv || !line[key].is_boolean()))
+        return fail("expected a playback flag");
+    auto movie = std::make_shared<MovieTvPlay>();
+    movie->server = server_json::text(line, "server");
+    movie->item = server_json::text(line, "item");
+    movie->version = server_json::text(line, "version");
+    movie->fromStart = server_json::flag(line, "fromStart");
+    movie->offlineOnly = server_json::flag(line, "offlineOnly");
+    if (movie->offlineOnly && line.size() != 5 + answer.size() + line.count("fromStart"))
+      return fail("expected only server, item, version, playback flags and optional reply id");
+    if (line.contains("playlist") || line.contains("playlistPosition") || line.contains("playlistEntry")) {
+      if (!line.contains("playlistPosition") || !line["playlistPosition"].is_number_unsigned() ||
+          line["playlistPosition"].get<uint64_t>() >= INT_MAX) return fail("Invalid playlist position");
+      movie->playlist = MovieTvPlaylistEntry{server_json::text(line, "playlist"),
+          server_json::text(line, "playlistEntry"), line["playlistPosition"].get<int>()};
+    }
+    c.movie = std::move(movie);
+  }
   if (c.type == MenuCommand::Open) {
     c.open.path = std::move(c.path);
     if (const char* error = readOpen(line, c.open)) return fail(error);
@@ -280,7 +444,7 @@ void ControlSocket::answer(Client& client, const char* begin, const char* end, C
   // Deleting is the menu's dialog's, which opens before RequestDelete is sent
   // and is confirmed by a person.
   if (c.type == MenuCommand::RequestDelete || c.type == MenuCommand::DeleteFile ||
-      c.type == MenuCommand::CancelDelete)
+      c.type == MenuCommand::CancelDelete || c.type == MenuCommand::DeleteMovieTv)
     return fail("not over the socket");
   if (!commandInRange(c)) return fail("value or option out of range");
   inbox.post(std::move(c));

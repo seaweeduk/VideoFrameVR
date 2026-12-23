@@ -853,13 +853,13 @@ Menu::Impl::Button& Menu::Impl::StripLayout::volume(double x, const std::string&
   return menu_.buttons_.back();
 }
 
-void Menu::Impl::StripLayout::list(const Button& opener, const std::vector<Item>& items) {
+void Menu::Impl::StripLayout::list(const Button& opener, const std::vector<Item>& items, bool balanceColumns) {
   const int count = static_cast<int>(items.size());
   if (count == 0) return;
   constexpr double pad = kit::kPopPad, gap = kit::kSpacePiece, h = strip::kListItemH;
   constexpr double iconW = strip::kTabIcon + 14, subGap = 24, dot = 24;
   const int columns = (count + strip::kListRows - 1) / strip::kListRows;
-  const int rows = std::min(count, strip::kListRows);
+  const int rows = balanceColumns ? (count + columns - 1) / columns : std::min(count, strip::kListRows);
   double w = 0;
   for (const Item& item : items)
     w = std::max(w, kit::kSpace + (item.icon != Icon::None ? iconW : 0) +
@@ -867,7 +867,9 @@ void Menu::Impl::StripLayout::list(const Button& opener, const std::vector<Item>
                         (item.sub.empty() ? 0 : subGap + menu_.textWidth(item.sub, strip::kListSubSize, false)) +
                         (item.chosen ? dot : 0) + kit::kSpace);
   const double room = (strip::kRight - strip::kLeft - 2 * pad - (columns - 1) * gap) / columns;
-  w = std::clamp(std::ceil(w), std::min(240.0, room), std::min(560.0, room));
+  // Leave room for the delivered mode and dimensions beside a preset.
+  const double maxWidth = balanceColumns && opener.opens == Dropdown::StreamQuality ? room : std::min(560.0, room);
+  w = std::clamp(std::ceil(w), std::min(240.0, room), maxWidth);
   const double total = columns * w + (columns - 1) * gap;
   const double x0 = std::clamp(opener.x + opener.w / 2 - total / 2, strip::kLeft + pad,
                                strip::kRight - pad - total);
@@ -881,12 +883,19 @@ void Menu::Impl::StripLayout::list(const Button& opener, const std::vector<Item>
     e.label = item.label;
     e.detail = item.sub;
     e.tooltip = item.tooltip;
+    // Keep the pending state. Only optional details (e.g. a long codec)
+    // yield to the name, and a short name needs only its actual width.
+    if (item.optionalDetail && !e.detail.empty()) {
+      const double name = std::min(w * 0.25, menu_.textWidth(e.label, strip::kListSize, false));
+      const double room = w - 2 * kit::kSpace - (item.chosen ? dot : 0) - subGap - name;
+      if (menu_.textWidth(e.detail, strip::kListSubSize, false) > room) e.detail.clear();
+    }
     e.selected = item.chosen;
     e.action = item.action;
     e.radius = kit::kCorner;
     e.fontSize = strip::kListSize;
-    e.x = x0 + (i / strip::kListRows) * (w + gap);
-    e.y = bottom - (rows - i % strip::kListRows) * (h + gap) + gap;
+    e.x = x0 + (i / rows) * (w + gap);
+    e.y = bottom - (rows - i % rows) * (h + gap) + gap;
     e.w = w;
     e.h = h;
     menu_.buttons_.push_back(e);

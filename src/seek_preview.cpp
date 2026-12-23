@@ -2,13 +2,16 @@
 
 #include "file_util.h"
 #include "frame_grabber.h"
+#include "keyframe_grabber.h"
 #include "menu_command.h"
 #include "menu_geometry.h"
 #include "menu_style.h"
+#include "server_preview.h"
 #include "settings.h"
 #include "strings.h"
 
 #include <cairo.h>
+#include <pango/pangocairo.h>
 
 #include <algorithm>
 #include <cmath>
@@ -20,12 +23,42 @@ constexpr int kFrameSize = 1280;
 // The time is drawn anew for each change, on the thread that draws the
 // headset's frames: while the pointer runs along the bar, at most this often.
 constexpr std::chrono::milliseconds kTimeInterval{50};
+constexpr int kTimeWidth = 512;  // room for the grabber's translated loading label
 // The bar's dead zone (Menu::seekHover()), of the bar's width.
 constexpr double kSteady = strip::kSeekSteady / (strip::kRight - strip::kLeft);
+
+// The time can be over the film or a thumbnail, including its bright
+// parts. Back just the label with the strip's opaque panel colour.
+void drawTime(CairoCanvas& canvas, const std::string& label) {
+  canvas.clear();
+  auto* cr = canvas.cr();
+  auto* layout = pango_cairo_create_layout(cr);
+  auto* font = pango_font_description_from_string(kFontBold);
+  pango_font_description_set_absolute_size(font, strip::kBandSize * PANGO_SCALE);
+  pango_layout_set_font_description(layout, font);
+  pango_font_description_free(font);
+  pango_layout_set_text(layout, label.c_str(), -1);
+  int w, h;
+  pango_layout_get_pixel_size(layout, &w, &h);
+  const double x = (canvas.width() - w) / 2.0;
+  const auto colours = paletteFor({});
+  roundedRect(cr, x - strip::kChipPad, 0, w + 2 * strip::kChipPad, canvas.height(), strip::kChipCorner);
+  setColor(cr, colours.panel);
+  cairo_fill(cr);
+  setColor(cr, colours.text);
+  cairo_move_to(cr, x, (canvas.height() - h) / 2.0);
+  pango_cairo_show_layout(cr, layout);
+  g_object_unref(layout);
+  canvas.upload();
+}
 }  // namespace
+
+SeekPreview::SeekPreview() = default;
+SeekPreview::~SeekPreview() = default;
 
 bool SeekPreview::init(GlInterop& interop, const std::string& hwdec, Uploader& uploader,
                        const MpvGlContext& glContext) {
+  server_ = std::make_unique<ServerPreview>(uploader, kSteady);
   http_ = std::make_unique<KeyframeGrabber>(uploader, kFrameSize, kFrameSize, kSteady);
   if (hwdec == "no") {
     grabber_ = std::make_unique<KeyframeGrabber>(uploader, kFrameSize, kFrameSize, kSteady);
@@ -34,7 +67,8 @@ bool SeekPreview::init(GlInterop& interop, const std::string& hwdec, Uploader& u
     if (grabber->init(interop, hwdec, kFrameSize, kFrameSize, glContext))
       grabber_ = std::move(grabber);
   }
-  if (!time_.init(uploader) || !placeholder_.init(uploader, 320, 180)) return false;
+  if (!time_.init(uploader, kTimeWidth, strip::kChipH, 3) || !placeholder_.init(uploader, 320, 180))
+    return false;
   cairo_set_source_rgba(placeholder_.cr(), 0.12, 0.12, 0.15, 1.0);
   cairo_paint(placeholder_.cr());
   placeholder_.upload();
@@ -44,7 +78,7 @@ bool SeekPreview::init(GlInterop& interop, const std::string& hwdec, Uploader& u
 void SeekPreview::setEnabled(bool enabled) {
   if (enabled == enabled_) return;
   enabled_ = enabled;
-  if (!enabled_) shown_ = false;
+  if (!enabled_) hide();
   selectSource();
 }
 
@@ -56,51 +90,83 @@ bool SeekPreview::handle(const MenuCommand& c, Settings& settings) {
   return true;
 }
 
-void SeekPreview::videoChanged(const std::string& location, bool stream, int requestBytes) {
-  const bool previewed = !isPhotoFile(location) && !isPartialDownload(location);
+void SeekPreview::videoChanged(const std::string& location, bool stream,
+                               std::optional<PlayerLoad::Part> part, bool noGrabber,
+                               std::shared_ptr<const MovieTvPreview> preview, int requestBytes) {
+  requestBytes_ = requestBytes;
+  const bool previewed = noGrabber || (!isPhotoFile(location) && !isPartialDownload(location));
+  shown_ = false;
+  timeSetAt_ = {};
   video_ = previewed ? location : std::string();
   stream_ = stream;
-  requestBytes_ = requestBytes;
+  part_ = part;
+  noGrabber_ = noGrabber;
+  server_->bind(video_.empty() ? nullptr : std::move(preview), part);
   selectSource();
 }
 
 void SeekPreview::selectSource() {
-  // Only the keyframe reader can keep HTTP errors out of playback's log.
-  auto* next = requestBytes_ ? http_.get() : grabber_.get();
-  if (source_ && source_ != next) source_->setVideo({}, false);
-  source_ = next;
-  if (!source_) return;
-  if (enabled_ && requestBytes_) http_->setHttpVideo(video_, requestBytes_);
-  else source_->setVideo(enabled_ ? video_ : std::string(), stream_);
+  if (source_ == http_.get() && !requestBytes_) http_->setVideo({}, false);
+  // A joined playlist can enter an indexed part without another videoChanged.
+  if (noGrabber_ || server_->indexed()) source_ = server_.get();
+  else source_ = requestBytes_ ? http_.get() : grabber_.get();
+  if (source_ == http_.get()) http_->setHttpVideo(enabled_ ? video_ : std::string(), requestBytes_);
+  if (grabber_)
+    grabber_->setVideo(enabled_ && source_ == grabber_.get() ? video_ : std::string(), stream_);
 }
 
 void SeekPreview::poll(const PlaybackState& playback) {
-  if (grabber_) grabber_->update(playback);  // drain a closed mpv as well
   if (source_ == http_.get()) http_->update(playback);
+  if (grabber_) grabber_->update(playback);  // also drain a closed reader
+  if (source_ != server_.get() || !enabled_) return;
+  server_->update(playback);
+  if (!noGrabber_ && !server_->indexed()) selectSource();
+}
+
+void SeekPreview::hide(bool fading) {
+  // Other previews fade with the strip. Server demand ends at once.
+  if (source_ == server_.get()) server_->hide();
+  else if (fading) return;
+  shown_ = false;
 }
 
 void SeekPreview::show(double fraction, const Playing& playing, const CurvedPanel& strip) {
-  shown_ = source_ && enabled_ && !video_.empty() && playing.location == video_;
-  if (!shown_) return;
+  if (!source_ || !enabled_ || video_.empty() || playing.location != video_) {
+    hide();
+    return;
+  }
+  shown_ = true;
   const double target = fraction * playing.duration;
-  if (!playing.timeOnly) source_->point(target, fraction);
-  const auto state = playing.timeOnly ? PreviewSource::State::Unavailable : source_->state();
-  timeOnly_ = state == PreviewSource::State::Unavailable;
+  auto state = PreviewSource::State::Unavailable;
+  if (source_ == server_.get()) {
+    if (playing.settled) server_->point(target, fraction);
+    else server_->hide();
+    state = server_->state();
+  } else if (!playing.timeOnly && (!part_ || part_->contains(target, playing.duration))) {
+    source_->point(part_ ? target - part_->begin : target, fraction);
+    state = source_->state();
+  }
+  // Server pictures may only cover a brief interval during a sweep.
+  // Keep the clock steady instead of flashing a loading panel between them.
+  timeOnly_ = state == PreviewSource::State::Unavailable ||
+              (source_ == server_.get() && state != PreviewSource::State::Ready);
   format_ = playing.format;
   // One picture, where playback shows both views side by side.
-  if (playing.views == TwoViews::Both && source_->baseViewOnly()) {
+  if (!timeOnly_ && playing.views == TwoViews::Both && source_->baseViewOnly()) {
     format_.stereo = StereoLayout::Mono;
     format_.packing = Packing::Auto;
   }
   flip_ = playing.flip;
   stereo_ = playing.stereo;
-  // Until the first frame arrives, a placeholder says it is loading; later
-  // the last frame stays until the next is ready. One that can't come (no
-  // seeking): the time alone.
   const auto now = std::chrono::steady_clock::now();
   if (now - timeSetAt_ >= kTimeInterval) {
-    const bool loading = state == PreviewSource::State::Loading;
-    time_.setText(loading ? clockTime(target) + "  ·  " + strings().loading : clockTime(target));
+    std::string label = clockTime(target);
+    if (!timeOnly_ && state == PreviewSource::State::Loading)
+      label.append("  ·  ").append(strings().loading);
+    if (label_ != label || time_.takeLost()) {
+      label_ = std::move(label);
+      drawTime(time_, label_);
+    }
     timeSetAt_ = now;
   }
 
@@ -113,13 +179,15 @@ void SeekPreview::show(double fraction, const Playing& playing, const CurvedPane
 // Just above the strip, over the seek bar where the pointer is (it runs 40
 // pixels in from the strip's ends), bent like the strip.
 void SeekPreview::place(double fraction, float aspect, const CurvedPanel& strip) {
+  constexpr float maxWidth = 0.58f;
   float h = 0.26f, w = h * aspect;
-  if (w > 0.58f) {
-    w = 0.58f;
+  if (w > maxWidth) {
+    w = maxWidth;
     h = w / aspect;
   }
   const float stripW = strip.right - strip.left;
-  const float margin = w / 2 / stripW;
+  // Reserve the same space at the ends while a server picture comes and goes.
+  const float margin = (source_ == server_.get() ? maxWidth : w) / 2 / stripW;
   const float u = std::clamp(
       (40.0f + static_cast<float>(fraction) * (kMainWidth - 80.0f)) / kMainWidth,
       margin, 1 - margin);
@@ -131,34 +199,29 @@ void SeekPreview::place(double fraction, float aspect, const CurvedPanel& strip)
   model_ = base * translation({0.0f, y, 0.0f}) * scaling(1, h, 1);
   radius_ = r;
   halfAngle_ = w / 2 / r;
-  const float lw = 0.48f, lh = lw / SubtitleOverlay::kAspect;
+  const float lw = kTimeWidth / menu_geometry::kPixelsPerMeter;
+  const float lh = strip::kChipH / menu_geometry::kPixelsPerMeter;
   timeModel_ = base * translation({0.0f, y - h / 2 + lh / 2, -r + 0.002f}) * scaling(lw, lh, 1);
 }
 
 void SeekPreview::addTo(std::vector<OverlayDraw>& overlays, float opacity) {
   if (!shown_) return;
-  if (timeOnly_) {
-    PanelItem time;
-    time.texture = time_.texture();
-    time.model = timeModel_;
-    time.opacity = opacity;
-    overlays.push_back(time);
-    return;
+  if (!timeOnly_) {
+    PreviewItem frame;
+    frame.model = model_;
+    frame.radius = radius_;
+    frame.halfAngle = halfAngle_;
+    frame.stereo = stereo_;
+    frame.opacity = opacity;
+    if (const Texture* image = source_->image()) {
+      frame.texture = image;
+      frame.format = format_;
+      frame.flip = flip_;
+    } else {
+      frame.texture = placeholder_.texture();
+    }
+    overlays.push_back(frame);
   }
-  PreviewItem frame;
-  frame.model = model_;
-  frame.radius = radius_;
-  frame.halfAngle = halfAngle_;
-  frame.stereo = stereo_;
-  frame.opacity = opacity;
-  if (const Texture* image = source_->image()) {
-    frame.texture = image;
-    frame.format = format_;
-    frame.flip = flip_;
-  } else {
-    frame.texture = placeholder_.texture();
-  }
-  overlays.push_back(frame);
   PanelItem time;
   time.texture = time_.texture();
   time.model = timeModel_;

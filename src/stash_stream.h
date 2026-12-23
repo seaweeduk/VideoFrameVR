@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -13,6 +14,8 @@
 
 struct mpv_handle;
 struct mpv_stream_cb_info;
+struct MovieTvFile;
+struct MovieTvFingerprint;
 
 // A media server's scenes played straight from it, without SMB or a mount
 // (docs/alpha/stash-streaming.md): the original file where the server's
@@ -43,16 +46,17 @@ void stashKnowFiles(std::unordered_map<int64_t, FileFingerprint> files);
 // A locator's file; no oshash if the catalog doesn't know it.
 FileFingerprint stashSceneFile(std::string_view location);
 
-// mpv: registers stashscene:// on this instance (once, after mpv_initialize).
+// mpv: registers stashscene:// and movietvitem:// (once, after mpv_initialize).
 // Playback reads ahead as SMB's does (read_ahead.h) and reconnects at where
 // it was; background (seek previews) reads one request at a time, none
 // started while a playback stream opens. failed: as remote::addTo's.
-void addStashStreams(mpv_handle* mpv, bool background = false,
-                     std::atomic<bool>* failed = nullptr);
-// A scene read for FFmpeg (remote_avio.h: thumbnails) through mpv's stream
+void addServerStreams(mpv_handle* mpv, bool background = false,
+                      std::atomic<bool>* failed = nullptr);
+// A server file read for FFmpeg (remote_avio.h) through mpv's stream
 // callbacks, as the seek previews read it but in larger requests; false
 // if it doesn't open.
-bool openStashScene(const std::string& locator, mpv_stream_cb_info& info);
+bool openServerStream(const std::string& locator, mpv_stream_cb_info& info,
+                      std::function<bool()> interrupted = {});
 
 // Downloads (offline.h) keep a scene as a source, never as its locator:
 // stash:<server>/<id>/<file name>, <server> a hash of the server's address
@@ -88,11 +92,14 @@ class StashReader {
  public:
   static std::unique_ptr<StashReader> open(const std::string& source, uint64_t offset,
                                            const FileFingerprint& file);
+  static std::unique_ptr<StashReader> open(const MovieTvFile& file, uint64_t offset,
+                                           const MovieTvFingerprint& fingerprint);
   ~StashReader();
   // The next bytes, up to `count`; 0 at the end, -1 on error or once cancelled.
   int64_t read(void* out, uint64_t count);
   void cancel();  // any thread: a read waiting returns -1
   bool changed() const;
+  bool denied() const;  // download refused (402/403); a 401 signals the connection instead
 
  private:
   StashReader() = default;

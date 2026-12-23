@@ -78,7 +78,7 @@ void StashPages::drawPortrait(const Impl& m, cairo_t* cr, const StashPerformer& 
                               double y, double w, double h, double radius) {
   cairo_surface_t* image = nullptr;
   if (!p.image.empty()) {
-    const StashImages::Request request = Stash::portraitRequest(p, stashPixels(w));
+    const ImageCache::Request request = Stash::portraitRequest(p, stashPixels(w));
     image = m.stash_->images().find(request);
     if (!image && !m.stash_->images().failed(request)) m.stashMenu_->performers.waiting = true;
   }
@@ -231,7 +231,7 @@ void StashPages::layoutPerformerGrid(Impl& m, double x0, double top) {
     m.buttons_.push_back(b);
   }
   // Portraits: those shown, then the next screens and the row before.
-  std::vector<StashImages::Request> wanted;
+  std::vector<ImageCache::Request> wanted;
   auto want = [&](int i) {
     if (i < 0 || i >= count) return;
     const StashPerformer& p = c.performers()[ps.shown[i]];
@@ -479,7 +479,7 @@ void StashPages::layoutProfile(Impl& m, int index, double x, double top, double 
   st.performerStats(ps, sources(m));
   ps.profileX = x;
   ps.profileTop = top;
-  std::vector<StashImages::Request> pictures;
+  std::vector<ImageCache::Request> pictures;
   if (!p.image.empty()) pictures.push_back(Stash::portraitRequest(p, stashPixels(kPortraitW)));
   double y = top + kPortraitH + 16 + factsOf(p).size() * kFactStep;
   ps.profileBottom = y;

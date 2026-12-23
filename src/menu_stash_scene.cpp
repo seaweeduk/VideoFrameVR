@@ -187,7 +187,7 @@ struct StashPages::SceneDetails {
   const StashScene* s;
   const bool male, canEdit, typing;
   cairo_t* measure;
-  std::vector<StashImages::Request> wanted;
+  std::vector<ImageCache::Request> wanted;
   std::vector<std::string> frames;
 
   // The right column, laid out from its top and shown where it is scrolled to.

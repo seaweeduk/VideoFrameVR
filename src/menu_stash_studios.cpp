@@ -337,7 +337,7 @@ void StashPages::layoutStudios(Impl& m) {
     }
     // Their logos, then those of the rows around them.
     const int logoW = stashPixels((cardW - 2 * kCardIn) * kLogoFitW);
-    std::vector<StashImages::Request> requests;
+    std::vector<ImageCache::Request> requests;
     const int page = m.list_.rows * kColumns;
     auto add = [&](int from, int to) {
       for (int i = std::max(0, from); i < std::min(count, to); ++i)
@@ -438,7 +438,7 @@ void StashPages::layoutStudio(Impl& m) {
   m.buttons_.push_back(back);
 
   const int index = c ? c->studioById(st.studio) : -1;
-  std::vector<StashImages::Request> logo;
+  std::vector<ImageCache::Request> logo;
   if (index >= 0) {
     const StashStudio& studio = c->studios()[index];
     const StashStudiosPage::Stats& s = p.stats[index];

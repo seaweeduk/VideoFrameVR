@@ -166,6 +166,9 @@ void PlayerSleep::setActive(bool active) {
 }
 
 bool PlayerSleep::timedOut() const {
+  // A released track can wait for a new input. No decoder operation
+  // is pending until open() starts the next timed step.
+  if (videoSleep_ == VideoSleep::Closed && released()) return false;
   return videoSleep_ != VideoSleep::Awake && nowSeconds() - sleepActionAt_ > 10;
 }
 

@@ -1,13 +1,18 @@
 #pragma once
 
+#include "movietv_offline.h"
+
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
 #include <variant>
 #include <vector>
+
+class MovieTvAccess;
 
 // Offline downloads (docs/alpha/offline-downloads.md): copies of videos kept
 // on this device, each remembered as a copy of its video, in one folder,
@@ -23,8 +28,10 @@
 // with it, and its funscript while those are played. Downloads pause while a video plays. A second thread asks the
 // servers signed in to whether they answer (away from home they don't), and
 // Stash while a scene may play or download from its stream.
-// Main thread only; nothing here waits for a file or the network.
+// Main thread except for Movies; nothing here waits for a file or the network.
 class Offline {
+  struct Shared;
+
  public:
   static constexpr const char* kFolder = "Offline videos";
 
@@ -39,8 +46,8 @@ class Offline {
   // Why a download waits (tried again by itself) or failed (until Try
   // again). Unreadable: a local source there but not readable. Broken: its
   // copy didn't match its source, and is made again from the start.
-  enum class Wait { Server, Drive, Broken, Unreadable };
-  enum class Failure { Gone, NoRoom };
+  enum class Wait { Server, Drive, Broken, Unreadable, SignIn };
+  enum class Failure { Gone, NoRoom, Denied, TrackUnavailable, Incompatible };
   // A download's state, as its worker leaves it. Held: copied part way, then
   // held back as a video played or Pause all was on; it shows as paused while
   // downloads still are (paused()), else as queued, and goes on when it is
@@ -57,7 +64,7 @@ class Offline {
   using State = std::variant<Queued, Copying, Held, Waiting, Failed, Done>;
   struct Download {
     int64_t id = 0;
-    std::string source;  // a path, a remote locator (remote.h) or a Stash scene's (stashSource())
+    std::string source;  // a path, a remote locator, stashSource() or MovieTvCopy::source()
     std::string root;    // the drive it goes to (Drive::root)
     std::string path;    // the copy, once its name is chosen
     std::string oshash;  // the video's, once known
@@ -66,6 +73,8 @@ class Offline {
     std::vector<std::string> subtitles;  // copied beside it (its funscript too)
     State state;
     double speed = 0;       // bytes a second, while copying
+    std::shared_ptr<const MovieTvCopy> movie;
+    std::string validator;  // digest of the partial original's If-Range value
     double fraction() const { return size ? static_cast<double>(copied) / size : 0; }
     template <class S> bool is() const { return std::holds_alternative<S>(state); }
     bool done() const { return is<Done>(); }
@@ -75,6 +84,23 @@ class Offline {
       return d && d->present;
     }
   };
+
+  // Workers take snapshots through this weak handle. A late reply after
+  // shutdown cannot keep Offline running or write to a replacement record.
+  class Movies {
+   public:
+    std::optional<Download> copy(const MovieTvPlay& play) const;  // exact version, present only
+    bool present(int64_t id) const;  // recheck the same download without copying it
+    std::optional<MovieTvProgress> progress(const MovieTvPlay& play) const;
+    std::vector<MovieTvPlay> pending(const std::string& server) const;
+    // Replace only at next.revision. Success advances the revision.
+    bool replace(const MovieTvPlay& play, const MovieTvProgress& next) const;
+
+   private:
+    friend class Offline;
+    std::weak_ptr<Shared> shared_;
+  };
+  Movies movies() const;
 
   Offline();
   ~Offline();
@@ -107,8 +133,15 @@ class Offline {
   // Nothing happens if it is queued or downloaded already.
   void add(const std::string& location, uint64_t size, const std::string& oshash,
            const std::string& root);
+  // Publish only direct connections. A change interrupts that account's
+  // transfer, but completed copies can still play locally.
+  using MovieSource = std::variant<Waiting, std::weak_ptr<MovieTvAccess>>;
+  void setMovieTv(const std::string& id, MovieSource source);
+  void addMovie(const MovieTvPlay& play, const MovieTvTitle& title, const std::string& root);
+  const Download* findMovie(const MovieTvPlay& play) const;  // exact version, including queued
+  void forgetMovies(const std::string& server, bool removeCopies);
   void cancel(int64_t id);  // one to go: stops it and deletes its .part
-  void remove(int64_t id);  // one done: deletes the copy and the subtitles it brought
+  bool remove(int64_t id);  // true when the last association released the file
   void retry(int64_t id);   // one that failed: queued again
   void pauseAll(bool paused);
   bool pausedAll() const { return pausedAll_; }
@@ -133,7 +166,6 @@ class Offline {
   const std::set<std::string>& downServers() const { return down_; }  // their roots
 
  private:
-  struct Shared;
   void setServers(const std::vector<std::string>& hosts);
   std::chrono::steady_clock::time_point serversAt_{};
   std::shared_ptr<Shared> shared_;

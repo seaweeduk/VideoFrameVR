@@ -39,7 +39,7 @@ bool PanelFades::init(Uploader& uploader) {
   cairo_set_source_rgb(black.cr(), 0, 0, 0);
   cairo_paint(black.cr());
   black.upload();
-  return true;
+  return skip.init(uploader);
 }
 
 void PanelFades::pointerMoved() { laserLength_ = kPickerStartDistance; }
@@ -90,14 +90,28 @@ PanelFades::MenuChange PanelFades::followMenu() {
   return MenuChange::Opened;
 }
 
+unsigned PanelFades::pointSkip(const SkipPrompt::Frame& frame, const ControllerState& input,
+                               Haptics& haptics) {
+  if (!frame.offer || panel.open || menuWasOpen || heldStrip || returningDepth() ||
+      menuFade.drawn() || panelFades[kMain].fade.drawn() || panelFades[kBrowser].fade.drawn() ||
+      setupPlacement.fading() || menu.setupRunning() || menu.dialogOpen() || menu.pinPageShown() ||
+      menu.dragging() || menu.recordingGesture()) {
+    skip.hide();
+    return 0;
+  }
+  return skip.update(frame, input, panel, haptics);
+}
+
 void PanelFades::update(bool seekStrip) {
   panelOn[kMain] = panel.open && menu.panelShown(kMain);
   panelOn[kBrowser] = panel.open && menu.panelShown(kBrowser);
   heldStrip = !panel.open && seekStrip;
+  if (panel.open) skip.hide();
   if (heldStrip) cut();
 }
 
 void PanelFades::cut() {
+  skip.hide();
   menuFade.hide();
   for (PanelFade& f : panelFades) {
     f.fade.hide();
@@ -214,6 +228,13 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
     item.texture = menu.texture(kMain);
     item.curved = panel.panel(menu, kMain);
     overlays.push_back(item);
+  } else if (const auto pointer = skip.addTo(overlays)) {
+    LaserItem laser;
+    laser.from = pointer->from;
+    laser.dot = pointer->dot;
+    laser.to = laser.from + (laser.dot - laser.from) * kTargetBeamFraction;
+    laser.dotRadius = kDotRadiusPerMeter;
+    overlays.push_back(laser);
   }
 }
 

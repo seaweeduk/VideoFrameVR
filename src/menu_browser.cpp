@@ -1127,6 +1127,8 @@ void Menu::Impl::listState(Icon& icon, std::string& heading, std::string& hint) 
     icon = Icon::Download;
     heading = t.offline.empty;
     hint = stash_ ? t.offline.emptyHint : t.offline.emptyHintNoStash;
+    if (!view_.movieTv->services.empty())
+      hint += " " + stashPrinted(t.offline.movieTvHint, movieTvServiceNames(*view_.movieTv));
   }
 }
 

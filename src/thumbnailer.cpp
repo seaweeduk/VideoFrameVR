@@ -7,7 +7,7 @@
 #include "thread_priority.h"
 #include "app_dirs.h"
 #include "remote.h"
-#include "stash_images.h"  // encodeJpeg, decodeJpeg
+#include "stash_images.h"  // encodeJpeg, decodeJpeg, trimImageFiles
 #include "stash_stream.h"
 #include "video_format.h"
 
@@ -204,37 +204,6 @@ uintmax_t writeDisk(const fs::path& file, const std::vector<uint32_t>& pixels, S
   return data.size();
 }
 
-// Over budget, the least recently used thumbnails go (each is touched when
-// read), down to 90% so it isn't trimmed again with every new one; also
-// temporary files a crash left. The bytes the cache then holds.
-uintmax_t trimDisk(const fs::path& dir) {
-  struct File {
-    fs::file_time_type used;
-    uintmax_t bytes;
-    fs::path path;
-  };
-  std::vector<File> files;
-  uintmax_t total = 0;
-  std::error_code ec, e;
-  for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-    if (it->path().extension() == ".tmp") {
-      fs::remove(it->path(), e);
-      continue;
-    }
-    File f{it->last_write_time(e), it->file_size(e), it->path()};
-    if (e) continue;
-    total += f.bytes;
-    files.push_back(std::move(f));
-  }
-  if (total <= kDiskBudget) return total;
-  std::sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.used < b.used; });
-  for (const File& f : files) {
-    if (total <= kDiskBudget / 10 * 9) break;
-    if (fs::remove(f.path, e)) total -= f.bytes;
-  }
-  return total;
-}
-
 // The CUDA device all workers decode with, made with the first video. It
 // holds about 260 MB of video memory, so it is let go once no video has been
 // decoded for kRetryInterval, and made again when needed. One that couldn't
@@ -408,7 +377,7 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
   const fs::path& dir = worker->dir;
   {
     std::lock_guard<std::mutex> lock(worker->diskMutex);
-    if (!std::exchange(worker->trimmed, true)) worker->diskBytes = trimDisk(dir);
+    if (!std::exchange(worker->trimmed, true)) worker->diskBytes = trimImageFiles(dir, kDiskBudget);
   }
   while (true) {
     worker->gpu.rest();
@@ -502,7 +471,7 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
       if (ok) {
         std::lock_guard<std::mutex> lock(worker->diskMutex);
         worker->diskBytes += writeDisk(stored, pixels, gallery);
-        if (worker->diskBytes > kDiskBudget) worker->diskBytes = trimDisk(dir);
+        if (worker->diskBytes > kDiskBudget) worker->diskBytes = trimImageFiles(dir, kDiskBudget);
       }
     }
     if (ok) frame.surface = makeSurface(std::move(pixels), gallery, size);

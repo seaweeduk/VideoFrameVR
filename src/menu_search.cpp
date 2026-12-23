@@ -1,6 +1,5 @@
 #include "menu_style.h"
 
-#include "menu_relay.h"
 #include "menu_setup.h"
 #include "menu_stash.h"
 
@@ -10,8 +9,7 @@
 #include <cstdio>
 #include <iterator>
 
-// Typing (the on-screen keyboard) into the folder's, the library's,
-// Stash's and the Relay page's search fields.
+// Typing into forms and searches with the on-screen keyboard.
 
 namespace {
 
@@ -170,12 +168,8 @@ const std::string& Menu::Impl::filterText() const {
     }
     case TextTarget::PresetName:
       return settingsPages_.presetChange.naming()->text;
-    case TextTarget::ScriptAddress:
-      return settingsPages_.scriptAddress;
-    case TextTarget::Stash:
-      return stashText();
-    case TextTarget::Relay:
-      return RelayPages::typed(*this);
+    case TextTarget::PageField:
+      return pageText()->typed(*this);
     case TextTarget::Search:
       break;
   }
@@ -195,10 +189,6 @@ void Menu::Impl::setFilter(const std::string& text) {
       navigation_.placeRename->text = text;
       typedChanged();
       return;
-    case TextTarget::ScriptAddress:
-      settingsPages_.scriptAddress = text.substr(0, 200);
-      typedChanged();
-      return;
     case TextTarget::PresetName: {
       // Whether Save turns into Replace, or is refused, shows with each key.
       // At most 40 characters.
@@ -212,11 +202,8 @@ void Menu::Impl::setFilter(const std::string& text) {
         browserChanged(0, kKeyboardY - 12);
       return;
     }
-    case TextTarget::Stash:
-      StashPages::setText(*this, text);
-      return;
-    case TextTarget::Relay:
-      RelayPages::setText(*this, text);
+    case TextTarget::PageField:
+      pageText()->setText(*this, text);
       return;
     case TextTarget::Search:
       break;
@@ -244,13 +231,8 @@ MenuCommand Menu::Impl::submitText() {
       return {};
     case TextTarget::PresetName:
       return submitPresetName();
-    case TextTarget::ScriptAddress:
-      return submitScriptAddress();
-    case TextTarget::Stash:
-      if (editingFilter()) return StashPages::submitText(*this);
-      break;
-    case TextTarget::Relay:
-      if (editingFilter()) return RelayPages::submitText(*this);
+    case TextTarget::PageField:
+      if (editingFilter()) return pageText()->submitText(*this);
       break;
     case TextTarget::Setup:
     case TextTarget::Search:
@@ -262,10 +244,8 @@ MenuCommand Menu::Impl::submitText() {
 
 void Menu::Impl::stopEditing() {
   if (!editingFilter()) return;
-  if (textTarget() == TextTarget::Stash) {
-    StashPages::stopEditing(*this);
-  } else if (textTarget() == TextTarget::Relay) {
-    RelayPages::stopEditing(*this);
+  if (textTarget() == TextTarget::PageField) {
+    pageText()->stopEditing(*this);
   } else {
     // The keyboard goes; the words and what they found stay.
     editing_ = false;

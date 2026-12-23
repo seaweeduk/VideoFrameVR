@@ -201,6 +201,7 @@ bool RelayLink::handle(const MenuCommand& c) {
   Running* running = std::get_if<Running>(&run_);
   switch (c.type) {
     case MenuCommand::OpenFile:
+    case MenuCommand::PlayMovieTv:
     case MenuCommand::OpenFileAt:
     case MenuCommand::Open:
     case MenuCommand::PreviousVideo:

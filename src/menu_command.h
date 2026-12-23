@@ -8,10 +8,15 @@
 
 namespace relay { struct SourcesPage; }
 enum class ViewAxis : uint8_t;  // viewpoint.h
+struct MovieTvLogin;
+class MovieTvDeleteReview;
+struct MovieTvPlay;
+struct StreamChange;
+struct StreamSetting;
 
 // Something the menu asks the app to do.
 struct MenuCommand {
-  enum Type { None, TogglePause, Seek, SeekTo, ToggleMute, PreviousVideo, NextVideo,
+  enum Type { None, TogglePause, Seek, SeekTo, SkipSegment, ToggleMute, PreviousVideo, NextVideo,
               SetProjection, SetStereo, Recenter, OpenFile, SelectAudio,
               SelectSubtitle, LoadSubtitle, ToggleFloatingSubtitles,
               SetVolume,
@@ -31,7 +36,7 @@ struct MenuCommand {
               SetContrast, SetSaturation, SetZoom, ResetPicture, Paste,
               SetAccent, SetAccentHue, SetAccentBrightness, SetAccentSaturation,
               SetPointerColour, SetPointerHue,
-              SetSlideshow, SetAfterVideo, SetStreamHeight,
+              SetSlideshow, SetAfterVideo, SetStreamHeight, ChangeStream,
               SetPlaybackEnvironment,  // value: an Environment, or -1 to follow browsing
               SetEnvironment,  // browsing: value, an Environment
               UseRecommendedSeat,  // no payload: move to the current room's default seat
@@ -63,6 +68,15 @@ struct MenuCommand {
               ToggleStashMalePerformers, SyncStash, SetStashFormat,
               ToggleStashWriteBack, SetStashSections, SetStashScenesSort, SetStashPerformersSort,
               SetStashStudiosSort, SetLanguage, DownloadReleaseUpdate,
+              // Discover and SignIn: login. ChooseMovieTv: choice id in path.
+              // Relink, Toggle, Retry, Forget, Clear and SetMovieTvMode: saved server id in path.
+              // SignIn, Choose and SetMovieTvMode: option is a MovieTvMode
+              // (0 local, 1 direct, 2 allow relay; code sign-in 0, typed 0 or 1).
+              // Forget: option 0 keeps offline copies, 1 removes them after confirmation.
+              DiscoverMovieTv, SignInMovieTv, ChooseMovieTv, CancelMovieTv, ToggleMovieTv, RenameMovieTv,
+              RelinkMovieTv, RetryMovieTv, ForgetMovieTv, ClearMovieTvPictures, RetryMovieTvSave,
+              PlayMovieTv, DownloadMovieTv, RateMovieTv, MarkMovieTv, SetMovieTvStream,
+              SetMovieTvMode, DeleteMovieTv,
               FreeDecoder,  // end Steam's holders of the decoder, open the video again;
                             // value 1: from now on without asking
               ToggleFreeDecoder,  // ... always, or ask first
@@ -177,10 +191,29 @@ struct MenuCommand {
   // SetStashServer; OpenFile, OpenFileAt, Open: 1 = Shuffle from it, for the list it is
   // opened from
   int option = 0;
+  // RenameMovieTv: saved server id in path. An explicit empty name restores the server's name.
+  std::shared_ptr<const std::string> movieTvAlias;
+  // Discover: service only. SignIn: link (optional nearby ID) or typed address and token.
+  std::shared_ptr<const MovieTvLogin> login;
+  // PlayMovieTv: server, item, optional version, start choice and playlist occurrence.
+  // offlineOnly requires an exact version. DownloadMovieTv: server, item and version,
+  // listed drive root in path. RateMovieTv
+  // and MarkMovieTv: server and item, value in half-star steps (0 clears)
+  // or 1 for watched and 0 for unwatched.
+  std::shared_ptr<const MovieTvPlay> movie;
+  // ChangeStream: the current choice generation and one quality, audio
+  // or subtitle change (no subtitle id means Off).
+  std::shared_ptr<const StreamChange> stream;
+  // SetMovieTvStream: a saved server and its quality or Automatic cap in kb/s.
+  std::shared_ptr<const StreamSetting> streamSetting;
   // Open: what to open and what is known about it. OpenFile and OpenFileAt
   // are the same with their path (and value) alone (openRequest()).
   OpenRequest open;
   std::shared_ptr<const relay::SourcesPage> sourcePage;
+  // SkipSegment: the offer being accepted. Playback supplies the destination.
+  uint64_t skipGeneration = 0;
+  // DeleteMovieTv: one confirmed review, never a path or a bare item ID.
+  std::shared_ptr<MovieTvDeleteReview> movieDelete;
 };
 
 // What an OpenFile, OpenFileAt or Open command asks to open.

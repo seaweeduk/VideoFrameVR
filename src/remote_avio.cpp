@@ -1,5 +1,6 @@
 #include "remote_avio.h"
 #include "bluray.h"
+#include "location.h"
 #include "range_fingerprint.h"
 #include "read_ahead.h"
 #include "stash_stream.h"
@@ -96,8 +97,10 @@ bool RemoteAvio::attach(AVFormatContext* format, const std::string& path, int re
     http->setup(path.c_str(), interrupt_);
     source_ = std::move(http);
     requestBytes_ = requestBytes;
-  } else if (isStashScene(path)) {
-    if (!openStashScene(path, stream)) return false;
+  } else if (isStashScene(path) || isMovieTvItem(path)) {
+    if (!openServerStream(path, stream, [cb = format->interrupt_callback] {
+          return cb.callback && cb.callback(cb.opaque);
+        })) return false;
     source_ = stream;
   } else if (bdmv::isDiscImage(path)) {
     if (!bdmv::openFirstClip(path, stream)) return false;

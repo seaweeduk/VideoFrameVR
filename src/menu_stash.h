@@ -371,7 +371,7 @@ struct Menu::Impl::StashPages {
   static void staleHome(Impl& m);
   static void staleStudios(Impl& m);
   static void update(Impl& m);  // each frame
-  static void layoutNavigation(Impl& m, double y, double bottom);
+  static NavSource source(Impl& m);
   static void layoutCard(Impl& m, double x, double w, double bottom);  // "Use Stash?"
   // Settings' section (menu_stash_settings.cpp): which kind of server is
   // used, then with one its server and its state, its folders, and sending
@@ -403,8 +403,14 @@ struct Menu::Impl::StashPages {
   static void showPerformerAgain(Impl& m);
   static void showStudioAgain(Impl& m);
   static void drawButton(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
+  // List searches, a pinned list's name, Settings' server and Info's tags.
+  static const std::string& typed(const Impl& m);
   static void setText(Impl& m, const std::string& text);
   static MenuCommand submitText(Impl& m);
+  static void stopEditing(Impl& m);
+  static constexpr PageText kText{typed, setText, submitText, stopEditing, [](const Impl& m) {
+    return m.stashMenu_ && (m.stashPage() || m.page_ == Page::Settings);
+  }};
   static MenuCommand saveServer(Impl& m);     // Save and sync
   // ... the fields as SetStashServer takes them; `other`: found to be
   // another kind than they were for.
@@ -413,7 +419,6 @@ struct Menu::Impl::StashPages {
   // Whether the server typed has its certificate accepted unverified.
   static bool draftUnverified(Impl& m);
   static void updateSignIn(Impl& m);  // each frame, while Stash is on (set up or not)
-  static void stopEditing(Impl& m);
   static void closeServerEditor(Impl& m);
   // Rename: the keyboard types a pinned list's name in the heading. It ends
   // with Done or Hide, another search or list, Unpin, or the page left: the

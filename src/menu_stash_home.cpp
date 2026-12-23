@@ -281,7 +281,7 @@ void StashPages::layoutHome(Impl& m) {
   if (shelf[kTopRated]) scenes(kTopRated, t.shelfNotes[kTopRated]);
 
   // Your top performers: their portraits; a tap opens her page.
-  std::vector<StashImages::Request> portraits;
+  std::vector<ImageCache::Request> portraits;
   if (shelf[kTopPerformers]) {
     heading(shelfY[kTopPerformers], t.shelves[kTopPerformers], t.shelfNotes[kTopPerformers],
             t.more[0], [&m] { showPerformers(m); });

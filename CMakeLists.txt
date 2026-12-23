@@ -58,14 +58,29 @@ add_executable(videoframevr
   src/xr_device.cpp
   src/xbvr_client.cpp
   src/xbvr_server.cpp
+  src/plex_browse.cpp
+  src/plex_client.cpp
+  src/plex_connections.cpp
+  src/plex_delete.cpp
+  src/plex_direct.cpp
+  src/plex_discovery.cpp
+  src/plex_filters.cpp
+  src/plex_hls.cpp
+  src/plex_home.cpp
+  src/plex_lists.cpp
+  src/plex_preview.cpp
+  src/plex_transcode.cpp
+  src/plex_tunnel.cpp
   src/video_player.cpp
   src/seek_queue.cpp
   src/player_sleep.cpp
+  src/player_stream.cpp
   src/partial_stream.cpp
   src/download_edge.cpp
   src/live_edge.cpp
   src/decoder_holders.cpp
   src/decoder_rescue.cpp
+  src/decodes.cpp
   src/steam_players.cpp
   src/deletion.cpp
   src/passthrough.cpp
@@ -172,6 +187,22 @@ add_executable(videoframevr
   src/media_client.cpp
   src/media_decode.cpp
   src/media_server.cpp
+  src/movietv_access.cpp
+  src/movietv_client.cpp
+  src/movietv_delete.cpp
+  src/movietv_filters.cpp
+  src/movietv_list.cpp
+  src/movietv_neighbor.cpp
+  src/movietv_offline.cpp
+  src/movietv_playback.cpp
+  src/movietv_provider.cpp
+  src/movietv_servers.cpp
+  src/movietv_show.cpp
+  src/movietv_stack.cpp
+  src/movietv_store.cpp
+  src/movietv_stream.cpp
+  src/movietv_subtitles.cpp
+  src/movietv_udp.cpp
   src/menu.cpp
   src/menu_adjust.cpp
   src/menu_app_lock.cpp
@@ -191,6 +222,7 @@ add_executable(videoframevr
   src/menu_icons.cpp
   src/menu_input.cpp
   src/menu_layout.cpp
+  src/menu_sources.cpp
   src/menu_library.cpp
   src/menu_list_parts.cpp
   src/menu_network.cpp
@@ -198,6 +230,7 @@ add_executable(videoframevr
   src/menu_parts.cpp
   src/menu_places.cpp
   src/menu_player.cpp
+  src/menu_player_tools.cpp
   src/menu_info.cpp
   src/menu_presets.cpp
   src/menu_rating.cpp
@@ -206,6 +239,15 @@ add_executable(videoframevr
   src/menu_scripts.cpp
   src/menu_search.cpp
   src/menu_settings.cpp
+  src/menu_movietv.cpp
+  src/menu_movietv_filters.cpp
+  src/menu_movietv_home.cpp
+  src/menu_movietv_library.cpp
+  src/menu_movietv_people.cpp
+  src/menu_movietv_search.cpp
+  src/menu_movietv_settings.cpp
+  src/menu_movietv_show.cpp
+  src/menu_movietv_title.cpp
   src/menu_setup.cpp
   src/menu_setup_controls.cpp
   src/menu_setup_stash.cpp
@@ -235,11 +277,13 @@ add_executable(videoframevr
   src/notices.cpp
   src/offline.cpp
   src/offscreen_pass.cpp
+  src/opensubtitles.cpp
   src/options.cpp
   src/oshash.cpp
   src/range_fingerprint.cpp
   src/paired_controllers.cpp
   src/panel_fades.cpp
+  src/skip_prompt.cpp
   src/performance_readout.cpp
   src/photo_preloader.cpp
   src/picture_drag.cpp
@@ -248,6 +292,7 @@ add_executable(videoframevr
   src/pipelines.cpp
   src/places.cpp
   src/pointer_filter.cpp
+  src/playback_reporter.cpp
   src/playback_session.cpp
   src/presets.cpp
   src/preview_pace.cpp
@@ -274,6 +319,13 @@ add_executable(videoframevr
   src/script_player.cpp
   src/see_through.cpp
   src/seek_preview.cpp
+  src/server_preview.cpp
+  src/stream_policy.cpp
+  src/stream_bitrate.cpp
+  src/stream_provider.cpp
+  src/stream_stops.cpp
+  src/stream_subtitles.cpp
+  src/stream_switch.cpp
   src/setting_commands.cpp
   src/settings.cpp
   src/setup_input.cpp
@@ -297,8 +349,9 @@ add_executable(videoframevr
   src/stash_server.cpp
   src/stash_delete.cpp
   src/stash_folders.cpp
+  src/server_http.cpp
   src/stash_http.cpp
-  src/stash_images.cpp
+  src/image_cache.cpp
   src/stash_outbox.cpp
   src/stash_preview.cpp
   src/stash_query.cpp

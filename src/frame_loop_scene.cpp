@@ -234,7 +234,9 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   panelFades.update(stickSeek.stripShown(now));
   // The seek bar preview: a frame of the video where the pointer is.
   double hoverFraction = 0;
-  if (panel.open && !loading && !running.currentFile.empty() && menu.seekHover(hoverFraction)) {
+  if (appLock.locked() || player.asleep()) {
+    seekPreview.hide();
+  } else if (panel.open && !loading && !running.currentFile.empty() && menu.seekHover(hoverFraction)) {
     SeekPreview::Playing playing;
     playing.location = player.checkPath(player.path());
     playing.duration = player.playback().duration;
@@ -243,9 +245,10 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     playing.views = player.playback().views;
     playing.flip = running.flipVideo;
     playing.stereo = settings.seekPreview3d;
+    playing.settled = player.positionKnown() && !player.seeking();
     seekPreview.show(hoverFraction, playing, panel.panel(menu, kMain));
-  } else if (!panelFades.stripFading()) {  // it fades with the strip
-    seekPreview.hide();
+  } else {
+    seekPreview.hide(panelFades.stripFading());
   }
   // What surrounds the flat screen (with passthrough: the room).
   Surroundings::Input around;
@@ -347,7 +350,8 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   // Why a video Relay opened can't be played, in its words, as a
   // failed open's reason shows.
   const std::string& unplayable = relay.unplayable();
-  if ((stillLoading || (!photo && (player.failed() || player.waiting())) || !unplayable.empty()) && headValid) {
+  if ((stillLoading || session.streamPending() || (!photo && (player.failed() || player.waiting())) ||
+       !unplayable.empty()) && headValid) {
     // Where the picture will be, the size of the messages in front of the eyes.
     if (!unplayable.empty()) {
       loadingText.set(menu, NoticeIcon::Warning, unplayable);

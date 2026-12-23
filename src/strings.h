@@ -612,6 +612,9 @@ struct OfflineStrings {
   const char* waitingUnreadable;  // a file on this device there but not readable: tried again
   const char* restarting;     // the copy didn't match its source
   const char* failedGone;
+  const char* failedDenied;
+  const char* failedIncompatible;
+  const char* failedSubtitles;
   const char* failedNoRoom;
   const char* missing;        // done, but the copy isn't there now
   const char* shortStates[3];  // on thumbnails: queued, waiting, failed
@@ -636,6 +639,7 @@ struct OfflineStrings {
   const char* removeWarningLocal;
   const char* remove;
   const char* download;       // the Info tab's box
+  const char* movieTvHint;    // %s: available services, on the empty Offline page
   const char* downloaded;     // printf: the drive
   const char* setting;
   const char* settingHint;
@@ -1388,6 +1392,157 @@ struct ScriptStrings {
   const char* tipNoDevice;
 };
 
+// Movie and TV servers: home, connection state and Settings.
+struct MovieTvStrings {
+  const char* continueWatching;
+  const char* recentMovies;
+  const char* recentShows;
+  const char* libraries;
+  const char* emptyHome;
+  const char* watched;
+  const char* allWatched;
+  const char* markWatched;
+  const char* markUnwatched;
+  const char* markAllWatched;
+  const char* markAllUnwatched;
+  const char* markEpisodeWatched;    // printf: episode number
+  const char* markEpisodeUnwatched;  // printf: episode number
+  const char* yourRating;
+  const char* watchStatus;
+  const char* notWatched;
+  const char* inProgress;
+  const char* fourStarsUp;
+  const char* threeStarsUp;
+  const char* anyRating;
+  const char* unrated;
+  const char* filters;
+  const char* clearFilters;
+  const char* noMatches;
+  const char* filteredCount;  // printf: matching count and total as strings
+  const char* scoreAtLeast;
+  const char* genre;
+  const char* year;
+  const char* decade;
+  const char* ageRating;
+  const char* resolution;
+  const char* studio;
+  const char* network;
+  const char* soundLanguage;
+  const char* subtitleLanguage;
+  const char* country;
+  const char* videoCodec;
+  const char* audioCodec;
+  const char* subtitleCodec;
+  const char* unmatched;
+  const char* mostPlayed;
+  const char* random;
+  const char* shuffleAgain;
+  const char* latestEpisode;
+  const char* collections;
+  const char* playlists;
+  const char* castAndCrew;
+  const char* genresAndTags;
+  const char* cast;
+  const char* directed;
+  const char* wrote;
+  const char* asRole;  // printf: character name
+  const char* all;
+  const char* search;
+  const char* noResults;
+  const char* searchHint;
+  const char* loading;
+  const char* noDirectPlay;
+  const char* noVersions;
+  const char* multipleParts;
+  const char* playbackDenied;
+  const char* noTranscode;
+  const char* videoCopyFailed;
+  const char* originalRequired;
+  const char* trackUnavailable;
+  const char* seasons;
+  const char* episodes;
+  const char* play;
+  const char* resume;
+  const char* fromStart;
+  const char* more;
+  const char* less;
+  const char* emptyLibrary;
+  const char* noEpisodes;
+  const char* ascending;
+  const char* descending;
+  const char* fileDetails;
+  const char* deleteFromServer;
+  const char* deleteEffect;
+  const char* deleteFolder;
+  const char* deleteMatching;
+  const char* deleteCompanions;
+  const char* deleteDenied;
+  const char* deleteChanged;
+  const char* deleteUnknown;
+  const char* version;
+  const char* nextEpisode;
+  const char* critics;
+  const char* audience;
+  const char* connecting;
+  const char* connected;
+  const char* savedServers;
+  const char* shared;
+  const char* owner;
+  const char* connections;
+  const char* localOnly;
+  const char* direct;
+  const char* directRelay;
+  const char* localHint;
+  const char* directHint;
+  const char* relayHint;
+  const char* typedHint;
+  const char* remotePlayback;
+  const char* remoteHint;
+  const char* passHint;
+  const char* requiresMode;  // %s: minimum connection mode
+  const char* localRoute;
+  const char* remoteRoute;
+  const char* relayRoute;  // %s: total bitrate limit in Mbit/s
+  const char* retryLocal;
+  const char* waitDirect;
+  const char* modeBlocked;
+  const char* routeLimit;
+  const char* routeUnsupported;
+  const char* away;
+  const char* signIn;
+  const char* tooOld;  // printf: minimum version
+  const char* addServer;
+  const char* link;
+  const char* linkAgain;
+  const char* signInRequired;
+  const char* wrongAccount;
+  const char* enterCode;  // printf: site
+  const char* findServer;
+  const char* chooseServer;
+  const char* moreServers;
+  const char* manual;
+  const char* token;
+  const char* needBoth;
+  const char* certificate;  // printf: host
+  const char* risk;
+  const char* refused;
+  const char* wrongServer;
+  const char* invalidAddress;
+  const char* useLink;
+  const char* noServers;
+  const char* expired;
+  const char* invalidReply;
+  const char* saveFailed;
+  const char* retrySave;
+  const char* clearPictures;
+  const char* clearHint;
+  const char* forget;
+  const char* forgetHint;
+  const char* forgetDownloads;
+  const char* keepCopies;
+  const char* removeCopies;
+};
+
 // Settings' Remote control: other apps control playback over DeoVR's
 // protocol (deo_remote.h).
 struct RemoteControlStrings {
@@ -1516,6 +1671,28 @@ struct AppLockStrings {
   const char* wait;  // printf: the time left ("0:30")
 };
 
+struct SubtitleSearchStrings {
+  const char* find;
+  const char* server;
+  const char* direct;
+  const char* sends;
+  const char* temporary;
+  const char* account;
+  const char* download;
+  const char* loaded;
+  const char* previous;
+  const char* next;
+  const char* searching;
+  const char* fetching;
+  const char* empty;
+  const char* unavailable;
+  const char* denied;
+  const char* expired;
+  const char* quota;
+  const char* failed;
+  const char* loadFailed;
+};
+
 // All text shown in VR.
 struct Strings {
   const char* noVideo;
@@ -1526,6 +1703,8 @@ struct Strings {
   // and what it says once the stream has ended.
   const char* live;
   const char* goToLive;
+  const char* skipIntro;
+  const char* skipCredits;
   const char* liveEnded;
   const char* waitingDownload;  // ... a partial download, for data its download hasn't brought yet
   const char* playbackFailed;
@@ -1558,6 +1737,7 @@ struct Strings {
   const char* subtitles3d;
   const char* subtitles3dHint;
   const char* subtitleFromFile;
+  SubtitleSearchStrings subtitleSearch;
   const char* space;
   const char* paste;
   const char* deleteTitle;
@@ -1619,6 +1799,16 @@ struct Strings {
   const char* flatAtThisQuality;  // a VR video opened at a size that is its flat picture
   const char* qualityWithSound;  // separate sound failed; the remaining sizes may be lower
   const char* flatWithSound;     // only the flat picture has working sound
+  const char* automaticQuality;
+  const char* originalQuality;
+  const char* defaultQuality;
+  const char* qualityHint;
+  const char* automaticCap;
+  const char* directPlay;
+  const char* remux;
+  const char* audioConversion;
+  const char* videoTranscode;
+  const char* changingStream;  // printf: requested quality or track
   const char* tipSearchFolder;
   const char* clear;
   const char* noMatches;  // printf format: the search words
@@ -1863,6 +2053,7 @@ struct Strings {
   SoundStrings sound;
   WhatsNewStrings whatsNew;
   ScriptStrings scripts;
+  MovieTvStrings movieTv;
   RemoteControlStrings remoteControl;
   RelayStrings relay;
   AppLockStrings appLock;
@@ -1877,6 +2068,7 @@ const Strings& strings();
 // Choice 0 is Automatic. Persist codes, not positions, in settings.conf.
 int languageCount();
 const char* languageCode(int choice);
+std::string subtitleLanguageCode(int choice);  // explicit choices, with a hyphen before the region
 std::string languageName(int choice);
 int languageChoice();
 void setLanguage(const std::string& code);

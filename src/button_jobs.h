@@ -5,9 +5,11 @@
 #include "menu_command.h"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <variant>
 
 class Library;
 class RunningVideo;
@@ -16,6 +18,7 @@ class VideoPlayer;
 struct JobInput;
 struct PlaybackState;
 struct Settings;
+struct StreamView;
 
 // What a press of a button's job does, in this order: what it says, then the
 // command, as if the menu sent it.
@@ -41,6 +44,7 @@ class ButtonJobs {
     bool roomShown = false;     // Passthrough::roomShown()
     bool roomMatched = false;   // Passthrough::matched()
     AfterVideo afterVideo = AfterVideo::Stop;
+    std::shared_ptr<const StreamView> stream;
   };
 
   ButtonJobs(const VideoPlayer& player, const Sound& sound, RunningVideo& running,
@@ -78,6 +82,7 @@ class ButtonJobs {
   bool pressHeld(Job job, int hand, double now, JobAction& action);
   void chapterJob(Job job, const PlaybackState& p, JobAction& action) const;
   void trackJob(Job job, const PlaybackState& p, JobAction& action);
+  void streamTrackJob(Job job, const StreamView& stream, JobAction& action);
   void seeThroughJob(const Context& context, JobAction& action) const;
   // A held job's value changed `by` (in its units), and that value let go.
   void change(GestureValue value, double by);
@@ -88,6 +93,15 @@ class ButtonJobs {
   // this run (by its library id, else where it is).
   int64_t lastSubtitle = 0;
   uint64_t subtitleLoad = 0;
+  struct SavedSubtitle {
+    struct File {
+      uint64_t load;  // a replacement can reuse the player id for another track
+      int64_t id;
+    };
+    uint64_t generation;
+    std::variant<std::string, File> source;
+  };
+  std::optional<SavedSubtitle> lastStreamSubtitle;
   std::unordered_map<std::string, int> lastSeeThrough;
   std::string seeThroughFile;
   int seeThroughSeen = 100;

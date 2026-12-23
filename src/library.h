@@ -81,6 +81,8 @@ struct LibraryChange {
 // files (a stat of an old path, a fingerprint) runs on a second thread;
 // poll() takes its results. Main thread only.
 class Library {
+  struct TrackIndex;
+
  public:
   Library();
   Library(const Library&) = delete;
@@ -132,6 +134,20 @@ class Library {
   // choices belong to its key, else its address even after a successful range read.
   std::optional<TrackChoices> trackChoices(const std::string& location) const;
   void rememberTracks(const std::string& location, const TrackChoices& changes);
+  // A temporary subtitle superseded the current keyed video's saved subtitle.
+  void forgetSubtitle(const std::string& location);
+
+  // A resolver needs the chosen cut's tracks before it can open a stream.
+  // This handle alone can be used on workers, including during shutdown.
+  class KeyedTracks {
+   public:
+    TrackChoices get(const VideoKey& key) const;
+
+   private:
+    friend class Library;
+    std::weak_ptr<TrackIndex> index_;
+  };
+  KeyedTracks keyedTracks() const;
   // Every fingerprinted video (not streams) by its oshash, with the format
   // chosen for it in the player, if one was.
   std::unordered_map<std::string, std::optional<VideoFormat>> formatsByHash() const;
@@ -260,6 +276,8 @@ class Library {
   std::unordered_map<int64_t, Video> videos_;
   // Only videos with explicit choices. Each queued write shares an immutable snapshot.
   std::unordered_map<int64_t, std::shared_ptr<const TrackChoices>> tracks_;
+  std::shared_ptr<TrackIndex> trackIndex_;
+  void setTracks(int64_t id, TrackChoices choices);
   bool hasFileTracks_ = false;  // only choices keyed by content can require a fingerprint
   std::unordered_map<std::string, int64_t> byHash_, byStream_;  // video ids
   std::unordered_map<std::string, File> files_;                 // by path

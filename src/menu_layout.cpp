@@ -1,9 +1,11 @@
 #include "menu_parts.h"
 
 #include "menu_relay.h"
+#include "menu_movietv.h"
 #include "menu_controls.h"
 #include "menu_list_parts.h"
 #include "menu_setup.h"
+#include "menu_sources.h"
 #include "menu_stash.h"
 #include "value_adjust.h"
 
@@ -15,7 +17,7 @@
 namespace fs = std::filesystem;
 
 // By Page, in its order: page, flags, layout, drawHeading, leave, update,
-// showAgain, aloneBottom.
+// showAgain, aloneBottom, then optional text, pictures and fallback.
 constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
     {Page::Main, 0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},  // no page in the browser
     {Page::Settings, PageKind::kGrouped | PageKind::kKept,
@@ -24,7 +26,7 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
        m.layoutSettings();
        m.scrollGroups(first);
      },
-     nullptr, StashPages::leaveSettings, nullptr, nullptr, nullptr},
+     nullptr, leaveSettings, nullptr, nullptr, nullptr, &StashPages::kText},
     {Page::VideoSettings, PageKind::kGrouped, [](Impl& m) { m.layoutVideoSettings(); }, nullptr, nullptr,
      [](Impl& m, const MenuView& view) { m.updateVideoSettings(view); }, nullptr,
      [](Impl& m, bool advanced) { return m.videoSettingsBottom(advanced, false); }},
@@ -56,29 +58,29 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
      PageKind::kStash | PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutScenes,
      [](Impl& m, cairo_t* cr) { StashPages::drawScenesHeading(m, cr); }, StashPages::leaveScenes,
-     nullptr, [](Impl& m) { StashPages::showScenes(m); return true; }, nullptr},
+     nullptr, [](Impl& m) { StashPages::showScenes(m); return true; }, nullptr, &StashPages::kText},
     {Page::StashHome, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutHome, [](Impl& m, cairo_t* cr) { StashPages::drawHomeHeading(m, cr); },
      StashPages::leaveHome, nullptr,
-     [](Impl& m) { StashPages::showHome(m); return true; }, nullptr},
+     [](Impl& m) { StashPages::showHome(m); return true; }, nullptr, &StashPages::kText},
     {Page::StashPerformers, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutPerformers,
      [](Impl& m, cairo_t* cr) { StashPages::drawPerformersHeading(m, cr); },
      StashPages::leavePerformers, nullptr,
-     [](Impl& m) { StashPages::showPerformers(m); return true; }, nullptr},
+     [](Impl& m) { StashPages::showPerformers(m); return true; }, nullptr, &StashPages::kText},
     {Page::StashPerformer, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutPerformer,
      [](Impl& m, cairo_t* cr) { StashPages::drawPerformerHeading(m, cr); },
      StashPages::leavePerformer, nullptr,
-     [](Impl& m) { StashPages::showPerformerAgain(m); return true; }, nullptr},
+     [](Impl& m) { StashPages::showPerformerAgain(m); return true; }, nullptr, &StashPages::kText},
     {Page::StashStudios, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutStudios, [](Impl& m, cairo_t* cr) { StashPages::drawStudiosHeading(m, cr); },
      StashPages::leaveStudios, nullptr,
-     [](Impl& m) { StashPages::showStudios(m); return true; }, nullptr},
+     [](Impl& m) { StashPages::showStudios(m); return true; }, nullptr, &StashPages::kText},
     {Page::StashStudio, PageKind::kStash | PageKind::kList | PageKind::kThumbnails | PageKind::kKept,
      StashPages::layoutStudio, [](Impl& m, cairo_t* cr) { StashPages::drawStudioHeading(m, cr); },
      StashPages::leaveStudio, nullptr,
-     [](Impl& m) { StashPages::showStudioAgain(m); return true; }, nullptr},
+     [](Impl& m) { StashPages::showStudioAgain(m); return true; }, nullptr, &StashPages::kText},
     {Page::Network, PageKind::kList | PageKind::kKept, [](Impl& m) { m.layoutNetworkPage(); }, nullptr,
      nullptr, nullptr, nullptr, nullptr},
     {Page::Offline, PageKind::kList | PageKind::kPictures | PageKind::kThumbnails | PageKind::kKept,
@@ -105,7 +107,7 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
      [](Impl& m) { m.layoutInfo(); },
      [](Impl& m, cairo_t* cr) { m.drawInfo(cr); },
      [](Impl& m) { if (m.stashMenu_) StashPages::leaveSceneDetails(m); },
-     [](Impl& m, const MenuView& view) { m.updateInfo(view); }, nullptr, nullptr},
+     [](Impl& m, const MenuView& view) { m.updateInfo(view); }, nullptr, nullptr, &StashPages::kText},
     {Page::Pin, PageKind::kGrouped, [](Impl& m) { m.layoutPinPage(); }, nullptr,
      [](Impl& m) {
        // Settings' steps are left with the page; locked, it stays.
@@ -120,8 +122,17 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
      nullptr, [](Impl& m, bool) { return m.pinPageBottom(); }},
     {Page::Relay, PageKind::kList | PageKind::kPictures | PageKind::kKept, RelayPages::layout,
      RelayPages::drawHeading, RelayPages::leave, RelayPages::update, RelayPages::showAgain,
-     nullptr},
+     nullptr, &RelayPages::kText, &RelayPages::kPictures, Page::Files},
+    {Page::MovieTv, PageKind::kList | PageKind::kPictures | PageKind::kKept, MovieTvPages::layout,
+     MovieTvPages::drawHeading, MovieTvPages::leave, MovieTvPages::update, MovieTvPages::showAgain,
+     nullptr, &MovieTvPages::kText, &MovieTvPages::kPictures, Page::Files, MovieTvPages::scrollFilters},
 };
+
+const Menu::Impl::PictureSource* Menu::Impl::pictureSource(const std::string& key) {
+  for (const PageKind& page : kPages)
+    if (page.pictures && page.pictures->owns(key)) return page.pictures;
+  return nullptr;
+}
 
 void Menu::Impl::showPage(Page page) {
   static_assert(std::size(kPages) == static_cast<size_t>(Page::Count) && [] {
@@ -439,11 +450,10 @@ Menu::Impl::Button& Menu::Impl::navRow(const std::string& label, Icon icon, bool
   return buttons_.back();
 }
 
-void Menu::Impl::layoutNavigation() {
+double Menu::Impl::layoutShortcuts(double y, const std::vector<const Places::Place*>& places, int capacity) {
   const Strings& t = text();
   const bool folder = page_ == Page::Files;
   constexpr double x = kNavLeft, w = kNavWidth;
-  double y = kNavTop;
   const bool network = folder && remote::isRemote(directory()) && placeOf(directory()) < 0;
   Button& explorer = navRow(t.fileExplorer, Icon::Folder,
                             folder && placeOf(directory()) < 0 && !network, y, false,
@@ -461,18 +471,11 @@ void Menu::Impl::layoutNavigation() {
     edit.iconSize = 24;
   }
   y += kNavRowH + kit::kSpacePiece;
-  std::vector<const Places::Place*> places;  // those not hidden (Edit places)
-  for (const Places::Place& place : navigation_.places.places())
-    if (!place.hidden) places.push_back(&place);
-  // With Stash's section below, only the room the places take; with the
-  // "Use Stash?" card, a row less; a row less again with either and the
-  // Relay row.
-  const int capacity = (stash_ ? 6 : view_.stash->card ? kNavPlaces - 1 : kNavPlaces) -
-                       (view_.relay && (stash_ || view_.stash->card) ? 1 : 0);
   const int count = static_cast<int>(places.size());
-  const bool pages = count > capacity;
-  const int shown = pages ? capacity - 1 : count;
-  navigation_.placeOffset = pages ? std::clamp(navigation_.placeOffset, 0, count - 1) / shown * shown : 0;
+  constexpr double step = kPlaceRowH + kit::kSpacePiece;
+  const int shown = NavSource::pager(*this, y + (capacity - 1) * step, navigation_.placeOffset,
+                                     capacity, count, true);
+  const double bottom = y + std::min(capacity, count) * step;
   for (int i = navigation_.placeOffset; i < std::min(navigation_.placeOffset + shown, count); ++i) {
     const Places::Place& place = *places[i];
     Button& shortcut = navRow(place.label, placeIcon(place.kind), folder && directory() == place.path,
@@ -501,40 +504,63 @@ void Menu::Impl::layoutNavigation() {
       if (!place.available) unpin.tooltip += std::string(t.folderUnavailable) + "\n";
       unpin.tooltip += t.unpinFolder;
     }
-    y += kPlaceRowH + kit::kSpacePiece;
+    y += step;
   }
-  if (pages) {
-    // On a row of its own after a whole page, so it doesn't move.
-    y = kNavTop + kNavRowH + kit::kSpacePiece + shown * (kPlaceRowH + kit::kSpacePiece);
-    Button& previous = addRound(Icon::ChevronLeft, t.previousPlaces,
-                                [this, shown] {
-                                  navigation_.placeOffset = std::max(0, navigation_.placeOffset - shown);
-                                  return MenuCommand{};
-                                }, x + kNavIndent, y, kNavButton);
-    previous.panel = kBrowser;
-    previous.bare = true;
-    previous.iconSize = 26;
-    previous.disabled = navigation_.placeOffset == 0;
-    Button& next = addRound(Icon::Chevron, t.morePlaces,
-                            [this, shown] {
-                              navigation_.placeOffset += shown;
-                              return MenuCommand{};
-                            }, x + w - kNavButton, y, kNavButton);
-    next.panel = kBrowser;
-    next.bare = true;
-    next.iconSize = 26;
-    next.disabled = navigation_.placeOffset + shown >= count;
-    Button dots;
-    dots.panel = kBrowser;
-    dots.part = PartKind::List, dots.look = static_cast<int>(ListLook::PagerDots);
-    dots.x = x + kNavIndent + kNavButton;
-    dots.y = y;
-    dots.w = w - kNavIndent - 2 * kNavButton;
-    dots.h = kNavButton;
-    dots.sliderValue = navigation_.placeOffset / shown;
-    dots.sliderMax = (count + shown - 1) / shown;
-    buttons_.push_back(dots);
-    y += kPlaceRowH + kit::kSpacePiece;
+  return bottom;
+}
+
+void Menu::Impl::layoutNavigation() {
+  const Strings& t = text();
+  constexpr double x = kNavLeft, w = kNavWidth;
+  constexpr double settingsY = kBrowserHeight - kNavTop - kNavRowH;
+  constexpr double row = kNavRowH + kit::kSpacePiece, small = kPlaceRowH + kit::kSpacePiece;
+  constexpr double rule = kit::kSpaceTight + kNavRuleH + 12;
+  const bool network = page_ == Page::Files && remote::isRemote(directory()) && placeOf(directory()) < 0;
+  auto& nav = navigation_;
+  std::vector<const Places::Place*> places;
+  for (const auto& place : nav.places.places())
+    if (!place.hidden) places.push_back(&place);
+  std::vector<NavSource> sources;
+  if (stash_) sources.push_back(StashPages::source(*this));
+  MovieTvPages::sources(*this, sources);
+  const bool card = !stash_ && view_.stash->card;
+  const double bottom = settingsY - 12 - (card ? 136 : 0);
+  const double fixed = kNavTop + rule + (3 + bool(offline_) + view_.relay) * row;
+  // Leave room for subpages and their own pager even with many servers.
+  const int limit = static_cast<int>((bottom - fixed - 3 * small) / row);
+  const int total = static_cast<int>(sources.size());
+  if (page_ == Page::Files) nav.filesLast = true;
+  size_t largest = 0;
+  for (int i = 0; i < total; ++i) {
+    const auto& s = sources[i];
+    largest = std::max(largest, s.pages.size() - 1);
+    for (size_t j = 0; j < s.pages.size(); ++j) {
+      const auto& page = s.pages[j];
+      if (page.selected) {
+        if (nav.filesLast || nav.lastSource != s.id || nav.lastPage[s.id] != page.id) {
+          nav.sourceOffset = i;
+          nav.pageOffset = j ? static_cast<int>(j) - 1 : 0;
+        }
+        nav.lastSource = s.id;
+        nav.filesLast = false;
+        nav.lastPage[s.id] = page.id;
+      }
+    }
+  }
+  if (nav.lastSource && std::none_of(sources.begin(), sources.end(),
+                                     [&](const NavSource& s) { return nav.lastSource == s.id; }))
+    nav.lastSource.reset();
+  if (!nav.lastSource && !sources.empty()) nav.lastSource = sources.front().id;
+  const int count = NavSource::pager(*this, bottom - kNavButton, nav.sourceOffset, limit, total);
+  const int room = static_cast<int>((bottom + kit::kSpacePiece - fixed - std::min(total, limit) * row) / small);
+  const bool together = places.size() + largest <= static_cast<size_t>(room);
+  const bool showPlaces = together || nav.filesLast || sources.empty();
+  double y = kNavTop;
+  if (showPlaces)
+    y = layoutShortcuts(y, places, std::min(kNavPlaces, room));
+  else {
+    navRow(t.fileExplorer, Icon::Folder, false, y, false, [this] { showFileBrowser(); });
+    y += row;
   }
   y += kit::kSpaceTight;
   navigation_.lineY = y;
@@ -555,14 +581,15 @@ void Menu::Impl::layoutNavigation() {
     y += kNavRowH + kit::kSpacePiece;
   }
   if (view_.relay) y = RelayPages::layoutNavigation(*this, y);
-  constexpr double settingsY = kBrowserHeight - kNavTop - kNavRowH;
   navRow(t.settings, Icon::Settings, settingsShown(), settingsY, false,
          [this] { showPage(Page::Settings); });
   navigation_.stashCardY.reset();
-  if (stash_)
-    StashPages::layoutNavigation(*this, y, settingsY - 12);
-  else if (view_.stash->card)
-    StashPages::layoutCard(*this, x, w, settingsY - 12);
+  if (card) StashPages::layoutCard(*this, x, w, settingsY - 12);
+  for (int i = nav.sourceOffset; i < std::min(nav.sourceOffset + count, total); ++i) {
+    const auto& s = sources[i];
+    const bool expanded = (together || !showPlaces) && nav.lastSource == s.id;
+    s.draw(*this, y, expanded ? room - (showPlaces ? static_cast<int>(places.size()) : 0) : 0);
+  }
 }
 
 // Which of the navigation's places is this folder, -1 if none (or hidden).

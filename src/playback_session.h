@@ -4,7 +4,10 @@
 #include "decoder_holders.h"
 #include "gesture_input.h"
 #include "open_request.h"
+#include "movietv_job.h"
+#include "movietv_playback.h"
 #include "playback_failure.h"
+#include "title_timeline.h"
 #include "video_check.h"
 #include "video_format.h"
 
@@ -19,6 +22,7 @@
 class Deletion;
 class Library;
 class Menu;
+class MovieTvServers;
 class Notices;
 class Offline;
 class Passthrough;
@@ -29,12 +33,14 @@ class ScriptPlayer;
 class SeekPreview;
 class Stash;
 class StickSeek;
+class StreamSwitch;
 class VideoMemory;
 class VideoPlayer;
 struct MenuCommand;
 struct MenuPanels;
 struct MenuView;
 struct Settings;
+struct StreamView;
 
 // What is open and how it is going (PlaybackSession::status()).
 struct PlaybackStatus {
@@ -89,7 +95,8 @@ class PlaybackSession {
                   RunningVideo& running, Menu& menu, Notices& notices, PhotoPreloader& photoPreloader,
                   SeekPreview& seekPreview, Deletion& deletion, Passthrough& passthrough,
                   StickSeek& stickSeek, GestureInput& gestureInput, GestureInput::Host& gestureHost,
-                  ControlInput& controlInput);
+                  ControlInput& controlInput, MovieTvServers& movieTv);
+  ~PlaybackSession();
 
   int slideshowSeconds = 0;  // photos: show the next one after this long; 0 = off
   // At the end of a video, the menu opens on the list it was opened from.
@@ -108,14 +115,23 @@ class PlaybackSession {
   void close();
   // `atEnd`: a video's end going on with the next one, not Previous or Next.
   void step(int step, bool atEnd = false);
+  // A new card press wins over a pending step or stream switch.
+  void cancelPendingOpen();
+  std::shared_ptr<const StreamView> streamView() const;
+  bool streamPending() const;
+  std::optional<SkipOffer> skipOffer() const;
+  void shutdown();
   // Stores the current format for this video (after the user chose it).
   void rememberFormat();
   AfterVideo afterVideo() const { return listShuffle ? AfterVideo::Shuffle : afterChosen; }
   // The menu's SetAfterVideo and SetSlideshow.
   void chooseAfterVideo(const MenuCommand& c);
   void setSlideshow(const MenuCommand& c);
-  // A seek of the user's: this open's resume no longer applies.
-  void userSeeked() { resumeWait = ResumeWait::None; }
+  // A seek of the user's cancels resume and can revisit a skipped segment.
+  void userSeeked() {
+    resumeWait = ResumeWait::None;
+    skip_.reset();
+  }
   void keepResume();
   // The command, if it is one of these; false for any other.
   bool handle(const MenuCommand& c);
@@ -186,6 +202,7 @@ class PlaybackSession {
   GestureInput& gestureInput;
   GestureInput::Host& gestureHost;
   ControlInput& controlInput;
+  MovieTvServers& movieTv;
 
   void say(std::string text);
   // The open video's rating up or down a half star (MenuCommand::StepRating),
@@ -196,6 +213,9 @@ class PlaybackSession {
   void chooseStreamHeight(int lines);
   void switchStream(const StreamSource& next);
   void retryStream(RelayLink& relay);
+  void pollStream(double now);
+  void previewInput(const PlayerLoad& load);
+  bool skipReady(const PlaybackStatus& current) const;
   // Another video, or none: what the last one had going on ends.
   void videoChanged();
   bool inCinema() const;
@@ -229,7 +249,7 @@ class PlaybackSession {
   bool keepsPosition() const;
   // The format check of the open video, a moment after it settles; its
   // answer is kept for the video it looked at, whatever plays by then.
-  void pollFormatCheck();
+  void pollFormatCheck(double now);
 
   double nextSlideAt = 0;    // glfwGetTime() when it does
   bool photoSized = false;  // the current photo's size is known (its format guessed)
@@ -263,22 +283,47 @@ class PlaybackSession {
   double resumeAt = 0;
   double videoOpenedAt = 0;
   std::future<std::string> nextPhoto;
-  // The folder's next or previous file looked for (mediaNeighbor): for
+  // Looking up an adjacent file or episode: for
   // Previous or Next, its steps adding up while it looks; for a video's end
   // going on, where none opens the menu and seeking back from the end, or
   // since (the player's seeks sent then: `restarts`), drops it; or for the
   // slideshow's next photo, after the last the first.
   struct NeighborLookup {
     enum class For { Step, End, Slideshow } why;
-    std::future<std::string> found;
+    using Lookup = MovieTvJob<MovieTvPlayback::Neighbor>;
+    std::variant<std::future<std::string>, std::unique_ptr<Lookup>> found;
     int step = 0;
     uint64_t restarts = 0;
+    bool take(MovieTvPlayback::Neighbor& result);
   };
   std::optional<NeighborLookup> neighbor;
+  void pollNeighbor();
   // How the playing video was asked for, with what it was opened as before
   // a copy or Stash's stream took its place: Previous and Next go on from
   // there through a list.
   OpenRequest request_;
+  std::unique_ptr<StreamSwitch> stream_;
+  PlaybackReporter reporter_;
+  // A skip can land just inside the same interval, especially when paused.
+  // Keep it taken until playback leaves it or the user seeks again.
+  struct SegmentSkip {
+    enum class Stage { Idle, Offered, Taken };
+    Stage stage = Stage::Idle;
+    uint64_t generation = 0;
+    MovieTvSegment segment{};
+    void reset() { stage = Stage::Idle; }
+    void hide() { if (stage == Stage::Offered) reset(); }
+    double take(double duration) {
+      stage = Stage::Taken;
+      // The title can outlast the last HLS picture. Leave a short playable
+      // tail so Play from pause reaches EOF through normal playback.
+      if (segment.kind == MovieTvSegment::Kind::Credits && segment.end == duration)
+        return duration - 0.1;
+      return segment.end;
+    }
+    bool contains(double position) const { return segment.begin <= position && position < segment.end; }
+    void update(const TitleTimeline& timeline, std::optional<double> position);
+  } skip_;
   // What happens when a video ends: the setting, or Repeat or Shuffle once
   // chosen in this run. Stash's Shuffle play makes it Shuffle until a video
   // is opened by hand or it is chosen again. Shuffle goes round a list once
@@ -288,6 +333,7 @@ class PlaybackSession {
   bool listShuffle = false;
   bool fromPinned = false;  // follows the playing list, even after browsing elsewhere
   std::string playStart, playStartFile;
+  MovieTvOrder movieOrder;
   std::random_device seedSource;
   uint64_t shuffleSeed = 0;
   // The playing video file was opened (its play counted): where it stops is

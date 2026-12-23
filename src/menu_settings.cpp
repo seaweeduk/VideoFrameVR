@@ -12,13 +12,15 @@
 #include <cstdio>
 #include <utility>
 
-// Settings: a page in four sections, built from the menu's parts.
+// Settings: a page of sections, built from the menu's parts.
 //   General: the menu and its colour, the view, playback, the app lock
 //   (menu_app_lock.cpp), subtitles, Help.
 //   Controls: what the controllers' buttons do (menu_controls.cpp).
 //   Stash / XBVR: which media server is used, its server and folders, how
 //   it syncs, and sending to it (menu_stash_settings.cpp).
 //   Funscripts: played on a device through Intiface (menu_scripts.cpp).
+//   Relay: pairing and choosing a PC.
+//   Movie and TV servers: sign-in and saved servers (menu_movietv_settings.cpp).
 // Video settings (menu_video_settings.cpp) and stereo focus (menu_focus.cpp)
 // are tabs of the playback strip and show without the sources column. The
 // page never scrolls (the debug fit check says where it would).
@@ -65,8 +67,36 @@ std::string named(const char* sentence, const std::string& name) {
 
 }  // namespace
 
+// An editor can take over the page's keyboard while its panel is open.
+const Menu::Impl::PageText* Menu::Impl::pageText() const {
+  if (page_ == Page::Settings) {
+    static constexpr PageText script{
+        [](const Impl& m) -> const std::string& { return m.settingsPages_.scriptAddress; },
+        [](Impl& m, const std::string& text) {
+          m.settingsPages_.scriptAddress = text.substr(0, 200);
+          m.typedChanged();
+        },
+        [](Impl& m) { return m.submitScriptAddress(); },
+        [](Impl& m) {
+          m.editing_ = false;
+          m.dirty_ = true;
+        }};
+    if (settingsPages_.panel == SettingsPanel::ScriptAddress) return &script;
+    if (settingsPages_.panel == SettingsPanel::MovieTvLogin) return &kMovieTvText;
+  }
+  return pageKind().text;
+}
+
+void Menu::Impl::leaveSettings(Impl& m) {
+  StashPages::leaveSettings(m);
+  if (m.settingsPages_.section == SettingsSection::MovieTv) m.leaveMovieTvSettings();
+}
+
 void Menu::Impl::layoutSettings() {
   switch (settingsPages_.panel) {
+    case SettingsPanel::MovieTvLogin:
+      layoutMovieTvLogin();
+      return;
     case SettingsPanel::ScriptAddress:
       layoutScriptAddress();
       return;
@@ -94,17 +124,22 @@ void Menu::Impl::showStashSettings() {
 void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash) {
   const Strings& t = text();
   PageLayout page(*this, t.settings);
-  // The servers' section is named for every kind, whichever is in use.
+  // Name the server sections for all the services in this build.
   // By SettingsSection, in its order.
-  page.sections({t.general, t.controlsPage.section, mediaServerNames(), t.scripts.group, t.relay.section},
-                static_cast<int>(section),
-                [this](int i) {
-                  StashPages::leaveSettings(*this);
-                  if (controls_) controls_->notice.reset();
-                  settingsPages_.section = static_cast<SettingsSection>(i);
-                  openList_.close();
-                  dirty_ = true;
-                });
+  std::vector<std::string> names{t.general, t.controlsPage.section, mediaServerNames(), t.scripts.group,
+                                 t.relay.section};
+  if (!view_.movieTv->services.empty()) names.push_back(movieTvServiceNames(*view_.movieTv));
+  page.sections(names, static_cast<int>(section), [this](int i) {
+    if (static_cast<int>(settingsPages_.section) != i) leaveSettings(*this);
+    if (controls_) controls_->notice.reset();
+    settingsPages_.section = static_cast<SettingsSection>(i);
+    openList_.close();
+    dirty_ = true;
+  });
+  if (section == SettingsSection::MovieTv) {
+    layoutMovieTvSettings(page);
+    return;
+  }
   if (section == SettingsSection::Controls) {
     layoutControls(page);
     return;

@@ -58,10 +58,31 @@ class VideoPlayer {
   void restoreTracks(TrackChoices choices);
   // Only explicit selections confirmed by the player since the last call.
   std::optional<TrackChoices> takeTrackChanges();
-  // Retry the same source with its sound and network options.
-  void reopen(double start);
+  // A decoder retry may have to wait for a release or a fresh source.
+  // The token identifies the actual load only once it has started.
+  uint64_t reopen(double start, bool afterFree = false);
+  uint64_t retryToken() const { return postponed() || sleep_.deferred() ? 0 : file_.retryToken; }
+  bool retryPending(uint64_t token) const;
   // Another source for the same video, keeping its place and pause.
   void switchSource(const StreamSource& next, const std::string& preview);
+  struct Refresh {
+    enum class Reason { Wake, AfterUnload, AfterFree, MissedSeek, Part };
+    uint64_t token;
+    Reason reason;
+  };
+  // Read as often as needed. Only a matching replacement or failure
+  // consumes the request. All times outside the input are title seconds.
+  std::optional<Refresh> streamRefresh() const;
+  double restartPosition() const;
+  enum class Replace { Started, Wait, Stale };
+  Replace replaceStream(const PlayerLoad& next, std::optional<uint64_t> refreshToken);
+  void failRefresh(uint64_t token, PlaybackFailure failure);
+  const InitialTracks* currentTracks() const;
+  // Verify a prescribed selection after its picture lands. A later pick
+  // on that axis supersedes the read just like a local selection.
+  void verifyTrack(bool audio);
+  void cancelTrack(bool audio);
+  bool selectingTrack() const;
   const StreamSource& source() const { return file_.source; }
   bool renewable() const { return file_.renewable; }
   int backgroundBytes() const { return file_.backgroundBytes(); }
@@ -100,6 +121,12 @@ class VideoPlayer {
   void setLoop(bool loop);
   void selectAudio(int64_t id);
   void selectSubtitle(int64_t id);  // 0 or less: none
+  // Only for files supplied with this load. A trial becomes the selection
+  // for decoder retries only once the player confirms the exact file.
+  enum class SubtitlePick { Missing, Waiting, Selected, Failed };
+  SubtitlePick pickSubtitle(const SubtitleFile& file);
+  void cancelSubtitlePick();
+  void clearSubtitle();  // failed retained file, not a viewer's Off choice
   // Seeks never queue behind one still on its way: one asked for meanwhile
   // waits until the first frame of the last has arrived, merged with any
   // others asked for since, so a held stick keeps the picture changing. An
@@ -227,7 +254,7 @@ class VideoPlayer {
   bool counting() const { return counting_; }
   const Counts& counts() const { return counts_; }
   // A seek is on its way or waiting.
-  bool seeking() const { return seeks_.busy(); }
+  bool seeking() const;
   // The frame shown was handed out by mpv for the eyes to sample (direct),
   // not drawn by mpv.
   bool directFrame() const { return directCurrent_ != nullptr; }
@@ -251,6 +278,9 @@ class VideoPlayer {
   // or not: told from a seek that is only slow by time alone, as one that
   // has gone on for longer than a seek finding its data takes.
   bool waiting() const;
+  // Native HLS in Automatic only, until the next load or stop.
+  void watchDownload();
+  double downloadKbps() const { return downloadKbps_.value_or(0); }
   // ... because the hardware decoder refused the video (on the Frame), at
   // refusedAt() seconds.
   bool decoderRefused() const { return failure_ == Failure::DecoderRefused; }
@@ -334,18 +364,21 @@ class VideoPlayer {
   void runDeferred();
   void retryVideoTarget();
   void stopFailedPlayback();
+  std::vector<Track> parseTracks(const mpv_node& list, bool observed = false);
+  void subtitlePickReply(const mpv_event* ev);
+  void selectInitialTracks();
   void addSidecarSubtitles();
   bool submitSubtitle(uint64_t reply, const char** cmd);
   void resetTracks();
   void reload(const PlayerLoad& request);
   void loadMedia(const PlayerLoad& request, double leadIn);
-  std::vector<Track> parseTracks(const mpv_node& list) const;
   void updateTracks(std::vector<Track> tracks);
   void applyTrackChoices();
   bool waitingForTracks() const;
   void attachSubtitle(const std::string& path, bool restoring);
   struct Selection;
   void selectTrack(Selection& pick, int64_t id);
+  bool confirmTrack(bool audio, const Track* selected, bool verify, TrackChoice& choice);
   bool selectionPending(uint64_t reply) const;
   void selectionReply(const mpv_event* ev);
   bool updateVideoSize(const mpv_node& params, bool preparing = false);
@@ -392,11 +425,10 @@ class VideoPlayer {
   // The live stream loaded again, which starts at its newest part.
   void reopenLive();
   void finishVideoResume();
-  // A Blu-ray disc image's: what its playlist tells and mpv doesn't (track
-  // languages, chapters).
+  // Track languages from a Blu-ray disc image's playlist.
   void labelDiscTracks();
   void updateChapters();
-  void updateDiscChapter();
+  void updateTimedChapter();
   void setViews(const char* mode);
 
   mpv_handle* mpv_ = nullptr;
@@ -430,18 +462,39 @@ class VideoPlayer {
   PlayerLoad file_;
   bool curlRequestSize_ = false;
   bool baseViewRight_ = false;  // asked of mpv for this file (bdmv::mpvOptions())
+  // Map menu choices back to the original file for a decoder retry.
+  // External files have their own stream indices and can arrive in any order.
+  struct TrackSource {
+    int64_t id;
+    bool audio;
+    std::optional<int> index;
+    std::optional<size_t> sidecar;  // in file_.tracks->external
+  };
+  std::vector<TrackSource> trackSources_;
+  struct PickingSubtitle {
+    uint64_t reply;
+    int64_t id, previous;
+    size_t sidecar;
+    double until;
+    SubtitlePick state = SubtitlePick::Waiting;
+  };
+  std::optional<PickingSubtitle> pickingSubtitle_;
+  // A choice made before the new file's ids arrive wins over its defaults.
+  // Sending it earlier could change the previous file instead.
+  struct BeforeTracks {
+    std::optional<int64_t> audio;
+    std::variant<std::monostate, int64_t, std::string> subtitle;  // unchanged, id (0: Off), file
+  };
+  std::optional<BeforeTracks> beforeTracks_;
   // Subtitles to add once the file is loaded: a remote file's beside it, or a Stash
   // scene's captions (in memory, titled by their file's name).
-  struct Sidecar {
-    std::string url, title, lang;
-  };
-  std::future<std::vector<Sidecar>> sidecarSubtitles_;
+  std::future<std::vector<SubtitleFile>> sidecarSubtitles_;
   // One entry per accepted sub-add, even after cancellation or a new pick.
   std::vector<uint64_t> subtitleAdds_;
   // One request per kind. Only its own tagged reply can advance it; an
   // observed track change (including mpv's defaults) never counts as a pick.
   struct Selection {
-    enum class Stage { Initial, Queued, RestoreFile, AddFile, Select, Done };
+    enum class Stage { Initial, Queued, RestoreFile, AddFile, Select, Verify, Done };
     Stage stage = Stage::Initial;
     uint64_t reply = 0;
     int64_t id = 0;
@@ -487,11 +540,12 @@ class VideoPlayer {
   // Where the video last was (from the last load()'s start), where the decoder refused it.
   double lastPosition_ = 0, refusedAt_ = 0;
   bool logReachedLoad_ = false;   // mpv's log has listed the last loaded file's tracks
-  bool discChapters_ = false;  // the chapters are a disc playlist's, not mpv's
+  bool timedChapters_ = false;  // derive the current chapter from title time, not mpv's index
   std::vector<Chapter> mpvChapters_;  // as mpv last told them (chapter-list, chapter)
   int mpvChapter_ = -1;
   bool subtitlesInFrame_ = true;
   bool subtitlesVisible_ = true;  // mpv's sub-visibility, as last set
+  bool subtitleSelected_ = false;  // includes a search result hidden from the ordinary track list
   bool pictureSubtitle_ = false;  // the selected subtitle track draws pictures
   bool subtitlesOut_ = false;     // mpv was last asked to take them out of the video
   bool subtitlesPassed_ = false;  // this render call passes subtitles_' parameter
@@ -503,6 +557,7 @@ class VideoPlayer {
   double subtitlePos_ = -1;     // mpv's sub-pos, as last set
   SubtitleExport subtitles_;
   std::optional<double> cacheWaitSince_;  // seconds, steady clock: mpv paused for its cache
+  std::optional<double> downloadKbps_;
   // How far the file of the last load() got: nothing asked (stop()); the
   // load postponed while the slept decoder lets go (PlayerSleep) or the
   // last file's subtitle additions finish (Draining); loadfile
@@ -529,6 +584,8 @@ class VideoPlayer {
     double at;
     bool restarted = false, sized = false, positionKnown = false;
     bool trackListPending = true;  // prefer this load's own reply to an observation
+    bool atEnd = false;  // the input's end, possibly only a part boundary
+    std::optional<uint64_t> endReply;
     // A live source must confirm both before we rely on seeking outside
     // the cache. mpv can report both true for a cache-only stream.
     bool seekable = false, partiallySeekable = true;
@@ -554,18 +611,17 @@ class VideoPlayer {
   // Postponed, as between a loadfile and its file loading, nothing of it is
   // known, and the commands that would reach the last file are refused.
   bool lastFileOnly() const {
-    return std::holds_alternative<Idle>(opening_) || postponed();
+    return std::holds_alternative<Idle>(opening_) || postponed() || std::holds_alternative<Draining>(opening_);
   }
-  bool postponed() const {
-    return std::holds_alternative<Postponed>(opening_) || std::holds_alternative<Draining>(opening_);
-  }
+  // Draining already owns file_, its retry token and any queued provider picks.
+  bool postponed() const { return std::holds_alternative<Postponed>(opening_); }
   void forgetLastFile();
   // The new file's first frame: waited for (loading()); drawn, and shown from
   // the next showRendered() on; shown, or waited for no longer.
   enum class FirstFrame { Waiting, Rendered, Shown };
   FirstFrame firstFrame_ = FirstFrame::Shown;
   // Its first frame can be drawn, and is waited for.
-  bool firstFrameReady() const { return videoRestarted() && videoSized(); }
+  bool firstFrameReady() const { return videoRestarted() && videoSized() && !landing_ && !demand_; }
   bool firstFrameDue() const { return firstFrame_ != FirstFrame::Shown && firstFrameReady(); }
   // Another opening, at `stage`: its first frame waited for (none at Idle),
   // nothing of it opened yet, and nothing of the last one's failure, title,
@@ -606,6 +662,40 @@ class VideoPlayer {
   VideoTransfer directTransfer() const;
   void updateKeyedHdr();
   bool shutdown_ = false;
+  // Only the destination is retained here. The caller owns the worker
+  // and any prepared input until replaceStream actually starts it.
+  struct Demand {
+    Refresh refresh;
+    double position;
+    uint64_t retryToken;
+  };
+  uint64_t nextToken_ = 0;
+  std::optional<Demand> demand_;
+  void requestStream(Refresh::Reason reason, double position, uint64_t retry = 0);
+  bool needsPart(double position) const;
+  bool providerInput() const { return file_.tracks || file_.part || file_.refreshOnWake; }
+  double inputBegin() const { return file_.part ? file_.part->begin : 0; }
+  double titleTime(double local) const;
+  void observePosition(double local);
+  void checkEnd(bool reached);
+  void observeEnd(bool reached);
+  void finishPart();
+  bool repeat_ = false;
+  bool sessionInputSeen_ = false;  // log messages can outlive their file
+
+  // time-pos events can precede playback-restart, even on a missed seek.
+  // Publish the position only after reading it back from that restart.
+  struct Landing {
+    enum class Stage { Starting, Seeking, Reading };
+    Stage stage;
+    double target;
+    bool recovery;
+    uint64_t reply = 0;
+  };
+  std::optional<Landing> landing_;
+  void checkLanding();
+  void landed(const mpv_event* ev);
+  void missedLanding();
   PlayerSleep sleep_{export_};
   SeekQueue seeks_;
   DownloadEdge edge_;
