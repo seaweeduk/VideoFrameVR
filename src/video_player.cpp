@@ -1620,6 +1620,8 @@ void VideoPlayer::requestSeek(const SeekQueue::SeekRequest& request) {
   auto seek = request;
   bool resume = false;
   if (providerInput()) {
+    // Play at the end can't stick: mpv pauses again until a seek leaves it.
+    resume = playback_.endReached && !playback_.paused && !file_.refreshOnWake;
     if (!seek.absolute) seek.amount += restartPosition();
     seek.absolute = true;
     seek.amount = std::max(0.0, seek.amount);
