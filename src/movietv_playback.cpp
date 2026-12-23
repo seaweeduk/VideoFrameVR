@@ -367,6 +367,10 @@ class MovieTvWatch {
     if (!saved) return;
     auto edit = sample(event);
     if (!edit) return;
+    // The server already has it, as at each report while paused. A stop still
+    // saves it, so reconnecting asks the server where it is now.
+    if (event.event != Event::Stop && !saved->pending && !edit->finished &&
+        saved->baseline.positionMs == edit->positionMs) return;
     using namespace std::chrono;
     edit->changedMs = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
     while (saved) {
@@ -507,7 +511,7 @@ class MovieTvWatch {
       const bool latest = saved->pending && saved->pending->version == edit->version &&
                           saved->pending->positionMs == edit->positionMs &&
                           saved->pending->finished == edit->finished;
-      confirm(movies, play_, *saved, *observed, latest);
+      if (saved->pending || !same(saved->baseline, *observed)) confirm(movies, play_, *saved, *observed, latest);
     } else if (error && input_ == Input::Copy) {
       source.failed(*error, cancel);
     } else if (start && !error && saved->baseline.playCount && observed->playCount &&
