@@ -1,6 +1,7 @@
 #include "menu_parts.h"
 
 #include "menu_controls.h"
+#include "menu_movietv.h"
 #include "menu_stash.h"
 #include "platform.h"
 #include "settings.h"
@@ -84,6 +85,8 @@ void Menu::Impl::leaveSettings(Impl& m) {
 }
 
 void Menu::Impl::layoutSettings() {
+  if (settingsPages_.section == SettingsSection::MovieTv)
+    MovieTvPages::Login::sync(*this, *view_.movieTv);
   switch (settingsPages_.panel) {
     case SettingsPanel::MovieTvLogin:
       layoutMovieTvLogin();
@@ -115,11 +118,10 @@ void Menu::Impl::showStashSettings() {
 void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash) {
   const Strings& t = text();
   PageLayout page(*this, t.settings);
-  // Name the server sections for all the services in this build.
   // By SettingsSection, in its order.
   std::vector<std::string> names{t.general, t.controlsPage.section, mediaServerNames(), t.scripts.group,
                                  t.relay.section};
-  if (!view_.movieTv->services.empty()) names.push_back(movieTvServiceNames(*view_.movieTv));
+  if (!view_.movieTv->services.empty()) names.push_back(t.movieTv.mediaServers);
   page.sections(names, static_cast<int>(section), [this](int i) {
     if (static_cast<int>(settingsPages_.section) != i) leaveSettings(*this);
     if (controls_) controls_->notice.reset();

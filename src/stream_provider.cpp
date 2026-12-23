@@ -82,16 +82,6 @@ bool streamSettingAllowed(const StreamPresets& presets, const StreamSetting& set
   });
 }
 
-std::vector<int> streamCapOptions(const StreamPresets& presets, int savedKbps) {
-  std::vector<int> caps{0};
-  if (savedKbps > 0 && savedKbps <= kMaxStreamKbps) caps.push_back(savedKbps);
-  for (const auto q : presets)
-    if (q.valid() && q.isPreset()) caps.push_back(q.kbps);
-  std::sort(caps.begin() + 1, caps.end(), std::greater<int>());
-  caps.erase(std::unique(caps.begin(), caps.end()), caps.end());
-  return caps;
-}
-
 bool PlayerLoad::Part::contains(double t, double duration) const {
   return t >= begin && (t < end || (end == duration && t == duration));
 }

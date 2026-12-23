@@ -124,10 +124,8 @@ struct StreamSetting {
   std::variant<StreamQuality, Cap> value;
 };
 
-// The server's full list gates new settings. Keep an old cap visible
-// even if the current list no longer offers it. Off comes first.
+// The server's full list gates new settings.
 bool streamSettingAllowed(const StreamPresets& presets, const StreamSetting& setting);
-std::vector<int> streamCapOptions(const StreamPresets& presets, int savedKbps);
 
 struct StreamRequest {
   enum class Reason { Open, Change, Wake, Rescue, MissedSeek, Part, Fallback };

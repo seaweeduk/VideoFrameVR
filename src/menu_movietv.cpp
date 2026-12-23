@@ -66,6 +66,13 @@ const View::Server* Menu::Impl::MovieTvPages::server(const Impl& m, const MenuVi
   return m.movieTv_ ? serverById(view, m.movieTv_->serverId) : nullptr;
 }
 
+Menu::Impl::Icon Menu::Impl::serviceIcon(const std::string& id) {
+  if (id == "plex") return Icon::Plex;
+  if (id == "jellyfin") return Icon::Jellyfin;
+  if (id == "emby") return Icon::Emby;
+  return Icon::Storage;
+}
+
 void Menu::Impl::MovieTvPages::sources(Impl& m, std::vector<NavSource>& out) {
   const auto& view = *m.view_.movieTv;
   for (const auto& s : view.servers) {
@@ -81,7 +88,7 @@ void Menu::Impl::MovieTvPages::sources(Impl& m, std::vector<NavSource>& out) {
              }))
       title += " · " + account;
     const bool here = m.page_ == Page::MovieTv && m.movieTv_ && m.movieTv_->serverId == s.id;
-    NavSource source{s.id, title, Icon::Storage, {}};
+    NavSource source{s.id, title, serviceIcon(s.service), {}};
     const auto* home = homeOf(&s);
     const auto selected = here ? m.movieTv_->stack.library() : std::string();
     source.pages.push_back({"home", m.text().stash.navHome, Icon::Home, here && selected.empty(),
@@ -103,38 +110,6 @@ void Menu::Impl::MovieTvPages::show(Impl& m, const std::string& serverId) {
   m.showPage(Page::MovieTv);
   state(m).serverId = serverId;
   if (const auto* s = server(m, m.view_)) start(m, *s);
-}
-
-void Menu::Impl::MovieTvPages::nearby(Impl& m, GroupLayout& group, const View::Nearby& found,
-                                      std::function<MenuCommand(View::Nearby::Suggestion)> pick) {
-  const auto& list = found.choices;
-  if (list.empty()) {
-    group.status(Lamp::None, m.text().network.none);
-    return;
-  }
-  constexpr size_t count = 4;
-  auto& first = m.settingsPages_.movieTv.form.first;
-  if (first >= list.size()) first = 0;
-  std::vector<Tile> rows;
-  for (size_t i = first; i < std::min(list.size(), first + count); ++i) {
-    auto server = list[i];
-    auto same = [&](const auto& row) { return row.name == server.name; };
-    if (std::count_if(list.begin(), list.end(), same) > 1)
-      server.name = std::to_string(std::count_if(list.begin(), list.begin() + i + 1, same)) + " · " + server.name;
-    rows.push_back({Icon::None, server.name, server.address, server.name, false,
-                    [pick, server] { return pick(server); }});
-  }
-  group.tiles(1, kit::kTileMin, rows);
-  if (list.size() <= count) return;
-  auto page = [&m, &first](size_t to) {
-    return [&m, &first, to] {
-      first = to;
-      m.dirty_ = true;
-      return MenuCommand{};
-    };
-  };
-  group.buttons({{m.text().back, "", page(first ? first - count : 0), !first},
-                 {m.text().movieTv.moreServers, "", page(first + count), first + count >= list.size()}});
 }
 
 Menu::Impl::Action Menu::Impl::MovieTvPages::relink(Impl& m, const std::string& serverId,
@@ -376,9 +351,6 @@ void Menu::Impl::MovieTvPages::syncPictures(MovieTvMenu& st, const View::Server*
 void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
   if (view.movieAbout && (view.movieAbout != m.view_.movieAbout || view.movieTv->revision != m.view_.movieTv->revision))
     advanceInfo(m, view);
-  if (m.page_ == Page::Settings && m.settingsPages_.section == SettingsSection::MovieTv &&
-      (view.movieTv->relink || !m.settingsPages_.movieTv.form.relink.empty()))
-    Login::syncRelink(m, *view.movieTv);
   if (view.movieTv->revision != m.view_.movieTv->revision) {
     if (m.movieTv_) {
       const auto* current = server(m, view);

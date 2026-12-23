@@ -695,7 +695,9 @@ void Menu::Impl::buttonInk(const Button& b, double ink[4]) const {
     k = pal.textAccent;  // the playing file, a list's chosen entry (cards also get an outline)
   } else if (b.latched) {
     k = pal.textAccent;
-  } else if (b.bare && b.on && !b.nav && b.part != PartKind::Toggle) {
+  } else if (b.part == PartKind::Dialog && b.bare && b.dangerHover) {
+    k = pal.textDanger;
+  } else if ((b.bare || b.part == PartKind::Dialog) && b.on && !b.nav && b.part != PartKind::Toggle) {
     k = pal.textAccent;  // a chosen icon or heading
   } else if (b.dimInk) {
     k = pal.textDim;
@@ -1046,7 +1048,9 @@ void Menu::Impl::drawPlainButton(cairo_t* cr, const Button& b, const double ink[
   double icon[4];
   iconInk(b, ink, icon);
   if (!b.caption.empty()) {  // a tile: its icon over its caption, and a second line
-    constexpr double iconSize = 40, captionH = 28, subH = 24, gap = 6;
+    const bool large = b.h >= 2 * kit::kTileMax;
+    const double iconSize = large ? 88 : 40, captionH = large ? 48 : 28;
+    const double subH = large ? 36 : 24, gap = large ? 18 : 6;
     const bool picture = b.icon != Icon::None, sub = !b.detail.empty();
     const double h = (picture ? iconSize + gap : 0) + captionH + (sub ? subH : 0);
     double y = b.y + (b.h - h) / 2;
@@ -1054,10 +1058,10 @@ void Menu::Impl::drawPlainButton(cairo_t* cr, const Button& b, const double ink[
       drawIcon(cr, b.icon, b.x + b.w / 2, y + iconSize / 2, iconSize, icon[0], icon[1], icon[2]);
       y += iconSize + gap;
     }
-    drawText(cr, b.caption, b.x + 6, y, b.w - 12, captionH, 22, false, true, ink[0], ink[1], ink[2]);
+    drawText(cr, b.caption, b.x + 6, y, b.w - 12, captionH, large ? 34 : 22, large, true, ink[0], ink[1], ink[2]);
     if (sub) {
-      const Rgba& k = b.selected ? palette().textDim : palette().faint;
-      drawText(cr, b.detail, b.x + 6, y + captionH, b.w - 12, subH, 19, false, true, k.r, k.g, k.b);
+      const Rgba& k = large || b.selected ? palette().textDim : palette().faint;
+      drawText(cr, b.detail, b.x + 6, y + captionH, b.w - 12, subH, large ? 24 : 19, false, true, k.r, k.g, k.b);
     }
     return;
   }
