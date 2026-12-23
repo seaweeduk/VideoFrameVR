@@ -1092,6 +1092,11 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
             else if (dst_rv == AVERROR_EOF && (s->draining || s->capture.done))
                 av_log(avctx, AV_LOG_DEBUG, "Dequeue EOF: draining=%d, cap.done=%d\n",
                        s->draining, s->capture.done);
+            // Iris also returns an empty ERROR buffer for each hidden AV1
+            // picture. Keep the error count in the caller, without claiming
+            // that every such buffer is a broken picture.
+            else if (dst_rv == AVERROR_INVALIDDATA && avctx->codec_id == AV_CODEC_ID_AV1)
+                av_log(avctx, AV_LOG_DEBUG, "Empty AV1 capture buffer (hidden or damaged picture)\n");
             else if (dst_rv && dst_rv != AVERROR(EAGAIN))
                 av_log(avctx, AV_LOG_ERROR, "Packet dequeue failure: draining=%d, cap.done=%d, err=%d\n",
                        s->draining, s->capture.done, dst_rv);
