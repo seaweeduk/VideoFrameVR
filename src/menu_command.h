@@ -47,7 +47,9 @@ struct MenuCommand {
               SetKeyBackground,  // the key removes this KeySource (Automatic or GreenScreen)
               PickKeyColour, CancelKeyPick,  // ... or a colour pointed at: start or cancel that
               ResetPassthrough,
-              SetPacking, ToggleVideoMipmaps, SetAntiShimmer, SetSharpen, SetVideoResolution,
+              SetPacking, ToggleVideoMipmaps,
+              SetVideoMipmaps,  // value: a VideoMipmaps (Off, 2D only, All videos)
+              SetAntiShimmer, SetSharpen, SetVideoResolution,
               SetFoveation, ToggleShowFoveation, ToggleEyeTrackingClicks, SetSharpBins, ToggleFoveationRing,
               SetFoveationOutside, ToggleAdvancedSettings, SetRefreshRate, SetFocus,
               ToggleMotion, SetMotionDistance, ToggleResume, ToggleToneLook, ToggleFrameReuse, Stop,

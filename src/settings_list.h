@@ -45,6 +45,8 @@ FRAME_SETTING(bool, videoMipmaps, "video_mipmaps", true,
               FalseIfZero{})
 // ... over each pixel's footprint (anti_shimmer.h); off: the owner saw no gain
 SETTING(AntiShimmer, antiShimmer, "anti_shimmer", AntiShimmer::Off, ByName{})
+// video mipmaps only for flat mono videos, the others with Anti-shimmer (video_mipmaps.h)
+SETTING(bool, videoMipmaps2dOnly, "video_mipmaps_2d_only", false, TrueIfOne{})
 // video sharpening strength in percent (100 = 1.0), 0 = off
 SETTING(int, sharpen, "sharpen", 0, Clamped{kSharpen})
 // video tone curve: brighter, a little more contrast, vignette

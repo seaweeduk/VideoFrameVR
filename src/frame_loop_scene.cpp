@@ -53,6 +53,7 @@
 #include "video_check.h"
 #include "video_format.h"
 #include "video_memory.h"
+#include "video_mipmaps.h"
 #include "video_player.h"
 #include "vr_space.h"
 #include "xmath.h"
@@ -312,7 +313,10 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     video.adjust[2] = running.video.saturation / 100.0f;
   }
   video.tvGamma = !photo && player.tvGammaImage();
-  video.mipmaps = photo || settings.videoMipmaps;  // photos always have theirs
+  // Video mipmaps as chosen for this format, made by the player to match.
+  const bool mipmaps = mipmapsFor(settings, running.format);
+  if (!photo) player.setMipmaps(mipmaps);
+  video.mipmaps = photo || mipmaps;  // photos always have theirs
   video.antiShimmer = quality.drawnAntiShimmer();
   video.look = settings.toneLook;
   video.sharpen = settings.sharpen / 100.0f;
@@ -325,7 +329,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     describeEyeSampling(samplingLog.line(), running.format, photo ? photoWidth : player.width(),
                         photo ? photoHeight : player.height(), video.screen.zoom,
                         screen.width() / screen.distance(), xr.eyePixelsPerDegree(0, false),
-                        photo || settings.videoMipmaps);
+                        photo || mipmaps);
     samplingLog.update(now);
   }
   // Setup floats in the sky, and so does the lock (no picture, choosePicture()):

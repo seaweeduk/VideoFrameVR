@@ -406,7 +406,7 @@ void Menu::Impl::layoutPresetName() {
     values.videoResolution = view_.resolutionStops ? 0 : view_.videoResolution;
     values.videoResolutionPixels = view_.resolutionStops ? view_.videoResolution : 0;
     values.foveation = view_.foveation;
-    values.videoMipmaps = view_.videoMipmaps;
+    setVideoMipmaps(values, view_.videoMipmaps);
     values.antiShimmer = view_.antiShimmer;
     values.sharpen = view_.sharpen;
     values.toneLook = view_.toneLook;
@@ -483,8 +483,9 @@ std::string Menu::Impl::presetSummary(const Settings& s) const {
     std::snprintf(hz, sizeof(hz), t.refreshRateChoice, s.refreshRate);
     add(t.refreshRate, hz);
   }
-  add(t.videoMipmaps, s.videoMipmaps ? t.on : t.off);
-  if (!s.videoMipmaps)
+  const VideoMipmaps mipmaps = videoMipmaps(s);
+  add(t.videoMipmaps, t.videoMipmapsChoices[static_cast<int>(mipmaps)]);
+  if (mipmaps != VideoMipmaps::All)
     add(t.antiShimmer, t.antiShimmerLevels[std::clamp(static_cast<int>(s.antiShimmer), 0, 2)]);
   char sharpen[16];
   std::snprintf(sharpen, sizeof(sharpen), "%.2f", s.sharpen / 100.0);

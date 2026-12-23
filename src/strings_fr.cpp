@@ -208,6 +208,9 @@ Strings frenchStrings(const Strings& english) {
   s.halfPackedHint = "Étirer les vues réduites de moitié à leurs proportions d'origine. 3D sur écran seulement.";
   s.display = "Affichage";
   s.videoMipmaps = "Mipmaps vidéo";
+  s.videoMipmapsChoices[0] = "Non";
+  s.videoMipmapsChoices[1] = "2D seule";
+  s.videoMipmapsChoices[2] = "Toutes";
   s.antiShimmer = "Anti-scintill.";
   s.antiShimmerLevels[0] = "Non";
   s.antiShimmerLevels[1] = "Oui";
@@ -215,6 +218,7 @@ Strings frenchStrings(const Strings& english) {
   s.antiShimmerHint = "Lisse les lignes fines réduites. Fort : plus lisse, mais moins net.";
   s.antiShimmerFrameHint = "Lisse les lignes réduites. Fort : moins net et plus coûteux pour le GPU du Frame.";
   s.antiShimmerMipmaps = "Les mipmaps vidéo lissent déjà les lignes. Anti-scintillement ignoré.";
+  s.antiShimmer2dMipmaps = "Les vidéos 2D utilisent les mipmaps. L'anti-scintillement lisse la VR et la 3D.";
   s.sharpen = "Netteté";
   s.toneLook = "Rendu tonal";
   s.toneLookHint = "Tons moyens plus clairs, contraste accru et léger vignettage.";

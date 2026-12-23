@@ -10,6 +10,7 @@
 #include "see_through.h"
 #include "settings.h"
 #include "value_ranges.h"
+#include "video_mipmaps.h"
 #include "video_player.h"
 
 #include <GLFW/glfw3.h>
@@ -97,6 +98,8 @@ void RunningVideo::applyVideoSettings() {
   screen.size = settings.screen;
   player.setPicture(video.brightness, video.contrast, video.saturation);
   player.setTvGamma(settings.tvGamma);
+  // Before the decoder opens, which keeps the capture it starts with.
+  if (!isPhotoFile(currentFile)) player.setMipmaps(mipmapsFor(settings, format));
 }
 
 void RunningVideo::applyPicture(unsigned parts) {

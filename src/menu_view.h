@@ -27,6 +27,7 @@
 #include "title_timeline.h"
 #include "video_format.h"
 #include "video_memory.h"
+#include "video_mipmaps.h"
 
 #include <array>
 #include <cmath>
@@ -170,7 +171,7 @@ struct MenuViewLayout {
   RoomMatch roomMatch = RoomMatch::Hidden;
   bool roomMatched = false;  // Match the room is on (applied only while the room is shown)
   bool tvGamma = false;  // SDR video converted for a TV's gamma (darker shadows)
-  bool videoMipmaps = true;  // global: video sampled through mipmaps
+  VideoMipmaps videoMipmaps = VideoMipmaps::All;  // global: which videos are sampled through mipmaps
   bool toneLook = false;     // global: tone curve and vignette
   bool hideBars = true;      // global: Hide black bars (picture_bars.h)
   int maxVolume = 100;       // the highest the volume goes, percent (the strip's slider's end)

@@ -208,6 +208,9 @@ Strings germanStrings(const Strings& english) {
   s.halfPackedHint = "Halbierte Augenbilder auf Originalproportionen strecken. Nur flaches 3D.";
   s.display = "Bilddarstellung";
   s.videoMipmaps = "Video-Mipmaps";
+  s.videoMipmapsChoices[0] = "Aus";
+  s.videoMipmapsChoices[1] = "Nur 2D";
+  s.videoMipmapsChoices[2] = "Alle Videos";
   s.antiShimmer = "Flimmerfilter";
   s.antiShimmerLevels[0] = "Aus";
   s.antiShimmerLevels[1] = "An";
@@ -215,6 +218,7 @@ Strings germanStrings(const Strings& english) {
   s.antiShimmerHint = "Glättet verkleinerte Linien. Stark glättet mehr, wird aber weicher.";
   s.antiShimmerFrameHint = "Glättet verkleinerte Linien. Stark ist weicher und braucht mehr Frame-GPU-Zeit.";
   s.antiShimmerMipmaps = "Video-Mipmaps glätten bereits. Der Flimmerfilter wird umgangen.";
+  s.antiShimmer2dMipmaps = "2D-Videos nutzen Mipmaps. Der Flimmerfilter glättet VR- und 3D-Videos.";
   s.sharpen = "Schärfen";
   s.toneLook = "Tonwert-Look";
   s.toneLookHint = "Hellere Mitteltöne, mehr Kontrast und eine sanfte Vignette.";

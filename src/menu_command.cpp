@@ -91,6 +91,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::ResetPassthrough: return "ResetPassthrough";
     case C::SetPacking: return "SetPacking";
     case C::ToggleVideoMipmaps: return "ToggleVideoMipmaps";
+    case C::SetVideoMipmaps: return "SetVideoMipmaps";
     case C::SetAntiShimmer: return "SetAntiShimmer";
     case C::SetSharpen: return "SetSharpen";
     case C::SetVideoResolution: return "SetVideoResolution";
@@ -516,7 +517,8 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetPointerHue: case C::SetAfterVideo: case C::UseRecommendedSeat:
     case C::TogglePassthrough: case C::ToggleGreenScreen:
     case C::SetKeyBackground: case C::PickKeyColour: case C::CancelKeyPick:
-    case C::ResetPassthrough: case C::ToggleVideoMipmaps: case C::SetAntiShimmer:
+    case C::ResetPassthrough: case C::ToggleVideoMipmaps: case C::SetVideoMipmaps:
+    case C::SetAntiShimmer:
     case C::SetSharpen: case C::SetVideoResolution: case C::SetFoveation:
     case C::ToggleShowFoveation: case C::ToggleEyeTrackingClicks: case C::SetSharpBins:
     case C::ToggleFoveationRing: case C::SetFoveationOutside: case C::ToggleAdvancedSettings:
