@@ -134,6 +134,7 @@ Strings germanStrings(const Strings& english) {
   s.chapter = "Kapitel";
   s.streamQuality = "Qualität";
   s.bestQuality = "Beste";
+  s.flatAtThisQuality = "In dieser Qualität läuft das Video in 2D. Wähle eine VR-Qualität, um es in VR zu sehen.";
   s.tipSearchFolder = "Diesen Ordner durchsuchen";
   s.clear = "Leeren";
   s.noMatches = "Keine Treffer für „%s“ in diesem Ordner";

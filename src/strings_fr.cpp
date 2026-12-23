@@ -134,6 +134,7 @@ Strings frenchStrings(const Strings& english) {
   s.chapter = "Chapitre";
   s.streamQuality = "Qualité";
   s.bestQuality = "Maximale";
+  s.flatAtThisQuality = "Lecture en 2D dans cette qualité. Choisissez une qualité VR pour regarder en VR.";
   s.tipSearchFolder = "Rechercher dans ce dossier";
   s.clear = "Effacer";
   s.noMatches = "Aucun résultat pour « %s » dans ce dossier";

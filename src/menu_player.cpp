@@ -18,8 +18,19 @@
 
 namespace {
 
-std::string qualityLabel(const StreamSource& source) {
-  return std::to_string(source.lines) + "p" + (source.fps > 30 ? std::to_string(source.fps) : "");
+// Whether a video's sizes differ in what they show: some VR, some a flat
+// picture (StreamSource::format).
+bool mixedPictures(const StreamQualities& qualities) {
+  const auto& sources = qualities.sources;
+  return qualities.anyVr() &&
+         std::any_of(sources.begin(), sources.end(), [](const StreamSource& s) { return s.flat(); });
+}
+
+// Its size, and when the video's sizes differ in what they show, which.
+std::string qualityLabel(const StreamSource& source, bool mixed, const Strings& t) {
+  std::string label = std::to_string(source.lines) + "p" + (source.fps > 30 ? std::to_string(source.fps) : "");
+  if (mixed && source.format) label += std::string(" ") + (source.flat() ? t.streamFlat : t.streamVr);
+  return label;
 }
 
 std::string upper(std::string s) {
@@ -425,8 +436,10 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
   }
 
   const auto& qualities = view_.streamQualities;
+  const bool mixed = qualities && mixedPictures(*qualities);
   if (qualities && qualities->sources.size() > 1)
-    listTool(Icon::StreamQuality, std::string(t.streamQuality) + ": " + qualityLabel(qualities->choose(view_.streamHeight)),
+    listTool(Icon::StreamQuality,
+             std::string(t.streamQuality) + ": " + qualityLabel(qualities->choose(view_.streamHeight), mixed, t),
              Dropdown::StreamQuality);
 
   // The selected tracks, named in the tooltips. The audio and subtitle lists
@@ -485,9 +498,9 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
   };
   if (openList_.is(Dropdown::StreamQuality)) {
     const auto& best = view_.streamBest ? qualities->choose(view_.streamHeight) : qualities->sources.front();
-    item(t.bestQuality, qualityLabel(best), view_.streamBest, command(MenuCommand::SetStreamHeight, 0));
+    item(t.bestQuality, qualityLabel(best, mixed, t), view_.streamBest, command(MenuCommand::SetStreamHeight, 0));
     for (const auto& source : qualities->sources)
-      item(qualityLabel(source), "", !view_.streamBest && source.lines == view_.streamHeight,
+      item(qualityLabel(source, mixed, t), "", !view_.streamBest && source.lines == view_.streamHeight,
            command(MenuCommand::SetStreamHeight, source.lines));
   } else if (openList_.is(Dropdown::Chapters)) {
     // Up to 15 chapters around the current one.

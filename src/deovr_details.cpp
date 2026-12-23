@@ -16,9 +16,11 @@ using nlohmann::json;
 
 constexpr int kMaxDepth = 32;
 
-// DeoVR's screenType and stereoMode; none for a word it doesn't use.
-std::optional<VideoFormat> format(const json& details) {
-  const std::string screen = lower(text(details, "screenType")), stereo = lower(text(details, "stereoMode"));
+// DeoVR's screenType and stereoMode, and Relay's "eac" for YouTube's
+// cubemap; none for a word it doesn't use. In a video's details, or one of
+// its sources' own.
+std::optional<VideoFormat> format(const json& object) {
+  const std::string screen = lower(text(object, "screenType")), stereo = lower(text(object, "stereoMode"));
   VideoFormat f;
   if (screen == "flat") f.projection = Projection::Flat;
   else if (screen == "dome") f.projection = Projection::Equirect180;
@@ -26,6 +28,7 @@ std::optional<VideoFormat> format(const json& details) {
   else if (screen == "fisheye") f.projection = Projection::Fisheye180;
   else if (screen == "mkx200") f.projection = Projection::Fisheye200;
   else if (screen == "rf52") f.projection = Projection::Fisheye190;
+  else if (screen == "eac") f.projection = Projection::EquiAngularCubemap;
   else return std::nullopt;
   if (stereo == "sbs") f.stereo = StereoLayout::SideBySide;
   else if (stereo == "tb") f.stereo = StereoLayout::TopBottom;
@@ -58,6 +61,7 @@ std::shared_ptr<const StreamQualities> qualities(const json& encodings, const st
       s.requestBytes = positive(extra, "requestBytes", std::numeric_limits<int>::max());
       s.lines = positive(source, "resolution", value_range::kStreamHeight.most);
       s.fps = positive(extra, "fps", 1000);
+      s.format = format(extra);
       sizes.try_emplace(s.lines, std::move(s));  // first playable encoding at this size wins
     }
   }

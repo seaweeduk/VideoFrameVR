@@ -169,16 +169,12 @@ void PlaybackSession::open(const OpenRequest& request) {
   passthrough.videoChanged(isLink(path) || isPartialDownload(path));
   videoChanged();
   running.applyVideoSettings();
-  knownWidth = knownHeight = 0;  // re-detect the format once the size is known
-  knownViews = TwoViews::No;
-  guessed = {};
-  eyesLook = EyesLook::None;
-  formatDetected = false;
-  // A format it was given applies at once, unless the user chose one.
-  if (request.format) {
-    guessed = formatGuess(0, 0, TwoViews::No);
-    applyGuess();
-  }
+  const StreamSource source =
+      request_.qualities ? request_.qualities->choose(settings.streamHeight) : StreamSource{path};
+  sourceFormat = source.format;
+  restartFormat();
+  // The quality limit keeps a VR video off its VR picture: say so, once.
+  if (notVrPicture()) say(strings().flatAtThisQuality);
   stickSeek.cancel(StickSeek::Resume::No);
   if (isPhotoFile(path)) {
     // Photos are shown by photoPreloader, not mpv: decoded in the
@@ -193,8 +189,7 @@ void PlaybackSession::open(const OpenRequest& request) {
     // A newly chosen video always plays, even if the last one was paused,
     // from where it was asked to start, else where it was left if the
     // library knows (streams start over), else where the player starts it.
-    PlayerLoad load{request_.qualities ? request_.qualities->choose(settings.streamHeight) : StreamSource{path},
-                    request.title, request.start, live, false, request.hardwareOnly && copy.empty()};
+    PlayerLoad load{source, request.title, request.start, live, false, request.hardwareOnly && copy.empty()};
     // A live stream starts at its newest part (OpenRequest::live).
     if (live) load.start.reset();
     if (!load.start && settings.resume && keepsPosition()) {
@@ -231,6 +226,23 @@ void PlaybackSession::switchStream(const StreamSource& next) {
   stickSeek.cancel(StickSeek::Resume::No);
   player.switchSource(next);
   if (!live()) seekPreview.videoChanged(next.path, true);
+  sourceFormat = next.format;
+  restartFormat();
+}
+
+void PlaybackSession::restartFormat() {
+  knownWidth = knownHeight = 0;  // re-detect the format once the size is known
+  knownViews = TwoViews::No;
+  guessed = {};
+  eyesLook = EyesLook::None;
+  formatDetected = false;
+  // The user's choice for the video, back from a source that sets it aside.
+  if (running.video.hasFormat && !notVrPicture()) running.format = running.video.format;
+  // A format it was given applies at once, unless the user chose one.
+  if (givenFormat()) {
+    guessed = formatGuess(0, 0, TwoViews::No);
+    applyGuess();
+  }
 }
 
 bool PlaybackSession::inCinema() const {
@@ -260,6 +272,7 @@ void PlaybackSession::close() {
   // The scene as at start: the night sky (if on), not the last video's.
   running.format = VideoFormat{};
   guessed = {};
+  sourceFormat.reset();
   eyesLook = EyesLook::None;
   scripts.open({});
   running.video.passthrough = false;
@@ -272,6 +285,9 @@ void PlaybackSession::close() {
 }
 
 void PlaybackSession::rememberFormat() {
+  // Not a VR video's VR picture: a choice made there would apply to the VR
+  // picture too.
+  if (notVrPicture()) return;
   running.video.hasFormat = true;
   running.video.format = running.format;
   running.storeVideo(VideoSettings::kFormat);
@@ -468,7 +484,9 @@ void PlaybackSession::pollFailure(bool locked) {
       !player.source().sound.empty()) {
     for (const auto& source : request_.qualities->sources)
       if (source.sound.empty() && (!settings.streamHeight || source.lines <= settings.streamHeight)) {
+        const bool fromVr = !notVrPicture();
         switchStream(source);
+        if (fromVr && notVrPicture()) say(strings().flatAtThisQuality);
         return;
       }
   }
@@ -553,8 +571,8 @@ void PlaybackSession::recordArrived() {
     }
     running.video = kept;
     running.applyVideoSettings();
-    // It may hold the format check's answer.
-    if (knownWidth > 0) applyGuess();
+    // It may hold the format check's answer. A given format is known before the size.
+    if (knownWidth > 0 || givenFormat()) applyGuess();
   }
 }
 
@@ -673,10 +691,19 @@ void PlaybackSession::pollFormatCheck() {
   }
 }
 
+std::optional<VideoFormat> PlaybackSession::givenFormat() const {
+  return sourceFormat ? sourceFormat : request_.format;
+}
+
+bool PlaybackSession::notVrPicture() const {
+  if (sourceFormat) return sourceFormat->projection == Projection::Flat;
+  return request_.qualities && request_.qualities->anyVr();
+}
+
 // The precedence: the user's choice for the video (applyGuess()), then the
-// format the open was given, then detection.
+// format the source or the open was given, then detection.
 FormatGuess PlaybackSession::formatGuess(int width, int height, TwoViews views) const {
-  if (request_.format) return {*request_.format, false};
+  if (const auto given = givenFormat()) return {*given, false};
   return guessFormat(running.currentFile, width, height, views);
 }
 
@@ -700,11 +727,13 @@ bool PlaybackSession::flatVideo() const {
 }
 
 void PlaybackSession::applyGuess() {
-  if (running.video.hasFormat) return;
+  // Beside a VR video's VR picture, its others are what they were given or
+  // detected as, whatever was chosen for the video.
+  if (running.video.hasFormat && !notVrPicture()) return;
   const VideoFormat format = running.video.opened(guessed);
   if (!formatDetected || format.projection != running.format.projection ||
       format.stereo != running.format.stereo || format.packing != running.format.packing)
-    printFormat(format, request_.format ? "given" : "detected");
+    printFormat(format, givenFormat() ? "given" : "detected");
   running.format = format;
   formatDetected = true;
 }
