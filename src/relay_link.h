@@ -17,9 +17,24 @@
 #include <vector>
 
 class CommandInbox;
+class PlaybackSession;
 struct MenuCommand;
 struct MenuView;
 struct PlaybackStatus;
+
+struct RelayInstallStatus {
+  enum class Phase {
+    Unavailable, Idle, Checking, Offer, Downloading, Verifying, Staged, Current,
+    Restored, NoRelease, Network, Invalid, Storage, Busy
+  };
+  Phase phase = Phase::Unavailable;
+  std::string installed, version;
+  unsigned mib = 0, percent = 0;
+  bool operator==(const RelayInstallStatus& o) const {
+    return phase == o.phase && installed == o.installed && version == o.version &&
+           mib == o.mib && percent == o.percent;
+  }
+};
 
 // The worker's state for the menu. Link and PC changes show at once,
 // discovery updates at most four times a second.
@@ -58,10 +73,20 @@ struct RelayStatus {
   Sync sync = Sync::Unavailable;
   bool sharing = false;  // permission on this player, independent of the PC's approval
   bool saveFailed = false;
+  enum class Local { Hidden, Stopped, Starting, Ready, Idle, Stopping, Failed };
+  enum class Tools { Checking, Installing, Ready, Failed };
+  Local local = Local::Hidden;
+  RelayInstallStatus install;
+  Tools tools = Tools::Checking;
+  std::string progress;
+  bool onDevice = false;  // current choice, independent of where the video plays
+  bool confirmStop = false, recover = false;
   bool operator==(const RelayStatus& o) const {
     return link == o.link && name == o.name && code == o.code && refusal == o.refusal && found == o.found &&
            notFound == o.notFound && saved == o.saved && selected == o.selected && preferred == o.preferred &&
-           sync == o.sync && sharing == o.sharing && saveFailed == o.saveFailed;
+           sync == o.sync && sharing == o.sharing && saveFailed == o.saveFailed &&
+           local == o.local && install == o.install && tools == o.tools && progress == o.progress && onDevice == o.onDevice &&
+           confirmStop == o.confirmStop && recover == o.recover;
   }
   bool operator!=(const RelayStatus& o) const { return !(*this == o); }
 };
@@ -125,6 +150,8 @@ class RelayLink {
   // a search. Sees playback choices before the session consumes them so a
   // late card answer can't undo a newer choice.
   bool handle(const MenuCommand& c);
+  bool allowToggle(const MenuCommand& c, PlaybackSession& session);
+  void closeExpired(PlaybackSession& session);  // before a sleeping video can reopen
 
   // Relay's line about the video loading or waiting for data, while
   // it applies (shown under the sign); empty if none.
@@ -172,7 +199,10 @@ class RelayLink {
   using Clock = std::chrono::steady_clock;
 
   void start(const Decodes& decodes);
-  void stop();
+  void stop(bool exiting = false);
+  bool expired(const PlaybackStatus& status);
+  bool confirmDisable(int option, const PlaybackStatus& status);
+  void recover();
   void resetPeer();
   void act(const Frame& frame, const Event& event, CommandInbox& inbox);
   // The status as Relay is told it, into told_; whether it changed
@@ -192,7 +222,14 @@ class RelayLink {
     std::shared_ptr<Shared> shared;
     std::thread worker;
   };
-  std::variant<Off, StartFailed, Running> run_;
+  struct Stopping {
+    Running last;
+  };
+  std::variant<Off, StartFailed, Running, Stopping> run_;
+  enum class Recovery { None, Interrupted, Offered, Requested, Opening };
+  Recovery recovery_ = Recovery::None;
+  VideoKey lost_;
+  std::optional<std::string> confirmStop_;
   std::string issuer_;  // keys named by the connected PC: "relay.<its id>"
   uint64_t selection_ = 0;
   Report told_;         // the status last handed over

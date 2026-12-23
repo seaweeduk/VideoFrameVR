@@ -126,7 +126,11 @@ struct MenuCommand {
               // VideoFrameVR Relay: ForgetRelay takes a saved PC's id in
               // path (empty: selected PC); ChooseRelay takes the id of
               // a saved or newly discovered PC (empty: cancel the attempt).
-              ToggleRelay, ForgetRelay, PairRelayAgain, ChooseRelay,
+              ToggleRelay,  // option 1: confirmed stop of a dependent video, 2: cancel
+              ForgetRelay, PairRelayAgain, ChooseRelay,
+              // Menu only, no payload. A visit is a navigation press, never a page restore.
+              VisitRelay, ChooseLocalRelay, RetryRelayTools, RetryLocalSync, RecoverRelayItem,
+              CheckRelayRelease, InstallRelay, CancelRelayInstall,
               SetRelaySharing,  // path: connected PC id; value: 1 to share or retry, 0 to stop
               RetryRelaySave,  // no payload: retry saving paired PCs and permissions
               // ... a card of its lists pressed (path: the item's id,

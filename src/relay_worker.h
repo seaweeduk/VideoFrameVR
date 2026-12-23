@@ -1,6 +1,7 @@
 #pragma once
 
 #include "relay_link.h"
+#include "relay_install.h"
 
 #include <atomic>
 #include <deque>
@@ -17,6 +18,7 @@ struct RelayLink::Shared {
   std::mutex mutex;
   const int wake;  // eventfd, written to wake the worker; -1 if none could be made
   std::atomic<bool> quit{false};
+  std::atomic<bool> finished{false};
 
   // Told once, at start: this device's name for Relay's user, and
   // what it plays smoothly.
@@ -28,6 +30,13 @@ struct RelayLink::Shared {
   Report report;
   bool changed = false;  // ... sent at once (with the gap) after this
   bool settingsShown = false;
+  enum class LocalAction { None, Visit, Choose, RetryTools, RetrySync };
+  LocalAction localAction = LocalAction::None;
+  std::optional<relay::RelayInstall::Request> install;
+  bool localPlaying = false, opening = false;
+  std::string localIssuer;  // survives a switch to a PC, cleared when the process exits
+  std::atomic<bool> expired{false};
+  std::string expiredIssuer;  // taken before the player resumes a sleeping decoder
   std::optional<std::string> forget, chosen, tryAgain;  // by PC id
   struct Sharing {
     std::string id;

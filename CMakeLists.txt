@@ -111,6 +111,9 @@ add_executable(videoframevr
   src/deo_protocol.cpp
   src/relay_link.cpp
   src/relay_worker.cpp
+  src/local_relay.cpp
+  src/relay_install.cpp
+  src/relay_release.cpp
   src/relay_sync.cpp
   src/deo_remote.cpp
   src/deovr_details.cpp
@@ -497,6 +500,18 @@ target_sources(videoframevr PRIVATE ${SHADER_HEADERS})
 # local build's "dev-<time>-<commit>"/"local-<time>-<commit>"), else this
 # version marked as a development build.
 set(VIDEOFRAMEVR_VERSION_TEXT "$ENV{VIDEOFRAMEVR_RELEASE_VERSION}")
+# The public verifier is supplied independently of the downloaded release.
+# Only pinned builds need the crypto library already used by the SDK's libssh.
+set(relay_key "$ENV{RELAY_UPDATE_KEY}")
+if(NOT relay_key STREQUAL "")
+  string(LENGTH "${relay_key}" key_length)
+  if(NOT key_length EQUAL 64 OR NOT relay_key MATCHES "^[0-9a-f]+$" OR relay_key MATCHES "^0+$")
+    message(FATAL_ERROR "RELAY_UPDATE_KEY must be a 32-byte Ed25519 public key in lowercase hex")
+  endif()
+  pkg_check_modules(CRYPTO REQUIRED IMPORTED_TARGET libcrypto>=1.1.1)
+  target_link_libraries(videoframevr PRIVATE PkgConfig::CRYPTO)
+  set_source_files_properties(src/relay_release.cpp PROPERTIES COMPILE_DEFINITIONS "RELAY_UPDATE_KEY=\"${relay_key}\"")
+endif()
 string(REGEX REPLACE "^v" "" VIDEOFRAMEVR_VERSION_TEXT "${VIDEOFRAMEVR_VERSION_TEXT}")
 set(VIDEOFRAMEVR_RELEASE_TEXT "${VIDEOFRAMEVR_VERSION_TEXT}")
 if(VIDEOFRAMEVR_VERSION_TEXT STREQUAL "")

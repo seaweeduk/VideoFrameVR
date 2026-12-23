@@ -1,6 +1,7 @@
 #include "menu_parts.h"
 
 #include "menu_controls.h"
+#include "menu_relay.h"
 #include "menu_stash.h"
 #include "platform.h"
 #include "settings.h"
@@ -426,17 +427,25 @@ void Menu::Impl::layoutRelaySettings(PageLayout& page) {
     return;
   }
   const RelayStatus& s = view_.relayStatus;
-  const std::string pc = s.name.empty() ? app : s.name;
+  if (s.confirmStop) {
+    group.note(t.confirmStop, true);
+    group.buttons({{text().cancel, "", [] { return MenuCommand{MenuCommand::ToggleRelay, 0, {}, 2}; }},
+                   {t.stopVideo, "", [] { return MenuCommand{MenuCommand::ToggleRelay, 0, {}, 1}; }}});
+    return;
+  }
+  const std::string pc = s.onDevice ? t.local : s.name.empty() ? app : s.name;
   const Action cancel{text().cancel, "", command(MenuCommand::ChooseRelay)};
   const Action retry{text().network.tryAgain, "", command(MenuCommand::PairRelayAgain)};
   switch (s.link) {
     case Link::Off:
     case Link::Looking:
       if (s.selected.empty() && !s.saved.empty())
-        group.status(Lamp::None, named(t.several, app), {retry});
+        group.status(Lamp::None, s.install.phase == RelayInstallStatus::Phase::Unavailable ?
+                     named(t.several, app) : t.chooseRelay, {retry});
       else if (!s.selected.empty())
         group.status(s.notFound ? Lamp::Failed : Lamp::Busy, named(s.notFound ? t.notFound : t.looking, pc),
                      {retry, cancel});
+      else if (s.install.phase != RelayInstallStatus::Phase::Unavailable) group.status(Lamp::None, t.chooseRelay);
       else if (!s.found.empty()) group.status(Lamp::None, named(t.several, app));
       else if (s.notFound) group.status(Lamp::Failed, named(t.notFound, pc));
       else group.status(Lamp::Busy, named(t.looking, pc));
@@ -466,7 +475,7 @@ void Menu::Impl::layoutRelaySettings(PageLayout& page) {
     group.status(Lamp::Failed, t.saveFailed);
     group.button(text().network.tryAgain, command(MenuCommand::RetryRelaySave));
   }
-  if (s.link == Link::Connected) layoutRelaySharing(page);
+  if (s.link == Link::Connected && !s.onDevice) layoutRelaySharing(page);
   // Keep names in the wrapping part of each row. Actions carry the id,
   // never a position that discovery could change under the pointer.
   auto computers = [&](bool saved, const std::vector<RelayStatus::Found>& pcs, size_t& index) {
@@ -514,6 +523,88 @@ void Menu::Impl::layoutRelaySettings(PageLayout& page) {
   };
   computers(true, s.saved, settingsPages_.savedPcsPage);
   computers(false, s.found, settingsPages_.newPcsPage);
+  if (s.local != RelayStatus::Local::Hidden) layoutLocalRelay(page);
+}
+
+void Menu::Impl::layoutLocalRelay(PageLayout& page) {
+  using Local = RelayStatus::Local;
+  using Sync = RelayStatus::Sync;
+  using Tools = RelayStatus::Tools;
+  const auto& s = view_.relayStatus;
+  const auto& t = text().relay;
+  auto group = page.group(2, t.local);
+  if (s.install.installed.empty()) {
+    layoutRelayInstall(group);
+    return;
+  }
+  if (s.local == Local::Stopping) {
+    group.status(Lamp::Busy, text().loading);
+    return;
+  }
+  if (s.local == Local::Failed) group.status(Lamp::Failed, t.localFailed);
+  if (!s.onDevice) {
+    group.button(s.local == Local::Failed ? text().network.tryAgain : t.useLocal, [this] {
+      RelayPages::show(*this);
+      return MenuCommand{MenuCommand::ChooseLocalRelay};
+    });
+  } else if (!s.progress.empty()) {
+    const bool failed = s.tools == Tools::Failed;
+    group.status(failed ? Lamp::Failed : s.tools == Tools::Ready ? Lamp::Ok : Lamp::Busy, s.progress);
+    if (failed) group.button(text().network.tryAgain, command(MenuCommand::RetryRelayTools));
+  }
+  if (s.recover) group.button(t.recover, [this] {
+    RelayPages::show(*this);
+    return MenuCommand{MenuCommand::RecoverRelayItem};
+  });
+  layoutRelayInstall(group);
+  if (!s.onDevice) return;
+  if (s.sync == Sync::Conflict) group.status(Lamp::Failed, t.localConflict);
+  if (s.sync == Sync::Storage || s.sync == Sync::TooLarge || s.sync == Sync::Failed) {
+    group.status(Lamp::Failed, s.sync == Sync::Storage ? t.storage :
+                               s.sync == Sync::TooLarge ? t.tooLarge : t.localPending);
+    group.button(text().network.tryAgain, command(MenuCommand::RetryLocalSync));
+  }
+}
+
+void Menu::Impl::layoutRelayInstall(GroupLayout& group) {
+  using Phase = RelayInstallStatus::Phase;
+  const auto& t = text().relay;
+  const auto& s = view_.relayStatus;
+  const auto& r = s.install;
+  const bool first = r.installed.empty();
+  const Action cancel{text().cancel, "", command(MenuCommand::CancelRelayInstall)};
+  const Action check{first ? t.getLocal : t.checkLocal, "", command(MenuCommand::CheckRelayRelease)};
+  char line[256];
+  if (first && (r.phase == Phase::Idle || r.phase == Phase::Offer)) group.note(t.localHint, true);
+  switch (r.phase) {
+    case Phase::Unavailable: group.note(t.pcOnly); return;
+    case Phase::Idle:
+      if (first) group.button(check.label, check.action);
+      else group.status(Lamp::None, r.installed, {check});
+      return;
+    case Phase::Checking: group.status(Lamp::Busy, t.checkingLocal, {cancel}); return;
+    case Phase::Offer:
+      std::snprintf(line, sizeof line, t.available, r.version.c_str(), r.mib);
+      group.status(Lamp::None, line);
+      group.buttons({{first ? t.install : t.update, "", command(MenuCommand::InstallRelay), false, true}, cancel});
+      return;
+    case Phase::Downloading:
+      std::snprintf(line, sizeof line, t.downloading, r.percent);
+      group.status(Lamp::Busy, line, {cancel});
+      return;
+    case Phase::Verifying: group.status(Lamp::Busy, t.verifying, {cancel}); return;
+    case Phase::Staged:
+      group.status(Lamp::Ok, named(t.staged, r.installed));
+      return;
+    case Phase::Current: group.status(Lamp::Ok, named(t.upToDate, r.installed), {check}); return;
+    case Phase::Restored: group.status(Lamp::Failed, t.restored); break;
+    case Phase::NoRelease: group.status(Lamp::None, t.noRelease); break;
+    case Phase::Network: group.status(Lamp::Failed, t.checkFailed); break;
+    case Phase::Invalid: group.status(Lamp::Failed, t.invalidRelease); break;
+    case Phase::Storage: group.status(Lamp::Failed, t.installStorage); break;
+    case Phase::Busy: group.status(Lamp::Failed, t.installBusy); break;
+  }
+  group.button(text().network.tryAgain, check.action);
 }
 
 void Menu::Impl::layoutRelaySharing(PageLayout& page) {

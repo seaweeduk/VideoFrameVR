@@ -93,6 +93,11 @@ const deovr::List* Menu::Impl::RelayPages::shownList(Impl& m) {
 double Menu::Impl::RelayPages::layoutNavigation(Impl& m, double y) {
   Button& row = m.navRow(m.text().relay.section, Icon::Computer, m.page_ == Page::Relay, y, false,
                          [&m] { show(m); });
+  if (m.view_.relayStatus.local != RelayStatus::Local::Hidden)
+    row.action = [&m] {
+      show(m);
+      return MenuCommand{MenuCommand::VisitRelay};
+    };
   return y + row.h + kit::kSpacePiece;
 }
 
@@ -172,14 +177,18 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
   const RelayStatus& s = m.view_.relayStatus;
   const RelayStrings& t = m.text().relay;
   std::string status;
-  if (tabs && m.view_.relayLists->reading == RelayLists::Reading::Failed)
+  if (s.onDevice && s.tools != RelayStatus::Tools::Ready)
+    status = s.progress;
+  else if (tabs && m.view_.relayLists->reading == RelayLists::Reading::Failed)
     status = named(t.listsFailed, s.name.empty() ? t.name : s.name);
   else if (list && !list->items.empty() && list->state != deovr::List::State::Ready)
     status = list->state == deovr::List::State::Loading ? m.text().loading : list->message;
   double titleRight = kContentRight;
   if (s.link == RelayStatus::Link::Connected) {
-    Button& pc = m.headerButton(titleRight, s.name.empty() ? t.choosePc : s.name, [&m] { return picker(m); });
-    pc.tooltip = t.choosePc;
+    const auto choose = s.install.phase == RelayInstallStatus::Phase::Unavailable ? t.choosePc : t.chooseRelay;
+    Button& pc = m.headerButton(titleRight, s.onDevice ? t.local : s.name.empty() ? choose : s.name,
+                                [&m] { return picker(m); });
+    pc.tooltip = choose;
     if (pc.w > 460) {
       pc.w = 460;
       pc.x = kContentRight - pc.w;
@@ -187,6 +196,10 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
       pc.tooltip = pc.label;
     }
   }
+  if (s.onDevice && s.tools == RelayStatus::Tools::Failed)
+    m.headerButton(titleRight, m.text().network.tryAgain, [] { return MenuCommand{MenuCommand::RetryRelayTools}; });
+  if (s.recover && s.local != RelayStatus::Local::Stopping)
+    m.headerButton(titleRight, t.recover, [] { return MenuCommand{MenuCommand::RecoverRelayItem}; });
   m.contentTitle(t.section, "", titleRight, status);
   if (tabs) {
     const double right = m.toolsJumps(
@@ -460,15 +473,36 @@ void Menu::Impl::RelayPages::layoutLink(Impl& m) {
   const Notice n = notice(m);
   if (n.heading.empty() || !n.settings) return;
   const NoticeBox box = measure(m, n);
-  Button go = m.textButton(m.text().relay.choosePc, Icon::None, [&m] { return picker(m); });
+  const auto& t = m.text().relay;
+  const auto& s = m.view_.relayStatus;
+  const bool local = s.install.phase != RelayInstallStatus::Phase::Unavailable;
+  Button go = m.textButton(local ? t.chooseRelay : t.choosePc,
+                           Icon::None, [&m] { return picker(m); });
   go.panel = kBrowser;
   go.fontSize = kit::kRowSize;
   go.w = m.textWidth(go.label, kit::kRowSize, false) + 2 * kButtonPadX;
   go.h = kBrowserRowH;
-  go.x = std::round((m.list_.left + m.list_.right - kScrollbarRoom - go.w) / 2);
   go.y = box.buttonY;
   go.radius = kit::kCorner;
+  const bool installed = !s.install.installed.empty();
+  const bool offer = local && (installed || s.install.phase == RelayInstallStatus::Phase::Idle) &&
+                     s.local != RelayStatus::Local::Stopping && !s.onDevice &&
+                     (s.link == RelayStatus::Link::Looking || s.link == RelayStatus::Link::WaitingToRetry);
+  Button start = go;
+  start.label = installed ? t.useLocal : t.getLocal;
+  start.action = [&m, installed] {
+    if (installed) return MenuCommand{MenuCommand::ChooseLocalRelay};
+    picker(m);
+    return MenuCommand{MenuCommand::CheckRelayRelease};
+  };
+  start.w = m.textWidth(start.label, kit::kRowSize, false) + 2 * kButtonPadX;
+  const double width = go.w + (offer ? kit::kSpace + start.w : 0);
+  go.x = std::round((m.list_.left + m.list_.right - kScrollbarRoom - width) / 2);
   m.buttons_.push_back(go);
+  if (offer) {
+    start.x = go.x + go.w + kit::kSpace;
+    m.buttons_.push_back(start);
+  }
 }
 
 Menu::Impl::RelayPages::Notice Menu::Impl::RelayPages::notice(const Impl& m) {
@@ -477,7 +511,7 @@ Menu::Impl::RelayPages::Notice Menu::Impl::RelayPages::notice(const Impl& m) {
   const std::string app = t.name;
   if (!m.view_.relay) return {Icon::Computer, named(t.use, app), "", named(t.hint, app), true};
   const RelayStatus& s = m.view_.relayStatus;
-  const std::string pc = s.name.empty() ? app : s.name;
+  const std::string pc = s.onDevice ? t.local : s.name.empty() ? app : s.name;
   const RelayLists& l = *m.view_.relayLists;
   if (listsOf(m.view_)) {
     if (l.lists->lists.empty()) return {Icon::Computer, named(t.noLists, pc), "", "", false};
@@ -497,6 +531,10 @@ Menu::Impl::RelayPages::Notice Menu::Impl::RelayPages::notice(const Impl& m) {
   switch (s.link) {
     case Link::Off:
     case Link::Looking:
+      if (s.local == RelayStatus::Local::Failed && s.selected.empty())
+        return {Icon::Warning, t.localFailed, "", "", true};
+      if (s.install.phase != RelayInstallStatus::Phase::Unavailable && s.selected.empty())
+        return {Icon::Computer, t.noPc, "", "", true};
       if (s.selected.empty() && (!s.saved.empty() || !s.found.empty()))
         return {Icon::Computer, named(t.several, app), "", "", true};
       if (s.notFound) return {Icon::Computer, named(t.notFound, pc), "", "", true};
