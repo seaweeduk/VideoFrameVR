@@ -46,9 +46,25 @@ struct MovieTvMenu {
 struct Menu::Impl::MovieTvPages {
   static void nearby(Impl& m, GroupLayout& group, const MovieTvView::Nearby& found,
                      std::function<MenuCommand(MovieTvView::Nearby::Suggestion)> pick);
+  struct Login {
+    static void syncRelink(Impl& m, const MovieTvView& view);
+    static MenuCommand find(Impl& m);
+    static MenuCommand submit(Impl& m, bool quick = false);
+    static void layout(Impl& m, const MovieTvService& service);
+    static MenuCommand saveName(Impl& m);
+    static void rename(Impl& m, const MovieTvView::Server& server, const std::string& service,
+                       const std::string& heading);
+    static void close(Impl& m);
+    static void focus(Impl& m, MovieTvSettings::Form::Step step);
+   private:
+    static MenuCommand check(Impl& m, MovieTvView::Nearby::Suggestion suggestion = {}, const std::string& host = {});
+    static void nearby(Impl& m, GroupLayout& group);
+    static void target(Impl& m, GroupLayout& group, bool discover);
+    static void credentials(Impl& m, GroupLayout& group, const MovieTvView::Checked& checked);
+  };
   static void sources(Impl& m, std::vector<NavSource>& out);
   static void show(Impl& m, const std::string& serverId);
-  static Action relink(Impl& m, const std::string& serverId);
+  static Action relink(Impl& m, const std::string& serverId, const MovieTvAbilities& can);
   static void start(Impl& m, const MovieTvView::Server& server);
   static void changed(Impl& m);
   static void openLibrary(Impl& m, const MovieTvLibrary& library);
@@ -114,6 +130,7 @@ struct Menu::Impl::MovieTvPages {
   static constexpr double kRatingW = 196;
   static double titleRating(Impl& m, const MovieTvItem& item, double x, double y, bool alignRight);
   static Button& watchedButton(Impl& m, const MovieTvItem& item, bool all);
+  static Button& favoriteButton(Impl& m, const MovieTvItem& item);
   static constexpr double kTitlePosterW = 360, kTitlePosterH = 540, kFileDetailsW = 440;
   static constexpr double kVersionCaretRoom = 36;
   static constexpr int kFilmSize = 48, kLongFilmSize = 40;

@@ -5,8 +5,10 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -48,10 +50,16 @@ struct MovieTvEdit {
   std::string version;  // an Offline watch must not sync to a replacement file
 };
 
+// Frozen by item ID while an edit is pending. Null means no group recorded.
+// An empty map preserves rejected group evidence until a clean refresh.
+using MovieTvSiblings = std::shared_ptr<const std::map<std::string, MovieTvBookmark>>;
+
 struct MovieTvProgress {
+  static constexpr std::size_t kMaxSiblings = 31;
   uint64_t revision = 0;
   MovieTvBookmark baseline;
   std::optional<MovieTvEdit> pending;
+  MovieTvSiblings siblings = {};
 };
 
 // Offline's worker owns the files. The queue stores just the selected

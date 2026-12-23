@@ -187,12 +187,14 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleMenu: return "ToggleMenu";
     case C::SetPin: return "SetPin";
     case C::DiscoverMovieTv: return "DiscoverMovieTv";
+    case C::CheckMovieTv: return "CheckMovieTv";
     case C::SignInMovieTv: return "SignInMovieTv";
     case C::PlayMovieTv: return "PlayMovieTv";
     case C::DownloadMovieTv: return "DownloadMovieTv";
     case C::DeleteMovieTv: return "DeleteMovieTv";
     case C::RateMovieTv: return "RateMovieTv";
     case C::MarkMovieTv: return "MarkMovieTv";
+    case C::FavoriteMovieTv: return "FavoriteMovieTv";
     case C::SetMovieTvStream: return "SetMovieTvStream";
     case C::SetMovieTvMode: return "SetMovieTvMode";
     case C::ChooseMovieTv: return "ChooseMovieTv";
@@ -309,11 +311,45 @@ bool changeValid(const StreamChange& change) {
 }
 
 bool movieId(const std::string& id) {
-  return !id.empty() && plainText(id, 1024) && id.find_first_of("/\\") == std::string::npos;
+  return plainText(id, 1024) && id.find_first_not_of(' ') != std::string::npos &&
+         id.find_first_of("/\\") == std::string::npos;
 }
 
 bool localId(const std::string& id) {
   return id.size() == 32 && id.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+bool loginValid(const MenuCommand& c) {
+  using Login = MovieTvLogin;
+  if (!c.login || !movieId(c.login->service) || c.login->service.find(' ') != std::string::npos ||
+      !c.path.empty() || c.value || c.movie || c.stream || c.streamSetting || c.movieTvAlias ||
+      c.movieDelete || c.skipGeneration) return false;
+  const auto& method = c.login->method;
+  const auto field = [](const std::string& text, size_t max) {
+    return plainText(text, max) && text.find_first_not_of(' ') != std::string::npos;
+  };
+  if (c.type == MenuCommand::DiscoverMovieTv)
+    return !c.option && std::holds_alternative<Login::Discover>(method);
+  if (c.type == MenuCommand::CheckMovieTv) {
+    const auto* check = std::get_if<Login::Check>(&method);
+    if (!check || c.option || !plainText(check->unverifiedHost, 4096)) return false;
+    if (auto* nearby = std::get_if<Login::Nearby>(&check->target)) return localId(nearby->id);
+    if (auto* saved = std::get_if<Login::Saved>(&check->target))
+      return localId(saved->id) && (saved->address ? field(*saved->address, 4096) : check->unverifiedHost.empty());
+    return field(std::get<Login::Address>(check->target).address, 4096);
+  }
+  if (auto* token = std::get_if<Login::Token>(&method))
+    return field(token->address, 4096) && field(token->token, 8192) && plainText(token->unverifiedHost, 4096) &&
+           c.option >= 0 && c.option <= static_cast<int>(MovieTvMode::Direct);
+  if (c.option) return false;
+  if (auto* link = std::get_if<Login::Link>(&method))
+    return link->nearby.empty() || localId(link->nearby);
+  const auto* at = std::get_if<Login::At>(&method);
+  if (!at) return false;
+  if (auto* password = std::get_if<Login::Password>(&at->credentials))
+    if (!field(password->username, 1024) || !plainText(password->password, 8192)) return false;
+  if (auto* checked = std::get_if<Login::Checked>(&at->target)) return localId(checked->id);
+  return field(std::get<Login::Address>(at->target).address, 4096);
 }
 
 bool settingValid(const StreamSetting& setting) {
@@ -430,35 +466,26 @@ bool commandInRange(const MenuCommand& c) {
       return openValid(c.open);
     case C::DeleteMovieTv:
       return c.movieDelete && !c.movie && c.path.empty() && !c.option && !v;
-    case C::RateMovieTv: case C::MarkMovieTv:
+    case C::RateMovieTv: case C::MarkMovieTv: case C::FavoriteMovieTv:
       if (c.type == C::RateMovieTv ? !within(v, 0, 5) || int(2 * v) != 2 * v : v != 0 && v != 1)
         return false;
-      [[fallthrough]];
+      return c.movie && movieId(c.movie->server) && movieId(c.movie->item) && c.movie->version.empty() &&
+             !c.movie->fromStart && !c.movie->offlineOnly && !c.movie->playlist && c.path.empty() &&
+             !c.option && !c.login && !c.stream && !c.streamSetting;
     case C::PlayMovieTv: case C::DownloadMovieTv: {
-      if (!c.movie || c.movie->server.empty() || c.movie->item.empty()) return false;
+      if (!c.movie || c.option || v || c.login || c.stream || c.streamSetting) return false;
       const auto& p = *c.movie;
+      if (!movieId(p.server) || !movieId(p.item) || (!p.version.empty() && !movieId(p.version))) return false;
       if (c.type == C::DownloadMovieTv || p.offlineOnly) {
-        if (!movieId(p.server) || !movieId(p.item) || !movieId(p.version) || p.playlist || c.option || v)
-          return false;
+        if (p.version.empty() || p.playlist) return false;
         if (p.offlineOnly) return c.type == C::PlayMovieTv && c.path.empty();
         return !p.fromStart && !c.path.empty() && c.path.front() == '/' && plainText(c.path, 4096);
       }
-      return !p.playlist || (c.type == C::PlayMovieTv && !p.playlist->playlist.empty() &&
-                             p.playlist->position >= 0);
+      return c.path.empty() && (!p.playlist || (movieId(p.playlist->playlist) && p.playlist->position >= 0 &&
+                                (p.playlist->entry.empty() || movieId(p.playlist->entry))));
     }
-    case C::DiscoverMovieTv: case C::SignInMovieTv: {
-      if (!c.login || !movieId(c.login->service) || c.login->service.find(' ') != std::string::npos ||
-          !c.path.empty() || v || c.movie || c.stream || c.streamSetting || c.movieTvAlias ||
-          c.movieDelete || c.skipGeneration) return false;
-      const auto& login = *c.login;
-      if (login.address.empty())
-        return login.token.empty() && login.unverifiedHost.empty() && !c.option &&
-               (login.nearby.empty() || (c.type == C::SignInMovieTv && localId(login.nearby)));
-      if (c.type == C::DiscoverMovieTv || !login.nearby.empty()) return false;
-      return plainText(login.address, 4096) && login.address.find_first_not_of(' ') != std::string::npos &&
-             plainText(login.token, 8192) && login.token.find_first_not_of(' ') != std::string::npos &&
-             c.option >= 0 && c.option <= static_cast<int>(MovieTvMode::Direct);
-    }
+    case C::DiscoverMovieTv: case C::CheckMovieTv: case C::SignInMovieTv:
+      return loginValid(c);
     case C::RenameMovieTv:
       if (c.option || !c.movieTvAlias || !parseMovieTvAlias(*c.movieTvAlias)) return false;
       [[fallthrough]];
@@ -473,7 +500,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::ForgetMovieTv:
       return movieId(c.path) && (c.option == 0 || c.option == 1);
     case C::CancelMovieTv: case C::RetryMovieTvSave:
-      return true;
+      return c.path.empty() && !c.option && !v && !c.login && !c.movie && !c.stream && !c.streamSetting;
     case C::SkipSegment:
       return c.skipGeneration != 0 && c.value == 0 && c.option == 0 && c.path.empty();
     // Any value: none, or one its handler keeps in range itself.

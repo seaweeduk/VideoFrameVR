@@ -1,9 +1,9 @@
 #include "menu_movietv.h"
 
 #include "app_dirs.h"
+#include "menu_parts.h"
 #include "menu_sources.h"
 #include "menu_movietv_settings.h"
-#include "menu_parts.h"
 #include "menu_style.h"
 
 #include <algorithm>
@@ -138,11 +138,13 @@ void Menu::Impl::MovieTvPages::nearby(Impl& m, GroupLayout& group, const View::N
                  {m.text().movieTv.moreServers, "", page(first + count), first + count >= list.size()}});
 }
 
-Menu::Impl::Action Menu::Impl::MovieTvPages::relink(Impl& m, const std::string& serverId) {
+Menu::Impl::Action Menu::Impl::MovieTvPages::relink(Impl& m, const std::string& serverId,
+                                                  const MovieTvAbilities& can) {
+  const auto& t = m.text().movieTv;
   const auto& setup = m.view_.movieTv->setup;
   const bool busy = std::holds_alternative<View::Linking>(setup) || std::holds_alternative<View::Code>(setup) ||
                     std::holds_alternative<View::Choose>(setup);
-  return {m.text().movieTv.linkAgain, "", [&m, serverId] {
+  return {can.addressPassword ? t.signInAgain : t.linkAgain, "", [&m, serverId] {
     MovieTvSettings next;
     const auto* row = next.selectSaved(*m.view_.movieTv, serverId);
     if (!row || !std::holds_alternative<View::NeedsSignIn>(row->connection)) return MenuCommand{};
@@ -253,6 +255,56 @@ MenuCommand Menu::Impl::MovieTvPages::closeReview(Impl& m, const MovieTvReview& 
   return command;
 }
 
+// A film has a line of its own. A show shares the line with its facts,
+// which stop just before the label's left edge.
+double Menu::Impl::MovieTvPages::titleRating(Impl& m, const MovieTvItem& item, double x, double y,
+                                            bool alignRight) {
+  const char* label = m.text().movieTv.yourRating;
+  const double lead = m.textWidth(label, kHintSize, false) + kit::kSpace;
+  if (alignRight) x -= lead + kRatingW;
+  m.addLabel(x, y, lead, kit::kGroupTitle, label, kHintSize, true);
+  auto stars = m.ratingButton(item.id, item.userRating, kBrowser, x + lead, y, kRatingW / 5, kit::kGroupTitle);
+  stars.ratingCommand = rate;
+  m.buttons_.push_back(std::move(stars));
+  return x;
+}
+
+Menu::Impl::Button& Menu::Impl::MovieTvPages::watchedButton(Impl& m, const MovieTvItem& item, bool all) {
+  const auto& t = m.text().movieTv;
+  auto& b = m.buttons_.emplace_back();
+  b.panel = kBrowser;
+  b.part = PartKind::Dialog;
+  b.label = item.watched ? (all ? t.allWatched : t.watched) : (all ? t.markAllWatched : t.markWatched);
+  b.tooltip = item.watched ? (all ? t.markAllUnwatched : t.markUnwatched) : b.label;
+  b.latched = item.watched;
+  if (item.watched) b.icon = Icon::Check;
+  b.fontSize = kit::kRowSize;
+  b.h = kit::kDialogButtonH;
+  b.w = m.textWidth(b.label, b.fontSize, false) + 2 * kButtonPadX + (item.watched ? kit::kGroupTitle : 0);
+  b.action = [&m, id = item.id, watched = !item.watched] { return mark(m, id, watched); };
+  return b;
+}
+
+Menu::Impl::Button& Menu::Impl::MovieTvPages::favoriteButton(Impl& m, const MovieTvItem& item) {
+  const auto& t = m.text().movieTv;
+  auto& b = m.buttons_.emplace_back();
+  b.panel = kBrowser;
+  b.part = PartKind::Dialog;
+  b.label = t.favorite;
+  b.tooltip = item.favorite ? t.removeFavorite : t.addFavorite;
+  b.latched = item.favorite;
+  if (item.favorite) b.icon = Icon::Check;
+  b.fontSize = kit::kRowSize;
+  b.h = kit::kDialogButtonH;
+  b.w = m.textWidth(b.label, b.fontSize, false) + 2 * kButtonPadX + kit::kGroupTitle;
+  b.action = [server = state(m).serverId, id = item.id, add = !item.favorite] {
+    MenuCommand c{MenuCommand::FavoriteMovieTv, add ? 1.0 : 0.0};
+    c.movie = std::make_shared<MovieTvPlay>(MovieTvPlay{server, id});
+    return c;
+  };
+  return b;
+}
+
 MenuCommand Menu::Impl::MovieTvPages::rate(Impl& m, const std::string& item, float stars) {
   MenuCommand c{MenuCommand::RateMovieTv, stars};
   c.movie = std::make_shared<MovieTvPlay>(MovieTvPlay{state(m).serverId, item});
@@ -301,6 +353,9 @@ void Menu::Impl::MovieTvPages::syncPictures(MovieTvMenu& st, const View::Server*
 
 // Settings can clear pictures or replace the connection while the page is away.
 void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
+  if (m.page_ == Page::Settings && m.settingsPages_.section == SettingsSection::MovieTv &&
+      (view.movieTv->relink || !m.settingsPages_.movieTv.form.relink.empty()))
+    Login::syncRelink(m, *view.movieTv);
   if (view.movieTv->revision != m.view_.movieTv->revision) {
     if (m.movieTv_) {
       const auto* current = server(m, view);
@@ -377,8 +432,9 @@ void Menu::Impl::MovieTvPages::layout(Impl& m) {
   const auto* connected = connection(s);
   if (std::holds_alternative<MovieTvStack::Home>(screen)) {
     double right = kContentRight;
-    if (std::holds_alternative<View::NeedsSignIn>(s->connection) && !abilities(m).linkSite.empty()) {
-      auto action = relink(m, s->id);
+    const auto& can = abilities(m);
+    if (std::holds_alternative<View::NeedsSignIn>(s->connection) && (can.addressPassword || !can.linkSite.empty())) {
+      auto action = relink(m, s->id, can);
       m.headerButton(right, action.label, std::move(action.action), action.primary).disabled = action.disabled;
     }
     if (connected && connected->home) {

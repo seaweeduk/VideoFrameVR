@@ -54,6 +54,7 @@ struct MovieTvServer {
   bool shared = false;
   std::optional<StreamPresets> presets = {};  // verified suggestions for this connection only; empty list means none
   std::string alias;  // local display only; name is the last name reported by the server
+  std::string loginName;  // optional hint from a verified login, never a viewer ID
 };
 
 struct MovieTvDelivery {
@@ -65,9 +66,12 @@ struct MovieTvDelivery {
     enum class Scope { Part, Title };
     Scope scope = Scope::Part;  // Title only for a verified joined stream
     uint16_t tunnelPort = 0;  // loopback only, lifetime held by lease
+    // Install the 401 handler and optional byte counter before the first player read.
+    std::function<void(std::function<void()>, std::shared_ptr<std::atomic<uint64_t>>)> activateBridge = {};
   };
   std::optional<Hls> hls;  // absent: open file through the original reader
   std::vector<StreamQuality> qualities;  // choices for this version
+  PlaybackReporter::Target target;  // absent for title-wide reports
 };
 
 // One download attempt, including the fresh detail used to authorize it.
@@ -75,6 +79,7 @@ struct MovieTvDelivery {
 struct MovieTvOriginal {
   MovieTvTitle title;
   MovieTvFile file;
+  MovieTvSiblings siblings = {};
 };
 
 // Stateless protocol implementations. Each blocking call runs on a worker
@@ -90,11 +95,21 @@ class MovieTvClient {
   // A link code returns the account's servers. A typed address returns
   // one candidate. Neither is saved until connect verifies its identity.
   virtual MovieTvResult<Candidates> signIn(const MovieTvLogin& login, const std::string& deviceId,
-                                            ShowCode show, const std::atomic<bool>& cancel) const = 0;
+                                            ShowCode show, const std::atomic<bool>& cancel) const;
   // Unverified suggestions. For link codes, base is display-only and
   // machineId can only select a server returned by the account.
   struct Found { std::string base, machineId, name; };
   virtual MovieTvResult<std::vector<Found>> discover(MovieTvBrowse::Cancel cancel) const;
+  // Inspect a suggested address anonymously before offering credentials.
+  // Only the owner keeps the checked server.
+  struct Checked {
+    MovieTvServer server;
+    bool quickConnect = false;
+  };
+  virtual MovieTvResult<Checked> inspect(const Found& target, const std::string& unverifiedHost,
+                                         MovieTvBrowse::Cancel cancel) const;
+  virtual MovieTvResult<Candidates> signInAt(Checked target, const MovieTvLogin::Credentials& credentials,
+                                             ShowCode show, MovieTvBrowse::Cancel cancel) const;
   struct Ready {
     MovieTvServer server;  // with the verified server and account identity
     MovieTvOrigin origin;
@@ -123,6 +138,10 @@ class MovieTvClient {
   virtual std::optional<MovieTvError> report(const MovieTvServer& server, const MovieTvOrigin& origin,
                                               const MovieTvPlay& play, const PlaybackReporter::Report& event,
                                               MovieTvBrowse::Cancel cancel) const = 0;
+  // Empty when title detail is authoritative. A failed read is never a zero bookmark.
+  using BookmarkReader = std::function<MovieTvResult<MovieTvBookmark>(
+      const MovieTvServer&, const MovieTvOrigin&, const std::string& item, MovieTvBrowse::Cancel)>;
+  virtual BookmarkReader bookmarkReader() const { return {}; }
   virtual std::optional<MovieTvError> saveProgress(const MovieTvServer& server, const MovieTvOrigin& origin,
                                                    const MovieTvPlay& play, const MovieTvEdit& edit,
                                                    MovieTvBrowse::Cancel cancel) const = 0;
@@ -150,6 +169,12 @@ class MovieTvClient {
   virtual MovieTvResult<MovieTvFile> download(
       const MovieTvServer& server, const MovieTvOrigin& origin, const MovieTvTitle& title,
       const std::string& version, const Decodes& decodes, MovieTvBrowse::Cancel cancel) const = 0;
+  // Resolve markers once per open, even when the selected version needs several inputs.
+  virtual MovieTvResult<TitleTimeline> timeline(const MovieTvServer&, const MovieTvOrigin&,
+                                                const MovieTvTitle& title, const MovieTvVersion&,
+                                                MovieTvBrowse::Cancel) const {
+    return title.timeline;
+  }
   // Bind the chosen version once. Only the returned reader does I/O.
   using Preview = std::function<MovieTvPreview::Result(
       const MovieTvServer&, const MovieTvOrigin&, const MovieTvPart&,

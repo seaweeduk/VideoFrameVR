@@ -22,6 +22,7 @@ MovieTvResult<StreamPlan> planStream(const MovieTvVersion& version, const MovieT
 
 // Can the selected file play here without any help from the server?
 // Used both for a title's Download offer and for the worker's fresh check.
-MovieTvResult<StreamPlan> planDownload(const MovieTvVersion& version, const Decodes& decodes);
+MovieTvResult<StreamPlan> planDownload(const MovieTvVersion& version, const Decodes& decodes,
+                                      const MovieTvAbilities& abilities);
 
 bool canPlayVideo(const DecodeLimits& limits, const MovieTvTrack& video, int width, int height);

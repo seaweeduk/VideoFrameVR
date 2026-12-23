@@ -1395,10 +1395,14 @@ struct ScriptStrings {
 // Movie and TV servers: home, connection state and Settings.
 struct MovieTvStrings {
   const char* continueWatching;
+  const char* nextUp;
   const char* recentMovies;
   const char* recentShows;
   const char* libraries;
   const char* emptyHome;
+  const char* favorite;
+  const char* addFavorite;
+  const char* removeFavorite;
   const char* watched;
   const char* allWatched;
   const char* markWatched;
@@ -1411,6 +1415,7 @@ struct MovieTvStrings {
   const char* watchStatus;
   const char* notWatched;
   const char* inProgress;
+  const char* favorites;
   const char* fourStarsUp;
   const char* threeStarsUp;
   const char* anyRating;
@@ -1425,6 +1430,15 @@ struct MovieTvStrings {
   const char* decade;
   const char* ageRating;
   const char* resolution;
+  const char* sd;
+  const char* hd;
+  const char* fourK;
+  const char* threeD;
+  const char* hasSubtitles;
+  const char* tags;
+  const char* seriesStatus;
+  const char* continuing;
+  const char* ended;
   const char* studio;
   const char* network;
   const char* soundLanguage;
@@ -1434,12 +1448,23 @@ struct MovieTvStrings {
   const char* audioCodec;
   const char* subtitleCodec;
   const char* unmatched;
+  const char* sortTitle;
+  const char* releaseDate;
+  const char* dateAdded;
+  const char* dateWatched;
+  const char* runtime;
   const char* mostPlayed;
   const char* random;
   const char* shuffleAgain;
   const char* latestEpisode;
+  const char* titles;
+  const char* movies;
+  const char* shows;
+  const char* videos;
+  const char* people;
   const char* collections;
   const char* playlists;
+  const char* unsupportedItem;
   const char* castAndCrew;
   const char* genresAndTags;
   const char* cast;
@@ -1518,6 +1543,13 @@ struct MovieTvStrings {
   const char* wrongAccount;
   const char* enterCode;  // printf: site
   const char* findServer;
+  const char* enterAddress;
+  const char* addressHint;
+  const char* signInAgain;
+  const char* passwordHint;
+  const char* quickConnect;
+  const char* quickConnectHint;
+  const char* quickConnectFailed;
   const char* chooseServer;
   const char* moreServers;
   const char* manual;
@@ -1526,6 +1558,7 @@ struct MovieTvStrings {
   const char* certificate;  // printf: host
   const char* risk;
   const char* refused;
+  const char* accessDenied;
   const char* wrongServer;
   const char* invalidAddress;
   const char* useLink;

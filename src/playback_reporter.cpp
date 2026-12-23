@@ -73,6 +73,7 @@ void PlaybackReporter::send(Event event) {
     std::lock_guard lock(queue_->mutex);
     queue_->jobs.push_back({sink_, current_});
   }
+  current_.departing.reset();
   queue_->wake.notify_one();
 }
 
@@ -94,12 +95,29 @@ void PlaybackReporter::stop() {
 
 void PlaybackReporter::update(const Frame& frame) {
   const PlaybackStatus& s = frame.status;
-  if (watch_ == Watch::Idle || !s.video || s.loading || s.failure != PlaybackFailure::None) return;
+  if (watch_ == Watch::Idle || !s.video || s.failure != PlaybackFailure::None) return;
+  // During a crossing the player already wants the next file. Keep the
+  // outgoing position until a picture actually arrives, even on Quit.
+  if (frame.partEnded && current_.target) {
+    current_.position = current_.target->span.end;
+    return;
+  }
+  if (s.loading) return;
   const bool start = watch_ == Watch::WaitingForPicture;
   if (start && !frame.opened) return;
   if (start) watch_ = Watch::Watching;
 
   bool changed = current_.paused != s.paused;
+  if (frame.opened && frame.presented) {
+    const auto& old = current_.target;
+    const auto& next = frame.presented;
+    if (old && (old->item != next->item || old->source != next->source)) {
+      current_.departing = Departure{old, current_.position, current_.paused};
+      current_.position.reset();
+    }
+    changed |= current_.departing.has_value() || (old && old->session != next->session);
+    current_.target = next;
+  }
   current_.paused = s.paused;
   if (s.duration > 0 && std::isfinite(s.duration)) current_.duration = s.duration;
   if (s.seeking) {
@@ -115,6 +133,7 @@ void PlaybackReporter::update(const Frame& frame) {
   const auto now = std::chrono::steady_clock::now();
   if (start) send(Event::Start);
   if (s.ended && !s.seeking && !s.buffering) {
+    if (current_.departing) send(Event::Progress);
     current_.finished = true;
     stop();
     return;

@@ -182,7 +182,7 @@ void Menu::Impl::MovieTvPages::scrollLetter(Impl& m) {
   const double position = list.offset + list.fraction;
   bool visible = false;
   if (at && position > 0 && position < list.count - list.rows && !m.openList_.any() &&
-      !m.holding<ListDrag>() && !m.holding<ScrollbarPress>() && grid &&
+      !m.holding<ListDrag>() && !m.holding<ScrollbarPress>() && grid && !grid->folders &&
       grid->list.query().source == Source::Library && titleOrder(grid->list)) {
     if (st.letterRun) visible = st.letterRun->advance(at, position);
     else st.letterRun = MovieTvMenu::LetterRun{at, position};
@@ -299,7 +299,7 @@ void Menu::Impl::MovieTvPages::libraryTools(Impl& m, MovieTvStack::Grid& grid) {
   }
   if (list.query().source != Source::Library) return;
   if (list.browse().search) searchButton(m, right, kBrowserToolsY);
-  if (abilities(m).collections)
+  if (!grid.folders && abilities(m).collections)
     m.headerButton(right, t.collections, [&m, section = list.query().id] {
       openList(m, m.text().movieTv.collections, {Source::Collections, section});
       return MenuCommand{};

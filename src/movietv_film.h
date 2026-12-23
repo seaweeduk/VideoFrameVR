@@ -3,11 +3,10 @@
 #include "movietv.h"
 #include "movietv_job.h"
 
-// One entry in the navigation stack. Progress belongs to the title, even
-// when the viewer chooses a different file.
+// The open row stays put when a different cut has its own bookmark.
 struct MovieTvFilm {
   MovieTvTitle title;
-  size_t selected = 0;
+  std::string selected;
   bool choosing = false;
   bool more = false;
 
@@ -19,13 +18,15 @@ struct MovieTvFilm {
   bool matches(const MovieTvDeleteReview& review) const;
   bool updateDelete();
 
-  const MovieTvVersion* version() const {
-    return selected < title.versions.size() ? &title.versions[selected] : nullptr;
+  explicit MovieTvFilm(MovieTvTitle detail) : title(std::move(detail)) {
+    if (const auto* initial = title.version({})) selected = initial->id;
   }
 
-  void choose(size_t index) {
+  const MovieTvVersion* version() const { return title.version(selected); }
+
+  void choose(const std::string& id) {
     deletion = {};
-    if (index < title.versions.size()) selected = index;
+    if (title.version(id)) selected = id;
     choosing = false;
   }
 };

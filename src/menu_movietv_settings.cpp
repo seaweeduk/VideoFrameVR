@@ -7,6 +7,7 @@
 #include "stream_provider.h"
 
 #include <algorithm>
+#include <type_traits>
 
 namespace {
 
@@ -56,13 +57,6 @@ std::string bitrate(int kbps) {
   return rate + " Mb/s";
 }
 
-std::string hidden(const std::string& token) {
-  std::string dots;
-  for (unsigned char c : token)
-    if ((c & 0xc0) != 0x80) dots += "•";
-  return dots;
-}
-
 // Number like-named accounts in list order, including offline ones. Keep
 // the number first so it survives the navigation row's middle ellipsis.
 template <class Server>
@@ -71,6 +65,8 @@ std::string accountName(const std::vector<Server>& rows, const Server& server, b
   bool duplicate = false;
   size_t count = 0, number = 0;
   for (const auto& row : rows) {
+    if constexpr (std::is_same_v<Server, View::Server>)
+      if (row.service != server.service) continue;
     if (row.displayName() != server.displayName()) continue;
     if (row.id != server.id) duplicate = true;
     if (row.shared != server.shared) continue;
@@ -90,6 +86,23 @@ const char* modeName(Mode mode) {
 }
 
 }  // namespace
+
+bool MovieTvSettings::Form::matchesTypedHost(const std::string& host) const {
+  if (host.find(':') == std::string::npos) return host == stashHost(address);
+
+  // The transfer can compress a typed IPv6 literal, e.g. 0:0:0:0:0:0:0:1 to ::1.
+  const auto first = address.find_first_not_of(' ');
+  if (first == std::string::npos) return false;
+  const auto origin = server_http::baseOrigin(address.substr(first, address.find_last_not_of(' ') - first + 1));
+  return origin.scheme == "https" && origin.host == host;
+}
+
+std::string MovieTvSettings::Form::masked() const {
+  std::string dots;
+  for (unsigned char c : secret)
+    if ((c & 0xc0) != 0x80) dots += "•";
+  return dots;
+}
 
 std::string movieTvServerName(const View& view, const View::Server& server) {
   const auto* service = serviceFor(view, server.service);
@@ -138,6 +151,7 @@ std::string movieTvErrorText(const MovieTvError& error) {
   switch (error.reason) {
     case Reason::Unreachable: return t.away;
     case Reason::Refused: return t.refused;
+    case Reason::AccessDenied: return t.accessDenied;
     case Reason::Certificate: return withName(t.certificate, error.detail);
     case Reason::TooOld: return withName(t.tooOld, error.detail);
     case Reason::WrongServer: return t.wrongServer;
@@ -268,14 +282,12 @@ struct Menu::Impl::MovieTvSection {
 
   static auto link(Impl& m, const std::string& service, const std::string& nearby = {}) {
     return [&m, service, nearby] {
-      close(m);
+      MovieTvPages::Login::close(m);
       auto& state = m.settingsPages_.movieTv;
       state.service = service;
       state.choiceId.clear();
       state.forget.reset();
-      MovieTvLogin login{service};
-      login.nearby = nearby;
-      return signIn(std::move(login));
+      return signIn({service, MovieTvLogin::Link{nearby}});
     };
   }
 
@@ -285,17 +297,11 @@ struct Menu::Impl::MovieTvSection {
       state.service = service;
       state.forget.reset();
       state.form = {};
-      state.form.login.service = service;
+      state.form.service = service;
       m.settingsPages_.panel = SettingsPanel::MovieTvLogin;
-      m.editing_ = !discover;
       m.pageScroll_ = 0;
-      m.dirty_ = true;
-      if (discover) {
-        state.form.step = Form::Finding;
-        MenuCommand command{MenuCommand::DiscoverMovieTv};
-        command.login = std::make_shared<const MovieTvLogin>(state.form.login);
-        return command;
-      }
+      if (discover) return MovieTvPages::Login::find(m);
+      MovieTvPages::Login::focus(m, Form::Address);
       if (!std::holds_alternative<View::Idle>(m.view_.movieTv->setup))
         return MenuCommand{MenuCommand::CancelMovieTv};
       return MenuCommand{};
@@ -319,7 +325,8 @@ struct Menu::Impl::MovieTvSection {
       }).disable(busy);
     }
     if (const auto* code = std::get_if<View::Code>(&view.setup)) {
-      group.status(Lamp::Busy, withName(t.enterCode, service.abilities.linkSite));
+      group.status(Lamp::Busy, code->where == View::Code::Where::QuickConnect
+                                   ? t.quickConnectHint : withName(t.enterCode, service.abilities.linkSite));
       const auto box = group.room(kit::kRowStep);
       m.addLabel(box.x + kit::kSpace, box.y, box.w - 2 * kit::kSpace, box.h, code->code, 44);
     } else if (busy) {
@@ -332,12 +339,17 @@ struct Menu::Impl::MovieTvSection {
     if (const auto* error = std::get_if<MovieTvError>(&view.setup);
         error && error->reason != MovieTvError::Reason::SaveFailed)
       group.status(Lamp::Failed, movieTvErrorText(*error));
-    if (service.abilities.discovery)
+    if (service.abilities.discovery && !service.abilities.linkSite.empty())
       group.button(t.findServer, enterAddress(m, service.id, true));
     if (!service.abilities.linkSite.empty())
       group.buttons({{t.link, "", link(m, service.id), false, true}});
     if (service.abilities.addressToken)
       group.button(t.manual, enterAddress(m, service.id));
+    if (service.abilities.addressPassword) {
+      const bool discover = service.abilities.discovery;
+      group.buttons({{discover ? t.findServer : t.enterAddress, "",
+                      enterAddress(m, service.id, discover), false, true}});
+    }
   }
 
   static void nearby(Impl& m, PageLayout& page, const MovieTvService& service) {
@@ -358,7 +370,7 @@ struct Menu::Impl::MovieTvSection {
     actions.buttons({{t.link, "", link(m, service.id), false, true}});
     if (service.abilities.addressToken) actions.button(t.manual, enterAddress(m, service.id));
     actions.button(m.text().cancel, [&m] {
-      close(m);
+      MovieTvPages::Login::close(m);
       return MenuCommand{MenuCommand::CancelMovieTv};
     });
   }
@@ -454,9 +466,8 @@ struct Menu::Impl::MovieTvSection {
       state.form.alias = alias;
       m.settingsPages_.panel = SettingsPanel::MovieTvLogin;
       m.pageScroll_ = 0;
-      m.cursor_ = {};
       m.openList_.close();
-      focus(m, Form::Rename);
+      MovieTvPages::Login::focus(m, Form::Rename);
       return MenuCommand{};
     };
     auto status = page.group(1, service ? service->name : server.service,
@@ -465,8 +476,8 @@ struct Menu::Impl::MovieTvSection {
     const Lamp lamp = off ? Lamp::None : connected ? Lamp::Ok : checking ? Lamp::Busy : Lamp::Failed;
     std::vector<Action> retry;
     auto message = movieTvConnectionText(connection);
-    if (relink && service && !service->abilities.linkSite.empty())
-      retry.push_back(MovieTvPages::relink(m, id));
+    if (relink && service && (service->abilities.addressPassword || !service->abilities.linkSite.empty()))
+      retry.push_back(MovieTvPages::relink(m, id, service->abilities));
     else if (policy && connected) {
       const auto route = connected->route;
       if (route == MovieTvRoute::Relay)
@@ -485,13 +496,15 @@ struct Menu::Impl::MovieTvSection {
       });
       remote(page, 1);
     }
-    if (server.preferences) {
+    if (server.preferences && service && service->abilities.streamQuality) {
       auto stream = page.group(2, m.text().streamQuality);
       quality(m, stream, server);
     }
     auto group = page.group(2, name);
     if (!relink && service && !service->abilities.linkSite.empty())
       group.buttons({{t.linkAgain, "", link(m, server.service), busy}});
+    if (!relink && service && service->abilities.addressPassword)
+      group.buttons({{t.signInAgain, "", enterAddress(m, server.service, service->abilities.discovery), busy}});
     group.buttons({{t.clearPictures, t.clearHint, send(MenuCommand::ClearMovieTvPictures, id)}});
     if (m.settingsPages_.movieTv.forget == id) {
       const bool downloads = service && service->abilities.downloads;
@@ -518,68 +531,17 @@ struct Menu::Impl::MovieTvSection {
     }
   }
 
-  static void close(Impl& m) {
-    m.settingsPages_.panel = SettingsPanel::Sections;
-    m.settingsPages_.movieTv.form = {};
-    m.cursor_ = {};
-    m.editing_ = false;
-    m.dirty_ = true;
-  }
-
-  static void focus(Impl& m, Form::Step step) {
-    m.settingsPages_.movieTv.form.step = step;
-    m.editing_ = true;
-    m.dirty_ = true;
-  }
-
-  static MenuCommand saveName(Impl& m) {
-    const auto& form = m.settingsPages_.movieTv.form;
-    if (form.step != Form::Rename) return {};
-    MenuCommand c{MenuCommand::RenameMovieTv};
-    c.path = form.server;
-    c.movieTvAlias = std::make_shared<const std::string>(form.alias);
-    close(m);
-    return c;
-  }
-
-  static void rename(Impl& m, const View::Server& server) {
-    const auto& t = m.text().places;
-    const auto& view = *m.view_.movieTv;
-    const auto* service = serviceFor(view, server.service);
-    PageLayout page(m, m.text().settings, service ? service->name : server.service);
-    auto group = page.groupAt(0, PageLayout::columnX(0), PageLayout::kTop, 2 * PageLayout::kColumnW + kit::kSpace,
-                              withName(t.renameTitle, movieTvServerName(view, server)));
-    Field field;
-    field.text = m.settingsPages_.movieTv.form.alias;
-    field.example = server.name;
-    field.typing = m.editing_;
-    field.action = [&m] { focus(m, Form::Rename); return MenuCommand{}; };
-    group.field("", field);
-    group.note(t.renameHint);
-    group.buttons({{t.save, "", [&m] { return saveName(m); }, false, true},
-                   {m.text().cancel, "", [&m] { close(m); return MenuCommand{}; }}});
-    if (m.editing_) m.layoutKeyboard();
-  }
-
   // Never carry an exception in the draft. It belongs to this one retry
   // of the submitted address, and editing either field ends the offer.
   static bool canAccept(const Form& form, const MovieTvError* error) {
-    if (form.step != Form::Submitted || !error || error->reason != MovieTvError::Reason::Certificate ||
-        error->detail.empty()) return false;
-    const auto& address = form.login.address;
-    if (error->detail.find(':') == std::string::npos) return error->detail == stashHost(address);
-
-    // The transfer can compress a typed IPv6 literal, e.g. 0:0:0:0:0:0:0:1 to ::1.
-    const auto first = address.find_first_not_of(' ');
-    if (first == std::string::npos) return false;
-    const auto origin = server_http::baseOrigin(address.substr(first, address.find_last_not_of(' ') - first + 1));
-    return origin.scheme == "https" && origin.host == error->detail;
+    return form.step == Form::Submitted && error && error->reason == MovieTvError::Reason::Certificate &&
+           !error->detail.empty() && form.matchesTypedHost(error->detail);
   }
 
   static MenuCommand submit(Impl& m, const std::string& host = {}) {
     Form& form = m.settingsPages_.movieTv.form;
-    if (form.login.address.empty() || form.login.token.empty()) {
-      focus(m, form.login.address.empty() ? Form::Address : Form::Token);
+    if (form.address.empty() || form.secret.empty()) {
+      MovieTvPages::Login::focus(m, form.address.empty() ? Form::Address : Form::Token);
       return {};
     }
     if (!host.empty()) {
@@ -590,34 +552,49 @@ struct Menu::Impl::MovieTvSection {
     m.cursor_ = {};
     m.editing_ = false;
     m.dirty_ = true;
-    auto login = form.login;
-    login.unverifiedHost = host;
-    return signIn(std::move(login), form.mode);
+    return signIn({form.service, MovieTvLogin::Token{form.address, form.secret, host}}, form.mode);
   }
 };
 
 void Menu::Impl::leaveMovieTvSettings() {
   settingsPages_.movieTv = {};
   cursor_ = {};
+  editing_ = false;
   if (!std::holds_alternative<View::Idle>(view_.movieTv->setup))
     queueCommand({MenuCommand::CancelMovieTv});
 }
 
 const Menu::Impl::PageText Menu::Impl::kMovieTvText{
-    [](const Impl& m) -> const std::string& { return m.settingsPages_.movieTv.form.field(); },
+    [](const Impl& m) -> const std::string& {
+      return m.settingsPages_.movieTv.form.field();
+    },
     [](Impl& m, const std::string& text) {
-      auto& form = m.settingsPages_.movieTv.form;
+      Form& form = m.settingsPages_.movieTv.form;
       if (form.step == Form::Rename) {
         if (!parseMovieTvAlias(text)) return;
         form.alias = text;
-      } else if (form.step == Form::Token) form.login.token = text;
-      else form.login.address = text;
-      m.typedChanged();
+        m.typedChanged();
+        return;
+      }
+      const bool connect = form.canConnect(), signIn = form.canSignIn();
+      if (form.step == Form::Address && text.size() <= 4096) form.address = text;
+      if (form.step == Form::Username && text.size() <= 1024) form.username = text;
+      if ((form.step == Form::Password || form.step == Form::Token) && text.size() <= 8192) form.secret = text;
+      if (connect != form.canConnect() || signIn != form.canSignIn()) m.dirty_ = true;
+      else m.typedChanged();
     },
     [](Impl& m) {
-      if (m.settingsPages_.movieTv.form.step == Form::Rename) return MovieTvSection::saveName(m);
-      if (m.settingsPages_.movieTv.form.step == Form::Address) {
-        MovieTvSection::focus(m, Form::Token);
+      const auto& form = m.settingsPages_.movieTv.form;
+      if (form.step == Form::Rename) return MovieTvPages::Login::saveName(m);
+      const auto* service = serviceFor(*m.view_.movieTv, form.service);
+      if (!service) return MenuCommand{};
+      if (service->abilities.addressPassword) {
+        if (form.step != Form::Username) return MovieTvPages::Login::submit(m);
+        MovieTvPages::Login::focus(m, Form::Password);
+        return MenuCommand{};
+      }
+      if (form.step == Form::Address) {
+        MovieTvPages::Login::focus(m, Form::Token);
         return MenuCommand{};
       }
       return MovieTvSection::submit(m);
@@ -631,18 +608,27 @@ void Menu::Impl::layoutMovieTvLogin() {
   const View& view = *view_.movieTv;
   Form& form = settingsPages_.movieTv.form;
   if (form.step == Form::Rename) {
-    for (const auto& server : view.servers)
-      if (server.id == form.server) return MovieTvSection::rename(*this, server);
-  }
-  const auto* service = serviceFor(view, form.login.service);
-  const bool submitted = form.step == Form::Submitted;
-  if (!service || (submitted && std::holds_alternative<View::Added>(view.setup)) ||
-      (form.step == Form::Finding && (view.relink || std::holds_alternative<View::Code>(view.setup) ||
-                                     std::holds_alternative<View::Choose>(view.setup)))) {
-    MovieTvSection::close(*this);
+    for (const auto& server : view.servers) {
+      if (server.id != form.server) continue;
+      const auto* service = serviceFor(view, server.service);
+      return MovieTvPages::Login::rename(*this, server, service ? service->name : server.service,
+          withName(text().places.renameTitle, movieTvServerName(view, server)));
+    }
+    MovieTvPages::Login::close(*this);
     layoutSettingsSection(settingsPages_.section);
     return;
   }
+  const auto* service = serviceFor(view, form.service);
+  const bool submitted = form.step == Form::Submitted;
+  const bool sent = submitted || form.step == Form::SigningIn || form.step == Form::QuickConnect;
+  if (!service || (sent && std::holds_alternative<View::Added>(view.setup)) ||
+      (form.step == Form::Finding && (view.relink || std::holds_alternative<View::Code>(view.setup) ||
+                                     std::holds_alternative<View::Choose>(view.setup)))) {
+    MovieTvPages::Login::close(*this);
+    layoutSettingsSection(settingsPages_.section);
+    return;
+  }
+  if (service->abilities.addressPassword) return MovieTvPages::Login::layout(*this, *service);
   const auto& t = text().movieTv;
   PageLayout page(*this, text().settings, service->name);
   if (form.step == Form::Finding) return MovieTvSection::nearby(*this, page, *service);
@@ -652,10 +638,10 @@ void Menu::Impl::layoutMovieTvLogin() {
   group.labelsFor({text().setup.address, t.token});
   for (auto step : {Form::Address, Form::Token}) {
     Field field;
-    field.text = step == Form::Address ? form.login.address : hidden(form.login.token);
+    field.text = step == Form::Address ? form.address : form.masked();
     field.typing = editing_ && step == form.step;
     field.action = [this, step] {
-      MovieTvSection::focus(*this, step);
+      MovieTvPages::Login::focus(*this, step);
       return MenuCommand{};
     };
     group.field(step == Form::Address ? text().setup.address : t.token, field).disable(busy);
@@ -674,7 +660,7 @@ void Menu::Impl::layoutMovieTvLogin() {
   else if (busy) group.status(Lamp::Busy, t.connecting);
   else group.note(t.needBoth);
   auto cancel = [this] {
-    MovieTvSection::close(*this);
+    MovieTvPages::Login::close(*this);
     return MenuCommand{MenuCommand::CancelMovieTv};
   };
   if (MovieTvSection::canAccept(form, error)) {
@@ -699,13 +685,24 @@ void Menu::Impl::layoutMovieTvSettings(PageLayout& page) {
   const View& view = *view_.movieTv;
   if (view.services.empty()) return;
   auto& state = settingsPages_.movieTv;
-  const auto* target = view.relink ? state.selectSaved(view, *view.relink) : nullptr;
+  const auto* target = view.relink ? state.selectSaved(view, view.relink->id) : nullptr;
   if (target) state.service = target->service;
   const auto* service = serviceFor(view, state.service);
   if (!service) service = &view.services.front();
-  const bool busy = std::holds_alternative<View::Linking>(view.setup) ||
-                    std::holds_alternative<View::Code>(view.setup);
+  const auto* code = std::get_if<View::Code>(&view.setup);
+  const bool busy = std::holds_alternative<View::Linking>(view.setup) || code;
   const auto* choose = std::get_if<View::Choose>(&view.setup);
+  // A code started outside the menu can belong to another service.
+  if (code || choose) {
+    const bool quick = code && code->where == View::Code::Where::QuickConnect;
+    auto offers = [quick](const MovieTvService& item) {
+      return quick ? item.abilities.addressPassword : !item.abilities.linkSite.empty();
+    };
+    if (!offers(*service)) {
+      const auto it = std::find_if(view.services.begin(), view.services.end(), offers);
+      if (it != view.services.end()) service = &*it;
+    }
+  }
   if (choose) {
     MovieTvSection::chooser(*this, page, *service, *choose, target);
   } else {

@@ -191,36 +191,6 @@ void Menu::Impl::MovieTvPages::offlineRow(Impl& m, Button& row, const Offline::D
   };
 }
 
-// A film has a line of its own. A show shares the line with its facts,
-// which stop just before the label's left edge.
-double Menu::Impl::MovieTvPages::titleRating(Impl& m, const MovieTvItem& item, double x, double y,
-                                            bool alignRight) {
-  const char* label = m.text().movieTv.yourRating;
-  const double lead = m.textWidth(label, kHintSize, false) + kit::kSpace;
-  if (alignRight) x -= lead + kRatingW;
-  m.addLabel(x, y, lead, kit::kGroupTitle, label, kHintSize, true);
-  auto stars = m.ratingButton(item.id, item.userRating, kBrowser, x + lead, y, kRatingW / 5, kit::kGroupTitle);
-  stars.ratingCommand = rate;
-  m.buttons_.push_back(std::move(stars));
-  return x;
-}
-
-Menu::Impl::Button& Menu::Impl::MovieTvPages::watchedButton(Impl& m, const MovieTvItem& item, bool all) {
-  const auto& t = m.text().movieTv;
-  auto& b = m.buttons_.emplace_back();
-  b.panel = kBrowser;
-  b.part = PartKind::Dialog;
-  b.label = item.watched ? (all ? t.allWatched : t.watched) : (all ? t.markAllWatched : t.markWatched);
-  b.tooltip = item.watched ? (all ? t.markAllUnwatched : t.markUnwatched) : b.label;
-  b.latched = item.watched;
-  if (item.watched) b.icon = Icon::Check;
-  b.fontSize = kit::kRowSize;
-  b.h = kit::kDialogButtonH;
-  b.w = m.textWidth(b.label, b.fontSize, false) + 2 * kButtonPadX + (item.watched ? kit::kGroupTitle : 0);
-  b.action = [&m, id = item.id, watched = !item.watched] { return mark(m, id, watched); };
-  return b;
-}
-
 // Measure in page coordinates first. A long summary, the version list
 // and expanded tracks all contribute to the same scroll extent.
 struct Menu::Impl::MovieTvPages::TitleLayout {
@@ -230,6 +200,7 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
   const MovieTvStrings& labels = t.movieTv;
   const MovieTvTitle& title = film.title;
   const MovieTvVersion* version = film.version();
+  const MovieTvItem* selected = version ? title.playItem(*version) : nullptr;
   const double top = m.list_.top + kit::kSpace;
   const double right = m.list_.right - kScrollbarRoom - kit::kSpace;
   const double left = m.list_.left + kit::kSpace + kTitlePosterW + kit::kSpaceWide;
@@ -295,43 +266,48 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
     return y + kit::kSpaceEdge;
   }
 
-  static bool downloadable(const Impl& m, const MovieTvFilm& page) {
-    const auto* v = page.version();
-    if (!v || !v->canPlayOffline || v->parts.size() != 1 || !downloadsAllowed(m, page.title.item.section))
-      return false;
-    const auto& part = v->parts.front();
-    const auto& versions = page.title.versions;
+  static bool downloadable(const Impl& m, const MovieTvTitle& title, const MovieTvVersion& v,
+                           const MovieTvItem& item) {
+    if (!v.canPlayOffline || !item.playbackAllowed || !downloadsAllowed(m, item.section) ||
+        v.parts.size() != 1 || title.playItems.size() > MovieTvProgress::kMaxSiblings + 1) return false;
+    const auto& part = v.parts.front();
+    const auto& versions = title.versions;
     return !part.id.empty() && !part.name.empty() && part.bytes && !part.downloadRef.empty() &&
-           std::count_if(versions.begin(), versions.end(), [v](const auto& x) { return x.id == v->id; }) == 1;
+           std::count_if(versions.begin(), versions.end(), [&](const auto& x) { return x.id == v.id; }) == 1;
   }
 
   double download(double y) {
-    if (!m.offline_ || !version || version->id.empty() || title.item.id.empty()) return y;
-    MovieTvPlay play{state(m).serverId, title.item.id, version->id};
+    if (!m.offline_ || !abilities(m).downloads || !selected || !version || version->id.empty() ||
+        title.item.id.empty()) return y;
+    MovieTvPlay play{state(m).serverId, selected->id, version->id};
     if (const auto* copy = m.offline_->findMovie(play)) {
       m.addOfflineBox({}, fileX, y, kFileDetailsW, info::kOfflineH, copy->id);
       return y + info::kOfflineH;
     }
-    if (!downloadable(m, film)) return y;
+    if (!downloadable(m, title, *version, *selected)) return y;
     auto& b = button(fileX, y, kFileDetailsW, t.offline.download);
     b.icon = Icon::Download;
     b.fontSize = kit::kRowSize;
     append(b.label, fileSize(*version));
     b.tooltip = downloadVersion(*version);
-    b.action = [&menu = m, play] {
+    b.action = [&menu = m, play, row = title.item.id] {
       // The stack can change during a drag. Take a snapshot only on
       // release, and keep that exact choice through the drive dialogs.
       auto& st = state(menu);
       const auto* page = std::get_if<MovieTvFilm>(&st.stack.top().screen);
-      if (!page || st.serverId != play.server || page->title.item.id != play.item ||
-          !downloadable(menu, *page) || page->version()->id != play.version || menu.offline_->findMovie(play))
+      if (!page || st.serverId != play.server || page->title.item.id != row) return MenuCommand{};
+      const auto* file = page->version();
+      const auto* item = file ? page->title.playItem(*file) : nullptr;
+      if (!item || item->id != play.item || file->id != play.version ||
+          !downloadable(menu, page->title, *file, *item) || menu.offline_->findMovie(play))
         return MenuCommand{};
       OfflineAsk ask;
-      ask.name = downloadName(page->title.item);
-      append(ask.name, downloadVersion(*page->version()));
-      ask.size = page->version()->parts.front().bytes;
-      ask.enqueue = [&menu, play, title = page->title](const auto& root) {
-        menu.services_.addMovie(play, title, root);
+      ask.name = downloadName(*item);
+      append(ask.name, downloadVersion(*file));
+      ask.size = file->parts.front().bytes;
+      MovieTvPlay request{play.server, row, play.version};
+      ask.enqueue = [&menu, request, title = page->title](const auto& root) {
+        menu.services_.addMovie(request, title, root);
       };
       return menu.chooseDrive(std::move(ask));
     };
@@ -488,8 +464,10 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
       b.y = y;
       x += b.w;
     };
-    if (!version || version->parts.empty() || item.id.empty() || version->id.empty()) {
+    if (!selected || !version || version->parts.empty() || item.id.empty() || version->id.empty()) {
       y += text(x, y, width, labels.noVersions, kit::kRowSize).h + kit::kSpace;
+    } else if (!selected->playbackAllowed) {
+      y += text(x, y, width, labels.playbackDenied, kit::kRowSize).h + kit::kSpace;
     } else {
       // Keep the other start choice and the version picker under the pointer.
       const double loading = m.textWidth(labels.loading, kit::kRowSize, false);
@@ -504,8 +482,8 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
         };
         place(b, kit::kSpaceTight);
       };
-      if (item.position > 0) {
-        start(std::string(labels.resume) + "  " + formatTime(item.position), false);
+      if (selected->position > 0) {
+        start(std::string(labels.resume) + "  " + formatTime(selected->position), false);
         start(labels.fromStart, true);
       } else {
         start(labels.play, false);
@@ -515,7 +493,7 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
     std::vector<VersionLabel> versions;
     if (version && title.versions.size() > 1) {
       versions = versionLabels(title, t);
-      const auto& name = versions[film.selected].name;
+      const auto& name = versions[version - title.versions.data()].name;
       const double want = m.textWidth(name, kit::kRowSize, false) + 2 * kit::kSpace + kVersionCaretRoom;
       auto& b = button(x, y, std::min(want, width), name);
       place(b, kit::kSpaceEdge);
@@ -524,6 +502,7 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
       b.tooltip = std::string(labels.version) + " · " + name;
     }
     if (abilities(m).watched && !item.id.empty()) place(watchedButton(m, item, false), kit::kSpaceEdge);
+    if (abilities(m).favorites && !item.id.empty()) place(favoriteButton(m, item), kit::kSpace);
     if (x > left) y += kit::kDialogButtonH;
     if (here && open->error) {
       constexpr double lampW = 24;
@@ -554,11 +533,11 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
       const size_t index = m.buttons_.size();
       auto& b = button(left, y, width, "");
       b.part = PartKind::Tab;
-      b.icon = i == film.selected ? Icon::Check : Icon::Layers;
-      b.latched = i == film.selected;
+      b.latched = title.versions[i].id == film.selected;
+      b.icon = b.latched ? Icon::Check : Icon::Layers;
       b.fontSize = kit::kRowSize;
-      b.action = [&page = film, &list = m.list_, opener, i] {
-        page.choose(i);
+      b.action = [&page = film, &list = m.list_, opener, id = title.versions[i].id] {
+        page.choose(id);
         if (list.offset + list.fraction > opener) list.setPosition(opener);
         return MenuCommand{};
       };

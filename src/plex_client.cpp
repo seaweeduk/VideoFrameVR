@@ -470,8 +470,8 @@ class PlexClient final : public MovieTvClient {
       a.linkSite = "plex.tv/link";
       a.discovery = true;
       a.addressToken = a.ratings = a.watched = true;
-      a.collections = a.playlists = true;
-      a.segments = a.seekImages = a.downloads = true;
+      a.collections = a.playlists = a.letterIndex = true;
+      a.segments = a.seekImages = a.downloads = a.streamQuality = true;
       a.connectionModes = true;
       a.relayKbps = 2000;
       a.deletion = true;
@@ -488,7 +488,8 @@ class PlexClient final : public MovieTvClient {
   MovieTvResult<Candidates> signIn(const MovieTvLogin& login, const std::string& device, ShowCode show,
                                    Cancel cancel) const override {
     if (!identifier(device) || login.service != service().id) return Error{Reason::InvalidAddress};
-    if (!login.address.empty() || !login.token.empty()) return plex::typedServer(login, device);
+    if (auto* token = std::get_if<MovieTvLogin::Token>(&login.method)) return plex::typedServer(*token, device);
+    if (!std::holds_alternative<MovieTvLogin::Link>(login.method)) return Error{Reason::InvalidAddress};
     return link(device, show, cancel);
   }
 
@@ -602,9 +603,9 @@ class PlexClient final : public MovieTvClient {
     if (auto* rating = std::get_if<MovieTvChange::Rating>(&change.value)) {
       const int halves = static_cast<int>(std::round(2 * rating->stars));
       path = "/:/rate" + query + "&rating=" + std::to_string(halves ? halves : -1);
-    } else {
-      path = (std::get<MovieTvChange::Watched>(change.value).value ? "/:/scrobble" : "/:/unscrobble") + query;
-    }
+    } else if (auto* mark = std::get_if<MovieTvChange::Watched>(&change.value)) {
+      path = (mark->value ? "/:/scrobble" : "/:/unscrobble") + query;
+    } else return Error{Reason::InvalidReply};
     return write(server, origin, path, Requests::Method::Put, cancel);
   }
 

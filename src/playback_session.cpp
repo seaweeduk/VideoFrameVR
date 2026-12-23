@@ -722,7 +722,9 @@ void PlaybackSession::countPlay(bool opened) {
       if (!timeline.segments.empty())
         skip_.update(timeline, skipReady(current) ? std::optional{current.position} : std::nullopt);
     }
-    reporter_.update({current, opened, player.positionKnown()});
+    const auto refresh = player.streamRefresh();
+    reporter_.update({current, opened, player.positionKnown(), opened && stream_ ? stream_->target() : nullptr,
+                      refresh && refresh->partEnded});
     if (stream_ && current.ended && !current.seeking && !current.buffering) stream_->ended(player);
   }
   if (stream_) stream_->saveTrackChanges(player, library, running.currentFile);

@@ -90,6 +90,8 @@ class Offline {
   class Movies {
    public:
     std::optional<Download> copy(const MovieTvPlay& play) const;  // exact version, present only
+    // Metadata of the completed copy even when its drive is disconnected.
+    std::shared_ptr<const MovieTvCopy> recorded(const MovieTvPlay& play) const;
     bool present(int64_t id) const;  // recheck the same download without copying it
     std::optional<MovieTvProgress> progress(const MovieTvPlay& play) const;
     std::vector<MovieTvPlay> pending(const std::string& server) const;

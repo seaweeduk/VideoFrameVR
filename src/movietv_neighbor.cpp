@@ -135,48 +135,63 @@ MovieTvResult<std::optional<MovieTvItem>> inPlaylist(const MovieTvBrowse& browse
                                                      const MovieTvItem& current, int steps,
                                                      MovieTvBrowse::Cancel cancel, const MovieTvOrder& order) {
   const auto& entry = *current.playlist;
-  if (entry.position < 0) return MovieTvError{Reason::InvalidReply};
+  if (entry.position < 0 || current.type == MovieTvItem::Type::Unsupported)
+    return MovieTvError{Reason::InvalidReply};
   if (!order.seed && int64_t(entry.position) + steps < 0) return std::nullopt;
   // Check the current occurrence and its neighbour together. If the list
   // was edited during playback, don't guess from a repeated title id.
   const MovieTvQuery query{Source::Playlist, entry.playlist};
-  auto read = [&](int index, int limit) {
-    return browse.page(query, index, limit, cancel);
+  MovieTvPage page;
+  std::optional<int> total;
+  auto read = [&](int index, int limit) -> std::optional<MovieTvError> {
+    if (cancel) return MovieTvError{Reason::Unreachable};
+    auto reply = browse.page(query, index, limit, cancel);
+    if (cancel) return MovieTvError{Reason::Unreachable};
+    if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
+    page = std::get<MovieTvPage>(std::move(reply));
+    if (page.offset != index || page.total <= index || (total && *total != page.total) ||
+        page.items.empty() || page.items.size() > size_t(std::min(limit, page.total - index)))
+      return MovieTvError{Reason::InvalidReply};
+    total = page.total;
+    return {};
   };
-  const bool previous = !order.seed && steps == -1;
-  const int start = entry.position - int(previous);
-  const int limit = previous || (!order.seed && steps == 1) ? 2 : 1;
-  auto reply = read(start, limit);
-  if (cancel) return MovieTvError{Reason::Unreachable};
-  if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
-  auto& page = std::get<MovieTvPage>(reply);
-  if (page.offset != start || page.total <= entry.position || page.items.size() <= size_t(previous) ||
-      page.items.size() > size_t(std::min(limit, page.total - start)))
-    return MovieTvError{Reason::InvalidReply};
-  const auto& here = page.items[previous];
-  if (here.id != current.id || !here.playlist || here.playlist->playlist != entry.playlist ||
-      here.playlist->position != entry.position ||
+  const int direction = steps < 0 ? -1 : 1;
+  int index = entry.position;
+  if (auto error = read(!order.seed && steps < 0 ? index - 1 : index, order.seed ? 1 : 2)) return *error;
+  if (index >= endOf(page))
+    if (auto error = read(index, 1)) return *error;
+  const auto& here = page.items[index - page.offset];
+  if (here.id != current.id || here.type != current.type || !here.playlist ||
+      here.playlist->position != index || here.playlist->playlist != entry.playlist ||
       (!entry.entry.empty() && here.playlist->entry != entry.entry)) return MovieTvError{Reason::InvalidReply};
   Positions positions;
   if (order.seed && !positions.shuffle(page.total, order.seed, order.position))
     return MovieTvError{Reason::InvalidReply};
-  const int64_t rank = int64_t(positions.rank(entry.position)) + steps;
-  if (rank < 0 || rank >= page.total) return std::nullopt;
-  const int target = positions.at(int(rank));
-  if (target < start || target - start >= int64_t(page.items.size())) {
+  int rank = positions.rank(index);
+  // Steps count playable occurrences, but offsets count every slot, even
+  // an audio track in the middle of a video playlist.
+  while (steps) {
     if (cancel) return MovieTvError{Reason::Unreachable};
-    auto next = read(target, 1);
-    if (cancel) return MovieTvError{Reason::Unreachable};
-    if (auto* error = std::get_if<MovieTvError>(&next)) return *error;
-    auto& window = std::get<MovieTvPage>(next);
-    if (window.total != page.total || window.offset != target || window.items.size() != 1)
+    rank += direction;
+    if (rank < 0 || rank >= page.total) return std::nullopt;
+    index = positions.at(rank);
+    const bool missing = index < page.offset || index >= endOf(page);
+    if (missing && order.seed) {
+      if (auto error = read(index, 1)) return *error;
+    } else if (missing) {
+      int start = direction < 0 ? std::max(0, index + 1 - kWindow) : index;
+      const int end = direction < 0 ? index + 1 : page.total;
+      do {
+        if (auto error = read(start, std::min(kWindow, end - start))) return *error;
+        start = endOf(page);
+      } while (start <= index);
+    }
+    const auto& item = page.items[index - page.offset];
+    if (!item.playlist || item.playlist->position != index || item.playlist->playlist != entry.playlist)
       return MovieTvError{Reason::InvalidReply};
-    page = std::move(window);
+    if (item.type != MovieTvItem::Type::Unsupported) steps -= direction;
   }
-  const auto& item = page.items[target - page.offset];
-  if (!item.playlist || item.playlist->position != target || item.playlist->playlist != entry.playlist)
-    return MovieTvError{Reason::InvalidReply};
-  return item;
+  return page.items[index - page.offset];
 }
 
 }  // namespace

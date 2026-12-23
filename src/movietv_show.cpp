@@ -84,7 +84,7 @@ void MovieTvShow::refresh(const MovieTvUpdate& update) {
     }
     return;
   }
-  const bool all = !update.show && title.item.watched != show.watched;
+  const bool all = update.seriesWatchChanged || (!update.show && title.item.watched != show.watched);
   title.item = show;
   title.nextEpisode = update.nextEpisode;
   if (all && selected_) {

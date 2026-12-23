@@ -568,6 +568,32 @@ bool decodePreviewJpeg(const std::string& data, std::vector<uint32_t>& pixels,
   return decodeJpeg(data, pixels, width, height) && width == w && height == h;
 }
 
+bool PreviewSheet::decode(const std::string& jpeg, int width, int height, int occupiedHeight) {
+  frame_.reset();
+  int w, h;
+  if (jpeg.size() > (4u << 20) || sniff(jpeg) != Format::Jpeg || !jpegSize(jpeg, w, h) ||
+      w != width || (h != height && h != occupiedHeight) || w > kMaxSide || h > kMaxSide ||
+      w * h > kMaxPixels || jpeg.compare(jpeg.size() - 2, 2, "\xff\xd9") != 0)
+    return false;
+  std::shared_ptr<AVFrame> frame(decodeFFmpeg(jpeg, Format::Jpeg, 0), [](AVFrame* f) { av_frame_free(&f); });
+  if (!frame || frame->width != w || frame->height != h) return false;
+  frame_ = std::move(frame);
+  return true;
+}
+
+bool PreviewSheet::cell(int x, int y, int width, int height, std::vector<uint32_t>& pixels) const {
+  if (!frame_ || x < 0 || y < 0 || width <= 0 || height <= 0 ||
+      x > frame_->width - width || y > frame_->height - height || width * height > 1280 * 1280)
+    return false;
+  AVFrame view = *frame_;
+  view.crop_left = x;
+  view.crop_top = y;
+  view.crop_right = view.width - x - width;
+  view.crop_bottom = view.height - y - height;
+  return av_frame_apply_cropping(&view, AV_FRAME_CROP_UNALIGNED) == 0 &&
+         view.width == width && view.height == height && convert(&view, width, width, height, pixels);
+}
+
 // Over budget, the least recently used pictures go (each is touched when
 // read), down to 90% so it isn't trimmed again with every new one; also
 // temporary files a crash left. The bytes the cache then holds.

@@ -1,6 +1,7 @@
 #include "plex_direct.h"
 
 #include "location.h"
+#include "plex_client.h"
 #include "plex_home.h"
 #include "plex_request.h"
 #include "stream_policy.h"
@@ -139,7 +140,7 @@ MovieTvResult<MovieTvFile> downloadFile(const MovieTvServer& server, const Movie
     for (const auto& p : other.parts)
       if (&p != &part && p.id == part.id) return Error{Reason::NoVersions};
 
-  auto planned = planDownload(media, decodes);
+  auto planned = planDownload(media, decodes, plexClient().service().abilities);
   if (auto* error = std::get_if<Error>(&planned)) return *error;
   auto file = original(server, origin, title, index, 0);
   if (auto* result = std::get_if<MovieTvFile>(&file)) result->path = part.downloadRef + "?download=1";

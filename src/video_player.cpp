@@ -934,6 +934,7 @@ void VideoPlayer::stop() {
 }
 
 void VideoPlayer::setPaused(bool paused) {
+  const bool resumeHls = file_.refreshOnWake && playback_.paused && !paused;
   if (providerInput() && !postponed()) file_.paused = paused;
   if (leadIn_ && !failed()) {
     // A change wins, even before FILE_LOADED. A remote can also send a
@@ -948,6 +949,8 @@ void VideoPlayer::setPaused(bool paused) {
     if (demand_ || failed() || !current_) return;
   }
   command(paused ? "set pause yes" : "set pause no");
+  // A paused seek can already be at EOF. Play need not change that property.
+  if (resumeHls && !loading() && !seeking()) checkEnd(true);
 }
 
 void VideoPlayer::togglePause() {
@@ -1540,6 +1543,7 @@ bool VideoPlayer::frameStep(bool back) {
     return true;
   }
   if (!seeks_.stepBack(playback_.position)) return false;
+  if (file_.refreshOnWake) checkEnd(false);
   if (providerInput()) file_.paused = playback_.paused = true;
   ++counts_.restarts;
   counts_.seek = true;
@@ -2220,7 +2224,10 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
     if (name == "pause") {
       // Keep-open pauses automatically at EOF. For a stream, the user's
       // intent survives that pause, a crossing and file-local option resets.
-      if (providerInput()) return;
+      if (providerInput()) {
+        if (v && file_.refreshOnWake && !file_.paused && !loading() && !seeking()) checkEnd(true);
+        return;
+      }
       if (!leadIn_ || failed()) playback_.paused = asleep() ? sleep_.paused() : v;
     } else if (name == "demuxer-cache-idle") playback_.readAhead = v;
     else if (name == "mute") playback_.muted = v;
@@ -2330,6 +2337,20 @@ void VideoPlayer::onEndFile(const mpv_event* ev) {
   if (direct_ && lastFileOnly()) returnFrames();
   auto* end = static_cast<mpv_event_end_file*>(ev->data);
   if (file_.refreshOnWake && (!sleep_.awake() || demand_)) return;
+  if (file_.refreshOnWake && end->reason == MPV_END_FILE_REASON_REDIRECT &&
+      std::holds_alternative<Started>(opening_) && loading() && !failed() &&
+      end->playlist_entry_id == countedEntry_ && end->playlist_entry_id == startedEntry_) {
+    // A negotiated HLS input must open as one video. If mpv expands it
+    // into individual segments, stop them without retrying as an encode.
+    lastPosition_ = restartPosition();
+    landing_.reset();
+    seeks_.reset();
+    countedEntry_.reset();
+    opening_ = Idle{};
+    failOpening(Failure::Refused);
+    command("stop");
+    return;
+  }
   if (end->reason == MPV_END_FILE_REASON_EOF && providerInput() && end->playlist_entry_id == startedEntry_)
     observeEnd(true);
   if (end->reason == MPV_END_FILE_REASON_ERROR && !std::holds_alternative<Sent>(opening_) &&

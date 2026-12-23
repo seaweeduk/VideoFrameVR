@@ -191,14 +191,17 @@ void VideoPlayer::observeEnd(bool reached) {
 void VideoPlayer::finishPart() {
   if (!loaded() || !loaded()->atEnd || !videoRestarted() || !current_ || failed() ||
       seeking() || !sleep_.awake() || !positionKnown()) return;
-  loaded()->atEnd = false;
   const double end = file_.part ? file_.part->end : file_.titleDuration;
+  // Hold the final HLS frame while paused. Play asks again before we finish.
+  if (file_.refreshOnWake && end == file_.titleDuration && (file_.paused || loaded()->endReply)) return;
+  loaded()->atEnd = false;
   if (end > 0 && lastPosition_ + 1.0 < end) {
     std::fprintf(stderr, "Playback failed: stream ended before the expected duration\n");
     failOpening(Failure::Error);
   } else if (file_.part && (end < file_.titleDuration || repeat_)) {
     requestStream(Refresh::Reason::Part, end < file_.titleDuration ? end : 0.0);
-  } else {
+    demand_->refresh.partEnded = end < file_.titleDuration;
+  } else if (!file_.refreshOnWake || !repeat_) {  // mpv loops a whole input itself
     playback_.endReached = true;
     playback_.paused = true;
   }
@@ -222,6 +225,8 @@ void VideoPlayer::landed(const mpv_event* ev) {
     return missedLanding();
   landing_.reset();
   observePosition(local);
+  // An exact HLS seek can reach EOF without an observer notification.
+  if (!loading() && !seeking() && !file_.paused) checkEnd(true);
   framePending_ = true;
 }
 

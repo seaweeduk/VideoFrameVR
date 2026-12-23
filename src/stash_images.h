@@ -10,6 +10,7 @@
 #include <vector>
 
 typedef struct _cairo_surface cairo_surface_t;
+struct AVFrame;
 struct MovieTvPictures;
 
 // Menu pictures. Workers fetch and decode them. Stash and Relay keep the
@@ -104,6 +105,18 @@ bool decodeJpeg(const std::string& data, std::vector<uint32_t>& pixels, int& wid
 // Server seek pictures have tighter limits, checked before allocating pixels.
 bool decodePreviewJpeg(const std::string& data, std::vector<uint32_t>& pixels,
                        int& width, int& height);
+
+// Keep one sheet in the decoder's native format. Only the requested cell
+// needs a display-sized BGRA buffer.
+class PreviewSheet {
+ public:
+  static constexpr int kMaxSide = 4096, kMaxPixels = 8 << 20;
+  bool decode(const std::string& jpeg, int width, int height, int occupiedHeight);
+  bool cell(int x, int y, int width, int height, std::vector<uint32_t>& pixels) const;
+
+ private:
+  std::shared_ptr<AVFrame> frame_;
+};
 
 // For a folder of sized images or thumbnails, oldest first by last use.
 uintmax_t trimImageFiles(const std::filesystem::path& dir, uintmax_t budget);

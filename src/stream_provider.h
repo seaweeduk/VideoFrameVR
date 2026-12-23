@@ -2,6 +2,7 @@
 
 #include "movietv.h"
 #include "open_request.h"
+#include "playback_reporter.h"
 #include "subtitle_search.h"
 #include "track_choices.h"
 
@@ -169,7 +170,8 @@ struct PreparedStream {
   StreamChoices choices;
   StreamLease lease;
   double sourceKbps = 0;  // original for this part, bounded by the route
-  std::shared_ptr<std::atomic<uint64_t>> received;  // Direct Play in Automatic
+  std::shared_ptr<std::atomic<uint64_t>> received;  // Automatic with a direct reader or HLS bridge
+  PlaybackReporter::Target target;
 };
 
 // One account, connection and title. The resolver blocks on a worker.

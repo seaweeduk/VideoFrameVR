@@ -13,6 +13,11 @@ class MovieTvFilters {
 
   const MovieTvFilter* current(const MovieTvList& list) const;
   const Choices& choices(const MovieTvFilter& filter) const;
+  const Choices& visible(const MovieTvFilter& filter) const {
+    return search_.empty() ? choices(filter) : matches_;
+  }
+  const std::string& search() const { return search_; }
+  void search(const MovieTvFilter& filter, const std::string& text, const MovieTvStrings& labels);
   void open(const MovieTvList& list);
   void close();
   bool update();
@@ -32,6 +37,8 @@ class MovieTvFilters {
   struct Ready {};
   std::variant<Closed, Ready, std::unique_ptr<Job>, MovieTvError> state_;
   std::string current_;
+  std::string search_;
+  Choices matches_;
   std::map<std::string, Choices> fetched_;
 
   void show(const MovieTvList& list, const MovieTvFilter& filter);

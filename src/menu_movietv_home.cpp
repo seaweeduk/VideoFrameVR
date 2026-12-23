@@ -28,6 +28,7 @@ Request Menu::Impl::MovieTvPages::pictureRequest(const MovieTvItem& item, Kind s
 namespace {
 
 std::string detail(const MovieTvItem& item, const MovieTvStrings& t) {
+  if (item.type == Type::Unsupported) return t.unsupportedItem;
   std::string jobs;
   auto append = [&](const std::string& name) {
     if (!jobs.empty()) jobs += " · ";
@@ -70,12 +71,13 @@ void Menu::Impl::MovieTvPages::layoutHome(Impl& m, const MovieTvHome& home, std:
   double height = 0;
   auto add = [&](const MovieTvShelf& source, const std::string& title) {
     if (source.items.empty()) return;
-    const bool wide = source.layout == Layout::Continue || source.layout == Layout::Wide;
+    const bool wide = source.layout == Layout::Continue || source.layout == Layout::NextUp ||
+                      source.layout == Layout::Wide;
     const Kind shape = wide ? Kind::Landscape : Kind::Poster;
     const int columns = wide ? kWideColumns : kPosterColumns;
     const double w = m.gridCellWidth(m.list_.left, columns, kGalleryGap);
     const double h = cardHeight(w, shape);
-    rows.push_back({source, title, shape, static_cast<size_t>(columns), height, w, h});
+    rows.push_back({source, source.label ? t.*source.label : title, shape, static_cast<size_t>(columns), height, w, h});
     height += kit::kGroupTitle + h + kit::kSpaceEdge;
   };
   auto named = [&](Layout layout, const char* title) {
@@ -83,6 +85,7 @@ void Menu::Impl::MovieTvPages::layoutHome(Impl& m, const MovieTvHome& home, std:
       if (s.layout == layout) add(s, title);
   };
   named(Layout::Continue, t.continueWatching);
+  named(Layout::NextUp, t.nextUp);
   named(Layout::RecentMovies, t.recentMovies);
   named(Layout::RecentShows, t.recentShows);
 
@@ -95,7 +98,7 @@ void Menu::Impl::MovieTvPages::layoutHome(Impl& m, const MovieTvHome& home, std:
       // A recent shelf belongs to the whole server. Only associate it
       // with a library when there's just one of that type.
       using Library = MovieTvLibrary::Type;
-      if (library.type == Library::Videos ||
+      if ((library.type != Library::Movies && library.type != Library::Shows) ||
           std::count_if(home.libraries.begin(), home.libraries.end(),
                         [&](const auto& other) { return other.type == library.type; }) != 1)
         continue;
@@ -202,7 +205,7 @@ void Menu::Impl::MovieTvPages::shelf(Impl& m, const Shelf& row, size_t index, do
         openLibrary(m, lib);
         return MenuCommand{};
       };
-    } else if (row.source.layout == Layout::Continue) {
+    } else if (row.source.layout == Layout::Continue || row.source.layout == Layout::NextUp) {
       b.action = [&m, id = item.id] { return play(m, id, {}, false); };
     }
   }
@@ -230,9 +233,11 @@ Menu::Impl::Button& Menu::Impl::MovieTvPages::card(Impl& m, const MovieTvItem& i
   b.h = cardHeight(w, shape);
   b.label = item.showTitle.empty() ? item.title : item.showTitle;
   b.detail = detail(item, m.text().movieTv);
-  b.icon = item.type == Type::Person ? Icon::People :
+  b.disabled = item.type == Type::Unsupported;
+  b.icon = b.disabled ? Icon::Warning : item.type == Type::Folder ? Icon::Folder :
+           item.type == Type::Person ? Icon::People :
            item.type == Type::Playlist || item.type == Type::Collection ? Icon::Layers : Icon::Film;
-  if (!item.id.empty() || item.type == Type::Person) {
+  if (!b.disabled && (!item.id.empty() || item.type == Type::Person)) {
     b.action = [&m, item] {
       openItem(m, item);
       return MenuCommand{};
@@ -251,12 +256,12 @@ Menu::Impl::Button& Menu::Impl::MovieTvPages::card(Impl& m, const MovieTvItem& i
     b.tooltip += (b.tooltip.empty() ? "" : "\n") + item.title;
   if (!b.detail.empty() && m.shortened(b.detail, kHintSize, w - 2 * kit::kSpace, 1))
     b.tooltip += (b.tooltip.empty() ? b.label : "") + "\n" + b.detail;
-  b.on = item.watched;
+  b.on = item.watched && !b.disabled;
   if (b.on) {
     if (!b.tooltip.empty()) b.tooltip += '\n';
     b.tooltip += m.text().movieTv.watched;
   }
-  if (item.position > 0 && !(item.watched && item.type == Type::Episode)) {
+  if (!b.disabled && item.position > 0 && !(item.watched && item.type == Type::Episode)) {
     b.length = formatTime(item.position);
     if (item.duration >= item.position) {
       b.length += " / " + formatTime(item.duration);
@@ -332,7 +337,8 @@ void Menu::Impl::MovieTvPages::drawCard(Impl& m, cairo_t* cr, const Button& b) {
       m.drawIcon(cr, Icon::Check, cx, cy, kHintSize);
     }
   }
-  m.drawTextEnd(cr, b.label, x, name, w, kCardLine, kit::kRowSize, false, pal.text.r, pal.text.g, pal.text.b);
+  const auto titleInk = b.disabled ? pal.faint : pal.text;
+  m.drawTextEnd(cr, b.label, x, name, w, kCardLine, kit::kRowSize, false, titleInk.r, titleInk.g, titleInk.b);
   const double y = name + kCardLine;
   double room = w;
   if (!b.length.empty()) {

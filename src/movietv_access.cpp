@@ -90,19 +90,33 @@ MovieTvResult<MovieTvOriginal> MovieTvAccess::original(const MovieTvPlay& play, 
   auto reply = read(play.item, cancel);
   if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
   auto& title = std::get<MovieTvTitle>(reply);
-  if (!retryDownloadCheck_ && !allows(title.item.section)) return MovieTvError{Reason::PlaybackDenied};
+  const auto* version = title.version(play.version);
+  const auto* selected = version ? title.playItem(*version) : nullptr;
+  if (!selected || selected->id != play.item || version->parts.size() != 1)
+    return MovieTvError{Reason::NoVersions};
+  if (!selected->playbackAllowed || (!retryDownloadCheck_ && !allows(selected->section)))
+    return MovieTvError{Reason::PlaybackDenied};
   auto result = checked(download(title, play.version, cancel), cancel);
   if (auto* error = std::get_if<MovieTvError>(&result)) return *error;
   if (!available() || cancel) return MovieTvError{Reason::Unreachable};
-  if (viewerRefused_ || (!retryDownloadCheck_ && !allows(title.item.section)))
+  if (viewerRefused_ || (!retryDownloadCheck_ && !allows(selected->section)))
     return MovieTvError{Reason::PlaybackDenied};
   auto& file = std::get<MovieTvFile>(result);
-  if (file.serverId != server_.id || file.item != play.item || file.version != play.version)
+  if (file.serverId != server_.id || file.item != play.item || file.version != play.version ||
+      file.fileName != version->parts.front().name)
     return MovieTvError{Reason::InvalidReply};
+  auto timeline = checked(client_.timeline(server_, origin_, title, *version, cancel), cancel);
+  if (auto* error = std::get_if<MovieTvError>(&timeline)) return *error;
+  title.timeline = std::get<TitleTimeline>(std::move(timeline));
+  auto current = bookmark(selected->id, cancel, selected);
+  if (auto* error = std::get_if<MovieTvError>(&current)) return *error;
+  applyBookmark(title, std::get<MovieTvBookmark>(current));
+  auto siblings = siblingBaselines(title, selected->id, cancel);
+  if (auto* error = std::get_if<MovieTvError>(&siblings)) return *error;
   file.onRefused = [weak = weak_from_this()] {
     if (auto a = weak.lock()) a->refused = true;
   };
-  return MovieTvOriginal{std::move(title), std::move(file)};
+  return MovieTvOriginal{std::move(title), std::move(file), std::get<MovieTvSiblings>(std::move(siblings))};
 }
 
 void MovieTvAccess::preferences(std::shared_ptr<const StreamPreferences> next) {
@@ -149,11 +163,12 @@ MovieTvView::Connected MovieTvAccess::view() {
     auto* title = std::get_if<MovieTvTitle>(&reply);
     auto a = weak.lock();
     if (!title || !a || cancel) return reply;
+    const auto& abilities = a->client_.service().abilities;
     for (auto& version : title->versions)
-      version.canPlayOffline = std::holds_alternative<StreamPlan>(planDownload(version, a->decodes_));
+      version.canPlayOffline = std::holds_alternative<StreamPlan>(planDownload(version, a->decodes_, abilities));
     return reply;
   };
-  result.browse.letters = bind(&MovieTvClient::letters);
+  if (client_.service().abilities.letterIndex) result.browse.letters = bind(&MovieTvClient::letters);
   result.browse.choices = bind(&MovieTvClient::choices);
   result.browse.search = bind(&MovieTvClient::search);
   if (client_.service().abilities.deletion)
@@ -209,8 +224,22 @@ MovieTvAccess::Reply MovieTvAccess::refresh(const Refresh& task, Cancel cancel) 
   }
   Fresh fresh;
   auto& title = std::get<MovieTvTitle>(reply);
+  if (!title.validPlayItems()) return MovieTvError{Reason::InvalidReply};
+  // A post-Stop detail may predate the report. Keep split titles' combined
+  // resume position rather than replacing it with the first file's offset.
+  if (!change && !retry) {
+    const auto* version = title.version({});
+    if (version && version->parts.size() == 1) {
+      auto current = bookmark(task.item, cancel, &title.item);
+      if (auto* error = std::get_if<MovieTvError>(&current)) return *error;
+      applyBookmark(title, std::get<MovieTvBookmark>(current));
+    }
+  }
   auto& u = fresh.update;
   u.item = std::move(title.item);
+  u.playItems = std::move(title.playItems);
+  u.seriesWatchChanged = u.item.type == MovieTvItem::Type::Show && change &&
+                         std::holds_alternative<MovieTvChange::Watched>(change->value);
   u.nextEpisode = std::move(title.nextEpisode);
   if (!u.item.showId.empty()) {
     auto parent = client_.title(server_, origin_, *home_, u.item.showId, cancel);
@@ -281,6 +310,7 @@ MovieTvPlayback::Neighbor MovieTvAccess::step(const MovieTvItem& item, std::opti
   if (cancel) return MovieTvError{Reason::Unreachable};
   const auto& target = std::get<std::optional<MovieTvItem>>(next);
   if (!target) return std::optional<OpenRequest>{};
+  if (target->type == MovieTvItem::Type::Unsupported) return MovieTvError{Reason::PlaybackDenied};
   auto opened = resolve({server_.id, target->id, {}, false, target->playlist, false, std::move(list)}, cancel);
   if (auto* error = std::get_if<MovieTvError>(&opened)) return *error;
   return std::get<OpenRequest>(std::move(opened));

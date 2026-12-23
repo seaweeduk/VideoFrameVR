@@ -89,7 +89,8 @@ bool canPlayVideo(const DecodeLimits& limits, const MovieTvTrack& video, int wid
   return false;
 }
 
-MovieTvResult<StreamPlan> planDownload(const MovieTvVersion& version, const Decodes& decodes) {
+MovieTvResult<StreamPlan> planDownload(const MovieTvVersion& version, const Decodes& decodes,
+                                      const MovieTvAbilities& abilities) {
   if (version.parts.empty()) return MovieTvError{Reason::NoVersions};
   if (version.parts.size() != 1) return MovieTvError{Reason::MultipleParts};
   const auto& part = version.parts.front();
@@ -99,8 +100,15 @@ MovieTvResult<StreamPlan> planDownload(const MovieTvVersion& version, const Deco
   for (const auto& track : part.tracks)
     if (track.selected && track.type == Type::Subtitle) request.selection.subtitle = track.id;
   auto result = planStream(version, part, request, decodes, 0, {});
-  if (const auto* plan = std::get_if<StreamPlan>(&result); plan && plan->route != Route::Original)
-    return MovieTvError{Reason::NoDirectPlay};
+  const auto* plan = std::get_if<StreamPlan>(&result);
+  if (!plan) return result;
+  if (plan->route != Route::Original) return MovieTvError{Reason::NoDirectPlay};
+  if (abilities.requiresEmbeddedDownloadTracks) {
+    if (!plan->video || plan->video->external || plan->video->codec.empty() || part.container.empty())
+      return MovieTvError{Reason::NoDirectPlay};
+    if (plan->audio && (plan->audio->external || plan->audio->codec.empty()))
+      return MovieTvError{Reason::TrackUnavailable};
+  }
   return result;
 }
 

@@ -14,12 +14,21 @@
 #include <random>
 #include <set>
 
-std::optional<std::string> parseMovieTvAlias(const std::string& text) {
-  if (text.size() > 256 || !validUtf8(text)) return std::nullopt;
+static bool singleLine(const std::string& text, size_t limit) {
+  if (text.size() > limit || !validUtf8(text)) return false;
   for (const char* p = text.c_str(); *p; p = g_utf8_next_char(p)) {
     const auto c = g_utf8_get_char(p);
-    if (c < 0x20 || (c >= 0x7f && c <= 0x9f) || c == 0x2028 || c == 0x2029) return std::nullopt;
+    if (c < 0x20 || (c >= 0x7f && c <= 0x9f) || c == 0x2028 || c == 0x2029) return false;
   }
+  return true;
+}
+
+bool validMovieTvLoginName(const std::string& text) {
+  return singleLine(text, 1024) && text.find_first_not_of(' ') != text.npos;
+}
+
+std::optional<std::string> parseMovieTvAlias(const std::string& text) {
+  if (!singleLine(text, 256)) return std::nullopt;
   const auto first = text.find_first_not_of(' ');
   if (first == std::string::npos) return std::string{};
   return text.substr(first, text.find_last_not_of(' ') - first + 1);
@@ -80,6 +89,7 @@ MovieTvServer readServer(const json& j) {
   s.machineId = text(j, "machine");
   s.name = text(j, "name");
   if (auto alias = parseMovieTvAlias(text(j, "alias"))) s.alias = *alias;
+  if (auto name = text(j, "loginName"); validMovieTvLoginName(name)) s.loginName = std::move(name);
   s.credentials = {text(j, "user"), text(j, "device"), text(j, "token"), text(j, "grantBinding")};
   s.enabled = flag(j, "enabled");
   s.shared = flag(j, "shared");
@@ -125,6 +135,7 @@ json writeServer(const MovieTvServer& s) {
           {"quality", streamQualityName(s.preferences.quality)}};
   if (linkedShare(s) && s.credentials.plexAccount) j["plexAccount"] = *s.credentials.plexAccount;
   if (!s.alias.empty()) j["alias"] = s.alias;
+  if (!s.loginName.empty()) j["loginName"] = s.loginName;
   return j;
 }
 

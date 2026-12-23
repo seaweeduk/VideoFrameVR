@@ -274,6 +274,12 @@ struct Offline::Shared {
       if (d.id == id) return &d;
     return nullptr;
   }
+  bool hasCopy(const Title& title) const {
+    // A missing drive still owns a copy. A queued replacement does not.
+    return std::any_of(items.begin(), items.end(), [&](const Download& d) {
+      return d.done() && d.movie && d.movie->server == title.first && d.movie->item.id == title.second;
+    });
+  }
   void changed() {
     ++version;
     dirty = true;
@@ -632,7 +638,7 @@ void Offline::Shared::movieError(int64_t id, MovieTvError::Reason reason) {
   using Reason = MovieTvError::Reason;
   if (current->interrupted) return;
   if (current->access->refused || reason == Reason::Refused) return wait(id, Wait::SignIn);
-  if (reason == Reason::PlaybackDenied) return fail(id, Failure::Denied);
+  if (reason == Reason::AccessDenied || reason == Reason::PlaybackDenied) return fail(id, Failure::Denied);
   if (reason == Reason::NoDirectPlay || reason == Reason::OriginalRequired)
     return fail(id, Failure::Incompatible);
   if (reason == Reason::NoVersions || reason == Reason::MultipleParts) return fail(id, Failure::Gone);
@@ -1016,7 +1022,8 @@ void Offline::Shared::publish(const Download& d, Download result, int64_t reused
   result.validator.clear();
   if (result.movie) {
     const auto& m = *result.movie;
-    progress.try_emplace({m.server, m.item.id}, MovieTvProgress{nextRevision++, movieTvBookmark(m.item)});
+    progress.try_emplace({m.server, m.item.id},
+                         MovieTvProgress{nextRevision++, movieTvBookmark(m.item), {}, current->original->siblings});
   } else {
     if (reused && !added.empty())
       for (auto& row : items)
@@ -1312,10 +1319,10 @@ void Offline::addMovie(const MovieTvPlay& play, const MovieTvTitle& title, const
     std::lock_guard lock(shared_->mutex);
     access = shared_->movieAccess(play.server);
   }
-  if (!access || !access->allows(title.item.section)) return;
+  if (!access) return;
   Download d;
   d.movie = movie_download::describe(play, access->service(), title);
-  if (!d.movie) return;
+  if (!d.movie || !access->allows(d.movie->item.section)) return;
   d.source = d.movie->source();
   d.size = d.movie->version.parts.front().bytes;
   d.root = root;
@@ -1347,10 +1354,7 @@ bool Offline::Shared::erase(int64_t id) {
   if (d.movie) {
     const Title title{d.movie->server, d.movie->item.id};
     auto state = progress.find(title);
-    if (state != progress.end() && !state->second.pending &&
-        std::none_of(items.begin(), items.end(), [&](const auto& x) {
-          return x.movie && x.movie->server == title.first && x.movie->item.id == title.second;
-        })) progress.erase(state);
+    if (state != progress.end() && !state->second.pending && !hasCopy(title)) progress.erase(state);
   }
   const bool last = std::none_of(items.begin(), items.end(), [&](const Download& x) { return x.path == d.path; });
   if (!last) d.path.clear();
@@ -1402,6 +1406,16 @@ std::optional<Offline::Download> Offline::Movies::copy(const MovieTvPlay& play) 
   return {};
 }
 
+std::shared_ptr<const MovieTvCopy> Offline::Movies::recorded(const MovieTvPlay& play) const {
+  if (auto sh = shared_.lock()) {
+    std::lock_guard lock(sh->mutex);
+    if (!sh->quit)
+      for (const auto& d : sh->items)
+        if (d.done() && sameMovie(d, play)) return d.movie;
+  }
+  return {};
+}
+
 bool Offline::Movies::present(int64_t id) const {
   auto sh = shared_.lock();
   if (!sh) return false;
@@ -1436,8 +1450,12 @@ bool Offline::Movies::replace(const MovieTvPlay& play, const MovieTvProgress& ne
   std::lock_guard lock(sh->mutex);
   auto it = sh->progress.find({play.server, play.item});
   if (sh->quit || it == sh->progress.end() || it->second.revision != next.revision) return false;
-  it->second = next;
-  it->second.revision = sh->nextRevision++;
+  if (it->second.pending && !next.pending && it->second.siblings && !sh->hasCopy(it->first)) {
+    sh->progress.erase(it);
+  } else {
+    it->second = next;
+    it->second.revision = sh->nextRevision++;
+  }
   sh->dirty = true;
   sh->wake.notify_all();
   return true;

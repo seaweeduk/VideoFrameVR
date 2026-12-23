@@ -29,6 +29,7 @@ using Route = MovieTvRoute;
 using DeleteStage = View::Connected::Deletion::Stage;
 using Login = MovieTvLogin;
 using Found = MovieTvClient::Found;
+using Checked = MovieTvClient::Checked;
 
 std::string nearbyAddress(const std::string& base) {
   auto origin = server_http::baseOrigin(base);
@@ -117,6 +118,47 @@ struct Nearby {
   std::map<std::string, Found> choices;
 };
 
+struct Target {
+  std::string service, suggestion;
+  Found address;
+};
+
+struct Inspecting {
+  Target target;
+  MovieTvJob<MovieTvResult<Checked>> job;
+
+  Inspecting(const MovieTvClient& client, Target choice, const std::string& host)
+      : target(std::move(choice)), job([&client, address = target.address, host](const auto& cancel) {
+          return client.inspect(address, host, cancel);
+        }) {}
+};
+
+struct Selected {
+  std::string id;
+  Checked target;
+  std::string suggestion;
+};
+
+MovieTvResult<Candidates> signInAt(const MovieTvClient& client, const Login::At& login,
+                                   std::optional<Checked> checked, MovieTvClient::ShowCode show,
+                                   MovieTvBrowse::Cancel cancel) {
+  if (!checked) {
+    // A one-step submission still needs the same anonymous check as the menu.
+    const auto* address = std::get_if<Login::Address>(&login.target);
+    if (!address) return MovieTvError{Reason::InvalidAddress};
+    auto reply = client.inspect({address->address}, {}, cancel);
+    if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
+    checked = std::get<Checked>(std::move(reply));
+  }
+  if (cancel) return MovieTvError{Reason::Unreachable};
+  if (!checked->quickConnect && std::holds_alternative<Login::QuickConnect>(login.credentials))
+    return MovieTvError{Reason::InvalidReply};
+  // A second login with the same device may invalidate the live grant
+  // before the replacement is verified. Persist only the winning device.
+  checked->server.credentials.deviceId = MovieTvStore::newId();
+  return client.signInAt(std::move(*checked), login.credentials, std::move(show), cancel);
+}
+
 // A suggestion can identify an account offer. Only the offer supplies
 // addresses, grants and connection policy.
 struct LinkHint {
@@ -141,16 +183,25 @@ struct LinkHint {
 struct SigningIn {
   const Mode mode;
   std::optional<LinkHint> hint;
+  const View::Code::Where where;
+  std::optional<Target> retry;
   std::shared_ptr<LinkCode> code = std::make_shared<LinkCode>();
   MovieTvJob<MovieTvResult<Candidates>> job;
 
-  SigningIn(const MovieTvClient& client, Login login, std::string device, Mode choice)
+  SigningIn(const MovieTvClient& client, Login login, std::string device, Mode choice,
+            std::optional<Checked> checked = {})
       : mode(choice),
-        job([&client, login = std::move(login), device = std::move(device), box = code](const auto& cancel) {
-          return client.signIn(login, device, [box](std::string value) {
+        where(std::holds_alternative<Login::At>(login.method) ? View::Code::Where::QuickConnect
+                                                              : View::Code::Where::LinkSite),
+        job([&client, login = std::move(login), device = std::move(device), box = code,
+             checked = std::move(checked)](const auto& cancel) mutable {
+          auto show = [box](std::string value) {
             std::lock_guard<std::mutex> lock(box->mutex);
             box->code = std::move(value);
-          }, cancel);
+          };
+          if (auto* at = std::get_if<Login::At>(&login.method))
+            return signInAt(client, *at, std::move(checked), show, cancel);
+          return client.signIn(login, device, show, cancel);
         }) {}
 };
 
@@ -209,8 +260,11 @@ std::shared_ptr<const StreamPresets> presetsFor(const MovieTvServer& server) {
 }
 
 View::Server row(const MovieTvServer& s) {
-  return {s.id, s.service, s.name, View::SignedOut{}, 0,
-          std::make_shared<const StreamPreferences>(s.preferences), s.mode, !s.typed.empty(), s.shared, {}, s.alias};
+  std::shared_ptr<const StreamPreferences> preferences;
+  if (movieTvClient(s.service)->service().abilities.streamQuality)
+    preferences = std::make_shared<const StreamPreferences>(s.preferences);
+  return {s.id, s.service, s.name, View::SignedOut{}, 0, std::move(preferences),
+          s.mode, !s.typed.empty(), s.shared, {}, s.alias};
 }
 
 // Even the same file can have a different Next or Previous.
@@ -252,7 +306,9 @@ struct MovieTvServers::Impl {
   MovieTvStore store = MovieTvStore::load();
   View view;
   std::optional<std::future<bool>> saving;
-  std::variant<View::Idle, MovieTvDiscovery, Nearby, SigningIn, Candidates, Verifying> setup;
+  // Target alone retains the exact address for a certificate retry.
+  std::variant<View::Idle, View::EditingAddress, MovieTvDiscovery, Nearby, Inspecting, Target, Selected,
+               SigningIn, Candidates, Verifying> setup;
   std::map<std::string, Reconnect> probing;
   std::map<std::string, std::shared_ptr<MovieTvAccess>> connected;
   std::map<std::string, std::shared_ptr<MovieTvAccount>> accounts;
@@ -346,9 +402,10 @@ struct MovieTvServers::Impl {
     if (!fetch->take(reply)) return;
     if (auto* failure = std::get_if<MovieTvError>(&reply)) {
       error = *failure;
-    } else if (offline.drive(next.root)) {
-      const auto& title = std::get<MovieTvTitle>(reply);
-      if (title.item.id == next.play.item) offline.addMovie(next.play, title, next.root);
+    } else {
+      // As in the drive dialog, pass the requested row and its detail
+      // together. Offline checks membership before keying the selected cut.
+      offline.addMovie(next.play, std::get<MovieTvTitle>(reply), next.root);
     }
     admissions.pop_front();
   }
@@ -473,18 +530,68 @@ struct MovieTvServers::Impl {
   }
 
   void finish(View::Setup result) {
-    setup.emplace<View::Idle>();
-    view.relink.reset();
+    // A failed saved login can retry only by checking the address again.
+    if (view.relink && view.relink->form && std::holds_alternative<MovieTvError>(result))
+      setup.emplace<View::EditingAddress>();
+    else {
+      setup.emplace<View::Idle>();
+      view.relink.reset();
+    }
     view.setup = std::move(result);
     ++view.revision;
   }
 
   void discover(const Login& login) {
     const auto* client = movieTvClient(login.service);
-    if (!client || !client->service().abilities.discovery)
+    if (!client || !client->service().abilities.discovery || !std::holds_alternative<Login::Discover>(login.method))
       return finish(MovieTvError{Reason::InvalidAddress});
     setup.emplace<MovieTvDiscovery>(*client);
     view.relink.reset();
+    view.setup = View::Linking{};
+    ++view.revision;
+  }
+
+  void inspect(const Login& login) {
+    const auto* client = movieTvClient(login.service);
+    const auto* check = std::get_if<Login::Check>(&login.method);
+    if (!client || !client->service().abilities.addressPassword || !check)
+      return finish(MovieTvError{Reason::InvalidAddress});
+    Target target{login.service};
+    const auto* retry = std::get_if<Login::Saved>(&check->target);
+    if (retry) {
+      if (!view.relink || !view.relink->form || view.relink->form->id != retry->id) return;
+      const auto& row = saved(view.relink->id);
+      if (row.service != login.service) return;
+      if (!retry->address) {
+        setup.emplace<View::EditingAddress>();
+        view.setup = View::EditingAddress{};
+        ++view.revision;
+        return;
+      }
+      target.address = {*retry->address, row.machineId, row.name};
+    } else if (const auto* address = std::get_if<Login::Address>(&check->target))
+      target.address.base = address->address;
+    else
+      target.suggestion = std::get<Login::Nearby>(check->target).id;
+
+    if (!check->unverifiedHost.empty()) {
+      const auto* challenge = std::get_if<Target>(&setup);
+      const auto* failure = std::get_if<MovieTvError>(&view.setup);
+      if (!challenge || !failure || failure->reason != Reason::Certificate ||
+          bool(retry) != bool(view.relink) ||
+          failure->detail != check->unverifiedHost || challenge->service != target.service ||
+          challenge->suggestion != target.suggestion ||
+          (target.suggestion.empty() && challenge->address.base != target.address.base)) return;
+      target = *challenge;
+    } else if (!target.suggestion.empty()) {
+      const auto* list = std::get_if<Nearby>(&setup);
+      if (!list || list->service != login.service) return;
+      const auto found = list->choices.find(target.suggestion);
+      if (found == list->choices.end()) return;
+      target.address = found->second;
+    }
+    setup.emplace<Inspecting>(*client, std::move(target), check->unverifiedHost);
+    if (!retry) view.relink.reset();
     view.setup = View::Linking{};
     ++view.revision;
   }
@@ -502,13 +609,35 @@ struct MovieTvServers::Impl {
     ++view.revision;
   }
 
-  void signIn(const Login& login, Mode mode, std::optional<std::string> target = {}) {
-    if (!login.nearby.empty()) return linkNearby(login.service, login.nearby);
+  void signIn(const Login& login, Mode mode, std::optional<View::Relink> target = {}) {
+    if (auto* link = std::get_if<Login::Link>(&login.method); link && !link->nearby.empty())
+      return linkNearby(login.service, link->nearby);
     const auto* client = movieTvClient(login.service);
     if (!client) return finish(MovieTvError{Reason::InvalidReply, {}});
-    if (!supports(client->service().abilities, mode, !login.address.empty()))
-      return finish(MovieTvError{Reason::ModeBlocked});
-    setup.emplace<SigningIn>(*client, login, store.device, mode);
+    const auto& can = client->service().abilities;
+    if (auto* at = std::get_if<Login::At>(&login.method)) {
+      if (!can.addressPassword || mode != Mode::Local) return finish(MovieTvError{Reason::InvalidAddress});
+      std::optional<Checked> checked;
+      std::optional<Target> retry;
+      if (auto* id = std::get_if<Login::Checked>(&at->target)) {
+        auto* selected = std::get_if<Selected>(&setup);
+        if (!selected || selected->id != id->id || selected->target.server.service != login.service) return;
+        target = view.relink;
+        if (!selected->suggestion.empty() && std::holds_alternative<Login::Password>(at->credentials)) {
+          const auto& s = selected->target.server;
+          retry = Target{s.service, selected->suggestion, {s.typed, s.machineId, s.name}};
+        }
+        checked = std::move(selected->target);
+      }
+      setup.emplace<SigningIn>(*client, login, std::string{}, mode, std::move(checked)).retry = std::move(retry);
+    } else {
+      const bool typed = std::holds_alternative<Login::Token>(login.method);
+      const bool link = std::holds_alternative<Login::Link>(login.method);
+      if (!(typed && can.addressToken) && !(link && !can.linkSite.empty()))
+        return finish(MovieTvError{Reason::InvalidAddress});
+      if (!supports(can, mode, typed)) return finish(MovieTvError{Reason::ModeBlocked});
+      setup.emplace<SigningIn>(*client, login, store.device, mode);
+    }
     view.relink = std::move(target);
     view.setup = View::Linking{};
     ++view.revision;
@@ -524,7 +653,7 @@ struct MovieTvServers::Impl {
   }
 
   void choose(const std::string& id, Mode mode) {
-    if (view.relink && mode != saved(*view.relink).mode) return;
+    if (view.relink && mode != saved(view.relink->id).mode) return;
     if (auto* choices = std::get_if<Candidates>(&setup))
       for (const auto& server : *choices)
         if (server.id == id) {
@@ -536,8 +665,14 @@ struct MovieTvServers::Impl {
   // A nearby pick only opens its account offer for review: the viewer
   // still chooses how it connects before anything is saved.
   void offer(Candidates servers, Mode mode, std::optional<LinkHint> hint) {
-    if (view.relink) {
-      if (auto error = restrictOffers(servers, saved(*view.relink))) return finish(*error);
+    if (view.relink && view.relink->form) {
+      const auto& row = saved(view.relink->id);
+      if (servers.size() != 1 || !sameAccount(servers.front(), row) ||
+          servers.front().typed != view.relink->form->address)
+        return finish(MovieTvError{Reason::WrongAccount});
+      return verify(std::move(servers.front()), mode);
+    } else if (view.relink) {
+      if (auto error = restrictOffers(servers, saved(view.relink->id))) return finish(*error);
     } else {
       if (servers.empty()) return finish(MovieTvError{Reason::NoServers, {}});
       if (!hint && servers.size() == 1 && !servers.front().typed.empty())
@@ -564,7 +699,7 @@ struct MovieTvServers::Impl {
   void add(Ready ready) {
     auto& s = ready.server;
     const auto old = std::find_if(store.servers.begin(), store.servers.end(), [&](const auto& previous) {
-      return sameAccount(s, previous) && (!view.relink || previous.id == *view.relink);
+      return sameAccount(s, previous) && (!view.relink || previous.id == view.relink->id);
     });
     if (view.relink && (old == store.servers.end() || !old->enabled || !old->credentials.token.empty() ||
                         old->shared != s.shared || old->mode != s.mode))
@@ -574,6 +709,7 @@ struct MovieTvServers::Impl {
       s.id = old->id;
       s.preferences = old->preferences;
       s.alias = old->alias;
+      if (s.loginName.empty()) s.loginName = old->loginName;
       disconnect(*old);
       *old = s;
     } else {
@@ -602,11 +738,35 @@ struct MovieTvServers::Impl {
       setup.emplace<Nearby>(std::move(list));
       view.setup = std::move(suggestions);
       ++view.revision;
+    } else if (auto* check = std::get_if<Inspecting>(&setup)) {
+      MovieTvResult<Checked> result;
+      if (!check->job.take(result)) return;
+      if (auto* failure = std::get_if<MovieTvError>(&result)) {
+        if (failure->reason != Reason::Certificate) return finish(*failure);
+        auto target = std::move(check->target);
+        setup.emplace<Target>(std::move(target));
+        view.setup = *failure;
+      } else {
+        auto& checked = std::get<Checked>(result);
+        auto id = MovieTvStore::newId();
+        View::Checked prompt{checked.server.service, id, checked.server.name, checked.quickConnect};
+        if (view.relink && view.relink->form) {
+          const auto& row = saved(view.relink->id);
+          if (checked.server.service != row.service || checked.server.machineId != row.machineId ||
+              checked.server.typed.empty())
+            return finish(MovieTvError{Reason::WrongServer});
+          view.relink->form->address = checked.server.typed;
+          prompt.loginName = row.loginName;
+        }
+        view.setup = std::move(prompt);
+        setup.emplace<Selected>(Selected{std::move(id), std::move(checked), std::move(check->target.suggestion)});
+      }
+      ++view.revision;
     } else if (auto* linking = std::get_if<SigningIn>(&setup)) {
       {
         std::lock_guard<std::mutex> lock(linking->code->mutex);
         if (auto& code = linking->code->code; code) {
-          view.setup = View::Code{std::move(*code)};
+          view.setup = View::Code{std::move(*code), linking->where};
           code.reset();
           ++view.revision;
         }
@@ -617,7 +777,13 @@ struct MovieTvServers::Impl {
         return offer(std::move(*choices), linking->mode, std::move(linking->hint));
       auto failure = std::get<MovieTvError>(result);
       if (view.relink && failure.reason == Reason::NoServers) failure.reason = Reason::WrongAccount;
-      finish(std::move(failure));
+      if (failure.reason != Reason::Refused || !linking->retry) return finish(std::move(failure));
+      // Offer only the original discovery choice for a fresh anonymous check.
+      const auto& target = *linking->retry;
+      view.setup = View::Nearby{target.service, {{target.suggestion, target.address.name,
+                                                  nearbyAddress(target.address.base)}}};
+      setup.emplace<Nearby>(Nearby{target.service, {{target.suggestion, target.address}}});
+      ++view.revision;
     } else if (auto* verification = std::get_if<Verifying>(&setup)) {
       MovieTvResult<Ready> result;
       if (!verification->job.take(result)) return;
@@ -662,8 +828,9 @@ struct MovieTvServers::Impl {
         attempt.state = Reconnect::StableAfter{Clock::now() + std::chrono::seconds(30)};
         ready->server.id = old.id;
         ready->server.preferences = old.preferences;
-        if (old.name != ready->server.name) {
+        if (old.name != ready->server.name || old.loginName != ready->server.loginName) {
           old.name = ready->server.name;
+          old.loginName = ready->server.loginName;
           save();
         }
         connect(std::move(*ready));
@@ -719,19 +886,29 @@ struct MovieTvServers::Impl {
       it->second->change({c.movie->item, MovieTvChange::Rating{static_cast<float>(c.value)}});
     if (c.type == MenuCommand::MarkMovieTv && abilities.watched)
       it->second->change({c.movie->item, MovieTvChange::Watched{c.value != 0}});
+    if (c.type == MenuCommand::FavoriteMovieTv && abilities.favorites)
+      it->second->change({c.movie->item, MovieTvChange::Favorite{c.value != 0}});
+  }
+
+  void relink(const MovieTvServer& row) {
+    if (!std::holds_alternative<View::Idle>(setup) ||
+        !std::holds_alternative<View::NeedsSignIn>(shown(row.id).connection)) return;
+    const auto& can = movieTvClient(row.service)->service().abilities;
+    if (can.addressPassword) {
+      view.relink = View::Relink{row.id, View::Relink::Form{MovieTvStore::newId(), row.typed}};
+      Login::Saved target{view.relink->form->id};
+      if (!row.typed.empty()) target.address = row.typed;
+      inspect({row.service, Login::Check{std::move(target), {}}});
+    } else if (!can.linkSite.empty()) {
+      signIn({row.service}, row.mode, View::Relink{row.id});
+    }
   }
 
   void change(const MenuCommand& c) {
     auto& list = store.servers;
     auto it = std::find_if(list.begin(), list.end(), [&](const auto& s) { return s.id == c.path; });
     if (it == list.end() || !movieTvClient(it->service) || !commandInRange(c)) return;
-    if (c.type == MenuCommand::RelinkMovieTv) {
-      if (std::holds_alternative<View::Idle>(setup) &&
-          std::holds_alternative<View::NeedsSignIn>(shown(it->id).connection) &&
-          !movieTvClient(it->service)->service().abilities.linkSite.empty())
-        signIn({it->service}, it->mode, it->id);
-      return;
-    }
+    if (c.type == MenuCommand::RelinkMovieTv) return relink(*it);
     if (c.type == MenuCommand::RenameMovieTv) {
       const auto alias = parseMovieTvAlias(*c.movieTvAlias);
       if (alias && it->alias != *alias) {
@@ -796,7 +973,9 @@ std::shared_ptr<const StreamPreferences> MovieTvServers::preferences(const std::
 
 void MovieTvServers::set(const StreamSetting& setting) {
   for (auto& s : impl_->store.servers) {
-    if (s.id != setting.server || !movieTvClient(s.service)) continue;
+    if (s.id != setting.server) continue;
+    const auto* client = movieTvClient(s.service);
+    if (!client || !client->service().abilities.streamQuality) return;
     auto& server = impl_->shown(s.id);
     if (!streamSettingAllowed(*server.presets, setting)) return;
     if (auto* quality = std::get_if<StreamQuality>(&setting.value))
@@ -847,7 +1026,10 @@ bool MovieTvServers::handle(const MenuCommand& c) {
       impl_->erase(c);
       return true;
     case MenuCommand::DiscoverMovieTv:
-      if (commandInRange(c)) impl_->discover(*c.login);
+      if (c.login && !c.option && commandInRange(c)) impl_->discover(*c.login);
+      return true;
+    case MenuCommand::CheckMovieTv:
+      if (c.login && !c.option && commandInRange(c)) impl_->inspect(*c.login);
       return true;
     case MenuCommand::SignInMovieTv:
       if (c.login && commandInRange(c)) impl_->signIn(*c.login, static_cast<Mode>(c.option));
@@ -855,7 +1037,7 @@ bool MovieTvServers::handle(const MenuCommand& c) {
     case MenuCommand::SetMovieTvStream:
       if (c.streamSetting && commandInRange(c)) set(*c.streamSetting);
       return true;
-    case MenuCommand::RateMovieTv: case MenuCommand::MarkMovieTv:
+    case MenuCommand::RateMovieTv: case MenuCommand::MarkMovieTv: case MenuCommand::FavoriteMovieTv:
       impl_->edit(c);
       return true;
     case MenuCommand::ChooseMovieTv:

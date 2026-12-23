@@ -23,18 +23,19 @@ using Cancel = MovieTvBrowse::Cancel;
 using Reason = MovieTvError::Reason;
 using Type = MovieTvTrack::Type;
 
-const MovieTvVersion* findVersion(const MovieTvTitle& title, const std::string& id) {
-  for (const auto& v : title.versions)
-    if (id.empty() || v.id == id) return &v;
-  return nullptr;
-}
-
 uint64_t numericId(std::string_view text) {
   if (text.empty()) return 0;
   uint64_t id = 0;
   const auto end = text.data() + text.size();
   const auto parsed = std::from_chars(text.data(), end, id);
   return parsed.ec == std::errc{} && parsed.ptr == end ? id : 0;
+}
+
+std::pair<uint64_t, uint64_t> subtitleIds(const MovieTvTitle& title) {
+  std::string_view id = title.imdb;
+  if (id.substr(0, 2) == "tt") id.remove_prefix(2);
+  const auto imdb = numericId(id);
+  return {imdb, imdb ? 0 : numericId(title.tmdb)};
 }
 
 // A language code, not free text. Clients map supported codes to their
@@ -61,18 +62,18 @@ std::shared_ptr<const SubtitleSearch> bindSubtitles(const MovieTvAbilities& abil
   if (!item || item->id != play.item || (item->type != Item::Movie && item->type != Item::Episode) ||
       version.parts.size() != 1) return {};
   uint64_t imdb = 0, tmdb = 0;
-  if (direct.find && direct.fetch && title.item.id == item->id) {
-    std::string_view id = title.imdb;
-    if (id.substr(0, 2) == "tt") id.remove_prefix(2);
-    imdb = numericId(id);
-    if (!imdb) tmdb = numericId(title.tmdb);
-  }
-  if (abilities.subtitles == MovieTvAbilities::Subtitles::None && !imdb && !tmdb) return {};
+  const auto& file = version.parts.front();
+  const bool sibling = title.item.id != item->id;
+  const bool enabled = direct.find && direct.fetch;
+  if (enabled && !sibling) std::tie(imdb, tmdb) = subtitleIds(title);
+  const bool offerDirect = imdb || tmdb || (enabled && sibling && file.id == play.item &&
+                                            file.sourceId == play.version && version.id == play.version);
+  if (abilities.subtitles == MovieTvAbilities::Subtitles::None && !offerDirect) return {};
   auto search = std::make_shared<SubtitleSearch>();
   search->native = abilities.subtitles;
-  search->direct = imdb || tmdb;
+  search->direct = offerDirect;
   search->directFallbackOnly = abilities.directFallbackOnly;
-  search->find = [find = std::move(find), part = version.parts.front().id, native = search->native,
+  search->find = [find = std::move(find), part = file.id, native = search->native, offerDirect,
                   direct, imdb, tmdb](SubtitleSearch::Source source, const std::string& target,
                                       const std::string& language, Cancel cancel)
       -> SubtitleSearch::Result<SubtitleSearch::Matches> {
@@ -81,7 +82,7 @@ std::shared_ptr<const SubtitleSearch> bindSubtitles(const MovieTvAbilities& abil
       if (native == MovieTvAbilities::Subtitles::None) return SubtitleSearch::Error::Unavailable;
       return find(language, cancel, DirectSubtitles{}, 0, 0);
     }
-    if (!imdb && !tmdb) return SubtitleSearch::Error::Unavailable;
+    if (source != SubtitleSearch::Source::Direct || !offerDirect) return SubtitleSearch::Error::Unavailable;
     return find(language, cancel, direct, imdb, tmdb);
   };
   return search;
@@ -196,7 +197,8 @@ std::optional<InitialTracks> tracksFor(const MovieTvPart& part, StreamRequest& r
     if (!id) return true;
     for (const auto& t : part.tracks) {
       if (t.type != type || t.id != id) continue;
-      if (type == Type::Subtitle && t.external) return attach(t, true);
+      if (type == Type::Subtitle && (t.external || (!direct && !t.reference.empty())))
+        return attach(t, true);
       if (!direct) return !fallback;  // an already negotiated stream can't acquire another burn
       if (!t.index) return false;
       (type == Type::Audio ? tracks.audioIndex : tracks.subtitleIndex) = t.index;
@@ -231,14 +233,21 @@ std::optional<InitialTracks> tracksFor(const MovieTvPart& part, StreamRequest& r
   return tracks;
 }
 
+StreamOutput directOutput(const MovieTvVersion& version, const MovieTvPart& part) {
+  // Use a version-wide size only when the server gives no per-file sizes.
+  for (const auto& p : version.parts)
+    if (p.width || p.height) return {StreamMode::DirectPlay, part.width, part.height};
+  return {StreamMode::DirectPlay, version.width, version.height};
+}
+
 std::string displayTitle(const MovieTvItem& item, const MovieTvVersion& version) {
   if (item.title.empty()) return version.parts.front().name;
   return item.showTitle.empty() ? item.title : item.showTitle + " · " + item.title;
 }
 
-double resume(const MovieTvPlay& play, const MovieTvItem& item, double duration, const Offline::Movies& movies) {
+double resume(const MovieTvPlay& play, double position, double duration, const Offline::Movies& movies) {
   if (play.fromStart) return 0;
-  double position = std::isfinite(item.position) ? std::max(0., item.position) : 0;
+  if (!std::isfinite(position) || position < 0) position = 0;
   if (auto saved = movies.progress(play)) {
     position = saved->baseline.positionMs / 1000.;
     if (saved->pending) position = saved->pending->finished ? 0 : saved->pending->positionMs / 1000.;
@@ -280,7 +289,7 @@ MovieTvResult<PreparedStream> localInput(const Offline::Download& copy, const St
   input.request.protectAudio = false;
   if (cancel) return MovieTvError{Reason::Unreachable};
   if (!load.tracks) return MovieTvError{Reason::TrackUnavailable};
-  input.output = {StreamMode::DirectPlay, version.width, version.height};
+  input.output = directOutput(version, part);
   input.choices = streamChoices(part, {StreamQuality::Original});
   // Offer only embedded tracks or captions we could actually open.
   auto& subtitles = input.choices.subtitles;
@@ -292,6 +301,25 @@ MovieTvResult<PreparedStream> localInput(const Offline::Download& copy, const St
   }), subtitles.end());
   return input;
 }
+
+bool matchesCopy(const Offline::Download& copy, const MovieTvVersion& version) {
+  if (version.parts.size() != 1 || copy.movie->version.parts.size() != 1) return false;
+  const auto& local = copy.movie->version.parts.front();
+  const auto& part = version.parts.front();
+  return part.id == local.id && part.name == local.name && (!part.bytes || part.bytes == local.bytes);
+}
+
+const MovieTvItem* matchingCut(const MovieTvTitle& fresh, const MovieTvVersion& chosen) {
+  const auto* version = fresh.version(chosen.id);
+  if (!version) return nullptr;
+  const auto sameFile = [](const MovieTvPart& x, const MovieTvPart& y) {
+    return x.id == y.id && x.sourceId == y.sourceId && x.name == y.name && x.bytes == y.bytes;
+  };
+  const auto& parts = version->parts;
+  if (!std::equal(chosen.parts.begin(), chosen.parts.end(), parts.begin(), parts.end(), sameFile)) return nullptr;
+  const auto* item = fresh.playItem(*version);
+  return item && item->id == fresh.item.id ? item : nullptr;
+}
 }  // namespace
 
 MovieTvResult<OpenRequest> MovieTvAccess::local(const std::shared_ptr<MovieTvAccount>& account,
@@ -301,24 +329,24 @@ MovieTvResult<OpenRequest> MovieTvAccess::local(const std::shared_ptr<MovieTvAcc
   // Use the saved bookmark now. The reporter checks it before going live.
   auto local = play;
   local.offlineOnly = true;
-  return fromCopy(account, local, *copy, account->current(), cancel);
+  return fromCopy(account, local, *copy, copy->movie->item, account->current(), cancel);
 }
 
 MovieTvResult<OpenRequest> MovieTvAccess::fromCopy(const std::shared_ptr<MovieTvAccount>& account,
                                                    const MovieTvPlay& play, const Offline::Download& copy,
+                                                   const MovieTvItem& navigation,
                                                    std::weak_ptr<MovieTvAccess> source, Cancel cancel) {
   const auto& saved = *copy.movie;
   const auto& version = saved.version;
   if (version.parts.size() != 1) return MovieTvError{Reason::MultipleParts};
   if (cancel || !account->movies.present(copy.id)) return MovieTvError{Reason::Unreachable};
-  auto item = saved.item;
-  item.playlist = play.playlist;
+  const auto& item = saved.item;
   const double duration = *streamDuration(version, item.duration);
   StreamRequest first;
   first.version = version.id;
   first.originalOnly = true;
   first.selection.quality = StreamQuality::Original;
-  first.position = resume(play, item, duration, account->movies);
+  first.position = resume(play, item.position, duration, account->movies);
   auto key = saved.key();
   if (!initialTarget(first, *account, key, std::shared_ptr<const MovieTvVersion>(copy.movie, &version)))
     return MovieTvError{Reason::TrackUnavailable};
@@ -336,7 +364,7 @@ MovieTvResult<OpenRequest> MovieTvAccess::fromCopy(const std::shared_ptr<MovieTv
     return localInput(copy, next, cancel);
   };
   auto playback = std::make_shared<MovieTvPlayback>();
-  watch(*playback, account, std::move(source), play, item, duration);
+  watch(*playback, account, std::move(source), play, navigation, duration, WatchInput::Copy);
   return openRequest(saved.locator(), std::move(key), std::move(opening), std::move(playback),
                      saved.timeline, item.duration, true);
 }
@@ -365,7 +393,10 @@ void MovieTvAccess::checkSavedSubtitle(StreamRequest& request, const MovieTvVers
 MovieTvResult<PreparedStream> MovieTvAccess::prepare(const MovieTvTitle& title, const MovieTvVersion& version,
                                                       StreamRequest request, Cancel cancel) {
   if (cancel || disconnected_ || refused) return MovieTvError{Reason::Unreachable};
-  const auto duration = streamDuration(version, title.item.duration);
+  const auto* selected = title.playItem(version);
+  if (!selected) return MovieTvError{Reason::InvalidReply};
+  if (!selected->playbackAllowed) return MovieTvError{Reason::PlaybackDenied};
+  const auto duration = streamDuration(version, selected->duration);
   if (!duration) return MovieTvError{Reason::MultipleParts};
   const size_t i = streamPart(version, request.position);
   const auto& part = version.parts[i];
@@ -384,6 +415,7 @@ MovieTvResult<PreparedStream> MovieTvAccess::prepare(const MovieTvTitle& title, 
     if (auto a = weak.lock()) a->refused = true;
   };
   PreparedStream result;
+  result.target = std::move(delivery.target);
   auto& load = result.load;
   const auto& item = title.item;
   load.title = displayTitle(item, version);
@@ -393,16 +425,17 @@ MovieTvResult<PreparedStream> MovieTvAccess::prepare(const MovieTvTitle& title, 
   if (hls && request.originalOnly) return MovieTvError{Reason::OriginalRequired};
   if (version.parts.size() > 1 && (!hls || hls->scope == MovieTvDelivery::Hls::Scope::Part))
     load.part = streamPartSpan(version, i);
+  if (request.selection.quality == StreamQuality::Automatic && (!hls || hls->activateBridge))
+    result.received = std::make_shared<std::atomic<uint64_t>>(0);
   if (hls) {
     if (hls->path.empty() || !hls->lease) return MovieTvError{Reason::InvalidReply};
+    if (hls->activateBridge) hls->activateBridge(file.onRefused, result.received);
     load.source.path = hls->path;
     load.refreshOnWake = true;
     load.tunnelPort = hls->tunnelPort;
     result.output = hls->output;
     result.lease = hls->lease;
   } else {
-    if (request.selection.quality == StreamQuality::Automatic)
-      result.received = std::make_shared<std::atomic<uint64_t>>(0);
     auto reader = checked(MovieTvStream::open(file, cancel, result.received), cancel);
     if (auto* error = std::get_if<MovieTvError>(&reader)) {
       if (request.originalOnly && error->reason == Reason::NoDirectPlay) return MovieTvError{Reason::OriginalRequired};
@@ -410,7 +443,7 @@ MovieTvResult<PreparedStream> MovieTvAccess::prepare(const MovieTvTitle& title, 
     }
     auto& original = std::get<MovieTvStream::Handle>(reader);
     load.source.path = original->locator();
-    result.output = {StreamMode::DirectPlay, version.width, version.height};
+    result.output = directOutput(version, part);
     result.lease = std::move(original);
   }
   load.tracks = tracksFor(part, request, std::move(file), !hls, cancel);
@@ -423,7 +456,9 @@ MovieTvResult<PreparedStream> MovieTvAccess::prepare(const MovieTvTitle& title, 
   // A split title's top-level rate can describe just its first file.
   const double seconds = part.duration > 0 ? part.duration : *duration;
   if (seconds > 0) result.sourceKbps = part.bytes * .008 / seconds;
-  if (version.parts.size() == 1 || !result.sourceKbps)
+  if (part.kbps > 0)
+    result.sourceKbps = std::max(result.sourceKbps, double(part.kbps));
+  else if (version.parts.size() == 1 || !result.sourceKbps)
     result.sourceKbps = std::max(result.sourceKbps, double(version.kbps));
   if (origin_.route == MovieTvRoute::Relay)
     result.sourceKbps = std::min(result.sourceKbps, double(client_.service().abilities.relayKbps));
@@ -438,12 +473,13 @@ MovieTvResult<PreparedStream> MovieTvAccess::resolveAgain(const std::string& ite
   if (auto* error = std::get_if<MovieTvError>(&detail)) return *error;
   const auto& title = std::get<MovieTvTitle>(detail);
   if (title.item.id != item || request.version != original.id) return MovieTvError{Reason::InvalidReply};
-  const auto* v = findVersion(title, original.id);
+  const auto* v = title.version(original.id);
   if (!v) return MovieTvError{Reason::NoVersions};
   if (v->parts.size() != original.parts.size()) return MovieTvError{Reason::MultipleParts};
   for (size_t i = 0; i < v->parts.size(); ++i) {
     const auto& p = v->parts[i];
-    if (p.id != original.parts[i].id) return MovieTvError{Reason::InvalidReply};
+    if (p.id != original.parts[i].id || p.sourceId != original.parts[i].sourceId)
+      return MovieTvError{Reason::InvalidReply};
     if (v->parts.size() > 1 && p.duration != original.parts[i].duration)
       return MovieTvError{Reason::MultipleParts};
   }
@@ -457,39 +493,46 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
   std::lock_guard lock(decisions_);
   if (refused || disconnected_ || cancel) return MovieTvError{Reason::Unreachable};
   if (play.server != server_.id) return MovieTvError{Reason::InvalidAddress};
-  auto reply = detail(play, cancel);
+  // With an explicit version, the navigation row may not own the bookmark.
+  auto reply = play.version.empty() ? detail(play, cancel) : read(play.item, cancel);
   if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
   auto& title = std::get<MovieTvTitle>(reply);
   title.item.playlist = play.playlist;
   const auto& item = title.item;
-  if (item.id != play.item) return MovieTvError{Reason::InvalidReply};
-  const auto* chosen = findVersion(title, play.version);
+  const auto* chosen = title.version(play.version);
   if (!chosen || chosen->id.empty() || chosen->parts.empty()) return MovieTvError{Reason::NoVersions};
+  const auto* selected = title.playItem(*chosen);
+  if (!selected) return MovieTvError{Reason::InvalidReply};
+  if (!selected->playbackAllowed) return MovieTvError{Reason::PlaybackDenied};
   std::set<std::string> ids;
   for (const auto& part : chosen->parts)
     if (part.id.empty() || !ids.insert(part.id).second) return MovieTvError{Reason::InvalidReply};
-  const auto duration = streamDuration(*chosen, item.duration);
+  const auto duration = streamDuration(*chosen, selected->duration);
   if (!duration) return MovieTvError{Reason::MultipleParts};
-  // Choosing a file must retain the original playlist or episode list for
-  // navigation, including when the file is served from a local copy.
-  MovieTvPlay current = play;
-  current.version = chosen->id;
-  if (auto copy = account_->movies.copy(current); copy && chosen->parts.size() == 1 &&
-      copy->movie->version.parts.size() == 1) {
-    const auto& local = copy->movie->version.parts.front();
-    const auto& part = chosen->parts.front();
-    if (part.id == local.id && part.name == local.name && (!part.bytes || part.bytes == local.bytes))
-      return fromCopy(account_, current, *copy, weak_from_this(), cancel);
+  // The chosen cut may have its own bookmark. Navigation still checks
+  // the original row and its occurrence, not this playback identity.
+  const MovieTvPlay current{play.server, selected->id, chosen->id, play.fromStart, play.playlist, false, play.episodes};
+  auto position = selected->position;
+  if (!play.version.empty() && account_->movies.progress(current)) {
+    auto fresh = detail(current, cancel);
+    if (auto* error = std::get_if<MovieTvError>(&fresh)) return *error;
+    const auto* cut = matchingCut(std::get<MovieTvTitle>(fresh), *chosen);
+    if (!cut) return MovieTvError{Reason::NoVersions};
+    if (!cut->playbackAllowed) return MovieTvError{Reason::PlaybackDenied};
+    position = cut->position;  // confirmation can retire the last saved row
   }
-  auto path = movieTvLocator(server_.id, item.id, chosen->id, chosen->parts.front().name);
+  if (auto copy = account_->movies.copy(current); copy && matchesCopy(*copy, *chosen))
+    return fromCopy(account_, current, *copy, item, weak_from_this(), cancel);
+  auto path = movieTvLocator(server_.id, current.item, chosen->id, chosen->parts.front().name);
   if (path.empty()) return MovieTvError{Reason::InvalidReply};
   const auto prefs = std::atomic_load(&preferences_);
+  const auto& abilities = client_.service().abilities;
   StreamRequest first;
   first.version = chosen->id;
   first.originalOnly = chosen->mvc;
-  first.selection.quality = prefs->quality;
-  first.capKbps = prefs->capKbps;
-  first.position = resume(play, item, *duration, account_->movies);
+  first.selection.quality = abilities.streamQuality ? prefs->quality : StreamQuality::Original;
+  first.capKbps = abilities.streamQuality ? prefs->capKbps : 0;
+  first.position = resume(current, position, *duration, account_->movies);
   auto key = current.key(server_.service);
   if (!initialTarget(first, *account_, key, std::make_shared<const MovieTvVersion>(*chosen)))
     return MovieTvError{Reason::TrackUnavailable};
@@ -497,11 +540,14 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
   if (auto* error = std::get_if<MovieTvError>(&input); error && streamFallback(first, error->reason))
     input = prepare(title, *chosen, first, cancel);
   if (auto* error = std::get_if<MovieTvError>(&input)) return *error;
+  auto timeline = checked(client_.timeline(server_, origin_, title, *chosen, cancel), cancel);
+  if (auto* error = std::get_if<MovieTvError>(&timeline)) return *error;
+  if (refused) return MovieTvError{Reason::Refused};
+  if (cancel || disconnected_) return MovieTvError{Reason::Unreachable};
 
   const auto weak = weak_from_this();
   auto opening = std::make_shared<StreamOpen>();
   opening->initial = std::get<PreparedStream>(std::move(input));
-  const auto& abilities = client_.service().abilities;
   auto& provider = opening->provider;
   provider.server = server_.id;
   provider.version = first.sources;
@@ -518,12 +564,28 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
     return MovieTvError{Reason::Unreachable};
   };
   provider.subtitles = bindSubtitles(abilities, title, current, *chosen,
-      [access, current, version = provider.version, type = item.type](
+      [access, current, version = provider.version, type = selected->type,
+       episode = std::make_tuple(selected->showId, selected->seasonId, selected->season, selected->episode)](
           const std::string& language, Cancel cancel, DirectSubtitles direct, uint64_t imdb, uint64_t tmdb)
           -> SubtitleSearch::Result<SubtitleSearch::Matches> {
         using Error = SubtitleSearch::Error;
         auto a = access();
         if (!a || cancel) return Error::Unavailable;
+        // Only an explicit Direct search on a sibling needs its own public ids.
+        // read() checks the requested item without reconciling progress.
+        if (direct.find && !imdb && !tmdb) {
+          auto fresh = a->read(current.item, cancel);
+          if (cancel || access() != a) return Error::Expired;
+          const auto* sibling = std::get_if<MovieTvTitle>(&fresh);
+          if (!sibling || (sibling->playItems.empty() && sibling->versions.size() != 1)) return Error::Unavailable;
+          const auto* cut = matchingCut(*sibling, *version);
+          if (!cut || cut->type != type || !cut->playbackAllowed) return Error::Unavailable;
+          if (type == MovieTvItem::Type::Episode &&
+              std::tie(cut->showId, cut->seasonId, cut->season, cut->episode) != episode)
+            return Error::Unavailable;
+          std::tie(imdb, tmdb) = subtitleIds(*sibling);
+          if (!imdb && !tmdb) return Error::Unavailable;
+        }
         auto reply = direct.find ? direct.find(type, imdb, tmdb, language, cancel)
                                  : a->client_.findSubtitles(a->server_, a->origin_, current,
                                                             version->parts.front(), language, cancel);
@@ -556,7 +618,7 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
         return matches;
       }, openSubtitles());
   auto playback = std::make_shared<MovieTvPlayback>();
-  watch(*playback, account_, weak, current, item, *duration);
+  watch(*playback, account_, weak, current, item, *duration, WatchInput::Stream);
   const auto indexed = [](const MovieTvPart& p) { return !p.previewIndex.empty(); };
   if (abilities.seekImages && std::any_of(chosen->parts.begin(), chosen->parts.end(), indexed)) {
     if (auto read = client_.preview(current)) {
@@ -579,5 +641,5 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
     }
   }
   return openRequest(std::move(path), std::move(key), std::move(opening), std::move(playback),
-                     std::move(title.timeline), item.duration, abilities.segments);
+                     std::get<TitleTimeline>(std::move(timeline)), selected->duration, abilities.segments);
 }
