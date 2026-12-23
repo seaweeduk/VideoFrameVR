@@ -424,12 +424,13 @@ Menu::Impl::Row Menu::Impl::GroupLayout::select(const std::string& label, const 
                                     std::function<MenuCommand()> action, bool open) {
   Impl& m = menu();
   const size_t first = m.buttons_.size();
-  const double y = labelled(label);
+  const double y = label.empty() ? take(kit::kRowH) : labelled(label);
+  const double labelW = label.empty() ? 0 : labelW_;
   Button b = m.textButton(value, Icon::None, std::move(action));
   b.panel = kBrowser;
-  b.x = x() + labelW_;
+  b.x = x() + labelW;
   b.y = y;
-  b.w = w() - labelW_;
+  b.w = w() - labelW;
   b.h = kit::kRowH;
   b.radius = kit::kCorner;
   b.part = PartKind::Select;

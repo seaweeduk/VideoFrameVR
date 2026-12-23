@@ -9,6 +9,13 @@ Strings japaneseStrings(const Strings& english) {
   s.goToLive = "ライブに移動";
   s.skipIntro = "イントロをスキップ";
   s.skipCredits = "エンドロールをスキップ";
+  s.skipMuted = "ミュート区間をスキップ";
+  s.twitchMuted = "Twitchのミュート区間";
+  s.skipFloating = "映像に案内を表示";
+  s.skipFloatingHint = "案内が最大8秒間表示されます。スキップするには再生バーのボタンを押してください。";
+  s.skipBar = "再生バーのみ";
+  s.skipIntroProvider = "Jellyfinでイントロを検出するには、Intro Skipperなどのプラグインが必要です。";
+  s.skipAutomatic = "自動でスキップ";
   s.liveEnded = "配信は終了しました";
   s.waitingDownload = "ダウンロードを待っています…";
   s.playbackFailed = "この動画を再生できません。別のファイルをお試しください。";

@@ -31,6 +31,17 @@ MovieTvResult<bool> viewerPolicy(MovieTvServer& server, const MovieTvOrigin& ori
   return playback && flag(policy, "EnableContentDownloading");
 }
 
+// Viewers can read the library options. Only an explicit empty list rules
+// out every provider; one episode without an intro tells us nothing.
+bool noSegmentProviders(const MovieTvServer& server, const MovieTvOrigin& origin, MovieTvBrowse::Cancel cancel) {
+  auto reply = jellyfin::previewBytes(server, origin, "/Libraries/AvailableOptions", cancel, 800);
+  const auto* bytes = std::get_if<std::string>(&reply);
+  if (!bytes || bytes->empty()) return false;
+  const auto options = json::parse(*bytes, nullptr, false);
+  const auto providers = options.find("MediaSegmentProviders");
+  return providers != options.end() && providers->is_array() && providers->empty();
+}
+
 }  // namespace
 
 MovieTvResult<MovieTvClient::Ready> JellyfinClient::connect(MovieTvServer server, Cancel cancel) const {
@@ -42,6 +53,7 @@ MovieTvResult<MovieTvClient::Ready> JellyfinClient::connect(MovieTvServer server
   auto shelves = home(server, *at, cancel);
   if (const auto* error = std::get_if<Error>(&shelves)) return *error;
   Ready ready{std::move(server), *at, std::get<MovieTvHome>(std::move(shelves)), {}};
+  ready.origin.noSegmentProviders = noSegmentProviders(ready.server, ready.origin, cancel);
   if (std::get<bool>(grant)) ready.downloadSections.push_back(ready.server.machineId);
   return ready;
 }

@@ -53,6 +53,32 @@ std::vector<std::string> summaries(const MenuView& view) {
   return {pair(pair(size, codec), rate), pair(size, rate), view.stream ? size : rate};
 }
 
+// A thin inset line leaves the title, time and buffered range readable.
+// Its dark edge separates it from the played part even with a red accent.
+void drawMutedSections(cairo_t* cr, const TitleTimeline& timeline, double duration, Rgba colour) {
+  using namespace strip;
+  const auto at = [duration](double t) {
+    return std::clamp(kLeft + (kRight - kLeft) * t / duration, kLeft + kit::kSpaceTight,
+                      kRight - kit::kSpaceTight);
+  };
+  cairo_save(cr);
+  cairo_new_path(cr);
+  for (const auto& s : timeline.segments) {
+    if (s.kind != TitleSegment::Kind::Muted || s.begin >= duration) continue;
+    const double y = kBandY + kBandH - 6;
+    cairo_move_to(cr, at(s.begin), y);
+    cairo_line_to(cr, at(s.end), y);
+  }
+  cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+  cairo_set_line_width(cr, 8);
+  cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
+  cairo_stroke_preserve(cr);
+  cairo_set_line_width(cr, 5);
+  setColor(cr, colour);
+  cairo_stroke(cr);
+  cairo_restore(cr);
+}
+
 // The loop's part on the band: a bracket at its start and one at its end,
 // lighter between them, a little shorter than the band. With only its start
 // set, or both at one place, the start's bracket alone.
@@ -610,6 +636,8 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
       }
     }
     drawAccentFill(cr, x, kBandY, w * fraction, kBandH, 0.92, kit::kCorner, w);
+    if (view_.timeline && !view_.live && p.duration > 0)
+      drawMutedSections(cr, *view_.timeline, p.duration, pal.textDanger);
     if (p.loopStart && !view_.live) drawLoopPart(cr, p);
     if (stripChapters(p) && !view_.live) {
       for (const Chapter& c : p.chapters)

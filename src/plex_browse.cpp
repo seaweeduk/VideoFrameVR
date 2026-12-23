@@ -90,7 +90,7 @@ void timeline(const json& row, TitleTimeline& result) {
     while (n && n < label.size() && (label[n] & 0xc0) == 0x80) --n;
     result.chapters.push_back({start / 1000., std::string(label.substr(0, n))});
   }
-  using Kind = MovieTvSegment::Kind;
+  using Kind = TitleSegment::Kind;
   for (const auto& marker : array(row, "Marker")) {
     if (result.segments.size() == 64) break;
     const auto type = field(marker, "type");

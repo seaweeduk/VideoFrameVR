@@ -338,6 +338,7 @@ add_executable(videoframevr
   src/pointer_filter.cpp
   src/playback_reporter.cpp
   src/playback_session.cpp
+  src/segment_skip.cpp
   src/presets.cpp
   src/preview_pace.cpp
   src/quality.cpp

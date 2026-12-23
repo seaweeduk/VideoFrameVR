@@ -264,7 +264,7 @@ View::Server row(const MovieTvServer& s) {
   if (movieTvClient(s.service)->service().abilities.streamQuality)
     preferences = std::make_shared<const StreamPreferences>(s.preferences);
   return {s.id, s.service, s.name, View::SignedOut{}, 0, std::move(preferences),
-          s.mode, !s.typed.empty(), s.shared, {}, s.alias};
+          s.mode, !s.typed.empty(), s.shared, {}, s.alias, s.skip};
 }
 
 // Even the same file can have a different Next or Previous.
@@ -708,6 +708,7 @@ struct MovieTvServers::Impl {
     if (old != store.servers.end()) {
       s.id = old->id;
       s.preferences = old->preferences;
+      s.skip = old->skip;
       s.alias = old->alias;
       if (s.loginName.empty()) s.loginName = old->loginName;
       disconnect(*old);
@@ -909,6 +910,15 @@ struct MovieTvServers::Impl {
     auto it = std::find_if(list.begin(), list.end(), [&](const auto& s) { return s.id == c.path; });
     if (it == list.end() || !movieTvClient(it->service) || !commandInRange(c)) return;
     if (c.type == MenuCommand::RelinkMovieTv) return relink(*it);
+    if (c.type == MenuCommand::SetMovieTvSkipIntro || c.type == MenuCommand::SetMovieTvSkipCredits) {
+      auto& mode = c.type == MenuCommand::SetMovieTvSkipIntro ? it->skip.intro : it->skip.credits;
+      if (mode != static_cast<SkipMode>(c.option)) {
+        mode = static_cast<SkipMode>(c.option);
+        shown(it->id).skip = it->skip;
+        save();
+      }
+      return;
+    }
     if (c.type == MenuCommand::RenameMovieTv) {
       const auto alias = parseMovieTvAlias(*c.movieTvAlias);
       if (alias && it->alias != *alias) {
@@ -969,6 +979,32 @@ std::shared_ptr<const StreamPreferences> MovieTvServers::preferences(const std::
   for (const auto& server : impl_->view.servers)
     if (server.id == id) return server.preferences;
   return {};
+}
+
+SkipMode MovieTvServers::skipMode(const std::string& server, TitleSegment::Kind kind) const {
+  for (const auto& s : impl_->view.servers) {
+    if (s.id != server) continue;
+    switch (kind) {
+      case TitleSegment::Kind::Intro: return s.skip.intro;
+      case TitleSegment::Kind::Credits: return s.skip.credits;
+      case TitleSegment::Kind::Muted: return SkipMode::Floating;
+    }
+  }
+  return SkipMode::Floating;
+}
+
+// Some servers supply intros but no credits. Only show the credits setting
+// after a validated marker, including on Next and downloaded titles.
+void MovieTvServers::noteMarkers(const StreamOpen& stream) {
+  const auto& timeline = stream.initial.load.timeline;
+  if (!timeline || std::none_of(timeline->segments.begin(), timeline->segments.end(),
+                               [](const auto& s) { return s.kind == TitleSegment::Kind::Credits; })) return;
+  for (auto& server : impl_->view.servers) {
+    if (server.id != stream.provider.server || server.skip.creditsSeen) continue;
+    impl_->saved(server.id).skip.creditsSeen = server.skip.creditsSeen = true;
+    impl_->save();
+    return;
+  }
 }
 
 void MovieTvServers::set(const StreamSetting& setting) {
@@ -1046,6 +1082,7 @@ bool MovieTvServers::handle(const MenuCommand& c) {
     case MenuCommand::CancelMovieTv: impl_->finish(View::Idle{}); return true;
     case MenuCommand::RetryMovieTvSave: impl_->save(); return true;
     case MenuCommand::ToggleMovieTv: case MenuCommand::RetryMovieTv: case MenuCommand::SetMovieTvMode:
+    case MenuCommand::SetMovieTvSkipIntro: case MenuCommand::SetMovieTvSkipCredits:
     case MenuCommand::RelinkMovieTv: case MenuCommand::RenameMovieTv:
     case MenuCommand::ForgetMovieTv: case MenuCommand::ClearMovieTvPictures:
       impl_->change(c);

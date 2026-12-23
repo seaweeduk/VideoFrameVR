@@ -4,7 +4,6 @@
 #include "seek_preview.h"
 #include "setup_intro.h"
 #include "setup_placement.h"
-#include "vr_input.h"
 #include "vr_space.h"
 
 #include <cairo.h>
@@ -90,28 +89,14 @@ PanelFades::MenuChange PanelFades::followMenu() {
   return MenuChange::Opened;
 }
 
-unsigned PanelFades::pointSkip(const SkipPrompt::Frame& frame, const ControllerState& input,
-                               Haptics& haptics) {
-  if (!frame.offer || panel.open || menuWasOpen || heldStrip || returningDepth() ||
-      menuFade.drawn() || panelFades[kMain].fade.drawn() || panelFades[kBrowser].fade.drawn() ||
-      setupPlacement.fading() || menu.setupRunning() || menu.dialogOpen() || menu.pinPageShown() ||
-      menu.dragging() || menu.recordingGesture()) {
-    skip.hide();
-    return 0;
-  }
-  return skip.update(frame, input, panel, haptics);
-}
-
 void PanelFades::update(bool seekStrip) {
   panelOn[kMain] = panel.open && menu.panelShown(kMain);
   panelOn[kBrowser] = panel.open && menu.panelShown(kBrowser);
   heldStrip = !panel.open && seekStrip;
-  if (panel.open) skip.hide();
   if (heldStrip) cut();
 }
 
 void PanelFades::cut() {
-  skip.hide();
   menuFade.hide();
   for (PanelFade& f : panelFades) {
     f.fade.hide();
@@ -147,6 +132,7 @@ void PanelFades::addPointer(std::vector<OverlayDraw>& overlays, const Frame& fra
 
 void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
   const double now = frame.now, easedAt = frame.easedAt;
+  skip.addTo(overlays, frame.skip, now, panel.open);
   // The menu's panels: the strip and the browser each fade in as they
   // start being shown and out as they stop (menu_feel.h), whatever the
   // cause (the menu opening or closing, the browser coming or going in
@@ -228,13 +214,6 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
     item.texture = menu.texture(kMain);
     item.curved = panel.panel(menu, kMain);
     overlays.push_back(item);
-  } else if (const auto pointer = skip.addTo(overlays)) {
-    LaserItem laser;
-    laser.from = pointer->from;
-    laser.dot = pointer->dot;
-    laser.to = laser.from + (laser.dot - laser.from) * kTargetBeamFraction;
-    laser.dotRadius = kDotRadiusPerMeter;
-    overlays.push_back(laser);
   }
 }
 

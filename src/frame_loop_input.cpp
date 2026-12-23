@@ -313,21 +313,6 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     stickSeek.followScrub(now);
   }
 
-  // Skip is its own target, never a menu grab. Leave both off-target
-  // pulls and modified presses to their usual owners.
-  bool triggerTaken[2] = {gestureInput.claims(0, Control::Trigger), gestureInput.claims(1, Control::Trigger)};
-  SkipPrompt::Frame skip{{}, headPos, menuAt, settings.accent, activeHand, jobs.lost};
-  if (!panel.open && headValid && videoImage && !openedNow && !menuDepth.waiting() &&
-      !keyPick.picking() && !peeking && !recentered && !menuGrab.hand() &&
-      !screenControl.holding() && !roomSeats.moving() && !gestureInput.active() &&
-      !triggerTaken[0] && !triggerTaken[1] && !stickSeek.stripShown(now) &&
-      !keys.seekBackKey && !keys.seekForwardKey)
-    skip.offer = session.skipOffer();
-  if (const unsigned hits = panelFades.pointSkip(skip, input, haptics)) {
-    for (int h = 0; h < 2; ++h) triggerTaken[h] = (hits & (1u << h)) != 0;
-    execute(skipCommand(*skip.offer));
-  }
-
   // The seat gets the free pointer after gestures.
   if (roomSeats.active()) {
     const bool freePointer = panel.open && !openedNow && !onMenu[activeHand] && !menuGrab.hand() &&
@@ -351,7 +336,7 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     screenFrame.menuHeld = menuGrab.hand().has_value();
     screenFrame.sticksFree = !listMode;
     for (int h = 0; h < 2; ++h)
-      screenFrame.triggerTaken[h] = triggerTaken[h];
+      screenFrame.triggerTaken[h] = gestureInput.claims(h, Control::Trigger);
     const bool wasHolding = screenControl.holding();
     if (screenControl.update(input, screenFrame, running.screen)) running.keepScreenSize();
     if (!wasHolding && screenControl.holding()) haptics.pulse(screenControl.hand(), 0.25f, 0.012);
@@ -384,7 +369,7 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     dragFrame.menuHand = menuGrab.hand();
     for (int h = 0; h < 2; ++h) {
       dragFrame.onMenu[h] = onMenu[h];
-      dragFrame.triggerTaken[h] = triggerTaken[h];
+      dragFrame.triggerTaken[h] = gestureInput.claims(h, Control::Trigger);
     }
     dragFrame.keyPicking = keyPicking;
     dragFrame.headValid = headValid;

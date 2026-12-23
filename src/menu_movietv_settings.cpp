@@ -230,7 +230,7 @@ struct Menu::Impl::MovieTvSection {
     }
   }
 
-  static Button select(Impl& m, GroupLayout& group, Dropdown list, const char* label, const std::string& value) {
+  static Button& select(Impl& m, GroupLayout& group, Dropdown list, const char* label, const std::string& value) {
     ServerSettings::beginRow(m, group);
     const auto first = m.buttons_.size();
     auto& b = group.select(label, value, [&m, list] {
@@ -276,6 +276,13 @@ struct Menu::Impl::MovieTvSection {
     group.room(15);
   }
 
+  static void selectHint(GroupLayout& group, const char* text) {
+    group.room(6);
+    auto& hint = group.note(text, true).control();
+    hint.x += kit::kSpaceTight;
+    hint.w -= kit::kSpace;
+  }
+
   static void quality(Impl& m, GroupLayout& group, const View::Server& server) {
     const auto& t = m.text();
     const auto& saved = *server.preferences;
@@ -300,17 +307,34 @@ struct Menu::Impl::MovieTvSection {
         preset(saved.quality);
       options(m, opener, std::move(entries));
     }
-    if (saved.quality == StreamQuality::Automatic) {
-      group.room(6);
-      auto& hint = group.note(t.movieTv.automaticHint, true).control();
-      hint.x += kit::kSpaceTight;
-      hint.w -= kit::kSpace;
-    }
+    if (saved.quality == StreamQuality::Automatic) selectHint(group, t.movieTv.automaticHint);
     if (saved.capKbps > 0) {
       group.status(Lamp::None, std::string(t.automaticCap) + " · " + bitrate(saved.capKbps),
                    {{t.movieTv.clearCap, "", [id = server.id] { return setStream({id, StreamSetting::Cap{0}}); }}});
     }
     group.room(15);
+  }
+
+  static void skipping(Impl& m, GroupLayout& group, const View::Server& server) {
+    const auto* connected = std::get_if<View::Connected>(&server.connection);
+    auto row = [&](Dropdown list, const char* label, SkipMode mode, MenuCommand::Type type) {
+      auto& opener = select(m, group, list, label, m.skipModeLabel(mode));
+      if (list == Dropdown::SkipIntro && connected && connected->noSegmentProviders) {
+        opener.disabled = true;
+        if (opener.latched) {
+          m.openList_.close();
+          opener.latched = false;
+        }
+        selectHint(group, m.text().skipIntroProvider);
+      } else {
+        if (mode == SkipMode::Floating) opener.tooltip = m.text().skipFloatingHint;
+        if (opener.latched) options(m, opener, m.skipModeOptions(mode, type, server.id));
+      }
+      group.room(15);
+    };
+    row(Dropdown::SkipIntro, m.text().skipIntro, server.skip.intro, MenuCommand::SetMovieTvSkipIntro);
+    if (server.skip.creditsSeen)
+      row(Dropdown::SkipCredits, m.text().skipCredits, server.skip.credits, MenuCommand::SetMovieTvSkipCredits);
   }
 
   static void confirm(Impl& m, GroupLayout& group, const std::string& id, bool downloads) {
@@ -405,9 +429,10 @@ void Menu::Impl::MovieTvPages::manageServer(Impl& m, PageLayout& page, const Vie
   ServerSettings::toggle(m, group, t.enabled, enabled, send(MenuCommand::ToggleMovieTv, id));
   if (std::holds_alternative<View::Away>(server.connection) || std::holds_alternative<View::TooOld>(server.connection))
     group.note(movieTvConnectionText(server.connection), true, 6);
-  group.labelsFor({t.connections, m.text().defaultQuality});
+  group.labelsFor({t.connections, m.text().defaultQuality, m.text().skipIntro, m.text().skipCredits});
   if (service && service->abilities.connectionModes) MovieTvSection::connections(m, group, server, service->abilities);
   if (service && service->abilities.streamQuality && server.preferences) MovieTvSection::quality(m, group, server);
+  if (service && service->abilities.segments) MovieTvSection::skipping(m, group, server);
 
   std::vector<Action> actions;
   if (service && !std::holds_alternative<View::NeedsSignIn>(server.connection))

@@ -9,6 +9,13 @@ Strings germanStrings(const Strings& english) {
   s.goToLive = "Zur Live-Stelle";
   s.skipIntro = "Intro überspringen";
   s.skipCredits = "Abspann überspringen";
+  s.skipMuted = "Tonlosen Teil überspringen";
+  s.twitchMuted = "Stummgeschaltete Abschnitte auf Twitch";
+  s.skipFloating = "Schwebender Hinweis";
+  s.skipFloatingHint = "Ein Hinweis erscheint für bis zu 8 Sekunden. Zum Überspringen die Taste in der Wiedergabeleiste drücken.";
+  s.skipBar = "Nur in der Wiedergabeleiste";
+  s.skipIntroProvider = "Jellyfin braucht ein Plugin wie Intro Skipper, um Intros zu markieren.";
+  s.skipAutomatic = "Automatisch überspringen";
   s.liveEnded = "Stream beendet";
   s.waitingDownload = "Warte auf den Download …";
   s.playbackFailed = "Dieses Video kann nicht abgespielt werden. Versuche eine andere Datei.";

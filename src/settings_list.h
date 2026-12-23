@@ -123,6 +123,8 @@ SETTING(bool, menuTilt, "menu_tilt", false, TrueIfOne{})
 SETTING(bool, remoteControl, "remote_control", false, TrueIfOne{})
 // VideoFrameVR Relay on the PC opens and controls videos (relay_link.h)
 SETTING(bool, relay, "relay", false, TrueIfOne{})
+// Muted sections in Twitch recordings, whichever Relay supplied them.
+SETTING(SkipMode, twitchMuted, "twitch_muted", SkipMode::Floating, ByName{})
 // The app lock's PIN (app_lock.h): a salt and the SHA-256 of it and the
 // digits (empty: none), and the wrong PINs in a row.
 SETTING(std::string, appLockPin, "app_lock_pin", "", Text{})

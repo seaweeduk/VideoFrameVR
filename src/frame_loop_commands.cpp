@@ -244,7 +244,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetStashScenesSort: case MenuCommand::SetStashPerformersSort:
     case MenuCommand::SetStashStudiosSort: case MenuCommand::ToggleFreeDecoder:
     case MenuCommand::ToggleRemoteControl: case MenuCommand::ToggleSeekPreview3d:
-    case MenuCommand::ToggleRelay:
+    case MenuCommand::ToggleRelay: case MenuCommand::SetTwitchMuted:
     // PairedControllers
     case MenuCommand::SetButtonJob: case MenuCommand::RestoreButton:
     case MenuCommand::ResetButtons: case MenuCommand::AddGesture:
@@ -325,6 +325,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::PlayMovieTv: case MenuCommand::RateMovieTv: case MenuCommand::MarkMovieTv:
     case MenuCommand::FavoriteMovieTv: case MenuCommand::DiscoverMovieTv: case MenuCommand::CheckMovieTv:
     case MenuCommand::SetMovieTvStream: case MenuCommand::SetMovieTvMode: case MenuCommand::DownloadMovieTv:
+    case MenuCommand::SetMovieTvSkipIntro: case MenuCommand::SetMovieTvSkipCredits:
     case MenuCommand::SignInMovieTv: case MenuCommand::ChooseMovieTv: case MenuCommand::CancelMovieTv:
     case MenuCommand::RenameMovieTv: case MenuCommand::RelinkMovieTv:
     case MenuCommand::ToggleMovieTv: case MenuCommand::RetryMovieTv: case MenuCommand::ForgetMovieTv:

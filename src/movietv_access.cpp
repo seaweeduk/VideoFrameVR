@@ -133,6 +133,7 @@ MovieTvView::Connected MovieTvAccess::view() {
   MovieTvView::Connected result;
   result.home = home_;
   result.route = origin_.route;
+  result.noSegmentProviders = origin_.noSegmentProviders;
   {
     std::lock_guard lock(downloadsMutex_);
     result.downloadSections = downloadSections_;

@@ -1843,6 +1843,13 @@ struct Strings {
   const char* goToLive;
   const char* skipIntro;
   const char* skipCredits;
+  const char* skipMuted;
+  const char* twitchMuted;
+  const char* skipFloating;
+  const char* skipFloatingHint;
+  const char* skipIntroProvider;
+  const char* skipBar;
+  const char* skipAutomatic;
   const char* liveEnded;
   const char* waitingDownload;  // ... a partial download, for data its download hasn't brought yet
   const char* playbackFailed;

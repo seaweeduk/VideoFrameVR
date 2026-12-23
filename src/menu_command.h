@@ -78,7 +78,7 @@ struct MenuCommand {
               DiscoverMovieTv, CheckMovieTv, SignInMovieTv, ChooseMovieTv, CancelMovieTv, ToggleMovieTv,
               RenameMovieTv, RelinkMovieTv, RetryMovieTv, ForgetMovieTv, ClearMovieTvPictures, RetryMovieTvSave,
               PlayMovieTv, DownloadMovieTv, RateMovieTv, MarkMovieTv, FavoriteMovieTv, SetMovieTvStream,
-              SetMovieTvMode, DeleteMovieTv,
+              SetMovieTvMode, SetMovieTvSkipIntro, SetMovieTvSkipCredits, DeleteMovieTv,
               FreeDecoder,  // end Steam's holders of the decoder, open the video again;
                             // value 1: from now on without asking
               ToggleFreeDecoder,  // ... always, or ask first
@@ -146,6 +146,7 @@ struct MenuCommand {
               // path (empty: selected PC); ChooseRelay takes the id of
               // a saved or newly discovered PC (empty: cancel the attempt).
               ToggleRelay,  // option 1: confirmed stop of a dependent video, 2: cancel
+              SetTwitchMuted,
               ForgetRelay, PairRelayAgain, ChooseRelay,
               PreferRelay,  // path: saved PC to try first at startup, empty to clear
               // Menu only, no payload. A visit is a navigation press, never a page restore.
@@ -189,10 +190,12 @@ struct MenuCommand {
   // MoveUserPreset: its file (value: places, -1 up).
   // SetKeyboardLayout: the layout and the other one, one per line.
   // EnterPin: the digits.
+  // SetMovieTvSkipIntro, SetMovieTvSkipCredits: saved server id.
   std::string path;
   // SetFocus: the FocusControl; SeekTo: 1 = from the seek bar; SetupStash,
   // SetStashServer; OpenFile, OpenFileAt, Open: 1 = Shuffle from it, for the list it is
-  // opened from
+  // opened from. SetMovieTvSkipIntro, SetMovieTvSkipCredits, SetTwitchMuted:
+  // SkipMode (0 floating, 1 playback bar, 2 automatic, 3 off).
   int option = 0;
   // RenameMovieTv: saved server id in path. An explicit empty name restores the server's name.
   std::shared_ptr<const std::string> movieTvAlias;

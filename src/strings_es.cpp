@@ -9,6 +9,13 @@ Strings spanishStrings(const Strings& english) {
   s.goToLive = "Ir al directo";
   s.skipIntro = "Saltar intro";
   s.skipCredits = "Saltar créditos";
+  s.skipMuted = "Saltar tramo silenciado";
+  s.twitchMuted = "Tramos silenciados en Twitch";
+  s.skipFloating = "Aviso flotante";
+  s.skipFloatingHint = "Aparece un aviso durante un máximo de 8 segundos. Para saltar, usa el botón de la barra de reproducción.";
+  s.skipBar = "Solo en la barra de reproducción";
+  s.skipIntroProvider = "Jellyfin necesita un complemento como Intro Skipper para marcar las introducciones.";
+  s.skipAutomatic = "Saltar automáticamente";
   s.liveEnded = "Emisión finalizada";
   s.waitingDownload = "Esperando la descarga …";
   s.playbackFailed = "No se puede reproducir este vídeo. Prueba con otro archivo.";

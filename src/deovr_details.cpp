@@ -1,6 +1,7 @@
 #include "deovr_details.h"
 
 #include "deovr_json.h"
+#include "title_timeline.h"
 #include "value_ranges.h"
 
 #include <cmath>
@@ -15,6 +16,32 @@ namespace {
 using nlohmann::json;
 
 constexpr int kMaxDepth = 32;
+
+// Twitch can report one continuous mute as several adjoining intervals.
+// Keep even a one-second gap audible. The playback key stays opaque.
+std::shared_ptr<const TitleTimeline> mutedSections(const json& own) {
+  const auto rows = own.find("segments");
+  if (rows == own.end() || !rows->is_array() || rows->size() > 1024) return {};
+  std::vector<TitleSegment> marks;
+  for (const auto& row : *rows) {
+    if (text(row, "kind") != "muted") continue;
+    const auto begin = row.find("begin"), end = row.find("end");
+    if (begin == row.end() || !begin->is_number_unsigned() ||
+        end == row.end() || !end->is_number_unsigned()) continue;
+    const double a = begin->get<double>(), b = end->get<double>();
+    if (a < b && b <= std::numeric_limits<uint32_t>::max())
+      marks.push_back({TitleSegment::Kind::Muted, a, b});
+  }
+  if (marks.empty()) return {};
+  std::sort(marks.begin(), marks.end(), [](const auto& a, const auto& b) { return a.begin < b.begin; });
+  auto timeline = std::make_shared<TitleTimeline>();
+  auto& merged = timeline->segments;
+  for (const auto& mark : marks) {
+    if (merged.empty() || mark.begin > merged.back().end) merged.push_back(mark);
+    else merged.back().end = std::max(merged.back().end, mark.end);
+  }
+  return timeline;
+}
 
 // DeoVR's screenType and stereoMode, and Relay's "eac" for YouTube's
 // cubemap; none for a word it doesn't use. In a video's details, or one of
@@ -114,6 +141,7 @@ std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const s
   r.live = live(details);
   if (const auto fallback = own.find("audioFallback"); fallback != own.end())
     r.audioFallback = *fallback == true;
+  if (!r.live) r.timeline = mutedSections(own);
   return r;
 }
 

@@ -9,6 +9,13 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.goToLive = "跳到直播";
   s.skipIntro = "跳过片头";
   s.skipCredits = "跳过片尾";
+  s.skipMuted = "跳过静音片段";
+  s.twitchMuted = "Twitch 静音片段";
+  s.skipFloating = "悬浮提示";
+  s.skipFloatingHint = "提示最多显示 8 秒。要跳过此片段，请按播放栏上的按钮。";
+  s.skipBar = "仅在播放栏显示";
+  s.skipIntroProvider = "Jellyfin 需要使用 Intro Skipper 等插件来标记片头。";
+  s.skipAutomatic = "自动跳过";
   s.liveEnded = "直播已结束";
   s.waitingDownload = "正在等待下载…";
   s.playbackFailed = "无法播放此视频，请尝试其他文件。";

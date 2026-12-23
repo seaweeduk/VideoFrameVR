@@ -121,6 +121,10 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       settings.relay = !settings.relay;
       saveSettings(settings);
       break;
+    case MenuCommand::SetTwitchMuted:
+      if (!commandInRange(c)) return false;
+      settings.twitchMuted = static_cast<SkipMode>(c.option);
+      break;
     case MenuCommand::ToggleFloatingSubtitles:
       settings.floatingSubtitles = !settings.floatingSubtitles;
       break;
@@ -259,6 +263,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.menuTilt = settings.menuTilt;
   view.remoteControl = settings.remoteControl;
   view.relay = settings.relay;
+  view.twitchMuted = settings.twitchMuted;
   view.controls.map = &settings.controls;
   view.controls.gestures = &settings.gestures;
   view.controls.skipSeconds = settings.skipSeconds;

@@ -19,7 +19,7 @@ class SetupPlacement;
 
 // The menu's panels as drawn: the strip and the browser each fading in and
 // out, setup's panel, the seek preview with the strip and the pointer's
-// laser; or, with the menu closed, a held seek's strip or a Skip button.
+// laser; or, with the menu closed, a held seek's strip or a passive Skip prompt.
 class PanelFades {
  public:
   // What else is going on this frame.
@@ -30,6 +30,7 @@ class PanelFades {
     Vec3 rayOrigin, rayDir;
     bool hitPanel = false;  // ... which hits one here
     Vec3 hitPoint;
+    SkipPrompt::Frame skip;
   };
 
   struct DepthReturnFrame {
@@ -67,8 +68,6 @@ class PanelFades {
   // closed since the last frame. Opened, the dot starts loose.
   enum class MenuChange { None, Opened, Closed };
   MenuChange followMenu();
-  // After gestures, before a trigger off the menu takes the picture.
-  unsigned pointSkip(const SkipPrompt::Frame& frame, const ControllerState& input, Haptics& haptics);
 
   // Each frame before drawing: the panels shown now; `seekStrip`: a held
   // seek's strip shows (StickSeek::stripShown()).

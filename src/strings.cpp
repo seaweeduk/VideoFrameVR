@@ -34,6 +34,13 @@ constexpr Strings englishStrings() {
   s.goToLive = "Go to live";
   s.skipIntro = "Skip intro";
   s.skipCredits = "Skip credits";
+  s.skipMuted = "Skip muted section";
+  s.twitchMuted = "Muted sections on Twitch";
+  s.skipFloating = "Floating prompt";
+  s.skipFloatingHint = "A prompt appears for up to 8 seconds. Use the button on the playback bar to skip.";
+  s.skipBar = "Playback bar only";
+  s.skipIntroProvider = "Jellyfin needs a plugin such as Intro Skipper to mark intros.";
+  s.skipAutomatic = "Skip automatically";
   s.liveEnded = "Stream ended";
   s.waitingDownload = "Waiting for the download …";
   s.playbackFailed = "Can't play this video. Try another file.";

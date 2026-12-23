@@ -146,8 +146,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   roomSeats.fill(view);
   sound.fill(view);
   session.fill(view);
-  // The strip shown during a held seek has no pointer. With the menu
-  // closed only the separate prompt can take a press.
+  // Only the open menu's strip takes a press. A held seek's strip has no pointer.
   if (!panel.open || !input.focused || !headValid || !videoImage || appLock.locked() ||
       menu.setupRunning() || stickSeek.stripShown(now))
     view.skip.reset();

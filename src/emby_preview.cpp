@@ -57,10 +57,10 @@ void emby::previewData(const json& source, MovieTvPart& part) {
       intro = time;
     } else if (type == "IntroEnd") {
       if (intro && *intro >= 0 && *intro < time && time <= part.duration && part.segments.size() < 64)
-        part.segments.push_back({MovieTvSegment::Kind::Intro, *intro, time});
+        part.segments.push_back({TitleSegment::Kind::Intro, *intro, time});
       intro.reset();
     } else if (type == "CreditsStart" && time > 0 && time < part.duration && part.segments.size() < 64) {
-      part.segments.push_back({MovieTvSegment::Kind::Credits, time, part.duration});
+      part.segments.push_back({TitleSegment::Kind::Credits, time, part.duration});
     }
   }
 }
