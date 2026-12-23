@@ -4,6 +4,7 @@
 #include "location.h"
 #include "mpv_gl_context.h"
 #include "partial_stream.h"
+#include "range_fingerprint.h"
 #include "remote.h"
 #include "stash_stream.h"
 
@@ -653,6 +654,12 @@ static std::string streamOptions(const PlayerLoad& request, bool curlRequestSize
     options += ",tls-verify=yes";
     if (request.tunnelPort)
       options += ",demuxer=lavf,http-proxy=http://127.0.0.1:" + std::to_string(request.tunnelPort);
+  } else if (kStandaloneHeadset && !request.live &&
+             (remote::isRemote(source.path) || isStashScene(source.path) ||
+              isMovieTvItem(source.path) || isHttpLink(source.path)) &&
+             !isPartialDownload(source.path) && !bdmv::isDiscImage(source.path)) {
+    // Leave live streams and negotiated server streams on their own playback schedule.
+    options += ",cache-secs=45,demuxer-hysteresis-secs=30";
   }
   if (const auto title = request.title.empty() && !request.refreshOnWake ? linkTitle(source.path) : request.title;
       !title.empty())
