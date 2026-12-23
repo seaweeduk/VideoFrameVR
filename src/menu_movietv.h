@@ -65,8 +65,9 @@ struct Menu::Impl::MovieTvPages {
     static MenuCommand forget(Impl& m, const std::string& server);
     // Closes whatever is open here; the command ends a sign-in under way.
     static MenuCommand cancel(Impl& m);
-    // Before Settings is laid out: follows the setup, also one started
-    // outside the menu, and opens or closes the dialog.
+    // As each view arrives: follows the setup, also one started outside
+    // the menu, and opens or closes the dialog. Never while laying out: a
+    // click may have moved on from the view.
     static void sync(Impl& m, const MovieTvView& view);
     static void dialog(Impl& m);
     static void drawDialog(const Impl& m, cairo_t* cr);

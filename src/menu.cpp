@@ -496,6 +496,9 @@ void Menu::Impl::update(const MenuView& view) {
   updateBeforeSwap(view, accent, changed);
   MovieTvPages::advance(*this, view);
   commitView(view, accent, changed, playing, ticked);
+  // Before any input: a click's step is ahead of this view until the next one.
+  if (!setup_ && settingsPageShown() && settingsPages_.section == SettingsSection::MediaServers)
+    MovieTvPages::Login::sync(*this, *view_.movieTv);
   advanceBackgroundWork();
   pollFoldersAndLibrary();
 }

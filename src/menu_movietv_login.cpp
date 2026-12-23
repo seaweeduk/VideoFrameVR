@@ -147,6 +147,7 @@ void Menu::Impl::MovieTvPages::Login::sync(Impl& m, const View& view) {
       state.shownAdded = added->id;
       m.openList_.close();
       m.pageScroll_ = 0;
+      m.dirty_ = true;
     }
     return;
   }
