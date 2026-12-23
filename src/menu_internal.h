@@ -135,6 +135,7 @@ struct Menu::Impl {
     if (dialog_ == Dialog::DecoderBusy) closeDialog();
   }
   void showGpuMemoryWarning() { openDialog(Dialog::GpuMemoryWarning, ""); }
+  void showLibraryWarning() { openDialog(Dialog::LibraryWarning, ""); }
   void closeGpuMemoryWarning() {
     if (dialog_ == Dialog::GpuMemoryWarning) closeDialog();
   }
@@ -316,6 +317,7 @@ struct Menu::Impl {
                       // Steam holds the decoder a video needs: free it?
                       DecoderBusy, GpuMemoryWarning, MovieTv,
                       WhatsNew,  // the release notes (menu_whats_new.cpp)
+                      LibraryWarning,
                       // Settings' Controls (menu_controls.cpp): a button's
                       // job to choose, Reset's question, and a gesture's
                       // buttons and value (menu_gestures.cpp).

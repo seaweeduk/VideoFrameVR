@@ -6,15 +6,14 @@
 #include <variant>
 #include <vector>
 
-// The dialogs a run shows once, as the menu opens: a newer release offered
-// (release_update.h), then What's new (whats_new.h). Neither opens during
-// setup, while the app is locked or over another dialog, and the update's
-// comes first.
+// Show a library warning before offering an update or showing What's new.
+// All three wait for setup, unlock and other dialogs.
 class LaunchDialogs {
  public:
   // What's new's notes since the version last seen (WhatsNewLaunch);
   // none: nothing opens.
   explicit LaunchDialogs(std::vector<ReleaseNotes> whatsNew);
+  void libraryUnavailable() { libraryWarning_ = true; }
 
   struct Frame {
     bool menuOpened = false;  // this frame (PanelFades::followMenu())
@@ -28,6 +27,7 @@ class LaunchDialogs {
   };
   // What the caller does this frame, in this order.
   struct Steps {
+    bool showLibraryWarning = false;
     bool showUpdate = false;                                 // Menu::showUpdate()
     std::optional<std::vector<ReleaseNotes>> showWhatsNew;  // Menu::showWhatsNew()
     bool versionSeen = false;  // What's new closed, however: markVersionSeen()
@@ -36,6 +36,7 @@ class LaunchDialogs {
   Steps update(const Frame& frame);
 
  private:
+  bool libraryWarning_ = false;
   enum class Offer { NotOffered, Offered };
   Offer offer_ = Offer::NotOffered;
   // What's new waits for the menu with its notes, is open, then counts

@@ -286,6 +286,10 @@ void Menu::Impl::layoutDialog() {
     dialog.button(textButton(t.cancel, Icon::None, close));
     dialog.button(textButton(t.decoderBusy.always, Icon::None, free(true)));
     dialog.button(textButton(t.decoderBusy.free, Icon::None, free(false), true));
+  } else if (dialog_ == Dialog::LibraryWarning) {
+    dialog.title(t.libraryWarningTitle, Icon::Warning);
+    dialog.line(t.libraryWarningDetail, DialogLayout::Ink::Dim, 5);
+    dialog.button(textButton(t.ok, Icon::None, close, true));
   } else if (dialog_ == Dialog::GpuMemoryWarning) {
     dialog.title(t.gpuMemoryWarningTitle, Icon::Warning);
     dialog.line(t.gpuMemoryWarningDetail, DialogLayout::Ink::Dim, 2);

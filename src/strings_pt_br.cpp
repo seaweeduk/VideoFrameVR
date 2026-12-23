@@ -51,6 +51,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.playbackFailed = "Não foi possível reproduzir este vídeo. Tente outro arquivo.";
   s.gpuMemoryWarningTitle = "Memória da GPU insuficiente";
   s.gpuMemoryWarningDetail = "Não há memória suficiente na GPU para reproduzir este vídeo.";
+  s.libraryWarningTitle = "Não foi possível abrir a biblioteca";
+  s.libraryWarningDetail = "Você pode assistir aos vídeos, mas as posições de reprodução, as avaliações e os ajustes de cada vídeo não serão salvos. Feche as outras instâncias do VideoFrameVR, verifique o espaço livre e reinicie o aplicativo.";
   s.discEncrypted = "Esta imagem de disco está criptografada e não pode ser reproduzida.";
   s.partialFailed = "Ainda não é possível reproduzir este download. Talvez funcione quando terminar.";
   s.serverUnreachable = "Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.";

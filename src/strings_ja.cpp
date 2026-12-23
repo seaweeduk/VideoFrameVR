@@ -51,6 +51,8 @@ Strings japaneseStrings(const Strings& english) {
   s.playbackFailed = "この動画を再生できません。別のファイルをお試しください。";
   s.gpuMemoryWarningTitle = "GPUメモリ不足";
   s.gpuMemoryWarningDetail = "この動画を再生するためのGPUメモリが足りません。";
+  s.libraryWarningTitle = "ライブラリを開けません";
+  s.libraryWarningDetail = "動画は再生できますが、再生位置、評価、動画ごとの設定は保存されません。他に起動中のVideoFrameVRを閉じ、空き容量を確認してからアプリを再起動してください。";
   s.discEncrypted = "このディスクイメージは暗号化されているため再生できません。";
   s.partialFailed = "このダウンロードはまだ再生できません。完了すると再生できる場合があります。";
   s.serverUnreachable = "サーバーに接続できません。接続を確認して、もう一度お試しください。";

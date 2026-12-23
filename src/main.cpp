@@ -374,7 +374,7 @@ int run(Options opts) {
   if (showSetup && !menu.startSetup(setupForced, setupChoices.places)) return 1;
   if (setupIntro.due()) menu.setupIntroPiece(Menu::IntroLayer::Backdrop);
   ReleaseUpdate releaseUpdate;  // inert unless the GitHub install launcher opts in
-  LaunchDialogs launchDialogs{std::move(whatsNew.releases)};  // its dialog, then What's new
+  LaunchDialogs launchDialogs{std::move(whatsNew.releases)};
   DiagnosticsExport diagnostics;
   Subtitles subtitles{player, settings, uploader};
   if (!subtitles.init(uploader)) return 1;
@@ -515,6 +515,11 @@ int run(Options opts) {
 
   MenuPanels panel;
   MenuDepth menuDepth{panel, settings};
+  if (!library.available()) {
+    launchDialogs.libraryUnavailable();
+    // Show the warning even when starting directly into a video.
+    if (!opts.file.empty() && opts.startMenu == StartMenu::None) opts.startMenu = StartMenu::Strip;
+  }
   // --open-menu's page, or without a video the file browser, as soon as the
   // head is tracked.
   StartPage startPage{opts.startMenu, opts.file.empty() && !showSetup};

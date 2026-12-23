@@ -78,6 +78,7 @@ void FrameLoop::menuDialogs() {
   launchFrame.updateAvailable = releaseUpdate.state() == ReleaseUpdate::State::Available;
   launchFrame.whatsNewOpen = menu.whatsNewOpen();
   LaunchDialogs::Steps launch = launchDialogs.update(launchFrame);
+  if (launch.showLibraryWarning) menu.showLibraryWarning();
   if (launch.showUpdate) menu.showUpdate();
   // A development build's feel.conf is read again as the menu opens; as
   // it closes, nothing stays pointed.
