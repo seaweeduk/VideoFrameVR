@@ -42,6 +42,7 @@
 #include "libavutil/opt.h"
 #include "libavutil/time.h"
 #include "libavcodec/avcodec.h"
+#include "av1_parse.h"
 #include "libavcodec/bytestream.h"
 #include "codec_internal.h"
 #include "libavcodec/decode.h"
@@ -270,6 +271,28 @@ static int av1_leading_delimiter(const uint8_t *p, const int size)
             return 0;
         if (!(b & 0x80))
             return n;
+    }
+    return 0;
+}
+
+// A container sequence header can disagree with the one in the random
+// access unit. Given both, Iris can discard pictures up to the next keyframe.
+// Only omit a standalone sequence header, never other configuration OBUs.
+static int av1_packet_supplies_header(AVCodecContext *avctx, const uint8_t *prefix,
+                                      int size, const AVPacket *pkt)
+{
+    AV1OBU obu;
+    const int td = sizeof(av1_temporal_delimiter);
+    if (size <= td ||
+        ff_av1_extract_obu(&obu, prefix + td, size - td, avctx) != size - td ||
+        obu.type != AV1_OBU_SEQUENCE_HEADER)
+        return 0;
+
+    for (int pos = 0; pos < pkt->size; pos += obu.raw_size) {
+        if (ff_av1_extract_obu(&obu, pkt->data + pos, pkt->size - pos, avctx) <= 0)
+            return 0;
+        if (obu.type != AV1_OBU_PADDING && obu.type != AV1_OBU_METADATA)
+            return obu.type == AV1_OBU_SEQUENCE_HEADER && obu.size > 0;
     }
     return 0;
 }
@@ -874,7 +897,8 @@ static int try_enqueue_src(AVCodecContext * const avctx, V4L2m2mContext * const 
                 s->buf_pkt.data += delimiter;
                 s->buf_pkt.size -= delimiter;
             }
-            if (!prefix_size && delimiter != s->buf_pkt.size) {
+            if ((!prefix_size && delimiter != s->buf_pkt.size) ||
+                av1_packet_supplies_header(avctx, prefix, prefix_size, &s->buf_pkt)) {
                 prefix = av1_temporal_delimiter;
                 prefix_size = sizeof(av1_temporal_delimiter);
             }
