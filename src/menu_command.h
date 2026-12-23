@@ -127,6 +127,8 @@ struct MenuCommand {
               // path (empty: selected PC); ChooseRelay takes the id of
               // a saved or newly discovered PC (empty: cancel the attempt).
               ToggleRelay, ForgetRelay, PairRelayAgain, ChooseRelay,
+              SetRelaySharing,  // path: connected PC id; value: 1 to share or retry, 0 to stop
+              RetryRelaySave,  // no payload: retry saving paired PCs and permissions
               // ... a card of its lists pressed (path: the item's id,
               // deovr::Item::id); its search (path: the words, empty to
               // clear it).

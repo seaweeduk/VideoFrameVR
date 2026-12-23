@@ -1391,6 +1391,23 @@ Strings spanishStrings(const Strings& english) {
   s.relay.choosePc = "Elegir PC";
   s.relay.preferred = "%s (preferido)";
   s.relay.prefer = "Probar primero";
+  s.relay.subscriptions = "Suscripciones";
+  s.relay.share = "Compartir suscripciones";
+  s.relay.shareHint = "Combina las dos listas y comparte las altas y bajas cada vez que te conectes. "
+                      "Todos los visores emparejados con este PC ven sus listas. Compártelas solo en casa.";
+  s.relay.stopSharing = "Dejar de compartir";
+  s.relay.stopHint = "Conserva ambas copias y deja de compartir los cambios con este PC.";
+  s.relay.approval = "Para compartir suscripciones, autoriza este visor en los ajustes del PC.";
+  s.relay.waiting = "Esperando las suscripciones del PC.";
+  s.relay.syncing = "Sincronizando cambios …";
+  s.relay.current = "Al día con este PC";
+  s.relay.pending = "%s (cambios pendientes)";
+  s.relay.conflict = "Este PC ya comparte otra lista. No se pueden combinar las dos listas.";
+  s.relay.syncFailed = "Hay cambios pendientes. Inténtalo de nuevo o vuelve a conectarte a este PC.";
+  s.relay.storage = "No se pueden leer o guardar las suscripciones aquí. Comprueba el almacenamiento y vuelve a intentarlo.";
+  s.relay.tooLarge = "Hay cambios pendientes. La lista combinada es demasiado grande para compartirla.";
+  s.relay.saveFailed = "No se guardaron los PC emparejados. Comprueba el almacenamiento y vuelve a intentarlo. Si cierras ahora, podrían volver a aplicarse los permisos anteriores.";
+  s.relay.unsupported = "Este PC no admite compartir suscripciones.";
   s.relay.pair = "Emparejar";
   s.relay.connecting = "Conectando con %s …";
   s.relay.pairing = "Emparejando con %s";

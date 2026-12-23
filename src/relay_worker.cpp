@@ -1,4 +1,5 @@
 #include "relay_worker.h"
+#include "relay_sync.h"
 
 #include "app_dirs.h"
 #include "file_util.h"
@@ -52,6 +53,7 @@ using std::chrono::milliseconds;
 using std::chrono::seconds;
 using nlohmann::json;
 using Link = RelayStatus::Link;
+using Sync = RelayStatus::Sync;
 
 constexpr const char* kService = "_videoframevr._tcp.local";
 constexpr auto kQueryFirstGap = seconds(1);   // between the first two queries, doubling each time
@@ -71,7 +73,7 @@ constexpr auto kSendEvery = milliseconds(1000);
 constexpr auto kChangeGap = milliseconds(100);  // as the DeoVR remote's
 constexpr auto kWakeCheck = seconds(5);       // a sleep noticed this soon while not connected
 constexpr long kDetailsTimeoutMs = 30000;     // Relay finds the stream while asked
-constexpr size_t kMaxMessage = 1 << 20;
+constexpr size_t kMaxMessage = 64 << 10;
 constexpr size_t kMaxDetails = 4 << 20;
 constexpr long kListsTimeoutMs = 15000;
 constexpr size_t kMaxLists = 8 << 20;        // as deovr::readLists() takes
@@ -118,10 +120,12 @@ std::optional<uint64_t> revisionOf(const json& message) {
 struct Pairing {
   std::string id, name, address, token;
   int port = 0;
+  enum class Sharing { Off, Pending, Current } sharing = Sharing::Off;
+  bool shares() const { return sharing != Sharing::Off; }
 };
 
-// Only the worker uses this. It is joined before the next one starts, so a
-// quick off/on keeps even changes still waiting on the config writer.
+// Only the worker uses this. Commit a permission change here before
+// sending anything, in order with address changes and forgetting a PC.
 class Store {
  public:
   static Store& get() {
@@ -130,6 +134,10 @@ class Store {
   }
   const std::string& device() const { return device_; }
   const std::string& preferred() const { return preferred_; }
+  bool saveFailed() const { return saveFailed_; }
+  void retrySave() {
+    if (saveFailed_) save();
+  }
   const std::map<std::string, Pairing>& saved() const { return saved_; }
   const Pairing* pairing(const std::string& id) const {
     const auto it = saved_.find(id);
@@ -142,7 +150,8 @@ class Store {
   }
   void pair(Pairing p, bool prefer) {
     if (const auto* old = pairing(p.id); old && old->name == p.name && old->token == p.token &&
-        old->address == p.address && old->port == p.port && (!prefer || preferred_ == p.id)) return;
+        old->address == p.address && old->port == p.port && old->sharing == p.sharing &&
+        (!prefer || preferred_ == p.id)) return;
     // An endpoint can be reassigned. Don't try another PC's pairing there
     // on the next switch; rediscover that PC by id instead.
     for (auto& [id, other] : saved_)
@@ -150,6 +159,16 @@ class Store {
     if (prefer) preferred_ = p.id;
     saved_[p.id] = std::move(p);
     save();
+  }
+  void sharing(const std::string& id, Pairing::Sharing value) {
+    auto& p = saved_.at(id);
+    if (p.sharing == value && !saveFailed_) return;
+    const auto previous = p.sharing;
+    p.sharing = value;
+    save();
+    // A failed grant can't authorize a transfer. A failed revocation
+    // still stops this session and the menu warns about the next one.
+    if (saveFailed_ && previous == Pairing::Sharing::Off) p.sharing = previous;
   }
   void forget(const std::string& id) {
     if (!saved_.erase(id)) return;
@@ -162,6 +181,10 @@ class Store {
     Pairing p{text(c, "id"), text(c, "name"), text(c, "address"), text(c, "token")};
     if (const auto port = c.find("port"); port != c.end() && port->is_number_integer())
       p.port = port->get<int>();
+    if (const auto v = c.find("subscriptions"); v != c.end() && v->is_number_unsigned() &&
+        *v == SubscriptionSync::kVersion)
+      p.sharing = c.contains("pending") && c["pending"] == true ? Pairing::Sharing::Pending
+                                                              : Pairing::Sharing::Current;
     if (!p.id.empty() && !p.token.empty()) saved_[p.id] = std::move(p);
   }
   Store() {
@@ -188,16 +211,19 @@ class Store {
   static std::filesystem::path file() { return configDir() / "relay.json"; }
   void save() {
     json j = {{"device", device_}, {"selected", preferred_}, {"relays", json::array()}};
-    for (const auto& [id, p] : saved_)
-      j["relays"].push_back({{"id", id}, {"name", p.name}, {"address", p.address},
-                             {"port", p.port}, {"token", p.token}});
-    queueConfigWork([contents = j.dump(2, ' ', false, json::error_handler_t::replace), path = file()] {
-      const auto dir = path.parent_path();
-      std::error_code ec;
-      std::filesystem::create_directories(dir, ec);
-      if (!ec && chmod(dir.c_str(), 0700) == 0) replaceFile(path, contents, true);
-    });
+    for (const auto& [id, p] : saved_) {
+      json pc = {{"id", id}, {"name", p.name}, {"address", p.address}, {"port", p.port}, {"token", p.token}};
+      if (p.shares()) pc["subscriptions"] = SubscriptionSync::kVersion;
+      if (p.sharing == Pairing::Sharing::Pending) pc["pending"] = true;
+      j["relays"].push_back(std::move(pc));
+    }
+    const auto dir = file().parent_path();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    saveFailed_ = ec || chmod(dir.c_str(), 0700) != 0 ||
+                  !replaceFile(file(), j.dump(2, ' ', false, json::error_handler_t::replace), true);
   }
+  bool saveFailed_ = false;
   std::string device_, preferred_;
   std::map<std::string, Pairing> saved_;
 };
@@ -425,14 +451,14 @@ class Socket {
 
 // --- What is asked of Relay's HTTP server while the link goes on ---
 
-// One GET at Relay's own address on the worker's multi handle
+// One request at Relay's own address on the worker's multi handle
 // (Multi), with its token: its body up to `most` bytes, and its ETag.
-class Get {
+class Request {
  public:
-  explicit Get(CURLM* multi) : multi_(multi) {}
-  ~Get() { cancel(); }
-  Get(const Get&) = delete;
-  Get& operator=(const Get&) = delete;
+  explicit Request(CURLM* multi) : multi_(multi) {}
+  ~Request() { cancel(); }
+  Request(const Request&) = delete;
+  Request& operator=(const Request&) = delete;
   bool busy() const { return easy_ != nullptr; }
   void cancel() {
     if (!easy_) return;
@@ -441,23 +467,36 @@ class Get {
     curl_slist_free_all(headers_);
     easy_ = nullptr;
     headers_ = nullptr;
+    body_.clear();
     ended_.reset();
   }
   void ask(const std::string& url, const std::string& token, long timeoutMs, size_t most,
-           const std::string& etag = {}) {
+           const std::string& etag = {}, const std::string* post = nullptr) {
     cancel();
     easy_ = curl_easy_init();
     if (!easy_) return;
     body_.clear();
     etag_.clear();
+    encoded_ = false;
+    post_ = post != nullptr;
     most_ = most;
     headers_ = curl_slist_append(nullptr, ("Authorization: Bearer " + token).c_str());
     headers_ = curl_slist_append(headers_, "Accept: application/json");
     if (!etag.empty()) headers_ = curl_slist_append(headers_, ("If-None-Match: " + etag).c_str());
+    if (post) {
+      headers_ = curl_slist_append(headers_, "Content-Type: application/json");
+      headers_ = curl_slist_append(headers_, "Expect:");
+      curl_easy_setopt(easy_, CURLOPT_POSTFIELDSIZE, static_cast<long>(post->size()));
+      if (curl_easy_setopt(easy_, CURLOPT_COPYPOSTFIELDS, post->c_str()) != CURLE_OK) {
+        cancel();
+        return;
+      }
+    }
     curl_easy_setopt(easy_, CURLOPT_URL, url.c_str());
     curl_easy_setopt(easy_, CURLOPT_HTTPHEADER, headers_);
     curl_easy_setopt(easy_, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(easy_, CURLOPT_NOPROXY, "*");
+    curl_easy_setopt(easy_, CURLOPT_FOLLOWLOCATION, 0L);
     curl_easy_setopt(easy_, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(kConnectTimeout.count()));
     curl_easy_setopt(easy_, CURLOPT_TIMEOUT_MS, timeoutMs);
     if (!most) curl_easy_setopt(easy_, CURLOPT_NOBODY, 1L);  // HEAD
@@ -465,7 +504,7 @@ class Get {
     curl_easy_setopt(easy_, CURLOPT_WRITEDATA, this);
     curl_easy_setopt(easy_, CURLOPT_HEADERFUNCTION, header);
     curl_easy_setopt(easy_, CURLOPT_HEADERDATA, this);
-    curl_multi_add_handle(multi_, easy_);
+    if (curl_multi_add_handle(multi_, easy_) != CURLM_OK) cancel();
   }
   // Its transfer ended, if `easy` is its own (Multi::perform()).
   void ended(CURL* easy, CURLcode result) {
@@ -481,24 +520,33 @@ class Get {
     if (!easy_ || !ended_) return std::nullopt;
     Answer a{*ended_, 0, std::move(body_), std::move(etag_)};
     curl_easy_getinfo(easy_, CURLINFO_RESPONSE_CODE, &a.status);
+    if (post_ && a.status == 200) {
+      char* type = nullptr;
+      curl_easy_getinfo(easy_, CURLINFO_CONTENT_TYPE, &type);
+      const auto mime = lower(type ? type : "");
+      if (encoded_ || mime.substr(0, mime.find(';')) != "application/json") a.status = 0;
+    }
     cancel();
     return a;
   }
 
  private:
   static size_t collect(char* data, size_t size, size_t count, void* self) {
-    Get& g = *static_cast<Get*>(self);
+    Request& g = *static_cast<Request*>(self);
     if (g.body_.size() + size * count > g.most_) return 0;
     g.body_.append(data, size * count);
     return size * count;
   }
   static size_t header(char* data, size_t size, size_t count, void* self) {
     const std::string line(data, size * count);
-    if (line.size() > 5 && lower(line.substr(0, 5)) == "etag:") {
+    auto& r = *static_cast<Request*>(self);
+    if (r.post_) {
+      if (lower(line.substr(0, 17)) == "content-encoding:") r.encoded_ = true;
+    } else if (line.size() > 5 && lower(line.substr(0, 5)) == "etag:") {
       std::string tag = line.substr(5);
       tag.erase(0, tag.find_first_not_of(" \t"));
       tag.erase(tag.find_last_not_of(" \t\r\n") + 1);
-      static_cast<Get*>(self)->etag_ = tag;
+      r.etag_ = tag;
     }
     return size * count;
   }
@@ -507,10 +555,11 @@ class Get {
   curl_slist* headers_ = nullptr;
   std::string body_, etag_;
   size_t most_ = 0;
+  bool post_ = false, encoded_ = false;
   std::optional<CURLcode> ended_;
 };
 
-// The worker's multi handle, which its gets share and its poll waits on.
+// The worker's multi handle, which its requests share and its poll waits on.
 struct Multi {
   CURLM* handle = curl_multi_init();
   Multi() = default;
@@ -519,13 +568,12 @@ struct Multi {
   ~Multi() {
     if (handle) curl_multi_cleanup(handle);
   }
-  // Moves the transfers on, and tells the gets whose ended.
-  void perform(Socket& socket, std::initializer_list<Get*> gets) {
+  void perform(Socket& socket, std::initializer_list<Request*> requests) {
     int running = 0, left = 0;
     curl_multi_perform(handle, &running);
     while (CURLMsg* msg = curl_multi_info_read(handle, &left))
       if (msg->msg == CURLMSG_DONE) {
-        for (Get* g : gets) g->ended(msg->easy_handle, msg->data.result);
+        for (Request* r : requests) r->ended(msg->easy_handle, msg->data.result);
         socket.ended(msg->easy_handle, msg->data.result);
       }
   }
@@ -535,7 +583,7 @@ struct Multi {
 class Details {
  public:
   explicit Details(CURLM* multi) : get_(multi) {}
-  Get& get() { return get_; }
+  Request& get() { return get_; }
   void cancel() { get_.cancel(); }
   void ask(const std::string& url, const std::string& token, std::string request, std::optional<uint64_t> press) {
     get_.ask(url, token, kDetailsTimeoutMs, kMaxDetails);
@@ -544,7 +592,7 @@ class Details {
   }
   // The answer once it has come: its request or press, and the details or why not.
   std::optional<RelayLink::Opened> take(const std::string& issuer, const std::vector<std::string>& codecs) {
-    std::optional<Get::Answer> a = get_.take();
+    std::optional<Request::Answer> a = get_.take();
     if (!a) return std::nullopt;
     RelayLink::Opened o;
     o.request = std::move(request_);
@@ -562,7 +610,7 @@ class Details {
   }
 
  private:
-  Get get_;
+  Request get_;
   std::string request_;
   std::optional<uint64_t> press_;
 };
@@ -655,6 +703,9 @@ class Worker {
   void publish(Link link, const std::string& name = {}, const std::string& code = {});
   void post(RelayLink::Event event);
   void takeAsked(Clock::time_point now);
+  void setSharing(const RelayLink::Shared::Sharing& choice);
+  void syncChanged();
+  void exchange(const Linked& l);
   void discover(Clock::time_point now);
   void takePress(const Linked* l);
   void takeSearch();
@@ -696,11 +747,12 @@ class Worker {
   Clock::duration queryGap_ = kQueryFirstGap;
   Multi multi_;
   Socket socket_{multi_.handle};
-  Get check_{multi_.handle};
+  Request check_{multi_.handle};
   Details details_{multi_.handle};
   Details fresh_{multi_.handle};
   std::optional<RelayLink::Shared::Refresh> refreshing_;
-  Get listsGet_{multi_.handle};
+  Request listsGet_{multi_.handle}, subscriptionPost_{multi_.handle};
+  SubscriptionSync sync_;
   // Reading the lists: stale (read when the page shows next; at first),
   // being asked for (when Relay had said `said`), as new as
   // Relay said, or failed (asked again from `again`, while shown).
@@ -731,7 +783,13 @@ void Worker::publish(Link link, const std::string& name, const std::string& code
   s.code = code;
   s.selected = selected_;
   s.preferred = store_.preferred();
-  for (const auto& [id, p] : store_.saved()) s.saved.push_back({id, p.name, pairAgain_.count(id) != 0});
+  s.saveFailed = store_.saveFailed();
+  if (link == Link::Connected) {
+    s.sync = sync_.state();
+    if (const auto* p = store_.pairing(selected_)) s.sharing = p->shares();
+  }
+  for (const auto& [id, p] : store_.saved())
+    s.saved.push_back({id, p.name, pairAgain_.count(id) != 0, p.sharing == Pairing::Sharing::Pending});
   std::sort(s.saved.begin(), s.saved.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
   for (const Target& t : browser_.found())
     if (!store_.pairing(t.id) && t.id != selected_) s.found.push_back({t.id, t.name});
@@ -754,6 +812,8 @@ void Worker::post(RelayLink::Event event) {
 }
 
 void Worker::disconnect() {
+  subscriptionPost_.cancel();
+  sync_ = {};
   socket_.close();
   check_.cancel();
   details_.cancel();
@@ -863,6 +923,7 @@ void Worker::sendHello() {
   const Linked& l = std::get<Linked>(state_);
   json hello = {{"type", "hello"},
                 {"v", 1},
+                {"subscriptions", SubscriptionSync::kVersion},
                 {"device", {{"id", store_.device()}, {"name", s_.deviceName}, {"app", VIDEOFRAMEVR_VERSION},
                             {"os", systemName()}}},
                 {"decode", {{"codecs", s_.decodes.codecs}, {"via", s_.decodes.hardware ? "hardware" : "software"}}}};
@@ -916,6 +977,8 @@ void Worker::retry(Clock::time_point now) {
 
 void Worker::takeAsked(Clock::time_point now) {
   std::optional<std::string> forget, chosen, tryAgain;
+  std::optional<RelayLink::Shared::Sharing> sharing;
+  bool retrySave;
   {
     std::lock_guard lock(s_.mutex);
     if (settingsShown_ != s_.settingsShown) {
@@ -926,7 +989,14 @@ void Worker::takeAsked(Clock::time_point now) {
     forget = std::exchange(s_.forget, std::nullopt);
     tryAgain = std::exchange(s_.tryAgain, std::nullopt);
     chosen = std::exchange(s_.chosen, std::nullopt);
+    sharing = std::exchange(s_.sharing, std::nullopt);
+    retrySave = std::exchange(s_.retrySave, false);
   }
+  if (retrySave) {
+    store_.retrySave();
+    publish(status_.link, status_.name, status_.code);
+  }
+  if (sharing && (!sharing->allow || (!chosen && !forget))) setSharing(*sharing);
   if (forget && store_.pairing(*forget)) {
     std::printf("Relay: pairing forgotten\n");
     store_.forget(*forget);
@@ -1066,7 +1136,8 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     }
     intent_ = Reconnect{};
     pairAgain_.erase(l.target.id);
-    l.target.name = store_.pairing(l.target.id)->name;
+    paired = store_.pairing(l.target.id);
+    l.target.name = paired->name;
     l.phase = Linked::Phase::Up;
     l.upAt = now;
     listsSaid(l, revisionOf(m));
@@ -1077,12 +1148,16 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     }
     sendAt_ = now;
     std::printf("Relay: ready\n");
-    publish(Link::Connected, l.target.name);
+    sync_.hint(m, paired->shares());
+    syncChanged();
   } else if (type == "refused") {
     if (std::holds_alternative<Automatic>(intent_)) failed(l.target, now, true);
     else refuse(text(m, "message"), l.target);
   } else if (l.phase != Linked::Phase::Up) {
     return;
+  } else if (type == "subscriptions" && paired && sync_.state() != Sync::Unavailable) {
+    sync_.hint(m, paired->shares());
+    syncChanged();
   } else if (type == "open") {
     openAsked(l, text(m, "video_url"), text(m, "request"));
   } else if (type == "control") {
@@ -1107,6 +1182,50 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     if (const std::optional<uint64_t> revision = revisionOf(m)) listsSaid(l, revision);
   }
   // Anything else: not for this version.
+}
+
+void Worker::setSharing(const RelayLink::Shared::Sharing& choice) {
+  const Pairing* pc = store_.pairing(choice.id);
+  if (!pc) return;
+  const bool active = selected_ == choice.id && status_.link == Link::Connected;
+  if (choice.allow && (!active || (sync_.state() != Sync::Offer && !pc->shares()))) return;
+  if (choice.allow && sync_.state() == Sync::Sending) return;
+  store_.sharing(choice.id, choice.allow ? Pairing::Sharing::Pending : Pairing::Sharing::Off);
+  if (active) {
+    sync_.permission(pc->shares());
+    syncChanged();
+  } else {
+    publish(status_.link, status_.name, status_.code);
+  }
+}
+
+// A PC can disappear between an edit and its reply. Remember which
+// pairing needs another visit even if the player is closed in between.
+void Worker::syncChanged() {
+  if (sync_.state() != Sync::Sending) subscriptionPost_.cancel();
+  const auto* pc = store_.pairing(selected_);
+  if (pc && pc->shares() && !store_.saveFailed()) {
+    if (sync_.state() == Sync::Pending) store_.sharing(selected_, Pairing::Sharing::Pending);
+    if (sync_.state() == Sync::Current) store_.sharing(selected_, Pairing::Sharing::Current);
+  }
+  publish(Link::Connected, std::get<Linked>(state_).target.name);
+}
+
+void Worker::exchange(const Linked& l) {
+  if (auto a = subscriptionPost_.take()) {
+    sync_.answer(a->result == CURLE_OK ? a->status : 0, a->body);
+    syncChanged();
+  }
+  if (sync_.state() != Sync::Pending || store_.saveFailed()) return;
+  const auto* pc = store_.pairing(l.target.id);
+  if (!pc || !pc->shares()) return;
+  if (auto body = sync_.request()) {
+    const auto url = "http://" + l.target.address + ":" + std::to_string(l.target.port) +
+                     "/vfvr/v1/subscriptions";
+    subscriptionPost_.ask(url, pc->token, 15000, SubscriptionSync::kLimit, {}, &*body);
+    if (!subscriptionPost_.busy()) sync_.answer(0, {});
+  }
+  syncChanged();
 }
 
 // A pushed open and a card press replace the previous lookup. Only
@@ -1220,7 +1339,7 @@ void Worker::readLists(const Linked& l, Clock::time_point now) {
 
 // The lists' answer, read here (off the frame loop's thread).
 void Worker::takeLists(Clock::time_point now) {
-  std::optional<Get::Answer> a = listsGet_.take();
+  std::optional<Request::Answer> a = listsGet_.take();
   if (!a) return;
   const std::optional<uint64_t> asked = std::get<ListsAsked>(reading_).said;
   std::optional<deovr::Lists> read;
@@ -1325,7 +1444,8 @@ void Worker::serve(Linked& l, Clock::time_point now) {
         if (fresh_.get().busy()) refreshing_ = std::move(refresh);
       }
     }
-    multi_.perform(socket_, {&details_.get(), &listsGet_, &fresh_.get()});
+    multi_.perform(socket_, {&details_.get(), &listsGet_, &subscriptionPost_, &fresh_.get()});
+    exchange(l);
     if (refreshing_) {
       if (auto answer = fresh_.take(kIssuerPrefix + l.target.id, s_.decodes.codecs)) {
         auto* video = std::get_if<OpenRequest>(&answer->details);
@@ -1451,6 +1571,9 @@ void Worker::run() {
       if (!open && std::holds_alternative<Linked>(state_)) lose("it closed", now);
     }
   }
+  // Don't lose a last Stop sharing or Forget when the app closes.
+  takeAsked(Clock::now());
+  subscriptionPost_.cancel();
   socket_.close();
   details_.cancel();
   listsGet_.cancel();

@@ -1391,6 +1391,23 @@ Strings frenchStrings(const Strings& english) {
   s.relay.choosePc = "Choisir un PC";
   s.relay.preferred = "%s (préféré)";
   s.relay.prefer = "Essayer en premier";
+  s.relay.subscriptions = "Abonnements";
+  s.relay.share = "Partager les abonnements";
+  s.relay.shareHint = "Fusionnez les deux listes et partagez les ajouts et suppressions à chaque connexion. "
+                      "Tous les casques appairés à ce PC voient ses listes. Limitez le partage à votre foyer.";
+  s.relay.stopSharing = "Arrêter le partage";
+  s.relay.stopHint = "Conserver les deux copies et ne plus partager les modifications avec ce PC.";
+  s.relay.approval = "Pour partager vos abonnements, autorisez le partage avec ce casque dans les réglages du PC.";
+  s.relay.waiting = "En attente des abonnements du PC.";
+  s.relay.syncing = "Synchronisation en cours …";
+  s.relay.current = "À jour avec ce PC";
+  s.relay.pending = "%s (modifications en attente)";
+  s.relay.conflict = "Ce PC partage déjà une autre liste. Impossible de fusionner les deux listes.";
+  s.relay.syncFailed = "Modifications en attente. Réessayez ou reconnectez-vous à ce PC.";
+  s.relay.storage = "Impossible de lire ou d’enregistrer les abonnements ici. Vérifiez le stockage et réessayez.";
+  s.relay.tooLarge = "Modifications en attente. La liste fusionnée est trop volumineuse pour le partage.";
+  s.relay.saveFailed = "PC appairés non enregistrés. Vérifiez le stockage et réessayez. Si vous quittez maintenant, les autorisations précédentes risquent d’être rétablies.";
+  s.relay.unsupported = "Ce PC ne prend pas en charge le partage.";
   s.relay.pair = "Appairer";
   s.relay.connecting = "Connexion à %s …";
   s.relay.pairing = "Appairage avec %s";

@@ -1391,6 +1391,23 @@ Strings germanStrings(const Strings& english) {
   s.relay.choosePc = "PC auswählen";
   s.relay.preferred = "%s (bevorzugt)";
   s.relay.prefer = "Zuerst versuchen";
+  s.relay.subscriptions = "Abos";
+  s.relay.share = "Abos teilen";
+  s.relay.shareHint = "Beide Listen zusammenführen und bei jeder Verbindung neue und entfernte Abos abgleichen. "
+                      "Alle mit diesem PC gekoppelten Headsets sehen seine Listen. Teile sie nur im eigenen Haushalt.";
+  s.relay.stopSharing = "Nicht mehr teilen";
+  s.relay.stopHint = "Beide Kopien behalten und Änderungen nicht mehr mit diesem PC teilen.";
+  s.relay.approval = "Erlaube in den Einstellungen auf dem PC das Teilen von Abos mit diesem Headset.";
+  s.relay.waiting = "Warte auf die Abos auf dem PC.";
+  s.relay.syncing = "Änderungen werden abgeglichen …";
+  s.relay.current = "Mit diesem PC abgeglichen";
+  s.relay.pending = "%s (Änderungen ausstehend)";
+  s.relay.conflict = "Dieser PC teilt bereits eine andere Liste. Die Listen lassen sich nicht zusammenführen.";
+  s.relay.syncFailed = "Änderungen stehen aus. Versuche es erneut oder verbinde diesen PC neu.";
+  s.relay.storage = "Abos lassen sich hier nicht lesen oder speichern. Prüfe den Speicher und versuche es erneut.";
+  s.relay.tooLarge = "Änderungen stehen aus. Die gemeinsame Liste ist zu groß zum Teilen.";
+  s.relay.saveFailed = "Gekoppelte PCs nicht gespeichert. Prüfe den Speicher und versuche es erneut. Beim Schließen können frühere Freigaben wieder gelten.";
+  s.relay.unsupported = "Dieser PC unterstützt das Teilen nicht.";
   s.relay.pair = "Koppeln";
   s.relay.connecting = "Verbinde mit %s …";
   s.relay.pairing = "Kopplung mit %s";

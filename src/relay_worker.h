@@ -29,6 +29,12 @@ struct RelayLink::Shared {
   bool changed = false;  // ... sent at once (with the gap) after this
   bool settingsShown = false;
   std::optional<std::string> forget, chosen, tryAgain;  // by PC id
+  struct Sharing {
+    std::string id;
+    bool allow;
+  };
+  std::optional<Sharing> sharing;
+  bool retrySave = false;
   bool switching = false;  // hold events until the worker has applied a picker action
   bool listsShown = false;  // the Relay page shows (Frame::listsShown)
   // A card pressed: its details asked for (replacing an earlier press's),

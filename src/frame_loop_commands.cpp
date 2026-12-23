@@ -313,6 +313,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     // RelayLink
     case MenuCommand::ForgetRelay: case MenuCommand::PairRelayAgain:
     case MenuCommand::ChooseRelay: case MenuCommand::OpenRelayItem: case MenuCommand::SearchRelay:
+    case MenuCommand::SetRelaySharing: case MenuCommand::RetryRelaySave:
       break;
   }
 }

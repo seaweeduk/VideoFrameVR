@@ -1391,6 +1391,23 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.choosePc = "PCを選択";
   s.relay.preferred = "%s（優先）";
   s.relay.prefer = "優先する";
+  s.relay.subscriptions = "チャンネル登録";
+  s.relay.share = "チャンネル登録を共有";
+  s.relay.shareHint = "両方のリストを統合し、接続するたびに登録や解除を反映します。"
+                      "このPCとペアリングしたすべてのヘッドセットでリストが見えます。同じ世帯内でのみ共有してください。";
+  s.relay.stopSharing = "共有を停止";
+  s.relay.stopHint = "両方のリストを残し、今後の変更をこのPCと共有しないようにします。";
+  s.relay.approval = "共有するには、PCの設定でこのヘッドセットとの共有を許可してください。";
+  s.relay.waiting = "PCの登録リストを待っています。";
+  s.relay.syncing = "変更を同期中…";
+  s.relay.current = "このPCと同期済み";
+  s.relay.pending = "%s（未同期の変更あり）";
+  s.relay.conflict = "このPCは別のリストを共有中です。2つのリストは統合できません。";
+  s.relay.syncFailed = "未同期の変更があります。再試行するか、このPCに再接続してください。";
+  s.relay.storage = "登録リストを読み込みまたは保存できません。ストレージを確認して再試行してください。";
+  s.relay.tooLarge = "未同期の変更があります。統合後のリストが大きすぎるため共有できません。";
+  s.relay.saveFailed = "ペアリング済みのPCを保存できません。ストレージを確認し、再試行してください。今終了すると以前の許可設定に戻る場合があります。";
+  s.relay.unsupported = "このPCは共有に対応していません。";
   s.relay.pair = "ペアリング";
   s.relay.connecting = "%sに接続中…";
   s.relay.pairing = "%sとペアリング中";

@@ -1391,6 +1391,23 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.relay.choosePc = "Escolher PC";
   s.relay.preferred = "%s (preferido)";
   s.relay.prefer = "Tentar primeiro";
+  s.relay.subscriptions = "Inscrições";
+  s.relay.share = "Compartilhar inscrições";
+  s.relay.shareHint = "Combine as duas listas e compartilhe novas inscrições e cancelamentos a cada conexão. "
+                      "Todos os headsets pareados com este PC veem as listas dele. Compartilhe só com quem mora com você.";
+  s.relay.stopSharing = "Parar de compartilhar";
+  s.relay.stopHint = "Manter as duas cópias e parar de compartilhar alterações com este PC.";
+  s.relay.approval = "Para compartilhar inscrições, permita o compartilhamento com este headset nas configurações do PC.";
+  s.relay.waiting = "Aguardando as inscrições do PC.";
+  s.relay.syncing = "Sincronizando alterações …";
+  s.relay.current = "Em dia com este PC";
+  s.relay.pending = "%s (alterações pendentes)";
+  s.relay.conflict = "Este PC já compartilha outra lista. Não é possível combinar as duas listas.";
+  s.relay.syncFailed = "Alterações pendentes. Tente de novo ou reconecte-se a este PC.";
+  s.relay.storage = "Não foi possível ler ou salvar as inscrições aqui. Verifique o armazenamento e tente de novo.";
+  s.relay.tooLarge = "Alterações pendentes. A lista combinada é grande demais para compartilhar.";
+  s.relay.saveFailed = "Não foi possível salvar os PCs pareados. Verifique o armazenamento e tente de novo. Se fechar agora, as permissões anteriores podem voltar a valer.";
+  s.relay.unsupported = "Este PC não permite compartilhar inscrições.";
   s.relay.pair = "Parear";
   s.relay.connecting = "Conectando a %s …";
   s.relay.pairing = "Pareando com %s";
