@@ -2,6 +2,7 @@
 
 #include "eye_state.h"
 #include "frame_scene.h"
+#include "room_asset.h"
 
 #include <vulkan/vulkan.h>
 
@@ -140,7 +141,7 @@ class FrameReuse {
   bool enabled() const { return enabled_; }
   // Same if showing the last drawn frame again cannot be told from drawing
   // `frame`, else the first reason found to draw it.
-  Reason compare(const Frame& frame) const;
+  Reason compare(const Frame& frame);
   // `frame` was drawn and submitted. Whether the runtime still has its eye
   // images is XrContext::canShowAgain()'s to say.
   void drawn(const Frame& frame);
@@ -178,6 +179,7 @@ class FrameReuse {
   Reason compareOverlays(const Frame& frame) const;
 
   bool enabled_ = false;
+  RoomClearance clearance_[2];
   std::optional<Drawn> last_;  // none: no drawn frame to show again
   // The picture last drawn, and the display times the last pictures were
   // first drawn at, oldest first.

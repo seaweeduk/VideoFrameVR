@@ -6,12 +6,18 @@
 
 // Linear light from the picture, top row first, and the house dimmer.
 struct RoomLightPush {
+  static constexpr float kDarkHouse = 0.008f;
   float zones[2][4][4] = {};
+  // Two soft reflections. Their RGB fits in the spare fourth components
+  // of the first three zones of each row. Shape is centre and variance
+  // in normalised mount coordinates, centred at the origin.
+  float shape[2][4] = {};
   float house = 1;
 
   void boostBrightScenes();
+  void setCircuits(bool staged);
 };
-static_assert(sizeof(RoomLightPush) == 132, "room.vert");
+static_assert(sizeof(RoomLightPush) == 164, "room.vert");
 
 // A baked room's house lights and the light cast by its screen. Neither
 // asks for a redraw: each drawn frame takes the light as it is then.
@@ -33,6 +39,13 @@ class RoomLights {
  private:
   void change(Mode mode, double now);
   void sample(const ImageReadback::Pixels& capture, float relativeAspect);
+  struct Reflection {
+    float energy[3] = {};
+    float mass = 0, x = 0, y = 0, xx = 0, yy = 0;
+    void add(const uint8_t* pixel, float area, float peak, float u, float v);
+    void follow(const Reflection& target, float amount, RoomLightPush& light, int index);
+  };
+  Reflection reflections_[2], sources_[2];
 
   Mode mode_ = Mode::House;
   double changed_ = 0, duration_ = 0, stepped_ = 0;

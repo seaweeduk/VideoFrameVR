@@ -3,6 +3,7 @@
 layout(push_constant) uniform Push {
   layout(offset = 0) mat4 clipFromRoom;
   vec4 zones[8];
+  vec4 patchShape[2];  // centre (m) and variance (m²) on the screen plane
   vec4 screen;  // house dimmer, centre of mount
   vec4 eye;
 } pc;
@@ -25,6 +26,43 @@ vec3 incident() {
        + pc.zones[6].rgb * aBottom.z + pc.zones[7].rgb * aBottom.w;
 }
 
+// Convolving two Gaussians just adds their variances. A rougher surface
+// makes a small reflection wider and dimmer, without enlarging a broad
+// source by the same factor.
+float patchLight(vec2 point, vec4 source, vec2 blur) {
+  vec2 inv = inversesqrt(source.zw + blur);
+  vec2 d = (point - source.xy) * inv;
+  return inv.x * inv.y * exp2(-0.72135 * dot(d, d));
+}
+
+// Mirror the eye ray in a horizontal or vertical surface, then intersect
+// the flat mount. The two patches approximate the blurred reflected film.
+vec3 reflection() {
+  vec3 ray = aPosition - pc.eye.xyz;
+  uint code = uint(round(aTint.a * 255.0));
+  bool side = code >= 128u;
+  uint finish = (code >> 5) & 3u;
+  float gain = float(code & 31u) / 31.0;
+  vec2 slope = side ? vec2(-1, 1) : vec2(1, -1);
+  vec2 point = aPosition.xy + slope * ray.xy *
+               ((aPosition.z - pc.screen.w) / max(-ray.z, 0.01));
+  // Along and across the grain, in square metres. Lacquer keeps small
+  // lights distinct. Brushed trim pulls them into long ribbons.
+  vec2 blur = finish == 0u ? vec2(0.70, 0.30) :  // satin
+              finish == 1u ? vec2(0.14, 0.21) :  // lacquer
+              finish == 2u ? vec2(1.35, 0.09) :  // brushed
+                             vec2(1.55, 0.85);   // fabric
+  if (side) blur = blur.yx;
+  // The nap mostly catches light when looking along the surface.
+  float n = side ? ray.x : ray.y;
+  float grazing = 1.0 - n * n / max(dot(ray, ray), 0.0001);
+  gain *= gain * (finish == 3u ? grazing * grazing : 1.0);
+  vec3 left = vec3(pc.zones[0].w, pc.zones[1].w, pc.zones[2].w);
+  vec3 right = vec3(pc.zones[4].w, pc.zones[5].w, pc.zones[6].w);
+  return gain * (left * patchLight(point, pc.patchShape[0], blur)
+               + right * patchLight(point, pc.patchShape[1], blur));
+}
+
 // A rolled edge contains a range of slopes. Use the horizontal component
 // of the halfway vector to move its sheen across the roll, per eye. The
 // leather lobe is wider and much weaker than the one on brushed metal.
@@ -45,8 +83,10 @@ void main() {
   vUV = aUV;
   vec3 light = incident() * (2.0 * aWeights.z);
   vec3 spill = light * aTint.rgb;
-  float house = 2.0 * aWeights.x * pc.screen.x + aWeights.y;
-  if (aWeights.w > 0.0) {
+  float house = dot(aWeights.xy, vec2(pc.zones[3].w, pc.zones[7].w));
+  if (aWeights.w == 1.0) {
+    spill += reflection();
+  } else if (aWeights.w > 0.0) {
     vec3 toScreen = pc.screen.yzw - aPosition;
     float code = round(aWeights.w * 255.0);
     bool metal = code >= 128.0;

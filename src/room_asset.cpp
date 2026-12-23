@@ -48,38 +48,46 @@ struct Seat {
 static_assert(sizeof(Header) == 24 && sizeof(Seat) == 76 && sizeof(Vec3) == 12 && sizeof(RoomVertex) == 32);
 
 constexpr uint32_t kBatch = 64 * 3;
+constexpr float kEyeTravel = 0.012f;
+constexpr float kSetback = kEyeTravel + 0.001f;
 
 // A plane below the view of a seated viewer looking at the screen. Its
 // slope is just an optimisation: a lower gaze falls back to forwardRadius.
 constexpr Vec3 kScreenNormal{0, 1, -1.95f};
 constexpr float kScreenBase = -0.02f;
 
+void include(RoomAsset::Bounds& box, Vec3 v) {
+  box.low = {std::min(box.low.x, v.x), std::min(box.low.y, v.y), std::min(box.low.z, v.z)};
+  box.high = {std::max(box.high.x, v.x), std::max(box.high.y, v.y), std::max(box.high.z, v.z)};
+}
+
 RoomAsset::Bounds bounds(const RoomAsset& room, size_t first, size_t end) {
   const Vec3 p = room.vertices[room.indices[first]].position;
   RoomAsset::Bounds box{p, p};
-  for (size_t i = first + 1; i < end; ++i) {
-    const Vec3 v = room.vertices[room.indices[i]].position;
-    box.low = {std::min(box.low.x, v.x), std::min(box.low.y, v.y), std::min(box.low.z, v.z)};
-    box.high = {std::max(box.high.x, v.x), std::max(box.high.y, v.y), std::max(box.high.z, v.z)};
-  }
+  for (size_t i = first + 1; i < end; ++i) include(box, room.vertices[room.indices[i]].position);
   return box;
 }
 
+Vec3 closest(const RoomAsset::Bounds& box, Vec3 p) {
+  return {std::clamp(p.x, box.low.x, box.high.x), std::clamp(p.y, box.low.y, box.high.y),
+          std::clamp(p.z, box.low.z, box.high.z)};
+}
+
 float distanceSquared(const RoomAsset::Bounds& box, Vec3 p) {
-  const Vec3 delta{p.x - std::clamp(p.x, box.low.x, box.high.x),
-                   p.y - std::clamp(p.y, box.low.y, box.high.y),
-                   p.z - std::clamp(p.z, box.low.z, box.high.z)};
+  const Vec3 delta = p - closest(box, p);
   return dot(delta, delta);
+}
+
+RoomAsset batched(RoomAsset room) {
+  for (size_t i = 0; i < room.indices.size(); i += kBatch)
+    room.batches.push_back(bounds(room, i, std::min(i + kBatch, room.indices.size())));
+  return room;
 }
 
 RoomAsset auditorium(RoomAsset room) {
   // Use the same boxes to find triangles near each seat at load time.
   // Only exclude a triangle if its entire box is below the plane. Keep
   // the packer's millimetre of clearance at both boundaries.
-  for (size_t i = 0; i < room.indices.size(); i += kBatch) {
-    const size_t end = std::min(i + kBatch, room.indices.size());
-    room.batches.push_back(bounds(room, i, end));
-  }
   for (RoomSeat& seat : room.seats) {
     float nearest = 4.0f;  // No need to search beyond two metres.
     for (size_t i = 0; i < room.batches.size(); ++i) {
@@ -155,27 +163,27 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
 const RoomAsset* roomAsset(Environment environment) {
   if (environment == Environment::DriveIn) {
     constexpr RoomScreen screen{20.0f, 11.25f, 20.0f, 7.25f, 0.0f};
-    static const RoomAsset room = unpack(driveInRoom, driveInRoomSize, screen);
+    static const RoomAsset room = batched(unpack(driveInRoom, driveInRoomSize, screen));
     return room.seats.empty() ? nullptr : &room;
   }
   if (environment == Environment::GrandCinema) {
     constexpr RoomScreen screen{27.0f, 18.0f, 18.425f, 5.39f, 0.0f};
-    static const RoomAsset room = auditorium(unpack(grandCinemaRoom, grandCinemaRoomSize, screen));
+    static const RoomAsset room = auditorium(batched(unpack(grandCinemaRoom, grandCinemaRoomSize, screen)));
     return room.seats.empty() ? nullptr : &room;
   }
   if (environment == Environment::ScreeningRoom) {
     constexpr RoomScreen screen{4.98f, 2.80125f, 5.10f, 0.40f, 0.0f};
-    static const RoomAsset room = unpack(screeningRoom, screeningRoomSize, screen);
+    static const RoomAsset room = batched(unpack(screeningRoom, screeningRoomSize, screen));
     return room.seats.empty() ? nullptr : &room;
   }
   if (environment == Environment::Cinema) {
     constexpr RoomScreen screen{16.0f, 9.0f, 13.4f, 1.94f, 0.0f};
-    static const RoomAsset room = auditorium(unpack(cinemaRoom, cinemaRoomSize, screen));
+    static const RoomAsset room = auditorium(batched(unpack(cinemaRoom, cinemaRoomSize, screen)));
     return room.seats.empty() ? nullptr : &room;
   }
   if (environment == Environment::IndependentCinema) {
     constexpr RoomScreen screen{10.0f, 5.625f, 11.25f, 1.2225f, 0.0f};
-    static const RoomAsset room = unpack(independentCinemaRoom, independentCinemaRoomSize, screen);
+    static const RoomAsset room = batched(unpack(independentCinemaRoom, independentCinemaRoomSize, screen));
     return room.seats.empty() ? nullptr : &room;
   }
   return nullptr;
@@ -232,4 +240,130 @@ float RoomAsset::clearance(const FloorPose& room, const EyeMatrices& eye) const 
     distance = std::max(distance, radius - length(offset));
   }
   return distance;
+}
+
+// Widen the view a little so a slight head turn needn't start a new search.
+// Each inward-facing plane is also set back by the allowed eye travel.
+void RoomClearance::start(const RoomAsset& room, Vec3 origin, const Mat4& axes, const EyeMatrices& eye) {
+  room_ = &room;
+  centre_ = origin;
+  constexpr float extra = 0.07f;
+  sides_[0] = {1, 0, eye.tanLeft - extra};
+  sides_[1] = {-1, 0, -eye.tanRight - extra};
+  sides_[2] = {0, 1, eye.tanDown - extra};
+  sides_[3] = {0, -1, -eye.tanUp - extra};
+  for (Vec3& n : sides_) n = normalize(transformDir(axes, n));
+  next_ = 0;
+  nearestSquared_ = 4;  // no search beyond two metres
+  searchSquared_ = nearestSquared_;
+  axial_ = {nearestSquared_, nearestSquared_, nearestSquared_};
+}
+
+bool RoomClearance::covers(Vec3 position, const Mat4& axes, const EyeMatrices& eye) const {
+  if (length(position - centre_) > kEyeTravel) return false;
+  // All four corner rays must point into every half-space. The eye itself
+  // is inside by construction, so this covers the whole view at any depth.
+  const Mat4 inverse = transposedRotation(axes);
+  for (Vec3 side : sides_) {
+    const Vec3 n = transformDir(inverse, side);
+    if (std::min(n.x * eye.tanLeft, n.x * eye.tanRight) +
+            std::min(n.y * eye.tanDown, n.y * eye.tanUp) - n.z < 0.001f)
+      return false;
+  }
+  return true;
+}
+
+// Clip against each side separately. The intersection of the resulting
+// boxes still contains the visible part, without the unseen end of a long
+// triangle setting the distance.
+void RoomClearance::consider(size_t first) {
+  Vec3 p[3];
+  for (int i = 0; i < 3; ++i)
+    p[i] = room_->vertices[room_->indices[first + i]].position - centre_;
+  RoomAsset::Bounds box{p[0], p[0]};
+  include(box, p[1]);
+  include(box, p[2]);
+  if (distanceSquared(box, {}) >= searchSquared_) return;
+  for (Vec3 side : sides_) {
+    float d[3];
+    int inside = -1;
+    for (int i = 0; i < 3; ++i) {
+      d[i] = dot(side, p[i]) + kSetback;
+      if (d[i] >= 0) inside = i;
+    }
+    if (inside < 0) return;
+    if (d[0] >= 0 && d[1] >= 0 && d[2] >= 0) continue;
+    RoomAsset::Bounds part{p[inside], p[inside]};
+    for (int i = 0, j = 2; i < 3; j = i++) {
+      if (d[i] >= 0) include(part, p[i]);
+      if ((d[i] < 0) != (d[j] < 0))
+        include(part, p[i] + (p[j] - p[i]) * (d[i] / (d[i] - d[j])));
+    }
+    box.low = {std::max(box.low.x, part.low.x), std::max(box.low.y, part.low.y), std::max(box.low.z, part.low.z)};
+    box.high = {std::min(box.high.x, part.high.x), std::min(box.high.y, part.high.y), std::min(box.high.z, part.high.z)};
+  }
+  if (box.low.x > box.high.x || box.low.y > box.high.y || box.low.z > box.high.z) return;
+  const Vec3 q = closest(box, {});
+  const float distance = dot(q, q);
+  nearestSquared_ = std::min(nearestSquared_, distance);
+  axial_.x = std::min(axial_.x, distance + q.x * q.x);
+  axial_.y = std::min(axial_.y, distance + q.y * q.y);
+  axial_.z = std::min(axial_.z, distance + q.z * q.z);
+  // Look slightly farther for the directional bounds. Anything we skip
+  // still has at least this much squared distance, in every direction.
+  searchSquared_ = std::min(searchSquared_, 1.35f * nearestSquared_);
+}
+
+void RoomClearance::advance() {
+  // Limit both the boxes tested and the triangles visited on one refresh.
+  // Until the whole room has been checked only the old seat bounds apply.
+  const auto& room = *room_;
+  const size_t stop = std::min<size_t>(room.batches.size(), next_ + 512);
+  int budget = 12;
+  while (next_ < stop && budget) {
+    const size_t first = next_ * kBatch;
+    const auto& box = room.batches[next_++];
+    if (distanceSquared(box, centre_) >= searchSquared_) continue;
+    const auto outside = [&](Vec3 n) {
+      const Vec3 far{n.x < 0 ? box.low.x : box.high.x, n.y < 0 ? box.low.y : box.high.y,
+                     n.z < 0 ? box.low.z : box.high.z};
+      return dot(n, far - centre_) < -kSetback;
+    };
+    if (std::any_of(std::begin(sides_), std::end(sides_), outside)) continue;
+    --budget;
+    const size_t end = std::min(first + kBatch, room.indices.size());
+    for (size_t j = first; j < end; j += 3) consider(j);
+  }
+}
+
+// Moving towards a point shifts it less than moving across it. At range r
+// and angle t to the motion u, the angular rate per metre is sin(t)/r,
+// at most 1/sqrt(r² + (p.u)²) for the vector p to the point.
+// We have minima of r² + (p.axis)² for each room axis. Changing axis to u
+// changes the squared projection by at most r² times the sine between
+// them, so dividing by 1 + that sine gives a lower bound for u.
+float RoomClearance::along(Vec3 movement) const {
+  const Vec3 u = normalize(movement);
+  const Vec3 s{u.x * u.x, u.y * u.y, u.z * u.z};
+  const float best = std::max({axial_.x / (1 + std::sqrt(s.y + s.z)),
+                               axial_.y / (1 + std::sqrt(s.x + s.z)),
+                               axial_.z / (1 + std::sqrt(s.x + s.y))});
+  return std::sqrt(std::min(best, searchSquared_));
+}
+
+float RoomClearance::parallaxDistance(const RoomAsset& room, const FloorPose& floor, const EyeMatrices& eye,
+                                     const EyeMatrices& drawn) {
+  if (room.batches.empty()) return 0;
+  const Vec3 now = floor.pointInRoom(eye.position);
+  const Mat4 axes = rotation(floor.localToRoom * eye.orientation);
+  if (room_ != &room || !covers(now, axes, eye)) start(room, now, axes, eye);
+  if (next_ < room.batches.size()) advance();
+  const Vec3 then = floor.pointInRoom(drawn.position);
+  if (next_ != room.batches.size() || !covers(then, rotation(floor.localToRoom * drawn.orientation), drawn))
+    return 0;
+  // Throughout the segment both range and projection can change by at
+  // most travel. Their joint length changes by at most sqrt(2) times that.
+  const float travel = std::max(length(now - centre_), length(then - centre_));
+  const float directed = along(floor.directionInRoom(eye.position - drawn.position));
+  return std::max(std::sqrt(nearestSquared_) - travel, directed - 1.415f * travel) - 0.001f;
 }
