@@ -40,6 +40,8 @@
 namespace {
 
 constexpr const char* kBt1886 = "bt.1886";  // mpv's name for SDR video's transfer
+// Enough for 60000/1001 -> 60 and small rounding errors in the reported rate.
+constexpr double kMaxVideoChangePercent = 0.15;
 // Let the old images retire before confirming an out-of-memory failure.
 constexpr double kVideoMemoryRetry = 0.25;
 
@@ -376,8 +378,10 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_set_option_string(mpv_, "msg-level", "ffmpeg/demuxer=error");
   // The 8-bit target would band 10-bit sources; dithering costs nothing measurable.
   mpv_set_option_string(mpv_, "dither-depth", "8");
-  // Required when rendering without blocking for the target time.
+  // No early frames when timing to audio: render() never blocks for the target.
   mpv_set_option_string(mpv_, "video-timing-offset", "0");
+  if (kStandaloneHeadset)
+    mpv_set_option_string(mpv_, "video-sync-max-video-change", std::to_string(kMaxVideoChangePercent).c_str());
   // mpv's OSD would be cut in half on stereo video; the VR menu replaces it.
   mpv_set_option_string(mpv_, "osd-level", "0");
   // Links play as mpv opens them itself, never through yt-dlp.
@@ -696,6 +700,7 @@ void VideoPlayer::forgetLastFile() {
   PlaybackState& p = playback_;
   p.position = p.duration = p.bufferedUntil = p.fps = 0;
   p.audioChannels = 0;
+  updateDisplaySync();
   p.media = {};
   p.endReached = false;
   p.tracks.clear();
@@ -1701,6 +1706,7 @@ void VideoPlayer::onPropertyChange(const mpv_event* ev) {
   else if (!lastFileOnly() || name == "pause" || name == "volume" || name == "mute" ||
            name == "video-params/gamma")
     onPropertyValue(name, prop);
+  if (name == "container-fps" || name == "audio-params/channel-count") updateDisplaySync();
 }
 
 void VideoPlayer::onCountedProperty(const std::string& name, const mpv_event_property* prop) {
@@ -2110,6 +2116,29 @@ void VideoPlayer::setPipelined(bool enabled, double frameSeconds) {
   // Each frame is seen one headset frame later; the sound waits as long.
   pipelineDelay_ = enabled ? frameSeconds : 0.0;
   setProperty(mpv_, "audio-delay", std::to_string(pipelineDelay_ - audioOffset_));
+  if (kStandaloneHeadset) {
+    // libmpv has no window to tell it the display rate. The XR loop takes
+    // one frame (including repeats) per refresh, paced by xrWaitFrame.
+    setProperty(mpv_, "display-fps-override", std::to_string(pipelineDelay_ > 0 ? 1 / pipelineDelay_ : 0));
+    updateDisplaySync();
+  }
+}
+
+void VideoPlayer::updateDisplaySync() {
+  if (!kStandaloneHeadset) return;
+  // Just polling by the audio clock, a 59.94 fps picture at 120 Hz can
+  // alternate between one and three refreshes as the clocks cross. When
+  // pictures fit whole refreshes, let mpv count them and resample the audio.
+  // Without audio mpv can't correct for missed refreshes. Keep normal
+  // timing for those files, sparse video and rates without a spare refresh.
+  const double fps = playback_.fps;
+  const double ticks = fps >= 20 && pipelineDelay_ > 0 ? 1 / (fps * pipelineDelay_) : 0;
+  const double nearest = std::round(ticks);
+  const bool match = playback_.audioChannels > 0 && nearest >= 2 &&
+                     std::abs(ticks - nearest) <= nearest * kMaxVideoChangePercent / 100;
+  if (match == displaySync_) return;
+  displaySync_ = match;
+  setProperty(mpv_, "video-sync", match ? "display-resample" : "audio");
 }
 
 void VideoPlayer::setAudioOffset(int milliseconds) {
@@ -2156,8 +2185,8 @@ void VideoPlayer::releaseTarget() {
 // Hands mpv the frames done with now, without waiting for its next frame,
 // with a call that draws nothing: Frame's mpv takes the releases all the
 // same, and lets go of the last frame it drew itself once the file ended.
-void VideoPlayer::returnFrames() {
-  if (!render_) return;
+int VideoPlayer::returnFrames() {
+  if (!render_) return MPV_ERROR_UNINITIALIZED;
   if (direct_) direct_->release(export_);
   int skip = 1, block = 0;
   export_.request = 0;
@@ -2167,8 +2196,9 @@ void VideoPlayer::returnFrames() {
       {static_cast<mpv_render_param_type>(VIDEO_EXPORT_PARAM), &export_},
       {MPV_RENDER_PARAM_INVALID, nullptr},
   };
-  mpv_render_context_render(render_, params);
+  const int result = mpv_render_context_render(render_, params);
   export_.release_count = 0;
+  return result;
 }
 
 // Between mpv's frames, the frames done with go back as soon as the GPU is
@@ -2337,15 +2367,15 @@ void VideoPlayer::render() {
     giveBackFrames();
     return;
   }
-  if (mpv_render_context_update(render_) & MPV_RENDER_UPDATE_FRAME) framePending_ = true;
-  if (!framePending_) {
+  const bool update = mpv_render_context_update(render_) & MPV_RENDER_UPDATE_FRAME;
+  if (!update && !framePending_) {
     giveBackFrames();
     return;
   }
-  framePending_ = false;
+  const bool requested = std::exchange(framePending_, false);
   mpv_render_frame_info info{};
   int infoResult = -1;
-  if (counting_ || sleep_.resumeSeeking() || numberingFrames_)
+  if (displaySync_ || counting_ || sleep_.resumeSeeking() || numberingFrames_)
     infoResult = mpv_render_context_get_info(render_, {MPV_RENDER_PARAM_NEXT_FRAME_INFO, &info});
   // A redraw or repeat of the frame keeps its number.
   const bool newFrame = infoResult < 0 || ((info.flags & MPV_RENDER_FRAME_INFO_PRESENT) &&
@@ -2389,6 +2419,14 @@ void VideoPlayer::render() {
     else ++t.redraws;
     return false;
   };
+  // A display-sync repeat still has to be consumed to clock the next
+  // picture. Keep the texture and its version, even on the mipmap path.
+  // A resize, subtitle change or other explicit redraw must still draw.
+  if (displaySync_ && !requested && !loading() && sleep_.awake() && infoResult >= 0 &&
+      (info.flags & MPV_RENDER_FRAME_INFO_REPEAT) && !(info.flags & MPV_RENDER_FRAME_INFO_REDRAW)) {
+    countFrame(returnFrames());
+    return;
+  }
   const mpv_render_param exportParam{static_cast<mpv_render_param_type>(VIDEO_EXPORT_PARAM), &export_};
   // Frames done with go back to mpv with this call (its converter's buffers).
   if (direct_) direct_->release(export_);
