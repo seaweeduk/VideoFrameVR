@@ -658,6 +658,9 @@ Strings germanStrings(const Strings& english) {
   s.info.unavailable = "Nicht verfügbar";
   s.info.active = "Aktiv";
   s.info.channels = "%d Kanäle";
+  s.info.stream = "Stream";
+  s.info.channel = "Kanal";
+  s.info.pastBroadcast = "Frühere Übertragung";
   s.stashScene.yourRating = "Bewertung";
   s.stashScene.played = "%d× gespielt";
   s.stashScene.lastPlayed = "zuletzt %s";

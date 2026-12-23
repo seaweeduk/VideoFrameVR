@@ -10,6 +10,7 @@
 #include <vector>
 
 struct MovieTvPlayback;
+struct RelayAbout;
 struct StreamOpen;
 struct TitleTimeline;
 
@@ -143,4 +144,6 @@ struct OpenRequest {
   // A negotiated input instead of static qualities. Its tracks belong to
   // the input. The session releases the initial input when it switches.
   std::shared_ptr<const StreamOpen> stream;
+  // Only when opened from a Relay video card.
+  std::shared_ptr<const RelayAbout> relayAbout;
 };

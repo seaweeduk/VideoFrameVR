@@ -158,7 +158,7 @@ class RelayLink {
   // Forget, Try again, the PC chosen of several, a card pressed and
   // a search. Sees playback choices before the session consumes them so a
   // late card answer can't undo a newer choice.
-  bool handle(const MenuCommand& c);
+  bool handle(const MenuCommand& c, const PlaybackSession& session);
   bool allowToggle(const MenuCommand& c, PlaybackSession& session);
   void closeExpired(PlaybackSession& session);  // before a sleeping video can reopen
 
@@ -284,10 +284,11 @@ class RelayLink {
   struct NotPressed {};
   struct LookingUp {
     uint64_t number;
-    std::string item, title, source, category;
+    std::string item;
+    std::shared_ptr<const RelayAbout> about;
   };
   struct Answered {
-    std::string item, source, category;
+    std::string item;
   };
   struct Failed {
     std::string item, why;

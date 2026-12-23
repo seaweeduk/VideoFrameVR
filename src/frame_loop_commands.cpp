@@ -145,7 +145,7 @@ void FrameLoop::execute(const MenuCommand& c) {
   const bool handled = movieTv.handle(c);
   if (c.type == MenuCommand::None) return;
   if (c.type == MenuCommand::ToggleRelay && !relay.allowToggle(c, session)) return;
-  if (relay.handle(c) || applySettingCommand(c, settings) || paired.handle(c, settings) ||
+  if (relay.handle(c, session) || applySettingCommand(c, settings) || paired.handle(c, settings) ||
       handled || quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
       running.handle(c, passthrough, session.status().open) || passthrough.handle(c) ||
       stashCommands.handle(c) || keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||

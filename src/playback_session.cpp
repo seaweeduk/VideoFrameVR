@@ -711,6 +711,10 @@ bool PlaybackSession::keepsPosition() const {
 
 bool PlaybackSession::live() const { return request_.live && isLink(running.currentFile); }
 
+std::shared_ptr<const RelayAbout> PlaybackSession::relayAbout() const {
+  return isLink(running.currentFile) ? request_.relayAbout : nullptr;
+}
+
 void PlaybackSession::countPlay(bool opened) {
   if (const auto* retry = std::get_if<Retried>(&streamRetry);
       retry && glfwGetTime() >= retry->rearmAt && status().moving)
@@ -1092,9 +1096,11 @@ void PlaybackSession::fill(MenuView& view) const {
   view.live = live();
   view.streamQualities = running.currentFile.empty() ? nullptr : request_.qualities;
   view.stream = streamView();
+  view.movieAbout = request_.movie && !running.currentFile.empty() ? request_.movie->about : nullptr;
   view.skip = skipOffer();
   view.streamHeight = player.source().lines;
   view.streamBest = !settings.streamHeight;
+  view.relayAbout = relayAbout();
   view.liveBand = {};
   if (view.live) {
     // A bar over a few seconds isn't one to aim along.

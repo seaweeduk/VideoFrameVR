@@ -83,6 +83,9 @@ struct Menu::Impl::RelayPages {
   static void show(Impl& m);  // the page, as it was left
   static bool showAgain(Impl& m);  // ... unless Relay is off
   static void leave(Impl& m);
+  // Info uses the browser's pictures while the selected video is on screen.
+  static double layoutInfo(Impl& m, double leftY);
+  static void leaveInfo(Impl& m);
   static void layout(Impl& m);
   static void drawHeading(Impl& m, cairo_t* cr);
   static void drawCard(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]);
@@ -130,6 +133,13 @@ struct Menu::Impl::RelayPages {
   static void layoutCard(Impl& m, const relay::Card& item, ListLook look, double x, double y, double w);
   static void layoutExact(Impl& m, const relay::Card& item, Button& b);
   static void layoutBadges(Impl& m, const relay::Card& item, const Button& b);
+  static void drawInfoHeading(const Impl& m, cairo_t* cr, const Button& b);
+  static void drawInfoChannel(const Impl& m, cairo_t* cr, const Button& b);
+  static void layoutStream(Impl& m, double y);
+  static constexpr double kCoverAvatar = 174;
+  struct InfoPictures { std::string cover, avatar; };
+  static InfoPictures infoPictures(Impl& m, const relay::Card& card);
+  static void setPictures(RelayMenu& st, std::vector<std::pair<std::string, int>> urls);
   static void layoutSources(Impl& m);
   static void clearInput(Impl& m);
   static MenuCommand chooseSource(Impl& m, const relay::SourcesView& page, int index);

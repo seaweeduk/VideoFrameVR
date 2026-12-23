@@ -658,6 +658,9 @@ Strings spanishStrings(const Strings& english) {
   s.info.unavailable = "No disponible";
   s.info.active = "Activo";
   s.info.channels = "%d canales";
+  s.info.stream = "Stream";
+  s.info.channel = "Canal";
+  s.info.pastBroadcast = "Emisión anterior";
   s.stashScene.yourRating = "Tu valoración";
   s.stashScene.played = "Visto %d veces";
   s.stashScene.lastPlayed = "última vez %s";

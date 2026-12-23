@@ -197,6 +197,11 @@ std::string linkFileName(const std::string& location) {
 std::string linkTitle(const std::string& location) {
   if (!isLink(location)) return {};
   if (std::string name = linkFileName(location); !name.empty()) return name;
+  return linkHost(location);
+}
+
+std::string linkHost(const std::string& location) {
+  if (!isLink(location) || isMovieTvItem(location)) return {};
   const size_t start = location.find("://") + 3;
   std::string_view host = std::string_view(location).substr(start, location.find_first_of("/?#", start) - start);
   host.remove_prefix(std::min(host.size(), host.find_last_of('@') + 1));

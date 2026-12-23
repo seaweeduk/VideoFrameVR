@@ -658,6 +658,9 @@ Strings frenchStrings(const Strings& english) {
   s.info.unavailable = "Indisponible";
   s.info.active = "Actif";
   s.info.channels = "%d canaux";
+  s.info.stream = "Flux";
+  s.info.channel = "Chaîne";
+  s.info.pastBroadcast = "Diffusion précédente";
   s.stashScene.yourRating = "Votre note";
   s.stashScene.played = "Lu %d×";
   s.stashScene.lastPlayed = "dernière fois %s";

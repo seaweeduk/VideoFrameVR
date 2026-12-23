@@ -255,6 +255,18 @@ struct StashWriteBackStrings {
 };
 
 struct InfoStrings {
+  const char* localFile;
+  const char* networkFile;
+  const char* directLink;
+  const char* fileName;
+  const char* details;
+  const char* overview;
+  const char* original;
+  const char* playing;
+  const char* delivery;
+  const char* director;
+  const char* directors;
+  const char* genres;
   const char* tab;
   const char* video;
   const char* file;
@@ -270,6 +282,9 @@ struct InfoStrings {
   const char* unavailable;
   const char* active;
   const char* channels;  // printf: channel count, if no layout is known
+  const char* stream;
+  const char* channel;
+  const char* pastBroadcast;
 };
 
 struct StashSceneStrings {

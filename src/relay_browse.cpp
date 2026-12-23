@@ -3,6 +3,7 @@
 #include "app_dirs.h"
 #include "deovr_json.h"
 #include "file_util.h"
+#include "relay_info.h"
 
 #include <algorithm>
 #include <fstream>
@@ -353,6 +354,14 @@ void RelayBrowse::act(const BrowseAction& action) {
       Destination to{c->kind == Card::Kind::Channel ? Kind::Channel : Kind::Category, c->id, c->title};
       to.archive = c->exact;
       return enter({std::move(to)});
+    }
+    case Type::PlayingCreator: {
+      const auto& video = action.playing;
+      if (!id.empty() || !video || !video->hasChannel() || video->pc.empty() ||
+          video->source != view_->source->id || id_ != (video->onDevice ? "local" : "pc:" + video->pc)) return;
+      const auto& card = video->card;
+      if (here.to.kind == Kind::Channel && here.to.id == card.channel) return;
+      return enter({{Kind::Channel, card.channel, card.by}});
     }
     case Type::Back:
       if (stack.size() == 1) return;

@@ -245,10 +245,9 @@ std::string displayTitle(const MovieTvItem& item, const MovieTvVersion& version)
   return item.showTitle.empty() ? item.title : item.showTitle + " · " + item.title;
 }
 
-double resume(const MovieTvPlay& play, double position, double duration, const Offline::Movies& movies) {
-  if (play.fromStart) return 0;
+double resume(double position, double duration, const std::optional<MovieTvProgress>& saved) {
   if (!std::isfinite(position) || position < 0) position = 0;
-  if (auto saved = movies.progress(play)) {
+  if (saved) {
     position = saved->baseline.positionMs / 1000.;
     if (saved->pending) position = saved->pending->finished ? 0 : saved->pending->positionMs / 1000.;
   }
@@ -329,12 +328,20 @@ MovieTvResult<OpenRequest> MovieTvAccess::local(const std::shared_ptr<MovieTvAcc
   // Use the saved bookmark now. The reporter checks it before going live.
   auto local = play;
   local.offlineOnly = true;
-  return fromCopy(account, local, *copy, copy->movie->item, account->current(), cancel);
+  const auto& saved = *copy->movie;
+  auto about = std::make_shared<MovieTvAbout>();
+  about->serverId = saved.server;
+  about->service = saved.service;
+  about->itemId = saved.item.id;
+  about->versionId = saved.version.id;
+  about->title.item = saved.item;
+  about->title.versions.push_back(saved.version);
+  return fromCopy(account, local, *copy, std::move(about), account->current(), cancel);
 }
 
 MovieTvResult<OpenRequest> MovieTvAccess::fromCopy(const std::shared_ptr<MovieTvAccount>& account,
                                                    const MovieTvPlay& play, const Offline::Download& copy,
-                                                   const MovieTvItem& navigation,
+                                                   std::shared_ptr<MovieTvAbout> about,
                                                    std::weak_ptr<MovieTvAccess> source, Cancel cancel) {
   const auto& saved = *copy.movie;
   const auto& version = saved.version;
@@ -346,7 +353,9 @@ MovieTvResult<OpenRequest> MovieTvAccess::fromCopy(const std::shared_ptr<MovieTv
   first.version = version.id;
   first.originalOnly = true;
   first.selection.quality = StreamQuality::Original;
-  first.position = resume(play, item.position, duration, account->movies);
+  const auto progress = account->movies.progress(play);
+  if (play.offlineOnly && progress) applyBookmark(about->title, progress->baseline);
+  if (!play.fromStart) first.position = resume(item.position, duration, progress);
   auto key = saved.key();
   if (!initialTarget(first, *account, key, std::shared_ptr<const MovieTvVersion>(copy.movie, &version)))
     return MovieTvError{Reason::TrackUnavailable};
@@ -364,7 +373,11 @@ MovieTvResult<OpenRequest> MovieTvAccess::fromCopy(const std::shared_ptr<MovieTv
     return localInput(copy, next, cancel);
   };
   auto playback = std::make_shared<MovieTvPlayback>();
-  watch(*playback, account, std::move(source), play, navigation, duration, WatchInput::Copy);
+  watch(*playback, account, std::move(source), play, about->title.item, duration, WatchInput::Copy);
+  about->offline = true;
+  about->offlineOnly = play.offlineOnly;
+  about->offlinePoster = saved.posterPath(copy.root);
+  playback->about = std::move(about);
   return openRequest(saved.locator(), std::move(key), std::move(opening), std::move(playback),
                      saved.timeline, item.duration, true);
 }
@@ -498,7 +511,9 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
   // With an explicit version, the navigation row may not own the bookmark.
   auto reply = play.version.empty() ? detail(play, cancel) : read(play.item, cancel);
   if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
-  auto& title = std::get<MovieTvTitle>(reply);
+  auto about = std::make_shared<MovieTvAbout>();
+  auto& title = about->title;
+  title = std::get<MovieTvTitle>(std::move(reply));
   title.item.playlist = play.playlist;
   const auto& item = title.item;
   const auto* chosen = title.version(play.version);
@@ -514,6 +529,10 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
   // The chosen cut may have its own bookmark. Navigation still checks
   // the original row and its occurrence, not this playback identity.
   const MovieTvPlay current{play.server, selected->id, chosen->id, play.fromStart, play.playlist, false, play.episodes};
+  about->serverId = current.server;
+  about->service = server_.service;
+  about->itemId = current.item;
+  about->versionId = current.version;
   auto position = selected->position;
   if (!play.version.empty() && account_->movies.progress(current)) {
     auto fresh = detail(current, cancel);
@@ -524,7 +543,8 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
     position = cut->position;  // confirmation can retire the last saved row
   }
   if (auto copy = account_->movies.copy(current); copy && matchesCopy(*copy, *chosen))
-    return fromCopy(account_, current, *copy, item, weak_from_this(), cancel);
+    return fromCopy(account_, current, *copy, std::move(about), weak_from_this(), cancel);
+  checkDownloads(title);
   auto path = movieTvLocator(server_.id, current.item, chosen->id, chosen->parts.front().name);
   if (path.empty()) return MovieTvError{Reason::InvalidReply};
   const auto prefs = std::atomic_load(&preferences_);
@@ -534,9 +554,9 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
   first.originalOnly = chosen->mvc;
   first.selection.quality = abilities.streamQuality ? prefs->quality : StreamQuality::Original;
   first.capKbps = abilities.streamQuality ? prefs->capKbps : 0;
-  first.position = resume(current, position, *duration, account_->movies);
+  if (!current.fromStart) first.position = resume(position, *duration, account_->movies.progress(current));
   auto key = current.key(server_.service);
-  if (!initialTarget(first, *account_, key, std::make_shared<const MovieTvVersion>(*chosen)))
+  if (!initialTarget(first, *account_, key, std::shared_ptr<const MovieTvVersion>(about, chosen)))
     return MovieTvError{Reason::TrackUnavailable};
   auto input = prepare(title, *chosen, first, cancel);
   if (auto* error = std::get_if<MovieTvError>(&input); error && streamFallback(first, error->reason))
@@ -620,6 +640,7 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
         return matches;
       }, openSubtitles());
   auto playback = std::make_shared<MovieTvPlayback>();
+  playback->about = std::move(about);
   watch(*playback, account_, weak, current, item, *duration, WatchInput::Stream);
   const auto indexed = [](const MovieTvPart& p) { return !p.previewIndex.empty(); };
   if (abilities.seekImages && std::any_of(chosen->parts.begin(), chosen->parts.end(), indexed)) {

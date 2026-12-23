@@ -14,11 +14,14 @@ std::string listPath(const Api& api, const Paths& paths, const MovieTvHome& home
     if ((query.tagKind != "Genres" && query.tagKind != "Tags") || query.id.find('|') != query.id.npos) return {};
     const auto value = encode(query.id);
     if (value.empty()) return {};
-    return recursive + "Movie,Series&SortBy=SortName&" + query.tagKind + "=" + value;
+    const char* types = query.includeEpisodes ? "Movie,Series,Episode&Fields=PlayAccess" : "Movie,Series";
+    return recursive + types + "&SortBy=SortName&" + query.tagKind + "=" + value;
   }
   if (!key(query.id)) return {};
-  if (query.source == Source::Person)
-    return recursive + "Movie,Series&Fields=People&SortBy=SortName&PersonIds=" + query.id;
+  if (query.source == Source::Person) {
+    const char* types = query.includeEpisodes ? "Movie,Series,Episode&Fields=People,PlayAccess" : "Movie,Series&Fields=People";
+    return recursive + types + "&SortBy=SortName&PersonIds=" + query.id;
+  }
   if (query.source == Source::Playlist) return "/Playlists/" + query.id + "/Items" + paths.playlistItems;
   if (query.source == Source::Collections && library(home, query.id))
     return recursive + "BoxSet&SortBy=SortName&ParentId=" + query.id;

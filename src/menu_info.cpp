@@ -1,25 +1,18 @@
-#include "menu_parts.h"
-#include "menu_style.h"
+#include "menu_info.h"
 
 #include "location.h"
+#include "menu_movietv.h"
+#include "menu_relay.h"
 #include "menu_stash.h"
 #include "menu_stash_covers.h"
+#include "remote.h"
 #include "stash.h"
 #include "stash_stream.h"
 #include "thumbnailer.h"
 
-#include <cctype>
-
 namespace {
 
 using namespace info;
-constexpr double kCoverH = kCoverWidth * 9 / 16;
-constexpr double kDetailsW = kRight - kRightX;
-
-std::string upper(std::string s) {
-  for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-  return s;
-}
 
 std::string bitrate(double bits) {
   if (!(bits > 0)) return {};
@@ -41,12 +34,17 @@ std::string pictureFormat(const MenuView& v) {
   const auto& p = v.playback;
   const auto& fmt = v.hwPixelFormat.empty() ? p.pixelFormat : v.hwPixelFormat;
   std::string depth;
-  if (fmt == "nv12" || fmt == "yuv420p" || fmt == "yuv444p" || fmt == "yuv422p") depth = "8-bit";
-  else if (fmt.find("p10") != std::string::npos || fmt.find("p010") == 0) depth = "10-bit";
-  else if (fmt.find("p12") != std::string::npos || fmt.find("p012") == 0) depth = "12-bit";
+  if (fmt == "nv12" || fmt == "yuv420p" || fmt == "yuv444p" || fmt == "yuv422p")
+    depth = "8-bit";
+  else if (fmt.find("p10") != std::string::npos || fmt.find("p010") == 0)
+    depth = "10-bit";
+  else if (fmt.find("p12") != std::string::npos || fmt.find("p012") == 0)
+    depth = "12-bit";
   const auto& trc = p.media.transfer;
-  const char* range = trc == "pq" ? "HDR · PQ" : trc == "hlg" ? "HDR · HLG"
-                      : trc == "bt.1886" || trc == "srgb" ? "SDR" : "";
+  const char* range = trc == "pq"                         ? "HDR · PQ"
+                      : trc == "hlg"                      ? "HDR · HLG"
+                      : trc == "bt.1886" || trc == "srgb" ? "SDR"
+                                                          : "";
   return stashJoined({upper(p.videoCodec), depth, range});
 }
 
@@ -69,154 +67,126 @@ std::string audioFormat(const PlaybackState& p, const Track& track, const String
   return stashJoined({codec, layoutName(p, t), hz > 0 ? stashPrinted("%.4g kHz", hz / 1000.0) : ""});
 }
 
-namespace {
-
 // Use the selected tracks, including when there's just one and no track picker.
-struct Details {
-  std::string resolution, picture, projection, videoRate, decoder;
-  std::string audio, audioName, audioRate, spatial, subtitles;
-  Lamp spatialLamp = Lamp::None;
-
-  Details(const MenuView& v, const Strings& t) {
-    const PlaybackState& p = v.playback;
-    if (v.videoWidth > 0 && v.videoHeight > 0)
-      resolution = stashJoined({std::to_string(v.videoWidth) + " × " + std::to_string(v.videoHeight),
-                                p.fps > 0 ? stashPrinted("%.5g fps", p.fps) : ""});
-    picture = pictureFormat(v);
-    const auto stereo = v.format.stereo;
-    projection = stashJoined({t.projections[static_cast<int>(v.format.projection)],
-                              stereo == StereoLayout::Mono ? t.stash.flat : t.stereo[static_cast<int>(stereo)]});
-    if (!v.decoder.empty() && v.decoder != "unknown" && !p.videoCodec.empty())
-      decoder = v.decoder == "no" ? t.info.software : stashJoined({t.info.hardware, upper(v.decoder)});
-    for (const auto& track : p.tracks) {
-      if (track.type == "sub" && subtitles.empty()) subtitles = t.off;
-      if (!track.selected) continue;
-      if (track.type == "video") videoRate = bitrate(track.bitrate);
-      if (track.type == "audio") {
-        audio = audioFormat(p, track, t);
-        audioName = track.title.empty() && !track.lang.empty() ? upper(track.lang) : trackName(track, t);
-        audioRate = bitrate(track.bitrate);
-      }
-      if (track.type == "sub")
-        subtitles = stashJoined({trackName(track, t),
-                                 track.codec == "hdmv_pgs_subtitle" ? "PGS" : upper(track.codec)});
+PlayingDetails::PlayingDetails(const MenuView& v, const Strings& t) {
+  const PlaybackState& p = v.playback;
+  if (v.videoWidth > 0 && v.videoHeight > 0)
+    resolution = std::to_string(v.videoWidth) + " × " + std::to_string(v.videoHeight);
+  if (p.fps > 0) fps = stashPrinted("%.5g fps", p.fps);
+  picture = pictureFormat(v);
+  const auto stereo = v.format.stereo;
+  projection = stashJoined({t.projections[static_cast<int>(v.format.projection)],
+                            stereo == StereoLayout::Mono ? t.stash.flat : t.stereo[static_cast<int>(stereo)]});
+  if (!v.decoder.empty() && v.decoder != "unknown" && !p.videoCodec.empty())
+    decoder = v.decoder == "no" ? t.info.software : stashJoined({t.info.hardware, upper(v.decoder)});
+  for (const auto& track : p.tracks) {
+    if (track.type == "sub" && subtitles.empty()) subtitles = t.off;
+    if (!track.selected) continue;
+    if (track.type == "video") videoRate = bitrate(track.bitrate);
+    if (track.type == "audio") {
+      audio = audioFormat(p, track, t);
+      audioName = track.title.empty() && !track.lang.empty() ? upper(track.lang) : trackName(track, t);
+      audioRate = bitrate(track.bitrate);
     }
-    if (audioName.empty()) audioName = t.noAudio;
-    else if (v.format.projection != Projection::Flat) spatial = t.info.spatialVr;
-    else if (v.spatialBypassed || !v.spatialAudio) spatial = t.info.unavailable;
-    else if (!*v.spatialAudio) spatial = t.off;
-    else if (v.spatialActive) {
-      spatial = t.info.active;
-      spatialLamp = Lamp::Ok;
-    } else spatial = t.on;
+    if (track.type == "sub")
+      subtitles =
+          stashJoined({trackName(track, t), track.codec == "hdmv_pgs_subtitle" ? "PGS" : upper(track.codec)});
   }
-};
+  if (audioName.empty())
+    audioName = t.noAudio;
+  else if (v.format.projection != Projection::Flat)
+    spatial = t.info.spatialVr;
+  else if (v.spatialBypassed || !v.spatialAudio)
+    spatial = t.info.unavailable;
+  else if (!*v.spatialAudio)
+    spatial = t.off;
+  else if (v.spatialActive) {
+    spatial = t.info.active;
+    spatialLamp = Lamp::Ok;
+  } else
+    spatial = t.on;
+}
 
-}  // namespace
+double Menu::Impl::InfoLayout::history() {
+  double y = kPagePad + kCoverH + kit::kSpace;
+  if (v.live || !m.library_ || !m.library_->available() || v.recordless || (v.streaming && !m.current_.id))
+    return y;
+  const auto& r = m.current_;
+  const auto& s = t.stashScene;
+  const double label = std::min(300.0, m.textWidth(s.yourRating, kHintSize, false) + kit::kSpace);
+  m.addLabel(kLeft, y, label, 56, s.yourRating, kHintSize, true);
+  Button stars = m.ratingButton(v.currentFile, r.rating, kBrowser, kLeft + label + kRatingLeadW, y, 50, 56);
+  if (v.streaming) stars.ratingVideo = r.id;
+  m.buttons_.push_back(stars);
+  std::string plays = r.playCount ? stashPrinted(s.played, r.playCount) : s.notPlayed;
+  if (r.playCount && r.lastPlayedAt > 0)
+    plays = stashJoined({plays, stashPrinted(s.lastPlayed, stashAgo(r.lastPlayedAt))});
+  m.addLabel(kLeft, y + 56, kCoverWidth, 34, plays, kit::kWellSize, true);
+  return y + 90 + kit::kSpace;
+}
 
-// The cover, rating and file stay in one place. A matched scene takes the
-// right column, so its video and audio summaries move under the cover.
-struct Menu::Impl::InfoLayout {
-  Impl& m;
-  const MenuView& v;
-  const Strings& t;
-  const Details& data;
+void Menu::Impl::InfoLayout::summary(double y, Icon icon, const char* title, const std::string& main,
+                                     const std::string& detail) {
+  m.groups_.push_back({kLeft, y, kCoverWidth, 120, title, 44, icon});
+  const double x = kLeft + kit::kTextInset, w = kCoverWidth - 2 * kit::kTextInset;
+  m.addLabel(x, y + 42, w, 34, main, kit::kWellSize);
+  Button& line = m.addLabel(x, y + 76, w, 32, detail, kHintSize, true);
+  if (icon == Icon::Audio) line.lamp = static_cast<int>(data.spatialLamp);
+}
 
-  double history() {
-    double y = kPagePad + kCoverH + kit::kSpace;
-    if (!m.library_ || !m.library_->available() || v.recordless || (v.streaming && !m.current_.id))
-      return y;
-    const auto& r = m.current_;
-    const auto& s = t.stashScene;
-    const double label = std::min(300.0, m.textWidth(s.yourRating, kHintSize, false) + kit::kSpace);
-    m.addLabel(kLeft, y, label, 56, s.yourRating, kHintSize, true);
-    Button stars = m.ratingButton(v.currentFile, r.rating, kBrowser, kLeft + label + kRatingLeadW, y, 50, 56);
-    if (v.streaming) stars.ratingVideo = r.id;
-    m.buttons_.push_back(stars);
-    std::string plays = r.playCount ? stashPrinted(s.played, r.playCount) : s.notPlayed;
-    if (r.playCount && r.lastPlayedAt > 0)
-      plays = stashJoined({plays, stashPrinted(s.lastPlayed, stashAgo(r.lastPlayedAt))});
-    m.addLabel(kLeft, y + 56, kCoverWidth, 34, plays, kit::kWellSize, true);
-    return y + 90 + kit::kSpace;
+double Menu::Impl::InfoLayout::summaries(double y) {
+  summary(y, Icon::Video, t.info.video, stashJoined({data.resolution, data.fps, data.videoRate}),
+          stashJoined({data.picture, data.projection}));
+  if (m.keyboard_.shown) return y + 132;
+  summary(y + 132, Icon::Audio, t.sound.group,
+          stashJoined({data.audio.empty() ? data.audioName : data.audio, data.audioRate}),
+          data.spatial.empty() ? "" : stashJoined({t.sound.spatialAudio, data.spatial}));
+  return y + 264;
+}
+
+void Menu::Impl::InfoLayout::facts(Impl& m, double y, Icon icon, const char* title,
+                                   std::initializer_list<std::pair<const char*, std::string>> rows) {
+  constexpr double x = kLeft + kit::kTextInset, w = kCoverWidth - 2 * kit::kTextInset;
+  double label = 156;
+  for (const auto& [key, value] : rows)
+    if (!value.empty()) label = std::max(label, m.textWidth(key, kit::kWellSize, false) + kit::kSpace);
+  label = std::min(label, w / 2);
+  double top = y + kit::kGroupTitle;
+  for (const auto& [key, value] : rows) {
+    if (value.empty()) continue;
+    m.addLabel(x, top, label - kit::kSpace, 40, key, kit::kWellSize, true);
+    const bool wrap = m.textWidth(value, kit::kWellSize, false) > w - label;
+    m.addLabel(x + label, top + (wrap ? 4 : 0), w - label, 40, value, kit::kWellSize, false, wrap ? 2 : 1);
+    top += wrap ? 72 : 40;
   }
+  if (top > y + kit::kGroupTitle)
+    m.groups_.push_back({kLeft, y, kCoverWidth, top + kit::kSpace - y, title, kit::kGroupTitle, icon});
+}
 
-  void summary(double y, Icon icon, const char* title, const std::string& main,
-               const std::string& detail) {
-    m.groups_.push_back({kLeft, y, kCoverWidth, 120, title, 44, icon});
+void Menu::Impl::InfoLayout::file(double y, bool scene) {
+  if (scene && m.keyboard_.shown) return;
+  const auto& p = v.playback;
+  const int64_t bytes = v.streaming ? 0 : std::max<int64_t>(0, p.media.bytes);
+  const auto& path = v.currentFile;
+  const auto format = containerName(p.media.container, isLink(path) ? linkFileName(path) : path);
+  const std::string location = isMovieTvItem(path)  ? linkFileName(path)
+                               : isLink(path)       ? ""
+                               : isStashScene(path) ? t.stashScene.fromStash
+                                                    : path;
+  if (scene) {
+    const auto file = stashJoined({format, p.duration > 0 ? formatTime(p.duration) : "", sizeText(bytes)});
     const double x = kLeft + kit::kTextInset, w = kCoverWidth - 2 * kit::kTextInset;
-    m.addLabel(x, y + 42, w, 34, main, kit::kWellSize);
-    Button& line = m.addLabel(x, y + 76, w, 32, detail, kHintSize, true);
-    if (icon == Icon::Audio) line.lamp = static_cast<int>(data.spatialLamp);
+    m.groups_.push_back({kLeft, y, kCoverWidth, 144, t.info.file, 44, Icon::Storage});
+    m.addLabel(x, y + 42, w, 34, file, kit::kWellSize);
+    m.addLabel(x, y + 76, w, 0, location, kHintSize, true, 2);
+  } else if (!isLink(path) || isMovieTvItem(path)) {
+    facts(m, y, Icon::Storage, t.info.file,
+          {{t.format, stashJoined({format, sizeText(bytes)})},
+           {t.info.totalBitrate, bytes && p.duration > 0 ? bitrate(8.0 * bytes / p.duration) : ""},
+           {t.info.fileName, location}});
   }
-
-  void left(bool matched) {
-    double y = history();
-    if (matched) {
-      summary(y, Icon::Video, t.info.video, stashJoined({data.resolution, data.videoRate}),
-              stashJoined({data.picture, data.projection}));
-      if (m.keyboard_.shown) return;
-      summary(y + 132, Icon::Audio, t.sound.group,
-              stashJoined({data.audio.empty() ? data.audioName : data.audio, data.audioRate}),
-              data.spatial.empty() ? "" : stashJoined({t.sound.spatialAudio, data.spatial}));
-      y += 264;
-    }
-    const auto& p = v.playback;
-    const int64_t bytes = v.streaming ? 0 : std::max<int64_t>(0, p.media.bytes);
-    const auto& path = v.currentFile;
-    const bool link = isLink(path) && !isMovieTvItem(path);
-    const auto file = stashJoined({containerName(p.media.container, link ? linkFileName(path) : path),
-                                   p.duration > 0 ? formatTime(p.duration) : "", sizeText(bytes)});
-    if (link && file.empty()) return;
-    const bool rate = !matched && bytes && p.duration > 0;
-    const double inset = kit::kTextInset, w = kCoverWidth - 2 * inset;
-    const double h = link ? 92 : matched ? 144 : rate ? 210 : 174;
-    m.groups_.push_back({kLeft, y, kCoverWidth, h, t.info.file, 44, Icon::Storage});
-    m.addLabel(kLeft + inset, y + 42, w, 34, file, kit::kWellSize);
-    if (link) return;  // the title already shows the safe name
-    if (rate) {
-      m.addLabel(kLeft + inset, y + 78, w, 34,
-                 stashJoined({t.info.totalBitrate, bitrate(8.0 * bytes / p.duration)}), kHintSize, true);
-    }
-    const std::string location = isMovieTvItem(path) ? linkFileName(path)
-                                 : isStashScene(path) ? t.stashScene.fromStash : path;
-    m.addLabel(kLeft + inset, y + (matched ? 76 : h - 88), w, 0, location, kHintSize, true, 2);
-    if (!v.streaming) m.addOfflineBox(path, kLeft, kOfflineY, kCoverWidth, kOfflineH);
-  }
-
-  void tracks() {
-    double y = kPagePad + kit::kPageHeaderH + kit::kSpace;
-    struct Row {
-      const char* name;
-      const std::string& value;
-      Lamp lamp = Lamp::None;
-    };
-    auto section = [&](Icon icon, const char* title, std::initializer_list<Row> rows) {
-      const double top = y;
-      const double x = kRightX + kit::kTextInset;
-      const double label = 270;
-      y += kit::kGroupTitle;
-      for (const auto& [name, value, lamp] : rows) {
-        if (value.empty()) continue;
-        m.addLabel(x, y, label - kit::kSpace, kit::kRowH, name, kit::kWellSize, true);
-        Button& line = m.addLabel(x + label, y, kDetailsW - label - 2 * kit::kTextInset,
-                                  kit::kRowH, value, kit::kRowSize);
-        line.lamp = static_cast<int>(lamp);
-        y += kit::kRowH;
-      }
-      y += kit::kSpace;
-      m.groups_.push_back({kRightX, top, kDetailsW, y - top, title, kit::kGroupTitle, icon});
-      y += kit::kSpace;
-    };
-    section(Icon::Video, t.info.video,
-            {{t.stash.resolution, data.resolution}, {t.format, data.picture},
-             {t.info.bitrate, data.videoRate}, {t.info.projection, data.projection},
-             {t.info.decoding, data.decoder}});
-    section(Icon::Audio, t.sound.group,
-            {{t.track, data.audioName}, {t.format, data.audio}, {t.info.bitrate, data.audioRate},
-              {t.sound.spatialAudio, data.spatial, data.spatialLamp}});
-    if (!data.subtitles.empty()) section(Icon::Subtitles, t.subtitles, {{t.track, data.subtitles}});
-  }
-};
+  if (!v.streaming) m.addOfflineBox(path, kLeft, kOfflineY, kCoverWidth, kOfflineH);
+}
 
 void Menu::Impl::layoutInfo() {
   list_.top = kPagePad;
@@ -228,42 +198,83 @@ void Menu::Impl::layoutInfo() {
     addLabel(kLeft, kPagePad, kCoverWidth, kit::kPageHeaderH, text().noVideo, kit::kRowSize, true);
     return;
   }
-  const Details data(view_, text());
-  InfoLayout page{*this, view_, text(), data};
-  page.left(matched);
-  if (matched) return;
-  if (thumbnailer_ && view_.thumbnails && !view_.streaming)
-    thumbnailer_->want({path}, stashPixels(kCoverWidth));
-  page.tracks();
+  if (!info_) info_ = std::make_unique<InfoMenu>();
+  InfoLayout page{*this, view_, text(), *info_};
+  if (matched) {
+    info_->cover = InfoMenu::Cover::Scene;
+    page.file(page.summaries(page.history()), true);
+    return;
+  }
+  info_->cover = InfoMenu::Cover::Source;
+  if (view_.movieAbout) return page.movie(*view_.movieAbout);
+  if (view_.relayAbout) return page.tracks(RelayPages::layoutInfo(*this, page.history()));
+  info_->cover = InfoMenu::Cover::File;
+  page.file(page.history(), false);
+  if (thumbnailer_ && view_.thumbnails && !view_.streaming) thumbnailer_->want({path}, stashPixels(kCoverWidth));
+  page.tracks(kBodyY);
 }
 
 void Menu::Impl::drawInfo(cairo_t* cr) {
   const auto& path = view_.currentFile;
   if (path.empty() || view_.photo) return;
   drawGroups(cr);
-  const bool scene = side_.w > 0;
-  const bool frame = view_.thumbnails && thumbnailer_ && thumbnailer_->find(path);
-  if (view_.streaming || (!scene && !frame)) {
-    groupFrame(cr, kLeft, kPagePad, kCoverWidth, kCoverH);
-    const auto& c = palette().textDim;
-    drawIcon(cr, view_.streaming ? Icon::Globe : Icon::Video, kLeft + kCoverWidth / 2,
-             kPagePad + kCoverH / 2, 80, c.r, c.g, c.b);
-  } else {
-    drawThumbnail(cr, path, kLeft, kPagePad, kCoverWidth, kCoverH, kit::kCorner);
+  if (!info_) return;
+  if (info_->cover == InfoMenu::Cover::Source) {
+    if (view_.movieAbout) InfoLayout::drawMovie(*this, cr, *view_.movieAbout);
+    return;
   }
-  if (scene) return;  // the scene supplies its own title
-  const std::string title = isLink(path) && !isMovieTvItem(path) ? linkTitle(path) : !view_.playback.title.empty()
-                                  ? view_.playback.title : path.substr(path.rfind('/') + 1);
+  if (info_->cover == InfoMenu::Cover::Scene) {
+    drawThumbnail(cr, path, kLeft, kPagePad, kCoverWidth, kCoverH, kit::kCorner);
+    return;
+  }
+  const bool link = isLink(path);
+  const auto& t = text().info;
+  const auto& p = view_.playback;
+  const auto name = link ? linkTitle(path) : path.substr(path.rfind('/') + 1);
+  const auto title = link || p.title.empty() ? name : p.title;
   const auto& c = palette().text;
-  drawText(cr, title, kRightX, kPagePad, kDetailsW, kit::kPageHeaderH, kit::kTitleSize, true, false,
-           c.r, c.g, c.b);
+  const auto& dim = palette().textDim;
+  const auto& accent = palette().textAccent;
+  drawText(cr, title, kRightX, kPagePad, kDetailsW, kit::kPageHeaderH, kit::kTitleSize, true, false, c.r, c.g, c.b);
+  const char* source = link ? t.directLink : remote::isRemote(path) ? t.networkFile : t.localFile;
+  const double lead = textWidth(source, kit::kWellSize, true) + kit::kSpace;
+  drawText(cr, source, kRightX, kPagePad + kit::kPageHeaderH, lead, 40, kit::kWellSize, true, false, accent.r,
+           accent.g, accent.b);
+  const auto length = !view_.live && p.duration > 0 ? formatTime(p.duration) : "";
+  drawText(cr, length, kRightX + lead, kPagePad + kit::kPageHeaderH, kDetailsW - lead, 40, kit::kWellSize, false,
+           false, dim.r, dim.g, dim.b);
+  if (!view_.streaming && view_.thumbnails && thumbnailer_ && thumbnailer_->find(path)) {
+    drawThumbnail(cr, path, kLeft, kPagePad, kCoverWidth, kCoverH, kit::kCorner);
+    return;
+  }
+  groupFrame(cr, kLeft, kPagePad, kCoverWidth, kCoverH);
+  const double x = kLeft + kit::kSpaceWide, w = kCoverWidth - 2 * kit::kSpaceWide;
+  const double y = kPagePad + kCoverH / 2 - 26;
+  const auto folder = link ? source : isStashScene(path) ? text().stashScene.fromStash : parentFolder(path);
+  drawIcon(cr, link ? Icon::Globe : Icon::Folder, x + 13, y - 24, 26, dim.r, dim.g, dim.b);
+  drawText(cr, folder, x + 40, y - 44, w - 40, 40, kit::kWellSize, false, false, dim.r, dim.g, dim.b);
+  drawText(cr, link ? linkHost(path) : name, x, y, w, 52, kit::kTitleSize, true, false, c.r, c.g, c.b);
+  const auto facts =
+      stashJoined({containerName(p.media.container, name), view_.streaming ? "" : sizeText(p.media.bytes), length});
+  drawText(cr, facts, x, y + 56, w, 40, kit::kWellSize, false, false, dim.r, dim.g, dim.b);
+}
+
+void Menu::Impl::leaveInfo() {
+  RelayPages::leaveInfo(*this);
+  if (stashMenu_) StashPages::leaveSceneDetails(*this);
+  MovieTvPages::leaveInfo(*this);
 }
 
 void Menu::Impl::updateInfo(const MenuView& view) {
+  if (view_.relayAbout && !view.relayAbout) RelayPages::leaveInfo(*this);
+  if (view.relayAbout != view_.relayAbout ||
+      (view.relayAbout && (*view.relayLists != *view_.relayLists || view.liveBand.ended != view_.liveBand.ended)))
+    browserChanged();
   auto shown = [](const MenuView& v) {
     const auto& p = v.playback.media;
-    return std::tie(p.bytes, p.container, p.transfer, v.hwPixelFormat, v.decoder, v.spatialActive);
+    return std::tie(p.bytes, p.container, p.transfer, v.hwPixelFormat, v.decoder, v.spatialActive, v.movieAbout);
   };
-  if (shown(view) != shown(view_) || (library_ && library_->generation() != currentGeneration_))
-    browserChanged();
+  if (view_.movieAbout && !view.movieAbout) MovieTvPages::leaveInfo(*this);
+  if (view.movieAbout && view.movieTv->revision != view_.movieTv->revision) browserChanged();
+  if (shown(view) != shown(view_) || (library_ && library_->generation() != currentGeneration_)) browserChanged();
 }

@@ -15,6 +15,12 @@ namespace {
 using View = MovieTvView;
 using DeleteStage = View::Connected::Deletion::Stage;
 
+const View::Server* serverById(const MenuView& view, const std::string& id) {
+  for (const auto& s : view.movieTv->servers)
+    if (s.id == id) return &s;
+  return nullptr;
+}
+
 const View::Connected* connection(const View::Server* server) {
   return server ? std::get_if<View::Connected>(&server->connection) : nullptr;
 }
@@ -31,7 +37,7 @@ const MovieTvHome* homeOf(const View::Server* server) {
 }  // namespace
 
 MovieTvMenu::Pictures::Pictures(const View::Server& server, const View::Connected& connected)
-    : home(connected.home), cleared(server.cleared),
+    : serverId(server.id), home(connected.home), cleared(server.cleared),
       cache(std::make_unique<ImageCache>(cacheDir() / "movietv", server.id, connected.picture)) {
   cache->start();
 }
@@ -57,10 +63,7 @@ MovieTvMenu& Menu::Impl::MovieTvPages::state(Impl& m) {
 }
 
 const View::Server* Menu::Impl::MovieTvPages::server(const Impl& m, const MenuView& view) {
-  if (m.movieTv_)
-    for (const auto& s : view.movieTv->servers)
-      if (s.id == m.movieTv_->serverId) return &s;
-  return nullptr;
+  return m.movieTv_ ? serverById(view, m.movieTv_->serverId) : nullptr;
 }
 
 void Menu::Impl::MovieTvPages::sources(Impl& m, std::vector<NavSource>& out) {
@@ -98,11 +101,7 @@ void Menu::Impl::MovieTvPages::sources(Impl& m, std::vector<NavSource>& out) {
 
 void Menu::Impl::MovieTvPages::show(Impl& m, const std::string& serverId) {
   m.showPage(Page::MovieTv);
-  auto& st = state(m);
-  if (serverId != st.serverId) {
-    st.pictures.reset();
-    st.serverId = serverId;
-  }
+  state(m).serverId = serverId;
   if (const auto* s = server(m, m.view_)) start(m, *s);
 }
 
@@ -227,11 +226,25 @@ const MovieTvAbilities& Menu::Impl::MovieTvPages::abilities(const Impl& m) {
   return none;
 }
 
-bool Menu::Impl::MovieTvPages::downloadsAllowed(const Impl& m, const std::string& section) {
-  const auto* active = connection(server(m, m.view_));
-  if (!active || active->route == MovieTvRoute::Relay || section.empty() || !abilities(m).downloads) return false;
+bool Menu::Impl::MovieTvPages::downloadable(const Impl& m, const MovieTvPlay& play, const MovieTvTitle& title,
+                                           const MovieTvVersion& version) {
+  if (!version.canPlayOffline || version.id != play.version || version.parts.size() != 1 ||
+      title.playItems.size() > MovieTvProgress::kMaxSiblings + 1 || title.item.id.empty()) return false;
+  const auto& part = version.parts.front();
+  if (part.id.empty() || part.name.empty() || !part.bytes || part.downloadRef.empty() ||
+      std::count_if(title.versions.begin(), title.versions.end(),
+                    [&](const auto& v) { return v.id == version.id; }) != 1) return false;
+  const auto* item = title.playItem(version);
+  if (!item || !item->playbackAllowed || item->id != play.item || item->section.empty()) return false;
+  const auto* source = serverById(m.view_, play.server);
+  const auto* active = connection(source);
+  if (!active || active->route == MovieTvRoute::Relay) return false;
+  const auto& services = m.view_.movieTv->services;
+  if (std::none_of(services.begin(), services.end(), [&](const auto& service) {
+        return service.id == source->service && service.abilities.downloads;
+      })) return false;
   const auto& grants = active->downloadSections;
-  return std::find(grants.begin(), grants.end(), section) != grants.end();
+  return std::find(grants.begin(), grants.end(), item->section) != grants.end();
 }
 
 MenuCommand Menu::Impl::MovieTvPages::closeReview(Impl& m, const MovieTvReview& confirmed) {
@@ -341,18 +354,28 @@ void Menu::Impl::MovieTvPages::update(Impl& m, const MenuView& view) {
   if (!available(current)) return m.showPage(Page::Files);
 }
 
-void Menu::Impl::MovieTvPages::syncPictures(MovieTvMenu& st, const View::Server* server) {
+void Menu::Impl::MovieTvPages::syncPictures(MovieTvMenu& st, const View::Server* server,
+                                           const View::Server* before) {
   if (!st.pictures) return;
+  if (server && server->id != st.pictures->serverId) return st.pictures.reset();
   if (!server || server->cleared != st.pictures->cleared) {
     if (server) st.pictures->cleared = server->cleared;
     st.pictures->cache->clear();
     st.pictures->ahead.clear();
   }
-  if (homeOf(server) != st.pictures->home.get()) st.pictures.reset();
+  // A refresh can replace the home without changing the picture worker.
+  const auto* active = connection(server);
+  const auto* previous = connection(before);
+  if (active && previous && ((active->deletion && active->deletion != previous->deletion) ||
+                             (active->update && active->update != previous->update)))
+    st.pictures->home = active->home;
+  if (!active || !active->home || active->home != st.pictures->home) st.pictures.reset();
 }
 
 // Settings can clear pictures or replace the connection while the page is away.
 void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
+  if (view.movieAbout && (view.movieAbout != m.view_.movieAbout || view.movieTv->revision != m.view_.movieTv->revision))
+    advanceInfo(m, view);
   if (m.page_ == Page::Settings && m.settingsPages_.section == SettingsSection::MovieTv &&
       (view.movieTv->relink || !m.settingsPages_.movieTv.form.relink.empty()))
     Login::syncRelink(m, *view.movieTv);
@@ -368,7 +391,6 @@ void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
         const bool invalidate = job.stage != DeleteStage::Pending &&
                                 (!previous->deletion || previous->deletion->stage != DeleteStage::Reloading);
         if (invalidate) st.stack.invalidate(job.target);
-        if (st.pictures) st.pictures->home = active->home;
         if (m.page_ == Page::MovieTv) {
           if (invalidate) changed(m);
           else {
@@ -379,7 +401,6 @@ void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
       } else if (active && previous && active->update && active->update != previous->update) {
         auto& st = *m.movieTv_;
         st.stack.refresh(*active->update);
-        if (st.pictures) st.pictures->home = active->home;
         if (m.page_ == Page::MovieTv) {
           m.browserChanged();
           m.dirty_ = true;
@@ -390,11 +411,11 @@ void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
         if (m.page_ == Page::MovieTv) changed(m);
       }
     }
-    const auto& next = view.movieTv->servers;
     for (const auto& before : m.view_.movieTv->servers) {
-      if (m.movieTv_ && m.movieTv_->pictures && before.id == m.movieTv_->serverId) continue;
-      const auto it = std::find_if(next.begin(), next.end(), [&](const auto& s) { return s.id == before.id; });
-      if (it == next.end() || it->cleared != before.cleared)
+      const auto* after = serverById(view, before.id);
+      if (m.movieTv_ && m.movieTv_->pictures && before.id == m.movieTv_->pictures->serverId)
+        syncPictures(*m.movieTv_, after, &before);
+      else if (!after || after->cleared != before.cleared)
         ImageCache::clearInactive(cacheDir() / "movietv", before.id);
     }
   }
@@ -404,10 +425,8 @@ void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
   }
   if (m.page_ == Page::MovieTv && m.movieTv_) scrollLetter(m);
   if (!m.movieTv_ || !m.movieTv_->pictures) return;
-  auto& st = *m.movieTv_;
-  syncPictures(st, server(m, view));
-  if (!st.pictures || !st.pictures->cache->update()) return;
-  if (m.page_ == Page::MovieTv) m.thumbnailsPending_ = true;
+  if (!m.movieTv_->pictures->cache->update()) return;
+  if (m.page_ == Page::MovieTv || (m.page_ == Page::Info && view.movieAbout)) m.thumbnailsPending_ = true;
   if (!m.panelShown(kBrowser)) m.published_.forget();
 }
 
@@ -422,8 +441,8 @@ void Menu::Impl::MovieTvPages::layout(Impl& m) {
   m.list_.rows = 1;
   st.visible.clear();
   st.progress.clear();
-  syncPictures(st, s);
   if (!s) return;
+  syncPictures(st, s);
 
   std::string service;
   for (const auto& entry : m.view_.movieTv->services)
@@ -468,8 +487,14 @@ void Menu::Impl::MovieTvPages::layout(Impl& m) {
     if (std::holds_alternative<MovieTvError>(detail->load)) layoutRetry(m);
   } else
     layoutHome(m, *connected->home, ahead);
-  if (!st.pictures && connected->picture && (!st.visible.empty() || !ahead.empty()))
-    st.pictures = std::make_unique<MovieTvMenu::Pictures>(*s, *connected);
+  wantPictures(st, *s, std::move(ahead));
+}
+
+void Menu::Impl::MovieTvPages::wantPictures(MovieTvMenu& st, const View::Server& s,
+                                           std::vector<ImageCache::Request> ahead) {
+  const auto* connected = connection(&s);
+  if (!st.pictures && connected && connected->picture && (!st.visible.empty() || !ahead.empty()))
+    st.pictures = std::make_unique<MovieTvMenu::Pictures>(s, *connected);
   if (!st.pictures) return;
   auto& pictures = *st.pictures;
   pictures.cache->want(st.visible);

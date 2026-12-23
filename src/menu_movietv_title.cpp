@@ -4,6 +4,7 @@
 #include "menu_parts.h"
 #include "menu_style.h"
 #include "movietv_film.h"
+#include "movietv_playback.h"
 
 #include <pango/pangocairo.h>
 
@@ -191,6 +192,41 @@ void Menu::Impl::MovieTvPages::offlineRow(Impl& m, Button& row, const Offline::D
   };
 }
 
+// Recheck the exact cut on release. The drive dialog keeps the navigation
+// row and title together even if the browser or playing item changes.
+MenuCommand Menu::Impl::MovieTvPages::downloadMovie(Impl& m, const MovieTvPlay& play, const MovieTvTitle& title,
+                                                    const MovieTvVersion& version) {
+  if (!m.offline_ || m.offline_->findMovie(play) || !downloadable(m, play, title, version)) return {};
+  OfflineAsk ask;
+  ask.name = downloadName(*title.playItem(version));
+  append(ask.name, downloadVersion(version));
+  ask.size = version.parts.front().bytes;
+  MovieTvPlay request{play.server, title.item.id, play.version};
+  ask.enqueue = [&m, request, title](const auto& root) { m.services_.addMovie(request, title, root); };
+  return m.chooseDrive(std::move(ask));
+}
+
+void Menu::Impl::MovieTvPages::infoDownload(Impl& m, const MovieTvVersion& version) {
+  using namespace info;
+  const auto& about = m.view_.movieAbout;
+  if (!m.offline_ || !about || about->itemId.empty() || about->versionId.empty()) return;
+  const MovieTvPlay play{about->serverId, about->itemId, about->versionId};
+  if (const auto* copy = m.offline_->findMovie(play)) {
+    m.addOfflineBox({}, kLeft, kOfflineY, kCoverWidth, kOfflineH, copy->id);
+    return;
+  }
+  if (about->offline || !infoConnected(m) || !downloadable(m, play, about->title, version)) return;
+  auto& b = m.offlineBox(kLeft, kOfflineY, kCoverWidth, kOfflineH);
+  b.label = m.text().offline.download;
+  append(b.label, fileSize(version));
+  b.tooltip = downloadVersion(version);
+  b.action = [&m, about, play] {
+    if (m.page_ != Page::Info || m.view_.movieAbout != about || !infoConnected(m)) return MenuCommand{};
+    const auto* file = about->title.version(play.version);
+    return file ? downloadMovie(m, play, about->title, *file) : MenuCommand{};
+  };
+}
+
 // Measure in page coordinates first. A long summary, the version list
 // and expanded tracks all contribute to the same scroll extent.
 struct Menu::Impl::MovieTvPages::TitleLayout {
@@ -266,16 +302,6 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
     return y + kit::kSpaceEdge;
   }
 
-  static bool downloadable(const Impl& m, const MovieTvTitle& title, const MovieTvVersion& v,
-                           const MovieTvItem& item) {
-    if (!v.canPlayOffline || !item.playbackAllowed || !downloadsAllowed(m, item.section) ||
-        v.parts.size() != 1 || title.playItems.size() > MovieTvProgress::kMaxSiblings + 1) return false;
-    const auto& part = v.parts.front();
-    const auto& versions = title.versions;
-    return !part.id.empty() && !part.name.empty() && part.bytes && !part.downloadRef.empty() &&
-           std::count_if(versions.begin(), versions.end(), [&](const auto& x) { return x.id == v.id; }) == 1;
-  }
-
   double download(double y) {
     if (!m.offline_ || !abilities(m).downloads || !selected || !version || version->id.empty() ||
         title.item.id.empty()) return y;
@@ -284,32 +310,18 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
       m.addOfflineBox({}, fileX, y, kFileDetailsW, info::kOfflineH, copy->id);
       return y + info::kOfflineH;
     }
-    if (!downloadable(m, title, *version, *selected)) return y;
+    if (!downloadable(m, play, title, *version)) return y;
     auto& b = button(fileX, y, kFileDetailsW, t.offline.download);
     b.icon = Icon::Download;
     b.fontSize = kit::kRowSize;
     append(b.label, fileSize(*version));
     b.tooltip = downloadVersion(*version);
     b.action = [&menu = m, play, row = title.item.id] {
-      // The stack can change during a drag. Take a snapshot only on
-      // release, and keep that exact choice through the drive dialogs.
       auto& st = state(menu);
       const auto* page = std::get_if<MovieTvFilm>(&st.stack.top().screen);
       if (!page || st.serverId != play.server || page->title.item.id != row) return MenuCommand{};
       const auto* file = page->version();
-      const auto* item = file ? page->title.playItem(*file) : nullptr;
-      if (!item || item->id != play.item || file->id != play.version ||
-          !downloadable(menu, page->title, *file, *item) || menu.offline_->findMovie(play))
-        return MenuCommand{};
-      OfflineAsk ask;
-      ask.name = downloadName(*item);
-      append(ask.name, downloadVersion(*file));
-      ask.size = file->parts.front().bytes;
-      MovieTvPlay request{play.server, row, play.version};
-      ask.enqueue = [&menu, request, title = page->title](const auto& root) {
-        menu.services_.addMovie(request, title, root);
-      };
-      return menu.chooseDrive(std::move(ask));
+      return file ? downloadMovie(menu, play, page->title, *file) : MenuCommand{};
     };
     return y + b.h;
   }

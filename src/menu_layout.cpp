@@ -106,7 +106,7 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
     {Page::Info, PageKind::kThumbnails,
      [](Impl& m) { m.layoutInfo(); },
      [](Impl& m, cairo_t* cr) { m.drawInfo(cr); },
-     [](Impl& m) { if (m.stashMenu_) StashPages::leaveSceneDetails(m); },
+     [](Impl& m) { m.leaveInfo(); },
      [](Impl& m, const MenuView& view) { m.updateInfo(view); }, nullptr, nullptr, &StashPages::kText},
     {Page::Pin, PageKind::kGrouped, [](Impl& m) { m.layoutPinPage(); }, nullptr,
      [](Impl& m) {

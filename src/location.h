@@ -38,6 +38,7 @@ std::string linkFileName(const std::string& location);
 // (without a sign-in or port); never its query, which can hold a key.
 // Empty for anything but a link, and for a host linkFileName() would refuse.
 std::string linkTitle(const std::string& location);
+std::string linkHost(const std::string& location);  // without login, port, path or query
 
 // The folder a file or folder is in: smb://h/s/a -> smb://h/s -> smb://h
 // -> "" (remote::parent()), /a/b -> /a -> /.
