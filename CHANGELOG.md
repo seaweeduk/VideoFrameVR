@@ -15,6 +15,40 @@ Sections, each only if it has lines, in this order: New, Improved, Fixed,
 Removed. Every line starts "- ", then optionally "[Frame] " or "[Desktop] ".
 -->
 
+## 1.0.0 · 2026-12-23
+### New
+- Watch films and TV from Plex, Jellyfin or Emby. Add a server in Settings → Media servers
+- [Frame] Watch YouTube and Twitch without a PC. Install VideoFrameVR Relay in Settings → Relay
+- [Desktop] Watch YouTube and Twitch with VideoFrameVR Relay. Pair your PC in Settings → Relay
+- Two new environments: a living room in Hollywood Hills and a snowy porch at Snow Lodge
+- Download films and episodes to watch offline. Your progress syncs when you reconnect
+- Use the pencil beside Settings to rearrange the sidebar and hide shortcuts
+- Skip intros and credits marked by your server, or skip YouTube sponsors with SponsorBlock
+- Keep both Stash and XBVR set up and switch between them in Settings → Media servers
+- Rewind a live stream and press LIVE to catch up
+- Set Video mipmaps to 2D only to keep Anti-shimmer for VR and 3D
+- Share logs privately from Settings → Help and get a code for your bug report
+### Improved
+- [Frame] High-resolution VR videos use less GPU power
+- [Frame] 10-bit AV1 videos play smoothly at 8K
+- Each video remembers your audio and subtitle choices
+- Open Info while watching to browse the cast, read a synopsis or visit a channel
+- Reflections move with the picture in all five cinemas
+- With Spatial audio on, playback resumes sooner after a skip
+- Over 3D video, the menu now stays at least 40 cm away by default
+- [Frame] The battery now shows next to Quit by default
+### Fixed
+- Some 3D Blu-rays played in 2D, had garbled sound or resumed in the wrong place
+- Some full-resolution 3D films looked squeezed or stretched
+- [Frame] Some videos juddered, went black after a skip or jumped past the point you chose
+- [Frame] Some 8K videos wouldn't open after another video had played
+- The app could crash when you closed a slow network stream
+- Surround speakers moved when you changed seats and voices echoed too much in large cinemas
+- [Frame] Briefly lifting the headset could interrupt playback or send the video backwards
+- Stopping during a skip could lose your place
+### Removed
+- Pinned replaces Library. Find videos available only through Stash or XBVR in Scenes
+
 ## 0.12.0 · 2026-12-13
 ### New
 - [Frame] Spatial audio keeps a film's sound at the screen as you turn your head
