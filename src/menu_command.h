@@ -68,14 +68,14 @@ struct MenuCommand {
               ToggleStashMalePerformers, SyncStash, SetStashFormat,
               ToggleStashWriteBack, SetStashSections, SetStashScenesSort, SetStashPerformersSort,
               SetStashStudiosSort, SetLanguage, DownloadReleaseUpdate,
-              // Discover and SignIn: login. ChooseMovieTv: choice id in path.
+              // Discover, Check and SignIn: login. ChooseMovieTv: choice id in path.
               // Relink, Toggle, Retry, Forget, Clear and SetMovieTvMode: saved server id in path.
               // SignIn, Choose and SetMovieTvMode: option is a MovieTvMode
-              // (0 local, 1 direct, 2 allow relay; code sign-in 0, typed 0 or 1).
+              // (0 local, 1 direct, 2 allow relay; token sign-in 0 or 1, other sign-ins 0).
               // Forget: option 0 keeps offline copies, 1 removes them after confirmation.
-              DiscoverMovieTv, SignInMovieTv, ChooseMovieTv, CancelMovieTv, ToggleMovieTv, RenameMovieTv,
-              RelinkMovieTv, RetryMovieTv, ForgetMovieTv, ClearMovieTvPictures, RetryMovieTvSave,
-              PlayMovieTv, DownloadMovieTv, RateMovieTv, MarkMovieTv, SetMovieTvStream,
+              DiscoverMovieTv, CheckMovieTv, SignInMovieTv, ChooseMovieTv, CancelMovieTv, ToggleMovieTv,
+              RenameMovieTv, RelinkMovieTv, RetryMovieTv, ForgetMovieTv, ClearMovieTvPictures, RetryMovieTvSave,
+              PlayMovieTv, DownloadMovieTv, RateMovieTv, MarkMovieTv, FavoriteMovieTv, SetMovieTvStream,
               SetMovieTvMode, DeleteMovieTv,
               FreeDecoder,  // end Steam's holders of the decoder, open the video again;
                             // value 1: from now on without asking
@@ -193,13 +193,14 @@ struct MenuCommand {
   int option = 0;
   // RenameMovieTv: saved server id in path. An explicit empty name restores the server's name.
   std::shared_ptr<const std::string> movieTvAlias;
-  // Discover: service only. SignIn: link (optional nearby ID) or typed address and token.
+  // Service and one method: Discover; Check an address, nearby suggestion or saved sign-in form;
+  // SignIn by Link (optional nearby ID), Token or At a checked server with a password or Quick Connect.
   std::shared_ptr<const MovieTvLogin> login;
   // PlayMovieTv: server, item, optional version, start choice and playlist occurrence.
   // offlineOnly requires an exact version. DownloadMovieTv: server, item and version,
-  // listed drive root in path. RateMovieTv
-  // and MarkMovieTv: server and item, value in half-star steps (0 clears)
-  // or 1 for watched and 0 for unwatched.
+  // listed drive root in path. RateMovieTv, MarkMovieTv and FavoriteMovieTv:
+  // server and item, value in half-star steps (0 clears) for a rating,
+  // otherwise 1 to mark watched or add to favourites, 0 to undo.
   std::shared_ptr<const MovieTvPlay> movie;
   // ChangeStream: the current choice generation and one quality, audio
   // or subtitle change (no subtitle id means Off).

@@ -1,6 +1,8 @@
 #include "movietv_filters.h"
 
 #include "movietv_list.h"
+#include "stash_text.h"
+#include "strings.h"
 
 #include <algorithm>
 #include <utility>
@@ -23,6 +25,18 @@ const MovieTvFilters::Choices& MovieTvFilters::choices(const MovieTvFilter& filt
   return it == fetched_.end() ? filter.choices : it->second;
 }
 
+void MovieTvFilters::search(const MovieTvFilter& filter, const std::string& text, const MovieTvStrings& labels) {
+  if (filter.id != current_ || text == search_) return;
+  search_ = text;
+  choiceRow = 0;
+  matches_.clear();
+  if (search_.empty()) return;
+  const auto words = stashFold(text);
+  for (const auto& option : choices(filter))
+    if (stashFold(option.label ? labels.*option.label : option.title).find(words) != std::string::npos)
+      matches_.push_back(option);
+}
+
 void MovieTvFilters::open(const MovieTvList& list) {
   const auto* filter = current(list);
   if (!filter) return close();
@@ -30,11 +44,17 @@ void MovieTvFilters::open(const MovieTvList& list) {
 }
 
 void MovieTvFilters::close() {
+  if (!search_.empty()) choiceRow = 0;
+  search_.clear();
+  matches_.clear();
   state_ = Closed{};  // dropping the job cancels the request, even on a quick reopen
 }
 
 void MovieTvFilters::show(const MovieTvList& list, const MovieTvFilter& filter) {
-  if (current_ != filter.id) choiceRow = 0;
+  if (current_ != filter.id) {
+    close();
+    choiceRow = 0;
+  }
   current_ = filter.id;
   state_ = Ready{};
   if (!filter.choices.empty() || fetched_.count(current_)) return;

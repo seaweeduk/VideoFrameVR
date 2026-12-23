@@ -15,6 +15,7 @@ class StreamSwitch {
   explicit StreamSwitch(const StreamOpen& opening);
   bool connected() const { return provider_.connected(); }
   const PlayerLoad& load() const { return active_.load; }
+  const PlaybackReporter::Target& target() const { return active_.target; }
   const std::shared_ptr<const StreamView>& view() const { return view_; }
   void leave(VideoPlayer& player);
   void change(const StreamChange& change, MovieTvServers& servers, VideoPlayer& player);

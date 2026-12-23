@@ -100,6 +100,38 @@ int count(const json& row, const char* key) {
   return n <= INT32_MAX ? static_cast<int>(n) : 0;
 }
 
+bool readBookmark(const json& row, MovieTvBookmark& b) {
+  b.positionMs = integer(row, "position");
+  if (!seconds(b.positionMs / 1000.) || !row.contains("watched") || !row["watched"].is_boolean()) return false;
+  b.watched = flag(row, "watched");
+  if (row.contains("count")) {
+    const auto n = integer(row, "count");
+    if (n < 0) return false;
+    b.playCount = n;
+  }
+  return true;
+}
+
+MovieTvSiblings readSiblings(const json& row) {
+  if (!row.contains("siblings")) return {};
+  // A rejected snapshot must still guard completion after another restart,
+  // even if the server has since ungrouped the title.
+  auto result = std::make_shared<std::map<std::string, MovieTvBookmark>>();
+  const auto& entries = array(row, "siblings");
+  if (entries.size() > MovieTvProgress::kMaxSiblings) return result;
+  const auto selected = text(row, "item");
+  for (const auto& entry : entries) {
+    const auto item = text(entry, "item");
+    MovieTvBookmark b;
+    if (entry.size() != 4 || !id(item) || item == selected || !readBookmark(entry, b) ||
+        !b.playCount || !result->emplace(item, b).second) {
+      result->clear();
+      break;
+    }
+  }
+  return result;
+}
+
 json track(const MovieTvTrack& t) {
   json j{{"type", int(t.type)}, {"id", t.id}, {"name", t.name}, {"codec", t.codec},
          {"language", t.language}, {"selected", t.selected}, {"external", t.external},
@@ -161,18 +193,18 @@ bool readTracks(const json& rows, MovieTvCopy& copy, bool done) {
 
 std::shared_ptr<MovieTvCopy> describe(const MovieTvPlay& play, const std::string& service,
                                       const MovieTvTitle& title) {
-  if (play.item != title.item.id || play.version.empty()) return {};
-  const MovieTvVersion* version = nullptr;
-  for (const auto& v : title.versions) {
-    if (v.id != play.version) continue;
-    if (version || v.parts.size() != 1 || v.parts.front().downloadRef.empty()) return {};
-    version = &v;
-  }
-  if (!version) return {};
+  if (play.item != title.item.id || play.version.empty() ||
+      title.playItems.size() > MovieTvProgress::kMaxSiblings + 1) return {};
+  const auto* version = title.version(play.version);
+  if (!version || version->parts.size() != 1 || version->parts.front().downloadRef.empty() ||
+      std::count_if(title.versions.begin(), title.versions.end(),
+                    [&](const auto& v) { return v.id == play.version; }) != 1) return {};
+  const auto* item = title.playItem(*version);
+  if (!item || !item->playbackAllowed) return {};
   auto result = std::make_shared<MovieTvCopy>();
   result->service = service;
   result->server = play.server;
-  result->item = title.item;
+  result->item = *item;
   result->item.poster.clear();
   result->item.landscape.clear();
   result->item.playlist.reset();
@@ -278,6 +310,18 @@ json save(const MovieTvProgress& progress) {
   json row{{"position", b.positionMs}, {"watched", b.watched}};
   if (b.playCount) row["count"] = *b.playCount;
   if (b.changedMs) row["changed"] = *b.changedMs;
+  if (progress.siblings) {
+    auto entries = json::array();
+    for (const auto& [item, mark] : *progress.siblings) {
+      if (!mark.playCount || entries.size() == MovieTvProgress::kMaxSiblings) {
+        entries.clear();
+        break;
+      }
+      entries.push_back({{"item", item}, {"position", mark.positionMs}, {"watched", mark.watched},
+                         {"count", *mark.playCount}});
+    }
+    row["siblings"] = std::move(entries);
+  }
   if (const auto& edit = progress.pending) {
     row["pending"] = {{"position", edit->positionMs}, {"duration", edit->durationMs},
                       {"finished", edit->finished}, {"changed", edit->changedMs}};
@@ -289,14 +333,7 @@ json save(const MovieTvProgress& progress) {
 std::optional<MovieTvProgress> progress(const json& row) {
   MovieTvProgress result;
   auto& b = result.baseline;
-  b.positionMs = integer(row, "position");
-  if (!seconds(b.positionMs / 1000.) || !row.contains("watched") || !row["watched"].is_boolean()) return {};
-  b.watched = flag(row, "watched");
-  if (row.contains("count")) {
-    const auto n = integer(row, "count");
-    if (n < 0) return {};
-    b.playCount = n;
-  }
+  if (!readBookmark(row, b)) return {};
   if (row.contains("changed")) {
     b.changedMs = integer(row, "changed");
     if (*b.changedMs < 0) return {};
@@ -314,6 +351,7 @@ std::optional<MovieTvProgress> progress(const json& row) {
         !j.contains("finished") || !j["finished"].is_boolean()) return {};
     result.pending = edit;
   }
+  result.siblings = readSiblings(row);
   return result;
 }
 
@@ -362,9 +400,9 @@ std::optional<MovieTvError> storeAssets(MovieTvCopy& copy, const std::string& ro
                                        MovieTvBrowse::Cancel cancel) {
   using Reason = MovieTvError::Reason;
   const auto& title = original.title;
-  const auto version = std::find_if(title.versions.begin(), title.versions.end(),
-                                    [&](const auto& v) { return v.id == copy.version.id; });
-  if (version == title.versions.end() || version->parts.size() != 1) return MovieTvError{Reason::NoVersions};
+  const auto* version = title.version(copy.version.id);
+  const auto* item = version ? title.playItem(*version) : nullptr;
+  if (!item || item->id != copy.item.id || version->parts.size() != 1) return MovieTvError{Reason::NoVersions};
   MovieTvSubtitle::Budget budget;
   auto file = original.file;
   for (bool selected : {true, false}) {
@@ -388,8 +426,8 @@ std::optional<MovieTvError> storeAssets(MovieTvCopy& copy, const std::string& ro
   tracks.erase(std::remove_if(tracks.begin(), tracks.end(), [&](const auto& t) {
     return t.external && (t.type != MovieTvTrack::Type::Subtitle || !copy.captions.count(t.id));
   }), tracks.end());
-  if (!cancel && connection.picture && !title.item.poster.empty()) {
-    const auto bytes = connection.picture(title.item.poster, 360, 540, cancel);
+  if (!cancel && connection.picture && !item->poster.empty()) {
+    const auto bytes = connection.picture(item->poster, 360, 540, cancel);
     std::vector<uint32_t> pixels;
     int w, h;
     if (!cancel && !bytes.empty() && bytes.size() <= (1u << 20) && decodePreviewJpeg(bytes, pixels, w, h)) {

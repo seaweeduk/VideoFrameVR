@@ -174,12 +174,18 @@ struct Menu::Impl::MovieTvPages::ShowLayout {
   double actions(double y) {
     const auto& item = show.title.item;
     double x = primary(y);
-    if (can.watched && !item.id.empty()) {
-      auto& watched = watchedButton(m, item, true);
-      watched.x = x == textX ? textX : x + kit::kSpaceEdge;
-      watched.y = y;
-      x = watched.x + watched.w;
-    }
+    auto place = [&](Button& b, double gap) {
+      if (x > textX) x += gap;
+      if (x + b.w > right) {
+        y += kBrowserToolsH + kit::kSpaceTight;
+        x = textX;
+      }
+      b.x = x;
+      b.y = y;
+      x += b.w;
+    };
+    if (can.watched && !item.id.empty()) place(watchedButton(m, item, true), kit::kSpaceEdge);
+    if (can.favorites && !item.id.empty()) place(favoriteButton(m, item), kit::kSpace);
     if (!show.title.people.empty()) {
       const double start = creditsButton(m, show.title, right, y, false);
       auto& credits = m.buttons_.back();

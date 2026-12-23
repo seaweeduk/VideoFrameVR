@@ -19,6 +19,8 @@ void Menu::Impl::MovieTvPages::searchButton(Impl& m, double& right, double y) {
 const std::string& Menu::Impl::MovieTvPages::typed(const Impl& m) {
   static const std::string none;
   if (!m.movieTv_) return none;
+  if (auto* grid = std::get_if<MovieTvStack::Grid>(&m.movieTv_->stack.top().screen))
+    return grid->filters.search();
   auto* search = std::get_if<Search>(&m.movieTv_->stack.top().screen);
   return search ? search->typed : none;
 }
@@ -28,6 +30,11 @@ void Menu::Impl::MovieTvPages::setText(Impl& m, const std::string& text) {
   if (auto* search = std::get_if<Search>(&state(m).stack.top().screen)) {
     search->typed = text;
     m.typedChanged();
+  } else if (auto* grid = std::get_if<MovieTvStack::Grid>(&state(m).stack.top().screen)) {
+    if (const auto* filter = grid->filters.current(grid->list)) {
+      grid->filters.search(*filter, text, m.text().movieTv);
+      m.browserChanged();
+    }
   }
 }
 
@@ -37,6 +44,8 @@ MenuCommand Menu::Impl::MovieTvPages::submitText(Impl& m) {
     search->submit();
     entry.position = 0;
     changed(m);
+  } else {
+    stopEditing(m);
   }
   return {};
 }

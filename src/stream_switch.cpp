@@ -327,7 +327,7 @@ void StreamSwitch::ended(VideoPlayer& player) {
 
 void StreamSwitch::picture(VideoPlayer& player, MovieTvServers& servers) {
   originalOnly(player);
-  if (active_.load.refreshOnWake && active_.request.selection.quality == StreamQuality::Automatic)
+  if (active_.load.refreshOnWake && !active_.received && active_.request.selection.quality == StreamQuality::Automatic)
     player.watchDownload();
   const auto size = player.decodedSize();
   if (size.width > 0 && size.height > 0) {

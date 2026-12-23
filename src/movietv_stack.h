@@ -20,6 +20,7 @@ class MovieTvStack {
     bool forward = true;
     MovieTvFilters filters;
     std::optional<int> landed;
+    bool folders = false;
   };
   struct Search {
     using Job = MovieTvJob<MovieTvResult<std::vector<MovieTvShelf>>>;
@@ -30,6 +31,7 @@ class MovieTvStack {
     std::variant<Empty, Waiting, std::unique_ptr<Job>, MovieTvHome, MovieTvError> results;
     void submit();
     bool update(const MovieTvBrowse& browse);
+    void refresh(const MovieTvUpdate& update);
   };
   struct Detail {
     MovieTvItem initial;

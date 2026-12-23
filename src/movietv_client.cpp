@@ -1,8 +1,58 @@
 #include "movietv_client.h"
+#include "jellyfin_client.h"
 #include "plex_client.h"
+
+#include <set>
+#include <string_view>
+
+bool MovieTvTitle::validPlayItems() const {
+  if (playItems.empty()) return true;
+  if (item.id.empty() || playItems.size() != versions.size()) return false;
+  std::set<std::string_view> ids, items;
+  for (const auto& v : versions) {
+    if (v.id.empty() || !ids.insert(v.id).second) return false;
+    const auto it = playItems.find(v.id);
+    if (it == playItems.end() || it->second.type != item.type || it->second.id.empty() ||
+        !items.insert(it->second.id).second) return false;
+  }
+  return items.count(item.id) != 0;
+}
+
+const MovieTvVersion* MovieTvTitle::version(const std::string& id) const {
+  if (!validPlayItems()) return nullptr;
+  for (const auto& v : versions) {
+    if (!id.empty() && id != v.id) continue;
+    if (!id.empty() || playItems.empty()) return &v;
+    const auto it = playItems.find(v.id);
+    if (it != playItems.end() && it->second.id == item.id) return &v;
+  }
+  return nullptr;
+}
+
+const MovieTvItem* MovieTvTitle::playItem(const MovieTvVersion& selected) const {
+  if (selected.id.empty() || !version(selected.id)) return nullptr;
+  if (playItems.empty()) return &item;
+  const auto it = playItems.find(selected.id);
+  return it == playItems.end() ? nullptr : &it->second;
+}
+
+MovieTvResult<MovieTvClient::Candidates> MovieTvClient::signIn(
+    const MovieTvLogin&, const std::string&, ShowCode, MovieTvBrowse::Cancel) const {
+  return MovieTvError{MovieTvError::Reason::InvalidAddress};
+}
 
 MovieTvResult<std::vector<MovieTvClient::Found>> MovieTvClient::discover(MovieTvBrowse::Cancel) const {
   return MovieTvError{MovieTvError::Reason::NoServers};
+}
+
+MovieTvResult<MovieTvClient::Checked> MovieTvClient::inspect(
+    const Found&, const std::string&, MovieTvBrowse::Cancel) const {
+  return MovieTvError{MovieTvError::Reason::InvalidAddress};
+}
+
+MovieTvResult<MovieTvClient::Candidates> MovieTvClient::signInAt(
+    Checked, const MovieTvLogin::Credentials&, ShowCode, MovieTvBrowse::Cancel) const {
+  return MovieTvError{MovieTvError::Reason::InvalidAddress};
 }
 
 bool movieTvPermits(const MovieTvAbilities& abilities, MovieTvMode mode, MovieTvRoute route) {
@@ -17,7 +67,7 @@ bool movieTvPermits(const MovieTvAbilities& abilities, MovieTvMode mode, MovieTv
 }
 
 const std::vector<const MovieTvClient*>& movieTvClients() {
-  static const std::vector<const MovieTvClient*> clients{&plexClient()};
+  static const std::vector<const MovieTvClient*> clients{&plexClient(), &jellyfinClient()};
   return clients;
 }
 

@@ -2,6 +2,31 @@
 
 using Source = MovieTvQuery::Source;
 
+namespace {
+
+// A detail reply doesn't carry the role or occurrence of a search or
+// playlist row. Keep those in place, even for a sibling of the open cut.
+void refreshRow(MovieTvItem& row, const MovieTvItem& item) {
+  if (row.type != item.type || row.id != item.id) return;
+  row.watched = item.watched;
+  row.favorite = item.favorite;
+  row.position = item.position;
+  row.playCount = item.playCount;
+  row.userRating = item.userRating;
+  row.playbackAllowed = item.playbackAllowed;
+  row.progressChangedMs = item.progressChangedMs;
+}
+
+template <class Apply>
+void eachItem(const MovieTvUpdate& update, Apply apply) {
+  apply(update.item);
+  if (update.show) apply(*update.show);
+  for (const auto& cut : update.playItems)
+    if (cut.second.id != update.item.id) apply(cut.second);
+}
+
+}  // namespace
+
 void MovieTvStack::Search::submit() {
   const auto start = typed.find_first_not_of(" \t\r\n");
   sent = start == std::string::npos ? "" : typed.substr(start, typed.find_last_not_of(" \t\r\n") - start + 1);
@@ -25,6 +50,21 @@ bool MovieTvStack::Search::update(const MovieTvBrowse& browse) {
   return true;
 }
 
+void MovieTvStack::Search::refresh(const MovieTvUpdate& update) {
+  auto* home = std::get_if<MovieTvHome>(&results);
+  if (!home) return;
+  for (auto& shelf : home->shelves)
+    for (auto& row : shelf.items) {
+      if (update.seriesWatchChanged && row.type == MovieTvItem::Type::Episode &&
+          row.showId == update.item.id) {
+        // Reissue the bounded search on return, not a detail call per episode.
+        results = Waiting{};
+        return;
+      }
+      eachItem(update, [&](const auto& item) { refreshRow(row, item); });
+    }
+}
+
 MovieTvStack::MovieTvStack() { start({}, {}); }
 
 void MovieTvStack::start(std::string name, MovieTvBrowse browse) {
@@ -42,7 +82,9 @@ const std::string& MovieTvStack::library() const {
 }
 
 void MovieTvStack::open(const MovieTvLibrary& library) {
+  using Library = MovieTvLibrary::Type;
   open(library.title, {Source::Library, library.id});
+  std::get<Grid>(top().screen).folders = library.type == Library::Folders || library.type == Library::Mixed;
 }
 
 void MovieTvStack::open(std::string name, MovieTvQuery query) {
@@ -59,6 +101,8 @@ void MovieTvStack::search(std::string name) {
 
 void MovieTvStack::open(const MovieTvItem& item) {
   using Type = MovieTvItem::Type;
+  if (item.type == Type::Unsupported) return;
+  if (item.type == Type::Folder) return open(item.title, {Source::Folder, item.id});
   if (item.type == Type::Playlist) return open(item.title, {Source::Playlist, item.id});
   if (item.type == Type::Collection) return open(item.title, {Source::Collection, item.id});
   if (item.type == Type::Person || item.type == Type::Tag) {
@@ -202,18 +246,17 @@ void MovieTvStack::invalidate(const MovieTvDeleteTarget& target) {
 void MovieTvStack::refresh(const MovieTvUpdate& update) {
   for (auto& entry : path_) {
     if (auto* grid = std::get_if<Grid>(&entry.screen)) {
-      grid->list.refresh(update.item);
-      if (update.show) grid->list.refresh(*update.show);
+      eachItem(update, [&](const auto& item) { grid->list.refresh(item); });
     } else if (auto* search = std::get_if<Search>(&entry.screen)) {
-      if (auto* results = std::get_if<MovieTvHome>(&search->results))
-        for (auto& shelf : results->shelves)
-          for (auto& item : shelf.items) {
-            // People and tags can share a numeric id with a video.
-            if (item.type == update.item.type && item.id == update.item.id) item = update.item;
-            if (update.show && item.type == update.show->type && item.id == update.show->id) item = *update.show;
-          }
+      search->refresh(update);
     } else if (auto* film = std::get_if<MovieTvFilm>(&entry.screen)) {
-      if (film->title.item.id == update.item.id) film->title.item = update.item;
+      auto& title = film->title;
+      eachItem(update, [&](const auto& item) { refreshRow(title.item, item); });
+      for (auto& [version, row] : title.playItems) {
+        if (row.id == update.item.id) refreshRow(row, update.item);
+        else if (auto it = update.playItems.find(version); it != update.playItems.end())
+          refreshRow(row, it->second);
+      }
     } else if (auto* show = std::get_if<MovieTvShow>(&entry.screen)) {
       show->refresh(update);
     }

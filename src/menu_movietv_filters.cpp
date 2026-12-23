@@ -49,11 +49,13 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
   static constexpr double kTop = kBrowserToolsY + kBrowserToolsH + kit::kSpaceTight + kPad;
   static constexpr double kFoot = kBrowserToolsH + kit::kSpaceTight;
   static constexpr int kMaxRows = int((kListBottom - kPad - kTop - kFoot) / kStep);
+  static constexpr int kTypingRows = int((kKeyboardY - kPad - kTop - kFoot) / kStep);
 
   struct Column {
     double x, width;
     int count, shown;
     double& row;
+    double top = kTop;
 
     int first() const { return int(std::round(row)); }
     int end() const { return std::min(count, first() + shown); }
@@ -61,14 +63,16 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
     double right() const { return x + width + (limit() ? kScrollbarW : 0); }
     double height() const { return shown * kStep - kit::kSpacePiece; }
     double thumb() const { return std::max(kScrollThumbMin, height() * shown / count); }
-    double at(double y) const { return limit() * (y - kTop - thumb() / 2) / (height() - thumb()); }
+    double at(double y) const { return limit() * (y - top - thumb() / 2) / (height() - thumb()); }
   };
 
   Impl& m;
   MovieTvStack::Grid& grid;
   const MovieTvStrings& t = m.text().movieTv;
   const MovieTvFilter* current = grid.filters.current(grid.list);
-  const int rows = std::clamp(int(grid.list.filters().size()), 8, kMaxRows);
+  const bool searchable = current && grid.filters.choices(*current).size() > 16;
+  const bool typing = searchable && m.editingFilter();
+  const int rows = typing ? kTypingRows : std::clamp(int(grid.list.filters().size()), 8, kMaxRows);
   const double height = rows * kStep + kFoot;
   Column kinds, values;
 
@@ -76,7 +80,8 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
       : m(menu), grid(g),
         kinds{left, kKinds, int(g.list.filters().size()), rows, g.filters.filterRow},
         values{kinds.right() + 2 * kit::kSpaceTight + kNavRuleH, kValues,
-               current ? int((g.filters.choices(*current).size() + 1) / 2) : 0, rows + 1, g.filters.choiceRow} {
+               current ? int((g.filters.visible(*current).size() + 1) / 2) : 0,
+               rows + (searchable ? 0 : 1), g.filters.choiceRow, kTop + (searchable ? kFoot : 0)} {
     kinds.row = std::clamp(kinds.row, 0.0, kinds.limit());
     values.row = std::clamp(values.row, 0.0, values.limit());
   }
@@ -92,6 +97,7 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
   auto press(const MovieTvFilter& filter, std::optional<std::string> choice = {}) {
     return [&m = m, id = filter.id, choice = std::move(choice)] {
       auto& grid = std::get<MovieTvStack::Grid>(state(m).stack.top().screen);
+      if (m.editing_) stopEditing(m);
       if (grid.filters.press(grid.list, id, choice)) restart(m, grid);
       return MenuCommand{};
     };
@@ -149,9 +155,31 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
 
   void choices() {
     const auto& picker = grid.filters;
-    const auto& options = picker.choices(*current);
+    const auto& options = picker.visible(*current);
+    if (searchable) {
+      const auto first = m.buttons_.size();
+      const int row = int(current - grid.list.filters().data());
+      m.toolsSearch(values.x, kTop, values.x + kValues, picker.search(), t.search, typing,
+          [&m = m, row] {
+            // Reveal the selected filter when the keyboard takes the lower rows.
+            auto& filters = std::get<MovieTvStack::Grid>(state(m).stack.top().screen).filters;
+            filters.filterRow = std::clamp(filters.filterRow, double(row + 1 - kTypingRows), double(row));
+            m.cursor_ = {};
+            m.editing_ = m.dirty_ = true;
+            return MenuCommand{};
+          },
+          [&m = m] {
+            setText(m, {});
+            return MenuCommand{};
+          });
+      for (size_t i = first; i < m.buttons_.size(); ++i) {
+        auto& b = m.buttons_[i];
+        b.popup = true;
+        if (b.field) b.raised = true;
+      }
+    }
     if (const auto* error = picker.error()) {
-      m.addLabel(values.x + kit::kSpace, kTop, kValues - 2 * kit::kSpace, kStep,
+      m.addLabel(values.x + kit::kSpace, values.top, kValues - 2 * kit::kSpace, kStep,
                  movieTvErrorText(*error), kit::kRowSize, false, 3).popup = true;
       auto& retry = item(values.x, kTop + 2 * kStep, kChoice, m.text().network.tryAgain, press(*current));
       retry.part = PartKind::Dialog;
@@ -159,7 +187,7 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
       return;
     }
     if (options.empty()) {
-      m.addLabel(values.x + kit::kSpace, kTop, kValues - 2 * kit::kSpace, kStep,
+      m.addLabel(values.x + kit::kSpace, values.top, kValues - 2 * kit::kSpace, kStep,
                  picker.loading() ? t.loading : t.noResults, kit::kRowSize, true).popup = true;
       return;
     }
@@ -167,7 +195,7 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
     for (int i = 2 * values.first(); i < std::min(int(options.size()), 2 * values.end()); ++i) {
       const auto& option = options[i];
       const double x = values.x + (i % 2) * (kChoice + kit::kSpacePiece);
-      const double y = kTop + (i / 2 - values.first()) * kStep;
+      const double y = values.top + (i / 2 - values.first()) * kStep;
       auto& b = item(x, y, kChoice, name(t, option), press(*current, option.id));
       b.selected = std::find(ids.begin(), ids.end(), option.id) != ids.end();
       if (m.textWidth(b.label, b.fontSize, false) > kChoice - 2 * kit::kSpace - (b.selected ? 24 : 0))
@@ -188,7 +216,7 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
     // The page's own Scrollbar always moves its poster grid. Give each
     // column a separate target, with the same thumb size and hit width.
     const double x = column.x + column.width;
-    auto& hit = item(x, kTop, kScrollbarW, {}, [&m = m, left = kinds.x, choices = &column == &values] {
+    auto& hit = item(x, column.top, kScrollbarW, {}, [&m = m, left = kinds.x, choices = &column == &values] {
       auto drag = [&m, left, choices] {
         if (!m.openList_.is(Dropdown::Filters)) return;
         auto* grid = std::get_if<MovieTvStack::Grid>(&state(m).stack.top().screen);
@@ -204,10 +232,10 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
     hit.h = column.height();
     double trackX, w;
     scrollbarTrack(hit, trackX, w);
-    auto& track = item(trackX, kTop, w, {}, {});
+    auto& track = item(trackX, column.top, w, {}, {});
     track.well = true;
     track.h = column.height();
-    const double y = kTop + (column.height() - column.thumb()) * column.first() / column.limit();
+    const double y = column.top + (column.height() - column.thumb()) * column.first() / column.limit();
     auto& thumb = item(trackX, y, w, {}, {});
     thumb.h = column.thumb();
     thumb.part = PartKind::List;
@@ -246,6 +274,19 @@ struct Menu::Impl::MovieTvPages::FilterLayout {
       choices();
       bar(values);
     }
+    if (typing) {
+      // Keep the keyboard inside the dropdown's hit area. While holding a
+      // letter, release must choose only an accent, not another normal key.
+      const auto first = m.buttons_.size();
+      constexpr double gap = kit::kSpaceTight;
+      m.layoutKeyboard(kBrowser, kinds.x + width / 2, -1, (width + gap) / 13 - gap);
+      for (size_t i = first; i < m.buttons_.size(); ++i) {
+        auto& b = m.buttons_[i];
+        if (m.keyboard_.popup && b.keyCap) b.key = false;
+        if (b.keyCap) b.raised = true;
+        b.popup = true;
+      }
+    }
   }
 };
 
@@ -271,7 +312,10 @@ void Menu::Impl::MovieTvPages::layoutFilters(Impl& m, MovieTvStack::Grid& grid, 
   }
   if (button.tooltip.empty()) button.tooltip = m.text().stash.tipFilters;
   m.buttons_.push_back(std::move(button));
-  if (!open) return grid.filters.close();
+  if (!open) {
+    if (m.editing_) stopEditing(m);
+    return grid.filters.close();
+  }
   grid.filters.open(list);
   FilterLayout(m, grid, x + FilterLayout::kPad).popup();
 }

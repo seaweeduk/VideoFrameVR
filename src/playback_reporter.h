@@ -1,24 +1,44 @@
 #pragma once
 
+#include "open_request.h"
+
 #include <atomic>
 #include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <thread>
 
 struct PlaybackStatus;
+enum class StreamMode;
 
 // Main thread. One watch per intentional open, however many times the
 // player loads the video. All watches share one ordered delivery queue.
 class PlaybackReporter {
  public:
+  // A server that tracks each file separately needs the input that
+  // reached its first picture, even if another has since replaced it.
+  struct Input {
+    std::string item, source, session;
+    PlayerLoad::Part span{};
+    StreamMode mode{};  // DirectPlay unless the server delivered a converted input
+  };
+  using Target = std::shared_ptr<const Input>;  // empty for whole-title reports
+
+  struct Departure {
+    Target target;
+    std::optional<double> position;
+    bool paused;
+  };
   enum class Event { Start, Progress, Stop };
   struct Report {
     Event event;
     bool paused;
-    std::optional<double> position, duration;  // file seconds, when known
+    std::optional<double> position, duration;  // title seconds, when known
     bool finished;  // Stop at end of file only
+    Target target;
+    std::optional<Departure> departing;  // only on the first report for a different file
   };
   // Capture the watch's identity by value. A request still running three
   // seconds into shutdown gets cancelled and may outlive the reporter.
@@ -32,6 +52,8 @@ class PlaybackReporter {
     const PlaybackStatus& status;
     bool opened;         // VideoPlayer::takeOpened(), this load's first picture
     bool positionKnown;  // PlaybackStatus uses 0 for both unknown and the start
+    Target presented;    // only on this input's first picture
+    bool partEnded = false;
   };
   void update(const Frame& frame);
   void stop();  // close before EOF

@@ -90,6 +90,7 @@ class MovieTvAccess : public std::enable_shared_from_this<MovieTvAccess> {
                                               const StreamRequest& request, MovieTvBrowse::Cancel cancel);
   static MovieTvResult<OpenRequest> fromCopy(const std::shared_ptr<MovieTvAccount>& account,
                                              const MovieTvPlay& play, const Offline::Download& copy,
+                                             const MovieTvItem& navigation,
                                              std::weak_ptr<MovieTvAccess> source, MovieTvBrowse::Cancel cancel);
 
   struct Refresh {
@@ -117,10 +118,16 @@ class MovieTvAccess : public std::enable_shared_from_this<MovieTvAccess> {
   friend class MovieTvWatch;
   MovieTvResult<MovieTvTitle> detail(const MovieTvPlay& play, MovieTvBrowse::Cancel cancel);
   MovieTvResult<MovieTvTitle> read(const std::string& item, MovieTvBrowse::Cancel cancel);
+  MovieTvResult<MovieTvBookmark> bookmark(const std::string& item, MovieTvBrowse::Cancel cancel,
+                                         const MovieTvItem* detail = nullptr);
+  static void applyBookmark(MovieTvTitle& title, const MovieTvBookmark& bookmark);
+  MovieTvResult<MovieTvSiblings> siblingBaselines(const MovieTvTitle& title, const std::string& selected,
+                                                 MovieTvBrowse::Cancel cancel);
   MovieTvResult<MovieTvTitle> edit(const MovieTvChange& change, MovieTvBrowse::Cancel cancel);
+  enum class WatchInput { Stream, Copy };
   static void watch(MovieTvPlayback& playback, const std::shared_ptr<MovieTvAccount>& account,
                     std::weak_ptr<MovieTvAccess> source, const MovieTvPlay& play,
-                    const MovieTvItem& item, double duration);
+                    const MovieTvItem& navigation, double duration, WatchInput input);
   MovieTvPlayback::Neighbor step(const MovieTvItem& item, std::optional<MovieTvEpisodeList> list,
                                  int steps, MovieTvBrowse::Cancel cancel, const MovieTvOrder& order);
 

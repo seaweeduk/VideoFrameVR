@@ -135,36 +135,103 @@ bool readStream(const json& line, MenuCommand& c) {
   return true;
 }
 
-// One target and one policy. Never let a malformed typed login become
-// a request for a link code, or a missing edit silently select Local.
+// A missing password is not a request to try an empty one. A typed
+// address in place of a checked id still needs inspection by the owner.
+bool readLogin(const json& line, MenuCommand& c, size_t replyFields) {
+  using Login = MovieTvLogin;
+  Login login;
+  login.service = server_json::text(line, "service");
+  const size_t base = 2 + replyFields;  // command, service and optional reply id
+  const bool address = line.contains("address");
+  const bool mode = line.contains("option");
+  auto text = [&](const char* key) { return server_json::text(line, key); };
+  if (c.type == MenuCommand::DiscoverMovieTv) {
+    if (line.size() != base) return false;
+    login.method = Login::Discover{};
+  } else if (c.type == MenuCommand::CheckMovieTv) {
+    if (line.size() != base + 1 || address == line.contains("nearby")) return false;
+    Login::Check check;
+    if (address) check.target = Login::Address{text("address")};
+    else check.target = Login::Nearby{text("nearby")};
+    login.method = std::move(check);
+  } else if (line.contains("nearby")) {
+    auto nearby = text("nearby");
+    if (line.size() != base + mode + 1 || nearby.empty()) return false;
+    login.method = Login::Link{std::move(nearby)};
+  } else if (line.contains("quickConnect") || line.contains("username") || line.contains("password")) {
+    if (mode || address == line.contains("checked")) return false;
+    Login::At at;
+    if (address) at.target = Login::Address{text("address")};
+    else at.target = Login::Checked{text("checked")};
+    if (line.contains("quickConnect")) {
+      if (line.size() != base + 2 || !server_json::flag(line, "quickConnect")) return false;
+      at.credentials = Login::QuickConnect{};
+    } else {
+      const auto password = line.find("password");
+      if (line.size() != base + 3 || password == line.end() || !password->is_string()) return false;
+      at.credentials = Login::Password{text("username"), text("password")};
+    }
+    login.method = std::move(at);
+  } else if (address || line.contains("token")) {
+    if (line.size() != base + mode + 2) return false;
+    login.method = Login::Token{text("address"), text("token")};
+  } else if (line.size() != base + mode) {
+    return false;
+  }
+  c.login = std::make_shared<const Login>(std::move(login));
+  return true;
+}
+
 bool readConnection(const json& line, MenuCommand& c, size_t replyFields) {
   using C = MenuCommand;
   const auto option = line.find("option");
   if (option != line.end() && !option->is_number_integer()) return false;
   const size_t fields = 1 + replyFields + line.count("option");
-  if (c.type == C::DiscoverMovieTv || c.type == C::SignInMovieTv) {
-    auto login = std::make_shared<MovieTvLogin>();
-    login->service = server_json::text(line, "service");
-    if (c.type == C::DiscoverMovieTv) {
-      if (line.size() != 2 + replyFields) return false;
-    } else if (line.contains("nearby")) {
-      login->nearby = server_json::text(line, "nearby");
-      if (line.size() != fields + 2 || login->nearby.empty()) return false;
-    } else if (line.contains("address") || line.contains("token")) {
-      if (line.size() != fields + 3) return false;
-      login->address = server_json::text(line, "address");
-      login->token = server_json::text(line, "token");
-      if (login->address.empty() || login->token.empty()) return false;
-    } else if (line.size() != fields + 1) {
-      return false;
-    }
-    c.login = std::move(login);
-    return true;
-  }
+  if (c.type == C::DiscoverMovieTv || c.type == C::CheckMovieTv || c.type == C::SignInMovieTv)
+    return readLogin(line, c, replyFields);
   if (c.type == C::SetMovieTvMode && option == line.end()) return false;
   if (c.type == C::CancelMovieTv || c.type == C::RetryMovieTvSave)
     return line.size() == 1 + replyFields;
   return line.size() == fields + 1 && !c.path.empty();
+}
+
+bool readMovie(const json& line, MenuCommand& c, size_t replyFields) {
+  using C = MenuCommand;
+  const size_t base = 3 + replyFields;  // command, server, item and optional reply id
+  auto movie = std::make_shared<MovieTvPlay>();
+  movie->server = server_json::text(line, "server");
+  movie->item = server_json::text(line, "item");
+  if (c.type == C::RateMovieTv || c.type == C::MarkMovieTv || c.type == C::FavoriteMovieTv) {
+    if (line.size() != base + 1 || !line.contains("value") || !line["value"].is_number()) return false;
+  } else if (c.type == C::DownloadMovieTv) {
+    if (line.size() != base + 2) return false;
+    movie->version = server_json::text(line, "version");
+  } else {
+    size_t fields = base;
+    for (const auto* key : {"version", "playlist", "playlistEntry"}) {
+      if (!line.contains(key)) continue;
+      if (!line[key].is_string()) return false;
+      ++fields;
+    }
+    for (const auto* key : {"offlineOnly", "fromStart"}) {
+      if (!line.contains(key)) continue;
+      if (!line[key].is_boolean()) return false;
+      ++fields;
+    }
+    movie->version = server_json::text(line, "version");
+    movie->fromStart = server_json::flag(line, "fromStart");
+    movie->offlineOnly = server_json::flag(line, "offlineOnly");
+    if (line.contains("playlist") || line.contains("playlistPosition") || line.contains("playlistEntry")) {
+      if (!line.contains("playlistPosition") || !line["playlistPosition"].is_number_unsigned() ||
+          line["playlistPosition"].get<uint64_t>() >= INT_MAX) return false;
+      ++fields;
+      movie->playlist = MovieTvPlaylistEntry{server_json::text(line, "playlist"),
+          server_json::text(line, "playlistEntry"), line["playlistPosition"].get<int>()};
+    }
+    if (line.size() != fields) return false;
+  }
+  c.movie = std::move(movie);
+  return true;
 }
 
 const char* modeName(StreamMode mode) {
@@ -401,8 +468,8 @@ void ControlSocket::answer(Client& client, const char* begin, const char* end, C
   }
   if ((c.type == MenuCommand::ChangeStream || c.type == MenuCommand::SetMovieTvStream) && !readStream(line, c))
     return fail("expected one stream choice and its target");
-  if ((c.type == MenuCommand::DiscoverMovieTv || c.type == MenuCommand::SignInMovieTv ||
-       c.type == MenuCommand::ChooseMovieTv ||
+  if ((c.type == MenuCommand::DiscoverMovieTv || c.type == MenuCommand::CheckMovieTv ||
+       c.type == MenuCommand::SignInMovieTv || c.type == MenuCommand::ChooseMovieTv ||
        c.type == MenuCommand::SetMovieTvMode || c.type == MenuCommand::RetryMovieTv ||
        c.type == MenuCommand::ToggleMovieTv || c.type == MenuCommand::ClearMovieTvPictures ||
        c.type == MenuCommand::CancelMovieTv || c.type == MenuCommand::RetryMovieTvSave ||
@@ -410,33 +477,10 @@ void ControlSocket::answer(Client& client, const char* begin, const char* end, C
     return fail("invalid server connection fields");
   if (c.type == MenuCommand::ForgetMovieTv && c.option != 0)
     return fail("removing downloads requires confirmation in the menu");
-  if (c.type == MenuCommand::PlayMovieTv || c.type == MenuCommand::DownloadMovieTv ||
-      c.type == MenuCommand::RateMovieTv || c.type == MenuCommand::MarkMovieTv) {
-    for (const char* key : {"route", "address", "token", "unverifiedHost", "login", "grant"})
-      if (line.contains(key)) return fail("unexpected connection field");
-    if (c.type == MenuCommand::DownloadMovieTv && line.size() != 5 + answer.size())
-      return fail("expected only server, item, version, drive path and optional reply id");
-    if ((c.type == MenuCommand::RateMovieTv || c.type == MenuCommand::MarkMovieTv) && !line.contains("value"))
-      return fail("Missing value");
-    for (const auto* key : {"offlineOnly", "fromStart"})
-      if (line.contains(key) && (c.type != MenuCommand::PlayMovieTv || !line[key].is_boolean()))
-        return fail("expected a playback flag");
-    auto movie = std::make_shared<MovieTvPlay>();
-    movie->server = server_json::text(line, "server");
-    movie->item = server_json::text(line, "item");
-    movie->version = server_json::text(line, "version");
-    movie->fromStart = server_json::flag(line, "fromStart");
-    movie->offlineOnly = server_json::flag(line, "offlineOnly");
-    if (movie->offlineOnly && line.size() != 5 + answer.size() + line.count("fromStart"))
-      return fail("expected only server, item, version, playback flags and optional reply id");
-    if (line.contains("playlist") || line.contains("playlistPosition") || line.contains("playlistEntry")) {
-      if (!line.contains("playlistPosition") || !line["playlistPosition"].is_number_unsigned() ||
-          line["playlistPosition"].get<uint64_t>() >= INT_MAX) return fail("Invalid playlist position");
-      movie->playlist = MovieTvPlaylistEntry{server_json::text(line, "playlist"),
-          server_json::text(line, "playlistEntry"), line["playlistPosition"].get<int>()};
-    }
-    c.movie = std::move(movie);
-  }
+  if ((c.type == MenuCommand::PlayMovieTv || c.type == MenuCommand::DownloadMovieTv ||
+       c.type == MenuCommand::RateMovieTv || c.type == MenuCommand::MarkMovieTv ||
+       c.type == MenuCommand::FavoriteMovieTv) && !readMovie(line, c, answer.size()))
+    return fail("invalid movie or TV item fields");
   if (c.type == MenuCommand::Open) {
     c.open.path = std::move(c.path);
     if (const char* error = readOpen(line, c.open)) return fail(error);

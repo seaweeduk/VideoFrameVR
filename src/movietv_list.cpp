@@ -83,13 +83,42 @@ bool MovieTvList::takeLetters() {
 
 // Keep the order, even if a random grid contains the same title twice.
 void MovieTvList::refresh(const MovieTvItem& item) {
-  for (auto& page : pages_)
-    for (auto& row : page.second)
+  using Type = MovieTvItem::Type;
+  bool membershipChanged = false;
+  for (auto it = pages_.begin(); it != pages_.end();) {
+    // A series update doesn't say which episodes changed. Refetch just
+    // the affected windows of mixed lists when they come back into view.
+    bool reload = false;
+    for (auto& row : it->second) {
+      if (item.type == Type::Show && row.type == Type::Episode && row.showId == item.id)
+        reload = true;
       if (row.type == item.type && row.id == item.id) {
+        if ((query_.filters.count("favorites") && !item.favorite) ||
+            (query_.filters.count("watch") &&
+             (row.type == Type::Show || row.watched != item.watched || row.position != item.position)))
+          membershipChanged = true;
         row.watched = item.watched;
+        row.favorite = item.favorite;
         row.position = item.position;
+        row.playCount = item.playCount;
         row.userRating = item.userRating;
       }
+    }
+    if (reload) {
+      cancel();
+      it = pages_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  // A removed match shifts every later server offset. Reload this grid
+  // alone and fetch its new total even if the last match disappeared.
+  if (membershipChanged) {
+    reset(query_);
+    total_.reset();
+    letters_.clear();
+    index_ = Needed{};
+  }
 }
 
 const MovieTvError* MovieTvList::error() const {

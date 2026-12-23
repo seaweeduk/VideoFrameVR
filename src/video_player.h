@@ -69,6 +69,7 @@ class VideoPlayer {
     enum class Reason { Wake, AfterUnload, AfterFree, MissedSeek, Part };
     uint64_t token;
     Reason reason;
+    bool partEnded = false;  // confirmed EOF, not a seek across a boundary
   };
   // Read as often as needed. Only a matching replacement or failure
   // consumes the request. All times outside the input are title seconds.

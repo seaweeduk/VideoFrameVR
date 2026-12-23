@@ -917,8 +917,10 @@ void Menu::Impl::drawOfflineButton(cairo_t* cr, const Button& b, const double in
         if (own->present()) drawOfflineTick(cr, b.x + pad + 12, b.y + 74, 24);
       }
       const double lineX = own->present() ? b.x + pad + 36 : b.x + pad;
-      drawText(cr, line, lineX, b.y + 54, b.x + b.w - pad - lineX, 40, 22, false, false, lineInk.r,
-               lineInk.g, lineInk.b);
+      const double room = b.x + b.w - pad - lineX;
+      if (own->present() && shortened(line, 22, room, 0))
+        line = printed(t.downloaded, driveName(own->root, false).c_str());
+      drawText(cr, line, lineX, b.y + 54, room, 40, 22, false, false, lineInk.r, lineInk.g, lineInk.b);
       return;
     }
     case OfflineLook::None:
@@ -967,7 +969,7 @@ void Menu::Impl::layoutOfflineDialog(DialogLayout& dialog) {
   dialog.button(textButton(base.cancel, Icon::None, close));
   if (dialog_ == Dialog::SaveTo) {
     dialog.title(t.saveToTitle);
-    dialog.line(downloads_.ask.size ? name + " · " + sizeText(downloads_.ask.size) : name, Ink::Strong, 2);
+    dialog.line(downloads_.ask.size ? sizeText(downloads_.ask.size) + " · " + name : name, Ink::Strong, 2);
     // One press picks the drive, remembers it and downloads there.
     const std::vector<Offline::Drive>& drives = offline_->drives();
     if (drives.empty()) return;
@@ -1022,10 +1024,15 @@ void Menu::Impl::layoutOfflineDialog(DialogLayout& dialog) {
   } else if (dialog_ == Dialog::RemoveDownload) {
     const auto* d = byId(*offline_, downloads_.ask.id);
     dialog.title(t.removeTitle);
-    if (d)
-      dialog.line(printed(t.removeWhat, name.c_str(), sizeText(d->size).c_str(),
-                          driveName(d->root, false).c_str()),
-                  Ink::Strong, 2);
+    if (d) {
+      const auto size = sizeText(d->size), drive = driveName(d->root, false);
+      if (shortened(name, DialogLayout::kLineSize, DialogLayout::kWide - 2 * DialogLayout::kPad, 1)) {
+        dialog.line(name, Ink::Strong, 2);
+        dialog.line(size + " · " + drive, Ink::Strong, 1);
+      } else {
+        dialog.line(printed(t.removeWhat, name.c_str(), size.c_str(), drive.c_str()), Ink::Strong, 2);
+      }
+    }
     dialog.line(remote::isRemote(dialogPath_)
                     ? printed(t.removeWarning, serverName(remote::root(dialogPath_)).c_str())
                     : std::string(t.removeWarningLocal),

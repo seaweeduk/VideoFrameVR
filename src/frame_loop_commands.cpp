@@ -318,9 +318,9 @@ void FrameLoop::execute(const MenuCommand& c) {
     // PictureBars
     case MenuCommand::ToggleHideBars:
     // MovieTvServers
-    case MenuCommand::DiscoverMovieTv:
     case MenuCommand::DeleteMovieTv:
     case MenuCommand::PlayMovieTv: case MenuCommand::RateMovieTv: case MenuCommand::MarkMovieTv:
+    case MenuCommand::FavoriteMovieTv: case MenuCommand::DiscoverMovieTv: case MenuCommand::CheckMovieTv:
     case MenuCommand::SetMovieTvStream: case MenuCommand::SetMovieTvMode: case MenuCommand::DownloadMovieTv:
     case MenuCommand::SignInMovieTv: case MenuCommand::ChooseMovieTv: case MenuCommand::CancelMovieTv:
     case MenuCommand::RenameMovieTv: case MenuCommand::RelinkMovieTv:

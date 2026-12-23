@@ -199,7 +199,7 @@ bool serverResource(const json& row) {
 
 }  // namespace
 
-MovieTvResult<MovieTvClient::Candidates> typedServer(const MovieTvLogin& login, const std::string& device) {
+MovieTvResult<MovieTvClient::Candidates> typedServer(const MovieTvLogin::Token& login, const std::string& device) {
   auto base = trimmed(login.address);
   const bool scheme = base.find("://") != base.npos;
   if (!scheme) base = "http://" + base;

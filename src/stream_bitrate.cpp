@@ -45,7 +45,7 @@ std::optional<StreamQuality> StreamBitrate::sample(const PreparedStream& active,
       samples_ = 0;
       total_ = 0;
       // The first interval can straddle a sharp drop. Use the next
-      // two complete Direct Play intervals to size the replacement.
+      // two complete byte-counter intervals to size the replacement.
       if (active.received && !waiting) return {};
     }
     // Native HLS can report adjacent segment reads together. Average
