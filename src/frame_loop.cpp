@@ -385,7 +385,7 @@ bool FrameLoop::submitFrame() {
     const bool depth = !opts.xrTest && roomAsset(scene.environment);
     if (xr.setEyeDepth(depth) || resized) foveation.resized();
     foveation.prepare();
-    if (!eyeTargets.update(depth)) return false;
+    if (!eyeTargets.update(foveation, depth)) return false;
     if (resized)
       std::printf("Eye resolution: %dx%d in %dx%d images, switched in %.2f ms\n", xr.eyeWidth(0),
                   xr.eyeHeight(0), xr.eyeImageWidth(0), xr.eyeImageHeight(0),

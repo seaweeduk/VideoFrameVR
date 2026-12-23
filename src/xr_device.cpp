@@ -3,6 +3,7 @@
 #include "xr_device.h"
 
 #include "platform.h"
+#include "tile_grid.h"
 #include "xr_util.h"
 
 #include <openxr/openxr_platform.h>
@@ -15,12 +16,12 @@
 namespace {
 
 // createVulkanDevice's steps, in order. `instance_`, `systemId_`,
-// `foveationExtensions_` and `gpu` are given and `gpu_` is the device made;
+// `tracking` and `gpu` are given and `gpu_` is the device made;
 // the rest is what a step finds for later ones.
 struct DeviceBuilder {
   XrInstance instance_;
   XrSystemId systemId_;
-  bool foveationExtensions_;
+  XrFoveation tracking;
   const GpuRequirements& gpu;
   GpuDevice& gpu_;
   GpuCapabilities& caps = gpu_.caps;
@@ -51,6 +52,8 @@ struct DeviceBuilder {
       VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_DENSITY_MAP_FEATURES_EXT};
   VkPhysicalDeviceFragmentDensityMapOffsetFeaturesQCOM fdmOffset{
       VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_DENSITY_MAP_OFFSET_FEATURES_QCOM};
+  VkPhysicalDeviceFragmentShadingRateFeaturesKHR rate{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
   VkPhysicalDeviceDescriptorBufferFeaturesEXT descriptorBuffer{
       VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_BUFFER_FEATURES_EXT};
   VkPhysicalDeviceBufferDeviceAddressFeatures deviceAddress{
@@ -70,6 +73,7 @@ struct DeviceBuilder {
   bool findPhysicalDevice();
   bool chooseExtensions();
   bool chooseFeatures();
+  bool chooseAttachmentRate();
   bool chooseVideoFeatures();
   bool makeDevice();
 };
@@ -159,6 +163,9 @@ bool DeviceBuilder::findPhysicalDevice() {
   push.pNext = &driver;
   props2.pNext = &ids;
   vkGetPhysicalDeviceProperties2(gpu_.physical, &props2);
+  caps.vendorId = props.vendorID;
+  caps.deviceId = props.deviceID;
+  caps.driverId = driver.driverID;
   std::printf("Vulkan device: %s (%04x:%08x), %s %s\n", props.deviceName, props.vendorID,
               props.deviceID, driver.driverName, driver.driverInfo);
   if (props.apiVersion < VK_API_VERSION_1_2) {
@@ -245,18 +252,28 @@ bool DeviceBuilder::chooseFeatures() {
   // Foveation: density maps on non-subsampled images, moved by offsets
   // (VK_QCOM_fragment_density_map_offset; the Frame's headers lack the EXT
   // structures, docs/vulkan-renderer.md 2.2).
-  const bool fdmOffered = gpu.foveation && foveationExtensions_ &&
+  const bool fdmOffered = tracking == XrFoveation::TrackedWithMaps &&
                           offers(VK_EXT_FRAGMENT_DENSITY_MAP_EXTENSION_NAME) &&
                           offers(VK_QCOM_FRAGMENT_DENSITY_MAP_OFFSET_EXTENSION_NAME);
   if (fdmOffered) {
+    fdmOffset.pNext = timeline.pNext;
     timeline.pNext = &fdm;
     fdm.pNext = &fdmOffset;
+  }
+  const bool preferRate = kStandaloneHeadset && tracking != XrFoveation::None &&
+                          !gpu.runtimeDensityMaps && knownEyePassTiling(caps);
+  if (preferRate && offers(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME)) {
+    rate.pNext = timeline.pNext;
+    timeline.pNext = &rate;
   }
   vkGetPhysicalDeviceFeatures2(gpu_.physical, &supported);
   if (!timeline.timelineSemaphore) {
     std::fprintf(stderr, "Vulkan: the device lacks timeline semaphores\n");
     return false;
   }
+  // Query both, but only enable one. The feature sets are mutually exclusive.
+  timeline.pNext = nullptr;
+  if (preferRate && chooseAttachmentRate()) return true;
   caps.foveation = fdmOffered && fdm.fragmentDensityMap && fdm.fragmentDensityMapNonSubsampledImages &&
                    fdmOffset.fragmentDensityMapOffset;
   if (caps.foveation) {
@@ -275,9 +292,8 @@ bool DeviceBuilder::chooseFeatures() {
     caps.maxDensityTexelSize = fdmProps.maxFragmentDensityTexelSize;
     caps.foveation = caps.maxDensityTexelSize.width > 0 && caps.maxDensityTexelSize.height > 0;
   }
-  if (gpu.foveation && foveationExtensions_ && !caps.foveation)
+  if (tracking != XrFoveation::None && !caps.foveation)
     std::printf("Foveation: the GPU lacks fragment density maps with offsets\n");
-  timeline.pNext = nullptr;
   if (caps.foveation) {
     deviceExts.push_back(VK_EXT_FRAGMENT_DENSITY_MAP_EXTENSION_NAME);
     deviceExts.push_back(VK_QCOM_FRAGMENT_DENSITY_MAP_OFFSET_EXTENSION_NAME);
@@ -286,6 +302,55 @@ bool DeviceBuilder::chooseFeatures() {
     fdmOffset.pNext = timeline.pNext;
     timeline.pNext = &fdm;
   }
+  return true;
+}
+
+bool DeviceBuilder::chooseAttachmentRate() {
+  if (!rate.attachmentFragmentShadingRate) {
+    std::fprintf(stderr, "Vulkan: VK_KHR_fragment_shading_rate with attachmentFragmentShadingRate required\n");
+    return false;
+  }
+  VkPhysicalDeviceFragmentShadingRatePropertiesKHR limits{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_PROPERTIES_KHR};
+  VkPhysicalDeviceProperties2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+  query.pNext = &limits;
+  vkGetPhysicalDeviceProperties2(gpu_.physical, &query);
+  const auto min = limits.minFragmentShadingRateAttachmentTexelSize;
+  const auto max = limits.maxFragmentShadingRateAttachmentTexelSize;
+  if (min.width > 8 || min.height > 8 || max.width < 8 || max.height < 8) {
+    std::fprintf(stderr, "Vulkan: shading rate attachments need 8x8 texels\n");
+    return false;
+  }
+  VkImageFormatProperties image{};
+  VK_TRY(vkGetPhysicalDeviceImageFormatProperties(
+      gpu_.physical, VK_FORMAT_R8_UINT, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+      VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR, 0, &image));
+  // 1x1 and 2x2 are mandatory. High also needs 4x4 at one sample.
+  const auto getRates = reinterpret_cast<PFN_vkGetPhysicalDeviceFragmentShadingRatesKHR>(
+      vkGetInstanceProcAddr(gpu_.instance, "vkGetPhysicalDeviceFragmentShadingRatesKHR"));
+  uint32_t count = 0;
+  if (!getRates) {
+    std::fprintf(stderr, "Vulkan: vkGetPhysicalDeviceFragmentShadingRatesKHR unavailable\n");
+    return false;
+  }
+  VK_TRY(getRates(gpu_.physical, &count, nullptr));
+  std::vector<VkPhysicalDeviceFragmentShadingRateKHR> rates(
+      count, {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_KHR});
+  VK_TRY(getRates(gpu_.physical, &count, rates.data()));
+  if (std::none_of(rates.begin(), rates.end(), [](const auto& r) {
+        return r.fragmentSize.width == 4 && r.fragmentSize.height == 4 &&
+               (r.sampleCounts & VK_SAMPLE_COUNT_1_BIT);
+      })) {
+    std::fprintf(stderr, "Vulkan: 4x4 fragment shading rate unavailable for single-sample eyes\n");
+    return false;
+  }
+  deviceExts.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
+  rate = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
+  rate.attachmentFragmentShadingRate = VK_TRUE;
+  timeline.pNext = &rate;
+  caps.attachmentRate = true;
+  caps.foveation = true;
+  caps.densityOffsetGranularity = {8, 8};
   return true;
 }
 
@@ -373,9 +438,6 @@ bool DeviceBuilder::makeDevice() {
   caps.nonCoherentAtomSize = props.limits.nonCoherentAtomSize;
   caps.bufferCopyOffsetAlignment = std::max<VkDeviceSize>(4, props.limits.optimalBufferCopyOffsetAlignment);
   caps.maxImageDimension2D = props.limits.maxImageDimension2D;
-  caps.vendorId = props.vendorID;
-  caps.deviceId = props.deviceID;
-  caps.driverId = driver.driverID;
   std::memcpy(caps.deviceUuid, ids.deviceUUID, VK_UUID_SIZE);
   std::memcpy(caps.driverUuid, ids.driverUUID, VK_UUID_SIZE);
   std::memcpy(caps.pipelineCacheUuid, props.pipelineCacheUUID, VK_UUID_SIZE);
@@ -383,7 +445,9 @@ bool DeviceBuilder::makeDevice() {
               caps.maxAnisotropy, caps.maxPushDescriptors,
               caps.timestampValidBits > 0 ? "yes" : "no", caps.memoryBudget ? "yes" : "no",
               caps.mirror ? caps.presentFences ? ", mirror with present fences" : ", mirror" : "");
-  if (caps.foveation)
+  if (caps.attachmentRate)
+    std::printf("Vulkan: KHR fragment shading rate attachment, 8x8 texels\n");
+  else if (caps.foveation)
     std::printf("Vulkan: density maps up to %ux%u px per texel, offsets in steps of %ux%u\n",
                 caps.maxDensityTexelSize.width, caps.maxDensityTexelSize.height,
                 caps.densityOffsetGranularity.width, caps.densityOffsetGranularity.height);
@@ -393,8 +457,8 @@ bool DeviceBuilder::makeDevice() {
 }  // namespace
 
 bool createVulkanDevice(XrInstance instance, XrSystemId systemId, const GpuRequirements& gpu,
-                        bool foveationExtensions, GpuDevice& out) {
-  DeviceBuilder builder{instance, systemId, foveationExtensions, gpu, out};
+                        XrFoveation foveation, GpuDevice& out) {
+  DeviceBuilder builder{instance, systemId, foveation, gpu, out};
   return builder.makeInstance() && builder.findPhysicalDevice() && builder.chooseExtensions() &&
          builder.chooseFeatures() && builder.chooseVideoFeatures() && builder.makeDevice();
 }

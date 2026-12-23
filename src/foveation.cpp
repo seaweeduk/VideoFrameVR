@@ -97,8 +97,9 @@ void Foveation::init(XrContext& xr, FoveationLevel level, const FoveationGaze& g
     if (!apply(level)) std::fprintf(stderr, "Foveation: could not start at %s\n", foveationLevelName(level));
     requested_ = applied_;
   }
-  std::printf("Foveation: %s, %s density maps, sharp area %s\n", foveationLevelName(requested_),
-              xr.appDensityMaps() ? "the app's" : "SteamVR's",
+  std::printf("Foveation: %s, %s, sharp area %s\n", foveationLevelName(requested_),
+              xr.gpuDevice().caps.attachmentRate ? "attachment shading rate" :
+              xr.appDensityMaps() ? "the app's density maps" : "SteamVR's density maps",
               gaze_.mode == FoveationGaze::Tracked  ? "where SteamVR's eye tracking puts it"
               : gaze_.mode == FoveationGaze::Centre ? "straight ahead"
                                                     : "at a fixed point");
@@ -222,6 +223,8 @@ void Foveation::update() {
   for (int i = 0; i < xr_->eyeCount() && i < 2; ++i) {
     offset_[i] = offsetFor(centres[i], xr_->eyeWidth(i), xr_->eyeHeight(i), anchor_[i], granularity_);
     xr_->setDensityOffset(i, offset_[i]);
+    if (xr_->gpuDevice().caps.attachmentRate)
+      xr_->setRateCentre(i, {anchor_[i].x + offset_[i].x, anchor_[i].y + offset_[i].y});
     centre_[i][0] = centres[i][0];
     centre_[i][1] = centres[i][1];
   }
@@ -270,7 +273,8 @@ std::string Foveation::report() {
     std::snprintf(buf, sizeof(buf),
                   "level=%s map=%s grid=%s sharp=%s sharp_bins=%d ring=%s outside=%d centre_bins_1_2_4=%u,%u,%u/%u,%u,%u gaze=%s gaze_valid=%.0f%% centre=%.2f,%.2f "
                   "fov_cpu_ms=%.3f max %.3f fov_errors=%d malformed=%d",
-                  foveationLevelName(applied_), xr_->appDensityMaps() ? "app" : "steamvr", gridText,
+                  foveationLevelName(applied_), xr_->gpuDevice().caps.attachmentRate ? "rate"
+                                               : xr_->appDensityMaps() ? "app" : "steamvr", gridText,
                   sharpText, drawnSharpBins_, drawnRing_ ? "on" : "off", drawnOutside_,
                   bins_[0][0], bins_[0][1], bins_[0][2], bins_[1][0], bins_[1][1], bins_[1][2],
                   gaze_.mode == FoveationGaze::Tracked  ? "tracked"

@@ -1,7 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-#ifdef FRAGMENT_DENSITY
-#extension GL_EXT_fragment_invocation_density : require
+#ifdef FRAGMENT_SIZE
+#include "fragment_size.glsl"
 #endif
 
 // SteamVR's environment, recreated (SceneRenderer::drawAurora): light shafts
@@ -10,9 +10,8 @@
 // colours of aurora.glsl, and with the screen's light on the tiles
 // (ScreenLight). Behind everything else, with background.vert's view ray.
 // SteamVR draws these in that order, the stars added and the tiles over all.
-// Built again with FRAGMENT_DENSITY for a device with density maps
-// (Pipelines), where a coarse fragment keeps the tiles' outline and the far
-// floor's lines as fine as at full rate.
+// The FRAGMENT_SIZE variants keep the tiles' outline and the far floor's
+// lines as fine in a coarse fragment as at full rate.
 
 #include "common.glsl"
 #include "aurora.glsl"
@@ -113,8 +112,8 @@ vec2 gridCell(vec2 p, vec2 footprint) {
 // display pixel averages its display pixels' (displayPixels()).
 float gridShade(vec2 p, vec2 dx, vec2 dy) {
   vec2 cell;
-#ifdef FRAGMENT_DENSITY
-  if (gl_FragSizeEXT != ivec2(1)) {
+#ifdef FRAGMENT_SIZE
+  if (fragmentSize() != ivec2(1)) {
     DisplayPixels d = displayPixels(dx, dy);
     vec2 at = p + d.first;
     cell = vec2(0.0);
@@ -196,8 +195,8 @@ void main() {
         if (f >= 1.0) {
           FloorTile t = wholeTile(i, f);
           float edgeShade;
-#ifdef FRAGMENT_DENSITY
-          if (gl_FragSizeEXT != ivec2(1))
+#ifdef FRAGMENT_SIZE
+          if (fragmentSize() != ivec2(1))
             edgeShade = coarseOutline(p - t.centre, dx, dy, t.halfSize);
           else
 #endif

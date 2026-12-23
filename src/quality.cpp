@@ -75,7 +75,6 @@ bool Quality::createEyeImages(GpuContext& gpu, bool foveationAsked) {
   else
     std::printf("Eye resolution: 1x is the runtime's recommended %dx%d per eye\n",
                 xr.recommendedEyeWidth(), xr.recommendedEyeHeight());
-  xr.preferAppDensityMaps(!opts.runtimeDensityMaps);
   if (!xr.createEyeImages(gpu, kPanelWidth, kPanelHeight, askedScale(), kInstantResolution / 100.0f))
     return false;
   if (foveationAsked && !xr.foveated()) {
@@ -296,7 +295,7 @@ bool Quality::beforeWaitFrame(EyeTargets& eyeTargets) {
     matchPreset();
     saveSettings(settings);
     foveation.prepare();
-    if (!eyeTargets.update()) return false;
+    if (!eyeTargets.update(foveation)) return false;
   }
   return true;
 }

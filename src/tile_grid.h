@@ -18,6 +18,8 @@ struct TileGrid {
   bool known() const { return binWidth > 0 && binHeight > 0; }
 };
 
+bool knownEyePassTiling(const GpuCapabilities& caps);
+
 // The bins of EyeTargets' foveated pass (one 4-byte colour attachment at
 // one sample, optional D16, a density map with offsets) at width × height on
 // this GPU; unknown on a GPU without an entry.

@@ -74,8 +74,8 @@ float tileOutline(vec2 inside, vec2 pixels, float halfSize) {
   return (1.0 - line.x) * (1.0 - line.y);
 }
 
-#ifdef FRAGMENT_DENSITY
-// A fragment wider than a display pixel (a density map's coarse regions)
+#ifdef FRAGMENT_SIZE
+// A fragment wider than a display pixel in a coarse region
 // along two axes, dx and dy its derivatives along them: on each, a display
 // pixel's footprint, the first of n display pixels across the fragment
 // (around its middle, at 0) and the step to the next. What a fine line
@@ -91,10 +91,10 @@ struct DisplayPixels {
 
 DisplayPixels displayPixels(vec2 dx, vec2 dy) {
   DisplayPixels d;
-  vec2 size = vec2(gl_FragSizeEXT);
+  ivec2 size = fragmentSize();
   d.footprint = max(abs(dx) / size.x + abs(dy) / size.y, vec2(1e-6));
   vec2 span = abs(dx) + abs(dy) - d.footprint;  // from the first one's middle to the last's
-  d.n = max(gl_FragSizeEXT.x, gl_FragSizeEXT.y);
+  d.n = max(size.x, size.y);
   d.first = -0.5 * span;
   d.step = span / float(d.n - 1);
   return d;
@@ -138,8 +138,8 @@ FloorTile tileAt(vec2 p, vec2 dx, vec2 dy, out float coverage, out float edgeSha
   vec2 covered = mix(vec2(1.0), clamp(inside / reach + 0.5, 0.0, 1.0), clamp(gap / reach, 0.0, 1.0));
   float area = (2.0 * t.halfSize / kTilePitch) * (2.0 * t.halfSize / kTilePitch);
   coverage = mix(covered.x * covered.y, area, clamp(max(reach.x, reach.y) / kTilePitch - 0.5, 0.0, 1.0));
-#ifdef FRAGMENT_DENSITY
-  if (gl_FragSizeEXT != ivec2(1)) {
+#ifdef FRAGMENT_SIZE
+  if (fragmentSize() != ivec2(1)) {
     edgeShade = coarseOutline(q, toTile * dx, toTile * dy, t.halfSize);
     return t;
   }

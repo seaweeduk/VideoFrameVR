@@ -254,6 +254,7 @@ class Pipelines {
 
   VkPipeline get(Id id, EyePass pass) const { return pipelines_[id].get(pass); }
   VkPipeline foveation(EyePass pass) const { return foveation_.get(pass); }
+  VkPipeline screenDepth() const { return screenDepth_; }
   VkPipelineLayout layout() const { return layout_; }
   VkSampler sampler(SamplerId id) const { return samplers_[id]; }
 
@@ -375,6 +376,7 @@ class Pipelines {
   VkPipelineLayout keyLayout_ = VK_NULL_HANDLE;
   Variants pipelines_[kCount];
   Variants foveation_;
+  VkPipeline screenDepth_ = VK_NULL_HANDLE;
   VkRenderPass eyePass_ = VK_NULL_HANDLE, plainEyePass_ = VK_NULL_HANDLE;
   VkRenderPass roomPass_ = VK_NULL_HANDLE, plainRoomPass_ = VK_NULL_HANDLE;
   VkRenderPass distancePass_ = VK_NULL_HANDLE;

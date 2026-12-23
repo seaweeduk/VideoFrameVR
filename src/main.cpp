@@ -271,6 +271,7 @@ int run(Options opts) {
   // Foveation on the Frame, or where it is asked for (and then must work).
   const bool foveationAsked = opts.foveationSet && opts.foveation != FoveationLevel::Off;
   requirements.foveation = kStandaloneHeadset || foveationAsked;
+  requirements.runtimeDensityMaps = opts.runtimeDensityMaps;
   // The Frame's decoder frames, sampled by the eyes (docs/vulkan-renderer.md 11).
   requirements.directVideo = platform.directVideo;
 

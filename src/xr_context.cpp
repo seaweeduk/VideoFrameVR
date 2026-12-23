@@ -33,13 +33,6 @@ constexpr float kFarZ = 300.0f;
 constexpr XrDuration kImageWaitTimeout = 1'000'000'000;
 constexpr int kImageWaitTries = 5;
 
-// Foveation (docs/vulkan-renderer.md, 5.1): used only if the runtime offers
-// every one.
-const char* const kFoveationExtensions[] = {
-    XR_FB_FOVEATION_EXTENSION_NAME,           XR_FB_FOVEATION_CONFIGURATION_EXTENSION_NAME,
-    XR_FB_SWAPCHAIN_UPDATE_STATE_EXTENSION_NAME, XR_FB_FOVEATION_VULKAN_EXTENSION_NAME,
-    XR_META_FOVEATION_EYE_TRACKED_EXTENSION_NAME, XR_META_VULKAN_SWAPCHAIN_CREATE_INFO_EXTENSION_NAME};
-
 // Launch-dashboard dismissal and environment isolation credited to FramePlayerX,
 // Copyright 2026 remotesojourner, Apache-2.0. Upstream: crates/fp-xr/src/context.rs
 // and session.rs at 8d95bab648c057cf53a0d56c65970e3c0a72dc59.
@@ -127,12 +120,23 @@ bool XrContext::init(const GpuRequirements& gpu) {
   if (presenceExtension_) enabledExts.push_back(XR_EXT_USER_PRESENCE_EXTENSION_NAME);
   refreshExtension_ = refreshDiagnostic_ && offered(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
   if (refreshExtension_) enabledExts.push_back(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
+  preferAppMaps_ = !gpu.runtimeDensityMaps;
+  XrFoveation tracking = XrFoveation::None;
   if (gpu.foveation) {
-    foveationExtensions_ = std::all_of(std::begin(kFoveationExtensions),
-                                       std::end(kFoveationExtensions), offered);
-    if (foveationExtensions_)
-      enabledExts.insert(enabledExts.end(), std::begin(kFoveationExtensions),
-                         std::end(kFoveationExtensions));
+    const char* const required[] = {
+        XR_FB_FOVEATION_EXTENSION_NAME, XR_FB_FOVEATION_CONFIGURATION_EXTENSION_NAME,
+        XR_FB_SWAPCHAIN_UPDATE_STATE_EXTENSION_NAME, XR_META_FOVEATION_EYE_TRACKED_EXTENSION_NAME};
+    if (std::all_of(std::begin(required), std::end(required), offered)) {
+      enabledExts.insert(enabledExts.end(), std::begin(required), std::end(required));
+      tracking = XrFoveation::Tracked;
+      // Vulkan chooses the method later, once we know the physical GPU.
+      if (offered(XR_FB_FOVEATION_VULKAN_EXTENSION_NAME) &&
+          offered(XR_META_VULKAN_SWAPCHAIN_CREATE_INFO_EXTENSION_NAME)) {
+        enabledExts.push_back(XR_FB_FOVEATION_VULKAN_EXTENSION_NAME);
+        enabledExts.push_back(XR_META_VULKAN_SWAPCHAIN_CREATE_INFO_EXTENSION_NAME);
+        tracking = XrFoveation::TrackedWithMaps;
+      }
+    }
   }
   XrInstanceCreateInfo instanceInfo{XR_TYPE_INSTANCE_CREATE_INFO};
   // SteamVR derives its app key from this name; keep it free of spaces.
@@ -195,7 +199,7 @@ bool XrContext::init(const GpuRequirements& gpu) {
       gazeProps.next = systemProps.next;
       systemProps.next = &gazeProps;
     }
-    if (foveationExtensions_) {
+    if (tracking != XrFoveation::None) {
       foveationProps.next = systemProps.next;
       systemProps.next = &foveationProps;
     }
@@ -209,21 +213,22 @@ bool XrContext::init(const GpuRequirements& gpu) {
                 : presenceProps.supportsUserPresence ? "available (XR_EXT_user_presence)"
                                                      : "not supported by this headset");
     // Its extensions alone do not say the headset can do it.
-    if (foveationExtensions_ && !foveationProps.supportsFoveationEyeTracked) {
+    if (tracking != XrFoveation::None && !foveationProps.supportsFoveationEyeTracked) {
       std::printf("Foveation: this headset has no eye-tracked foveation\n");
-      foveationExtensions_ = false;
+      tracking = XrFoveation::None;
     }
   }
-  if (gpu.foveation && foveationExtensions_) {
+  if (tracking != XrFoveation::None) {
     auto proc = [&](const char* name, auto& fn) {
       return XR_SUCCEEDED(xrGetInstanceProcAddr(instance_, name,
                                                 reinterpret_cast<PFN_xrVoidFunction*>(&fn))) &&
              fn != nullptr;
     };
-    foveationExtensions_ = proc("xrCreateFoveationProfileFB", createFoveationProfile_) &&
-                           proc("xrDestroyFoveationProfileFB", destroyFoveationProfile_) &&
-                           proc("xrUpdateSwapchainFB", updateSwapchain_) &&
-                           proc("xrGetFoveationEyeTrackedStateMETA", getFoveationState_);
+    if (!proc("xrCreateFoveationProfileFB", createFoveationProfile_) ||
+        !proc("xrDestroyFoveationProfileFB", destroyFoveationProfile_) ||
+        !proc("xrUpdateSwapchainFB", updateSwapchain_) ||
+        !proc("xrGetFoveationEyeTrackedStateMETA", getFoveationState_))
+      tracking = XrFoveation::None;
   } else if (gpu.foveation) {
     std::printf("Foveation: the OpenXR runtime does not offer it\n");
   }
@@ -232,7 +237,7 @@ bool XrContext::init(const GpuRequirements& gpu) {
               controllerModels_.available() ? "offered (XR_EXT_interaction_render_model)"
                                             : "not offered by the OpenXR runtime");
 
-  if (!createVulkanDevice(instance_, systemId_, gpu, foveationExtensions_, gpu_)) return false;
+  if (!createVulkanDevice(instance_, systemId_, gpu, tracking, gpu_)) return false;
 
   XrGraphicsBindingVulkan2KHR binding{XR_TYPE_GRAPHICS_BINDING_VULKAN2_KHR};
   binding.instance = gpu_.instance;
@@ -365,16 +370,17 @@ float XrContext::fittingScale(float scale, int baseWidth, int baseHeight,
 
 bool XrContext::createSwapchain(int width, int height, bool foveated, Swapchain& out) const {
   XrSwapchainCreateInfo info{XR_TYPE_SWAPCHAIN_CREATE_INFO};
-  // Foveated: with the runtime's density maps, and made so their offsets can
-  // move the sharp area (without the flag a moved one leaves an unrendered
-  // band, docs/frame-plan.md W11).
+  // Zero FB flags keep the tracked profile on an ordinary colour swapchain.
+  const bool density = foveated && !gpu_.caps.attachmentRate;
   XrSwapchainCreateInfoFoveationFB foveation{XR_TYPE_SWAPCHAIN_CREATE_INFO_FOVEATION_FB};
-  foveation.flags = XR_SWAPCHAIN_CREATE_FOVEATION_FRAGMENT_DENSITY_MAP_BIT_FB;
   XrVulkanSwapchainCreateInfoMETA vulkanInfo{XR_TYPE_VULKAN_SWAPCHAIN_CREATE_INFO_META};
-  vulkanInfo.additionalCreateFlags = VK_IMAGE_CREATE_FRAGMENT_DENSITY_MAP_OFFSET_BIT_QCOM;
-  if (foveated) {
+  if (density) {
+    foveation.flags = XR_SWAPCHAIN_CREATE_FOVEATION_FRAGMENT_DENSITY_MAP_BIT_FB;
+    vulkanInfo.additionalCreateFlags = VK_IMAGE_CREATE_FRAGMENT_DENSITY_MAP_OFFSET_BIT_QCOM;
     vulkanInfo.next = &foveation;
     info.next = &vulkanInfo;
+  } else if (foveated) {
+    info.next = &foveation;
   }
   // SteamVR samples the images when copying them to its compositor, so
   // SAMPLED is required even though we only write to them.
@@ -395,9 +401,9 @@ bool XrContext::createSwapchain(int width, int height, bool foveated, Swapchain&
   uint32_t imageCount = 0;
   XR_TRY(xrEnumerateSwapchainImages(out.handle, 0, &imageCount, nullptr));
   std::vector<XrSwapchainImageVulkan2KHR> images(imageCount, {XR_TYPE_SWAPCHAIN_IMAGE_VULKAN2_KHR});
-  std::vector<XrSwapchainImageFoveationVulkanFB> maps(imageCount,
-                                                      {XR_TYPE_SWAPCHAIN_IMAGE_FOVEATION_VULKAN_FB});
-  if (foveated)
+  std::vector<XrSwapchainImageFoveationVulkanFB> maps(density ? imageCount : 0,
+                                                     {XR_TYPE_SWAPCHAIN_IMAGE_FOVEATION_VULKAN_FB});
+  if (density)
     for (uint32_t i = 0; i < imageCount; ++i) images[i].next = &maps[i];
   XR_TRY(xrEnumerateSwapchainImages(out.handle, imageCount, &imageCount,
                                     reinterpret_cast<XrSwapchainImageBaseHeader*>(images.data())));
@@ -412,7 +418,7 @@ bool XrContext::createSwapchain(int width, int height, bool foveated, Swapchain&
     VkImageView v = VK_NULL_HANDLE;
     VK_TRY(vkCreateImageView(gpu_.device, &view, nullptr, &v));
     out.views.push_back(v);
-    if (!foveated) continue;
+    if (!density) continue;
     // The map must cover the image at the GPU's coarsest texel.
     const VkExtent2D texel = gpu_.caps.maxDensityTexelSize;
     if (maps[i].image == VK_NULL_HANDLE ||
@@ -532,6 +538,11 @@ bool XrContext::createAppDensityMap(const Swapchain& sc, AppMap& map) {
 // so nothing waits.
 bool XrContext::drawDensityMaps(const std::function<void(int eye, const DensityMapPixels&)>& draw) {
   if (!appMaps_) return false;
+  if (gpu_.caps.attachmentRate) {
+    // The rate textures belong to the framebuffers. Only their contents change.
+    for (int eye = 0; eye < eyeCount(); ++eye) draw(eye, {});
+    return true;
+  }
   std::vector<AppMap> made(swapchains_.size());
   bool ok = true;
   for (size_t i = 0; ok && i < swapchains_.size(); ++i) {
@@ -591,9 +602,11 @@ bool XrContext::createEyeImages(GpuContext& gpu, int baseWidth, int baseHeight, 
   // switching between them never waits for new images.
   imageScale_ = holds(capScale_, activeScale_) ? capScale_ : activeScale_;
 
-  // Foveated if all of it can be had, else as plain images.
+  // After device creation the two methods cannot be exchanged. If tracked
+  // swapchains fail, both can still draw ordinary full-detail images.
+  const bool useRate = gpu_.caps.attachmentRate;
   for (const bool foveated : {true, false}) {
-    if (foveated && !(foveationExtensions_ && gpu_.caps.foveation)) continue;
+    if (foveated && !gpu_.caps.foveation) continue;
     bool made = true;
     for (const auto& cv : configViews_) {
       Swapchain sc;
@@ -615,6 +628,15 @@ bool XrContext::createEyeImages(GpuContext& gpu, int baseWidth, int baseHeight, 
       if (foveated_) {
         tileGrid_ = eyePassTileGrid(gpu_.caps, static_cast<uint32_t>(swapchains_[0].width),
                                     static_cast<uint32_t>(swapchains_[0].height));
+        if (useRate) {
+          // Both eyes copy from one pattern. Only the tracked centres differ.
+          foveated_ = tileGrid_.known() && swapchains_.size() == 2 &&
+                      eyeWidth(0) == eyeWidth(1) && eyeHeight(0) == eyeHeight(1) &&
+                      setFoveationLevel(FoveationLevel::High);
+          appMaps_ = foveated_;
+          if (!foveated_) std::printf("Foveation: no tracked shading rates; drawing at full detail\n");
+          break;
+        }
         appMaps_ = preferAppMaps_ && tileGrid_.known();
         if (appMaps_)
           appMaps_ = drawDensityMaps(
@@ -632,7 +654,7 @@ bool XrContext::createEyeImages(GpuContext& gpu, int baseWidth, int baseHeight, 
     for (auto& sc : swapchains_) destroySwapchain(sc);
     swapchains_.clear();
     if (!foveated) return false;
-    std::printf("Foveation: the eye images could not have density maps; made without\n");
+    std::printf("Foveation: could not make tracked eye images; trying plain images\n");
   }
 
   std::printf("OpenXR: %zu views, %dx%d per eye in %dx%d images, %s swapchain of %zu images, %.2f times %s%s\n",
@@ -644,7 +666,7 @@ bool XrContext::createEyeImages(GpuContext& gpu, int baseWidth, int baseHeight, 
               swapchains_.empty() ? size_t{0} : swapchains_[0].images.size(),
               activeScale_, baseWidth > 0 ? "the panel" : "the recommended size",
               foveated_ ? ", foveated" : "");
-  if (foveated_)
+  if (foveated_ && !useRate)
     std::printf("  density maps %ux%u (%s, %.0f px per texel)\n", densityMapSize(0).width,
                 densityMapSize(0).height, appMaps_ ? "the app's" : "SteamVR's",
                 appMaps_ ? static_cast<double>(swapchains_[0].appMap.pixels.texel)
@@ -1100,9 +1122,11 @@ const EyeFrame* XrContext::acquireEyes() {
     e.height = sc.height;
     e.area = sc.area;
     const std::vector<VkImageView>& maps = densityMapViews(static_cast<int>(i));
-    const bool density = foveated_ && useDensityMaps_ && index < maps.size();
-    e.densityMap = density ? maps[index] : VK_NULL_HANDLE;
-    e.densityOffset = density ? sc.densityOffset : VkOffset2D{};
+    const bool active = foveated_ && useDensityMaps_;
+    e.densityMap = active && index < maps.size() ? maps[index] : VK_NULL_HANDLE;
+    e.useRate = active && gpu_.caps.attachmentRate;
+    e.densityOffset = (e.densityMap || e.useRate) ? sc.densityOffset : VkOffset2D{};
+    e.rateCentre = e.useRate ? sc.rateCentre : VkOffset2D{};
   }
   eyeFrame_.count = static_cast<int>(swapchains_.size());
   return &eyeFrame_;

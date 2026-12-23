@@ -515,6 +515,7 @@ foreach(shader IN ITEMS
     bars_probe.frag
     hdr_peak_reduce.frag
     sky.frag
+    room_clear.frag
     room.vert
     room.frag
     hills.vert
@@ -566,8 +567,8 @@ endforeach()
 # by +): the screen with sharpening, for Q10C decoder frames (Pipelines,
 # DirectDepth, BarsProbe, DirectVideo's stills; the colour key's distances
 # too), Q08C ones' depth patch (DirectDepth), bars probe (BarsProbe) and
-# the surround with the colour key (Pipelines); and SteamVR's environment
-# reading the fragment size where there are density maps (Pipelines). The
+# the surround with the colour key (Pipelines); and separate fragment size
+# built-ins for density maps and shading rate attachments (Pipelines). The
 # other variants of surround.frag and screen.frag are specialization
 # constants (Pipelines).
 foreach(variant
@@ -607,7 +608,9 @@ foreach(variant
     hdr_peak:hdr_peak.frag:HDR
     hdr_peak_tp10:hdr_peak.frag:HDR+TP10
     still_tp10:still.frag:TP10
-    aurora_fdm:aurora.frag:FRAGMENT_DENSITY)
+    aurora_fdm:aurora.frag:FRAGMENT_SIZE
+    aurora_fsr:aurora.frag:FRAGMENT_SIZE+ATTACHMENT_RATE
+    foveation_fsr:foveation.frag:ATTACHMENT_RATE)
   string(REPLACE ":" ";" parts ${variant})
   list(GET parts 0 name)
   list(GET parts 1 shader)

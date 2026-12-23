@@ -27,7 +27,16 @@ const TilingEntry kEntries[] = {
 
 uint32_t roundUp(uint32_t v, uint32_t step) { return (v + step - 1) / step * step; }
 
+const TilingEntry* tiling(const GpuCapabilities& caps) {
+  for (const auto& e : kEntries)
+    if (e.vendorId == caps.vendorId && e.deviceId == caps.deviceId && e.driver == caps.driverId)
+      return &e;
+  return nullptr;
+}
+
 }  // namespace
+
+bool knownEyePassTiling(const GpuCapabilities& caps) { return tiling(caps) != nullptr; }
 
 // Turnip's choice (tu_tiling_config_update_tile_layout in tu_util.cc): of
 // the bin widths its alignment allows, the one giving the fewest bins, bins
@@ -35,11 +44,9 @@ uint32_t roundUp(uint32_t v, uint32_t step) { return (v + step - 1) / step * ste
 // Upstream judges the shape before evening out the bins' height; the
 // Frame's driver matched only when judged after.
 TileGrid eyePassTileGrid(const GpuCapabilities& caps, uint32_t width, uint32_t height, bool depth) {
-  const auto entry = std::find_if(std::begin(kEntries), std::end(kEntries), [&](const TilingEntry& e) {
-    return e.vendorId == caps.vendorId && e.deviceId == caps.deviceId && e.driver == caps.driverId;
-  });
+  const auto* entry = tiling(caps);
   TileGrid grid;
-  if (entry == std::end(kEntries) || width == 0 || height == 0) return grid;
+  if (!entry || width == 0 || height == 0) return grid;
   const TilingEntry& e = *entry;
   // Estimate the room pass from the same tile budget. D16 costs two
   // more bytes per pixel even though the GPU discards it after the pass.
