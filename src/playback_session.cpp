@@ -319,7 +319,7 @@ void PlaybackSession::step(int step, bool atEnd) {
     return;
   }
   const bool shuffle = afterVideo() == AfterVideo::Shuffle && !isPhotoFile(running.currentFile);
-  // Opened from a list in the menu (Stash's scenes): through that list.
+  // Opened from a list in the menu (Pinned or Stash): through that list.
   std::string next;
   if (!menu.listNeighbor(request_.path, step, next, {shuffle ? shuffleSeed : 0, playStart, atEnd})) {
     const int steps = neighbor && neighbor->why == For::Step && !replaced ? neighbor->step + step : step;
@@ -339,6 +339,7 @@ void PlaybackSession::step(int step, bool atEnd) {
 }
 
 void PlaybackSession::openedByHand(const MenuCommand& c) {
+  fromPinned = c.type == MenuCommand::OpenFile && c.value == 1;
   if (listShuffle != (c.option == 1)) {
     listShuffle = c.option == 1;
     applyAfterVideo();
@@ -542,8 +543,9 @@ void PlaybackSession::pollFailure(bool locked, RelayLink& relay) {
   }
   // A Stash scene's file on a server that doesn't play plays from Stash's
   // stream instead (once: the stream is no server's file), if that serves it.
-  // Not a local video failure: the stream is the same video.
-  if (player.failed() && !player.decoderRefused() && !player.gpuMemoryFailed() &&
+  // Pinned plays only files and their downloads, even if the share went
+  // away after listing. Leave the failure visible in that case.
+  if (player.failed() && !fromPinned && !player.decoderRefused() && !player.gpuMemoryFailed() &&
       remote::isRemote(running.currentFile) && stash && stash->catalog())
     if (const int i = stash->catalog()->sceneByPath(running.currentFile); i >= 0) {
       const StashScene& scene = stash->catalog()->scenes()[i];
@@ -673,6 +675,7 @@ void PlaybackSession::poll(bool locked) {
   if (!startFile.empty() && (!isStashScene(startFile) || (stash && stash->catalog()))) {
     open({startFile});
     startShuffle();
+    fromPinned = false;
     startFile.clear();
   }
   if (neighbor && neighbor->found.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {

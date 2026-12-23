@@ -835,7 +835,7 @@ struct SetupStrings {
   const char* foldersAdded;  // printf: how many
   const char* appearAsFound;
   const char* addMore;
-  // The Library once setup has ended: the banner (the quality preset in
+  // Pinned once setup has ended: the banner (the quality preset in
   // effect, and where to change it) ...
   const char* allSetFrame;    // High on the Steam Frame
   const char* allSetDesktop;  // Balanced elsewhere
@@ -1770,10 +1770,10 @@ struct Strings {
   const char* menuDepthHint;
   const char* menuNearest;
   const char* menuNearestHint;
-  const char* library;  // the library view
+  const char* library;  // Pinned, the videos in pinned folders
   const char* tipSearchLibrary;
   const char* libraryEmpty;
-  const char* libraryEmptyStash;  // ... under it with Stash on, before its first catalog
+  const char* libraryEmptyStash;  // ... where to find scenes when synced
   const char* libraryNoMatches;  // printf format: the search words
   const char* libraryShowsNone;  // what Show leaves of the videos is nothing
   const char* lengthColumn;      // the File explorer's and the Library's lists' Length heading
@@ -1792,7 +1792,7 @@ struct Strings {
   const char* tipShuffleVideos;
   const char* libraryNoPinsTitle;
   const char* libraryNoPinsText;
-  const char* libraryNoPinsStash;  // ... with Stash on, before its first catalog
+  const char* libraryNoPinsStash;  // ... with Stash on
   const char* openFileExplorer;
   const char* screenDistance;
   const char* screenSize;       // its height, from bottom to top

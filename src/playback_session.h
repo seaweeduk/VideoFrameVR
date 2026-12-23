@@ -286,6 +286,7 @@ class PlaybackSession {
   // new order each time it starts.
   AfterVideo afterChosen;
   bool listShuffle = false;
+  bool fromPinned = false;  // follows the playing list, even after browsing elsewhere
   std::string playStart, playStartFile;
   std::random_device seedSource;
   uint64_t shuffleSeed = 0;

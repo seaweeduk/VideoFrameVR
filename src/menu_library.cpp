@@ -7,20 +7,19 @@
 #include "menu_stash_covers.h"
 #include "platform.h"
 #include "stash.h"
-#include "stash_stream.h"
 
 #include <filesystem>
 #include <unordered_set>
 
 namespace fs = std::filesystem;
 
-// The library view: every video in the pinned folders and their subfolders,
+// Pinned: every video in the pinned folders and their subfolders,
 // played or not, with the same list and gallery, live search and sorting as
 // a folder; it starts on Date added, newest first. It is made from the
 // library index's memory (library_index.h), so it opens at once. What a
 // look finds comes in batches as it goes, the row pointed at (else the top
-// one) staying where it is. While Stash is on, its scenes are in it too,
-// once each: one with a file in the pins is that file's row.
+// one) staying where it is. Stash can supply titles, covers and previews
+// for these files just as in the file browser.
 
 bool Menu::Impl::noPins() const {
   return navigation_.places.ready() && std::none_of(navigation_.places.places().begin(), navigation_.places.places().end(),
@@ -61,75 +60,20 @@ const std::shared_ptr<const StashCatalog>& Menu::Impl::stashCatalog() const {
   return stashCovers_ ? stashCovers_->stash().catalog() : none;
 }
 
-// Whether the scenes listed are from another catalog than Stash's now.
-bool Menu::Impl::libraryCatalogChanged() const {
-  const auto& catalog = stashCatalog();
-  return libraryPage_.catalog.owner_before(catalog) || catalog.owner_before(libraryPage_.catalog);
-}
-
-// After the files in the pins: Stash's scenes with none of them, each where
-// it plays from (stashSceneLocation()), added when it was added to Stash. A
-// file in the pins is a scene's by its path, else by the oshash the library
-// knows for it, else by its name and size (the same file through a mount
-// and SMB or SFTP, or with Stash's folder not mapped to it).
-void Menu::Impl::addLibraryScenes() {
-  const auto& catalog = stashCatalog();
-  libraryPage_.catalog = catalog;
-  if (!catalog) return;
-  const std::vector<StashScene>& scenes = catalog->scenes();
-  std::vector<char> pinned(scenes.size());
-  std::unordered_map<std::string, int> byFile;
-  auto fileKey = [](const std::string& name, uint64_t size) { return name + '/' + std::to_string(size); };
-  for (const LibraryItem& item : libraryPage_.items) {
-    int i = catalog->sceneByPath(item.path);
-    if (i < 0 && library_) {
-      const std::string oshash = library_->oshashOf(item.path);
-      if (!oshash.empty()) i = catalog->sceneByOshash(oshash);
-    }
-    if (i < 0) {
-      if (byFile.empty())
-        for (size_t k = 0; k < scenes.size(); ++k)
-          byFile.emplace(fileKey(scenes[k].fileName(), scenes[k].size), static_cast<int>(k));
-      const auto it = byFile.find(fileKey(fs::path(item.path).filename().string(), item.entry.size));
-      if (it != byFile.end()) i = it->second;
-    }
-    if (i >= 0) pinned[i] = 1;
-  }
-  for (size_t i = 0; i < scenes.size(); ++i) {
-    if (pinned[i] || stashCovers_->stash().hidden(scenes[i].id)) continue;
-    const StashScene& s = scenes[i];
-    LibraryItem item;
-    item.path = stashSceneLocation(s);
-    item.scene = true;
-    item.oshash = s.oshash;
-    item.entry.directory = false;
-    item.entry.size = s.size;
-    item.entry.modified = s.modified;
-    item.addedAt = s.createdAt;
-    if (library_) {
-      item.record = library_->record(item.path);
-      item.id = item.record.id;
-    }
-    libraryPage_.items.push_back(std::move(item));
-  }
-}
-
 void Menu::Impl::loadLibrary() {
   libraryPage_.items.clear();
   if (index_)
     for (const auto& [path, file] : index_->files()) libraryPage_.items.push_back(libraryItem(path, file));
-  addLibraryScenes();
   if (library_) libraryPage_.generation = library_->generation();
   placeLibraryItems();
   sortLibrary();
 }
 
-// Files a look (or a folder listing) found new, changed or gone, and
-// Stash's scenes again (one may be among them, or the catalog changed).
+// Files a look (or a folder listing) found new, changed or gone.
 // New ones go in their place in the order; the row pointed at, else the top
 // one, stays where it is on the screen.
 void Menu::Impl::libraryFilesChanged(const std::vector<std::string>& changed,
-                               const std::vector<std::string>& removed) {
+                                     const std::vector<std::string>& removed) {
   // The library's records of new files, and moved ones found by their size.
   if (library_ && !changed.empty()) {
     std::vector<FolderListing::Entry> entries;
@@ -161,30 +105,25 @@ void Menu::Impl::libraryFilesChanged(const std::vector<std::string>& changed,
     }
   }
 
-  const bool scenes =
-      libraryCatalogChanged() || (stashCatalog() && (!changed.empty() || !removed.empty()));
   std::unordered_set<std::string> drop(removed.begin(), removed.end());
   drop.insert(changed.begin(), changed.end());
-  libraryPage_.items.erase(std::remove_if(libraryPage_.items.begin(), libraryPage_.items.end(),
-                                     [&](const LibraryItem& item) {
-                                       return item.scene ? scenes : drop.count(item.path) > 0;
-                                     }),
-                      libraryPage_.items.end());
-  const size_t kept = libraryPage_.items.size();
+  auto& items = libraryPage_.items;
+  items.erase(std::remove_if(items.begin(), items.end(),
+                             [&](const LibraryItem& item) { return drop.count(item.path) > 0; }),
+              items.end());
+  const size_t kept = items.size();
   for (const std::string& path : changed)
-    libraryPage_.items.push_back(libraryItem(path, index_->files().at(path)));
-  if (scenes) addLibraryScenes();
+    items.push_back(libraryItem(path, index_->files().at(path)));
   placeLibraryItems();
-  const auto added = libraryPage_.items.begin() + static_cast<long>(kept);
-  for (auto it = added; it != libraryPage_.items.end(); ++it) {
+  const auto added = items.begin() + static_cast<long>(kept);
+  for (auto it = added; it != items.end(); ++it) {
     nameLibraryItem(*it);
     it->listed = libraryShows(*it);
   }
   trimLibraryNameKeys();
   auto before_ = [this](const LibraryItem& a, const LibraryItem& b) { return libraryBefore(a, b); };
-  std::stable_sort(added, libraryPage_.items.end(), before_);
-  std::inplace_merge(libraryPage_.items.begin(), libraryPage_.items.begin() + static_cast<long>(kept),
-                     libraryPage_.items.end(), before_);
+  std::stable_sort(added, items.end(), before_);
+  std::inplace_merge(items.begin(), added, items.end(), before_);
   libraryPage_.listStale = true;
 
   if (anchored) {
@@ -210,30 +149,13 @@ void Menu::Impl::refreshLibraryRecords() {
   }
 }
 
-// Each video shows its file; away from home, one on a server that doesn't
-// answer shows its copy on this device instead, if it has one, else Stash's
-// stream if that serves the file (a scene's, pinned or not) and answers,
-// else none. True if that changed anything.
+// When a share doesn't answer, show the downloaded copy or hide the row.
 bool Menu::Impl::placeLibraryItems() {
   libraryPage_.listStale = true;
   bool changed = false;
-  auto stream = [this](const LibraryItem& item) {
-    const auto& catalog = stashCatalog();
-    if (!catalog || isStashScene(item.path)) return std::string();
-    std::string oshash = item.oshash.empty() && library_ ? library_->oshashOf(item.path) : item.oshash;
-    int i = catalog->sceneByPath(item.path);
-    if (i >= 0 && oshash.empty() && catalog->scenes()[i].path == item.path)
-      oshash = catalog->scenes()[i].oshash;
-    if (i < 0 && !oshash.empty()) i = catalog->sceneByOshash(oshash);
-    const std::string at = i >= 0 ? stashStreamOf(catalog->scenes()[i], oshash) : std::string();
-    return offline_->serverDown(at) ? std::string() : at;
-  };
   for (LibraryItem& item : libraryPage_.items) {
     std::string shown = item.path;
-    if (offline_ && offline_->serverDown(shown)) {
-      shown = offline_->copyOf(shown, item.oshash);
-      if (shown.empty()) shown = stream(item);
-    }
+    if (offline_ && offline_->serverDown(shown)) shown = offline_->copyOf(shown, oshashFor(shown));
     if (shown == item.entry.path) continue;
     item.entry.path = shown;
     item.entry.name = shown.empty() ? "" : fs::path(shown).filename().string();
@@ -400,7 +322,7 @@ void Menu::Impl::layoutLibraryShow(double& x) {
 
 namespace {
 
-// The bands under the Library's header (the banner after setup, the first
+// The bands under the Pinned heading (the banner after setup, the first
 // sync's line), as high as its rows, kit::kSpace apart.
 constexpr double kBannerH = kBrowserRowH, kSyncLineH = kBrowserRowH, kBandGap = kit::kSpace;
 // The page with nothing to list: its icon's centre, the title and the
@@ -526,10 +448,17 @@ void Menu::Impl::layoutLibraryCentre() {
       return MenuCommand{};
     }));
   } else {
+    const bool scenes = stash_ && stash_->catalog();
+    if (scenes) {
+      row.push_back(textButton(t.stash.navScenes, Icon::Film, [this] {
+        StashPages::showOwnScenes(*this);
+        return MenuCommand{};
+      }, true));
+    }
     row.push_back(textButton(t.openFileExplorer, Icon::Folder, [this] {
       showFileBrowser();
       return MenuCommand{};
-    }, true));
+    }, !scenes));
   }
   double w = -16;
   for (const Button& b : row) w += b.w + 16;
@@ -604,8 +533,7 @@ void Menu::Impl::drawLibraryCentre(cairo_t* cr) {
     words = firstSyncText(false);
   } else {
     drawIcon(cr, Icon::Pin, kPageCenterX, kCentreY, 56, dim[0], dim[1], dim[2]);
-    // Stash on but no catalog yet: its scenes are to come.
-    words = stashCovers_ && !stashCatalog() ? t.libraryNoPinsStash : t.libraryNoPinsText;
+    words = stash_ ? t.libraryNoPinsStash : t.libraryNoPinsText;
   }
   drawText(cr, title, kContentLeft, kCentreY + 50, kContentRight - kContentLeft, 60, kit::kTitleSize,
            true, true, pal.text.r, pal.text.g, pal.text.b);
@@ -624,7 +552,7 @@ std::string Menu::Impl::libraryStatus() const {
   return s.lookedAt > 0 ? stashPrinted(t.libraryUpToDate, stashAgo(s.lookedAt)) : "";
 }
 
-// The page: "Library", the count, the looks' status and Look again; list or
+// The page: "Pinned", the count, the looks' status and Look again; list or
 // thumbnails, the order, what to show and the search; then the list with its
 // headings, or the thumbnails. With nothing to list, how to pin a folder.
 void Menu::Impl::layoutLibraryPage() {

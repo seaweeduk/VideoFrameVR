@@ -445,15 +445,11 @@ void Menu::Impl::pollFoldersAndLibrary() {
     lookUpRecords();
     if (page_ == Page::Files) recordsChanged(before);
   }
-  // The library view: files found new or gone, Stash's scenes of a new
-  // catalog (or none, Stash off; only while no video is open, else at the
-  // next visit), what its heading says of the looks, its records changed.
+  // Pinned: files found or gone, progress and changes to their records.
+  // The index uses Stash's catalog to skip generated previews and transcodes.
   std::vector<std::string> found, gone;
   if (index_) index_->setStash(stashCatalog());
-  if (index_ && index_->poll(found, gone))
-    libraryFilesChanged(found, gone);
-  else if (page_ == Page::Library && libraryCatalogChanged() && !(index_ && index_->videoOpen()))
-    libraryFilesChanged({}, {});
+  if (index_ && index_->poll(found, gone)) libraryFilesChanged(found, gone);
   if (page_ == Page::Library) {
     std::string status = libraryStatus();
     if (status != libraryPage_.status) {

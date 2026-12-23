@@ -502,7 +502,10 @@ void Menu::Impl::setStash(Stash* stash) {
 void Menu::Impl::updateStash() {
   StashCovers& stash = *stashCovers_;
   if (stash.changed()) {  // other titles, covers or neither
-    if (!libraryPage_.items.empty() && fieldOf(libraryPage_.sort) == kByName) sortLibrary();
+    // A new catalog can identify a download by hash while the share is down.
+    const bool copiesChanged = offline_ && !offline_->downServers().empty() &&
+                               !offline_->downloads().empty() && placeLibraryItems();
+    if (copiesChanged || fieldOf(libraryPage_.sort) == kByName) sortLibrary();
     arrangeByTitles();
     keepFolderOrder();
     libraryPage_.listStale = true;
