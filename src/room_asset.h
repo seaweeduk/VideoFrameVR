@@ -25,6 +25,7 @@ struct RoomVertex {
   uint8_t weights[4];  // house, accents, total spill, finish (0 matte, 1-254 rounded, 255 planar)
   uint8_t zones[2][4];  // share of spill from each screen region, top row first
   uint8_t tint[4];  // diffuse RGB and highlight strength (planar: X bit, 2 finish bits, 5 sqrt strength bits)
+  // Hollywood Hills has shaders and a layout of its own.
 };
 
 // Centred on the room's -Z axis. Metres from the room origin,
@@ -38,16 +39,22 @@ struct RoomAsset {
   std::vector<RoomSeat> seats;
   std::vector<RoomVertex> vertices;
   std::vector<uint32_t> indices;
+  uint32_t blendedCount = 0;  // trailing indices in back-to-front order
+  uint32_t distantCount = 0;  // the first of those, which travel with the eye
   uint32_t width, height;
   const uint8_t* rgba;  // baked sRGB, linear screen response in alpha, in the packed file
 
-  // Some rooms put the outer and rear seats first. Skip an invisible
-  // prefix of the index buffer, still drawing the room in one call.
+  // Boxes around runs of triangles, in index order.
   struct Bounds {
     Vec3 low, high;
   };
   std::vector<Bounds> batches;
-  uint32_t firstIndex(const Mat4& clipFromRoom) const;
+  // The next run of indices from `at` that may be in view, up to `end`.
+  // Empty once there are none.
+  struct Run {
+    uint32_t first, count;
+  };
+  Run visibleRun(const Mat4& clipFromRoom, uint32_t at, uint32_t end) const;
 
   // A lower bound on the distance to any surface, including behind the head.
   float clearance(Vec3 eyeInRoom) const;

@@ -28,7 +28,7 @@ class Pipelines;
 //  - when the glow or the screen's place has changed, the screen's light on
 //    the floor, the same for both eyes (shaders/afterglow_pool.frag).
 // That is five passes for each new picture, and none once it has settled.
-// Baked rooms use only the first step, at lower resolution (RoomLights).
+// Baked rooms capture at lower resolution, for RoomLights.
 // SceneRenderer records it before the eye passes, drawing the picture into
 // the capture pass between beginCapture() and endCapture(). Nothing is made
 // before it is first needed.
@@ -55,7 +55,7 @@ class PictureGlow {
   // pass has begun; draw the picture over all of it as
   // ScreenLight::captureEye() sees it, then endCapture().
   bool beginCapture(const GpuContext::FrameSlot& slot, const void* look, size_t bytes, uint32_t size);
-  // `now`: seconds. At kRoomSize the glow itself isn't drawn.
+  // `now`: seconds.
   void endCapture(const GpuContext::FrameSlot& slot, double now);
   // Reads the newest copy of the capture the GPU has finished (each loop).
   void collect() { readback_.collect(); }
@@ -92,14 +92,18 @@ class PictureGlow {
   // the glow yet; stepping toward the capture; there.
   enum class Glow { Dark, Captured, Easing, Settled };
   // Where the glow is, as of the frame being recorded; `current`: which
-  // image holds it; `litAt`: when it left Dark, the light's start.
+  // image holds it; `size`: the last capture's; `litAt`: when it left Dark,
+  // the light's start.
   struct Progress {
     Glow glow = Glow::Dark;
     int current = 0;
+    uint32_t size = 0;
     double easedAt = 0, capturedAt = 0, litAt = 0;
   };
   bool createCapture();
   bool createGlow();
+  // The smaller levels' and the floor light's pipelines, which rooms do without.
+  bool createAfterglow();
   bool createImages();
   // A view and a framebuffer of each of image's levels.
   bool createLevels(const GpuImage& image, VkRenderPass pass, std::vector<Texture>& levels,

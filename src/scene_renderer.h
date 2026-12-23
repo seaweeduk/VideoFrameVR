@@ -158,7 +158,7 @@ class SceneRenderer {
   bool createSky();
   bool createAuroraNoise();
   void drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye, const FrameScene& scene,
-                const VkRect2D& hole);
+                const VkRect2D& hole, double time);
   // The draws' `plain`: recording a pass without a density map (EyeTargets),
   // which takes the pipelines made for it (Pipelines::get).
   // Both in `area` except `hole` (drawn over by an opaque screen).

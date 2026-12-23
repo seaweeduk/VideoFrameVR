@@ -173,6 +173,7 @@ constexpr Strings englishStrings() {
   s.environments[6] = "Indie cinema";
   s.environments[7] = "Grand cinema";
   s.environments[8] = "Drive-in";
+  s.environments[9] = "Hollywood Hills";
   s.recenterIn = "Recentering in %d …";
   s.subtitleSize = "Size";
   s.subtitleRaise = "Height";

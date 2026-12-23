@@ -14,6 +14,12 @@ centre convertible has two seats. Each side convertible has one bench.
 There are also two lawn chairs and a seat in the pickup bed. The sky and
 the desert are part of the same mesh as the vehicles.
 
+Hollywood Hills (`hills.room`) has three seats facing a 3.8 m wide TV in a
+glass house with an infinity pool above Los Angeles at night. Its furniture,
+plants and most materials come from [Poly Haven](https://polyhaven.com/) and
+[ambientCG](https://ambientcg.com/), all under CC0. It has shaders of its
+own.
+
 ## Export a room
 
 1. Work in metres. Centre the default seat at X = 0. Set each seat's
@@ -49,7 +55,7 @@ the desert are part of the same mesh as the vehicles.
    walls so depth testing can skip atlas reads behind the furniture.
    In rooms using `batched()`, put rear seats and parts below the usual
    sightline first. Each group of 64 triangles wholly outside the eye's
-   view can be skipped until the first potentially visible group.
+   view is skipped.
 2. Bake with a black screen. Split the illumination into dimmable house
    lights and accents, both multiplying the same atlas colour. Accents are
    permanent unless the room uses staged dimming (Home cinema). For staged

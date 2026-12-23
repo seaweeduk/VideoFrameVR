@@ -54,6 +54,8 @@ class Pipelines {
     kAfterglowLight,  // the picture's light over Afterglow (afterglow_light.vert)
     kAfterglowHorizon,  // Afterglow's horizon alone, with a picture open (afterglow_horizon.frag)
     kRoom,            // a baked mesh, with depth
+    kHills,           // the house in Hollywood Hills
+    kHillsNight,      // everything outside it
     kCount
   };
   // The video's pipeline: the surround or the flat screen, with the mask

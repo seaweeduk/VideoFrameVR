@@ -7,7 +7,7 @@
 // picture lights the room only a little more than a dim one.
 
 layout(push_constant) uniform Push {
-  vec4 step;  // x: how far, 0 to 1; yz: one capture texel (uv)
+  vec4 step;  // x: how far, 0 to 1; yz: one capture texel (uv); w: 1 in a room
 } pc;
 
 layout(set = 0, binding = 0) uniform sampler2D glow;     // the glow before
@@ -25,7 +25,9 @@ void main() {
   vec3 c = 0.25 * (textureLod(capture, uv - d, 0.0).rgb + textureLod(capture, uv + d, 0.0).rgb +
                    textureLod(capture, uv + vec2(d.x, -d.y), 0.0).rgb +
                    textureLod(capture, uv + vec2(-d.x, d.y), 0.0).rgb);
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = max(mix(vec3(l), c, kSaturation), 0.0) / (1.0 + l / kKnee);
+  if (pc.step.w == 0.0) {
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = max(mix(vec3(l), c, kSaturation), 0.0) / (1.0 + l / kKnee);
+  }
   fragColor = vec4(mix(texelFetch(glow, at, 0).rgb, c, pc.step.x), 1.0);
 }

@@ -24,6 +24,7 @@
       ".popsection\n")
 
 EMBED_ROOM(driveInRoom, "drive_in.room");
+EMBED_ROOM(hillsRoom, "hills.room");
 EMBED_ROOM(grandCinemaRoom, "grand_cinema.room");
 EMBED_ROOM(screeningRoom, "screening.room");
 EMBED_ROOM(cinemaRoom, "cinema.room");
@@ -158,9 +159,26 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
   return room;
 }
 
+RoomAsset hills(RoomAsset room) {
+  // The night outside follows the house.
+  while (room.blendedCount < room.indices.size() &&
+         room.vertices[room.indices[room.indices.size() - 1 - room.blendedCount]].tint[3] > 250)
+    room.blendedCount += 3;
+  const size_t night = room.indices.size() - room.blendedCount;
+  while (room.distantCount < room.blendedCount &&
+         room.vertices[room.indices[night + room.distantCount]].zones[0][0] > 127)
+    room.distantCount += 3;
+  return room;
+}
+
 }  // namespace
 
 const RoomAsset* roomAsset(Environment environment) {
+  if (environment == Environment::Hills) {
+    constexpr RoomScreen screen{3.8f, 2.1375f, 3.8f, 1.22f, 0.0f};
+    static const RoomAsset room = hills(batched(unpack(hillsRoom, hillsRoomSize, screen)));
+    return room.seats.empty() ? nullptr : &room;
+  }
   if (environment == Environment::DriveIn) {
     constexpr RoomScreen screen{20.0f, 11.25f, 20.0f, 7.25f, 0.0f};
     static const RoomAsset room = batched(unpack(driveInRoom, driveInRoomSize, screen));
@@ -189,8 +207,7 @@ const RoomAsset* roomAsset(Environment environment) {
   return nullptr;
 }
 
-uint32_t RoomAsset::firstIndex(const Mat4& clip) const {
-  if (batches.empty()) return 0;
+RoomAsset::Run RoomAsset::visibleRun(const Mat4& clip, uint32_t at, uint32_t end) const {
   // Each side of the frustum is w +/- x or w +/- y in clip space.
   // Reject only if even the most favourable corner is outside one plane.
   const auto plane = [&](int row, float sign) {
@@ -198,15 +215,19 @@ uint32_t RoomAsset::firstIndex(const Mat4& clip) const {
     return std::array<float, 4>{value(0), value(4), value(8), value(12)};
   };
   const auto sides = {plane(0, 1), plane(0, -1), plane(1, 1), plane(1, -1)};
-  for (size_t i = 0; i < batches.size(); ++i) {
-    const auto outside = [&](const auto& p) {
-      const auto& [lo, hi] = batches[i];
+  const auto visible = [&](size_t batch) {
+    return std::none_of(sides.begin(), sides.end(), [&](const auto& p) {
+      const auto& [lo, hi] = batches[batch];
       return p[0] * (p[0] < 0 ? lo.x : hi.x) + p[1] * (p[1] < 0 ? lo.y : hi.y) +
                  p[2] * (p[2] < 0 ? lo.z : hi.z) + p[3] < -0.001f;
-    };
-    if (std::none_of(sides.begin(), sides.end(), outside)) return i * kBatch;
-  }
-  return indices.size();
+    });
+  };
+  const auto next = [&](uint32_t i) { return (i / kBatch + 1) * kBatch; };
+  while (at < end && !visible(at / kBatch)) at = next(at);
+  uint32_t stop = at;
+  while (stop < end && visible(stop / kBatch)) stop = next(stop);
+  at = std::min(at, end);
+  return {at, std::min(stop, end) - at};
 }
 
 float RoomAsset::clearance(Vec3 eye) const {
