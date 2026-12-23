@@ -1727,6 +1727,19 @@ Strings spanishStrings(const Strings& english) {
   s.relay.looking = "Buscando %s …";
   s.relay.notFound = "No se encuentra %s. Comprueba que esté abierto en tu PC y que ambos estén en la misma red.";
   s.relay.several = "Elige un PC para usar con %s.";
+  s.relay.devices = "Dispositivos";
+  s.relay.both = "Configura uno o ambos.";
+  s.relay.setup = "Configurar";
+  s.relay.manage = "Gestionar";
+  s.relay.open = "Abrir Relay";
+  s.relay.addPc = "Añadir PC";
+  s.relay.pc = "PC";
+  s.relay.chooseDevice = "Elige un dispositivo para ver sus fuentes.";
+  s.relay.starting = "Iniciando Relay…";
+  s.relay.expired = "Este código ha caducado.";
+  s.relay.settings = "Ajustes de Relay";
+  s.relay.localSources = "Fuentes · Este Frame";
+  s.relay.removeChannel = "Quitar";
   s.relay.morePcs = "Más PC";
   s.relay.choosePc = "Elegir PC";
   s.relay.chooseRelay = "Elegir Relay";
@@ -1761,6 +1774,8 @@ Strings spanishStrings(const Strings& english) {
   s.relay.localPending = "Hay cambios pendientes en las suscripciones.";
   s.relay.preferred = "%s (preferido)";
   s.relay.prefer = "Probar primero";
+  s.relay.preferHint = "Al iniciarse, Relay usará este PC si está disponible.";
+  s.relay.connectToShare = "Conéctate a %s para compartir suscripciones.";
   s.relay.subscriptions = "Suscripciones";
   s.relay.share = "Compartir suscripciones";
   s.relay.shareHint = "Combina las dos listas y comparte las altas y bajas cada vez que te conectes. "
@@ -1817,6 +1832,7 @@ Strings spanishStrings(const Strings& english) {
   s.relay.end = "Fin de los resultados";
   s.relay.broadcasts = "Todas las emisiones";
   s.relay.watching = "%s espectadores";
+  s.relay.browseFailed = "No se pudo cargar esta página.";
   s.relay.sources = "Fuentes";
   s.relay.sourceOptions = "Opciones de fuente";
   s.relay.closeSources = "Cerrar fuentes";
