@@ -621,7 +621,7 @@ void Menu::Impl::layoutKeyBackground(GroupLayout& group) {
     }, key.source == sources[i]));
     entries.back().tooltip = t.keySourceHints[i];
   }
-  addDropdownBelow(below, std::move(entries), true);
+  addDropdownBelow(below, std::move(entries), ListPlacement::Single);
 }
 
 // All sections with every row that can show at once (the ones that exclude

@@ -51,7 +51,7 @@ bool RelayAbout::canVisitChannel(const RelayStatus& status, const RelayLists& li
 
 RelayLink::~RelayLink() { stop(true); }
 
-void RelayLink::start(const Decodes& decodes) {
+void RelayLink::start(const Frame& frame) {
   auto shared = std::make_shared<Shared>();
   selection_ = 0;
   shown_ = {};
@@ -67,7 +67,9 @@ void RelayLink::start(const Decodes& decodes) {
   }
   startFailSaid_ = false;
   shared->deviceName = deviceName();
-  shared->decodes = decodes;
+  shared->decodes = frame.decodes;
+  shared->refuse = frame.refuse;
+  shared->sponsorBlock = frame.sponsorBlock;
   std::thread worker([shared] {
     relay::runWorker(*shared);
     shared->finished = true;
@@ -214,6 +216,13 @@ void RelayLink::sourceCommand(Shared& shared, const MenuCommand& c) {
 bool RelayLink::handle(const MenuCommand& c, const PlaybackSession& session) {
   Running* running = std::get_if<Running>(&run_);
   switch (c.type) {
+    case MenuCommand::ToggleSponsorBlock:
+      // Another open can arrive before the next frame hands over Settings.
+      if (running && commandInRange(c)) {
+        std::lock_guard lock(running->shared->mutex);
+        running->shared->sponsorBlock = !running->shared->sponsorBlock;
+      }
+      return false;  // PlaybackSession applies and saves the change
     case MenuCommand::OpenFile:
     case MenuCommand::PlayMovieTv:
     case MenuCommand::OpenFileAt:
@@ -389,7 +398,7 @@ void RelayLink::press(const std::string& item, uint64_t visit) {
   ++presses_;
   if (about) {
     // Only the worker needs the lookup address. Keep it out of the snapshot.
-    running.shared->press = Shared::Press{presses_, std::exchange(about->card.details, {})};
+    running.shared->press = Shared::Press{presses_, std::exchange(about->card.details, {}), {}, about->card.live};
   } else {
     running.shared->press = Shared::Press{presses_, {}, item};
   }
@@ -469,7 +478,7 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
     if (!frame.enabled) return;
   }
   const StartFailed* failed = std::get_if<StartFailed>(&run_);
-  if (std::holds_alternative<Off>(run_) || (failed && Clock::now() >= failed->againAt)) start(frame.decodes);
+  if (std::holds_alternative<Off>(run_) || (failed && Clock::now() >= failed->againAt)) start(frame);
   Running* running = std::get_if<Running>(&run_);
   if (!running) return;
   Shared& shared = *running->shared;
@@ -498,6 +507,7 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
     }
     wake |= shared.refuse != frame.refuse;
     shared.refuse = frame.refuse;
+    shared.sponsorBlock = frame.sponsorBlock;
     if (shared.sources && (frame.refuse || (!frame.listsShown && !frame.settingsShown) || shared.switching)) {
       shared.sources.reset();
       wake = true;

@@ -18,7 +18,7 @@
 //   (menu_app_lock.cpp), subtitles, Help.
 //   Controls: what the controllers' buttons do (menu_controls.cpp).
 //   Media servers: add a server or manage a saved connection.
-//   Relay: pairing and choosing a PC.
+//   Relay: devices, sources and playback.
 //   Funscripts: played on a device through Intiface (menu_scripts.cpp).
 // Video settings (menu_video_settings.cpp) and stereo focus (menu_focus.cpp)
 // are tabs of the playback strip and show without the sources column. The
@@ -81,6 +81,7 @@ const Menu::Impl::PageText* Menu::Impl::pageText() const {
 void Menu::Impl::leaveSettings(Impl& m) {
   StashPages::leaveSettings(m);
   if (m.settingsPages_.section == SettingsSection::MediaServers) m.leaveMediaServers();
+  if (m.settingsPages_.panel == SettingsPanel::SponsorBlock) m.settingsPages_.panel = SettingsPanel::Sections;
 }
 
 void Menu::Impl::layoutSettings() {
@@ -97,6 +98,7 @@ void Menu::Impl::layoutSettings() {
       if (!stashMenu_) break;
       StashPages::layoutServerEditor(*this);
       return;
+    case SettingsPanel::SponsorBlock:
     case SettingsPanel::Sections:
       break;
   }
@@ -355,7 +357,7 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
             c.path = root;
             return c;
           }, d.root == chosen));
-        addDropdownBelow(opener, std::move(entries), true);
+        addDropdownBelow(opener, std::move(entries), ListPlacement::Single);
       }
     }
   }
@@ -467,17 +469,6 @@ std::vector<Menu::Impl::Button> Menu::Impl::skipModeOptions(SkipMode current, Me
     entries.push_back(std::move(b));
   }
   return entries;
-}
-
-void Menu::Impl::layoutTwitchMuted(GroupLayout& group) {
-  const auto mode = view_.twitchMuted;
-  auto& opener = group.select("", skipModeLabel(mode), [this] {
-    openList_.toggle(Dropdown::TwitchMuted);
-    return MenuCommand{};
-  }, openList_.is(Dropdown::TwitchMuted)).control();
-  opener.opens = Dropdown::TwitchMuted;
-  if (mode == SkipMode::Floating) opener.tooltip = text().skipFloatingHint;
-  if (opener.latched) addDropdownBelow(Button(opener), skipModeOptions(mode, MenuCommand::SetTwitchMuted), true);
 }
 
 // Help: What's new (if this build has notes for this device), and the logs

@@ -19,7 +19,7 @@ constexpr int kMaxDepth = 32;
 
 // Twitch can report one continuous mute as several adjoining intervals.
 // Keep even a one-second gap audible. The playback key stays opaque.
-std::shared_ptr<const TitleTimeline> mutedSections(const json& own) {
+std::shared_ptr<TitleTimeline> mutedSections(const json& own) {
   const auto rows = own.find("segments");
   if (rows == own.end() || !rows->is_array() || rows->size() > 1024) return {};
   std::vector<TitleSegment> marks;
@@ -40,6 +40,35 @@ std::shared_ptr<const TitleTimeline> mutedSections(const json& own) {
     if (merged.empty() || mark.begin > merged.back().end) merged.push_back(mark);
     else merged.back().end = std::max(merged.back().end, mark.end);
   }
+  return timeline;
+}
+
+std::optional<double> seconds(const json& row, const char* key) {
+  const auto it = row.find(key);
+  if (it == row.end() || !it->is_number()) return {};
+  const double t = it->get<double>();
+  if (t >= 0 && t <= std::numeric_limits<uint32_t>::max()) return t;
+  return {};
+}
+
+std::shared_ptr<const TitleTimeline> markers(const json& own, bool sponsorBlock) {
+  auto timeline = mutedSections(own);
+  const auto data = own.find("sponsorblock");
+  if (!sponsorBlock || data == own.end() || !data->is_object()) return timeline;
+  if (!timeline) timeline = std::make_shared<TitleTimeline>();
+  timeline->highlight = seconds(*data, "highlight");
+  const auto label = data->find("exclusive_access");
+  timeline->exclusiveAccess = label != data->end() && label->is_boolean() && label->get<bool>();
+  const auto rows = data->find("segments");
+  if (rows != data->end() && rows->is_array() && rows->size() <= 512) {
+    for (const auto& row : *rows) {
+      const auto category = sponsorCategoryNamed(text(row, "category"));
+      if (!category || !sponsorInterval(*category)) continue;
+      const auto begin = seconds(row, "begin"), end = seconds(row, "end");
+      if (begin && end && *begin < *end) timeline->sponsorMarks.push_back({*category, *begin, *end});
+    }
+  }
+  if (timeline->segments.empty() && !timeline->hasSponsorBlock()) return {};
   return timeline;
 }
 
@@ -102,7 +131,7 @@ std::shared_ptr<StreamQualities> qualities(const json& encodings, const std::vec
 }  // namespace
 
 std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const std::string& keyIssuer,
-                                                  const std::vector<std::string>& codecs) {
+                                                  const std::vector<std::string>& codecs, bool sponsorBlock) {
   const json details = parse(body, kMaxDepth);
   if (!details.is_object()) return Unplayable{"failed", {}, {}};
   const std::string title = text(details, "title");
@@ -141,7 +170,7 @@ std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const s
   r.live = live(details);
   if (const auto fallback = own.find("audioFallback"); fallback != own.end())
     r.audioFallback = *fallback == true;
-  if (!r.live) r.timeline = mutedSections(own);
+  if (!r.live) r.timeline = markers(own, sponsorBlock);
   return r;
 }
 

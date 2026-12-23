@@ -109,6 +109,13 @@ PlayingDetails::PlayingDetails(const MenuView& v, const Strings& t) {
 
 double Menu::Impl::InfoLayout::history() {
   double y = kPagePad + kCoverH + kit::kSpace;
+  if (v.timeline && v.timeline->exclusiveAccess) {
+    constexpr auto category = SponsorCategory::ExclusiveAccess;
+    auto& label = m.addLabel(kLeft, y, kCoverWidth, kit::kRowH, t.sponsorBlock.category(category), kit::kRowSize);
+    label.swatchColour = sponsorCategory(category).color;
+    label.on = true;
+    y += kit::kRowH + kit::kSpaceTight;
+  }
   if (v.live || !m.library_ || !m.library_->available() || v.recordless || (v.streaming && !m.current_.id))
     return y;
   const auto& r = m.current_;

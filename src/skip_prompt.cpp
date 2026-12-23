@@ -80,6 +80,23 @@ const char* skipLabel(SkipOffer offer, const Strings& text) {
     case TitleSegment::Kind::Intro: return text.skipIntro;
     case TitleSegment::Kind::Credits: return text.skipCredits;
     case TitleSegment::Kind::Muted: return text.skipMuted;
+    case TitleSegment::Kind::SponsorBlock: {
+      const auto& t = text.sponsorBlock;
+      switch (offer.category) {
+        case SponsorCategory::Sponsor: return t.skipSponsor;
+        case SponsorCategory::SelfPromo: return t.skipSelfPromo;
+        case SponsorCategory::Interaction: return t.skipInteraction;
+        case SponsorCategory::Highlight: return t.jumpToHighlight;
+        case SponsorCategory::Intro: return text.skipIntro;
+        case SponsorCategory::Outro: return text.skipCredits;
+        case SponsorCategory::Preview: return t.skipPreview;
+        case SponsorCategory::Hook: return t.skipHook;
+        case SponsorCategory::Filler: return t.skipFiller;
+        case SponsorCategory::MusicOfftopic: return t.skipNonMusic;
+        case SponsorCategory::ExclusiveAccess:
+        case SponsorCategory::Count: return "";
+      }
+    }
   }
   return "";
 }
@@ -96,12 +113,15 @@ bool SkipPrompt::init(Uploader& uploader) {
 
 void SkipPrompt::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame, double now, bool menuOpen) {
   // Buffering can temporarily withdraw the offer. Only another generation
-  // starts a new timer, and opening the menu retires the current prompt.
+  // starts a new timer. SponsorBlock prompts stay alongside the strip;
+  // SegmentSkip times the highlight in seconds played, so pauses don't count.
   const auto& offer = frame.offer;
+  const bool sponsor = offer && offer->kind == TitleSegment::Kind::SponsorBlock;
+  const bool highlight = sponsor && offer->category == SponsorCategory::Highlight;
   if (offer && (!window_ || window_->generation != offer->generation))
     window_ = Window{offer->generation, now + kShow + kFade, {}};
-  if (menuOpen && window_) window_->until = std::min(window_->until, now);
-  if (!offer || !offer->floating || !frame.video || now >= window_->until) return;
+  if (menuOpen && window_ && !sponsor) window_->until = std::min(window_->until, now);
+  if (!offer || !offer->floating || !frame.video || (!highlight && now >= window_->until)) return;
 
   auto& placed = window_->placement;
   if (canvas_.takeLost() || !placed)
@@ -111,6 +131,6 @@ void SkipPrompt::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame, d
   item.texture = canvas_.texture();
   item.uv[1] = static_cast<float>(placed->width) / kWidth;
   item.model = promptPlace(*frame.video, placed->head, placed->view, placed->width);
-  item.opacity = static_cast<float>(std::min(1.0, (window_->until - now) / kFade));
+  item.opacity = highlight ? 1.0f : static_cast<float>(std::min(1.0, (window_->until - now) / kFade));
   overlays.push_back(item);
 }

@@ -5,6 +5,7 @@
 #include "menu_stash.h"
 #include "platform.h"
 #include "skip_prompt.h"
+#include "sponsorblock.h"
 
 #include <pango/pangocairo.h>
 
@@ -53,29 +54,62 @@ std::vector<std::string> summaries(const MenuView& view) {
   return {pair(pair(size, codec), rate), pair(size, rate), view.stream ? size : rate};
 }
 
-// A thin inset line leaves the title, time and buffered range readable.
-// Its dark edge separates it from the played part even with a red accent.
-void drawMutedSections(cairo_t* cr, const TitleTimeline& timeline, double duration, Rgba colour) {
+double markX(double t, double duration) {
   using namespace strip;
-  const auto at = [duration](double t) {
-    return std::clamp(kLeft + (kRight - kLeft) * t / duration, kLeft + kit::kSpaceTight,
-                      kRight - kit::kSpaceTight);
+  return std::clamp(kLeft + (kRight - kLeft) * t / duration, kLeft + kit::kSpaceTight,
+                    kRight - kit::kSpaceTight);
+}
+
+// Hit the marks as painted, including very short sections and the point.
+// Where they overlap the last one drawn is the one visible.
+std::optional<SponsorCategory> sponsorAt(const MenuView& view, std::optional<double> x) {
+  const auto& timeline = view.timeline;
+  const double duration = view.playback.duration;
+  if (!x || !timeline || view.live || duration <= 0) return {};
+  const auto point = timeline->highlight;
+  if (point && *point < duration && std::abs(*x - markX(*point, duration)) <= strip::kSeekSteady)
+    return SponsorCategory::Highlight;
+  const auto& marks = timeline->sponsorMarks;
+  for (auto it = marks.rbegin(); it != marks.rend(); ++it)
+    if (it->begin < duration && *x >= markX(it->begin, duration) - 2.5 && *x <= markX(it->end, duration) + 2.5)
+      return it->category;
+  return {};
+}
+
+// A thin inset line leaves the title, time and buffered range readable.
+// Its dark edge separates it from the played part with any accent.
+void drawSections(cairo_t* cr, const TitleTimeline& timeline, double duration, Rgba muted) {
+  using namespace strip;
+  const double y = kBandY + kBandH - 6;
+  auto stroke = [cr](Rgba colour, double width) {
+    cairo_set_line_width(cr, width + 3);
+    cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
+    cairo_stroke_preserve(cr);
+    cairo_set_line_width(cr, width);
+    setColor(cr, colour);
+    cairo_stroke(cr);
   };
   cairo_save(cr);
   cairo_new_path(cr);
+  cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
   for (const auto& s : timeline.segments) {
     if (s.kind != TitleSegment::Kind::Muted || s.begin >= duration) continue;
-    const double y = kBandY + kBandH - 6;
-    cairo_move_to(cr, at(s.begin), y);
-    cairo_line_to(cr, at(s.end), y);
+    cairo_move_to(cr, markX(s.begin, duration), y);
+    cairo_line_to(cr, markX(s.end, duration), y);
   }
-  cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-  cairo_set_line_width(cr, 8);
-  cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
-  cairo_stroke_preserve(cr);
-  cairo_set_line_width(cr, 5);
-  setColor(cr, colour);
-  cairo_stroke(cr);
+  stroke(muted, 5);
+  for (const auto& s : timeline.sponsorMarks) {
+    if (s.begin >= duration) continue;
+    cairo_move_to(cr, markX(s.begin, duration), y);
+    cairo_line_to(cr, markX(s.end, duration), y);
+    stroke(hexColour(sponsorCategory(s.category).color), 5);
+  }
+  if (timeline.highlight && *timeline.highlight < duration) {
+    const double x = markX(*timeline.highlight, duration);
+    cairo_move_to(cr, x, y - 6);
+    cairo_line_to(cr, x, y - 1);
+    stroke(hexColour(sponsorCategory(SponsorCategory::Highlight).color), 8);
+  }
   cairo_restore(cr);
 }
 
@@ -468,14 +502,15 @@ double Menu::Impl::seekAtPointer() const {
 // its time, the dragged knob and where a click lands all go by it, so the
 // video jumps to the time the preview showed.
 void Menu::Impl::steadySeek() {
+  const auto was = strip_.seekX;
   if (!holding<SeekPress>() && !onSeekBand()) {
     strip_.seekX.reset();
-    return;
+  } else if (pointerPanel_ == kMain) {  // dragged off the strip: where it was
+    strip_.seekX = !was ? pointerX_ : std::clamp(*was, pointerX_ - strip::kSeekSteady,
+                                                pointerX_ + strip::kSeekSteady);
   }
-  if (pointerPanel_ != kMain) return;  // dragged off the strip: where it was
-  strip_.seekX = !strip_.seekX ? pointerX_
-                               : std::clamp(*strip_.seekX, pointerX_ - strip::kSeekSteady,
-                                            pointerX_ + strip::kSeekSteady);
+  if (was != strip_.seekX && sponsorAt(view_, was) != sponsorAt(view_, strip_.seekX))
+    stripChanged(strip::kLeft, strip::kBandY, strip::kRight, strip::kBandY + strip::kBandH);
 }
 
 // Popups (an open list's entries and the pane behind them, a dialog's
@@ -637,7 +672,7 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
     }
     drawAccentFill(cr, x, kBandY, w * fraction, kBandH, 0.92, kit::kCorner, w);
     if (view_.timeline && !view_.live && p.duration > 0)
-      drawMutedSections(cr, *view_.timeline, p.duration, pal.textDanger);
+      drawSections(cr, *view_.timeline, p.duration, pal.textDanger);
     if (p.loopStart && !view_.live) drawLoopPart(cr, p);
     if (stripChapters(p) && !view_.live) {
       for (const Chapter& c : p.chapters)
@@ -671,6 +706,9 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
   const double titleW = marks.titleRight - x - kInset;
   if (view_.playbackFailed)  // in the red of failures elsewhere in the menu
     drawText(cr, title, x + kInset, kBandY, titleW, kBandH, kBandSize, true, false, 1.0, 0.55, 0.5);
+  else if (const auto category = sponsorAt(view_, strip_.seekX))
+    drawText(cr, t.sponsorBlock.category(*category), x + kInset, kBandY, titleW, kBandH,
+             kBandSize, true, false, 1, 1, 1);
   else
     drawText(cr, StashPages::playingTitle(*this, title), x + kInset, kBandY, titleW, kBandH,
              kBandSize, true, false, 1, 1, 1);

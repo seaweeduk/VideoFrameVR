@@ -147,6 +147,7 @@ struct MenuCommand {
               // a saved or newly discovered PC (empty: cancel the attempt).
               ToggleRelay,  // option 1: confirmed stop of a dependent video, 2: cancel
               SetTwitchMuted,
+              ToggleSponsorBlock, ResetSponsorBlock, SetSponsorBlock,
               ForgetRelay, PairRelayAgain, ChooseRelay,
               PreferRelay,  // path: saved PC to try first at startup, empty to clear
               // Menu only, no payload. A visit is a navigation press, never a page restore.
@@ -196,6 +197,7 @@ struct MenuCommand {
   // SetStashServer; OpenFile, OpenFileAt, Open: 1 = Shuffle from it, for the list it is
   // opened from. SetMovieTvSkipIntro, SetMovieTvSkipCredits, SetTwitchMuted:
   // SkipMode (0 floating, 1 playback bar, 2 automatic, 3 off).
+  // SetSponsorBlock: SponsorChoice for the category name in path, value 0.
   int option = 0;
   // RenameMovieTv: saved server id in path. An explicit empty name restores the server's name.
   std::shared_ptr<const std::string> movieTvAlias;

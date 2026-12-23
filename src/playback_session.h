@@ -119,6 +119,8 @@ class PlaybackSession {
   void cancelPendingOpen();
   std::shared_ptr<const StreamView> streamView() const;
   bool streamPending() const;
+  // Current prompt or playback bar action. Accept it with SkipSegment
+  // and this generation, so a late press can't take a different offer.
   std::optional<SkipOffer> skipOffer() const;
   void shutdown();
   // Stores the current format for this video (after the user chose it).
@@ -218,6 +220,7 @@ class PlaybackSession {
   void previewInput(const PlayerLoad& load);
   bool skipReady(const PlaybackStatus& current) const;
   void skipTo(double target);
+  void changeSponsorBlock(const MenuCommand& c);
   // Another video, or none: what the last one had going on ends.
   void videoChanged();
   bool inCinema() const;
@@ -306,6 +309,7 @@ class PlaybackSession {
   OpenRequest request_;
   std::unique_ptr<StreamSwitch> stream_;
   PlaybackReporter reporter_;
+  std::shared_ptr<const TitleTimeline> timeline_;  // this watch, with current display and skip preferences
   SegmentSkip skip_;
   // What happens when a video ends: the setting, or Repeat or Shuffle once
   // chosen in this run. Stash's Shuffle play makes it Shuffle until a video

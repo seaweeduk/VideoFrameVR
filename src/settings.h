@@ -10,6 +10,7 @@
 #include "foveation_level.h"
 #include "performance_preset.h"
 #include "script_player.h"
+#include "sponsorblock.h"
 #include "stash_settings.h"
 #include "title_timeline.h"
 #include "video_section.h"
@@ -53,6 +54,7 @@ struct Settings {
   FocusSettings focus;            // stereo focus of videos without their own
   FocusPreferences focusPrefs;
   AfterVideo afterVideo = AfterVideo::Next;  // Stop or Next
+  SponsorSettings sponsorBlock;
   int appLockWrongTries = 0;      // the wrong app lock PINs in a row (app_lock.h)
   int maxVolume = 100;            // the highest the volume goes, percent (kMaxVolumes)
   // The flat screen of videos without their own size: the last one set.

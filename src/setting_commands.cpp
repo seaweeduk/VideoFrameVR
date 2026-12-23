@@ -264,6 +264,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.remoteControl = settings.remoteControl;
   view.relay = settings.relay;
   view.twitchMuted = settings.twitchMuted;
+  view.sponsorBlock = settings.sponsorBlock;
   view.controls.map = &settings.controls;
   view.controls.gestures = &settings.gestures;
   view.controls.skipSeconds = settings.skipSeconds;

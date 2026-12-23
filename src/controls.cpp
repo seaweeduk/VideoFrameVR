@@ -137,6 +137,8 @@ const JobInfo kJobTable[] = {
      L::None, command(M::ResetScreen)},
     {"reset_picture", S::Picture, [](const Strings& t) { return t.jobs.resetPicture; }, N::File,
      L::None, command(M::ResetPicture)},
+    {"skip_section", S::Playback, [](const Strings& t) { return t.jobs.skipSection; }, N::Video,
+     L::None, {}},
 };
 static_assert(sizeof(kJobTable) / sizeof(kJobTable[0]) == kJobs, "a JobInfo per Job");
 

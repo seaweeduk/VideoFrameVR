@@ -959,6 +959,13 @@ Menu::Impl::GroupLayout::Box Menu::Impl::GroupLayout::room(double h) {
   return {x(), y, w(), h};
 }
 
+void Menu::Impl::GroupLayout::dividedRows(double titleH, double step) {
+  Group& g = menu().groups_[group_];
+  g.titleH = titleH;
+  g.rowStep = step;
+  take(titleH - g.h - kit::kSpaceTight);
+}
+
 Menu::Impl::PageLayout::PageLayout(Impl& menu, UnderHeader, const std::string& name)
     : menu_(menu), title_(name) {
   headed_ = true;

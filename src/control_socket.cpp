@@ -249,6 +249,7 @@ const char* skipKind(TitleSegment::Kind kind) {
     case TitleSegment::Kind::Intro: return "intro";
     case TitleSegment::Kind::Credits: return "credits";
     case TitleSegment::Kind::Muted: return "muted";
+    case TitleSegment::Kind::SponsorBlock: return "sponsorblock";
   }
   return "";
 }
@@ -307,8 +308,11 @@ nlohmann::ordered_json statusJson(const ControlSocket::Status& from) {
   j["locked"] = from.locked;
   if (!from.locked) {
     if (const auto stream = from.session.streamView()) j["stream"] = streamJson(*stream);
-    if (const auto skip = from.session.skipOffer())
+    if (const auto skip = from.session.skipOffer()) {
       j["skip"] = {{"kind", skipKind(skip->kind)}, {"generation", skip->generation}};
+      if (skip->kind == TitleSegment::Kind::SponsorBlock)
+        j["skip"]["category"] = sponsorCategory(skip->category).name;
+    }
   }
   j["loadCount"] = from.player.loadCount();
   if (from.player.counting()) {
@@ -475,6 +479,13 @@ void ControlSocket::answer(Client& client, const char* begin, const char* end, C
       return fail(c.type == MenuCommand::SetTwitchMuted ? "expected a skip option"
                                                       : "expected a saved server and a skip option");
   }
+  if (c.type == MenuCommand::SetSponsorBlock) {
+    const auto choice = line.find("option");
+    if (line.size() != 3 + answer.size() || choice == line.end() || !choice->is_number_integer())
+      return fail("expected a category and a SponsorBlock option");
+  }
+  if ((c.type == MenuCommand::ToggleSponsorBlock || c.type == MenuCommand::ResetSponsorBlock) &&
+      line.size() != 1 + answer.size()) return fail("expected only the command and optional reply id");
   if (c.type == MenuCommand::SkipSegment) {
     const auto generation = line.find("generation");
     if (line.size() != 2 + answer.size() || generation == line.end() ||
