@@ -351,7 +351,15 @@
  #include "common/encode.h"
  #include "options/options.h"
  #include "common/common.h"
-@@ -266,6 +267,10 @@
+@@ -222,6 +223,7 @@
+     ao_c->out_eof = false;
+     ao_c->start_pts_known = false;
+     ao_c->start_pts = MP_NOPTS_VALUE;
++    ao_c->filter->spatial_start_pts = MP_NOPTS_VALUE;
+     ao_c->untimed_throttle = false;
+     ao_c->underrun = false;
+     ao_c->delaying_audio_start = false;
+@@ -266,6 +268,10 @@
 
  static void ao_chain_uninit(struct ao_chain *ao_c)
  {
@@ -362,7 +370,7 @@
      struct track *track = ao_c->track;
      if (track) {
          mp_assert(track->ao_c == ao_c);
-@@ -387,7 +392,19 @@
+@@ -387,7 +393,19 @@
      // Weak gapless audio: if the filter output format is the same as the
      // previous one, keep the AO and don't reinit anything.
      // Strong gapless: always keep the AO
@@ -383,7 +391,12 @@
           keep_weak_gapless_format(mpctx->ao_filter_fmt, out_fmt)) ||
          (mpctx->ao && opts->gapless_audio > 0))
      {
-@@ -770,6 +787,9 @@
+@@ -755,3 +773,4 @@
+         mpctx->shown_aframes += samples;
++        ao_c->filter->spatial_start_pts = MP_NOPTS_VALUE;
+         double real_samplerate = mp_aframe_get_rate(af) / mpctx->audio_speed;
+         if (mpctx->video_status != STATUS_EOF)
+@@ -770,6 +789,9 @@
              MP_VERBOSE(mpctx, "previous audio still playing; continuing\n");
          }
 
@@ -393,7 +406,13 @@
          mp_pin_in_write(ao_c->queue_filter->pins[0], frame);
      } else if (frame.type == MP_FRAME_EOF) {
          MP_VERBOSE(mpctx, "audio filter EOF\n");
-@@ -968,6 +988,7 @@
+@@ -938,4 +960,5 @@
+             ao_c->start_pts_known = ok;
+             ao_c->start_pts = pts;
++            ao_c->filter->spatial_start_pts = ok ? pts : MP_NOPTS_VALUE;
+             mp_filter_wakeup(ao_c->ao_filter);
+         }
+@@ -968,6 +991,7 @@
          } else {
              if (!ao_c->ao_underrun) {
                  MP_WARN(mpctx, "Audio device underrun detected.\n");
@@ -431,11 +450,12 @@
      {"video-target-params", mp_property_tgt_imgparams},
 --- a/filters/f_output_chain.h
 +++ b/filters/f_output_chain.h
-@@ -37,6 +37,7 @@
+@@ -37,6 +37,8 @@
      // --- for type==MP_OUTPUT_CHAIN_AUDIO
      struct mp_aframe *input_aformat;
      struct mp_aframe *output_aformat;
 +    bool spatial_active;
++    double spatial_start_pts; // AO sync target until the first accepted sample
      // If true, there was a format change. output_aformat might have changed,
      // and the implementation drained the filter chain and unset the internal ao
      // reference. The API user needs to call mp_output_chain_set_ao() again.
@@ -447,13 +467,14 @@
  #include "audio/out/ao.h"
  #include "common/global.h"
  #include "common/msg.h"
-@@ -726,6 +727,129 @@
+@@ -726,6 +727,144 @@
      MP_TARRAY_APPEND(p, p->post_filters, p->num_post_filters, f);
  }
 
 +enum { SPATIAL_BLOCK = 256 };
 +
 +struct spatial_mix {
++    struct mp_output_chain *chain;
 +    struct mp_pin *input;
 +    struct mp_aframe_pool *pool;
 +    struct mp_chmap last;
@@ -478,6 +499,19 @@
 +    }
 +
 +    struct mp_aframe *in = frame.data;
++    // The AO clips to the actual video start minus audio delay. Skip whole
++    // inaudible blocks here, after tempo conversion and blocking, so the
++    // surviving blocks keep their timestamps and sample boundaries. Keep
++    // 300 ms of history for room reflections and the compressor's release.
++    double start = m->chain->spatial_start_pts;
++    double end = mp_aframe_end_pts(in);
++    if (start != MP_NOPTS_VALUE && end != MP_NOPTS_VALUE &&
++        end + 0.3 * mp_aframe_get_speed(in) <= start) {
++        mix_reset(f);
++        mp_frame_unref(&frame);
++        mp_filter_internal_mark_progress(f);
++        return;
++    }
 +    struct mp_aframe *out = mp_aframe_create();
 +    struct mp_chmap map, stereo = MP_CHMAP_INIT_STEREO;
 +    mp_aframe_config_copy(out, in); // includes PTS and playback speed
@@ -545,6 +579,7 @@
 +        sub->filter = mp_filter_create(f, &mix_filter);
 +        struct mp_filter *mix = sub->filter;
 +        struct spatial_mix *m = mix->priv;
++        m->chain = &s->chain->public;
 +        struct mp_pin *pin = mp_filter_add_pin(mix, MP_PIN_IN, "in");
 +        mp_filter_add_pin(mix, MP_PIN_OUT, "out");
 +        struct mp_autoconvert *conv = mp_autoconvert_create(mix);
@@ -577,7 +612,7 @@
  static void create_audio_things(struct chain *p)
  {
      p->frame_type = MP_FRAME_AUDIO;
-@@ -736,6 +860,18 @@
+@@ -736,6 +875,18 @@
      if (!f->f)
          abort();
      MP_TARRAY_APPEND(p, p->post_filters, p->num_post_filters, f);
