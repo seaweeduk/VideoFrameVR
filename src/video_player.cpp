@@ -1870,6 +1870,9 @@ void VideoPlayer::onPropertyGone(const std::string& name) {
 }
 
 void VideoPlayer::onEndFile(const mpv_event* ev) {
+  // After Stop there may be no next render to let mpv forget its last
+  // hardware frame. Don't consume a frame from a new file already opening.
+  if (direct_ && lastFileOnly()) returnFrames();
   auto* end = static_cast<mpv_event_end_file*>(ev->data);
   if (end->reason == MPV_END_FILE_REASON_ERROR && !std::holds_alternative<Sent>(opening_) &&
       ((countedEntry_ && end->playlist_entry_id == countedEntry_) ||
@@ -2218,10 +2221,9 @@ void VideoPlayer::updateKeyedHdr() {
   if (directCurrent_ || directPending_) framePending_ = true;
 }
 
-// Q08C frames only pay where the eyes sample them: those mpv draws for
-// mipmaps go through the converter first. A change applies from the
-// next decoder (another file, a seek that reopens it); until then the video
-// keeps its capture, and frames the eyes cannot sample take the converter.
+// Prefer Q08C for direct sampling. A change applies from the next decoder
+// (another file, a seek that reopens it). With either capture layout, mpv
+// draws from the converter's buffers so GL never holds the decoder's own.
 void VideoPlayer::updateCapture() {
   const bool q08c = direct_ && direct_->acceptsQ08c() && !mipmaps_;
   if (q08c == q08cCapture_ || !mpv_) return;

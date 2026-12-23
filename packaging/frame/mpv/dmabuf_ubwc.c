@@ -9,7 +9,7 @@
  */
 
 /* Private mpv integration for the native Steam Frame bundle.
- * Frame's decoder exposes UBWC NV12/P010. Import the whole compressed image
+ * Frame's decoder exposes UBWC NV12/P010 or linear NV12. Import the image
  * through Vulkan, then transfer its planes into an exported linear buffer.
  * Each decoder buffer is imported once and reused while the decoder keeps it.
  * Input is complete at V4L2 DQBUF. A native fence orders GL after Vulkan;
@@ -676,7 +676,6 @@ struct frame_ubwc *frame_ubwc_create(GL *gl, struct mp_log *log, int w, int h,
         goto fail;
     VkPhysicalDeviceImageDrmFormatModifierInfoEXT modifier = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_DRM_FORMAT_MODIFIER_INFO_EXT,
-        .drmFormatModifier = DRM_FORMAT_MOD_QCOM_COMPRESSED,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
     VkPhysicalDeviceExternalImageFormatInfo external_image = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO,
@@ -690,12 +689,18 @@ struct frame_ubwc *frame_ubwc_create(GL *gl, struct mp_log *log, int w, int h,
         .sType = VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
     VkImageFormatProperties2 format_props = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2, .pNext = &external_props};
-    VK_CHECK(vkGetPhysicalDeviceImageFormatProperties2(p->physical, &format, &format_props));
-    if (!(external_props.externalMemoryProperties.externalMemoryFeatures &
-          VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ||
-        p->w > format_props.imageFormatProperties.maxExtent.width ||
-        p->h > format_props.imageFormatProperties.maxExtent.height)
-        goto fail;
+    // A GL mapper can see both layouts at the same size across files.
+    const uint64_t modifiers[] = {DRM_FORMAT_MOD_QCOM_COMPRESSED, DRM_FORMAT_MOD_LINEAR};
+    unsigned count_modifiers = gl && !p->tp10 ? 2 : 1;
+    for (unsigned i = 0; i < count_modifiers; i++) {
+        modifier.drmFormatModifier = modifiers[i];
+        VK_CHECK(vkGetPhysicalDeviceImageFormatProperties2(p->physical, &format, &format_props));
+        if (!(external_props.externalMemoryProperties.externalMemoryFeatures &
+              VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ||
+            p->w > format_props.imageFormatProperties.maxExtent.width ||
+            p->h > format_props.imageFormatProperties.maxExtent.height)
+            goto fail;
+    }
     count = 32;
     VkQueueFamilyProperties queues[32];
     vkGetPhysicalDeviceQueueFamilyProperties(p->physical, &count, queues);
@@ -720,7 +725,7 @@ struct frame_ubwc *frame_ubwc_create(GL *gl, struct mp_log *log, int w, int h,
         .sType = VK_STRUCTURE_TYPE_EXTERNAL_FENCE_PROPERTIES};
     vkGetPhysicalDeviceExternalFenceProperties(p->physical, &fence_info, &fence_props);
     bool exportable = fence_props.externalFenceFeatures & VK_EXTERNAL_FENCE_FEATURE_EXPORTABLE_BIT;
-    p->async = gl ? drm_format == DRM_FORMAT_P010 && egl_ext &&
+    p->async = gl ? egl_ext &&
         strstr(egl_ext, "EGL_ANDROID_native_fence_sync") &&
         strstr(egl_ext, "EGL_KHR_wait_sync") && p->create_sync && p->wait_sync &&
         p->destroy_sync && exportable : exportable;
@@ -767,7 +772,7 @@ struct frame_ubwc *frame_ubwc_create(GL *gl, struct mp_log *log, int w, int h,
     for (unsigned i = 0; i < p->nslots; i++)
         if (!create_slot(p, &p->slots[i]))
             goto fail;
-    mp_verbose(log, "Using GPU UBWC-to-linear transfer for Frame decoder (%s)\n",
+    mp_verbose(log, "Using GPU transfer to linear buffers for Frame decoder (%s)\n",
                !gl ? "export" : p->async ? "native GPU fence" : "synchronous");
     pthread_mutex_lock(&instances_lock);
     p->next_instance = instances;
@@ -817,7 +822,8 @@ static const AVDRMFrameDescriptor *convert(struct frame_ubwc *p,
     if (p->active >= 0 || !wait_slot(p, slot) || src->nb_objects != 1 ||
         src->nb_layers != 1 || src->layers[0].format != p->drm_format ||
         src->layers[0].nb_planes != 2 ||
-        src->objects[0].format_modifier != DRM_FORMAT_MOD_QCOM_COMPRESSED)
+        (src->objects[0].format_modifier != DRM_FORMAT_MOD_QCOM_COMPRESSED &&
+         !(p->gl && !p->tp10 && src->objects[0].format_modifier == DRM_FORMAT_MOD_LINEAR)))
         return NULL;
     release_input(p, slot);
     // Return decoded buffers as soon as Vulkan has finished reading them,
@@ -856,7 +862,7 @@ static const AVDRMFrameDescriptor *convert(struct frame_ubwc *p,
         fresh = true;
         VkImageDrmFormatModifierExplicitCreateInfoEXT mod = {
             .sType = VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_EXPLICIT_CREATE_INFO_EXT,
-            .drmFormatModifier = DRM_FORMAT_MOD_QCOM_COMPRESSED,
+            .drmFormatModifier = src->objects[0].format_modifier,
             .drmFormatModifierPlaneCount = 2, .pPlaneLayouts = layouts};
         VkExternalMemoryImageCreateInfo ext = {.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,
             .pNext = &mod, .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
