@@ -46,10 +46,11 @@ class VideoPlayer {
   // Frame: mpv hands out decoded frames for the eyes to sample instead of
   // drawing them, where they allow it (docs/vulkan-renderer.md 11).
   void setDirectVideo(DirectVideo* direct);
-  // Opens a file, from `start` seconds on (mpv's start option: no visible seek).
-  void load(const std::string& path, double start = 0);
-  // A lead-in holds sound and picture together from the first room frame.
-  void load(const std::string& path, double start, double leadIn,
+  // Opens the request's file, from its start (mpv's start option: no
+  // visible seek), else where mpv starts it; titled by its title, else by a
+  // link's name. The rest of the request is the session's. A lead-in holds
+  // sound and picture together from the first room frame.
+  void load(const OpenRequest& request, double leadIn = 0,
             std::optional<TrackChoices> choices = TrackChoices{});
   // A decoder retry keeps this open's choices, not its track numbers.
   void retry(const std::string& path, double start);
@@ -299,7 +300,7 @@ class VideoPlayer {
   void addSidecarSubtitles();
   bool submitSubtitle(uint64_t reply, const char** cmd);
   void resetTracks();
-  void loadMedia(const std::string& path, double start, double leadIn);
+  void loadMedia(const OpenRequest& request, double leadIn);
   void updateTracks(std::vector<Track> tracks);
   void applyTrackChoices();
   bool waitingForTracks() const;
@@ -384,6 +385,7 @@ class VideoPlayer {
   uint64_t loadRequest_ = 0;
   PlaybackState playback_;
   std::string path_;  // of the loaded file, for redacting it from log output
+  std::string title_;  // ... and the title it was asked with, if any
   bool baseViewRight_ = false;  // asked of mpv for this file (bdmv::mpvOptions())
   // Subtitles to add once the file is loaded: a remote file's beside it, or a Stash
   // scene's captions (in memory, titled by their file's name).

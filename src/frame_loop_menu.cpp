@@ -19,7 +19,6 @@
 #include "key_pick.h"
 #include "keyboard_input.h"
 #include "launch_dialogs.h"
-#include "location.h"
 #include "media_server.h"
 #include "menu.h"
 #include "menu_command.h"
@@ -55,7 +54,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
 #include <string>
 #include <utility>
 
@@ -134,10 +132,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.playbackFailed = player.failed() && loadingNoticeWarns(notice) ? std::optional(notice) : std::nullopt;
   view.videoWidth = photo ? photoWidth : sized ? player.width() : 0;
   view.videoHeight = photo ? photoHeight : sized ? player.height() : 0;
-  if (photo)
-    view.playback.title = isLink(running.currentFile)
-                              ? linkTitle(running.currentFile)
-                              : std::filesystem::path(running.currentFile).filename().string();
+  if (photo) view.playback.title = session.title();
   view.passthroughAvailable = passthroughAvailable;
   view.passthrough = alphaPassthrough || keyPassthrough;
   keyPick.fill(view);

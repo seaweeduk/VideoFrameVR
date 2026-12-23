@@ -50,12 +50,58 @@ std::string reply(nlohmann::ordered_json& answer) {
   return answer.dump(-1, ' ', false, json::error_handler_t::replace) + '\n';
 }
 
+// Open's fields beside its path (BUILDING.md), into `r`: an error if one
+// is of the wrong kind. Their ranges are commandInRange()'s.
+const char* readOpen(const json& line, OpenRequest& r) {
+  const auto field = [](const json& object, const char* key) {
+    const auto it = object.find(key);
+    return it != object.end() ? &*it : nullptr;
+  };
+  // One of an enum's `count` values, by its number; `out` stays without it.
+  const auto index = [](const json* v, int count, int& out) {
+    if (!v) return true;
+    if (!v->is_number() || !(v->get<double>() >= 0 && v->get<double>() < count) ||
+        v->get<double>() != std::trunc(v->get<double>()))
+      return false;
+    out = static_cast<int>(v->get<double>());
+    return true;
+  };
+  for (const char* key : {"title", "key", "tag"})
+    if (const json* v = field(line, key); v && !v->is_string()) return "title, key and tag are text";
+  r.title = server_json::text(line, "title");
+  r.tag = server_json::text(line, "tag");
+  if (const json* key = field(line, "key")) r.key = VideoKey{"control", key->get<std::string>()};
+  if (const json* format = field(line, "format")) {
+    int projection = -1, stereo = -1, packing = 0;
+    if (!format->is_object() ||
+        !index(field(*format, "projection"), static_cast<int>(Projection::kCount), projection) ||
+        !index(field(*format, "stereo"), static_cast<int>(StereoLayout::kCount), stereo) ||
+        !index(field(*format, "packing"), static_cast<int>(Packing::kCount), packing) ||
+        projection < 0 || stereo < 0)
+      return "format needs a projection and a stereo in range";
+    r.format = VideoFormat{static_cast<Projection>(projection), static_cast<StereoLayout>(stereo),
+                           static_cast<Packing>(packing)};
+  }
+  if (const json* start = field(line, "start")) {
+    if (!start->is_number()) return "start is not a number";
+    r.start = start->get<double>();
+  }
+  if (const json* resume = field(line, "resume")) {
+    if (!resume->is_boolean()) return "resume is not true or false";
+    r.resume = resume->get<bool>();
+  }
+  return nullptr;
+}
+
 // The struct's fields by their names; paths as they are, for the user's own script.
 nlohmann::ordered_json statusJson(const ControlSocket::Status& from) {
   const PlaybackStatus s = from.session.status();
   nlohmann::ordered_json j;
   j["file"] = s.file;
   j["asked"] = s.open ? s.asked : std::string();
+  j["title"] = from.session.title();
+  j["key"] = s.key;
+  j["tag"] = s.tag;
   j["open"] = s.open;
   j["photo"] = s.photo;
   j["video"] = s.video;
@@ -219,6 +265,10 @@ void ControlSocket::answer(Client& client, const char* begin, const char* end, C
     return fail("option is not a whole number");
   c.option = static_cast<int>(option);
   c.path = server_json::text(line, "path");
+  if (c.type == MenuCommand::Open) {
+    c.open.path = std::move(c.path);
+    if (const char* error = readOpen(line, c.open)) return fail(error);
+  }
   // Deleting is the menu's dialog's, which opens before RequestDelete is sent
   // and is confirmed by a person.
   if (c.type == MenuCommand::RequestDelete || c.type == MenuCommand::DeleteFile ||

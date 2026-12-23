@@ -112,3 +112,18 @@ wasn't reached), `refused` (the server answered with an error),
 `not_video` (what arrived isn't a video, such as a web page),
 `decoder_refused` (the headset's decoder refused it), `gpu_memory` (not
 enough GPU memory for its picture) or `other`.
+
+`{"command": "Open", "path": ...}` opens a file or a link with what the
+script knows about it, each field optional: `title` (shown in place of the
+file's or link's name), `format` (`{"projection": P, "stereo": S}`, with
+an optional `packing`, numbered as for `SetProjection`, `SetStereo` and
+`SetPacking`; the user's own choice for the video still comes first, and
+nothing is detected), `key` (for a link: a lasting name the video's
+settings and position are kept under, so a new address with the same key is
+the same video; the address is then not read to recognise it), `start`
+(seconds; without it the video resumes where it was left, else starts where
+the player starts it, which for a live stream is near its newest part),
+`resume` (`false`: neither resumed nor its position kept) and `tag` (up
+to 64 bytes). While it is open, the status's `title`, `key` and `tag`
+show the title, the key and the tag it was opened with; `title` is
+otherwise the player's.
