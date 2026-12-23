@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 #pragma once
 
 // Afterglow's room going dark while a picture is open on the flat screen,

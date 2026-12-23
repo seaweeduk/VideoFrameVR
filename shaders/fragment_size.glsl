@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Each module can declare only the capability enabled on its device.
 #ifdef ATTACHMENT_RATE
 #extension GL_EXT_fragment_shading_rate : require

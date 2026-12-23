@@ -1,4 +1,6 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
 
 // One triangle covering the viewport. vNdc.y = -1 is the top row.
 

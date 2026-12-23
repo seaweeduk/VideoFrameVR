@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 #pragma once
 
 // GL_GLEXT_PROTOTYPES is set by CMake, so all GL 4.x entry points are

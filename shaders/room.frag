@@ -1,4 +1,6 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
 
 layout(early_fragment_tests) in;
 layout(set = 0, binding = 0) uniform sampler2D atlas;

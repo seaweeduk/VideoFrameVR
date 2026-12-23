@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Install, update and uninstall VideoFrameVR for one user. Python standard library only.
 
 build_installer.py packs this file, delta.py, steam_client.py, install_steam_shortcut.py

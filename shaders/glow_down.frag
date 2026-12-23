@@ -1,4 +1,6 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
 
 // One level of the picture's glow (PictureGlow) from a level twice its size:
 // four bilinear samples three quarters of a source texel either way of the

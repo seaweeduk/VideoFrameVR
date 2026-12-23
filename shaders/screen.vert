@@ -1,4 +1,7 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 #extension GL_GOOGLE_include_directive : require
 
 // One quad for a flat screen, 64 for a screen bent around an upright axis.

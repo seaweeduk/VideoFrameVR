@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 /* Two-view H.264 MVC (3D Blu-ray, Stereo High) rewritten as plain H.264.
  *
  * Each access unit of a two-view MVC stream becomes ordinary H.264 pictures

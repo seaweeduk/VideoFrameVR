@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The picture's light in Afterglow: the draw's block, shared by
 // afterglow_light.vert and afterglow_light.frag.
 

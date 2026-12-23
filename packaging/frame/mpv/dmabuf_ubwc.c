@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only AND Apache-2.0
+
 /* Q10C carrier images, TP10 descriptor rewriting, band splitting and reference
  * layout checks adapted from FramePlayerX, Copyright 2026 remotesojourner.
  * Upstream: crates/fp-render/src/q10c.rs at

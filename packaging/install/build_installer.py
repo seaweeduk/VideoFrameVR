@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Turn a release archive into the single installer file users download.
 
 The file is a .desktop entry, so Dolphin can open it after KDE's trust prompt.

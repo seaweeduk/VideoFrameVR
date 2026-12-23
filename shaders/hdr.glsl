@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // PQ (SMPTE ST 2084) and HLG (ARIB STD-B67) video, BT.2020, as mpv's vo_gpu
 // shows it on an SDR display (video_shaders.c, pass_color_map with
 // tone-mapping=bt.2390): display light in units of its 203 cd/m² reference

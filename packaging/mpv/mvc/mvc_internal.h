@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 /* Internals of the MVC rewrite: bit reading and writing on RBSPs, and the
  * parsed form of parameter sets and slice headers. Clause numbers are those
  * of ITU-T H.264 (06/2026), where MVC is Annex G.

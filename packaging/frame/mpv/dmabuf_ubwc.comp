@@ -1,4 +1,7 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only AND Apache-2.0
+
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_samplerless_texture_functions : require
 // Q10C conversion adapted from FramePlayerX, Copyright 2026 remotesojourner.

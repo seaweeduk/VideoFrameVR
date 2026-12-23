@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Offline acoustic occlusion by furniture in a packed VRR4 room."""
 
 from math import cos, dist, floor, hypot, sin, sqrt

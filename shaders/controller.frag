@@ -1,4 +1,7 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 #extension GL_GOOGLE_include_directive : require
 
 // A controller as the room would light it: the menu a soft light in front,

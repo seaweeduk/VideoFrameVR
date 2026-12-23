@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only AND Apache-2.0
+
 // Mount-path parsing/unescaping, removable-drive detection and SteamOS-specific
 // automount policy credited to FramePlayerX, Copyright 2026 remotesojourner.
 // Upstream: crates/frameplayerx/src/drives.rs,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // settings.conf's lines in the file's order: each plain setting declared
 // once, its field and default in Settings (settings.h), its line written and
 // read through its codec (settings.cpp). Included more than once, each time

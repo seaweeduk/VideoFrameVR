@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Runs only in the pinned SDK. /src and /downloads are read-only; /work is private.
 set -euo pipefail
 arch=$1 jobs=$2

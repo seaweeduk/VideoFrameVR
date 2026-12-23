@@ -1,4 +1,6 @@
 #version 450
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
 
 // HdrPeak's second pass (hdr_peak.h): each of its 32 x 18 pixels takes a
 // block of hdr_peak.frag's pixels and gives their brightest light and the

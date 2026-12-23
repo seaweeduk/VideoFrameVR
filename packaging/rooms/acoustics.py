@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Place the loudspeakers and bake the early sound field at each seat."""
 
 from math import acos, atan2, cos, degrees, dist, exp, hypot, log1p, radians, sin, sqrt

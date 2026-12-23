@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only AND MIT
+
 # Portions adapted from saphid's Frame Control, frame/android/steam_shortcuts.py
 # at 1b39fc171829f692807fe2d3e658905a15857122.
 # https://github.com/saphid/frame-control

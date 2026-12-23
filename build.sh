@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Builds videoframevr into ./build.
 # The full compiler output is kept in build/last_build.log.
 # When ccache is installed, a new build/ is set up to compile through it, unless

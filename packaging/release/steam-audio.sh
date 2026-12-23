@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Build the host schema compiler first, even when targeting another architecture.
 # Sources are the revisions listed by Steam Audio's core/build/dependencies.json.
 set -euo pipefail

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
+// SPDX-License-Identifier: GPL-3.0-only
+
 // First-run setup's Your controllers (docs/alpha/first-run.md, step 2):
 // SteamVR's drawings of both controllers, every control the app uses
 // labelled beside them, lit while held. Without drawings, the same labels
