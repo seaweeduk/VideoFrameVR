@@ -189,6 +189,10 @@ void PictureBars::look() {
   if (!following() || !applies() || player.loading()) return;
   const uint64_t frame = player.newestFrame();
   if (frame == 0 || frame <= lastLooked) return;  // never one twice
+  // A seek can ask us to recheck the previous frame after its target
+  // was released. No picture yet is not a change of size or rotation.
+  const auto size = player.decodedSize();
+  if (size.width == 0 || size.height == 0) return;
   if (!fits()) {
     unread("the video frame is not the size checked, or is turned");
     ++counts.skipped;
