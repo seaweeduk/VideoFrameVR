@@ -280,7 +280,8 @@ void PlaybackSession::chooseStreamHeight(int lines) {
 void PlaybackSession::switchStream(const StreamSource& next) {
   // Change only the player's input. The library, remotes and room still
   // have the same open.
-  stickSeek.cancel(StickSeek::Resume::No);
+  saveResume();  // the new input has no position to keep until it plays
+  stickSeek.cancel(StickSeek::Resume::Yes);
   player.switchSource(next, request_.qualities->preview);
   if (!live()) seekPreview.videoChanged(player.checkPath(next.path), true, {}, false, {}, player.backgroundBytes());
   sourceFormat = next.format;
