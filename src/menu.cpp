@@ -247,16 +247,25 @@ Menu::Impl::ViewChanges Menu::Impl::compareView(const MenuView& view) {
   const PlaybackState& a = view.playback;
   const PlaybackState& b = view_.playback;
   // Playing on only changes the band, and the transport only the strip.
+  // A live stream's band by its own seconds, and at its end (it says so).
+  const LiveBand& la = view.liveBand;
+  const LiveBand& lb = view_.liveBand;
+  const auto second = [](const std::optional<double>& v) { return v ? static_cast<long>(*v) : -1L; };
   const bool ticked =
       static_cast<int>(a.position) != static_cast<int>(b.position) ||
-      (view.streaming && static_cast<int>(a.bufferedUntil) != static_cast<int>(b.bufferedUntil));
+      (view.streaming && static_cast<int>(a.bufferedUntil) != static_cast<int>(b.bufferedUntil)) ||
+      (view.live && (second(la.start) != second(lb.start) || second(la.end) != second(lb.end) ||
+                     second(la.behind) != second(lb.behind) || la.ended != lb.ended));
   // ... as do the chapters replaced by as many others (their marks, their list)
   // and the loop's points (its part on the band, Loop part's button).
   const bool playing = a.paused != b.paused || std::abs(a.volume - b.volume) > 0.5 || a.muted != b.muted ||
                        a.chaptersRevision != b.chaptersRevision || a.loopStart != b.loopStart ||
                        a.loopEnd != b.loopEnd;
+  // Its bar (pointed to seek) and Go to live come and go.
   const bool changed =
-      std::abs(a.duration - b.duration) > 0.5 || a.title != b.title ||
+      la.start.has_value() != lb.start.has_value() || la.offer != lb.offer ||
+      la.behind.has_value() != lb.behind.has_value() || la.ended != lb.ended ||
+      (!view.live && std::abs(a.duration - b.duration) > 0.5) || a.title != b.title ||
       !sameTracks(a.tracks, b.tracks) ||
       view.format.projection != view_.format.projection ||
       view.format.stereo != view_.format.stereo ||

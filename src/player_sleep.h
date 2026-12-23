@@ -43,19 +43,19 @@ class PlayerSleep {
   bool setPaused(bool paused, PlaybackState& shown);
   bool seek(const SeekQueue::SeekRequest& request, PlaybackState& shown);
 
-  // Before the track closes: the track, position and pause to restore.
+  // Decide before closing the track: time spent asleep can make a stream
+  // that was playing live look rewound.
+  enum class ResumeAt { Position, Live };
+  ResumeAt resumeAt() const { return resumeAt_; }
   // False if no video track is selected.
-  bool save(const PlaybackState& playback, double destination);
+  bool save(const PlaybackState& playback, double destination, ResumeAt resumeAt);
   // The track closes (vid=no, paused). mpv's error if it couldn't be asked.
   int close(uint64_t load);
   // ... and stays closed, after a step of the resume failed.
   void fail(uint64_t load);
   // The track opens again; mpv's error if it couldn't be asked.
   int open(uint64_t load);
-  // Awake, for the resume's seek (VideoPlayer::seekAfterSleep), which goes
-  // out as the seeks of a video awake do...
-  void wake() { videoSleep_ = VideoSleep::Awake; }
-  // ... then, sent as seek number `seek`, waits for its picture.
+  // The resume's seek went out as number `seek`: wait for its picture.
   void resumeSeekSent(uint64_t seek);
   // A seek asked for while asleep since the resume's seek went.
   bool seekChanged() const { return sleepSeekChanged_; }
@@ -129,6 +129,7 @@ class PlayerSleep {
   Postponed postponed_;
   double postponedAt_ = 0;  // ... when it was
   std::optional<double> hiddenSince_;  // seconds, steady clock: the session hidden since
+  ResumeAt resumeAt_ = ResumeAt::Position;
   double sleepPosition_ = 0;
   double sleepActionAt_ = 0;
   bool sleepPaused_ = false;

@@ -121,7 +121,8 @@ struct MenuCommand {
               ToggleHideBars,  // no payload: Hide black bars (picture_bars.h), on or off
               SetScreenElevation,  // the flat screen's elevation, value: centimetres
               ToggleDesktopPreview,  // no payload: headset view or black in the PC window
-              Open };  // a video, as `open` asks
+              Open,  // a video, as `open` asks
+              GoToLive };  // no payload: the open live stream to its newest part
   Type type = None;
   // seconds (Seek, SeekTo), enum index, track id (0 = off), volume in percent,
   // 1 = only the downloaded copy (DeleteFile), picture value

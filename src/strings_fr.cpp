@@ -5,6 +5,9 @@ Strings frenchStrings(const Strings& english) {
   s.noVideo = "Aucune vidéo. Choisir un fichier";
   s.loading = "Chargement …";
   s.buffering = "Mise en mémoire tampon …";
+  s.live = "EN DIRECT";
+  s.goToLive = "Revenir au direct";
+  s.liveEnded = "Diffusion terminée";
   s.waitingDownload = "En attente du téléchargement …";
   s.playbackFailed = "Impossible de lire cette vidéo. Essayez un autre fichier.";
   s.gpuMemoryWarningTitle = "Mémoire graphique insuffisante";
@@ -1470,6 +1473,7 @@ Strings frenchStrings(const Strings& english) {
   s.jobs.flatOnly = "Uniquement pour l'écran plat";
   s.jobs.needsFocus = "Activez d'abord le focus stéréo";
   s.jobs.notForStreams = "Pas pour les flux";
+  s.jobs.notForLive = "Pas pour les directs";
   s.jobs.notForDownloads = "Pas pendant le téléchargement";
   s.jobs.notForFlat = "Pas pour les vidéos plates";
   s.jobs.ratingsLocked = "Impossible d'enregistrer les notes maintenant";

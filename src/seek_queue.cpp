@@ -37,7 +37,8 @@ void SeekQueue::add(const SeekRequest& request) {
   }
 }
 
-bool SeekQueue::send(bool ready, double position, double duration, bool dropFirst) {
+bool SeekQueue::send(bool ready, double position, double duration, bool dropFirst,
+                     const Bounds& within) {
   const double now = nowSeconds();
   if (seekStage_ != SeekStage::None && now - seekSentAt_ > kSeekGiveUp) {
     if (timing_)
@@ -50,14 +51,21 @@ bool SeekQueue::send(bool ready, double position, double duration, bool dropFirs
   if (seekStage_ != SeekStage::None && !seekExact_ && now - seekSentAt_ < kSeekPatience) return false;
   SeekRequest r = *waitingSeek_;
   waitingSeek_.reset();
+  const std::optional<double> by = r.absolute ? std::nullopt : std::optional<double>(r.amount);
   // Dropping its buffers loses where mpv is: a distance goes from here, as
   // the keyframe seek it would have been.
-  if (dropFirst && !r.absolute) {
+  if ((dropFirst || within) && !r.absolute) {
     r.amount += position;
     r.absolute = true;
     r.exact = false;
   }
-  if (r.absolute) {
+  if (within) {
+    const std::optional<double> to = within(r.amount);
+    if (!to) return false;
+    // One by a distance that its bounds turn round or stop goes nowhere.
+    if (by && (*by > 0 ? *to <= position : *to >= position)) return false;
+    r.amount = *to;
+  } else if (r.absolute) {
     r.amount = std::max(0.0, r.amount);  // mpv counts negative times from the end
     if (duration > 0) r.amount = std::min(r.amount, duration);
   }

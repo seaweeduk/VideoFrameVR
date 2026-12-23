@@ -50,7 +50,7 @@ void PictureBars::update(const Input& in) {
   if (probe.busy()) takeAnswers(in.now);
   switch (stage) {
     case Stage::Opening:
-      if (in.settled) settle(in.now);
+      if (in.settled) settle(in.now, in.live);
       break;
     case Stage::Waiting:
       // The format check goes first: the video may turn out not flat.
@@ -77,12 +77,14 @@ void PictureBars::forget() {
   barsSince.reset();
 }
 
-void PictureBars::settle(double now) {
+void PictureBars::settle(double now, bool live) {
   const BarsCheck& stored = running.video.barsCheck;
   if (stored.version == VideoCheck::kBarsVersion) {
     fromAnswer(stored);
   } else if (isPartialDownload(running.currentFile)) {
     stage = Stage::NoAnswer;  // its later keyframes aren't there yet
+  } else if (live) {
+    stage = Stage::NoAnswer;  // the check would open the stream a second time
   } else {
     stage = Stage::Waiting;
     checkAt = now + 2.0;  // as the format check: the first seconds are playback's

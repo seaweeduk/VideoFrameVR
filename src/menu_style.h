@@ -125,6 +125,9 @@ constexpr int kClockSize = 26, kInfoSize = 22, kBandSize = 26;
 constexpr double kBatteryW = 28, kBatteryH = 15.5, kBatteryNumberGap = 7;
 // A label on the top row (Software decoding, a found update): a chip.
 constexpr double kChipH = 40, kChipPad = 14, kChipCorner = kit::kPieceCorner;
+// A live stream's mark on the band: its dot, and the room after the dot or
+// before Go to live's chip.
+constexpr double kLiveDot = 14, kLiveGap = 10;
 constexpr int kChipSize = 22;
 // The rating: five stars in cells of 40.
 constexpr double kStarCell = 40;

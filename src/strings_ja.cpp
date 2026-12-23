@@ -5,6 +5,9 @@ Strings japaneseStrings(const Strings& english) {
   s.noVideo = "ファイルを選んでください";
   s.loading = "読み込み中…";
   s.buffering = "バッファリング中…";
+  s.live = "ライブ";
+  s.goToLive = "ライブに移動";
+  s.liveEnded = "配信は終了しました";
   s.waitingDownload = "ダウンロードを待っています…";
   s.playbackFailed = "この動画を再生できません。別のファイルをお試しください。";
   s.gpuMemoryWarningTitle = "GPUメモリ不足";
@@ -1470,6 +1473,7 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.flatOnly = "平面スクリーン専用です";
   s.jobs.needsFocus = "先に立体フォーカスをオンにしてください";
   s.jobs.notForStreams = "ストリームには使えません";
+  s.jobs.notForLive = "ライブ配信には使えません";
   s.jobs.notForDownloads = "ダウンロード中は使えません";
   s.jobs.notForFlat = "平面動画には使えません";
   s.jobs.ratingsLocked = "現在、評価を保存できません";

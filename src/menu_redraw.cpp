@@ -268,15 +268,15 @@ void Menu::Impl::tickBoxes(bool band, bool clock) {
   if (!drawn || now.timeline != drawn->timeline || now.dragging != drawn->dragging ||
       now.of != drawn->of || now.titleRight != drawn->titleRight) {  // the title's room too
     stripChanged(x - reach, y0, x + w + reach, y1);
-  } else if (now.timeline) {
+  } else {
     const BandMarks& was = *drawn;
-    if (now.fraction != was.fraction) {
+    if (now.timeline && now.fraction != was.fraction) {
       double left = x + w * std::min(now.fraction, was.fraction) - reach;
       // The well is drawn whole under a fill that ends near its start.
       if ((now.covered > x + kit::kCorner) != (was.covered > x + kit::kCorner)) left = x - reach;
       stripChanged(left, y0, x + w * std::max(now.fraction, was.fraction) + reach, y1);
     }
-    if (now.buffered != was.buffered) {
+    if (now.timeline && now.buffered != was.buffered) {
       const double low = std::min(now.buffered, was.buffered);
       // Its left end is rounded smaller while it is short.
       const double left = low < 2 * kit::kCorner + 2 ? x - reach : x + low - kit::kCorner - reach;

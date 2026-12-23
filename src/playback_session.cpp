@@ -84,8 +84,9 @@ void PlaybackSession::startShuffle() {
 
 // mpv starts a repeated video over by itself; it never reaches its end. Not
 // a partial download: the end of its data isn't its end.
+// Nor a live stream: it has no end to start over from.
 void PlaybackSession::applyAfterVideo() {
-  player.setLoop(afterVideo() == AfterVideo::Repeat && !isPartialDownload(running.currentFile));
+  player.setLoop(afterVideo() == AfterVideo::Repeat && !isPartialDownload(running.currentFile) && !live());
 }
 
 // Keeps where the running video is (none near either end), once mpv has
@@ -143,8 +144,11 @@ void PlaybackSession::open(const OpenRequest& request) {
   openingRecord = library.record(path).id;
   // A link's content is found as a file's is, after it starts playing. It
   // is its address until then, and without it: what is kept for that
-  // applies now.
-  if (!isPhotoFile(path)) library.open(path, request.key);
+  // applies now. Not a live stream's: what it shows changes as it plays,
+  // and finding it would read the stream a second time. It keeps its
+  // settings and track choices by its key, else its address.
+  const bool live = request.live && isLink(path);
+  if (!isPhotoFile(path) && !(live && !request.key)) library.open(path, request.key);
   awaitingRecord = library.awaited(path);
   const bool identityComing = awaitingRecord && !isLink(path);
   // A key never takes settings kept by an address.
@@ -189,20 +193,26 @@ void PlaybackSession::open(const OpenRequest& request) {
     // library knows (streams start over), else where the player starts it.
     OpenRequest load = request;
     load.path = path;
-    if (!request.start && settings.resume && keepsPosition()) {
+    // A live stream starts at its newest part (OpenRequest::live).
+    load.live = live;
+    if (live) load.start.reset();
+    if (!load.start && settings.resume && keepsPosition()) {
       const VideoRecord r = library.record(path);
       if (const double point = resumePoint(r.resumeSeconds, r.durationSeconds); point >= 0) load.start = point;
     }
     player.setPaused(false);
     applyAfterVideo();
     player.load(load, inCinema() ? leadIn : 0, library.trackChoices(path));
-    if (request.start) std::printf("Starting at %s\n", clockTime(*load.start).c_str());
+    if (live) std::printf("Live stream\n");
+    else if (request.start) std::printf("Starting at %s\n", clockTime(*load.start).c_str());
     else if (load.start) std::printf("Resuming at %s\n", clockTime(*load.start).c_str());
   }
   durationKept = false;
   // As for links, Stash's stream opens its preview at once: the first one
-  // pointed at then comes about 0.4 s sooner over a LAN.
-  seekPreview.videoChanged(path, isStream(path));
+  // pointed at then comes about 0.4 s sooner over a LAN. None for a live
+  // stream: the preview's player would open it a second time, at a newest
+  // part of its own.
+  seekPreview.videoChanged(live ? std::string() : path, isStream(path));
   nextSlideAt = glfwGetTime() + slideshowSeconds;  // each photo gets its full time
 }
 
@@ -333,6 +343,11 @@ void PlaybackSession::stepRating(int halves) {
 }
 
 void PlaybackSession::cycleLoop() {
+  // A live stream has no fixed part to come back to.
+  if (live()) {
+    say(strings().jobs.notForLive);
+    return;
+  }
   const PlaybackState& p = player.playback();
   const std::optional<double> start = p.loopStart, end = p.loopEnd;
   if (!player.cycleLoop()) return;
@@ -383,6 +398,14 @@ bool PlaybackSession::handle(const MenuCommand& c) {
       player.seekTo(c.value, !fromBar || std::abs(c.value - player.playback().position) <= kExactJump);
       break;
     }
+    case MenuCommand::GoToLive:
+      // Watched live, as a new open would play it; nothing while its load
+      // is on its way.
+      if (live() && player.goToLive()) {
+        userSeeked();
+        player.setPaused(false);
+      }
+      break;
     case MenuCommand::PreviousVideo: step(-1); break;
     case MenuCommand::NextVideo: step(1); break;
     case MenuCommand::SetProjection:
@@ -444,9 +467,13 @@ bool PlaybackSession::recognised() const {
   return (!isLink(f) && !isPartialDownload(f)) || !library.oshashOf(f).empty();
 }
 
+// Never a live stream's: what plays at a time of its clock isn't there
+// again.
 bool PlaybackSession::keepsPosition() const {
-  return request_.resume && (recognised() || (request_.key && isLink(running.currentFile)));
+  return request_.resume && !live() && (recognised() || (request_.key && isLink(running.currentFile)));
 }
+
+bool PlaybackSession::live() const { return request_.live && isLink(running.currentFile); }
 
 void PlaybackSession::countPlay(bool opened) {
   if (auto changes = player.takeTrackChanges()) library.rememberTracks(running.currentFile, *changes);
@@ -454,8 +481,10 @@ void PlaybackSession::countPlay(bool opened) {
   // pausing, looping and seeking don't). Photos and links kept by their
   // address don't; a link whose content is still to be found counts, and
   // its play goes to that content, or nowhere. A link with a key keeps where
-  // it is left, not its plays (Library::open()).
-  if (opened && !running.currentFile.empty() && !isPhotoFile(running.currentFile) &&
+  // it is left, not its plays (Library::open()). A live stream neither:
+  // it keeps settings and track choices, and opening it again to go to
+  // its newest part is no new play.
+  if (opened && !live() && !running.currentFile.empty() && !isPhotoFile(running.currentFile) &&
       (recognised() || library.awaited(running.currentFile) || keepsPosition())) {
     library.recordPlay(running.currentFile);
     videoOpened = true;
@@ -602,6 +631,8 @@ void PlaybackSession::pollFormatCheck() {
     if (current) eyesLook = EyesLook::Over;
   }
   const double now = glfwGetTime();
+  // None of a live stream: the check would open it a second time.
+  if (eyesLook == EyesLook::None && live()) eyesLook = EyesLook::Over;
   if (eyesLook == EyesLook::None && formatToCheck()) {
     eyesLook = EyesLook::Waiting;
     eyesLookAt = now + 2.0;  // as the green screen check: the first seconds are playback's
@@ -686,10 +717,12 @@ PlaybackStatus PlaybackSession::status() const {
     failure = shown == PhotoPreloader::State::Failed ? PlaybackFailure::Error : PlaybackFailure::None;
   }
   static const std::string none;
+  const bool live = video && this->live();
   return {running.currentFile, request_.path,
           open && request_.key ? request_.key->id : none, open ? request_.tag : none, open, photo,
           video, known ? p.position : 0, known ? p.duration : 0, p.paused, ended, loading, failure,
-          player.seeking(), playing, playing && !player.seeking()};
+          player.seeking(), playing, playing && !player.seeking(), live, live && player.live().atLive(),
+          live && known ? player.live().behind() : std::nullopt};
 }
 
 std::string PlaybackSession::title() const {
@@ -760,6 +793,29 @@ const char* loadingNoticeText(LoadingNotice notice) {
 void PlaybackSession::fill(MenuView& view) const {
   view.streaming = isLink(running.currentFile) || isPartialDownload(running.currentFile);
   view.recordless = !recognised();
+  view.live = live();
+  view.liveBand = {};
+  if (view.live) {
+    // A bar over a few seconds isn't one to aim along.
+    constexpr double kBarShown = 30;  // seconds
+    const LiveEdge& edge = player.live();
+    const PlaybackState& p = player.playback();
+    LiveBand& band = view.liveBand;
+    band.ended = status().ended;
+    band.offer = !band.ended && !edge.atLive();
+    // It ends where a seek forward stops, the newest part. Watched live, at
+    // the head: the newest part comes a segment at a time, and the head
+    // would step back at each.
+    if (const auto span = edge.span(); span && span->end - span->start >= kBarShown) {
+      const double end = band.offer ? edge.clamp(span->end, p.position).value_or(span->end)
+                                    : std::clamp(p.position, span->start, span->end);
+      if (end > span->start) {
+        band.start = span->start;
+        band.end = end;
+      }
+    }
+    if (band.offer) band.behind = edge.behind();
+  }
   // A scene from Stash's stream only through Stash (docs/alpha/delete-file.md).
   // A scene played from its server: only through a server that deletes.
   view.deletable = running.currentFile.empty() || view.streaming ? MenuView::Deletable::No

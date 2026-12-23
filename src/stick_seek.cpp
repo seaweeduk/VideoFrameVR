@@ -18,6 +18,18 @@ constexpr double kSeekBarLinger = 0.6;
 constexpr double kHeldPictureEvery = 0.5;  // seconds
 constexpr double kHeldPictureMove = 1.0;   // seconds of video
 
+// How far a seek from `from` can go: a video's length, a live stream's
+// cache (LiveEdge), where it isn't known not at all. Seconds of its clock.
+struct Limits {
+  double least, most;
+};
+Limits limits(const VideoPlayer& player, double from) {
+  const PlaybackState& p = player.playback();
+  if (!player.live().on()) return {0, p.duration > 0 ? p.duration - kSeekEndMargin : 1e9};
+  const LiveEdge& live = player.live();
+  return {live.clamp(-1e9, from).value_or(from), live.clamp(1e9, from).value_or(from)};
+}
+
 }  // namespace
 
 bool StickSeek::update(const ControllerState& input, const Frame& frame) {
@@ -48,9 +60,12 @@ bool StickSeek::update(const ControllerState& input, const Frame& frame) {
   // by the input that starts it.
   if (!heldSeek.active())
     heldSeek.setTap(std::abs(sideways) >= HeldSeek::kPress ? frame.skipSeconds : 10);
+  const Limits reach = limits(player, from);
+  // A live stream's length isn't known: its held seek speeds up as an
+  // hour-long video's.
   const HeldSeek::Step step =
-      heldSeek.update(back, forward, now, -from,
-                      p.duration > 0 ? p.duration - kSeekEndMargin - from : 1e9, p.duration);
+      heldSeek.update(back, forward, now, reach.least - from, reach.most - from,
+                      player.live().on() ? 0 : p.duration);
   if (step.pressed) {
     if (stage != Stage::Landing) stage = Stage::Pressed;
     heldSeekFrom = p.position;
@@ -80,8 +95,7 @@ bool StickSeek::update(const ControllerState& input, const Frame& frame) {
       heldSeekPictureAt = now;
     }
     if (heldSeekStick) {
-      const double end = p.duration > 0 ? p.duration - kSeekEndMargin : 1e9;
-      const bool atLimit = heldSeekTarget <= 0.01 || heldSeekTarget >= end - 0.01;
+      const bool atLimit = heldSeekTarget <= reach.least + 0.01 || heldSeekTarget >= reach.most - 0.01;
       const double tens = std::floor(std::abs(heldSeek.distance()) / 10);
       if (atLimit && !heldSeekAtLimit) {
         buzz(heldSeekHand, 0.3f, 0.020);

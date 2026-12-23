@@ -38,6 +38,7 @@ class PictureBars {
     uint64_t opening;      // VideoPlayer::loadCount(): a new one is a new opening
     bool settled;          // PlaybackSession::settled()
     bool formatPending;    // PlaybackSession::formatPending()
+    bool live;             // PlaybackSession::live()
   };
   // Also takes the probe's answers: before VideoPlayer::showRendered().
   void update(const Input& in);
@@ -80,8 +81,9 @@ class PictureBars {
   // Transitions. Back to Opening, a running check cancelled: nothing
   // applies, or another opening.
   void forget();
-  // Opening, settled: the stored answer, else the check, 2 s on.
-  void settle(double now);
+  // Opening, settled: the stored answer, else the check, 2 s on; none for
+  // a partial download or a live stream.
+  void settle(double now, bool live);
   // Waiting: the check starts.
   void startCheck();
   // Checking: its answer, or none.

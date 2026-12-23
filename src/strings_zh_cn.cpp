@@ -5,6 +5,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.noVideo = "尚未播放视频，请选择文件";
   s.loading = "正在加载…";
   s.buffering = "正在缓冲…";
+  s.live = "直播";
+  s.goToLive = "跳到直播";
+  s.liveEnded = "直播已结束";
   s.waitingDownload = "正在等待下载…";
   s.playbackFailed = "无法播放此视频，请尝试其他文件。";
   s.gpuMemoryWarningTitle = "显存不足";
@@ -1468,6 +1471,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.flatOnly = "仅适用于平面屏幕";
   s.jobs.needsFocus = "请先开启立体对焦";
   s.jobs.notForStreams = "不适用于流媒体";
+  s.jobs.notForLive = "不适用于直播";
   s.jobs.notForDownloads = "下载期间不可用";
   s.jobs.notForFlat = "不适用于平面视频";
   s.jobs.ratingsLocked = "目前无法保存评分";

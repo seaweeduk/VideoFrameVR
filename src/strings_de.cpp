@@ -5,6 +5,9 @@ Strings germanStrings(const Strings& english) {
   s.noVideo = "Kein Video. Datei wählen";
   s.loading = "Lädt …";
   s.buffering = "Puffert …";
+  s.live = "LIVE";
+  s.goToLive = "Zur Live-Stelle";
+  s.liveEnded = "Stream beendet";
   s.waitingDownload = "Warte auf den Download …";
   s.playbackFailed = "Dieses Video kann nicht abgespielt werden. Versuche eine andere Datei.";
   s.gpuMemoryWarningTitle = "Zu wenig Grafikspeicher";
@@ -1470,6 +1473,7 @@ Strings germanStrings(const Strings& english) {
   s.jobs.flatOnly = "Nur für die flache Leinwand";
   s.jobs.needsFocus = "Zuerst Stereofokus einschalten";
   s.jobs.notForStreams = "Nicht für Streams";
+  s.jobs.notForLive = "Nicht für Livestreams";
   s.jobs.notForDownloads = "Nicht während des Downloads";
   s.jobs.notForFlat = "Nicht für flache Videos";
   s.jobs.ratingsLocked = "Bewertungen lassen sich gerade nicht speichern";

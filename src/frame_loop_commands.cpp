@@ -262,7 +262,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     // PlaybackSession
     case MenuCommand::TogglePause: case MenuCommand::SetPaused: case MenuCommand::Stop:
     case MenuCommand::Seek: case MenuCommand::FrameStep: case MenuCommand::StepRating:
-    case MenuCommand::SeekTo: case MenuCommand::CycleLoop:
+    case MenuCommand::SeekTo: case MenuCommand::CycleLoop: case MenuCommand::GoToLive:
     case MenuCommand::PreviousVideo: case MenuCommand::NextVideo: case MenuCommand::SetProjection:
     case MenuCommand::SetStereo: case MenuCommand::SetPacking: case MenuCommand::SetSlideshow:
     case MenuCommand::SetAfterVideo: case MenuCommand::SelectAudio:
@@ -362,7 +362,9 @@ void FrameLoop::installGestureHost() {
         if (!running.video.keyRemoves()) return strings().gestures.nothingRemoved;
         break;
       case V::Scrub:
-        if (player.loading() || player.playback().duration <= kSeekEndMargin || stickSeek.active()) return "";
+        if (player.loading() || stickSeek.active()) return "";
+        // A live stream's, along what its cache holds, once known.
+        if (player.live().on() ? !player.live().span() : player.playback().duration <= kSeekEndMargin) return "";
         break;
       case V::Rating:
         if (!session.recognised())
@@ -430,6 +432,11 @@ void FrameLoop::installGestureHost() {
     if (v != GestureValue::Scrub) return;
     least = 0;
     most = std::max(0.0, player.playback().duration - kSeekEndMargin);
+    const double at = player.playback().position;
+    if (player.live().on()) {
+      least = player.live().clamp(-1e9, at).value_or(at);
+      most = player.live().clamp(1e9, at).value_or(at);
+    }
   };
   gestureHost.began = [this](GestureValue v) {
     if (v != GestureValue::Scrub) return;

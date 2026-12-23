@@ -63,6 +63,7 @@ add_executable(videoframevr
   src/player_sleep.cpp
   src/partial_stream.cpp
   src/download_edge.cpp
+  src/live_edge.cpp
   src/decoder_holders.cpp
   src/decoder_rescue.cpp
   src/steam_players.cpp

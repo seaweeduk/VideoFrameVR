@@ -176,7 +176,8 @@ bool FrameLoop::poll() {
   deletion.poll();
 
   session.detectFormat();
-  pictureBars.update({glfwGetTime(), player.loadCount(), session.settled(), session.formatPending()});
+  pictureBars.update({glfwGetTime(), player.loadCount(), session.settled(), session.formatPending(),
+                      session.live()});
 
   // Passthrough for videos made for it, once their size (so their format)
   // and their settings are known. Never where it couldn't show the room:

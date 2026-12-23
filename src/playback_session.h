@@ -62,6 +62,12 @@ struct PlaybackStatus {
   bool playing;
   // ... and goes on now: not seeking either.
   bool moving;
+  // A live stream (OpenRequest::live): its duration is 0; whether it plays
+  // at live (LiveEdge::atLive()), and the estimate of how many seconds
+  // behind it plays, while that can be made (LiveEdge::behind()).
+  bool live;
+  bool atLive;
+  std::optional<double> behindLive;
 };
 
 // What plays: opening and closing videos and photos, Previous and Next
@@ -150,6 +156,8 @@ class PlaybackSession {
   // one or a key (keepsPosition()); any other link, and a partial download,
   // is kept by its address, with its settings alone.
   bool recognised() const;
+  // What is open is a live stream (OpenRequest::live).
+  bool live() const;
 
  private:
   VideoPlayer& player;

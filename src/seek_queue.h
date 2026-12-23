@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -23,13 +24,20 @@ class SeekQueue {
     mpv_ = mpv;
     timing_ = timing;
   }
+  // Where a seek to a time may go instead (none: nowhere). Without them, a
+  // time goes from 0 to `duration`, where that is known.
+  using Bounds = std::function<std::optional<double>(double)>;
+
   // Waits, merged into the one already waiting.
   void add(const SeekRequest& request);
   // The waiting request, if nothing holds it back; `ready`: the file has
   // loaded and shown its first frame; `dropFirst`: mpv drops its buffers
   // just before it (DownloadEdge), and a distance is sent as the time it
-  // reaches from `position`. True if it went to mpv.
-  bool send(bool ready, double position, double duration, bool dropFirst = false);
+  // reaches from `position`, as it is with `within`. True if it went to mpv;
+  // a request `within` sends nowhere, or a distance it turns round or
+  // stops, is dropped.
+  bool send(bool ready, double position, double duration, bool dropFirst = false,
+            const Bounds& within = {});
   // mpv's frame-back-step, which goes as an exact seek does. True if sent.
   bool stepBack(double position);
   void reset();
