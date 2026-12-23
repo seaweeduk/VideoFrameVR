@@ -76,6 +76,8 @@ constexpr Strings englishStrings() {
   s.playbackFailed = "Can't play this video. Try another file.";
   s.gpuMemoryWarningTitle = "Not enough GPU memory";
   s.gpuMemoryWarningDetail = "There isn't enough GPU memory to play this video.";
+  s.libraryWarningTitle = "Can't open the library";
+  s.libraryWarningDetail = "You can still play videos, but watch positions, ratings and per-video settings won't be saved. Close other copies of VideoFrameVR, check free space and restart the app.";
   s.discEncrypted = "This disc image is encrypted and can't be played.";
   s.partialFailed = "Can't play this download yet. It may play once it finishes.";
   s.serverUnreachable = "Can't reach the server. Check your connection and try again.";

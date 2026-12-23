@@ -10,6 +10,11 @@ LaunchDialogs::LaunchDialogs(std::vector<ReleaseNotes> whatsNew) {
 LaunchDialogs::Steps LaunchDialogs::update(const Frame& f) {
   Steps steps;
   const bool free = f.menuOpen && !f.menuTaken && !f.dialogOpen;
+  if (libraryWarning_ && free) {
+    libraryWarning_ = false;
+    steps.showLibraryWarning = true;
+    return steps;
+  }
   // Never over playback: offered as the menu opens.
   if (offer_ == Offer::NotOffered && f.menuOpened && free && f.updateAvailable) {
     offer_ = Offer::Offered;

@@ -21,14 +21,17 @@
 #include <ctime>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <map>
 #include <mutex>
 #include <system_error>
 #include <thread>
 
+#include <fcntl.h>
 #include <sqlite3.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -92,6 +95,65 @@ bool keptAlone(const std::string& location) {
 bool exec(sqlite3* db, const char* sql) {
   if (sqlite::exec(db, sql)) return true;
   std::fprintf(stderr, "Library: %s\n", sqlite3_errmsg(db));
+  return false;
+}
+
+bool validBackup(const char* path, int version) {
+  sqlite3* copy = nullptr;
+  bool ok = false;
+  if (sqlite3_open_v2(path, &copy, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK) {
+    sqlite::Statement schema(copy, "SELECT value FROM meta WHERE key = 'schema_version'");
+    sqlite::Statement check(copy, "PRAGMA integrity_check");
+    ok = schema.ok() && schema.next() && schema.text(0) == std::to_string(version) &&
+         check.ok() && check.next() && check.text(0) == "ok";
+  }
+  return sqlite3_close(copy) == SQLITE_OK && ok;
+}
+
+// A failed upgrade may already have made this same backup. Keep a different
+// one too: an earlier player may have written more history since then.
+bool sameBackup(const fs::path& a, const fs::path& b) {
+  std::ifstream left(a, std::ios::binary), right(b, std::ios::binary);
+  char x[16384], y[16384];
+  while (left && right) {
+    left.read(x, sizeof x);
+    right.read(y, sizeof y);
+    if (left.gcount() != right.gcount() || !std::equal(x, x + left.gcount(), y)) return false;
+  }
+  return left.eof() && right.eof() && !left.bad() && !right.bad();
+}
+
+// Under the library's exclusive lock. VACUUM includes committed WAL pages.
+// Never expose a partial copy at the restore path, even if killed mid-write.
+bool backUpLibrary(sqlite3* db, const fs::path& dir, int version) {
+  const fs::path backup = dir / ("library.db.bak-v" + std::to_string(version));
+  std::error_code ec;
+  const auto status = fs::symlink_status(backup, ec);
+  if (status.type() != fs::file_type::not_found && !fs::is_regular_file(status)) return false;
+  if (fs::exists(status) && (fs::equivalent(backup, dir / "library.db", ec) || ec)) return false;
+  for (const char* suffix : {"-wal", "-shm", "-journal"})
+    if (fs::exists(backup.string() + suffix, ec) || ec) return false;
+
+  std::string temp = backup.string() + ".tmp.XXXXXX";
+  const int fd = mkstemp(temp.data());
+  if (fd < 0) return false;
+  char* sql = sqlite3_mprintf("VACUUM INTO %Q", temp.c_str());
+  bool saved = sql && sqlite::exec(db, sql);
+  sqlite3_free(sql);
+  saved = saved && fsync(fd) == 0;
+  if (close(fd) != 0) saved = false;
+  if (saved && validBackup(temp.c_str(), version)) {
+    if (fs::exists(status) && !sameBackup(temp, backup))
+      fs::create_hard_link(backup, temp + ".previous", ec);
+    if (!ec) fs::rename(temp, backup, ec);
+    if (!ec) {
+      const int parent = open(dir.c_str(), O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+      if (parent < 0) return false;
+      const bool synced = fsync(parent) == 0;
+      return close(parent) == 0 && synced;
+    }
+  }
+  fs::remove(temp, ec);
   return false;
 }
 
@@ -476,9 +538,18 @@ bool Library::load() {
   std::error_code ec;
   fs::create_directories(dir, ec);
   sqlite3* db = nullptr;
-  auto fail = [&db](const std::string& why) {
+  auto fail = [this, &db](const std::string& why) {
     std::fprintf(stderr, "Library: %s; running without it\n", why.c_str());
-    sqlite3_close(db);
+    if (writer_) writer_.reset();  // closes the database
+    else sqlite3_close(db);
+    videos_.clear();
+    tracks_.clear();
+    hasFileTracks_ = false;
+    byHash_.clear();
+    byStream_.clear();
+    files_.clear();
+    bySize_.clear();
+    lastId_ = 0;
     return false;
   };
   if (sqlite3_open_v2((dir / "library.db").c_str(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
@@ -524,30 +595,17 @@ bool Library::load() {
     return fail("library.db is from a newer VideoFrameVR (version " + std::to_string(version) +
                 ", this one knows " + std::to_string(kSchemaVersion) + ")");
   if (version < 1) return fail("library.db has no valid version");
-  if (!fresh && version < kSchemaVersion) {
-    const fs::path backup = dir / ("library.db.bak-v" + std::to_string(version));
-    FILE* file = std::fopen(backup.c_str(), "wx");
-    if (!file && (errno != EEXIST || !fs::is_regular_file(backup, ec)))
-      return fail("library.db backup failed; not migrating");
-    if (file) {
-      std::fclose(file);
-      char* sql = sqlite3_mprintf("VACUUM INTO %Q", backup.c_str());
-      const bool saved = sql && exec(db, sql);
-      sqlite3_free(sql);
-      if (!saved) {
-        fs::remove(backup, ec);
-        return fail("library.db backup failed; not migrating");
-      }
-    }
-  }
+  const bool upgrading = version < kSchemaVersion;
+  if (upgrading && !fresh && !backUpLibrary(db, dir, version))
+    return fail("library.db backup failed; not migrating");
+  // Commit only once we can read the whole library and prepare its writes.
+  if (upgrading && !exec(db, "BEGIN")) return fail("library.db could not be brought up to date");
   for (; version < kSchemaVersion; ++version) {
     const auto migration = kMigrations.find(version + 1);
     const std::string bump = "UPDATE meta SET value = '" + std::to_string(version + 1) +
                              "' WHERE key = 'schema_version'";
-    if (migration == kMigrations.end() || !exec(db, "BEGIN") || !exec(db, migration->second) ||
-        !exec(db, bump.c_str()) || !exec(db, "COMMIT"))
+    if (migration == kMigrations.end() || !exec(db, migration->second) || !exec(db, bump.c_str()))
       return fail("library.db could not be brought up to date");
-    std::printf("Library: updated to version %d\n", version + 1);
   }
 
   sqlite3_stmt* st = nullptr;
@@ -590,7 +648,7 @@ bool Library::load() {
     else if (!v.streamKey.empty()) byStream_[v.streamKey] = r.id;
     videos_[r.id] = std::move(v);
   }
-  sqlite3_finalize(st);
+  if (sqlite3_finalize(st) != SQLITE_OK) return fail("library.db is not readable");
   if (sqlite3_prepare_v2(db, "SELECT path, video_id, size, mtime, seen_at FROM files", -1, &st,
                          nullptr) != SQLITE_OK)
     return fail("library.db is not readable");
@@ -602,22 +660,15 @@ bool Library::load() {
     f.seenAt = sqlite3_column_int64(st, 4);
     if (videos_.count(f.videoId)) indexFile(normalPath(textAt(0)), f);
   }
-  sqlite3_finalize(st);
+  if (sqlite3_finalize(st) != SQLITE_OK) return fail("library.db is not readable");
   if (badSettings) std::fprintf(stderr, "Library: settings of %d videos unreadable\n", badSettings);
 
   writer_ = std::make_unique<Writer>();
   writer_->db = db;
-  if (!writer_->prepare()) {
-    std::fprintf(stderr, "Library: %s; running without it\n", sqlite3_errmsg(db));
-    writer_.reset();  // closes the database
-    videos_.clear();
-    tracks_.clear();
-    hasFileTracks_ = false;
-    byHash_.clear();
-    byStream_.clear();
-    files_.clear();
-    bySize_.clear();
-    return false;
+  if (!writer_->prepare()) return fail("library.db could not be prepared for writing");
+  if (upgrading) {
+    if (!exec(db, "COMMIT")) return fail("library.db could not be brought up to date");
+    std::printf("Library: updated to version %d\n", version);
   }
   trackIndex_ = std::make_shared<TrackIndex>();
   for (const auto& [id, choices] : tracks_) {

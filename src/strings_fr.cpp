@@ -51,6 +51,8 @@ Strings frenchStrings(const Strings& english) {
   s.playbackFailed = "Impossible de lire cette vidéo. Essayez un autre fichier.";
   s.gpuMemoryWarningTitle = "Mémoire graphique insuffisante";
   s.gpuMemoryWarningDetail = "Il n'y a pas assez de mémoire graphique pour lire cette vidéo.";
+  s.libraryWarningTitle = "Impossible d'ouvrir la bibliothèque";
+  s.libraryWarningDetail = "Vous pouvez lire des vidéos, mais les positions de lecture, les notes et les réglages de chaque vidéo ne seront pas enregistrés. Fermez les autres instances de VideoFrameVR, vérifiez l'espace libre et relancez l'application.";
   s.discEncrypted = "Cette image disque est chiffrée et ne peut pas être lue.";
   s.partialFailed = "Impossible de lire ce téléchargement pour l'instant. Il sera peut-être lisible une fois terminé.";
   s.serverUnreachable = "Impossible de joindre le serveur. Vérifiez la connexion et réessayez.";
