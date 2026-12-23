@@ -56,7 +56,7 @@ using Link = RelayStatus::Link;
 constexpr const char* kService = "_videoframevr._tcp.local";
 constexpr auto kQueryFirstGap = seconds(1);   // between the first two queries, doubling each time
 constexpr auto kQueryMostGap = seconds(60);
-constexpr auto kGather = milliseconds(1500);  // answers awaited after the first, before choosing
+constexpr auto kStartup = milliseconds(2800);  // shared by all saved PCs, through ready
 constexpr auto kNotFoundAfter = seconds(20);  // looking this long: the setting says what to check
 constexpr auto kConnectTimeout = milliseconds(3000);
 constexpr auto kHandshakeTimeout = milliseconds(6000);
@@ -129,29 +129,31 @@ class Store {
     return store;
   }
   const std::string& device() const { return device_; }
-  const std::string& selected() const { return selected_; }
+  const std::string& preferred() const { return preferred_; }
   const std::map<std::string, Pairing>& saved() const { return saved_; }
   const Pairing* pairing(const std::string& id) const {
     const auto it = saved_.find(id);
     return it == saved_.end() ? nullptr : &it->second;
   }
-  void select(const std::string& id) {
-    if (selected_ == id || !pairing(id)) return;
-    selected_ = id;
+  void prefer(const std::string& id) {
+    if (preferred_ == id || !pairing(id)) return;
+    preferred_ = id;
     save();
   }
-  void pair(Pairing p) {
+  void pair(Pairing p, bool prefer) {
+    if (const auto* old = pairing(p.id); old && old->name == p.name && old->token == p.token &&
+        old->address == p.address && old->port == p.port && (!prefer || preferred_ == p.id)) return;
     // An endpoint can be reassigned. Don't try another PC's pairing there
     // on the next switch; rediscover that PC by id instead.
     for (auto& [id, other] : saved_)
       if (id != p.id && other.address == p.address && other.port == p.port) other.address.clear();
-    selected_ = p.id;
-    saved_[selected_] = std::move(p);
+    if (prefer) preferred_ = p.id;
+    saved_[p.id] = std::move(p);
     save();
   }
   void forget(const std::string& id) {
     if (!saved_.erase(id)) return;
-    if (id == selected_) selected_.clear();
+    if (id == preferred_) preferred_.clear();
     save();
   }
 
@@ -169,10 +171,10 @@ class Store {
       device_ = text(j, "device");
       if (const auto pcs = j.find("relays"); pcs != j.end() && pcs->is_array()) {
         for (const auto& pc : *pcs) read(pc);
-        if (const auto id = text(j, "selected"); pairing(id)) selected_ = id;
+        if (const auto id = text(j, "selected"); pairing(id)) preferred_ = id;
       } else if (const auto pc = j.find("relay"); pc != j.end() && pc->is_object()) {
         read(*pc);  // single-PC file, upgraded on the next change
-        if (!saved_.empty()) selected_ = saved_.begin()->first;
+        if (!saved_.empty()) preferred_ = saved_.begin()->first;
       }
     }
     if (device_.size() < 16) {
@@ -185,7 +187,7 @@ class Store {
   }
   static std::filesystem::path file() { return configDir() / "relay.json"; }
   void save() {
-    json j = {{"device", device_}, {"selected", selected_}, {"relays", json::array()}};
+    json j = {{"device", device_}, {"selected", preferred_}, {"relays", json::array()}};
     for (const auto& [id, p] : saved_)
       j["relays"].push_back({{"id", id}, {"name", p.name}, {"address", p.address},
                              {"port", p.port}, {"token", p.token}});
@@ -196,7 +198,7 @@ class Store {
       if (!ec && chmod(dir.c_str(), 0700) == 0) replaceFile(path, contents, true);
     });
   }
-  std::string device_, selected_;
+  std::string device_, preferred_;
   std::map<std::string, Pairing> saved_;
 };
 
@@ -205,6 +207,7 @@ class Store {
 struct Target {
   std::string id, name, address;
   int port = 0;
+  bool sameAddress(const Target& t) const { return address == t.address && port == t.port; }
 };
 
 class Browser {
@@ -293,10 +296,22 @@ class Browser {
     std::sort(out.begin(), out.end(), [](const Target& a, const Target& b) { return a.name < b.name; });
     return out;
   }
-  // One that couldn't be connected to: heard of again before it is tried again.
-  void drop(const std::string& id) {
+  // Prefer discovery, then the last address, unless another PC has it now.
+  std::optional<Target> resolve(Target last) const {
+    const auto pcs = found();
+    for (const auto& t : pcs)
+      if (t.id == last.id) last = t;
+    if (!privateAddress(last.address) || last.port <= 0 || last.port > 65535) return {};
+    for (const auto& t : pcs)
+      if (t.id != last.id && t.sameAddress(last)) return {};
+    return last;
+  }
+  // Don't drop a new address that arrived while the old one was silent.
+  void drop(const Target& failed) {
+    for (const auto& pc : found())
+      if (pc.id == failed.id && !pc.sameAddress(failed)) return;
     for (auto it = instances_.begin(); it != instances_.end();)
-      it = it->second.id == id ? instances_.erase(it) : std::next(it);
+      it = it->second.id == failed.id ? instances_.erase(it) : std::next(it);
   }
 
  private:
@@ -313,15 +328,17 @@ class Browser {
 
 class Socket {
  public:
+  explicit Socket(CURLM* multi) : multi_(multi) {}
   ~Socket() { close(); }
-  bool connected() const { return curl_ != nullptr; }
+  bool connected() const { return fd_ >= 0; }
   int fd() const { return fd_; }
   bool waitingToSend() const { return !out_.empty(); }
-  // Connects and upgrades; false if it couldn't (or the worker quits).
-  bool connect(const Target& t, const std::atomic<bool>& quit) {
+  // Upgrade on the worker's poll, so discovery, cancellation and the
+  // deadline for the whole handshake can interrupt even a silent PC.
+  void connect(const Target& t) {
     close();
     curl_ = curl_easy_init();
-    if (!curl_) return false;
+    if (!curl_) return;
     const std::string url = "ws://" + t.address + ":" + std::to_string(t.port) + "/vfvr/v1/link";
     curl_easy_setopt(curl_, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl_, CURLOPT_CONNECT_ONLY, 2L);
@@ -329,26 +346,25 @@ class Socket {
     curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(kConnectTimeout.count()));
     curl_easy_setopt(curl_, CURLOPT_TIMEOUT_MS, static_cast<long>(kHandshakeTimeout.count()));
     curl_easy_setopt(curl_, CURLOPT_NOPROXY, "*");
-    curl_easy_setopt(curl_, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(curl_, CURLOPT_XFERINFODATA, &quit);
-    curl_easy_setopt(curl_, CURLOPT_XFERINFOFUNCTION,
-                     +[](void* quit, curl_off_t, curl_off_t, curl_off_t, curl_off_t) -> int {
-                       return static_cast<const std::atomic<bool>*>(quit)->load() ? 1 : 0;
-                     });
-    const CURLcode result = curl_easy_perform(curl_);
+    if (curl_multi_add_handle(multi_, curl_) != CURLM_OK) close();
+  }
+  void ended(CURL* easy, CURLcode result) {
+    if (easy != curl_) return;
     curl_socket_t socket = CURL_SOCKET_BAD;
     if (result == CURLE_OK) curl_easy_getinfo(curl_, CURLINFO_ACTIVESOCKET, &socket);
     if (result != CURLE_OK || socket == CURL_SOCKET_BAD) {
-      if (result != CURLE_ABORTED_BY_CALLBACK)
-        std::printf("Relay: can't connect (%s)\n", curl_easy_strerror(result));
+      std::printf("Relay: can't connect (%s)\n", curl_easy_strerror(result));
       close();
-      return false;
+      return;
     }
     fd_ = static_cast<int>(socket);
-    return true;
   }
+  bool failed() const { return !curl_; }
   void close() {
-    if (curl_) curl_easy_cleanup(curl_);
+    if (curl_) {
+      curl_multi_remove_handle(multi_, curl_);
+      curl_easy_cleanup(curl_);
+    }
     curl_ = nullptr;
     fd_ = -1;
     message_.clear();
@@ -400,6 +416,7 @@ class Socket {
     unsigned flags;
     size_t at;
   };
+  CURLM* multi_;
   CURL* curl_ = nullptr;
   int fd_ = -1;
   std::string message_;  // a message arriving in parts
@@ -443,6 +460,7 @@ class Get {
     curl_easy_setopt(easy_, CURLOPT_NOPROXY, "*");
     curl_easy_setopt(easy_, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(kConnectTimeout.count()));
     curl_easy_setopt(easy_, CURLOPT_TIMEOUT_MS, timeoutMs);
+    if (!most) curl_easy_setopt(easy_, CURLOPT_NOBODY, 1L);  // HEAD
     curl_easy_setopt(easy_, CURLOPT_WRITEFUNCTION, collect);
     curl_easy_setopt(easy_, CURLOPT_WRITEDATA, this);
     curl_easy_setopt(easy_, CURLOPT_HEADERFUNCTION, header);
@@ -502,12 +520,14 @@ struct Multi {
     if (handle) curl_multi_cleanup(handle);
   }
   // Moves the transfers on, and tells the gets whose ended.
-  void perform(std::initializer_list<Get*> gets) {
+  void perform(Socket& socket, std::initializer_list<Get*> gets) {
     int running = 0, left = 0;
     curl_multi_perform(handle, &running);
     while (CURLMsg* msg = curl_multi_info_read(handle, &left))
-      if (msg->msg == CURLMSG_DONE)
+      if (msg->msg == CURLMSG_DONE) {
         for (Get* g : gets) g->ended(msg->easy_handle, msg->data.result);
+        socket.ended(msg->easy_handle, msg->data.result);
+      }
   }
 };
 
@@ -603,15 +623,13 @@ class Worker {
   // The lifecycle (RelayStatus::Link), with what each state needs.
   struct Looking {
     Clock::time_point since;
-    std::optional<Clock::time_point> chooseAt;  // answers gathered until then
   };
-  // Connected, from the hello on: waiting for the answer, showing the code,
-  // or up.
   struct Linked {
-    enum class Phase { Hello, Code, Up } phase = Phase::Hello;
+    enum class Phase { Check, Upgrade, Hello, Code, Up } phase = Phase::Check;
     Target target;
     std::string code;
-    Clock::time_point codeAt, upAt, heardAt, pingAt;
+    Clock::time_point deadline, codeAt, upAt, heardAt, pingAt;
+    bool connecting() const { return phase != Phase::Code && phase != Phase::Up; }
   };
   struct Waiting {
     Clock::time_point retryAt;
@@ -624,9 +642,12 @@ class Worker {
 
   // Transitions.
   void disconnect();
-  void select(const std::string& id, Clock::time_point now);
+  void select(const std::string& id);
+  void start(Clock::time_point now);
   void look(Clock::time_point now);
-  void connect(const Target& target, Clock::time_point now);
+  void connect(const Target& target, Clock::time_point deadline);
+  void handshake(Linked& l, Clock::time_point now);
+  void failed(const Target& target, Clock::time_point now, bool unpaired = false);
   void lose(const char* why, Clock::time_point now);  // the connection: waiting to retry
   void refuse(std::optional<std::string> message, const Target& target);
   void retry(Clock::time_point now);
@@ -655,15 +676,27 @@ class Worker {
 
   RelayLink::Shared& s_;
   Store& store_ = Store::get();
-  // A new PC becomes the startup choice only after pairing succeeds.
-  std::string selected_ = store_.selected();
-  bool autoPair_ = store_.saved().empty();
+  // Only startup can fall back. A choice must succeed before it becomes
+  // the preference. Once up, even a fallback reconnects to that PC alone.
+  struct Automatic {
+    Clock::time_point deadline;
+    std::deque<std::string> remaining;
+  };
+  struct Choice {
+    bool pair;  // Pair or Pair again, rather than Connect
+  };
+  struct Reconnect {};
+  struct Picker {};
+  std::variant<Automatic, Choice, Reconnect, Picker> intent_ = Picker{};
+  std::string selected_;
+  std::map<std::string, Target> pairAgain_;
   Browser browser_;
   bool settingsShown_ = false;
   Clock::time_point queryAt_ = Clock::time_point::max();
   Clock::duration queryGap_ = kQueryFirstGap;
-  Socket socket_;
   Multi multi_;
+  Socket socket_{multi_.handle};
+  Get check_{multi_.handle};
   Details details_{multi_.handle};
   Details fresh_{multi_.handle};
   std::optional<RelayLink::Shared::Refresh> refreshing_;
@@ -697,7 +730,8 @@ void Worker::publish(Link link, const std::string& name, const std::string& code
   s.name = name;
   s.code = code;
   s.selected = selected_;
-  for (const auto& [id, p] : store_.saved()) s.saved.push_back({id, p.name});
+  s.preferred = store_.preferred();
+  for (const auto& [id, p] : store_.saved()) s.saved.push_back({id, p.name, pairAgain_.count(id) != 0});
   std::sort(s.saved.begin(), s.saved.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
   for (const Target& t : browser_.found())
     if (!store_.pairing(t.id) && t.id != selected_) s.found.push_back({t.id, t.name});
@@ -721,6 +755,7 @@ void Worker::post(RelayLink::Event event) {
 
 void Worker::disconnect() {
   socket_.close();
+  check_.cancel();
   details_.cancel();
   fresh_.cancel();
   refreshing_.reset();
@@ -732,51 +767,96 @@ void Worker::disconnect() {
   s_.press.reset();
 }
 
-void Worker::select(const std::string& id, Clock::time_point now) {
-  const auto found = browser_.found();
-  const auto pc = std::find_if(found.begin(), found.end(), [&](const Target& t) { return t.id == id; });
-  if (!id.empty() && !store_.pairing(id) && pc == found.end()) return;
+void Worker::select(const std::string& id) {
   disconnect();
   clearLists();
   selected_ = id;
-  autoPair_ = false;
-  store_.select(id);
   retryGap_ = kRetryFirstGap;
-  {
-    std::lock_guard lock(s_.mutex);
-    ++s_.selection;
-    s_.events.clear();
-    s_.report = {};
-  }
-  if (pc != found.end()) connect(*pc, now);
-  else retry(now);
+  std::lock_guard lock(s_.mutex);
+  ++s_.selection;
+  s_.events.clear();
+  s_.report = {};
+}
+
+void Worker::start(Clock::time_point now) {
+  Automatic trial{now + kStartup, {}};
+  if (!store_.preferred().empty()) trial.remaining.push_back(store_.preferred());
+  for (const auto& [id, pc] : store_.saved())
+    if (id != store_.preferred()) trial.remaining.push_back(id);
+  intent_ = std::move(trial);
+  pairAgain_.clear();
+  look(now);
 }
 
 void Worker::look(Clock::time_point now) {
   disconnect();
-  queryAt_ = now;
-  queryGap_ = kQueryFirstGap;
-  state_ = Looking{now, std::nullopt};
+  if (queryAt_ == Clock::time_point::max()) {
+    queryAt_ = now;
+    queryGap_ = kQueryFirstGap;
+  }
+  state_ = Looking{now};
   publish(Link::Looking);
 }
 
-void Worker::connect(const Target& target, Clock::time_point now) {
+void Worker::connect(const Target& target, Clock::time_point deadline) {
+  if (selected_ != target.id) select(target.id);
+  Linked& l = state_.emplace<Linked>();
+  l.target = target;
+  l.deadline = deadline;
   publish(Link::Connecting, target.name);
-  if (!socket_.connect(target, s_.quit)) {
-    if (s_.quit) return;
-    browser_.drop(target.id);
-    // A paired one's last address that didn't answer: found again by its id.
-    look(Clock::now());
+  // A forgotten token in hello would ask the PC to show a pairing dialog.
+  // Check it without downloading the catalog unless pairing was requested.
+  const Pairing* p = store_.pairing(target.id);
+  const auto* choice = std::get_if<Choice>(&intent_);
+  if (p && !(choice && choice->pair)) {
+    check_.ask("http://" + target.address + ":" + std::to_string(target.port) + "/deovr",
+               p->token, kHandshakeTimeout.count(), 0);
+  } else {
+    l.phase = Linked::Phase::Upgrade;
+    socket_.connect(target);
+  }
+}
+
+void Worker::handshake(Linked& l, Clock::time_point now) {
+  if (now >= l.deadline) {
+    failed(l.target, now);
     return;
   }
-  std::printf("Relay: connected, port %d\n", target.port);
-  now = Clock::now();
-  Linked l;
-  l.target = target;
+  if (l.phase == Linked::Phase::Check) {
+    auto a = check_.take();
+    if (!a && check_.busy()) return;
+    if (a && (a->status == 401 || a->status == 403)) {
+      failed(l.target, now, true);
+      return;
+    }
+    if (!a || a->result != CURLE_OK || a->status != 200) {
+      failed(l.target, now);
+      return;
+    }
+    l.phase = Linked::Phase::Upgrade;
+    socket_.connect(l.target);
+  }
+  if (l.phase != Linked::Phase::Upgrade) return;
+  if (socket_.failed()) {
+    failed(l.target, now);
+    return;
+  }
+  if (!socket_.connected()) return;
+  l.phase = Linked::Phase::Hello;
   l.heardAt = now;
   l.pingAt = now + kPingEvery;
-  state_ = std::move(l);
   sendHello();
+}
+
+void Worker::failed(const Target& target, Clock::time_point now, bool unpaired) {
+  if (unpaired) pairAgain_[target.id] = target;
+  else browser_.drop(target);
+  if (std::holds_alternative<Automatic>(intent_)) select({});
+  else if (unpaired) {
+    refuse(std::string(), target);
+    return;
+  }
+  look(now);
 }
 
 void Worker::sendHello() {
@@ -798,10 +878,13 @@ void Worker::sendHello() {
 
 void Worker::lose(const char* why, Clock::time_point now) {
   const Linked* l = std::get_if<Linked>(&state_);
+  if (l && l->connecting()) {
+    failed(l->target, now);
+    return;
+  }
   const bool showingCode = l && l->phase == Linked::Phase::Code;
-  // Relay closes a pairing after two minutes.
-  if (showingCode && now - l->codeAt >= kCodeLimit - seconds(10)) {
-    refuse(std::nullopt, l->target);
+  if (showingCode) {
+    refuse(now - l->codeAt >= kCodeLimit - seconds(10) ? std::nullopt : std::optional<std::string>(""), l->target);
     return;
   }
   std::printf("Relay: connection lost (%s)\n", why);
@@ -822,20 +905,17 @@ void Worker::refuse(std::optional<std::string> message, const Target& target) {
 }
 
 void Worker::retry(Clock::time_point now) {
-  const Pairing* paired = store_.pairing(selected_);
-  if (paired && paired->port > 0 && privateAddress(paired->address)) {
-    for (const Target& t : browser_.found())
-      if (t.address == paired->address && t.port == paired->port && t.id != paired->id) {
-        look(now);
-        return;
-      }
-    connect({paired->id, paired->name, paired->address, paired->port}, now);
-  } else look(now);
+  Target last{selected_, {}, {}};
+  if (const auto* p = store_.pairing(selected_)) last = {p->id, p->name, p->address, p->port};
+  if (auto it = pairAgain_.find(selected_); it != pairAgain_.end()) last = it->second;
+  if (const auto* refused = std::get_if<Refused>(&state_); refused && refused->target.id == selected_)
+    last = refused->target;
+  if (auto target = browser_.resolve(last)) connect(*target, now + kHandshakeTimeout);
+  else look(now);
 }
 
 void Worker::takeAsked(Clock::time_point now) {
-  bool tryAgain;
-  std::optional<std::string> forget, chosen;
+  std::optional<std::string> forget, chosen, tryAgain;
   {
     std::lock_guard lock(s_.mutex);
     if (settingsShown_ != s_.settingsShown) {
@@ -844,25 +924,46 @@ void Worker::takeAsked(Clock::time_point now) {
       queryGap_ = kQueryFirstGap;
     }
     forget = std::exchange(s_.forget, std::nullopt);
-    tryAgain = std::exchange(s_.tryAgain, false);
+    tryAgain = std::exchange(s_.tryAgain, std::nullopt);
     chosen = std::exchange(s_.chosen, std::nullopt);
   }
   if (forget && store_.pairing(*forget)) {
     std::printf("Relay: pairing forgotten\n");
     store_.forget(*forget);
-    if (*forget == selected_) select({}, now);
+    pairAgain_.erase(*forget);
+    if (*forget == selected_) chosen = std::string();
     else publish(status_.link, status_.name, status_.code);
   }
-  if (chosen && !chosen->empty() && *chosen != selected_) {
-    select(*chosen, now);
-    return;
-  }
-  if (tryAgain && std::holds_alternative<Refused>(state_)) {
-    const Target target = std::get<Refused>(state_).target;
+  if (chosen) {
+    const auto found = browser_.found();
+    if (chosen->empty()) {
+      intent_ = Picker{};
+      select({});
+      look(now);
+    } else if (*chosen == selected_ && status_.link == Link::Connected) {
+      store_.prefer(*chosen);
+      publish(status_.link, status_.name);
+    } else if (store_.pairing(*chosen) ||
+               std::any_of(found.begin(), found.end(), [&](const Target& t) { return t.id == *chosen; })) {
+      intent_ = Choice{!store_.pairing(*chosen) || pairAgain_.count(*chosen) != 0};
+      select(*chosen);
+      retry(now);
+    }
+  } else if (tryAgain && *tryAgain == selected_) {
     retryGap_ = kRetryFirstGap;
-    if (target.address.empty()) look(now);
-    else connect(target, now);
-    return;
+    queryAt_ = now;
+    queryGap_ = kQueryFirstGap;
+    if (std::holds_alternative<Refused>(state_)) {
+      intent_ = Choice{true};
+      retry(now);
+    } else if (std::holds_alternative<Looking>(state_) || std::holds_alternative<Waiting>(state_)) {
+      if (selected_.empty()) start(now);
+      else retry(now);
+    }
+  }
+  if (chosen || forget) {
+    std::lock_guard lock(s_.mutex);
+    s_.switching = s_.chosen || s_.forget;
   }
 }
 
@@ -870,7 +971,7 @@ void Worker::takeAsked(Clock::time_point now) {
 // newly found PC never displaces one the viewer chose.
 void Worker::discover(Clock::time_point now) {
   const bool looking = std::holds_alternative<Looking>(state_);
-  if (!looking && !settingsShown_) {
+  if (!looking && !settingsShown_ && !std::holds_alternative<Automatic>(intent_)) {
     queryAt_ = Clock::time_point::max();
     if (browser_.fd() >= 0) {
       browser_.close();
@@ -887,26 +988,36 @@ void Worker::discover(Clock::time_point now) {
 }
 
 void Worker::browse(Clock::time_point now) {
-  Looking& l = std::get<Looking>(state_);
-  const std::vector<Target> found = browser_.found();
-  if (!selected_.empty()) {
-    for (const Target& t : found)
-      if (t.id == selected_) {
-        connect(t, now);
+  if (auto* trial = std::get_if<Automatic>(&intent_)) {
+    while (!trial->remaining.empty() && now < trial->deadline) {
+      const auto deadline = now + (trial->deadline - now) / static_cast<int>(trial->remaining.size());
+      const Pairing* p = store_.pairing(trial->remaining.front());
+      trial->remaining.pop_front();
+      if (!p) continue;
+      if (auto target = browser_.resolve({p->id, p->name, p->address, p->port})) {
+        connect(*target, deadline);
         return;
       }
-  } else if (autoPair_ && !found.empty()) {
-    if (!l.chooseAt) l.chooseAt = now + kGather;
-    if (found.size() == 1 && now >= *l.chooseAt) {
-      select(found.front().id, now);
+    }
+    if (now >= trial->deadline) intent_ = Picker{};
+  }
+  for (const auto& t : browser_.found()) {
+    const auto* trial = std::get_if<Automatic>(&intent_);
+    const auto rejected = pairAgain_.find(t.id);
+    if (rejected != pairAgain_.end() && rejected->second.sameAddress(t)) continue;
+    if (t.id == selected_ || (trial && store_.pairing(t.id))) {
+      connect(t, trial ? trial->deadline : now + kHandshakeTimeout);
       return;
     }
-    if (found.size() > 1) autoPair_ = false;
   }
   publish(Link::Looking);
 }
 
 void Worker::receive(Linked& l, const std::string& message, Clock::time_point now) {
+  if (l.connecting() && now >= l.deadline) {
+    failed(l.target, now);
+    return;
+  }
   const json m = json::parse(message, nullptr, false);
   if (!m.is_object()) return;
   const std::string type = text(m, "type");
@@ -916,14 +1027,19 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
   const Pairing* paired = store_.pairing(l.target.id);
   if (type == "pairing" || type == "paired" || type == "ready") {
     const std::string id = text(who, "id");
-    if (!id.empty() && id != l.target.id) {
+    if (l.phase == Linked::Phase::Up) return;
+    if (id != l.target.id) {
       std::printf("Relay: another PC answered at the last address; looking again\n");
-      browser_.drop(l.target.id);
-      look(now);
+      failed(l.target, now);
       return;
     }
   }
   if (type == "pairing") {
+    const auto* choice = std::get_if<Choice>(&intent_);
+    if (!choice || !choice->pair) {
+      failed(l.target, now, true);
+      return;
+    }
     if (paired && l.phase == Linked::Phase::Hello) post(RelayLink::PairAgain{});
     l.phase = Linked::Phase::Code;
     l.code = text(m, "code");
@@ -932,21 +1048,24 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     std::printf("Relay: showing the pairing code\n");
     publish(Link::ShowingCode, l.target.name, l.code);
   } else if (type == "paired" || type == "ready") {
-    if (type == "paired" && !text(m, "token").empty()) {
+    if (type == "paired" && l.phase == Linked::Phase::Code && !text(m, "token").empty()) {
       Pairing p{l.target.id, text(who, "name"), l.target.address, text(m, "token"), l.target.port};
       if (p.name.empty()) p.name = l.target.name;
-      store_.pair(std::move(p));
+      store_.pair(std::move(p), true);
       std::printf("Relay: paired\n");
-    } else if (paired && type == "ready") {
+    } else if (paired && type == "ready" && l.phase == Linked::Phase::Hello) {
       // Where it is now, and its name, for the next time.
       Pairing p = *paired;
       if (const std::string name = text(who, "name"); !name.empty()) p.name = name;
       p.address = l.target.address;
       p.port = l.target.port;
-      if (p.name != paired->name || p.address != paired->address || p.port != paired->port) store_.pair(std::move(p));
+      store_.pair(std::move(p), std::holds_alternative<Choice>(intent_));
     } else {
+      failed(l.target, now);
       return;
     }
+    intent_ = Reconnect{};
+    pairAgain_.erase(l.target.id);
     l.target.name = store_.pairing(l.target.id)->name;
     l.phase = Linked::Phase::Up;
     l.upAt = now;
@@ -960,7 +1079,8 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     std::printf("Relay: ready\n");
     publish(Link::Connected, l.target.name);
   } else if (type == "refused") {
-    refuse(text(m, "message"), l.target);
+    if (std::holds_alternative<Automatic>(intent_)) failed(l.target, now, true);
+    else refuse(text(m, "message"), l.target);
   } else if (l.phase != Linked::Phase::Up) {
     return;
   } else if (type == "open") {
@@ -1157,6 +1277,11 @@ void Worker::sendStatus(Linked& l) {
 }
 
 void Worker::serve(Linked& l, Clock::time_point now) {
+  if (l.connecting()) {
+    multi_.perform(socket_, {&check_});
+    handshake(l, now);
+    return;
+  }
   if (l.phase == Linked::Phase::Code && now - l.codeAt >= kCodeLimit) {
     refuse(std::nullopt, l.target);
     return;
@@ -1200,7 +1325,7 @@ void Worker::serve(Linked& l, Clock::time_point now) {
         if (fresh_.get().busy()) refreshing_ = std::move(refresh);
       }
     }
-    multi_.perform({&details_.get(), &listsGet_, &fresh_.get()});
+    multi_.perform(socket_, {&details_.get(), &listsGet_, &fresh_.get()});
     if (refreshing_) {
       if (auto answer = fresh_.take(kIssuerPrefix + l.target.id, s_.decodes.codecs)) {
         auto* video = std::get_if<OpenRequest>(&answer->details);
@@ -1224,9 +1349,10 @@ void Worker::serve(Linked& l, Clock::time_point now) {
 Clock::time_point Worker::nextWake(Clock::time_point now) const {
   Clock::time_point next = now + kWakeCheck;
   if (const Looking* l = std::get_if<Looking>(&state_)) {
-    if (l->chooseAt && *l->chooseAt > now) next = std::min(next, *l->chooseAt);
+    if (const auto* trial = std::get_if<Automatic>(&intent_); trial && !trial->remaining.empty()) return now;
     if (now - l->since < kNotFoundAfter) next = std::min(next, l->since + kNotFoundAfter);
   } else if (const Linked* l = std::get_if<Linked>(&state_)) {
+    if (l->connecting()) return std::min(l->deadline, queryAt_);
     next = std::max(now, std::min({l->pingAt, l->heardAt + kSilence}));
     if (l->phase == Linked::Phase::Code) next = std::min(next, l->codeAt + kCodeLimit);
     if (l->phase == Linked::Phase::Up && sendAt_ != Clock::time_point::max()) next = std::min(next, sendAt_);
@@ -1244,7 +1370,7 @@ Clock::time_point Worker::nextWake(Clock::time_point now) const {
 
 void Worker::run() {
   slept_ = slept();
-  retry(Clock::now());
+  start(Clock::now());
   std::vector<std::string> messages;
   while (!s_.quit) {
     Clock::time_point now = Clock::now();
@@ -1293,8 +1419,20 @@ void Worker::run() {
     }
     if (s_.quit) break;
     now = Clock::now();
-    if (count > 1 && fds[1].fd == browser_.fd() && fds[1].revents && browser_.read())
+    if (count > 1 && fds[1].fd == browser_.fd() && fds[1].revents && browser_.read()) {
       publish(status_.link, status_.name, status_.code);
+      // A new address can arrive while the saved one is still timing out.
+      if (Linked* l = std::get_if<Linked>(&state_); l && l->connecting()) {
+        auto target = browser_.resolve(l->target);
+        if (!target || !target->sameAddress(l->target)) {
+          if (target) {
+            disconnect();
+            connect(*target, l->deadline);
+          } else failed(l->target, now);
+          continue;
+        }
+      }
+    }
     if (linked && fds[count - 1].revents) {
       if ((fds[count - 1].revents & CURL_WAIT_POLLOUT) && !socket_.flush()) {
         lose("it stopped reading", now);

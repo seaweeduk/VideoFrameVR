@@ -1388,6 +1388,9 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.savedPcs = "ペアリング済みのPC";
   s.relay.newPcs = "新しいPC";
   s.relay.morePcs = "他のPC";
+  s.relay.choosePc = "PCを選択";
+  s.relay.preferred = "%s（優先）";
+  s.relay.prefer = "優先する";
   s.relay.pair = "ペアリング";
   s.relay.connecting = "%sに接続中…";
   s.relay.pairing = "%sとペアリング中";

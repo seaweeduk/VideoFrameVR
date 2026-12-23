@@ -1388,6 +1388,9 @@ Strings spanishStrings(const Strings& english) {
   s.relay.savedPcs = "PC emparejados";
   s.relay.newPcs = "PC nuevos";
   s.relay.morePcs = "Más PC";
+  s.relay.choosePc = "Elegir PC";
+  s.relay.preferred = "%s (preferido)";
+  s.relay.prefer = "Probar primero";
   s.relay.pair = "Emparejar";
   s.relay.connecting = "Conectando con %s …";
   s.relay.pairing = "Emparejando con %s";

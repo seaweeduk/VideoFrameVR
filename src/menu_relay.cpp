@@ -136,6 +136,7 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
     st.sent.clear();
     st.places.clear();
     st.placePending = true;
+    m.dropListPress();
     m.editing_ = false;
     m.openList_.close();
   }
@@ -175,7 +176,18 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
     status = named(t.listsFailed, s.name.empty() ? t.name : s.name);
   else if (list && !list->items.empty() && list->state != deovr::List::State::Ready)
     status = list->state == deovr::List::State::Loading ? m.text().loading : list->message;
-  m.contentTitle(t.section, tabs ? s.name : std::string(), kContentRight, status);
+  double titleRight = kContentRight;
+  if (s.link == RelayStatus::Link::Connected) {
+    Button& pc = m.headerButton(titleRight, s.name.empty() ? t.choosePc : s.name, [&m] { return picker(m); });
+    pc.tooltip = t.choosePc;
+    if (pc.w > 460) {
+      pc.w = 460;
+      pc.x = kContentRight - pc.w;
+      titleRight = pc.x - kit::kSpaceTight;
+      pc.tooltip = pc.label;
+    }
+  }
+  m.contentTitle(t.section, "", titleRight, status);
   if (tabs) {
     const double right = m.toolsJumps(
         kBrowserToolsY,
@@ -438,17 +450,17 @@ void Menu::Impl::RelayPages::wantPictures(Impl& m, const deovr::List& list, int 
   st.pictures->want(requests);
 }
 
-// What the page says instead of cards: Settings under where the link
-// stands, there to pair or choose a PC.
+MenuCommand Menu::Impl::RelayPages::picker(Impl& m) {
+  m.showPage(Page::Settings);
+  m.settingsPages_.section = SettingsSection::Relay;
+  return {};
+}
+
 void Menu::Impl::RelayPages::layoutLink(Impl& m) {
   const Notice n = notice(m);
   if (n.heading.empty() || !n.settings) return;
   const NoticeBox box = measure(m, n);
-  Button go = m.textButton(m.text().settings, Icon::None, [&m] {
-    m.showPage(Page::Settings);
-    m.settingsPages_.section = SettingsSection::Relay;
-    return MenuCommand{};
-  });
+  Button go = m.textButton(m.text().relay.choosePc, Icon::None, [&m] { return picker(m); });
   go.panel = kBrowser;
   go.fontSize = kit::kRowSize;
   go.w = m.textWidth(go.label, kit::kRowSize, false) + 2 * kButtonPadX;

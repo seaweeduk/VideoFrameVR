@@ -1388,6 +1388,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.relay.savedPcs = "PCs pareados";
   s.relay.newPcs = "Novos PCs";
   s.relay.morePcs = "Mais PCs";
+  s.relay.choosePc = "Escolher PC";
+  s.relay.preferred = "%s (preferido)";
+  s.relay.prefer = "Tentar primeiro";
   s.relay.pair = "Parear";
   s.relay.connecting = "Conectando a %s …";
   s.relay.pairing = "Pareando com %s";

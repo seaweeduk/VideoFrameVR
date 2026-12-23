@@ -1386,6 +1386,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.savedPcs = "已配对的电脑";
   s.relay.newPcs = "新电脑";
   s.relay.morePcs = "更多电脑";
+  s.relay.choosePc = "选择电脑";
+  s.relay.preferred = "%s（首选）";
+  s.relay.prefer = "设为首选";
   s.relay.pair = "配对";
   s.relay.connecting = "正在连接到%s…";
   s.relay.pairing = "正在与%s配对";

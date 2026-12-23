@@ -1417,6 +1417,9 @@ constexpr Strings englishStrings() {
   s.relay.looking = "Looking for %s …";
   s.relay.notFound = "Can't find %s. Check that it's running on your PC and that both are on the same network.";
   s.relay.several = "Choose a PC to use with %s.";
+  s.relay.choosePc = "Choose a PC";
+  s.relay.preferred = "%s (preferred)";
+  s.relay.prefer = "Try first";
   s.relay.savedPcs = "Paired PCs";
   s.relay.newPcs = "New PCs";
   s.relay.morePcs = "More PCs";

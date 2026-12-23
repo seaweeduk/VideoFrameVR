@@ -71,6 +71,7 @@ struct Menu::Impl::RelayPages {
   static void layoutGrid(Impl& m, const deovr::List& list);
   static void wantPictures(Impl& m, const deovr::List& list, int first, int end, int page, double pictureW);
   static void layoutLink(Impl& m);
+  static MenuCommand picker(Impl& m);
   // What the page says instead of a grid, centred where it would be:
   // where the link stands (its code while pairing), or the list's state.
   struct Notice {

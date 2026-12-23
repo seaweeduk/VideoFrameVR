@@ -24,7 +24,7 @@ using std::chrono::seconds;
 
 constexpr auto kRetry = milliseconds(3000);     // a worker that couldn't start, tried again
 constexpr auto kOpenGap = milliseconds(1000);   // between two opens, as the DeoVR remote's
-constexpr auto kShowEvery = milliseconds(250);  // the menu's status taken at most this often
+constexpr auto kShowEvery = milliseconds(250);  // throttle discovery updates
 constexpr auto kUnplayableShown = seconds(20);  // why a video can't play, with nothing else open
 constexpr auto kLineKept = std::chrono::minutes(5);  // a line for a video that never opens
 
@@ -122,18 +122,20 @@ bool RelayLink::handle(const MenuCommand& c) {
       if (running) {
         std::lock_guard lock(running->shared->mutex);
         running->shared->forget = c.path.empty() ? shown_.selected : c.path;
+        running->shared->switching = true;
       }
       break;
     case MenuCommand::PairRelayAgain:
       if (running) {
         std::lock_guard lock(running->shared->mutex);
-        running->shared->tryAgain = true;
+        running->shared->tryAgain = shown_.selected;
       }
       break;
     case MenuCommand::ChooseRelay:
       if (running) {
         std::lock_guard lock(running->shared->mutex);
         running->shared->chosen = c.path;
+        running->shared->switching = true;
       }
       break;
     case MenuCommand::OpenRelayItem:
@@ -294,16 +296,19 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       shared.report.behindLive = told_.behindLive;
     }
     shared.changed = shared.changed || changed;
-    events.swap(shared.events);
+    if (!shared.switching) events.swap(shared.events);
     constexpr size_t prefix = sizeof(relay::kIssuerPrefix) - 1;
     if (shared.relayId.empty()) issuer_.clear();
     else if (issuer_.size() < prefix || issuer_.compare(prefix, std::string::npos, shared.relayId) != 0)
       issuer_ = relay::kIssuerPrefix + shared.relayId;
-    if (shared.generation != shownGeneration_ && now >= shownAt_ + kShowEvery) {
+    if (shared.generation != shownGeneration_ &&
+        (shared.status.link != shown_.link || shared.status.selected != shown_.selected ||
+         now >= shownAt_ + kShowEvery)) {
       shown_ = shared.status;
       shownGeneration_ = shared.generation;
       shownAt_ = now;
     }
+    if (shared.switching) return;
   }
   if (wake || changed) shared.wakeWorker();
   for (const Event& e : events) act(frame, e, inbox);
