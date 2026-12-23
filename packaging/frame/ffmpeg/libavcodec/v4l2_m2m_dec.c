@@ -749,7 +749,17 @@ static int try_enqueue_src(AVCodecContext * const avctx, V4L2m2mContext * const 
             if (s->buf_pkt.size != 0) {
                 // Only here, on a new packet: one kept after a full queue
                 // must not move the seek state again.
-                if (s->iris_seek_pictures != IRIS_SEEK_NORMAL) {
+                if (avctx->codec_id == AV_CODEC_ID_H264 &&
+                    s->iris_seek_pictures == IRIS_SEEK_FIRST_PICTURE) {
+                    // An open GOP can start with a non-IDR keyframe followed
+                    // by pictures that need earlier references. Keep feeding
+                    // the decoder in order and filter its output by PTS.
+                    s->iris_h264_key_pts = s->buf_pkt.pts;
+                    s->iris_seek_pictures = (s->buf_pkt.flags & AV_PKT_FLAG_KEY) &&
+                                            s->buf_pkt.pts != AV_NOPTS_VALUE ?
+                                            IRIS_SEEK_H264_LEADING : IRIS_SEEK_NORMAL;
+                } else if (avctx->codec_id == AV_CODEC_ID_HEVC &&
+                           s->iris_seek_pictures != IRIS_SEEK_NORMAL) {
                     ret = iris_filter_seek_packet(s, &s->buf_pkt);
                     if (ret < 0) {
                         av_packet_unref(&s->buf_pkt);
@@ -1350,7 +1360,10 @@ get_quirks(AVCodecContext * const avctx, V4L2m2mContext * const s)
     if (strcmp(cap.driver, "meson-vdec") == 0)
         s->quirks |= FF_V4L2_QUIRK_REINIT_ALWAYS | FF_V4L2_QUIRK_ENUM_FRAMESIZES_BROKEN;
 
-    if (strcmp(cap.driver, "iris_driver") == 0 && avctx->codec_id == AV_CODEC_ID_HEVC)
+    // A fresh Iris session can miss the first H.264 keyframe after a seek
+    // and return no picture until the next one. Keep the running queues.
+    if (strcmp(cap.driver, "iris_driver") == 0 &&
+        (avctx->codec_id == AV_CODEC_ID_HEVC || avctx->codec_id == AV_CODEC_ID_H264))
         s->quirks |= FF_V4L2_QUIRK_IRIS_DRAIN_SEEK;
 
     av_log(avctx, AV_LOG_DEBUG, "Driver '%s': Quirks=%#x\n", cap.driver, s->quirks);
@@ -1860,6 +1873,9 @@ static av_cold int v4l2_decode_init(AVCodecContext *avctx)
 
     if ((ret = get_quirks(avctx, s)) != 0)
         return ret;
+    // A fresh session can also start in the middle of an open GOP.
+    if ((s->quirks & FF_V4L2_QUIRK_IRIS_DRAIN_SEEK) && avctx->codec_id == AV_CODEC_ID_H264)
+        s->iris_seek_pictures = IRIS_SEEK_FIRST_PICTURE;
 
     if ((ret = check_profile(avctx, s)) != 0) {
         av_log(avctx, AV_LOG_WARNING, "Profile %d not supported by decode\n", avctx->profile);
@@ -1966,7 +1982,8 @@ static int iris_drain_seek(AVCodecContext *avctx, V4L2m2mContext *s)
     s->output.done = s->capture.done = 0;
     s->capture.flag_last = 0;
     s->capture.actual_last = 0;
-    s->iris_seek_pictures = IRIS_SEEK_FIRST_PICTURE;
+    if (avctx->codec_id == AV_CODEC_ID_HEVC || avctx->codec_id == AV_CODEC_ID_H264)
+        s->iris_seek_pictures = IRIS_SEEK_FIRST_PICTURE;
     s->iris_seek_skipped = 0;
     ret = 0;
     av_log(avctx, AV_LOG_VERBOSE, "Iris seek kept the decoder session (%.1f ms)\n",

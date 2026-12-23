@@ -12,6 +12,7 @@
 #define VIDEO_EXPORT_PARAM 0x7f00
 #define VIDEO_EXPORT_MAGIC 0x56584631u /* "VXF1" */
 #define VIDEO_EXPORT_MAX_RELEASE 16
+#define VIDEO_EXPORT_NO_PICTURE (-2) /* empty redraw, even without request: keep the last picture */
 
 enum video_export_matrix {
     VIDEO_EXPORT_MATRIX_OTHER = 0,

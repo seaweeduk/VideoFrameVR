@@ -2312,6 +2312,7 @@ void VideoPlayer::render() {
     const int rendered = mpv_render_context_render(render_, params);
     export_.release_count = 0;
     subtitlesTaken();
+    if (export_.exported == VIDEO_EXPORT_NO_PICTURE) return;
     if (rendered >= 0 && export_.exported == 1) {
       if (!direct_->supported(export_)) {
         exportRefused_ = true;  // for this video: each try would cost a conversion
@@ -2346,6 +2347,7 @@ void VideoPlayer::render() {
   mpv_opengl_fbo fbo{static_cast<int>(target.framebuffer()), width_, height_, GL_SRGB8_ALPHA8};
   int flipY = 0;  // texel row 0 = top of the image
   export_.request = 0;
+  export_.exported = 0;
   mpv_render_param params[] = {
       {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
       {MPV_RENDER_PARAM_FLIP_Y, &flipY},
@@ -2357,6 +2359,7 @@ void VideoPlayer::render() {
   const int rendered = mpv_render_context_render(render_, params);
   export_.release_count = 0;
   subtitlesTaken();
+  if (export_.exported == VIDEO_EXPORT_NO_PICTURE) return;
   if (!counted) countFrame(rendered);
   // Shown only once mpv has drawn it: a failed render keeps the last frame.
   if (rendered < 0) return;

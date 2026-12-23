@@ -269,7 +269,7 @@
          vd_mvc_pop(ctx->mvc);
      }
      return false;
-@@ -1316,6 +1469,29 @@ static bool send_mvc_queue(struct mp_fil
+@@ -1316,6 +1469,30 @@ static bool send_mvc_queue(struct mp_fil
  static int send_packet(struct mp_filter *vd, struct demux_packet *pkt)
  {
      vd_ffmpeg_ctx *ctx = vd->priv;
@@ -277,7 +277,8 @@
 +        if (!pkt)
 +            return AVERROR_EOF;
 +        int64_t kept = 0;
-+        if (ctx->avctx && ctx->avctx->codec_id == AV_CODEC_ID_HEVC &&
++        if (ctx->avctx && (ctx->avctx->codec_id == AV_CODEC_ID_HEVC ||
++                           ctx->avctx->codec_id == AV_CODEC_ID_H264) &&
 +            av_opt_find(ctx->avctx->priv_data, "drain_seek_status", NULL, 0, 0)) {
 +            avcodec_flush_buffers(ctx->avctx);
 +            av_opt_get_int(ctx->avctx->priv_data, "drain_seek_status", 0, &kept);
@@ -299,7 +300,7 @@
  
      if (ctx->num_requeue_packets && ctx->requeue_packets[0] != pkt)
          return AVERROR(EAGAIN); // cannot consume the packet
-@@ -1354,6 +1530,7 @@ static int send_packet(struct mp_filter
+@@ -1354,6 +1531,7 @@ static int send_packet(struct mp_filter
          return 0;
  
      int ret;
@@ -307,7 +308,7 @@
      if (ctx->mvc) {
          if (!vd_mvc_send(ctx->mvc, pkt)) {
              // The rewrite can't take this stream: carry on in 2D, from a
-@@ -1391,7 +1568,7 @@ static int send_packet(struct mp_filter
+@@ -1391,7 +1569,7 @@ static int send_packet(struct mp_filter
      }
  
      if (ret < 0)
@@ -316,7 +317,7 @@
      return ret;
  }
  
-@@ -1415,6 +1592,8 @@ static int decode_frame(struct mp_filter
+@@ -1415,6 +1593,8 @@ static int decode_frame(struct mp_filter
  
      if (!avctx || ctx->force_eof)
          return AVERROR_EOF;
@@ -325,7 +326,7 @@
  
      prepare_decoding(vd);
  
-@@ -1425,9 +1604,20 @@ static int decode_frame(struct mp_filter
+@@ -1425,9 +1605,20 @@ static int decode_frame(struct mp_filter
      if (ctx->mvc)
          send_mvc_queue(vd);
  
@@ -346,7 +347,7 @@
              // If flushing was initialized earlier and has ended now, make it
              // start over in case we get new packets at some point in the future.
              // This must take the delay queue into account, so avctx returns EOF
-@@ -1437,11 +1627,23 @@ static int decode_frame(struct mp_filter
+@@ -1437,11 +1628,23 @@ static int decode_frame(struct mp_filter
          } else if (ret == AVERROR(EAGAIN)) {
              // just retry after caller writes a packet
          } else {
@@ -371,7 +372,7 @@
      mp_codec_info_from_av(avctx, ctx->codec);
  
      // If something was decoded successfully, it must return a frame with valid
-@@ -1457,7 +1659,7 @@ static int decode_frame(struct mp_filter
+@@ -1457,7 +1660,7 @@ static int decode_frame(struct mp_filter
      if (mpi->imgfmt == IMGFMT_CUDA && !mpi->planes[0]) {
          MP_ERR(vd, "CUDA frame without data. This is a FFmpeg bug.\n");
          talloc_free(mpi);
@@ -380,7 +381,7 @@
          return AVERROR_BUG;
      }
  
-@@ -1478,7 +1680,7 @@ static int decode_frame(struct mp_filter
+@@ -1478,7 +1681,7 @@ static int decode_frame(struct mp_filter
              if (!sw) {
                  MP_ERR(vd, "Could not copy back hardware decoded frame.\n");
                  ctx->hwdec_fail_count = INT_MAX - 1; // force fallback
@@ -389,7 +390,7 @@
                  return AVERROR_UNKNOWN;
              }
              mpi = sw;
-@@ -1489,6 +1691,21 @@ static int decode_frame(struct mp_filter
+@@ -1489,6 +1692,21 @@ static int decode_frame(struct mp_filter
              return ret;
      }
  
@@ -411,7 +412,7 @@
      MP_TARRAY_APPEND(ctx, ctx->delay_queue, ctx->num_delay_queue, mpi);
      return ret;
  }
-@@ -1553,7 +1770,7 @@ static int receive_frame(struct mp_filte
+@@ -1553,7 +1771,7 @@ static int receive_frame(struct mp_filte
          if (!res) {
              MP_ERR(vd, "Could not copy back hardware decoded frame.\n");
              ctx->hwdec_fail_count = INT_MAX - 1; // force fallback
@@ -420,7 +421,7 @@
              return AVERROR_UNKNOWN;
          }
      }
-@@ -1637,6 +1854,10 @@ static void vd_lavc_reset(struct mp_filt
+@@ -1637,6 +1855,10 @@ static void vd_lavc_reset(struct mp_filt
  
      flush_all(vd);
  
@@ -614,7 +615,7 @@
  };
  
  struct native_resource_entry {
-@@ -171,11 +223,453 @@ static int get_target_size(struct render
+@@ -171,11 +223,459 @@ static int get_target_size(struct render
      return 0;
  }
  
@@ -674,11 +675,17 @@
 +    take_releases(p, e);
 +    e->exported = 0;
 +    e->fence_fd = -1;
++    // vo_seek_reset dropped the decoder frame. A redraw with no picture
++    // must not replace the app's last picture with an empty GL target.
++    if (!frame->current) {
++        e->exported = VIDEO_EXPORT_NO_PICTURE;
++        return true;
++    }
 +    if (!e->request)
 +        return false;
 +    e->exported = -1;
 +    struct mp_image *img = frame->current;
-+    if (!img || img->imgfmt != IMGFMT_DRMPRIME)
++    if (img->imgfmt != IMGFMT_DRMPRIME)
 +        return true;
 +    const AVDRMFrameDescriptor *src = (const AVDRMFrameDescriptor *)img->planes[0];
 +    struct mp_image_params par = img->params;
@@ -1068,7 +1075,7 @@
      // Mapping the surface is cheap, better than adding new backend entrypoints.
      struct ra_tex *tex;
      int err = p->context->fns->wrap_fbo(p->context, params, &tex);
-@@ -193,6 +687,9 @@ static int render(struct render_backend
+@@ -193,6 +693,9 @@ static int render(struct render_backend
  
      struct ra_fbo target = {.tex = tex, .flip = flip};
      gl_video_render_frame(p->renderer, frame, &target, RENDER_FRAME_DEF);
@@ -1078,7 +1085,7 @@
      p->context->fns->done_frame(p->context, frame->display_synced);
  
      return 0;
-@@ -226,6 +723,17 @@ static void destroy(struct render_backen
+@@ -226,6 +729,17 @@ static void destroy(struct render_backen
  {
      struct priv *p = ctx->priv;
  
@@ -1096,7 +1103,7 @@
      if (p->renderer)
          gl_video_uninit(p->renderer);
  
-@@ -248,6 +756,10 @@ const struct render_backend_fns render_b
+@@ -248,6 +762,10 @@ const struct render_backend_fns render_b
      .resize = resize,
      .get_target_size = get_target_size,
      .render = render,
