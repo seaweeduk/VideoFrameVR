@@ -453,10 +453,19 @@ def remove_path(path):
 
 
 def uninstall(everything=False):
-    if (ROOT / "current").exists() and in_use((ROOT / "current").resolve()):
-        raise InstallError("Close " + APP_NAME + ", then try again.")
-    log("Uninstalling" + (" and removing everything" if everything else ""))
+    relay = APP_DATA / "local-relay"
+    releases = APP_DATA / "relay-releases"
     with locked():
+        # An in-app update can leave the previous version running until restart.
+        if in_use((ROOT / "releases").resolve()) or in_use(releases.resolve()):
+            raise InstallError("Close " + APP_NAME + ", then try again.")
+        log("Uninstalling" + (" and removing everything" if everything else ""))
+        if not everything and not APP_DATA.is_symlink():
+            # Keep local sign-ins and subscriptions in local-relay/data.
+            remove_path(releases)
+            if not relay.is_symlink():
+                remove_path(relay / "tools")
+                remove_path(relay / "cache")
         MENU_ENTRY.unlink(missing_ok=True)
         for path in ROOT.iterdir():
             if path.name not in (".lock", HELPER.name, LAUNCHER.name):
