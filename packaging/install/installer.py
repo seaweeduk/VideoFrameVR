@@ -257,11 +257,9 @@ def activate(extracted, helper, metadata):
     releases.mkdir(exist_ok=True)
     destination = releases / (metadata["version"] + "-" + metadata["archive_sha256"][:16])
     if destination.exists():
-        # Reinstalling the same release repairs it, unless it is running.
-        if in_use(destination):
-            destination = destination.with_name(destination.name + "-" + uuid.uuid4().hex[:8])
-        else:
-            shutil.rmtree(destination)
+        # On a retry, current can already point here even while the old app runs.
+        # Keep both copies until the launcher has switched to the replacement.
+        destination = destination.with_name(destination.name + "-" + uuid.uuid4().hex[:8])
     extracted.rename(destination)
     helper.chmod(0o755)
     os.replace(helper, HELPER)
