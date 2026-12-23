@@ -29,6 +29,16 @@ struct RelayLink::Shared {
   bool changed = false;  // ... sent at once (with the gap) after this
   bool settingsShown = false, tryAgain = false;
   std::optional<std::string> forget, chosen;  // by PC id
+  bool listsShown = false;  // the Relay page shows (Frame::listsShown)
+  // A card pressed: its details asked for (replacing an earlier press's),
+  // from `details` (Relay's address for them) or read from `own`
+  // (the row's own, deovr::Item::own).
+  struct Press {
+    uint64_t number;
+    std::string details, own;
+  };
+  std::optional<Press> press;
+  std::optional<std::string> search;  // the words of a search to send (empty: clear it)
 
   // From the worker. Events past kMaxEvents drop the oldest.
   static constexpr size_t kMaxEvents = 32;
@@ -37,14 +47,15 @@ struct RelayLink::Shared {
   uint64_t generation = 0;  // counts changes of status
   uint64_t selection = 0;   // changes of PC, even between frames
   std::string relayId;  // the one connected; empty if none
+  RelayLists lists;
 };
 
 namespace relay {
 
 inline constexpr char kIssuerPrefix[] = "relay.";
 
-// The worker: discovery, the connection, the details asked for and the
-// pairing kept, until told to quit.
+// The worker: discovery, the connection, the details asked for, the lists
+// read and the pairing kept, until told to quit.
 void runWorker(RelayLink::Shared& shared);
 
 }  // namespace relay

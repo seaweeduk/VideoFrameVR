@@ -17,7 +17,9 @@ typedef struct _cairo_surface cairo_surface_t;
 // the smallest copy at least that wide; a cover's copy in memory is shrunk
 // further, to just cover a 16:9 picture that wide. Downloads, decoding and
 // resizing run on worker threads, so the GL thread never waits, and only the
-// small copies are ever decoded for display. Made only when Stash is on.
+// small copies are ever decoded for display. Made only when Stash is on;
+// another is made for pictures at their own addresses (the Relay
+// page's cards), its own cache.
 class StashImages {
  public:
   enum class Kind { Cover, Performer, Studio };
@@ -39,6 +41,13 @@ class StashImages {
   // set; `unverified`: the server's certificate is accepted unverified.
   StashImages(std::filesystem::path root, ServerKind kind, const std::string& url,
               std::string apiKey, bool unverified);
+  // Images each fetched from the address in its request as it is (http or
+  // https, redirects followed), with no key: covers, never cropped. `id`
+  // need only be unique to the address (a hash of it), which also
+  // versions it. Its files in `root` are kept for the session alone (those
+  // there are removed first); `memoryBudget` bytes of copies are kept in
+  // memory beyond the wanted ones.
+  StashImages(std::filesystem::path root, size_t memoryBudget);
   StashImages(const StashImages&) = delete;
   StashImages& operator=(const StashImages&) = delete;
   // Waits for the workers, so from any thread once nothing else uses this;
@@ -55,8 +64,8 @@ class StashImages {
   // smallest copy in memory at least as wide as asked, else the widest one,
   // else null (not there yet, failed, or no image).
   cairo_surface_t* find(const Request& request) const;
-  // True if the image could not be had this session (no image, a failed
-  // download, a file that cannot be read): show the app's own thumbnail.
+  // Show the app's own thumbnail if the image could not be had. An
+  // unreachable Relay picture is tried again on renewed demand.
   bool failed(const Request& request) const;
   // The images that should be shown, most urgent first; replaces earlier
   // wishes. These are also kept in memory when it runs full.

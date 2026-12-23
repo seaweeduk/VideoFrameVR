@@ -1393,6 +1393,11 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.forget = "忘记";
   s.relay.forgetHint = "仅取消与这台电脑的配对。重新配对时需要新代码。";
   s.relay.pairAgain = "%s需要重新配对。代码显示在设置中。";
+  s.relay.search = "搜索视频";
+  s.relay.opening = "正在打开…";
+  s.relay.listsFailed = "无法从%s获取列表。正在重试…";
+  s.relay.noLists = "%s没有可显示的列表。";
+  s.relay.more = "更多";
   s.appLock.group = "应用锁";
   s.appLock.hint = "在应用启动时以及头显摘下一分钟后要求输入 PIN。不会隐藏文件本身。";
   s.appLock.set = "设置 PIN";

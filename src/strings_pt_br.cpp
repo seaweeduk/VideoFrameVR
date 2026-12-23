@@ -1395,6 +1395,11 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.relay.forget = "Esquecer";
   s.relay.forgetHint = "Desfaz o pareamento apenas deste PC. Para parear de novo, é preciso um novo código.";
   s.relay.pairAgain = "O %s pede um novo pareamento. O código está nas Configurações.";
+  s.relay.search = "Buscar vídeos";
+  s.relay.opening = "Abrindo …";
+  s.relay.listsFailed = "Não foi possível obter as listas do %s. Tentando de novo …";
+  s.relay.noLists = "O %s não tem listas para mostrar.";
+  s.relay.more = "Mais";
   s.appLock.group = "Bloqueio do app";
   s.appLock.hint = "Pede um PIN ao abrir o app e depois que o headset fica um minuto fora da cabeça. Não esconde os arquivos em si.";
   s.appLock.set = "Definir um PIN";

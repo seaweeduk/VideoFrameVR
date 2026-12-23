@@ -85,13 +85,39 @@ void RelayLink::resetPeer() {
   said_.clear();
   noticeShown_.clear();
   unplayableShown_.clear();
+  lists_ = {};
+  press_ = NotPressed{};
 }
 
-void RelayLink::fill(MenuView& view) const { view.relayStatus = shown_; }
+void RelayLink::fill(MenuView& view) const {
+  view.relayStatus = shown_;
+  view.relayLists = &lists_;
+  const LookingUp* looking = std::get_if<LookingUp>(&press_);
+  const Answered* answered = std::get_if<Answered>(&press_);
+  const Failed* failed = std::get_if<Failed>(&press_);
+  view.relayPressed = looking ? looking->item : answered ? answered->item : failed ? failed->item : std::string();
+  view.relayFailure = failed ? failed->why : std::string();
+  view.relayOpened = pressesOpened_;
+}
 
 bool RelayLink::handle(const MenuCommand& c) {
   Running* running = std::get_if<Running>(&run_);
   switch (c.type) {
+    case MenuCommand::OpenFile:
+    case MenuCommand::OpenFileAt:
+    case MenuCommand::Open:
+    case MenuCommand::PreviousVideo:
+    case MenuCommand::NextVideo:
+    case MenuCommand::Stop:
+      // A newer choice supersedes a card, even in the gap before its
+      // answer can open. A PC send has no press and keeps its own turn.
+      if (std::holds_alternative<Answered>(press_)) pending_.reset();
+      if (running && std::holds_alternative<LookingUp>(press_)) {
+        std::lock_guard lock(running->shared->mutex);
+        running->shared->press.reset();
+      }
+      press_ = NotPressed{};
+      return false;
     case MenuCommand::ForgetRelay:
       if (running) {
         std::lock_guard lock(running->shared->mutex);
@@ -108,6 +134,17 @@ bool RelayLink::handle(const MenuCommand& c) {
       if (running) {
         std::lock_guard lock(running->shared->mutex);
         running->shared->chosen = c.path;
+      }
+      break;
+    case MenuCommand::OpenRelayItem:
+      if (running) press(c.path);
+      break;
+    case MenuCommand::SearchRelay:
+      if (running) {
+        std::lock_guard lock(running->shared->mutex);
+        if (!running->shared->relayId.empty() && running->shared->relayId == shown_.selected &&
+            !running->shared->chosen && running->shared->forget != shown_.selected)
+          running->shared->search = c.path;
       }
       break;
     default:
@@ -127,6 +164,22 @@ bool copy(std::string& to, const std::string& from) {
 }
 
 }  // namespace
+
+void RelayLink::press(const std::string& item) {
+  const deovr::Item* found = nullptr;
+  if (lists_.lists)
+    for (const deovr::List& list : lists_.lists->lists)
+      for (const deovr::Item& i : list.items)
+        if (!found && i.id == item) found = &i;
+  if (!found) return;  // gone from the lists since they were shown
+  Running& running = std::get<Running>(run_);
+  std::lock_guard lock(running.shared->mutex);
+  if (running.shared->relayId.empty() || running.shared->relayId != shown_.selected ||
+      running.shared->chosen || running.shared->forget == shown_.selected) return;
+  press_ = LookingUp{++presses_, item, found->title};
+  pending_.reset();  // an earlier one's video, waiting
+  running.shared->press = Shared::Press{presses_, found->details, found->own};
+}
 
 bool RelayLink::tell(const Frame& frame) {
   const PlaybackStatus& s = frame.status;
@@ -190,6 +243,7 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
   wasOpen_ = s.open;
 
   bool changed = tell(frame);
+  bool wake = false;
   std::deque<Event> events;
   {
     std::lock_guard lock(shared.mutex);
@@ -202,9 +256,17 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
     }
     if (shared.settingsShown != frame.settingsShown) {
       shared.settingsShown = frame.settingsShown;
-      changed = true;
+      wake = true;
     }
     shared.refuse = frame.refuse;
+    if (shared.listsShown != frame.listsShown) {
+      shared.listsShown = frame.listsShown;
+      wake = true;
+    }
+    if (shared.lists != lists_) lists_ = shared.lists;
+    // The link down: a card's details won't come.
+    if (shared.relayId.empty() && std::holds_alternative<LookingUp>(press_)) press_ = NotPressed{};
+    if (const Failed* f = std::get_if<Failed>(&press_); f && now >= f->until) press_ = NotPressed{};
     if (changed) {
       shared.report = told_;
     } else {
@@ -223,9 +285,13 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       shownAt_ = now;
     }
   }
-  if (changed) shared.wakeWorker();
+  if (wake || changed) shared.wakeWorker();
   for (const Event& e : events) act(frame, e, inbox);
   if (pending_ && now >= nextOpen_) {
+    if (std::holds_alternative<Answered>(press_)) {
+      if (!frame.refuse) ++pressesOpened_;
+      press_ = NotPressed{};
+    }
     if (frame.refuse) {
       std::printf("Relay: an open refused while setup or the app lock shows\n");
       refusal_ = Refusal{pending_->tag, pending_->title, "locked", {}, now};
@@ -250,28 +316,43 @@ void RelayLink::act(const Frame& frame, const Event& event, CommandInbox& inbox)
   const PlaybackStatus& s = frame.status;
   const Clock::time_point now = Clock::now();
   if (const Opened* o = std::get_if<Opened>(&event)) {
+    // A card's answer after another was pressed (or Relay opened
+    // something meanwhile): dropped. Relay's open replaces a press.
+    const LookingUp* looking = std::get_if<LookingUp>(&press_);
+    if (o->press && (!looking || looking->number != o->press)) return;
+    const std::string title = looking && o->press ? looking->title : std::string();
+    const std::string item = looking && o->press ? looking->item : std::string();
+    press_ = NotPressed{};
     if (const OpenRequest* request = std::get_if<OpenRequest>(&o->details)) {
       pending_ = *request;
       pending_->tag = o->request;
+      if (pending_->title.empty()) pending_->title = title;
+      if (o->press) press_ = Answered{item};
       return;
     }
     const deovr::Unplayable& u = std::get<deovr::Unplayable>(o->details);
+    const std::string& named = u.title.empty() ? title : u.title;
     if (u.reason == "locked") {
       std::printf("Relay: an open refused while setup or the app lock shows\n");
-      refusal_ = Refusal{o->request, u.title, u.reason, {}, now};
+      refusal_ = Refusal{o->request, named, u.reason, {}, now};
       return;
     }
-    // In place of what played, as an open that fails: why, in
-    // Relay's words if it gave them.
+    // Why, in Relay's words if it gave them: in place of what
+    // played, as an open that fails; for a card, on the card, what plays
+    // going on.
     std::printf("Relay: the video can't be played (%s)\n", u.reason.c_str());
     pending_.reset();
-    if (s.open) inbox.post({MenuCommand::Stop});
     std::string text = u.message;
     if (text.empty())
       text = loadingNoticeText(u.reason == "unreachable" ? LoadingNotice::Unreachable
                                : u.reason == "refused"   ? LoadingNotice::Refused
                                                          : LoadingNotice::PlaybackFailed);
-    refusal_ = Refusal{o->request, u.title, u.reason, std::move(text), now + kUnplayableShown};
+    if (o->press) {
+      press_ = Failed{item, std::move(text), now + kUnplayableShown};
+      return;
+    }
+    if (s.open) inbox.post({MenuCommand::Stop});
+    refusal_ = Refusal{o->request, named, u.reason, std::move(text), now + kUnplayableShown};
     opened_.reset();
     return;
   }

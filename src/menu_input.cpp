@@ -576,7 +576,7 @@ void Menu::Impl::setListPosition(double position) {
   listMovedAt_ = steadySeconds();
   hideTooltipWhileScrolling();
   if (page_ == Page::Files || page_ == Page::Library || page_ == Page::Offline || networkList() ||
-      stashListPage())
+      stashListPage() || page_ == Page::Relay)
     list_.moved = true;
   else
     browserChanged(list_.top - 4, list_.bottom + 4);  // only the list moved

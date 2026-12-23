@@ -1425,6 +1425,11 @@ constexpr Strings englishStrings() {
   s.relay.forget = "Forget";
   s.relay.forgetHint = "Unpair only this PC. Pairing again requires a new code.";
   s.relay.pairAgain = "%s asks to pair again. The code is in Settings.";
+  s.relay.search = "Search videos";
+  s.relay.opening = "Opening …";
+  s.relay.listsFailed = "Couldn't get the lists from %s. Trying again …";
+  s.relay.noLists = "%s has no lists to show.";
+  s.relay.more = "More";
   s.appLock.group = "App lock";
   s.appLock.hint = "Asks for a PIN when the app starts and after the headset has been off for a minute. It doesn't hide the files themselves.";
   s.appLock.set = "Set a PIN";

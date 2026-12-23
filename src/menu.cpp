@@ -1,6 +1,7 @@
 #include "menu_internal.h"
 #include "menu_style.h"
 
+#include "menu_relay.h"
 #include "menu_controls.h"
 #include "menu_setup.h"
 #include "menu_stash.h"
@@ -93,6 +94,7 @@ bool Menu::setupRunning() const { return impl_->setupRunning(); }
 bool Menu::pinPageShown() const { return impl_->pinPageShown(); }
 bool Menu::settingsShown() const { return impl_->settingsPageShown(); }
 bool Menu::relaySettingsShown() const { return impl_->relaySettingsShown(); }
+bool Menu::relayShown() const { return impl_->relayPageShown(); }
 bool Menu::setupShowsControls() const { return impl_->setupShowsControls(); }
 void Menu::setSetupController(bool tracked) { impl_->setSetupController(tracked); }
 void Menu::setSetupControls(const ControllerBindings& bindings) { impl_->setSetupControls(bindings); }
@@ -382,6 +384,7 @@ void Menu::Impl::advanceBackgroundWork() {
   if (newThumbnails && pageIs(PageKind::kThumbnails)) thumbnailsPending_ = true;
   if (setup_) SetupPages::update(*this);
   if (stashCovers_) updateStash();
+  RelayPages::advance(*this);
   if (thumbnailsPending_ && !bands_) {
     // Batched: all of the list at most every 0.7 s, where it can't tell
     // which pictures changed. A page being drawn in bands is compared once

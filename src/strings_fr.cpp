@@ -1395,6 +1395,11 @@ Strings frenchStrings(const Strings& english) {
   s.relay.forget = "Oublier";
   s.relay.forgetHint = "Désappaire uniquement ce PC. Un nouvel appairage nécessite un nouveau code.";
   s.relay.pairAgain = "%s demande un nouvel appairage. Le code est dans les Réglages.";
+  s.relay.search = "Rechercher des vidéos";
+  s.relay.opening = "Ouverture …";
+  s.relay.listsFailed = "Impossible d'obtenir les listes de %s. Nouvel essai …";
+  s.relay.noLists = "%s n'a aucune liste à afficher.";
+  s.relay.more = "Plus";
   s.appLock.group = "Verrouillage de l’app";
   s.appLock.hint = "Demande un code PIN au lancement de l’app et quand le casque a été retiré pendant une minute. Les fichiers eux-mêmes ne sont pas masqués.";
   s.appLock.set = "Définir un code PIN";

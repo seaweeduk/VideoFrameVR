@@ -203,7 +203,7 @@ void Menu::Impl::paintBrowserFrame(cairo_t* cr) {
 
 MenuFinishes::Flat Menu::Impl::scrollBand() const {
   if (page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
-      !stashPage())
+      !stashPage() && page_ != Page::Relay)
     return {};
   if (page_ == Page::Files && network_.form.kind != SmbForm::Kind::None) return {};
   MenuFinishes::Flat band{list_.top - 2, list_.bottom};
@@ -842,7 +842,7 @@ void Menu::Impl::DrawnAsBegun::swap() {
 // over it, or it moved by a part of a pixel or by more than it shows.
 bool Menu::Impl::shiftList() {
   if ((page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
-       !stashListPage()) ||
+       !stashListPage() && page_ != Page::Relay) ||
       dialog_ != Dialog::None || holding<RatingPress>() || !list_.drawn)
     return false;
   if (tooltip_ >= 0 && tooltip_ < static_cast<int>(buttons_.size()) &&

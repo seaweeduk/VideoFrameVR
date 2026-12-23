@@ -2,6 +2,7 @@
 
 #include "decodes.h"
 #include "deovr_details.h"
+#include "deovr_lists.h"
 #include "open_request.h"
 
 #include <chrono>
@@ -53,12 +54,32 @@ struct RelayStatus {
   bool operator!=(const RelayStatus& o) const { return !(*this == o); }
 };
 
+// Relay's lists (GET /deovr), for its page: as last read, and how
+// reading them goes. Kept while the link is down; another PC's go.
+struct RelayLists {
+  enum class Reading : uint8_t {
+    NotYet,   // not asked for yet
+    Reading,  // asked for
+    Read,     // as new as Relay last said they are (or as it answered)
+    Failed,   // the last asking failed; asked again later while the page shows
+  };
+  Reading reading = Reading::NotYet;
+  std::shared_ptr<const deovr::Lists> lists;  // null until read once
+  uint64_t generation = 0;                    // counts changes
+  bool operator==(const RelayLists& o) const {
+    return reading == o.reading && lists == o.lists && generation == o.generation;
+  }
+  bool operator!=(const RelayLists& o) const { return !(*this == o); }
+};
+
 // The link to VideoFrameVR Relay, the program on the user's PC that
 // finds videos for the headset (Relay's protocol, version 1): found
 // on the home network by DNS-SD, paired once by a code shown on both, then
 // one WebSocket kept open while both run. The PC opens videos here,
 // controls what plays, says a line about it while it loads, and follows
-// what plays. Off by default; while off there is no thread and no socket.
+// what plays; its lists show on the menu's Relay page, a card pressed
+// there opens as Relay's own open does, and a search typed there is
+// sent to it. Off by default; while off there is no thread and no socket.
 //
 // A worker thread owns every socket, name lookup, HTTP request and
 // reconnect (relay_worker.cpp). update() hands it the status and takes
@@ -78,12 +99,15 @@ class RelayLink {
     bool refuse;  // opens and controls are refused: first-run setup shows, or the app is locked
     const Decodes& decodes;
     bool settingsShown;  // look for other PCs even while connected
+    bool listsShown;  // the menu's Relay page shows: its lists are read again when they changed
   };
   // Each frame, in poll: starts or stops the worker with `enabled`, hands
   // it the status, and posts what Relay asked for to the inbox.
   void update(const Frame& frame, CommandInbox& inbox);
   void fill(MenuView& view) const;
-  // Forget, Try again, and the PC chosen of several.
+  // Forget, Try again, the PC chosen of several, a card pressed and
+  // a search. Sees playback choices before the session consumes them so a
+  // late card answer can't undo a newer choice.
   bool handle(const MenuCommand& c);
 
   // Relay's line about the video loading or waiting for data, while
@@ -112,6 +136,7 @@ class RelayLink {
     // ... the details read, or why it can't be played (reason "locked":
     // refused here before they were asked for).
     std::variant<OpenRequest, deovr::Unplayable> details;
+    std::optional<uint64_t> press;  // a card's number; absent for an open from the PC
   };
   struct Control {
     std::optional<bool> paused;
@@ -138,6 +163,7 @@ class RelayLink {
   // so that it is sent at once.
   bool tell(const Frame& frame);
   void follow(const Frame& frame, Clock::time_point now);  // the notice's and the refusal's life
+  void press(const std::string& item);  // a card: its details asked for
 
   // Off: no thread, no socket. StartFailed: nothing could wake a worker to
   // stop it (no file descriptors left), so none was started; started again
@@ -184,6 +210,27 @@ class RelayLink {
   std::string noticeShown_, unplayableShown_, said_;
   bool wasOpen_ = false;
   RelayStatus shown_;
+  RelayLists lists_;  // the worker's, as last taken
+  // A card pressed: nothing; its details asked for until they come, a
+  // newer press or Relay's open replaces it, or the link drops;
+  // then its video waiting to be opened (as an open's, a second after the
+  // last), until it is or the app refuses it; or why it can't be played,
+  // on the card for a while (until then, or another press).
+  struct NotPressed {};
+  struct LookingUp {
+    uint64_t number;
+    std::string item, title;
+  };
+  struct Answered {
+    std::string item;
+  };
+  struct Failed {
+    std::string item, why;
+    Clock::time_point until;
+  };
+  std::variant<NotPressed, LookingUp, Answered, Failed> press_;
+  uint64_t presses_ = 0;
+  uint64_t pressesOpened_ = 0;
   uint64_t shownGeneration_ = 0;
   Clock::time_point shownAt_{};
   bool startFailSaid_ = false;

@@ -113,6 +113,7 @@ add_executable(videoframevr
   src/relay_worker.cpp
   src/deo_remote.cpp
   src/deovr_details.cpp
+  src/deovr_lists.cpp
   src/depth_estimator.cpp
   src/diagnostics.cpp
   src/direct_depth.cpp
@@ -171,6 +172,7 @@ add_executable(videoframevr
   src/menu_app_lock.cpp
   src/menu_browser.cpp
   src/menu_command.cpp
+  src/menu_relay.cpp
   src/menu_depth.cpp
   src/menu_grab.cpp
   src/menu_controls.cpp

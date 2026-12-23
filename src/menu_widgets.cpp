@@ -1,5 +1,6 @@
 #include "menu_style.h"
 
+#include "menu_relay.h"
 #include "menu_list_parts.h"
 #include "menu_stash.h"
 #include "menu_stash_covers.h"
@@ -1566,12 +1567,14 @@ Menu::Impl::Painted Menu::Impl::paintedPart(cairo_t* cr, double x, double y, dou
 }
 
 bool Menu::Impl::pictureComing(const std::string& path) const {
+  if (RelayPages::isPicture(path)) return RelayPages::pictureComing(*this, path);
   if (stashCovers_ && stashCovers_->coverComing(path)) return true;
   // findPicture()'s frames.
   return thumbnailer_ && (view_.thumbnails || !stashCovers_) && !thumbnailer_->tried(path);
 }
 
 cairo_surface_t* Menu::Impl::findPicture(const std::string& path, double w) const {
+  if (RelayPages::isPicture(path)) return RelayPages::picture(*this, path, w);
   if (stashCovers_) {
     // Covers are made to fill their pictures at their own size (StashImages).
     const int width = static_cast<int>(std::ceil(w * menu_geometry::kRasterScale));

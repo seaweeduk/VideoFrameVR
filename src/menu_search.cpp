@@ -1,5 +1,6 @@
 #include "menu_style.h"
 
+#include "menu_relay.h"
 #include "menu_setup.h"
 #include "menu_stash.h"
 
@@ -9,8 +10,8 @@
 #include <cstdio>
 #include <iterator>
 
-// Typing (the on-screen keyboard) into the folder's, the library's and
-// Stash's search fields.
+// Typing (the on-screen keyboard) into the folder's, the library's,
+// Stash's and the Relay page's search fields.
 
 namespace {
 
@@ -173,6 +174,8 @@ const std::string& Menu::Impl::filterText() const {
       return settingsPages_.scriptAddress;
     case TextTarget::Stash:
       return stashText();
+    case TextTarget::Relay:
+      return RelayPages::typed(*this);
     case TextTarget::Search:
       break;
   }
@@ -212,6 +215,9 @@ void Menu::Impl::setFilter(const std::string& text) {
     case TextTarget::Stash:
       StashPages::setText(*this, text);
       return;
+    case TextTarget::Relay:
+      RelayPages::setText(*this, text);
+      return;
     case TextTarget::Search:
       break;
   }
@@ -243,6 +249,9 @@ MenuCommand Menu::Impl::submitText() {
     case TextTarget::Stash:
       if (editingFilter()) return StashPages::submitText(*this);
       break;
+    case TextTarget::Relay:
+      if (editingFilter()) return RelayPages::submitText(*this);
+      break;
     case TextTarget::Setup:
     case TextTarget::Search:
       break;
@@ -255,6 +264,8 @@ void Menu::Impl::stopEditing() {
   if (!editingFilter()) return;
   if (textTarget() == TextTarget::Stash) {
     StashPages::stopEditing(*this);
+  } else if (textTarget() == TextTarget::Relay) {
+    RelayPages::stopEditing(*this);
   } else {
     // The keyboard goes; the words and what they found stay.
     editing_ = false;

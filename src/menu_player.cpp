@@ -504,7 +504,9 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
 
 // The tabs' panel "Main menu": the browser where it was last.
 void Menu::Impl::showBrowser() {
-  if (!showListPage(lastBrowserPage_)) showPage(lastBrowserPage_);
+  if (showListPage(lastBrowserPage_)) return;
+  // The Relay page goes with its setting.
+  showPage(lastBrowserPage_ == Page::Relay ? Page::Files : lastBrowserPage_);
 }
 
 void Menu::Impl::showPlayedFrom() {

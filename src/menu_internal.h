@@ -61,6 +61,7 @@ typedef struct _PangoLayout PangoLayout;
 class StashCatalog;
 class StashCovers;
 struct StashMenu;
+struct RelayMenu;
 struct StashSettingsShown;
 struct SetupMenu;
 struct MenuHints;
@@ -148,6 +149,7 @@ struct Menu::Impl {
   bool relaySettingsShown() const {
     return settingsPageShown() && settingsPages_.section == SettingsSection::Relay;
   }
+  bool relayPageShown() const { return page_ == Page::Relay; }
   bool setupShowsControls() const;
   void setSetupController(bool tracked);
   void setSetupControls(const ControllerBindings& bindings);
@@ -236,6 +238,7 @@ struct Menu::Impl {
                     StashStudios, StashStudio, Network, Offline, Places,
                     Info,  // the playing video, with its scene when matched
                     Pin,  // the app lock's PIN asked for (menu_app_lock.cpp)
+                    Relay,  // Relay's lists, while it is on (menu_relay.cpp)
                     Count };  // kPages' size, not a page
   // What each page is and does, by Page (kPages, menu_layout.cpp).
   struct PageKind {
@@ -307,7 +310,8 @@ struct Menu::Impl {
                         Presets,  // the user's own presets (menu_presets.cpp)
                         KeyBackground,  // what the background key removes
                         DownloadsTo,  // the drive offline downloads go to
-                        Environment, PlaybackEnvironment };  // what surrounds the flat screen
+                        Environment, PlaybackEnvironment,  // what surrounds the flat screen
+                        RelayLists };  // the Relay page's lists whose tabs don't fit
   // File browser order (folders always come first).
   using SortMode = FolderListing::Order;
 
@@ -795,6 +799,14 @@ struct Menu::Impl {
   std::string driveName(const Offline::Drive& d, bool full) const;
   std::string driveName(const std::string& root, bool full) const;
   Icon driveIcon(const Offline::Drive& d) const;
+  // The Relay page (menu_relay.h), while Relay is on: laid
+  // out and drawn by RelayPages, nested as StashPages is; its state is
+  // a RelayMenu, made as it first shows.
+ public:
+  struct RelayPages;
+
+ private:
+  std::unique_ptr<RelayMenu> relay_;
   // Where an open dialog's box or list hides the panel's page under it,
   // whatever that is (x, y, w, h: inside its rounded corners, its fill
   // opaque); false if none is open on it.
@@ -917,10 +929,11 @@ struct Menu::Impl {
   // Redraws a key, its shadow around it.
   void keyChanged(double x, double y, double w);
   // The field typed into: setup's (setupText()), the SMB form's, a place's
-  // name, a preset's name, the funscript address, Stash's (stashText()), or
-  // else the folder's (or the library's) search. filterText(), setFilter(),
-  // submitText() and stopEditing() each do what theirs does.
-  enum class TextTarget { Setup, SmbForm, PlaceName, PresetName, ScriptAddress, Stash, Search };
+  // name, a preset's name, the funscript address, Stash's (stashText()), the
+  // Relay page's search, or else the folder's (or the library's)
+  // search. filterText(), setFilter(), submitText() and stopEditing() each
+  // do what theirs does.
+  enum class TextTarget { Setup, SmbForm, PlaceName, PresetName, ScriptAddress, Stash, Relay, Search };
   TextTarget textTarget() const {
     if (setupShown() && setupText()) return TextTarget::Setup;
     if (network_.form.kind != SmbForm::Kind::None) return TextTarget::SmbForm;
@@ -928,6 +941,7 @@ struct Menu::Impl {
     if (page_ == Page::VideoSettings && settingsPages_.presetChange.naming()) return TextTarget::PresetName;
     if (page_ == Page::Settings && settingsPages_.panel == SettingsPanel::ScriptAddress)
       return TextTarget::ScriptAddress;
+    if (page_ == Page::Relay) return TextTarget::Relay;
     return stashTextPage() ? TextTarget::Stash : TextTarget::Search;
   }
   // Typing into it: the keyboard shows (under the search's results). In
@@ -2050,6 +2064,8 @@ struct Menu::Impl {
                  std::function<void()> open);
   double navLabelWidth(const Button& b) const;  // the room for a navigation row's label
   void drawListPart(cairo_t* cr, const Button& b, const double ink[4]) const;
+  void drawLiveBadge(cairo_t* cr, const Button& b) const;  // ListLook::LiveBadge
+  void drawOpening(cairo_t* cr, const Button& b) const;    // ListLook::Opening
   // A list row's or card's picture: a row's kRowPictureIn inside it (16:9, or
   // square for an icon with thumbnails off), a card's kCardIn inside its top.
   void listPicture(const Button& b, double& x, double& y, double& w, double& h) const;

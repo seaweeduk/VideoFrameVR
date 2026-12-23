@@ -1,9 +1,7 @@
 #include "deovr_details.h"
 
-#include <nlohmann/json.hpp>
+#include "deovr_json.h"
 
-#include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <optional>
 
@@ -13,24 +11,7 @@ namespace {
 
 using nlohmann::json;
 
-std::string text(const json& object, const char* key) {
-  const auto it = object.find(key);
-  return it != object.end() && it->is_string() ? it->get<std::string>() : std::string();
-}
-
-std::string lower(std::string s) {
-  for (char& c : s) c = std::tolower(static_cast<unsigned char>(c));
-  return s;
-}
-
-bool link(const std::string& address) {
-  const std::string start = lower(address.substr(0, 8));
-  if (start.rfind("http://", 0) != 0 && start.rfind("https://", 0) != 0) return false;
-  // A line break or other control character is never part of an address,
-  // and mpv takes some of them as the start of another file.
-  return std::none_of(address.begin(), address.end(),
-                      [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7f; });
-}
+constexpr int kMaxDepth = 32;
 
 // DeoVR's screenType and stereoMode; none for a word it doesn't use.
 std::optional<VideoFormat> format(const json& details) {
@@ -59,20 +40,7 @@ std::string bestSource(const json& encodings, const std::vector<std::string>& co
     std::string codec = lower(text(encoding, "name"));
     if (codec == "h265") codec = "hevc";
     if (!codec.empty() && std::find(codecs.begin(), codecs.end(), codec) == codecs.end()) continue;
-    const auto sources = encoding.find("videoSources");
-    if (sources == encoding.end() || !sources->is_array()) continue;
-    std::string best;
-    double most = -1;
-    for (const json& source : *sources) {
-      if (!source.is_object()) continue;
-      const std::string url = text(source, "url");
-      const auto lines = source.find("resolution");
-      const double height = lines != source.end() && lines->is_number() ? lines->get<double>() : 0;
-      if (link(url) && height > most) {
-        best = url;
-        most = height;
-      }
-    }
+    std::string best = bestVideoSource(encoding);
     if (!best.empty()) return best;
   }
   return {};
@@ -82,12 +50,10 @@ std::string bestSource(const json& encodings, const std::vector<std::string>& co
 
 std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const std::string& keyIssuer,
                                                   const std::vector<std::string>& codecs) {
-  const json details = json::parse(body, nullptr, false);
+  const json details = parse(body, kMaxDepth);
   if (!details.is_object()) return Unplayable{"failed", {}, {}};
   const std::string title = text(details, "title");
-  static const json none = json::object();
-  const auto ours = details.find("videoframevr");
-  const json& own = ours != details.end() && ours->is_object() ? *ours : none;
+  const json& own = ours(details);
   if (const auto error = own.find("error"); error != own.end() && error->is_object()) {
     std::string reason = text(*error, "reason");
     return Unplayable{reason.empty() ? "failed" : std::move(reason), text(*error, "message"), title};
@@ -112,7 +78,7 @@ std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const s
     if (std::isfinite(at) && at >= 0) r.start = at;
   }
   if (const auto resume = own.find("resume"); resume != own.end() && resume->is_boolean()) r.resume = resume->get<bool>();
-  if (const auto live = own.find("live"); live != own.end() && live->is_boolean()) r.live = live->get<bool>();
+  r.live = live(details);
   return r;
 }
 

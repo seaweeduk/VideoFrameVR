@@ -126,7 +126,11 @@ struct MenuCommand {
               // VideoFrameVR Relay: ForgetRelay takes a saved PC's id in
               // path (empty: selected PC); ChooseRelay takes the id of
               // a saved or newly discovered PC.
-              ToggleRelay, ForgetRelay, PairRelayAgain, ChooseRelay };
+              ToggleRelay, ForgetRelay, PairRelayAgain, ChooseRelay,
+              // ... a card of its lists pressed (path: the item's id,
+              // deovr::Item::id); its search (path: the words, empty to
+              // clear it).
+              OpenRelayItem, SearchRelay };
   Type type = None;
   // seconds (Seek, SeekTo), enum index, track id (0 = off), volume in percent,
   // 1 = only the downloaded copy (DeleteFile), picture value
