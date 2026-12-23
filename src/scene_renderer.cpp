@@ -233,7 +233,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
                                 ? insideScreen(*video, matrices[i], image.area)
                                 : VkRect2D{};
       if (pass.depth) {
-        drawRoom(cmd, pass, matrices[i], scene, hole, time);
+        drawRoom(cmd, pass, matrices[i], i, scene, hole, time);
       } else if (scene.environment != Environment::None) {
         const bool plain = pass.plain;
         const EyeData room = roomEye(eye, matrices[i], scene.floor);

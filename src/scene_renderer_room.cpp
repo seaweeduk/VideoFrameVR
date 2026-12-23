@@ -190,7 +190,7 @@ bool RoomCache::upload(Room& room, const RoomAsset& asset) {
   return ok;
 }
 
-void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye,
+void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye, int eyeIndex,
                              const FrameScene& scene, const VkRect2D& hole, double time) {
   const RoomCache::Room& room = rooms_[static_cast<int>(scene.environment)];
   if (hole.extent.width) {
@@ -255,11 +255,29 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
                      0, sizeof(push), &push);
   const VkDeviceSize start = 0;
   vkCmdBindVertexBuffers(cmd, 0, 1, &room.mesh.buffer, &start);
-  vkCmdBindIndexBuffer(cmd, room.mesh.buffer, room.indexOffset, VK_INDEX_TYPE_UINT32);
+  const RoomOcclusion::Visible* visible = roomOcclusion_[eyeIndex].visible(*gpu_, asset, position, time);
+  if (visible) vkCmdBindIndexBuffer(cmd, visible->indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+  else vkCmdBindIndexBuffer(cmd, room.mesh.buffer, room.indexOffset, VK_INDEX_TYPE_UINT32);
   const uint32_t opaque = room.indexCount - asset.blendedCount;
   const auto drawVisible = [&](const Mat4& clip, uint32_t at, uint32_t end) {
-    for (RoomAsset::Run run; (run = asset.visibleRun(clip, at, end)).count; at = run.first + run.count)
-      vkCmdDrawIndexed(cmd, run.count, 1, run.first, 0, 0);
+    // Runs either side of a gap meet if nothing in it can be seen.
+    uint32_t first = 0, stop = 0;
+    const auto flush = [&] {
+      if (stop > first) vkCmdDrawIndexed(cmd, stop - first, 1, first, 0, 0);
+    };
+    for (RoomAsset::Run run; (run = asset.visibleRun(clip, at, end)).count; at = run.first + run.count) {
+      uint32_t from = run.first, to = run.first + run.count;
+      if (visible) {
+        from = visible->before[from / 3];
+        to = visible->before[to / 3];
+      }
+      if (from != stop) {
+        flush();
+        first = from;
+      }
+      stop = to;
+    }
+    flush();
   };
   drawVisible(push.clipFromRoom, 0, opaque);
   if (asset.blendedCount) {
