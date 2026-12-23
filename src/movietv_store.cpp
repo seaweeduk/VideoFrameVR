@@ -56,9 +56,9 @@ const char* routeName(Route route) {
   return "";
 }
 
-bool linkedShare(const MovieTvServer& s) {
-  return s.service == "plex" && s.shared && s.typed.empty() && !s.addresses.empty() &&
-         !s.credentials.token.empty() && !s.credentials.grantBinding.empty();
+bool linked(const MovieTvServer& s) {
+  return s.service == "plex" && s.typed.empty() && !s.addresses.empty() &&
+         !s.credentials.token.empty() && s.shared == !s.credentials.grantBinding.empty();
 }
 
 bool readAddresses(const json& j, MovieTvServer& s) {
@@ -107,7 +107,7 @@ MovieTvServer readServer(const json& j) {
     s.unverifiedHost.clear();
     s.credentials.token.clear();
     s.credentials.grantBinding.clear();
-  } else if (linkedShare(s)) {
+  } else if (linked(s)) {
     auto token = text(j, "plexAccount");
     if (!token.empty()) s.credentials.plexAccount = std::make_shared<const std::string>(std::move(token));
   }
@@ -138,7 +138,7 @@ json writeServer(const MovieTvServer& s) {
           {"unverifiedHost", s.unverifiedHost}, {"qualityCap", s.preferences.capKbps},
           {"quality", streamQualityName(s.preferences.quality)},
           {"skipIntro", skipModeName(s.skip.intro)}, {"skipCredits", skipModeName(s.skip.credits)}};
-  if (linkedShare(s) && s.credentials.plexAccount) j["plexAccount"] = *s.credentials.plexAccount;
+  if (linked(s) && s.credentials.plexAccount) j["plexAccount"] = *s.credentials.plexAccount;
   if (!s.alias.empty()) j["alias"] = s.alias;
   if (!s.loginName.empty()) j["loginName"] = s.loginName;
   if (s.skip.creditsSeen) j["creditsSeen"] = true;

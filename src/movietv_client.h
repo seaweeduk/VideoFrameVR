@@ -19,7 +19,8 @@
 struct MovieTvCredentials {
   std::string userId, deviceId, token;
   std::string grantBinding;  // detects a changed grant after the client verified the viewer
-  // Only for plex.tv checks on a linked share. Never a media server token.
+  // The linked account's own sign-in, sent only to plex.tv. An owner's
+  // server grant can match it, but never stands in for it.
   std::shared_ptr<const std::string> plexAccount = {};
 };
 
@@ -28,6 +29,9 @@ struct MovieTvEndpoint {
   std::string base;
   MovieTvRoute route;
   std::string advertisedIp;
+  bool operator==(const MovieTvEndpoint& other) const {
+    return base == other.base && route == other.route && advertisedIp == other.advertisedIp;
+  }
 };
 
 // One verified connection, never saved. Keep the hostname even when the
@@ -125,6 +129,12 @@ class MovieTvClient {
     bool retryDownloadCheck = false;
   };
   virtual MovieTvResult<Ready> connect(MovieTvServer server, const std::atomic<bool>& cancel) const = 0;
+  // Where the linked account finds this server now, in any mode. Unverified.
+  // Empty if it can't say. A failed lookup never affects the saved server.
+  virtual MovieTvResult<std::vector<MovieTvEndpoint>> currentAddresses(const MovieTvServer&,
+                                                                       MovieTvBrowse::Cancel) const {
+    return std::vector<MovieTvEndpoint>{};
+  }
   virtual MovieTvResult<MovieTvHome> home(const MovieTvServer& server, const MovieTvOrigin& origin,
                                           MovieTvBrowse::Cancel cancel) const = 0;
   virtual std::optional<MovieTvError> change(const MovieTvServer& server, const MovieTvOrigin& origin,
