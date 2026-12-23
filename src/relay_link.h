@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -104,6 +105,10 @@ class RelayLink {
   // Each frame, in poll: starts or stops the worker with `enabled`, hands
   // it the status, and posts what Relay asked for to the inbox.
   void update(const Frame& frame, CommandInbox& inbox);
+  // Replace expired addresses without issuing another open. Only the
+  // connected Relay can renew one of its own recorded YouTube videos.
+  static bool isYouTube(const VideoKey& key);
+  std::optional<std::future<std::shared_ptr<const StreamQualities>>> refresh(const VideoKey& key);
   void fill(MenuView& view) const;
   // Forget, Try again, the PC chosen of several, a card pressed and
   // a search. Sees playback choices before the session consumes them so a

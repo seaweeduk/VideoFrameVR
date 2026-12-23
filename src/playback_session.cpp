@@ -12,6 +12,7 @@
 #include "offline.h"
 #include "passthrough.h"
 #include "photo_preloader.h"
+#include "relay_link.h"
 #include "remote.h"
 #include "room_lights.h"
 #include "running_video.h"
@@ -132,6 +133,7 @@ void PlaybackSession::open(const OpenRequest& request) {
   keepResume();  // as the outgoing video's own request asked
   library.close(running.currentFile);
   request_ = request;
+  streamRetry = Original{};
   if (!copy.empty() || !isLink(path)) request_.qualities.reset();
   deletion.dropDialog();
   running.currentFile = path;
@@ -174,7 +176,8 @@ void PlaybackSession::open(const OpenRequest& request) {
   sourceFormat = source.format;
   restartFormat();
   // The quality limit keeps a VR video off its VR picture: say so, once.
-  if (notVrPicture()) say(strings().flatAtThisQuality);
+  if (request_.audioFallback) say(notVrPicture() ? strings().flatWithSound : strings().qualityWithSound);
+  else if (notVrPicture()) say(strings().flatAtThisQuality);
   stickSeek.cancel(StickSeek::Resume::No);
   if (isPhotoFile(path)) {
     // Photos are shown by photoPreloader, not mpv: decoded in the
@@ -190,6 +193,8 @@ void PlaybackSession::open(const OpenRequest& request) {
     // from where it was asked to start, else where it was left if the
     // library knows (streams start over), else where the player starts it.
     PlayerLoad load{source, request.title, request.start, live, false, request.hardwareOnly && copy.empty()};
+    load.renewable = !live && copy.empty() && request.key && RelayLink::isYouTube(*request.key) && isLink(path);
+    if (load.renewable && request_.qualities) load.preview = request_.qualities->preview;
     // A live stream starts at its newest part (OpenRequest::live).
     if (live) load.start.reset();
     if (!load.start && settings.resume && keepsPosition()) {
@@ -199,7 +204,8 @@ void PlaybackSession::open(const OpenRequest& request) {
     player.setPaused(false);
     applyAfterVideo();
     player.load(load, inCinema() ? leadIn : 0, library.trackChoices(path));
-    seekPreview.videoChanged(live ? std::string() : load.source.path, isStream(path));
+    const auto& preview = load.preview.empty() ? load.source.path : load.preview;
+    seekPreview.videoChanged(live ? std::string() : preview, isStream(path), load.backgroundBytes());
     if (live) std::printf("Live stream\n");
     else if (request.start) std::printf("Starting at %s\n", clockTime(*load.start).c_str());
     else if (load.start) std::printf("Resuming at %s\n", clockTime(*load.start).c_str());
@@ -217,20 +223,26 @@ void PlaybackSession::chooseStreamHeight(int lines) {
     settings.streamHeight = lines;
     saveSettings(settings);
   }
-  if (next.lines != player.source().lines || player.failed()) switchStream(next);
+  if (next.lines != player.source().lines || player.failed()) {
+    if (std::holds_alternative<Renewing>(streamRetry)) streamRetry = Retried{glfwGetTime() + 60};
+    else if (player.failed()) streamRetry = Original{};  // explicit retry
+    switchStream(next);
+  }
 }
 
 void PlaybackSession::switchStream(const StreamSource& next) {
   // Change only the player's input. The library, remotes and room still
   // have the same open.
   stickSeek.cancel(StickSeek::Resume::No);
-  player.switchSource(next);
-  if (!live()) seekPreview.videoChanged(next.path, true);
+  player.switchSource(next, request_.qualities->preview);
+  if (!live()) seekPreview.videoChanged(player.checkPath(next.path), true, player.backgroundBytes());
   sourceFormat = next.format;
   restartFormat();
 }
 
 void PlaybackSession::restartFormat() {
+  if (eyesLook == EyesLook::Running && player.renewable())
+    eyesCheck.start({}, {}, VideoCheck::Kind::EyesAlike);  // cancel reads of the old address
   knownWidth = knownHeight = 0;  // re-detect the format once the size is known
   knownViews = TwoViews::No;
   guessed = {};
@@ -263,6 +275,8 @@ void PlaybackSession::close() {
   running.saveUnsaved();
   keepResume();
   library.close(running.currentFile);
+  if (eyesLook == EyesLook::Running && player.renewable())
+    eyesCheck.start({}, {}, VideoCheck::Kind::EyesAlike);
   player.stop();
   stickSeek.cancel(StickSeek::Resume::No);
   seekPreview.close();
@@ -273,6 +287,7 @@ void PlaybackSession::close() {
   running.format = VideoFormat{};
   guessed = {};
   sourceFormat.reset();
+  streamRetry = Original{};
   eyesLook = EyesLook::None;
   scripts.open({});
   running.video.passthrough = false;
@@ -476,19 +491,54 @@ bool PlaybackSession::handle(const MenuCommand& c) {
   return true;
 }
 
-void PlaybackSession::pollFailure(bool locked) {
-  if (locked) return;  // nothing opens; the failure is still there after
-  // Try one source with sound included. It can't trigger this retry
-  // itself. Keep the chosen ceiling for this video and the next one.
-  if (player.failure() == PlaybackFailure::Refused && request_.qualities &&
-      !player.source().sound.empty()) {
-    for (const auto& source : request_.qualities->sources)
-      if (source.sound.empty() && (!settings.streamHeight || source.lines <= settings.streamHeight)) {
-        const bool fromVr = !notVrPicture();
-        switchStream(source);
-        if (fromVr && notVrPicture()) say(strings().flatAtThisQuality);
+void PlaybackSession::retryStream(RelayLink& relay) {
+  const auto& failed = player.source();
+  const bool youtube = player.renewable();
+  if (youtube && std::holds_alternative<Original>(streamRetry)) {
+    if (auto reply = relay.refresh(*request_.key)) streamRetry = std::move(*reply);
+    else streamRetry = Retried{glfwGetTime() + 60};
+  }
+  if (auto* waiting = std::get_if<Renewing>(&streamRetry)) {
+    if (waiting->wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    std::shared_ptr<const StreamQualities> fresh;
+    try {
+      fresh = waiting->get();
+    } catch (const std::future_error&) {
+      // Relay disconnected before it could reply.
+    }
+    streamRetry = Retried{glfwGetTime() + 60};
+    if (fresh) {
+      request_.qualities = fresh;
+      const auto& next = fresh->choose(failed.lines);
+      if (next.lines == failed.lines && next.format.has_value() == failed.format.has_value() &&
+          (!next.format || (next.format->projection == failed.format->projection &&
+                            next.format->stereo == failed.format->stereo))) {
+        switchStream(next);
         return;
       }
+    }
+  }
+  // Only a split pair can fall back to a source with sound included.
+  if (failed.sound.empty()) return;
+  for (const auto& source : request_.qualities->sources) {
+    if (!source.sound.empty() || (settings.streamHeight && source.lines > settings.streamHeight)) continue;
+    const bool losesVr = failed.vr() && !source.vr();
+    const bool fromVr = !notVrPicture();
+    const bool lower = source.lines < failed.lines;
+    switchStream(source);
+    if (youtube && losesVr) say(strings().flatWithSound);
+    else if (youtube && lower) say(strings().qualityWithSound);
+    else if (fromVr && notVrPicture()) say(strings().flatAtThisQuality);
+    return;
+  }
+}
+
+void PlaybackSession::pollFailure(bool locked, RelayLink& relay) {
+  if (locked) return;  // nothing opens; the failure is still there after
+  if (player.failure() == PlaybackFailure::Refused &&
+      (player.renewable() || (request_.qualities && !player.source().sound.empty()))) {
+    retryStream(relay);
+    return;
   }
   // A Stash scene's file on a server that doesn't play plays from Stash's
   // stream instead (once: the stream is no server's file), if that serves it.
@@ -522,6 +572,9 @@ bool PlaybackSession::keepsPosition() const {
 bool PlaybackSession::live() const { return request_.live && isLink(running.currentFile); }
 
 void PlaybackSession::countPlay(bool opened) {
+  if (const auto* retry = std::get_if<Retried>(&streamRetry);
+      retry && glfwGetTime() >= retry->rearmAt && status().moving)
+    streamRetry = Original{};
   if (auto changes = player.takeTrackChanges()) library.rememberTracks(running.currentFile, *changes);
   // A play counts each time a video file opens (a resumed one too;
   // pausing, looping and seeking don't). Photos and links kept by their
@@ -660,7 +713,7 @@ void PlaybackSession::poll(bool locked) {
 void PlaybackSession::pollFormatCheck() {
   // Collected first: a check started below would drop it.
   if (VideoCheck::Result checked; eyesCheck.result(checked)) {
-    const bool current = checked.path == running.currentFile;
+    const bool current = checked.path == player.checkPath(running.currentFile);
     // A link no longer open may have been kept under a key or its content,
     // which its address no longer leads to: its answer goes, and the check
     // runs again when it next opens.
@@ -669,7 +722,7 @@ void PlaybackSession::pollFormatCheck() {
       VideoSettings result;
       result.formatCheckVersion = VideoSettings::kFormatCheckVersion;
       result.eyesAlike = eyes->alike;
-      library.setSettings(checked.path, result, VideoSettings::kFormatCheck);
+      library.setSettings(current ? running.currentFile : checked.path, result, VideoSettings::kFormatCheck);
       if (current) {
         running.video.take(result, VideoSettings::kFormatCheck);
         applyGuess();
@@ -685,9 +738,11 @@ void PlaybackSession::pollFormatCheck() {
     eyesLookAt = now + 2.0;  // as the green screen check: the first seconds are playback's
   }
   if (eyesLook == EyesLook::Waiting && now >= eyesLookAt) {
+    if (player.renewable() && !player.playback().bufferedForPreview()) return;
     eyesLook = formatToCheck() ? EyesLook::Running : EyesLook::Over;
     if (eyesLook == EyesLook::Running)
-      eyesCheck.start(running.currentFile, guessed.format, VideoCheck::Kind::EyesAlike);
+      eyesCheck.start(player.checkPath(running.currentFile), guessed.format, VideoCheck::Kind::EyesAlike,
+                      player.backgroundBytes());
   }
 }
 
@@ -730,7 +785,9 @@ void PlaybackSession::applyGuess() {
   // Beside a VR video's VR picture, its others are what they were given or
   // detected as, whatever was chosen for the video.
   if (running.video.hasFormat && !notVrPicture()) return;
-  const VideoFormat format = running.video.opened(guessed);
+  // Relay labels VR. Keep a size-only guess flat until the eye check confirms it.
+  const bool unconfirmed = guessed.bySize && player.renewable() && !running.video.formatCheckVersion;
+  const VideoFormat format = unconfirmed ? VideoFormat{} : running.video.opened(guessed);
   if (!formatDetected || format.projection != running.format.projection ||
       format.stereo != running.format.stereo || format.packing != running.format.packing)
     printFormat(format, givenFormat() ? "given" : "detected");
@@ -739,7 +796,7 @@ void PlaybackSession::applyGuess() {
 }
 
 bool PlaybackSession::formatToCheck() const {
-  return settled() && !running.video.hasFormat && guessed.bySize &&
+  return settled() && !running.video.hasFormat && guessed.bySize && player.canCheckPicture() &&
          running.video.formatCheckVersion < VideoSettings::kFormatCheckVersion &&
          !isPhotoFile(running.currentFile) && !isPartialDownload(running.currentFile);
 }
@@ -769,6 +826,10 @@ PlaybackStatus PlaybackSession::status() const {
   // A photo's are its own: the player was stopped for it.
   bool loading = player.loading();
   PlaybackFailure failure = player.failure();
+  if (std::holds_alternative<Renewing>(streamRetry)) {
+    loading = true;
+    failure = PlaybackFailure::None;
+  }
   if (photo) {
     const PhotoPreloader::State shown = photoPreloader.state();
     loading = shown == PhotoPreloader::State::Loading;
@@ -804,7 +865,7 @@ LoadingNotice PlaybackSession::loadingNotice(decoder_holders::Busy decoder) cons
   if (decoder == Busy::Freeing) return N::FreeingDecoder;
   if (player.waiting()) return isPartialDownload(file) ? N::WaitingForDownload : N::Buffering;
   // While the decoder's holders are found, it isn't a failure yet.
-  if (!player.failed() || decoder == Busy::Checking) return N::Loading;
+  if (!player.failed() || decoder == Busy::Checking || std::holds_alternative<Renewing>(streamRetry)) return N::Loading;
   if (player.gpuMemoryFailed()) return N::NoGpuMemory;
   if (bdmv::isEncrypted(file)) return N::DiscEncrypted;
   if (decoder != Busy::No) return N::DecoderBusy;

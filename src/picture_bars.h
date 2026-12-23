@@ -116,6 +116,7 @@ class PictureBars {
   VideoPlayer& player;
   BarsProbe& probe;
   VideoCheck check;
+  BarsCheck active;  // in the playing frame's pixels
   Stage stage = Stage::Opening;
   uint64_t opening = 0;
   double checkAt = 0;  // glfwGetTime()

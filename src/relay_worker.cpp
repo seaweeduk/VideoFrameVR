@@ -665,6 +665,8 @@ class Worker {
   Socket socket_;
   Multi multi_;
   Details details_{multi_.handle};
+  Details fresh_{multi_.handle};
+  std::optional<RelayLink::Shared::Refresh> refreshing_;
   Get listsGet_{multi_.handle};
   // Reading the lists: stale (read when the page shows next; at first),
   // being asked for (when Relay had said `said`), as new as
@@ -720,9 +722,12 @@ void Worker::post(RelayLink::Event event) {
 void Worker::disconnect() {
   socket_.close();
   details_.cancel();
+  fresh_.cancel();
+  refreshing_.reset();
   listsDropped();
   std::lock_guard lock(s_.mutex);
   s_.relayId.clear();
+  s_.refresh.reset();
   s_.search.reset();
   s_.press.reset();
 }
@@ -1169,8 +1174,10 @@ void Worker::serve(Linked& l, Clock::time_point now) {
   }
   if (l.phase == Linked::Phase::Up) {
     bool open;
+    std::optional<RelayLink::Shared::Refresh> refresh;
     {
       std::lock_guard lock(s_.mutex);
+      refresh = std::exchange(s_.refresh, std::nullopt);
       if (s_.changed) sendAt_ = std::min(sendAt_, std::max(now, sentAt_ + kChangeGap));
       s_.changed = false;
       open = s_.report.open;
@@ -1182,7 +1189,29 @@ void Worker::serve(Linked& l, Clock::time_point now) {
       // Once a second while a video is open; else on changes alone.
       sendAt_ = open ? now + kSendEvery : Clock::time_point::max();
     }
-    multi_.perform({&details_.get(), &listsGet_});
+    // Keep a renewal independent of a new card or a push from the PC.
+    if (refresh) {
+      fresh_.cancel();
+      refreshing_.reset();
+      if (const Pairing* p = store_.pairing(l.target.id)) {
+        const auto url = "http://" + l.target.address + ":" + std::to_string(l.target.port) +
+                         "/deovr/video/" + refresh->item + "?fresh=1";
+        fresh_.ask(url, p->token, {}, {});
+        if (fresh_.get().busy()) refreshing_ = std::move(refresh);
+      }
+    }
+    multi_.perform({&details_.get(), &listsGet_, &fresh_.get()});
+    if (refreshing_) {
+      if (auto answer = fresh_.take(kIssuerPrefix + l.target.id, s_.decodes.codecs)) {
+        auto* video = std::get_if<OpenRequest>(&answer->details);
+        const bool same = video && !video->live && video->key && video->key->id == refreshing_->item;
+        // A single remaining source with sound can come as just a path.
+        if (same && !video->qualities)
+          video->qualities = std::make_shared<StreamQualities>(StreamQualities{{StreamSource{video->path}}});
+        refreshing_->reply.set_value(same ? video->qualities : nullptr);
+        refreshing_.reset();
+      }
+    }
     if (std::optional<RelayLink::Opened> o = details_.take(kIssuerPrefix + l.target.id, s_.decodes.codecs))
       post(std::move(*o));
     takeSearch();

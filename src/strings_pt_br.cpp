@@ -135,6 +135,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.streamQuality = "Qualidade";
   s.bestQuality = "Máxima";
   s.flatAtThisQuality = "Reproduzindo em 2D nesta qualidade. Escolha uma qualidade VR para assistir em VR.";
+  s.qualityWithSound = "Algumas opções de qualidade podem não estar disponíveis com som.";
+  s.flatWithSound = "Reproduzindo em 2D para manter o som.";
   s.tipSearchFolder = "Buscar nesta pasta";
   s.clear = "Limpar";
   s.noMatches = "Nenhum resultado para \"%s\" nesta pasta";

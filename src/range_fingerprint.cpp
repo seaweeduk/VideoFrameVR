@@ -22,10 +22,9 @@ bool startsWithNoCase(std::string_view text, std::string_view start) {
 
 // What an answer's headers say: its file's size (Content-Range's) and its
 // strong ETag. Each answer's own: a redirect's are forgotten.
-struct Headers {
+struct Headers : HttpRange {
   uint64_t length = 0;
   // Content-Range read whole ("bytes FROM-TO/TOTAL"), for a plain link's.
-  uint64_t from = 0, to = 0, total = 0;
   bool range = false;   // ... it was one
   std::string etag;
   std::string anyEtag;  // weak or strong
@@ -46,7 +45,8 @@ bool readNumber(std::string_view& text, uint64_t& n) {
 }
 
 // "bytes FROM-TO/TOTAL", in any case, and nothing after it but space.
-bool readRange(std::string_view text, Headers& h) {
+bool readRange(std::string_view text, HttpRange& h) {
+  h.total = 0;
   while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
   while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
   if (!startsWithNoCase(text, "bytes") || text.size() < 6 || text[5] != ' ') return false;
@@ -90,6 +90,14 @@ int abortedByCancel(void* cancel, curl_off_t, curl_off_t, curl_off_t, curl_off_t
 }
 
 }  // namespace
+
+size_t HttpRange::header(char* data, size_t size, size_t count, void* range) {
+  auto& h = *static_cast<HttpRange*>(range);
+  const std::string_view line(data, size * count);
+  if (startsWithNoCase(line, "HTTP/")) h = {};
+  if (startsWithNoCase(line, "content-range:")) readRange(line.substr(14), h);
+  return line.size();
+}
 
 std::string httpDate(int64_t seconds) {
   static const char* days[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};

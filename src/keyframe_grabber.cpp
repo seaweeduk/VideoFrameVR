@@ -37,6 +37,7 @@ struct KeyframeGrabber::Shared {
   bool stopped = false;  // the worker has ended
   // What is asked for.
   std::string path;                // empty: no video
+  int requestBytes = 0;
   std::atomic<uint64_t> video{0};  // changes with `path`, which stops the reads of the one before
   double target = 0;               // seconds: the latest request's
   uint64_t asked = 0;              // counts this video's requests
@@ -64,6 +65,7 @@ void KeyframeGrabber::Shared::work() {
 void KeyframeGrabber::Shared::serve() {
   uint64_t mine = 0, served = 0;
   std::string current;
+  int limit = 0;
   bool shown = false;  // this video gave a picture
   Interrupt interrupt(kPatience, video, mine);
   KeyframeReader reader(interrupt);
@@ -75,13 +77,14 @@ void KeyframeGrabber::Shared::serve() {
     if (video != mine) {
       mine = video;
       current = path;
+      limit = requestBytes;
       served = 0;
       shown = false;
       rest = false;
       lock.unlock();  // closing a remote file's connection can take a moment, opening one more
       reader.close();
       interrupt = Interrupt(kPatience, video, mine);
-      const bool ok = current.empty() || reader.open(current);
+      const bool ok = current.empty() || reader.open(current, limit);
       lock.lock();
       if (video != mine) continue;  // closed meanwhile
       opened = true;
@@ -108,13 +111,13 @@ void KeyframeGrabber::Shared::serve() {
     using Read = KeyframeReader::Read;
     interrupt = Interrupt(kPatience, video, mine);
     const bool wasOpen = reader.isOpen();
-    Read got = wasOpen || reader.open(current) ? reader.read(seconds, maxWidth, maxHeight, made)
-                                               : Read::Failed;
+    Read got = wasOpen || reader.open(current, limit) ? reader.read(seconds, maxWidth, maxHeight, made)
+                                                      : Read::Failed;
     // A read that fails in a file opened a while ago (a connection that
     // dropped since): once more, opened anew.
-    if (got == Read::Failed && wasOpen && !Interrupt::check(&interrupt)) {
+    if (got == Read::Failed && wasOpen && !limit && !Interrupt::check(&interrupt)) {
       interrupt = Interrupt(kPatience, video, mine);
-      got = reader.open(current) ? reader.read(seconds, maxWidth, maxHeight, made) : Read::Failed;
+      got = reader.open(current, limit) ? reader.read(seconds, maxWidth, maxHeight, made) : Read::Failed;
     }
     lock.lock();
     if (video != mine) continue;  // closed meanwhile
@@ -124,7 +127,7 @@ void KeyframeGrabber::Shared::serve() {
       picture.width = made.width;
       picture.height = made.height;
       fresh = shown = true;
-    } else if (got == Read::Failed && !shown) {
+    } else if (got == Read::Failed && (!shown || limit)) {
       failed = true;
     }
   }
@@ -153,6 +156,7 @@ KeyframeGrabber::~KeyframeGrabber() {
 }
 
 void KeyframeGrabber::setVideo(const std::string& location, bool stream) {
+  requestBytes_ = 0;
   video_ = location;
   far_ = stream || remote::isRemote(location);
   videoAt_ = lastUse_ = Clock::now();
@@ -160,11 +164,17 @@ void KeyframeGrabber::setVideo(const std::string& location, bool stream) {
   open(far_ ? std::string() : location);
 }
 
+void KeyframeGrabber::setHttpVideo(const std::string& location, int requestBytes) {
+  setVideo(location, true);
+  requestBytes_ = requestBytes;
+  buffered_ = false;
+}
+
 void KeyframeGrabber::point(double seconds, double fraction) {
   const Clock::time_point now = Clock::now();
   if (now - lastUse_ > kAway) pace_.reset();
   lastUse_ = now;
-  if (video_.empty() || stage_ == Stage::Unavailable) return;
+  if (video_.empty() || stage_ == Stage::Unavailable || (requestBytes_ && !buffered_)) return;
   const bool worth = pace_.update(
       {std::chrono::duration<double>(now.time_since_epoch()).count(), fraction, steady_, busy()});
   // Pointed at before playback let it open: now.
@@ -177,9 +187,10 @@ void KeyframeGrabber::point(double seconds, double fraction) {
 }
 
 void KeyframeGrabber::update(const PlaybackState& playback) {
+  if (requestBytes_) buffered_ = playback.bufferedForPreview();
   const Clock::time_point now = Clock::now();
   // Not a live stream (no duration): its bar shows no preview.
-  if (far_ && !video_.empty() && stage_ != Stage::Unavailable && path_ != video_ &&
+  if (far_ && !requestBytes_ && !video_.empty() && stage_ != Stage::Unavailable && path_ != video_ &&
       playback.duration > 0 && (playback.readAhead || now - videoAt_ > kAheadWait))
     open(video_);
   // One that can't show other places (a stream that can't seek) lets its
@@ -202,6 +213,7 @@ void KeyframeGrabber::open(const std::string& path) {
   {
     std::lock_guard<std::mutex> lock(s.mutex);
     s.path = path;
+    s.requestBytes = requestBytes_;
     ++s.video;
     s.asked = s.answered = 0;
     s.opened = s.fresh = s.failed = s.rest = false;

@@ -54,7 +54,8 @@ void PictureBars::update(const Input& in) {
       break;
     case Stage::Waiting:
       // The format check goes first: the video may turn out not flat.
-      if (in.now >= checkAt && !in.formatPending) startCheck();
+      if (in.now >= checkAt && !in.formatPending &&
+          (!player.renewable() || player.playback().bufferedForPreview())) startCheck();
       break;
     case Stage::Checking:
     case Stage::NoAnswer:
@@ -83,8 +84,8 @@ void PictureBars::settle(double now, bool live) {
     fromAnswer(stored);
   } else if (isPartialDownload(running.currentFile)) {
     stage = Stage::NoAnswer;  // its later keyframes aren't there yet
-  } else if (live) {
-    stage = Stage::NoAnswer;  // the check would open the stream a second time
+  } else if (live || !player.canCheckPicture()) {
+    stage = Stage::NoAnswer;
   } else {
     stage = Stage::Waiting;
     checkAt = now + 2.0;  // as the format check: the first seconds are playback's
@@ -93,7 +94,8 @@ void PictureBars::settle(double now, bool live) {
 
 void PictureBars::startCheck() {
   stage = Stage::Checking;
-  check.start(running.currentFile, running.format, VideoCheck::Kind::Bars);
+  check.start(player.checkPath(running.currentFile), running.format, VideoCheck::Kind::Bars,
+              player.backgroundBytes());
 }
 
 void PictureBars::answered(const BarsCheck& bars) { fromAnswer(bars); }
@@ -101,6 +103,19 @@ void PictureBars::answered(const BarsCheck& bars) { fromAnswer(bars); }
 void PictureBars::unanswered() { stage = Stage::NoAnswer; }
 
 void PictureBars::fromAnswer(const BarsCheck& bars) {
+  active = bars;
+  if (player.flatPreview() && bars.depths.any()) {
+    // The preview has the same picture at another scale. Keep the stored
+    // answer in its own pixels, and follow the bars at the playing size.
+    const auto size = player.decodedSize();
+    auto scale = [](int depth, int from, int to) {
+      return depth && from > 0 ? static_cast<int>(int64_t(depth - 2) * to / from) + 2 : 0;
+    };
+    active.depths.rows = scale(bars.depths.rows, bars.height, size.height);
+    active.depths.columns = scale(bars.depths.columns, bars.width, size.width);
+    active.width = size.width;
+    active.height = size.height;
+  }
   stage = bars.depths.any() ? Stage::Hidden : Stage::NoBars;
   player.setNumberingFrames(following());  // for the probe's frame numbers
   if (stage == Stage::Hidden)
@@ -111,16 +126,17 @@ void PictureBars::fromAnswer(const BarsCheck& bars) {
 void PictureBars::collect() {
   VideoCheck::Result checked;
   if (!check.result(checked)) return;
-  const bool current = stage == Stage::Checking && checked.path == running.currentFile;
+  const bool same = checked.path == player.checkPath(running.currentFile);
+  const bool current = stage == Stage::Checking && same;
   const auto* bars = std::get_if<BarsCheck>(&checked.answer);
   // A link no longer open may have been kept under a key or its content,
   // which its address no longer leads to: its answer goes, and the check
   // runs again when it next opens.
-  if (bars && (checked.path == running.currentFile || !isLink(checked.path))) {
+  if (bars && (same || !isLink(checked.path))) {
     VideoSettings result;
     result.barsCheck = *bars;
-    library.setSettings(checked.path, result, VideoSettings::kBarsCheck);
-    if (checked.path == running.currentFile) running.video.take(result, VideoSettings::kBarsCheck);
+    library.setSettings(same ? running.currentFile : checked.path, result, VideoSettings::kBarsCheck);
+    if (same) running.video.take(result, VideoSettings::kBarsCheck);
   }
   if (!current) return;
   if (bars) answered(*bars);
@@ -163,7 +179,7 @@ void PictureBars::unread(const char* why) {
 }
 
 bool PictureBars::fits() const {
-  const BarsCheck& bars = running.video.barsCheck;
+  const BarsCheck& bars = active;
   const VideoPlayer::DecodedSize d = player.decodedSize();
   return bars.width > 0 && bars.height > 0 && d.width == bars.width && d.height == bars.height &&
          d.rotate % 360 == 0;
@@ -179,7 +195,7 @@ void PictureBars::look() {
     lastLooked = frame;
     return;
   }
-  const BarsCheck& bars = running.video.barsCheck;
+  const BarsCheck& bars = active;
   BarsProbe::Look l;
   l.generation = generation;
   l.frame = frame;
@@ -265,7 +281,7 @@ void PictureBars::report() {
 ShownPart PictureBars::shown(float aspect) const {
   ShownPart part{aspect};
   if (stage != Stage::Hidden || !applies() || !fits()) return part;
-  const BarsCheck& bars = running.video.barsCheck;
+  const BarsCheck& bars = active;
   part.hiddenX = std::clamp(float(bars.depths.columns) / bars.width, 0.0f, kMostHidden);
   part.hiddenY = std::clamp(float(bars.depths.rows) / bars.height, 0.0f, kMostHidden);
   return part;

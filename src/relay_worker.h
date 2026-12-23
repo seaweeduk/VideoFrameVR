@@ -38,6 +38,11 @@ struct RelayLink::Shared {
     std::string details, own;
   };
   std::optional<Press> press;
+  struct Refresh {
+    std::string item;
+    std::promise<std::shared_ptr<const StreamQualities>> reply;
+  };
+  std::optional<Refresh> refresh;
   std::optional<std::string> search;  // the words of a search to send (empty: clear it)
 
   // From the worker. Events past kMaxEvents drop the oldest.

@@ -61,8 +61,19 @@ class VideoPlayer {
   // Retry the same source with its sound and network options.
   void reopen(double start);
   // Another source for the same video, keeping its place and pause.
-  void switchSource(const StreamSource& next);
+  void switchSource(const StreamSource& next, const std::string& preview);
   const StreamSource& source() const { return file_.source; }
+  bool renewable() const { return file_.renewable; }
+  int backgroundBytes() const { return file_.backgroundBytes(); }
+  bool flatPreview() const { return !file_.preview.empty(); }
+  // Without a separate preview, only read a known direct file, never a playlist.
+  bool canCheckPicture() const {
+    return !renewable() || flatPreview() || !source().sound.empty() || source().requestBytes > 0;
+  }
+  const std::string& checkPath(const std::string& file) const {
+    if (!renewable()) return file;
+    return flatPreview() ? file_.preview : path();
+  }
   const std::string& path() const { return file_.source.path; }
   void roomShown();
   double leadInRemaining() const;
@@ -299,9 +310,9 @@ class VideoPlayer {
   // pollEvents(), in its order: the load's timeouts, one handler per mpv
   // event, then what waits for the events.
   void timeOutLoad();
-  void onLogMessage(const mpv_event* ev, bool readingPair);
-  void rememberSplitPosition();
-  void refuseSplit();
+  void onLogMessage(const mpv_event* ev, bool readingStream);
+  void rememberStreamPosition();
+  void refuseStream();
   void onStartFile(const mpv_event* ev);
   void onFileLoaded();
   void onVideoReconfig();

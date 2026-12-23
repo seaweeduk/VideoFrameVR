@@ -18,6 +18,13 @@
 // An HTTP date (If-Range), in English whatever the locale.
 std::string httpDate(int64_t seconds);
 
+// A complete Content-Range. The curl header callback leaves total zero
+// for a missing or malformed range, including one with no file size.
+struct HttpRange {
+  uint64_t from = 0, to = 0, total = 0;
+  static size_t header(char* data, size_t size, size_t count, void* range);
+};
+
 // What the two requests found: the fingerprint (no oshash if there is
 // none), and the first answer's status and whether it had a byte in it.
 struct RangeAnswer {

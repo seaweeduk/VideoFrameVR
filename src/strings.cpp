@@ -162,6 +162,8 @@ constexpr Strings englishStrings() {
   s.streamVr = "VR";
   s.streamFlat = "2D";
   s.flatAtThisQuality = "Playing in 2D at this quality. Choose a VR quality to watch in VR.";
+  s.qualityWithSound = "Some qualities may be unavailable with sound.";
+  s.flatWithSound = "Playing in 2D to keep the sound.";
   s.tipSearchFolder = "Search this folder";
   s.clear = "Clear";
   s.noMatches = "Nothing in this folder matches “%s”";

@@ -31,7 +31,7 @@ class KeyframeReader {
   // False if it can't be opened, has no video or duration, or can't seek (a
   // server without ranges). A disc's title of several clips can't either:
   // only its first clip is read.
-  bool open(const std::string& path);
+  bool open(const std::string& path, int requestBytes);
   bool isOpen() const { return input_.has_value(); }
   void close();
   enum class Read {

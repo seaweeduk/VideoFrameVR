@@ -33,9 +33,12 @@ class KeyframeGrabber : public PreviewSource {
   KeyframeGrabber& operator=(const KeyframeGrabber&) = delete;
 
   void setVideo(const std::string& location, bool stream) override;
+  // A signed link: open only when pointed at, with bounded HTTP reads.
+  void setHttpVideo(const std::string& location, int requestBytes);
   void point(double seconds, double fraction) override;
   void update(const PlaybackState& playback) override;
   State state() const override {
+    if (requestBytes_ && !buffered_) return State::Unavailable;
     switch (stage_) {
       case Stage::Closed:
       case Stage::Opening:
@@ -76,6 +79,8 @@ class KeyframeGrabber : public PreviewSource {
   double steady_ = 0;
   PreviewPace pace_;
   std::string video_;  // the playing video (setVideo()), opened or not yet
+  int requestBytes_ = 0;
+  bool buffered_ = false;
   bool far_ = false;   // ... on a network share, or a stream: opened once playback allows
   Clock::time_point videoAt_;  // ... since when
   Clock::time_point lastUse_;  // pointed at, or the video changed
