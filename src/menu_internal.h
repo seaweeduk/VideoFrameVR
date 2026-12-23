@@ -293,14 +293,14 @@ struct Menu::Impl {
   using FileKind = FolderListing::Kind;
   enum class Icon { None, Play, Pause, Stop, Previous, Next, SkipBack, SkipForward, VolumeUp,
                     Mute, Folder, FolderUp, Settings, Recenter, Trash, Power,
-                    Globe, FormatDome, ProjFlat, Proj180, Proj360,
+                    Globe, FormatDome, ProjFlat, Proj180, Proj360, Sort, Clock,
                     Fisheye180, Fisheye190, Fisheye200, Cube, StereoMono, StereoSbs, StereoTb,
                     Slideshow, JumpTop, JumpBottom, Grid, MenuLines, Focus, Audio, Subtitles, Chapters, StreamQuality,
                     LoopPart, List, Star, Info,
                     StarFilled, Search, Library, Video, Pin, MoveUp, MoveDown,
                     Download, Check, Card, Storage, Close, Pencil, Plus,
                     Refresh, Arrow, ArrowRight, Chevron, Caret, Trigger, Controller, Warning,
-                    Headset, Computer,
+                    Headset, Computer, YouTube, Twitch,
                     StopAtEnd, Repeat, PlayNext, Shuffle,  // by AfterVideo
                     Home, Usb, ChevronLeft, ArrowUp, ArrowDown,
                     // Stash's section in the navigation: its mark (three
@@ -320,7 +320,7 @@ struct Menu::Impl {
                       ChooseJob, ResetButtons, EditGesture,
                       // Stash's certificate isn't trusted: connect without
                       // verifying it? (menu_stash_settings.cpp)
-                      StashCertificate,
+                      StashCertificate, Relay,
                       // An SFTP server's (menu_network.cpp): signed in with the
                       // password as its key was refused, its key changed, and
                       // Forget for a key login (and with the server not answering).
@@ -335,7 +335,7 @@ struct Menu::Impl {
                         DownloadsTo,  // the drive offline downloads go to
                         Environment, PlaybackEnvironment,  // what surrounds the flat screen
                         MovieTvQuality, MovieTvCap,
-                        RelaySources, RelaySections, RelayFilters };
+                        RelaySources, RelaySections, RelayFilters, RelayOrder, RelayLanguage };
   // File browser order (folders always come first).
   using SortMode = FolderListing::Order;
 
@@ -539,9 +539,6 @@ struct Menu::Impl {
   void layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash = nullptr);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
   void layoutRelaySettings(PageLayout& page);      // VideoFrameVR Relay's switch and link
-  void layoutRelaySharing(PageLayout& page);
-  void layoutLocalRelay(PageLayout& page);
-  void layoutRelayInstall(GroupLayout& group);
   void showStashSettings();  // Settings, opened on its Stash section
   // Funscripts played on a device (menu_scripts.cpp): Settings' Funscripts
   // section, and Intiface's address being typed, alone on the page over the
@@ -650,7 +647,6 @@ struct Menu::Impl {
   // typed or asked on them.
   struct SettingsPages {
     SettingsSection section = SettingsSection::General;
-    size_t savedPcsPage = 0, newPcsPage = 0;
     MovieTvSettings movieTv;
     SettingsPanel panel = SettingsPanel::Sections;
     std::string scriptAddress;  // typed, in its panel
@@ -844,8 +840,11 @@ struct Menu::Impl {
  public:
   struct RelayPages;
   struct MovieTvPages;
+  friend struct RelayMenu;
 
  private:
+  class RelaySettingsLayout;
+  class RelayDialog;
   std::unique_ptr<RelayMenu> relay_;
   std::unique_ptr<MovieTvMenu> movieTv_;
   // Where an open dialog's box or list hides the panel's page under it,
@@ -2186,7 +2185,7 @@ struct Menu::Impl {
   // finds (`count`) and Clear while it has words.
   void toolsSearch(double x, double y, double right, const std::string& text,
                    const std::string& hint, bool typing, std::function<MenuCommand()> type,
-                   std::function<MenuCommand()> clear, const std::string& count = "");
+                   std::function<MenuCommand()> clear, const std::string& count = "", Icon clearIcon = Icon::None);
   // A list's column heading (ListLook::Heading) over a column at x, w wide,
   // its text in line with the column's (a right-aligned one's right edge):
   // the sorted one in the accent with its direction (`up`), its tooltip the

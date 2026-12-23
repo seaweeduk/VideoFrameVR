@@ -31,14 +31,15 @@ struct RelayLink::Shared {
   Report report;
   bool changed = false;  // ... sent at once (with the gap) after this
   bool settingsShown = false;
-  enum class LocalAction { None, Visit, Choose, RetryTools, RetrySync };
+  enum class LocalAction { None, Visit, Choose, RetryTools, RetrySync, Remove };
   LocalAction localAction = LocalAction::None;
   std::optional<relay::RelayInstall::Request> install;
   bool localPlaying = false, opening = false;
   std::string localIssuer;  // survives a switch to a PC, cleared when the process exits
   std::atomic<bool> expired{false};
+  bool removed = false;
   std::string expiredIssuer;  // taken before the player resumes a sleeping decoder
-  std::optional<std::string> forget, chosen, tryAgain;  // by PC id
+  std::optional<std::string> forget, chosen, tryAgain, prefer;  // by PC id
   struct Sharing {
     std::string id;
     bool allow;
@@ -48,6 +49,7 @@ struct RelayLink::Shared {
   bool switching = false;  // hold events until the worker has applied a picker action
   bool listsShown = false;  // the Relay page shows (Frame::listsShown)
   relay::RelaySources::Visit sources;
+  relay::RelaySources::Visit summary;
   // A card press, or a recovery by stable item id after a child restart.
   struct Press {
     uint64_t number;

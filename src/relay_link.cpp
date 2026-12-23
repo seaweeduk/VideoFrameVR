@@ -114,6 +114,7 @@ bool RelayLink::expired(const PlaybackStatus& s) {
   running->shared->expired = false;
   const auto issuer = std::exchange(running->shared->expiredIssuer, {});
   if (!s.open || issuer.empty() || s.keyIssuer != issuer) return false;
+  if (running->shared->removed) return true;
   lost_ = {s.keyIssuer, s.key};
   recovery_ = Recovery::Interrupted;
   return true;
@@ -149,6 +150,7 @@ void RelayLink::resetPeer() {
   unplayableShown_.clear();
   lists_ = {};
   sources_.reset();
+  summary_.reset();
   press_ = NotPressed{};
 }
 
@@ -158,6 +160,7 @@ void RelayLink::fill(MenuView& view) const {
   view.relayStatus.recover = recovery_ == Recovery::Offered;
   view.relayLists = &lists_;
   view.relaySources = sources_;
+  view.relayStatus.summary = summary_;
   const LookingUp* looking = std::get_if<LookingUp>(&press_);
   const Answered* answered = std::get_if<Answered>(&press_);
   const Failed* failed = std::get_if<Failed>(&press_);
@@ -181,12 +184,14 @@ void RelayLink::sourceCommand(Shared& shared, const MenuCommand& c) {
     if (!c.path.empty()) {
       const auto& v = shared.lists.browse;
       const auto* item = v && v->grid ? v->grid->find(c.path) : nullptr;
-      if (!item || !item->setup || v->to.kind != relay::Destination::Kind::Search || v->section->categories ||
+      if (!item || !item->setup || v->to.kind != relay::Destination::Kind::Search ||
           !lists_.browse || lists_.browse->visit != v->visit || c.relayVisit != v->visit) return;
     }
     visit = std::make_shared<relay::SourcesVisit>();
     visit->item = c.path;
   } else {
+    if (!visit && shared.summary && shared.summary->view == c.sourcePage)
+      visit = std::move(shared.summary);
     if (!visit || !c.sourcePage || visit->view != c.sourcePage ||
         static_cast<size_t>(c.option) >= c.sourcePage->actions.size()) return;
     visit->submission = relay::SourcesVisit::Submission{c.sourcePage, static_cast<size_t>(c.option), c.path};
@@ -263,6 +268,7 @@ bool RelayLink::handle(const MenuCommand& c) {
       break;
     case MenuCommand::VisitRelay:
     case MenuCommand::ChooseLocalRelay:
+    case MenuCommand::RemoveLocalRelay:
     case MenuCommand::RetryRelayTools:
     case MenuCommand::RetryLocalSync:
     case MenuCommand::RecoverRelayItem:
@@ -276,7 +282,16 @@ bool RelayLink::handle(const MenuCommand& c) {
         } else if (c.type == MenuCommand::RetryRelayTools || c.type == MenuCommand::RetryLocalSync) {
           if (shared.selection == selection_ && !shared.switching && shown_.onDevice)
             shared.localAction = c.type == MenuCommand::RetryRelayTools ? Action::RetryTools : Action::RetrySync;
-        } else if (!shown_.install.installed.empty() && shown_.local != RelayStatus::Local::Stopping) {
+        } else if (c.type == MenuCommand::RemoveLocalRelay) {
+          if (!shared.settingsShown || shared.switching || shared.selection != selection_ ||
+              !(shared.status.install == shown_.install)) break;
+          recovery_ = Recovery::None;
+          shared.install.reset();
+          shared.localAction = Action::Remove;
+          shared.switching = true;
+        } else if ((shown_.install.active() || (c.type == MenuCommand::ChooseLocalRelay &&
+                    shown_.install.phase == RelayInstallStatus::Phase::Removed)) &&
+                   shown_.local != RelayStatus::Local::Stopping) {
           if (c.type == MenuCommand::RecoverRelayItem) {
             if (recovery_ != Recovery::Offered) break;
             recovery_ = Recovery::Requested;
@@ -285,6 +300,12 @@ bool RelayLink::handle(const MenuCommand& c) {
           shared.localAction = Action::Choose;
           shared.switching = true;
         }
+      }
+      break;
+    case MenuCommand::PreferRelay:
+      if (running) {
+        std::lock_guard lock(running->shared->mutex);
+        running->shared->prefer = c.path;
       }
       break;
     case MenuCommand::ChooseRelay:
@@ -454,11 +475,19 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
     }
     wake |= shared.refuse != frame.refuse;
     shared.refuse = frame.refuse;
-    if (shared.sources && (frame.refuse || !frame.listsShown || shared.switching)) {
+    if (shared.sources && (frame.refuse || (!frame.listsShown && !frame.settingsShown) || shared.switching)) {
       shared.sources.reset();
       wake = true;
     }
     sources_ = shared.sources ? shared.sources->view : nullptr;
+    const bool summary = frame.settingsShown && !frame.refuse && !shared.switching && !shared.sources &&
+                         shared.status.onDevice && shared.status.link == RelayStatus::Link::Connected;
+    if (summary != static_cast<bool>(shared.summary)) {
+      if (summary) shared.summary = std::make_shared<relay::SourcesVisit>();
+      else shared.summary.reset();
+      wake = true;
+    }
+    summary_ = shared.summary ? shared.summary->view : nullptr;
     if (!frame.settingsShown || !s.open || s.key != confirmStop_) confirmStop_.reset();
     const bool playing = s.open && !shared.localIssuer.empty() && s.keyIssuer == shared.localIssuer;
     const bool opening = pending_.has_value() || std::holds_alternative<LookingUp>(press_);

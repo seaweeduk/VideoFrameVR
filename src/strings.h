@@ -1609,6 +1609,34 @@ struct RemoteControlStrings {
 // what the headset says of it. `name` is the program's, in every sentence
 // that names it; the PC's name is the one it gave.
 struct RelayStrings {
+  const char* enable;
+  const char* devices;
+  const char* both;
+  const char* standalone;
+  const char* pcHint;
+  const char* setup;
+  const char* manage;
+  const char* open;
+  const char* addPc;
+  const char* pc;
+  const char* onPc;
+  const char* chooseDevice;
+  const char* inUse;
+  const char* ready;
+  const char* online;
+  const char* offline;
+  const char* listening;
+  const char* networkHint;
+  const char* starting;
+  const char* tools;
+  const char* remove;
+  const char* removeWhat;
+  const char* removeChannel;
+  const char* removeFailed;
+  const char* expires;
+  const char* expired;
+  const char* settings;
+  const char* localSources;
   const char* name;
   const char* section;  // Settings' section: the program's short name, kept in every language
   const char* use;   // printf: the program's name
@@ -1650,6 +1678,8 @@ struct RelayStrings {
   const char* localPending;
   const char* preferred;   // printf: the PC to try first
   const char* prefer;
+  const char* preferHint;
+  const char* connectToShare;  // printf: PC name
   const char* subscriptions;
   const char* share;
   const char* shareHint;
@@ -1665,15 +1695,11 @@ struct RelayStrings {
   const char* storage;
   const char* tooLarge;
   const char* saveFailed;
-  const char* unsupported;
-  const char* savedPcs;
-  const char* newPcs;
   const char* morePcs;
   const char* pair;
   const char* connecting;  // printf: the PC's name
   const char* pairing;     // printf: the PC's name; the code shows under it
   const char* confirm;     // printf: the program's name; under the code
-  const char* connected;   // printf: the PC's name
   const char* lost;        // printf: the PC's name
   const char* refused;     // printf: the PC's name (it gave no reason)
   const char* timedOut;    // the code wasn't confirmed in time
@@ -1686,13 +1712,31 @@ struct RelayStrings {
   // name, or the program's), or it has none (the same); the tabs that
   // don't fit, listed under it.
   const char* search;
+  const char* searchSource;  // printf: service name
+  const char* noSubscriptions;
+  const char* noSubscriptionsHint;
+  const char* searchVideos;
+  const char* searchChannels;
+  const char* searchLive;
   const char* searchCategories;
+  const char* mixed;
+  const char* noResults;
+  const char* widen;
+  const char* loaded[4][2];  // videos, channels, categories, results; one/many, printf: count
+  const char* added;
+  const char* loadingMore;
+  const char* loadingVideos;
+  const char* slow;
+  const char* retry;
+  const char* retryFormat;
+  const char* end;
+  const char* broadcasts;
+  const char* watching;
   const char* browseFailed;
   const char* sources;
   const char* sourceOptions;
   const char* closeSources;
   const char* sourceRejected;
-  const char* updateSources;
   const char* noImports;
   const char* opening;
   const char* listsFailed;

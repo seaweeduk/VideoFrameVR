@@ -17,12 +17,16 @@ class RelayInstall {
   void update();
   const RelayInstallStatus& status() const { return status_; }
   bool busy() const;
+  bool beginRemoval();
+  void finishRemoval();
+  bool activate();
   std::filesystem::path prepare();
   void connected();
   bool rollback();
 
  private:
   using Phase = RelayInstallStatus::Phase;
+  void initialize();
   bool openDirectory();
   void load();
   bool select(const std::string& current, const std::string& next);

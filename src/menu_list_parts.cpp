@@ -1,6 +1,7 @@
 #include "menu_list_parts.h"
 
 #include "menu_internal.h"
+#include "menu_relay.h"
 #include "menu_style.h"
 
 #include "curved_panel.h"
@@ -148,6 +149,89 @@ void Menu::Impl::drawListPart(cairo_t* cr, const Button& b, const double ink[4])
       drawText(cr, b.label, b.x, b.y, b.w, b.h, size, true, true, 1, 1, 1);
       return;
     }
+    case ListLook::Video:
+    case ListLook::LiveResult:
+    case ListLook::Channel:
+    case ListLook::ExactChannel:
+    case ListLook::ChannelLive:
+    case ListLook::Category:
+      RelayPages::drawCard(*this, cr, b, ink);
+      return;
+    case ListLook::ChannelLink:
+      drawText(cr, b.label, b.x + kButtonPadX, b.y, b.w - kButtonPadX - 52, b.h, kit::kRowSize, false,
+               false, ink[0], ink[1], ink[2]);
+      drawIcon(cr, Icon::Chevron, b.x + b.w - 30, b.y + b.h / 2, 24, ink[0], ink[1], ink[2]);
+      return;
+    case ListLook::RelayTail:
+      RelayPages::drawTail(*this, cr, b);
+      return;
+    case ListLook::SearchShade:
+      cairo_rectangle(cr, b.x, b.y, b.w, b.h);
+      setColor(cr, pal.panel, .42);
+      cairo_fill(cr);
+      return;
+    case ListLook::Breadcrumb: {
+      const double cy = b.y + b.h / 2;
+      drawIcon(cr, Icon::Chevron, b.x + 14, cy, 22, pal.faint.r, pal.faint.g, pal.faint.b);
+      double x = b.x + 36;
+      if (!b.thumbPath.empty()) {
+        drawThumbnail(cr, b.thumbPath, x, cy - 22, 44, 44, 22);
+        x += 58;
+      }
+      const double status = b.detail.empty() ? 0 : std::min(b.w / 2, textWidth(b.detail, 23, false) + 4);
+      drawText(cr, b.label, x, b.y, std::max(1.0, b.x + b.w - x - status - kit::kSpace), b.h,
+               kit::kTitleSize, true, false, ink[0], ink[1], ink[2]);
+      if (!b.byline.empty()) {
+        x += textWidth(b.label, kit::kTitleSize, true) + kit::kSpaceEdge;
+        const double room = b.x + b.w - status - kit::kSpace - x;
+        if (room > 60) drawText(cr, b.byline, x, b.y, room, b.h, 23, false, false,
+                                pal.textDim.r, pal.textDim.g, pal.textDim.b);
+      }
+      if (status)
+        drawText(cr, b.detail, b.x + b.w - status, b.y, status, b.h, 23, false, false,
+                 pal.textDim.r, pal.textDim.g, pal.textDim.b);
+      return;
+    }
+    case ListLook::GroupTitle: {
+      const double width = std::min(b.w - 100, textWidth(b.label, kit::kRowSize, true) + 2);
+      drawText(cr, b.label, b.x, b.y, width, b.h, kit::kRowSize, true, false, ink[0], ink[1], ink[2]);
+      if (!b.detail.empty())
+        drawText(cr, b.detail, b.x + width + 10, b.y, 90, b.h, kCountSize, false, false,
+                 pal.textDim.r, pal.textDim.g, pal.textDim.b);
+      return;
+    }
+    case ListLook::Device:
+      cairo_arc(cr, b.x + 14, b.y + b.h / 2, 6, 0, 2 * M_PI);
+      setColor(cr, pal.ok);
+      cairo_fill(cr);
+      drawText(cr, b.label, b.x + 32, b.y, b.w - 40, b.h, b.fontSize, false, false, ink[0], ink[1], ink[2]);
+      return;
+    case ListLook::Sources: {
+      const double x = b.x + (b.label.empty() ? (b.w - 22) / 2 : 22), cy = b.y + b.h / 2;
+      if (b.label.empty()) {
+        roundedRect(cr, b.x, b.y, b.w, b.h, b.radius);
+        cairo_set_source_rgba(cr, 0, 0, 0, 0.72);
+        cairo_fill(cr);
+      }
+      cairo_set_source_rgb(cr, ink[0], ink[1], ink[2]);
+      cairo_set_line_width(cr, 2.2);
+      for (int i : {-1, 1}) {
+        const double y = cy + i * 6, knob = x + 11 + i * 4;
+        cairo_move_to(cr, x, y);
+        cairo_line_to(cr, knob - 3, y);
+        cairo_move_to(cr, knob + 3, y);
+        cairo_line_to(cr, x + 22, y);
+        cairo_new_sub_path(cr);
+        cairo_arc(cr, knob, y, 3, 0, 2 * M_PI);
+        cairo_stroke(cr);
+      }
+      if (!b.label.empty())
+        drawText(cr, b.label, x + 36, b.y, b.w - 72, b.h, b.fontSize, false, false, ink[0], ink[1], ink[2]);
+      return;
+    }
+    case ListLook::Duration:
+    case ListLook::FormatBadge:
+    case ListLook::Viewers:
     case ListLook::LiveBadge:
       drawLiveBadge(cr, b);
       return;
@@ -159,8 +243,13 @@ void Menu::Impl::drawListPart(cairo_t* cr, const Button& b, const double ink[4])
         drawThumbnail(cr, b.thumbPath, x, b.y + (b.h - size) / 2, size, size, size / 2);
         x += size + kit::kSpaceTight;
       }
-      const double note = std::min((right - x) * 0.47, textWidth(b.detail, 22, false) + 2);
-      const auto& color = b.action ? pal.textAccent : pal.textDim;
+      const double room = right - x;
+      double note = textWidth(b.detail, 22, false) + 2;
+      if (note > room * 0.47) {
+        const double spare = room - textWidth(b.label, 22, false) - 2 - kit::kSpaceTight;
+        note = std::min(note, std::max(spare, room * 0.47));
+      }
+      const auto& color = pal.text;
       drawText(cr, b.label, x, b.y, right - x - note - kit::kSpaceTight, b.h, 22, false, false,
                color.r, color.g, color.b);
       if (!b.detail.empty())
@@ -178,16 +267,27 @@ void Menu::Impl::drawListPart(cairo_t* cr, const Button& b, const double ink[4])
 }
 
 void Menu::Impl::drawLiveBadge(cairo_t* cr, const Button& b) const {
-  constexpr int size = 20;
-  constexpr double dot = 12;
-  roundedRect(cr, b.x, b.y, b.w, b.h, b.h / 2);
-  cairo_set_source_rgba(cr, 0, 0, 0, 0.62);
+  const auto look = static_cast<ListLook>(b.look);
+  const bool live = look == ListLook::LiveBadge, eye = look == ListLook::Viewers;
+  roundedRect(cr, b.x, b.y, b.w, b.h, 7);
+  if (live) cairo_set_source_rgb(cr, 0.8, 0.13, 0.19);
+  else cairo_set_source_rgba(cr, 0, 0, 0, 0.74);
   cairo_fill(cr);
-  cairo_arc(cr, b.x + 12 + dot / 2, b.y + b.h / 2, dot / 2, 0, 2 * M_PI);
-  setColor(cr, palette().danger);
-  cairo_fill(cr);
-  const double x = b.x + 12 + dot + 8;
-  drawText(cr, b.label, x, b.y, b.x + b.w - x, b.h, size, true, false, 1, 1, 1);
+  if (eye) {
+    const double x = b.x + 20, y = b.y + b.h / 2;
+    cairo_set_source_rgb(cr, 1, 1, 1);
+    cairo_set_line_width(cr, 1.8);
+    cairo_move_to(cr, x - 9, y);
+    cairo_curve_to(cr, x - 4, y - 9, x + 4, y - 9, x + 9, y);
+    cairo_curve_to(cr, x + 4, y + 9, x - 4, y + 9, x - 9, y);
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x, y, 2.5, 0, 2 * M_PI);
+    cairo_stroke(cr);
+  }
+  if (b.icon != Icon::None)
+    drawIcon(cr, b.icon, b.x + 20, b.y + b.h / 2, 21, 1, 1, 1);
+  const double inset = eye || b.icon != Icon::None ? 26 : 0;
+  drawText(cr, b.label, b.x + inset, b.y, b.w - inset, b.h, 20, live, true, 1, 1, 1);
 }
 
 void Menu::Impl::drawOpening(cairo_t* cr, const Button& b) const {
@@ -429,7 +529,7 @@ double Menu::Impl::toolsJumps(double y, std::function<MenuCommand()> top, std::f
 
 void Menu::Impl::toolsSearch(double x, double y, double right, const std::string& words,
                        const std::string& hint, bool typing, std::function<MenuCommand()> type,
-                       std::function<MenuCommand()> clear, const std::string& count) {
+                       std::function<MenuCommand()> clear, const std::string& count, Icon clearIcon) {
   const Strings& t = text();
   constexpr double h = kBrowserToolsH;
   Button search = textButton(words, Icon::Search, std::move(type), false);
@@ -450,12 +550,19 @@ void Menu::Impl::toolsSearch(double x, double y, double right, const std::string
     buttons_.push_back(search);
     return;
   }
-  Button wipe = textButton(t.clear, Icon::None, std::move(clear));
+  Button wipe = textButton(t.clear, clearIcon, std::move(clear));
   wipe.panel = kBrowser;
   wipe.bare = true;
   wipe.dimInk = true;
   wipe.fontSize = 22;
-  wipe.w = textWidth(t.clear, 22, false) + 2 * kit::kSpace;
+  if (clearIcon == Icon::None) {
+    wipe.w = textWidth(t.clear, 22, false) + 2 * kit::kSpace;
+  } else {
+    wipe.label.clear();
+    wipe.iconSize = 26;
+    wipe.tooltip = t.clear;
+    wipe.w = h;
+  }
   wipe.x = right - kit::kSpacePiece - wipe.w;
   wipe.y = y + kit::kSpacePiece;
   wipe.h = h - 2 * kit::kSpacePiece;

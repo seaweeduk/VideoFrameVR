@@ -153,15 +153,19 @@ bool SubscriptionSync::load() {
   return true;
 }
 
-void SubscriptionSync::hint(const nlohmann::json& message, bool sharing) {
+bool SubscriptionSync::currentProtocol(const nlohmann::json& message) {
   const auto it = message.find("subscriptions");
-  if (it == message.end() || !it->is_object() || !it->contains("version") ||
-      !(*it)["version"].is_number_unsigned() || (*it)["version"] != kVersion ||
-      !it->contains("approved") || !(*it)["approved"].is_boolean()) {
-    state_ = State::Unavailable;
+  return it != message.end() && it->is_object() && it->contains("version") &&
+         (*it)["version"].is_number_unsigned() && (*it)["version"] == kVersion &&
+         it->contains("approved") && (*it)["approved"].is_boolean();
+}
+
+void SubscriptionSync::hint(const nlohmann::json& message, bool sharing) {
+  if (!currentProtocol(message)) {
+    state_ = State::Waiting;
     return;
   }
-  const auto& h = *it;
+  const auto& h = message["subscriptions"];
   if (!h["approved"].get<bool>()) {
     state_ = State::Approval;
     return;
@@ -178,7 +182,7 @@ void SubscriptionSync::hint(const nlohmann::json& message, bool sharing) {
     return;
   }
   if (group == group_ && revision == revision_ && state_ != State::Approval &&
-      state_ != State::Waiting && state_ != State::Unavailable) return;
+      state_ != State::Waiting) return;
   group_ = group;
   revision_ = revision;
   if (state_ == State::Sending) {
@@ -189,7 +193,7 @@ void SubscriptionSync::hint(const nlohmann::json& message, bool sharing) {
 }
 
 void SubscriptionSync::permission(bool sharing) {
-  if (state_ == State::Unavailable || state_ == State::Approval || state_ == State::Waiting) return;
+  if (state_ == State::Approval || state_ == State::Waiting) return;
   reconcile(sharing);
 }
 

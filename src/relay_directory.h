@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,10 +15,25 @@ struct Choice {
 struct Section : Choice {
   bool categories = false;
   std::vector<Choice> orders;
+  std::string scope;
+};
+struct Axis : Choice {
+  std::vector<Choice> choices;
+  bool remembered = false;
+};
+struct Scope : Choice {
+  std::vector<Axis> options;
 };
 struct Source : Choice {
   std::vector<Section> sections;
+  std::vector<Scope> search;
 };
+struct Search {
+  std::string query, scope;
+  std::map<std::string, std::string> options;
+};
+const Scope* searchScope(const Source& source, const Search& search);
+void selectScope(const Source& source, Search& search, const std::string& id);
 struct Directory {
   std::optional<uint64_t> revision;
   std::vector<Source> sources;
@@ -26,21 +42,25 @@ struct Directory {
 struct Destination {
   enum class Kind { Root, Search, Channel, Category };
   Kind kind = Kind::Root;
-  std::string id, title, query, order, language;
+  std::string id, title, order, language;
+  Search search;
+  bool archive = false;  // All broadcasts, without the channel's current stream
 };
 struct Card {
   enum class Kind { Video, Channel, Category };
   Kind kind = Kind::Video;
   std::string id, title, picture, note, group;
-  std::string by, avatar, channel, category, viewers, details;
+  std::string by, avatar, channel, category, viewers, views, details, format;
   double length = 0;
-  bool live = false, setup = false;
+  bool live = false, setup = false, exact = false;
 };
 struct Page {
   enum class State { Ready, Loading, Needs, Failed };
+  enum class Failure { Other, Partial, Expired };
   State state = State::Failed;
+  Failure failure = Failure::Other;
   std::string message, empty, next;
-  std::vector<Choice> languages;
+  std::vector<Choice> languages, orders;
   std::vector<Card> items;
 };
 

@@ -24,7 +24,8 @@ class LocalRelay {
   LocalRelay& operator=(const LocalRelay&) = delete;
   void start();
   RelayInstall& install() { return install_; }
-  bool installed() const { return !install_.status().installed.empty(); }
+  bool installed() const { return install_.status().active(); }
+  bool remove();
   void retryTools();
   SourcesView sources(const RelaySources::Visit& visit, bool locked,
                       std::optional<SourcesVisit::Submission> submission);

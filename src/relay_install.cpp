@@ -17,14 +17,89 @@ namespace fs = std::filesystem;
 namespace {
 constexpr size_t kMiB = 1024 * 1024;
 constexpr size_t kTools = 350 * kMiB;
+
+fs::path removedFile() { return dataDir() / "relay-removed"; }
+
+// The child holds this lock for the lifetime of its store. Never erase a
+// profile another process still has open, even after our own child exited.
+bool eraseProfile() {
+  const fs::path root = dataDir() / "local-relay";
+  std::error_code ec;
+  if (!fs::exists(root, ec)) return !ec;
+  if (!fs::is_directory(fs::symlink_status(root, ec))) return false;
+  const int fd = open((root / "data/lock").c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+  if (fd < 0 && errno != ENOENT) return false;
+  if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB)) {
+    close(fd);
+    return false;
+  }
+  fs::remove_all(root, ec);
+  if (fd >= 0) close(fd);
+  return !ec;
+}
 }
 
 RelayInstall::RelayInstall() {
+  initialize();
+  if (!status_.bundled) return;
+  std::error_code ec;
+  if (fs::exists(removedFile(), ec) || ec) status_.phase = Phase::Removed;
+}
+
+void RelayInstall::initialize() {
   if (!kStandaloneHeadset || !RelayRelease::pinned()) return;
   directory_ = dataDir() / "relay-releases";
   status_.phase = Phase::Idle;
   std::error_code ec;
   if (fs::exists(directory_, ec) && openDirectory()) load();
+}
+
+bool RelayInstall::beginRemoval() {
+  if (!kStandaloneHeadset || busy() || status_.phase == Phase::Removing ||
+      (!status_.active() && status_.phase != Phase::RemovalFailed && status_.phase != Phase::Storage)) return false;
+  status_.phase = Phase::Removing;
+  return true;
+}
+
+void RelayInstall::finishRemoval() {
+  if (status_.phase != Phase::Removing) return;
+  const auto releases = dataDir() / "relay-releases";
+  if (directory_.empty()) directory_ = releases;
+  if (!openDirectory() || (status_.bundled && !replaceFile(removedFile(), "removed\n", true)) ||
+      !eraseProfile()) {
+    status_.phase = Phase::RemovalFailed;
+    return;
+  }
+  std::error_code ec;
+  fs::remove_all(releases, ec);
+  close(std::exchange(lock_, -1));
+  if (status_.bundled) directory_.clear();
+  if (ec) {
+    status_.phase = Phase::RemovalFailed;
+    return;
+  }
+  current_.clear();
+  next_.clear();
+  launch_ = Launch::Normal;
+  offer_ = {};
+  if (status_.bundled) status_.phase = Phase::Removed;
+  else {
+    status_ = {};
+    status_.phase = Phase::Idle;
+  }
+}
+
+bool RelayInstall::activate() {
+  if (status_.bundled && status_.phase == Phase::Removed) {
+    std::error_code ec;
+    fs::remove(removedFile(), ec);
+    if (ec) {
+      status_.phase = Phase::RemovalFailed;
+      return false;
+    }
+    status_.phase = Phase::Idle;
+  }
+  return status_.active();
 }
 
 RelayInstall::~RelayInstall() {
@@ -106,7 +181,8 @@ bool RelayInstall::busy() const {
 }
 
 void RelayInstall::request(Request request) {
-  if (directory_.empty()) return;
+  if (directory_.empty() || status_.bundled || status_.phase == Phase::Removing ||
+      status_.phase == Phase::RemovalFailed) return;
   if (request == Request::Cancel) {
     if (busy()) transfer_.cancel = true;
     else if (status_.phase == Phase::Offer) status_.phase = Phase::Idle;
@@ -178,6 +254,7 @@ void RelayInstall::finish(Phase result) {
 }
 
 fs::path RelayInstall::prepare() {
+  if (!status_.active()) return {};
   if (status_.installed.empty()) return {};
   launch_ = next_.empty() ? Launch::Normal : Launch::Trial;
   const auto slot = directory_ / status_.installed;

@@ -15,6 +15,7 @@ class SubscriptionSync {
   using State = RelayStatus::Sync;
 
   State state() const { return state_; }
+  static bool currentProtocol(const nlohmann::json& message);
   void hint(const nlohmann::json& message, bool sharing);
   void permission(bool sharing);
   // Pending -> Sending. The chosen group must be on disk before the POST.
@@ -30,7 +31,7 @@ class SubscriptionSync {
   bool load();
   void reconcile(bool sharing);
 
-  State state_ = State::Unavailable;
+  State state_ = State::Waiting;
   Snapshot copy_;
   std::string group_, revision_;  // latest approved hint
   std::string requested_;         // revision at the start of this POST
