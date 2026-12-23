@@ -194,6 +194,7 @@ def build(args):
         try:
             commit = revision[:12] + ("" if state == "clean" else "-dirty")
             run(command + ["--setenv", "SOURCE_DATE_EPOCH", str(epoch),
+                           "--setenv", "RELAY_UPDATE_KEY", os.environ.get("RELAY_UPDATE_KEY", ""),
                            "--setenv", "VIDEOFRAMEVR_RELEASE_VERSION", args.version,
                            "--setenv", "VIDEOFRAMEVR_RELEASE_COMMIT", commit, "/bin/bash",
                            "/src/packaging/release/build-sdk.sh", args.arch, str(args.jobs)])
@@ -209,6 +210,7 @@ def build(args):
         # Cross ARM64 execution belongs to the later disposable-profile headset
         # gate. Do not confuse a successful link/closure audit with runtime proof.
         metadata = {"app_id": "videoframevr", "version": args.version, "architecture": args.arch,
+                    "relay_update_key": os.environ.get("RELAY_UPDATE_KEY", ""),
                     "channel": args.channel, "source_commit": revision, "source_state": state,
                     "source_tree_sha256": source_digest, "source_date_epoch": epoch,
                      "modification_date": (datetime.datetime.now(datetime.timezone.utc) if state != "clean" else

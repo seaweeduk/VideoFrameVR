@@ -22,6 +22,12 @@ bash packaging/release/build.sh fetch --arch aarch64
 bash packaging/release/build.sh build --version v0.1.0 --arch aarch64 --offline
 ```
 
+To enable local Relay installation on Steam Frame, set `RELAY_UPDATE_KEY` before
+the build. Use the same independently provisioned Ed25519 public key as the
+desktop Relay build, 32 bytes in lowercase hex. The build records the public
+key in `BUILD-INFO.json` and uses the SDK's libcrypto. Without it, Relay works
+through a paired PC only. Changing the environment at runtime has no effect.
+
 Use the tag as `--version`. Downloads, dependency builds and output go under
 `~/.cache/videoframevr-release/` (change it with `VIDEOFRAMEVR_RELEASE_ROOT`, or
 `--cache` and `--output`). The finished files are in `output/artifacts/`:

@@ -1418,6 +1418,36 @@ struct RelayStrings {
   const char* notFound;    // printf: PC or program name; what to check
   const char* several;     // printf: the program's name; choose a PC
   const char* choosePc;
+  const char* chooseRelay;
+  const char* local;
+  const char* useLocal;
+  const char* pcOnly;
+  const char* noPc;
+  const char* localHint;
+  const char* getLocal;
+  const char* checkLocal;
+  const char* checkingLocal;
+  const char* install;
+  const char* update;
+  const char* available;  // printf: version, download size in MiB
+  const char* downloading;  // printf: percent
+  const char* verifying;
+  const char* staged;  // printf: version
+  const char* upToDate;  // printf: version
+  const char* restored;
+  const char* noRelease;
+  const char* checkFailed;
+  const char* invalidRelease;
+  const char* installStorage;
+  const char* installBusy;
+  const char* localFailed;
+  const char* interrupted;
+  const char* recover;
+  const char* gone;
+  const char* confirmStop;
+  const char* stopVideo;
+  const char* localConflict;
+  const char* localPending;
   const char* preferred;   // printf: the PC to try first
   const char* prefer;
   const char* subscriptions;

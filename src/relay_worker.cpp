@@ -1,5 +1,6 @@
 #include "relay_worker.h"
 #include "relay_sync.h"
+#include "local_relay.h"
 
 #include "app_dirs.h"
 #include "file_util.h"
@@ -54,6 +55,8 @@ using std::chrono::seconds;
 using nlohmann::json;
 using Link = RelayStatus::Link;
 using Sync = RelayStatus::Sync;
+using Local = RelayStatus::Local;
+using LocalAction = RelayLink::Shared::LocalAction;
 
 constexpr const char* kService = "_videoframevr._tcp.local";
 constexpr auto kQueryFirstGap = seconds(1);   // between the first two queries, doubling each time
@@ -686,7 +689,8 @@ class Worker {
     std::optional<std::string> message;
     Target target;
   };
-  std::variant<Looking, Linked, Waiting, Refused> state_;
+  struct Launching {};
+  std::variant<Looking, Linked, Waiting, Refused, Launching> state_;
 
   // Transitions.
   void disconnect();
@@ -703,6 +707,10 @@ class Worker {
   void publish(Link link, const std::string& name = {}, const std::string& code = {});
   void post(RelayLink::Event event);
   void takeAsked(Clock::time_point now);
+  void askLocal(LocalAction action, Clock::time_point now);
+  void supervise(Clock::time_point now);
+  void leaveLocal(Clock::time_point now);
+  const std::string* token(const Linked& l) const;
   void setSharing(const RelayLink::Shared::Sharing& choice);
   void syncChanged();
   void exchange(const Linked& l);
@@ -738,7 +746,10 @@ class Worker {
   };
   struct Reconnect {};
   struct Picker {};
-  std::variant<Automatic, Choice, Reconnect, Picker> intent_ = Picker{};
+  struct OnDevice {};
+  std::variant<Automatic, Choice, Reconnect, Picker, OnDevice> intent_ = Picker{};
+  bool onDevice() const { return std::holds_alternative<OnDevice>(intent_); }
+  LocalRelay local_;
   std::string selected_;
   std::map<std::string, Target> pairAgain_;
   Browser browser_;
@@ -782,17 +793,21 @@ void Worker::publish(Link link, const std::string& name, const std::string& code
   s.name = name;
   s.code = code;
   s.selected = selected_;
+  local_.fill(s);
+  s.onDevice = onDevice();
   s.preferred = store_.preferred();
   s.saveFailed = store_.saveFailed();
   if (link == Link::Connected) {
     s.sync = sync_.state();
-    if (const auto* p = store_.pairing(selected_)) s.sharing = p->shares();
+    if (s.onDevice) s.sharing = true;
+    else if (const auto* p = store_.pairing(selected_)) s.sharing = p->shares();
   }
   for (const auto& [id, p] : store_.saved())
     s.saved.push_back({id, p.name, pairAgain_.count(id) != 0, p.sharing == Pairing::Sharing::Pending});
   std::sort(s.saved.begin(), s.saved.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
   for (const Target& t : browser_.found())
-    if (!store_.pairing(t.id) && t.id != selected_) s.found.push_back({t.id, t.name});
+    if (!store_.pairing(t.id) && t.id != selected_ && t.id != local_.launch().id)
+      s.found.push_back({t.id, t.name});
   if (link == Link::Looking) {
     if (const Pairing* p = store_.pairing(selected_)) s.name = p->name;
     s.notFound = Clock::now() - std::get<Looking>(state_).since >= kNotFoundAfter;
@@ -835,6 +850,7 @@ void Worker::select(const std::string& id) {
   std::lock_guard lock(s_.mutex);
   ++s_.selection;
   s_.events.clear();
+  s_.opening = false;
   s_.report = {};
 }
 
@@ -868,7 +884,7 @@ void Worker::connect(const Target& target, Clock::time_point deadline) {
   // Check it without downloading the catalog unless pairing was requested.
   const Pairing* p = store_.pairing(target.id);
   const auto* choice = std::get_if<Choice>(&intent_);
-  if (p && !(choice && choice->pair)) {
+  if (!onDevice() && p && !(choice && choice->pair)) {
     check_.ask("http://" + target.address + ":" + std::to_string(target.port) + "/deovr",
                p->token, kHandshakeTimeout.count(), 0);
   } else {
@@ -909,6 +925,13 @@ void Worker::handshake(Linked& l, Clock::time_point now) {
 }
 
 void Worker::failed(const Target& target, Clock::time_point now, bool unpaired) {
+  if (onDevice()) {
+    local_.fail();
+    disconnect();
+    state_ = Launching{};
+    supervise(now);
+    return;
+  }
   if (unpaired) pairAgain_[target.id] = target;
   else browser_.drop(target);
   if (std::holds_alternative<Automatic>(intent_)) select({});
@@ -917,6 +940,12 @@ void Worker::failed(const Target& target, Clock::time_point now, bool unpaired) 
     return;
   }
   look(now);
+}
+
+const std::string* Worker::token(const Linked& l) const {
+  if (onDevice()) return &local_.launch().token;
+  const auto* pc = store_.pairing(l.target.id);
+  return pc ? &pc->token : nullptr;
 }
 
 void Worker::sendHello() {
@@ -932,7 +961,8 @@ void Worker::sendHello() {
   hello["decode"]["hdr"] = true;  // PQ and HLG are tone mapped to the display
   if (kStandaloneHeadset) hello["decode"]["maxHeight"] = 4320;
   // The token only to the PC it was made by (or its last address).
-  if (const Pairing* p = store_.pairing(l.target.id)) hello["token"] = p->token;
+  // The launch key goes only to the loopback target from the private pipe.
+  if (const auto* key = token(l)) hello["token"] = *key;
   if (!socket_.send(hello.dump(-1, ' ', false, json::error_handler_t::replace)))
     lose("it closed at once", Clock::now());
 }
@@ -966,6 +996,11 @@ void Worker::refuse(std::optional<std::string> message, const Target& target) {
 }
 
 void Worker::retry(Clock::time_point now) {
+  if (onDevice()) {
+    const auto& launch = local_.launch();
+    connect({launch.id, {}, "127.0.0.1", launch.port}, now + kHandshakeTimeout);
+    return;
+  }
   Target last{selected_, {}, {}};
   if (const auto* p = store_.pairing(selected_)) last = {p->id, p->name, p->address, p->port};
   if (auto it = pairAgain_.find(selected_); it != pairAgain_.end()) last = it->second;
@@ -979,6 +1014,8 @@ void Worker::takeAsked(Clock::time_point now) {
   std::optional<std::string> forget, chosen, tryAgain;
   std::optional<RelayLink::Shared::Sharing> sharing;
   bool retrySave;
+  LocalAction local;
+  std::optional<RelayInstall::Request> install;
   {
     std::lock_guard lock(s_.mutex);
     if (settingsShown_ != s_.settingsShown) {
@@ -991,12 +1028,15 @@ void Worker::takeAsked(Clock::time_point now) {
     chosen = std::exchange(s_.chosen, std::nullopt);
     sharing = std::exchange(s_.sharing, std::nullopt);
     retrySave = std::exchange(s_.retrySave, false);
+    local = std::exchange(s_.localAction, LocalAction::None);
+    install = std::exchange(s_.install, std::nullopt);
   }
+  if (install && !s_.quit) local_.install().request(*install);
   if (retrySave) {
     store_.retrySave();
     publish(status_.link, status_.name, status_.code);
   }
-  if (sharing && (!sharing->allow || (!chosen && !forget))) setSharing(*sharing);
+  if (sharing && (!sharing->allow || (!chosen && !forget && local != LocalAction::Choose))) setSharing(*sharing);
   if (forget && store_.pairing(*forget)) {
     std::printf("Relay: pairing forgotten\n");
     store_.forget(*forget);
@@ -1013,12 +1053,14 @@ void Worker::takeAsked(Clock::time_point now) {
     } else if (*chosen == selected_ && status_.link == Link::Connected) {
       store_.prefer(*chosen);
       publish(status_.link, status_.name);
-    } else if (store_.pairing(*chosen) ||
-               std::any_of(found.begin(), found.end(), [&](const Target& t) { return t.id == *chosen; })) {
+    } else if (*chosen != local_.launch().id && (store_.pairing(*chosen) ||
+               std::any_of(found.begin(), found.end(), [&](const Target& t) { return t.id == *chosen; }))) {
       intent_ = Choice{!store_.pairing(*chosen) || pairAgain_.count(*chosen) != 0};
       select(*chosen);
       retry(now);
     }
+  } else if (local != LocalAction::None && !s_.quit) {
+    askLocal(local, now);
   } else if (tryAgain && *tryAgain == selected_) {
     retryGap_ = kRetryFirstGap;
     queryAt_ = now;
@@ -1031,10 +1073,89 @@ void Worker::takeAsked(Clock::time_point now) {
       else retry(now);
     }
   }
-  if (chosen || forget) {
+  if (chosen || forget || local != LocalAction::None) {
     std::lock_guard lock(s_.mutex);
-    s_.switching = s_.chosen || s_.forget;
+    s_.switching = s_.chosen || s_.forget || s_.localAction == LocalAction::Choose;
   }
+}
+
+void Worker::askLocal(LocalAction action, Clock::time_point now) {
+  if (local_.state() == Local::Hidden || local_.state() == Local::Stopping) return;
+  if (action == LocalAction::RetryTools) {
+    if (onDevice()) local_.retryTools();
+    return;
+  }
+  if (action == LocalAction::RetrySync) {
+    if (onDevice() && status_.link == Link::Connected && sync_.state() != Sync::Sending) {
+      sync_.permission(true);
+      syncChanged();
+    }
+    return;
+  }
+  if (onDevice()) return;
+  if (action == LocalAction::Visit) {
+    // Opening Relay can interrupt startup discovery, but never a PC choice or an established session.
+    if (!std::holds_alternative<Automatic>(intent_) && !std::holds_alternative<Picker>(intent_)) return;
+    if (!local_.installed() && !store_.saved().empty()) {
+      if (std::holds_alternative<Picker>(intent_)) start(now);
+      return;
+    }
+  }
+  if (!local_.installed()) return;
+  intent_ = OnDevice{};
+  select({});
+  state_ = Launching{};
+  local_.start();
+  publish(Link::Connecting);
+}
+
+void Worker::leaveLocal(Clock::time_point now) {
+  {
+    std::lock_guard lock(s_.mutex);
+    if (!s_.localIssuer.empty()) {
+      s_.expiredIssuer = std::exchange(s_.localIssuer, {});
+      s_.expired = true;
+    }
+    s_.localPlaying = false;
+  }
+  if (onDevice()) {
+    intent_ = Picker{};
+    select({});
+    look(now);
+  }
+}
+
+void Worker::supervise(Clock::time_point now) {
+  if (local_.state() == Local::Hidden) return;
+  bool inUse, demand;
+  {
+    std::lock_guard lock(s_.mutex);
+    inUse = s_.localPlaying || (onDevice() && (s_.opening || s_.press || (s_.listsShown && !s_.refuse)));
+    demand = onDevice() && !s_.refuse && !s_.switching && !s_.quit;
+  }
+  local_.update(now, inUse || (onDevice() && details_.get().busy()));
+  if (std::holds_alternative<Launching>(state_) && !local_.launch().id.empty() &&
+      store_.pairing(local_.launch().id)) local_.fail();
+  if (local_.state() == Local::Failed && local_.install().rollback() && demand) {
+    select({});
+    state_ = Launching{};
+    local_.start();
+    publish(Link::Connecting);
+  }
+  const auto& launch = local_.launch();
+  if (launch.id.empty() && local_.state() != Local::Starting) {
+    if (local_.state() == Local::Stopping && onDevice() && status_.link == Link::Connecting) {
+      disconnect();
+      state_ = Launching{};
+    } else if (onDevice() || status_.local == Local::Ready || status_.local == Local::Idle) leaveLocal(now);
+  } else if (std::holds_alternative<Launching>(state_) && !launch.id.empty()) {
+    {
+      std::lock_guard lock(s_.mutex);
+      s_.localIssuer = kIssuerPrefix + launch.id;
+    }
+    retry(now);
+  }
+  if (local_.changed(status_)) publish(status_.link, status_.name, status_.code);
 }
 
 // Discovery can run alongside the link while the picker is visible. A
@@ -1072,6 +1193,7 @@ void Worker::browse(Clock::time_point now) {
     if (now >= trial->deadline) intent_ = Picker{};
   }
   for (const auto& t : browser_.found()) {
+    if (t.id == local_.launch().id) continue;
     const auto* trial = std::get_if<Automatic>(&intent_);
     const auto rejected = pairAgain_.find(t.id);
     if (rejected != pairAgain_.end() && rejected->second.sameAddress(t)) continue;
@@ -1118,7 +1240,13 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     std::printf("Relay: showing the pairing code\n");
     publish(Link::ShowingCode, l.target.name, l.code);
   } else if (type == "paired" || type == "ready") {
-    if (type == "paired" && l.phase == Linked::Phase::Code && !text(m, "token").empty()) {
+    if (onDevice()) {
+      if (type != "ready" || l.phase != Linked::Phase::Hello) {
+        failed(l.target, now);
+        return;
+      }
+      local_.install().connected();
+    } else if (type == "paired" && l.phase == Linked::Phase::Code && !text(m, "token").empty()) {
       Pairing p{l.target.id, text(who, "name"), l.target.address, text(m, "token"), l.target.port};
       if (p.name.empty()) p.name = l.target.name;
       store_.pair(std::move(p), true);
@@ -1134,10 +1262,12 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
       failed(l.target, now);
       return;
     }
-    intent_ = Reconnect{};
-    pairAgain_.erase(l.target.id);
-    paired = store_.pairing(l.target.id);
-    l.target.name = paired->name;
+    if (!onDevice()) {
+      intent_ = Reconnect{};
+      pairAgain_.erase(l.target.id);
+      paired = store_.pairing(l.target.id);
+      l.target.name = paired->name;
+    }
     l.phase = Linked::Phase::Up;
     l.upAt = now;
     listsSaid(l, revisionOf(m));
@@ -1148,15 +1278,15 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     }
     sendAt_ = now;
     std::printf("Relay: ready\n");
-    sync_.hint(m, paired->shares());
+    sync_.hint(m, onDevice() || paired->shares());
     syncChanged();
   } else if (type == "refused") {
-    if (std::holds_alternative<Automatic>(intent_)) failed(l.target, now, true);
+    if (onDevice() || std::holds_alternative<Automatic>(intent_)) failed(l.target, now, true);
     else refuse(text(m, "message"), l.target);
   } else if (l.phase != Linked::Phase::Up) {
     return;
-  } else if (type == "subscriptions" && paired && sync_.state() != Sync::Unavailable) {
-    sync_.hint(m, paired->shares());
+  } else if (type == "subscriptions" && (onDevice() || paired) && sync_.state() != Sync::Unavailable) {
+    sync_.hint(m, onDevice() || paired->shares());
     syncChanged();
   } else if (type == "open") {
     openAsked(l, text(m, "video_url"), text(m, "request"));
@@ -1216,13 +1346,13 @@ void Worker::exchange(const Linked& l) {
     sync_.answer(a->result == CURLE_OK ? a->status : 0, a->body);
     syncChanged();
   }
-  if (sync_.state() != Sync::Pending || store_.saveFailed()) return;
+  if (sync_.state() != Sync::Pending || (!onDevice() && store_.saveFailed())) return;
   const auto* pc = store_.pairing(l.target.id);
-  if (!pc || !pc->shares()) return;
+  if (!onDevice() && (!pc || !pc->shares())) return;
   if (auto body = sync_.request()) {
     const auto url = "http://" + l.target.address + ":" + std::to_string(l.target.port) +
                      "/vfvr/v1/subscriptions";
-    subscriptionPost_.ask(url, pc->token, 15000, SubscriptionSync::kLimit, {}, &*body);
+    subscriptionPost_.ask(url, *token(l), 15000, SubscriptionSync::kLimit, {}, &*body);
     if (!subscriptionPost_.busy()) sync_.answer(0, {});
   }
   syncChanged();
@@ -1248,7 +1378,7 @@ void Worker::openAsked(const Linked& l, const std::string& url, const std::strin
     std::printf("Relay: an open refused (not at Relay's address)\n");
     post(RelayLink::Opened{request, deovr::Unplayable{"failed", {}, {}}, press});
   } else {
-    if (const Pairing* p = store_.pairing(l.target.id)) details_.ask(url, p->token, request, press);
+    if (const auto* key = token(l)) details_.ask(url, *key, request, press);
   }
 }
 
@@ -1329,10 +1459,10 @@ void Worker::readLists(const Linked& l, Clock::time_point now) {
   }
   const ListsFailed* failed = std::get_if<ListsFailed>(&reading_);
   if (!(std::holds_alternative<ListsStale>(reading_) || (failed && now >= failed->again))) return;
-  const Pairing* p = store_.pairing(l.target.id);
-  if (!p) return;
+  const auto* key = token(l);
+  if (!key) return;
   const std::string url = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/deovr";
-  listsGet_.ask(url, p->token, kListsTimeoutMs, kMaxLists, lists_ ? etag_ : std::string());
+  listsGet_.ask(url, *key, kListsTimeoutMs, kMaxLists, lists_ ? etag_ : std::string());
   reading_ = ListsAsked{said_};
   publishLists();
 }
@@ -1495,6 +1625,7 @@ void Worker::run() {
   while (!s_.quit) {
     Clock::time_point now = Clock::now();
     takeAsked(now);
+    supervise(now);
     takePress(std::get_if<Linked>(&state_));
     // After a sleep: the connection proved at once, the next try made now.
     if (const double asleep = slept(); asleep - slept_ > 3) {
@@ -1516,16 +1647,18 @@ void Worker::run() {
     if (s_.quit) break;
 
     now = Clock::now();
-    const Clock::time_point next = nextWake(now);
+    const Clock::time_point next = std::min(nextWake(now), local_.nextWake());
     const int timeout = next == Clock::time_point::max()
                             ? -1
                             : static_cast<int>(std::clamp<int64_t>(
                                   std::chrono::duration_cast<milliseconds>(next - now).count() + 1, 0, 60000));
-    curl_waitfd fds[3] = {};
+    curl_waitfd fds[4] = {};
     unsigned count = 0;
     fds[count++] = {s_.wake, CURL_WAIT_POLLIN, 0};
     if (browser_.fd() >= 0)
       fds[count++] = {browser_.fd(), CURL_WAIT_POLLIN, 0};
+    if (local_.fd() >= 0)
+      fds[count++] = {local_.fd(), CURL_WAIT_POLLIN, 0};
     const bool linked = std::holds_alternative<Linked>(state_) && socket_.connected();
     if (linked)
       fds[count++] = {socket_.fd(),
@@ -1542,7 +1675,7 @@ void Worker::run() {
     if (count > 1 && fds[1].fd == browser_.fd() && fds[1].revents && browser_.read()) {
       publish(status_.link, status_.name, status_.code);
       // A new address can arrive while the saved one is still timing out.
-      if (Linked* l = std::get_if<Linked>(&state_); l && l->connecting()) {
+      if (Linked* l = std::get_if<Linked>(&state_); l && l->connecting() && !onDevice()) {
         auto target = browser_.resolve(l->target);
         if (!target || !target->sameAddress(l->target)) {
           if (target) {

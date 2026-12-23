@@ -136,6 +136,7 @@ bool FrameLoop::poll() {
   glfwPollEvents();
   xr.pollEvents(xrQuit);
   player.pollEvents();
+  relay.closeExpired(session);
   if (settings.scripts.enabled) {
     // Held too while the headset is taken off, though the video plays on.
     const PlaybackStatus status = session.status();

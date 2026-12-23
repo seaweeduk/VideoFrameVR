@@ -139,6 +139,7 @@ void FrameLoop::finishSetup(SetupEnd end) {
 void FrameLoop::execute(const MenuCommand& c) {
   if (appLock.handle(c)) return;  // its own, and while locked all but a few
   if (c.type == MenuCommand::None) return;
+  if (c.type == MenuCommand::ToggleRelay && !relay.allowToggle(c, session)) return;
   if (relay.handle(c) || applySettingCommand(c, settings) || paired.handle(c, settings) ||
       quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
       running.handle(c, passthrough, session.status().open) || passthrough.handle(c) ||
@@ -314,6 +315,9 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::ForgetRelay: case MenuCommand::PairRelayAgain:
     case MenuCommand::ChooseRelay: case MenuCommand::OpenRelayItem: case MenuCommand::SearchRelay:
     case MenuCommand::SetRelaySharing: case MenuCommand::RetryRelaySave:
+    case MenuCommand::CheckRelayRelease: case MenuCommand::InstallRelay: case MenuCommand::CancelRelayInstall:
+    case MenuCommand::VisitRelay: case MenuCommand::ChooseLocalRelay: case MenuCommand::RetryRelayTools:
+    case MenuCommand::RetryLocalSync: case MenuCommand::RecoverRelayItem:
       break;
   }
 }
