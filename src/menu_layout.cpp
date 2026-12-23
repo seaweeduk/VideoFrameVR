@@ -1,5 +1,6 @@
 #include "menu_parts.h"
 
+#include "menu_relay.h"
 #include "menu_controls.h"
 #include "menu_list_parts.h"
 #include "menu_setup.h"
@@ -117,6 +118,9 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
        if (view.appLockWait != m.view_.appLockWait) m.dirty_ = true;  // its countdown, a second at a time
      },
      nullptr, [](Impl& m, bool) { return m.pinPageBottom(); }},
+    {Page::Relay, PageKind::kList | PageKind::kPictures | PageKind::kKept, RelayPages::layout,
+     RelayPages::drawHeading, RelayPages::leave, RelayPages::update, RelayPages::showAgain,
+     nullptr},
 };
 
 void Menu::Impl::showPage(Page page) {
@@ -409,8 +413,8 @@ void Menu::Impl::layoutBrowser() {
 // The navigation column (the kit's): File explorer with the places under it
 // (home, videos, the media folder, drives; pages of them when there are
 // many), a rule, then Network, the Library and Offline (and Stash's
-// section), and Settings at the bottom. The chosen row is raised, its icon
-// in the accent.
+// section), Relay's while it is on, and Settings at the bottom.
+// The chosen row is raised, its icon in the accent.
 Menu::Impl::Button& Menu::Impl::navRow(const std::string& label, Icon icon, bool chosen, double y, bool place,
                            std::function<void()> open) {
   Button b;
@@ -461,8 +465,10 @@ void Menu::Impl::layoutNavigation() {
   for (const Places::Place& place : navigation_.places.places())
     if (!place.hidden) places.push_back(&place);
   // With Stash's section below, only the room the places take; with the
-  // "Use Stash?" card, a row less.
-  const int capacity = stash_ ? 6 : view_.stash->card ? kNavPlaces - 1 : kNavPlaces;
+  // "Use Stash?" card, a row less; a row less again with either and the
+  // Relay row.
+  const int capacity = (stash_ ? 6 : view_.stash->card ? kNavPlaces - 1 : kNavPlaces) -
+                       (view_.relay && (stash_ || view_.stash->card) ? 1 : 0);
   const int count = static_cast<int>(places.size());
   const bool pages = count > capacity;
   const int shown = pages ? capacity - 1 : count;
@@ -548,6 +554,7 @@ void Menu::Impl::layoutNavigation() {
            [this] { showOffline(); }).badge = toGo > 0 ? stashNumber(toGo) : "";
     y += kNavRowH + kit::kSpacePiece;
   }
+  if (view_.relay) y = RelayPages::layoutNavigation(*this, y);
   constexpr double settingsY = kBrowserHeight - kNavTop - kNavRowH;
   navRow(t.settings, Icon::Settings, settingsShown(), settingsY, false,
          [this] { showPage(Page::Settings); });

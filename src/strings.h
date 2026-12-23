@@ -1432,6 +1432,15 @@ struct RelayStrings {
   const char* forget;
   const char* forgetHint;
   const char* pairAgain;   // printf: the program's name; a notice while Settings doesn't show
+  // Its page (menu_relay.cpp): the search's hint; a card pressed while
+  // its video is looked up; the lists couldn't be had (printf: the PC's
+  // name, or the program's), or it has none (the same); the tabs that
+  // don't fit, listed under it.
+  const char* search;
+  const char* opening;
+  const char* listsFailed;
+  const char* noLists;
+  const char* more;
 };
 
 // The app lock (app_lock.h): Settings' group and its row, and the PIN's page.

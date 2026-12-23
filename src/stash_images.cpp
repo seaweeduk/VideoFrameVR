@@ -593,7 +593,8 @@ struct StashImages::State {
   };
 
   fs::path root;
-  const MediaServer* kind = nullptr;
+  const MediaServer* kind = nullptr;  // none: images at their own addresses, as they are
+  size_t budget = kMemoryBudget;
   StashAddress address;
   std::string apiKey;
   std::vector<std::thread> threads;
@@ -617,10 +618,14 @@ struct StashImages::State {
   // For update(): the copies made, and the images that failed (each once).
   std::vector<Result> finished;
   std::vector<std::string> failures;
+  // A picture host that didn't answer: skip just this image until it
+  // leaves the wanted set. Another visit can then try it again.
+  std::set<std::string> unavailable;
 
   // GL thread only.
   std::map<std::string, std::vector<Copy>> memory;  // by Job::picture()
   std::set<std::string> failed;                     // by Job::image(), from failures
+  std::set<std::string> shownUnavailable;
   std::vector<Request> wantedRequests;
   size_t memoryBytes = 0;
   uint64_t clock = 0;
@@ -655,14 +660,14 @@ struct StashImages::State {
 };
 
 bool StashImages::State::makeJob(const Request& r, bool prefetch, Job& job) const {
-  if (r.url.empty() || isPlaceholder(r.url) || !plainName(r.id)) return false;
+  if (r.url.empty() || (kind && isPlaceholder(r.url)) || !plainName(r.id)) return false;
   job.kind = r.kind;
   job.id = r.id;
-  job.version = versionOf(r.url);
+  job.version = kind ? versionOf(r.url) : r.id;
   job.url = r.url;
   job.tier = tierFor(r.width);
   job.width = r.kind == Kind::Cover && !prefetch ? r.width : 0;
-  job.crop = r.kind == Kind::Cover && r.stereo && r.videoWidth > 0 && r.videoHeight > 0;
+  job.crop = kind && r.kind == Kind::Cover && r.stereo && r.videoWidth > 0 && r.videoHeight > 0;
   job.videoWidth = r.videoWidth;
   job.videoHeight = r.videoHeight;
   job.prefetch = prefetch;
@@ -678,6 +683,11 @@ StashImages::StashImages(fs::path root, ServerKind kind, const std::string& url,
   state_->kind = &mediaServer(kind);
   state_->address = StashAddress(url, unverified);
   state_->apiKey = std::move(apiKey);
+}
+
+StashImages::StashImages(fs::path root, size_t memoryBudget) : state_(std::make_unique<State>()) {
+  state_->root = std::move(root);
+  state_->budget = memoryBudget;
 }
 
 StashImages::~StashImages() {
@@ -756,7 +766,7 @@ cairo_surface_t* StashImages::find(const Request& request) const {
 bool StashImages::failed(const Request& request) const {
   const State& s = *state_;
   Job job;
-  return !s.makeJob(request, false, job) || s.failed.count(job.image());
+  return !s.makeJob(request, false, job) || s.failed.count(job.image()) || s.shownUnavailable.count(job.image());
 }
 
 void StashImages::want(const std::vector<Request>& requests) {
@@ -788,13 +798,19 @@ void StashImages::want(const std::vector<Request>& requests) {
     // Not those finished, those a resizer is on, or those waiting for a
     // download or whose image failed.
     s.wanted.clear();
+    std::set<std::string> stillUnavailable;
     for (Job& job : jobs) {
+      if (!s.unavailable.empty() && s.unavailable.count(job.image())) {
+        stillUnavailable.insert(job.image());
+        continue;
+      }
       const auto working = s.busy.find(job.picture());
       if (finished.count(job.key()) ||
           (working != s.busy.end() && working->second == job.key()) || s.joinDownload(job))
         continue;
       s.wanted.push_back(std::move(job));
     }
+    s.unavailable.swap(stillUnavailable);
   }
   s.resizeWake.notify_all();
 }
@@ -828,16 +844,21 @@ bool StashImages::update() {
   State& s = *state_;
   std::vector<State::Result> results;
   std::vector<std::string> failures;
+  bool changed = false;
   {
     std::lock_guard<std::mutex> lock(s.mutex);
     results.swap(s.finished);
     failures.swap(s.failures);
+    if (s.shownUnavailable != s.unavailable) {
+      s.shownUnavailable = s.unavailable;
+      changed = true;
+    }
   }
-  if (results.empty() && failures.empty()) return false;
+  if (results.empty() && failures.empty()) return changed;
   s.failed.insert(failures.begin(), failures.end());
   // A failure changes what a view shows only for an image it wants: a
   // prefetch's alone redraws nothing.
-  bool changed = !results.empty();
+  changed |= !results.empty();
   for (size_t i = 0; !changed && i < s.wantedRequests.size(); ++i) {
     Job job;
     changed = s.makeJob(s.wantedRequests[i], false, job) &&
@@ -877,7 +898,7 @@ bool StashImages::update() {
 // Over budget, the longest unused surfaces go, except those shown for the
 // wanted images.
 void StashImages::State::evict() {
-  if (memoryBytes <= kMemoryBudget) return;
+  if (memoryBytes <= budget) return;
   // By surface: a Copy's address is taken by the next one when it is erased.
   std::set<const cairo_surface_t*> keep;
   for (const Request& r : wantedRequests) {
@@ -893,7 +914,7 @@ void StashImages::State::evict() {
   std::set<const cairo_surface_t*> drop;
   size_t bytes = memoryBytes;
   for (const auto& [used, c] : order) {
-    if (bytes <= kMemoryBudget) break;
+    if (bytes <= budget) break;
     bytes -= c->bytes;
     drop.insert(c->surface);
   }
@@ -924,6 +945,11 @@ void StashImages::State::scan() {
     stopped.wait(lock, [&] { return stopping == 0 || quit; });
   }
   if (quit) return;
+  if (!kind) {  // kept for the session alone
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    return;
+  }
   std::vector<fs::path> stale;
   std::map<std::string, DiskEntry> found;
   for (Kind kind : {Kind::Cover, Kind::Performer, Kind::Studio}) {
@@ -1239,7 +1265,7 @@ void StashImages::State::failImage(const Job& job) {
 
 void StashImages::State::downloadLoop() {
   CURL* curl = curl_easy_init();
-  curl_slist* headers = kind->authorized(nullptr, apiKey);
+  curl_slist* headers = kind ? kind->authorized(nullptr, apiKey) : nullptr;
   while (true) {
     Job fetch;  // the first job that needed the image
     {
@@ -1271,17 +1297,32 @@ void StashImages::State::downloadLoop() {
       curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
       curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, stopWhenQuitting);
       curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &quit);
-      // On the server typed, whatever host the image's URL names.
-      const StashReply reply = stashPerform(curl, address, kind->imagePath(address, fetch.url),
-                                            [&body] { body.clear(); });
-      code = reply.code;
-      status = reply.status;
+      if (kind) {
+        // On the server typed, whatever host the image's URL names.
+        const StashReply reply = stashPerform(curl, address, kind->imagePath(address, fetch.url),
+                                              [&body] { body.clear(); });
+        code = reply.code;
+        status = reply.status;
+      } else {
+        curl_easy_setopt(curl, CURLOPT_URL, fetch.url.c_str());
+        curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
+        curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
+        code = curl_easy_perform(curl);
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+      }
     }
     const Format format = formatOf(body, fetch.kind);
     std::vector<Job> jobs;
     {
       std::lock_guard<std::mutex> lock(mutex);
       jobs = endDownload(fetch.image());
+      if (!kind && ((code != CURLE_OK && code != CURLE_WRITE_ERROR) ||
+                    status == 408 || status == 429 || status >= 500)) {
+        if (wantedKeys.count(fetch.key())) unavailable.insert(fetch.image());
+        continue;
+      }
     }
     if (quit) break;
     const std::string file = fetch.id + "-" + fetch.version + "." + extensionOf(format);
@@ -1308,8 +1349,8 @@ void StashImages::State::downloadLoop() {
       for (const fs::path& p : stale)
         if (p.filename() != file) fs::remove(p, ec);
       resizeWake.notify_all();
-    } else if (code != CURLE_OK && code != CURLE_WRITE_ERROR) {
-      // Unreachable: a pause, then the images are asked for again.
+    } else if (kind && code != CURLE_OK && code != CURLE_WRITE_ERROR) {
+      // Stash unreachable: pause, then ask for its images again.
       std::lock_guard<std::mutex> lock(mutex);
       offlineUntil = std::chrono::steady_clock::now() + kOfflinePause;
       wantedDropped = true;

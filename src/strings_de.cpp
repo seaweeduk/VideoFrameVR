@@ -1395,6 +1395,11 @@ Strings germanStrings(const Strings& english) {
   s.relay.forget = "Vergessen";
   s.relay.forgetHint = "Nur diesen PC entkoppeln. Zum erneuten Koppeln ist ein neuer Code nötig.";
   s.relay.pairAgain = "%s möchte neu gekoppelt werden. Der Code steht in den Einstellungen.";
+  s.relay.search = "Videos suchen";
+  s.relay.opening = "Öffne …";
+  s.relay.listsFailed = "Die Listen von %s konnten nicht geladen werden. Neuer Versuch …";
+  s.relay.noLists = "%s hat keine Listen zum Anzeigen.";
+  s.relay.more = "Mehr";
   s.appLock.group = "App-Sperre";
   s.appLock.hint = "Fragt nach einer PIN, wenn die App startet und wenn das Headset eine Minute lang abgesetzt war. Die Dateien selbst versteckt sie nicht.";
   s.appLock.set = "PIN festlegen";

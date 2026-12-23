@@ -194,6 +194,8 @@ const char* commandName(MenuCommand::Type type) {
     case C::ForgetRelay: return "ForgetRelay";
     case C::PairRelayAgain: return "PairRelayAgain";
     case C::ChooseRelay: return "ChooseRelay";
+    case C::OpenRelayItem: return "OpenRelayItem";
+    case C::SearchRelay: return "SearchRelay";
     case C::ToggleControllerModels: return "ToggleControllerModels";
     case C::SetOriginUp: return "SetOriginUp";
     case C::SetOriginRight: return "SetOriginRight";
@@ -383,6 +385,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetOriginUp: case C::SetOriginRight: case C::ToggleHideBars: case C::GoToLive:
     case C::ToggleDesktopPreview:
     case C::ToggleRelay: case C::ForgetRelay: case C::PairRelayAgain: case C::ChooseRelay:
+    case C::OpenRelayItem: case C::SearchRelay:
       return true;
   }
   return false;

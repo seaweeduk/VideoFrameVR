@@ -178,6 +178,8 @@ class Menu {
   // Settings is the page shown.
   bool settingsShown() const;
   bool relaySettingsShown() const;
+  // The Relay page is the page shown.
+  bool relayShown() const;
   // Setup's Your controllers shows: buttons are pressed to see what they do.
   bool setupShowsControls() const;
   // Whether a controller is tracked: Welcome's button waits for one.

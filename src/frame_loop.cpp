@@ -165,7 +165,7 @@ bool FrameLoop::poll() {
   const bool refuse = menu.setupRunning() || appLock.locked();
   deoRemote.update({settings.remoteControl, told, refuse, stash ? stash->catalog().get() : nullptr}, inbox);
   relay.update({settings.relay, told, session.title(), refuse, player.decodes(),
-                panel.open && menu.relaySettingsShown()}, inbox);
+                panel.open && menu.relaySettingsShown(), panel.open && menu.relayShown()}, inbox);
   // Pairing needed again: said once, unless Settings shows it.
   if (std::string said = relay.takeSaid(); !said.empty() && !(panel.open && menu.settingsShown()))
     say(std::move(said));

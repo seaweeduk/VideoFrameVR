@@ -1395,6 +1395,11 @@ Strings spanishStrings(const Strings& english) {
   s.relay.forget = "Olvidar";
   s.relay.forgetHint = "Desempareja solo este PC. Para volver a emparejarlo hace falta un código nuevo.";
   s.relay.pairAgain = "%s pide emparejar de nuevo. El código está en Ajustes.";
+  s.relay.search = "Buscar vídeos";
+  s.relay.opening = "Abriendo …";
+  s.relay.listsFailed = "No se pudieron obtener las listas de %s. Reintentando …";
+  s.relay.noLists = "%s no tiene listas que mostrar.";
+  s.relay.more = "Más";
   s.appLock.group = "Bloqueo de la app";
   s.appLock.hint = "Pide un PIN al abrir la app y cuando el visor lleva un minuto sin ponerse. No oculta los archivos en sí.";
   s.appLock.set = "Establecer un PIN";

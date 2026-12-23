@@ -148,10 +148,48 @@ void Menu::Impl::drawListPart(cairo_t* cr, const Button& b, const double ink[4])
       drawText(cr, b.label, b.x, b.y, b.w, b.h, size, true, true, 1, 1, 1);
       return;
     }
+    case ListLook::LiveBadge:
+      drawLiveBadge(cr, b);
+      return;
+    case ListLook::Opening:
+      drawOpening(cr, b);
+      return;
     case ListLook::RowStars:  // drawRating()'s
     case ListLook::None:
       return;
   }
+}
+
+void Menu::Impl::drawLiveBadge(cairo_t* cr, const Button& b) const {
+  constexpr int size = 20;
+  constexpr double dot = 12;
+  roundedRect(cr, b.x, b.y, b.w, b.h, b.h / 2);
+  cairo_set_source_rgba(cr, 0, 0, 0, 0.62);
+  cairo_fill(cr);
+  cairo_arc(cr, b.x + 12 + dot / 2, b.y + b.h / 2, dot / 2, 0, 2 * M_PI);
+  setColor(cr, palette().danger);
+  cairo_fill(cr);
+  const double x = b.x + 12 + dot + 8;
+  drawText(cr, b.label, x, b.y, b.x + b.w - x, b.h, size, true, false, 1, 1, 1);
+}
+
+void Menu::Impl::drawOpening(cairo_t* cr, const Button& b) const {
+  roundedRect(cr, b.x, b.y, b.w, b.h, kit::kPieceCorner);
+  cairo_set_source_rgba(cr, 0, 0, 0, b.icon == Icon::None ? 0.6 : 0.78);
+  cairo_fill(cr);
+  if (b.icon == Icon::None) {
+    drawText(cr, b.label, b.x, b.y, b.w, b.h, kit::kRowSize, true, true, 1, 1, 1);
+    return;
+  }
+  const Palette& pal = palette();
+  constexpr double icon = 28, gap = 6, in = 12;
+  const double w = b.w - 2 * in;
+  const int lines = wrappedLines(b.label, w, kit::kRowSize, 3, true);
+  const double textH = lines * kit::kRowSize * 1.3;
+  const double top = b.y + std::max(4.0, (b.h - icon - gap - textH) / 2);
+  drawIcon(cr, Icon::Warning, b.x + b.w / 2, top + icon / 2, icon, pal.danger.r, pal.danger.g, pal.danger.b);
+  const double white[4] = {1, 1, 1, 1};
+  drawTextLines(cr, b.label, b.x + in, top + icon + gap, w, kit::kRowSize, 3, white, true, b.y + b.h - 4, true);
 }
 
 void Menu::Impl::contentEdges() {
@@ -539,7 +577,7 @@ bool Menu::Impl::listFade(int edge, const CurvedPanel& on, CurvedPanel& part, co
   }
   shown.on = false;
   if (page_ != Page::Files && page_ != Page::Library && page_ != Page::Offline && !networkList() &&
-      !stashListPage())
+      !stashListPage() && page_ != Page::Relay)
     return false;
   if (!panelShown(kBrowser) || list_.count <= list_.rows || network_.form.kind != SmbForm::Kind::None ||
       dialog_ != Dialog::None || heldFade() > 0)

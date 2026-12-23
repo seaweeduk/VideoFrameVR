@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <initializer_list>
 #include <map>
 #include <random>
 #include <utility>
@@ -71,6 +72,9 @@ constexpr auto kWakeCheck = seconds(5);       // a sleep noticed this soon while
 constexpr long kDetailsTimeoutMs = 30000;     // Relay finds the stream while asked
 constexpr size_t kMaxMessage = 1 << 20;
 constexpr size_t kMaxDetails = 4 << 20;
+constexpr long kListsTimeoutMs = 15000;
+constexpr size_t kMaxLists = 8 << 20;        // as deovr::readLists() takes
+constexpr auto kListsAgain = seconds(10);     // lists that couldn't be read, asked again while shown
 
 std::string lower(std::string text) {
   for (char& c : text) c = std::tolower(static_cast<unsigned char>(c));
@@ -99,6 +103,13 @@ double slept() {
 std::string text(const json& object, const char* key) {
   const auto it = object.find(key);
   return it != object.end() && it->is_string() ? it->get<std::string>() : std::string();
+}
+
+// A message's lists `revision`; none if it has none.
+std::optional<uint64_t> revisionOf(const json& message) {
+  const auto it = message.find("revision");
+  if (it == message.end() || !it->is_number_unsigned()) return std::nullopt;
+  return it->get<uint64_t>();
 }
 
 // --- Pairings, kept in relay.json, readable only by the user ---
@@ -394,23 +405,16 @@ class Socket {
   std::deque<Frame> out_;
 };
 
-// --- A video's details, asked of Relay while the link goes on ---
+// --- What is asked of Relay's HTTP server while the link goes on ---
 
-size_t collect(char* data, size_t size, size_t count, void* body) {
-  auto* out = static_cast<std::string*>(body);
-  if (out->size() + size * count > kMaxDetails) return 0;
-  out->append(data, size * count);
-  return size * count;
-}
-
-class Details {
+// One GET at Relay's own address on the worker's multi handle
+// (Multi), with its token: its body up to `most` bytes, and its ETag.
+class Get {
  public:
-  Details() : multi_(curl_multi_init()) {}
-  ~Details() {
-    cancel();
-    if (multi_) curl_multi_cleanup(multi_);
-  }
-  CURLM* multi() const { return multi_; }
+  explicit Get(CURLM* multi) : multi_(multi) {}
+  ~Get() { cancel(); }
+  Get(const Get&) = delete;
+  Get& operator=(const Get&) = delete;
   bool busy() const { return easy_ != nullptr; }
   void cancel() {
     if (!easy_) return;
@@ -419,60 +423,127 @@ class Details {
     curl_slist_free_all(headers_);
     easy_ = nullptr;
     headers_ = nullptr;
+    ended_.reset();
   }
-  void ask(const std::string& url, const std::string& token, std::string request) {
+  void ask(const std::string& url, const std::string& token, long timeoutMs, size_t most,
+           const std::string& etag = {}) {
     cancel();
     easy_ = curl_easy_init();
     if (!easy_) return;
     body_.clear();
-    request_ = std::move(request);
+    etag_.clear();
+    most_ = most;
     headers_ = curl_slist_append(nullptr, ("Authorization: Bearer " + token).c_str());
     headers_ = curl_slist_append(headers_, "Accept: application/json");
+    if (!etag.empty()) headers_ = curl_slist_append(headers_, ("If-None-Match: " + etag).c_str());
     curl_easy_setopt(easy_, CURLOPT_URL, url.c_str());
     curl_easy_setopt(easy_, CURLOPT_HTTPHEADER, headers_);
     curl_easy_setopt(easy_, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(easy_, CURLOPT_NOPROXY, "*");
     curl_easy_setopt(easy_, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(kConnectTimeout.count()));
-    curl_easy_setopt(easy_, CURLOPT_TIMEOUT_MS, kDetailsTimeoutMs);
+    curl_easy_setopt(easy_, CURLOPT_TIMEOUT_MS, timeoutMs);
     curl_easy_setopt(easy_, CURLOPT_WRITEFUNCTION, collect);
-    curl_easy_setopt(easy_, CURLOPT_WRITEDATA, &body_);
+    curl_easy_setopt(easy_, CURLOPT_WRITEDATA, this);
+    curl_easy_setopt(easy_, CURLOPT_HEADERFUNCTION, header);
+    curl_easy_setopt(easy_, CURLOPT_HEADERDATA, this);
     curl_multi_add_handle(multi_, easy_);
   }
-  // The answer once it has come: its request, and the details or why not.
-  std::optional<RelayLink::Opened> take(const std::string& issuer, const std::vector<std::string>& codecs) {
-    if (!easy_) return std::nullopt;
+  // Its transfer ended, if `easy` is its own (Multi::perform()).
+  void ended(CURL* easy, CURLcode result) {
+    if (easy_ && easy == easy_) ended_ = result;
+  }
+  struct Answer {
+    CURLcode result;
+    long status;
+    std::string body, etag;
+  };
+  // The answer once it has come.
+  std::optional<Answer> take() {
+    if (!easy_ || !ended_) return std::nullopt;
+    Answer a{*ended_, 0, std::move(body_), std::move(etag_)};
+    curl_easy_getinfo(easy_, CURLINFO_RESPONSE_CODE, &a.status);
+    cancel();
+    return a;
+  }
+
+ private:
+  static size_t collect(char* data, size_t size, size_t count, void* self) {
+    Get& g = *static_cast<Get*>(self);
+    if (g.body_.size() + size * count > g.most_) return 0;
+    g.body_.append(data, size * count);
+    return size * count;
+  }
+  static size_t header(char* data, size_t size, size_t count, void* self) {
+    const std::string line(data, size * count);
+    if (line.size() > 5 && lower(line.substr(0, 5)) == "etag:") {
+      std::string tag = line.substr(5);
+      tag.erase(0, tag.find_first_not_of(" \t"));
+      tag.erase(tag.find_last_not_of(" \t\r\n") + 1);
+      static_cast<Get*>(self)->etag_ = tag;
+    }
+    return size * count;
+  }
+  CURLM* multi_;
+  CURL* easy_ = nullptr;
+  curl_slist* headers_ = nullptr;
+  std::string body_, etag_;
+  size_t most_ = 0;
+  std::optional<CURLcode> ended_;
+};
+
+// The worker's multi handle, which its gets share and its poll waits on.
+struct Multi {
+  CURLM* handle = curl_multi_init();
+  Multi() = default;
+  Multi(const Multi&) = delete;
+  Multi& operator=(const Multi&) = delete;
+  ~Multi() {
+    if (handle) curl_multi_cleanup(handle);
+  }
+  // Moves the transfers on, and tells the gets whose ended.
+  void perform(std::initializer_list<Get*> gets) {
     int running = 0, left = 0;
-    curl_multi_perform(multi_, &running);
-    CURLcode result = CURLE_OK;
-    bool done = false;
-    while (CURLMsg* msg = curl_multi_info_read(multi_, &left))
-      if (msg->msg == CURLMSG_DONE && msg->easy_handle == easy_) {
-        done = true;
-        result = msg->data.result;
-      }
-    if (!done) return std::nullopt;
-    long code = 0;
-    curl_easy_getinfo(easy_, CURLINFO_RESPONSE_CODE, &code);
+    curl_multi_perform(handle, &running);
+    while (CURLMsg* msg = curl_multi_info_read(handle, &left))
+      if (msg->msg == CURLMSG_DONE)
+        for (Get* g : gets) g->ended(msg->easy_handle, msg->data.result);
+  }
+};
+
+// A video's details, for Relay's open or a card pressed.
+class Details {
+ public:
+  explicit Details(CURLM* multi) : get_(multi) {}
+  Get& get() { return get_; }
+  void cancel() { get_.cancel(); }
+  void ask(const std::string& url, const std::string& token, std::string request, std::optional<uint64_t> press) {
+    get_.ask(url, token, kDetailsTimeoutMs, kMaxDetails);
+    request_ = std::move(request);
+    press_ = press;
+  }
+  // The answer once it has come: its request or press, and the details or why not.
+  std::optional<RelayLink::Opened> take(const std::string& issuer, const std::vector<std::string>& codecs) {
+    std::optional<Get::Answer> a = get_.take();
+    if (!a) return std::nullopt;
     RelayLink::Opened o;
     o.request = std::move(request_);
-    if (result != CURLE_OK) {
-      std::printf("Relay: the video's details didn't come (%s)\n", curl_easy_strerror(result));
+    o.press = press_;
+    if (a->result != CURLE_OK) {
+      std::printf("Relay: the video's details didn't come (%s)\n", curl_easy_strerror(a->result));
       o.details = deovr::Unplayable{"unreachable", {}, {}};
-    } else if (code != 200) {
-      std::printf("Relay: the video's details were refused (HTTP %ld)\n", code);
+    } else if (a->status != 200) {
+      std::printf("Relay: the video's details were refused (HTTP %ld)\n", a->status);
       o.details = deovr::Unplayable{"refused", {}, {}};
     } else {
-      o.details = deovr::readDetails(body_, issuer, codecs);
+      o.details = deovr::readDetails(a->body, issuer, codecs);
     }
-    cancel();
     return o;
   }
 
  private:
-  CURLM* multi_;
-  CURL* easy_ = nullptr;
-  curl_slist* headers_ = nullptr;
-  std::string body_, request_;
+  Get get_;
+  std::string request_;
+  std::optional<uint64_t> press_;
 };
 
 // --- The worker ---
@@ -563,9 +634,20 @@ class Worker {
   void post(RelayLink::Event event);
   void takeAsked(Clock::time_point now);
   void discover(Clock::time_point now);
+  void takePress(const Linked* l);
+  void takeSearch();
+  // The lists: asked for while the page shows and they are stale, and read.
+  void readLists(const Linked& l, Clock::time_point now);
+  void takeLists(Clock::time_point now);
+  void listsSaid(const Linked& l, std::optional<uint64_t> revision);  // ready, paired, a lists push
+  void listsDropped();  // the connection's gone: what was being read is stale
+  void clearLists();
+  void publishLists();
   void browse(Clock::time_point now);
   void serve(Linked& l, Clock::time_point now);
   void receive(Linked& l, const std::string& message, Clock::time_point now);
+  void openAsked(const Linked& l, const std::string& url, const std::string& request,
+                 std::optional<uint64_t> press = {}, const std::string& own = {});
   void sendHello();
   void sendStatus(Linked& l);
   Clock::time_point nextWake(Clock::time_point now) const;
@@ -580,7 +662,26 @@ class Worker {
   Clock::time_point queryAt_ = Clock::time_point::max();
   Clock::duration queryGap_ = kQueryFirstGap;
   Socket socket_;
-  Details details_;
+  Multi multi_;
+  Details details_{multi_.handle};
+  Get listsGet_{multi_.handle};
+  // Reading the lists: stale (read when the page shows next; at first),
+  // being asked for (when Relay had said `said`), as new as
+  // Relay said, or failed (asked again from `again`, while shown).
+  struct ListsStale {};
+  struct ListsAsked {
+    std::optional<uint64_t> said;
+  };
+  struct ListsFresh {};
+  struct ListsFailed {
+    Clock::time_point again;
+  };
+  std::variant<ListsStale, ListsAsked, ListsFresh, ListsFailed> reading_;
+  std::optional<uint64_t> said_;  // the lists' revision Relay last said; none: unknown
+  std::optional<uint64_t> read_;  // ... and the one of those read
+  std::string etag_;
+  Target listsOf_;  // rows contain absolute links, even when the revision hasn't changed
+  std::shared_ptr<const deovr::Lists> lists_;
   Clock::duration retryGap_ = kRetryFirstGap;
   Clock::time_point sendAt_{}, sentAt_{};
   double slept_ = 0;
@@ -618,8 +719,11 @@ void Worker::post(RelayLink::Event event) {
 void Worker::disconnect() {
   socket_.close();
   details_.cancel();
+  listsDropped();
   std::lock_guard lock(s_.mutex);
   s_.relayId.clear();
+  s_.search.reset();
+  s_.press.reset();
 }
 
 void Worker::select(const std::string& id, Clock::time_point now) {
@@ -627,6 +731,7 @@ void Worker::select(const std::string& id, Clock::time_point now) {
   const auto pc = std::find_if(found.begin(), found.end(), [&](const Target& t) { return t.id == id; });
   if (!id.empty() && !store_.pairing(id) && pc == found.end()) return;
   disconnect();
+  clearLists();
   selected_ = id;
   autoPair_ = false;
   store_.select(id);
@@ -835,6 +940,7 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     l.target.name = store_.pairing(l.target.id)->name;
     l.phase = Linked::Phase::Up;
     l.upAt = now;
+    listsSaid(l, revisionOf(m));
     {
       std::lock_guard lock(s_.mutex);
       s_.relayId = l.target.id;
@@ -848,23 +954,7 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
   } else if (l.phase != Linked::Phase::Up) {
     return;
   } else if (type == "open") {
-    const std::string url = text(m, "video_url"), request = text(m, "request");
-    bool locked;
-    {
-      std::lock_guard lock(s_.mutex);
-      locked = s_.refuse;
-    }
-    // The token goes only to Relay's own address.
-    const std::string own = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/";
-    if (locked) {
-      details_.cancel();
-      post(RelayLink::Opened{request, deovr::Unplayable{"locked", {}, {}}});
-    } else if (url.rfind(own, 0) != 0) {
-      std::printf("Relay: an open refused (not at Relay's address)\n");
-      post(RelayLink::Opened{request, deovr::Unplayable{"failed", {}, {}}});
-    } else {
-      if (paired) details_.ask(url, paired->token, request);
-    }
+    openAsked(l, text(m, "video_url"), text(m, "request"));
   } else if (type == "control") {
     RelayLink::Control c;
     if (const auto v = m.find("playerState"); v != m.end() && v->is_number_integer()) {
@@ -883,8 +973,167 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     if (const auto v = m.find("seconds"); v != m.end() && v->is_number() && v->get<double>() > 0)
       n.seconds = v->get<double>();
     if (!n.id.empty()) post(std::move(n));
+  } else if (type == "lists") {
+    if (const std::optional<uint64_t> revision = revisionOf(m)) listsSaid(l, revision);
   }
-  // lists (A5's), and anything else: not for this version.
+  // Anything else: not for this version.
+}
+
+// A pushed open and a card press replace the previous lookup. Only
+// Relay's own origin gets the token. Inline details need no request.
+void Worker::openAsked(const Linked& l, const std::string& url, const std::string& request,
+                       std::optional<uint64_t> press, const std::string& own) {
+  bool locked;
+  {
+    std::lock_guard lock(s_.mutex);
+    locked = s_.refuse;
+  }
+  details_.cancel();
+  const std::string origin = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/";
+  if (locked) {
+    post(RelayLink::Opened{request, deovr::Unplayable{"locked", {}, {}}, press});
+  } else if (!own.empty()) {
+    const std::string issuer = kIssuerPrefix + l.target.id;
+    post(RelayLink::Opened{request, deovr::readDetails(own, issuer, s_.decodes.codecs), press});
+  } else if (url.rfind(origin, 0) != 0) {
+    std::printf("Relay: an open refused (not at Relay's address)\n");
+    post(RelayLink::Opened{request, deovr::Unplayable{"failed", {}, {}}, press});
+  } else {
+    if (const Pairing* p = store_.pairing(l.target.id)) details_.ask(url, p->token, request, press);
+  }
+}
+
+// A card pressed: its details asked for as an open's are, without a
+// request (the PC didn't ask), or read from the row itself. A newer press
+// replaces it.
+void Worker::takePress(const Linked* l) {
+  std::optional<RelayLink::Shared::Press> press;
+  {
+    std::lock_guard lock(s_.mutex);
+    press = std::exchange(s_.press, std::nullopt);
+  }
+  if (!press) return;
+  const uint64_t number = press->number;
+  if (!l || l->phase != Linked::Phase::Up) {
+    post(RelayLink::Opened{{}, deovr::Unplayable{"unreachable", {}, {}}, number});
+    return;
+  }
+  openAsked(*l, press->details, {}, number, press->own);
+}
+
+// Words typed into the page's search, sent once each.
+void Worker::takeSearch() {
+  std::optional<std::string> words;
+  {
+    std::lock_guard lock(s_.mutex);
+    words = std::exchange(s_.search, std::nullopt);
+  }
+  if (!words) return;
+  const json search = {{"type", "search"}, {"text", *words}};
+  std::printf("Relay: search sent\n");
+  if (!socket_.send(search.dump(-1, ' ', false, json::error_handler_t::replace)))
+    lose("it stopped answering", Clock::now());
+}
+
+void Worker::clearLists() {
+  listsOf_ = {};
+  listsGet_.cancel();
+  lists_.reset();
+  read_.reset();
+  etag_.clear();
+  reading_ = ListsStale{};
+  publishLists();
+}
+
+// What Relay said of its lists' revision (none: it didn't). Lists
+// of another PC are dropped; read ones older than said are stale.
+void Worker::listsSaid(const Linked& l, std::optional<uint64_t> revision) {
+  said_ = revision;
+  if (listsOf_.id != l.target.id || listsOf_.address != l.target.address || listsOf_.port != l.target.port) {
+    clearLists();
+    listsOf_ = l.target;
+    return;
+  }
+  if (!std::holds_alternative<ListsAsked>(reading_)) {
+    if (revision && revision == read_) reading_ = ListsFresh{};
+    else reading_ = ListsStale{};
+    publishLists();
+  }
+}
+
+void Worker::listsDropped() {
+  if (!std::holds_alternative<ListsAsked>(reading_)) return;
+  listsGet_.cancel();
+  reading_ = ListsStale{};
+  publishLists();
+}
+
+void Worker::readLists(const Linked& l, Clock::time_point now) {
+  bool shown;
+  {
+    std::lock_guard lock(s_.mutex);
+    shown = s_.listsShown;
+  }
+  if (!shown) {
+    listsDropped();
+    return;
+  }
+  const ListsFailed* failed = std::get_if<ListsFailed>(&reading_);
+  if (!(std::holds_alternative<ListsStale>(reading_) || (failed && now >= failed->again))) return;
+  const Pairing* p = store_.pairing(l.target.id);
+  if (!p) return;
+  const std::string url = "http://" + l.target.address + ":" + std::to_string(l.target.port) + "/deovr";
+  listsGet_.ask(url, p->token, kListsTimeoutMs, kMaxLists, lists_ ? etag_ : std::string());
+  reading_ = ListsAsked{said_};
+  publishLists();
+}
+
+// The lists' answer, read here (off the frame loop's thread).
+void Worker::takeLists(Clock::time_point now) {
+  std::optional<Get::Answer> a = listsGet_.take();
+  if (!a) return;
+  const std::optional<uint64_t> asked = std::get<ListsAsked>(reading_).said;
+  std::optional<deovr::Lists> read;
+  if (a->result == CURLE_OK && a->status == 200) read = deovr::readLists(a->body);
+  if (a->result == CURLE_OK && a->status == 304 && lists_) {
+    std::printf("Relay: the lists are unchanged\n");
+  } else if (read) {
+    read_ = read->revision;
+    etag_ = a->etag;
+    lists_ = std::make_shared<const deovr::Lists>(std::move(*read));
+    std::printf("Relay: %zu lists read\n", lists_->lists.size());
+  } else {
+    if (a->result != CURLE_OK)
+      std::printf("Relay: the lists didn't come (%s)\n", curl_easy_strerror(a->result));
+    else
+      std::printf("Relay: the lists were refused (HTTP %ld, or not lists)\n", a->status);
+    reading_ = ListsFailed{now + kListsAgain};
+    publishLists();
+    return;
+  }
+  // Said to have changed again while they were asked for: stale again.
+  // Else they are what was said (a revision said that the answer doesn't
+  // carry isn't asked for again and again).
+  if (said_ && said_ != asked && said_ != read_) {
+    reading_ = ListsStale{};
+  } else {
+    if (read_) said_ = read_;
+    reading_ = ListsFresh{};
+  }
+  publishLists();
+}
+
+void Worker::publishLists() {
+  using Reading = RelayLists::Reading;
+  const Reading reading = std::holds_alternative<ListsAsked>(reading_)    ? Reading::Reading
+                          : std::holds_alternative<ListsFailed>(reading_) ? Reading::Failed
+                          : lists_                                        ? Reading::Read
+                                                                          : Reading::NotYet;
+  std::lock_guard lock(s_.mutex);
+  if (s_.lists.reading == reading && s_.lists.lists == lists_) return;
+  s_.lists.reading = reading;
+  s_.lists.lists = lists_;
+  ++s_.lists.generation;
 }
 
 void Worker::sendStatus(Linked& l) {
@@ -928,8 +1177,13 @@ void Worker::serve(Linked& l, Clock::time_point now) {
       // Once a second while a video is open; else on changes alone.
       sendAt_ = open ? now + kSendEvery : Clock::time_point::max();
     }
+    multi_.perform({&details_.get(), &listsGet_});
     if (std::optional<RelayLink::Opened> o = details_.take(kIssuerPrefix + l.target.id, s_.decodes.codecs))
       post(std::move(*o));
+    takeSearch();
+    if (!std::holds_alternative<Linked>(state_)) return;
+    takeLists(now);
+    readLists(l, now);
   }
 }
 
@@ -942,6 +1196,10 @@ Clock::time_point Worker::nextWake(Clock::time_point now) const {
     next = std::max(now, std::min({l->pingAt, l->heardAt + kSilence}));
     if (l->phase == Linked::Phase::Code) next = std::min(next, l->codeAt + kCodeLimit);
     if (l->phase == Linked::Phase::Up && sendAt_ != Clock::time_point::max()) next = std::min(next, sendAt_);
+    if (const ListsFailed* f = std::get_if<ListsFailed>(&reading_); f && l->phase == Linked::Phase::Up) {
+      std::lock_guard lock(s_.mutex);
+      if (s_.listsShown) next = std::min(next, std::max(now, f->again));
+    }
   } else if (const Waiting* w = std::get_if<Waiting>(&state_)) {
     next = std::min(next, w->retryAt);
   } else {
@@ -957,6 +1215,7 @@ void Worker::run() {
   while (!s_.quit) {
     Clock::time_point now = Clock::now();
     takeAsked(now);
+    takePress(std::get_if<Linked>(&state_));
     // After a sleep: the connection proved at once, the next try made now.
     if (const double asleep = slept(); asleep - slept_ > 3) {
       slept_ = asleep;
@@ -991,7 +1250,7 @@ void Worker::run() {
     if (linked)
       fds[count++] = {socket_.fd(),
                       static_cast<short>(CURL_WAIT_POLLIN | (socket_.waitingToSend() ? CURL_WAIT_POLLOUT : 0)), 0};
-    curl_multi_poll(details_.multi(), fds, count, timeout < 0 ? 60000 : timeout, nullptr);
+    curl_multi_poll(multi_.handle, fds, count, timeout < 0 ? 60000 : timeout, nullptr);
     if (fds[0].revents) {
       uint64_t n;
       if (::read(s_.wake, &n, sizeof n) < 0) {
@@ -1022,6 +1281,7 @@ void Worker::run() {
   }
   socket_.close();
   details_.cancel();
+  listsGet_.cancel();
   browser_.close();
 }
 

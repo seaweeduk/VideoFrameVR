@@ -286,8 +286,8 @@ struct MenuViewRows {
 };
 
 // Shown on one page only, which compares them itself (Menu::PageKind's
-// update): Video settings' Display, Focus, the Library's banner, and the
-// PIN's page.
+// update): Video settings' Display, Focus, the Library's banner, the PIN's
+// page and the Relay page.
 struct MenuViewPage {
   std::string decoder, hwPixelFormat;  // Info: decoder and its underlying picture format
   bool spatialActive = false;  // the mixer has accepted audio
@@ -313,6 +313,13 @@ struct MenuViewPage {
   FocusView focus;  // stereo focus of the running video
   bool motionEmulation = true;  // global: head translation emulation (motion.h)
   int motionDistance = 200;     // ... cm
+  // The Relay page: Relay's lists (RelayLink's, by
+  // pointer: MenuViewCopies); the card pressed whose video is on its way
+  // (its item id), if any, or why it can't be played (`relayFailure`);
+  // and how many such videos were opened.
+  const RelayLists* relayLists = defaultShown<RelayLists>();
+  std::string relayPressed, relayFailure;
+  uint64_t relayOpened = 0;
 };
 
 // A live stream's band (PlaybackSession::fill()): the seek bar over what its
@@ -362,17 +369,20 @@ struct MenuViewCopies {
   StashSettings stash;
   ControlMap controls;
   GestureMap gestures;
+  RelayLists relayLists;
   // `view` pointed at these.
   void point(MenuView& view) {
     view.stash = &stash;
     view.controls.map = &controls;
     view.controls.gestures = &gestures;
+    view.relayLists = &relayLists;
   }
   // `view`'s taken (where they changed), and `view` pointed at these.
   void take(MenuView& view) {
     if (*view.stash != stash) stash = *view.stash;
     if (*view.controls.map != controls) controls = *view.controls.map;
     if (*view.controls.gestures != gestures) gestures = *view.controls.gestures;
+    if (*view.relayLists != relayLists) relayLists = *view.relayLists;
     point(view);
   }
 };
