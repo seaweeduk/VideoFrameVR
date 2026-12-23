@@ -106,6 +106,6 @@ class StreamSwitch {
   void publish(bool newChoices = false);
   void originalOnly(const VideoPlayer& player);
   void joinedPart(const VideoPlayer& player);
-  Update reject(VideoPlayer& player, MovieTvError error);
+  Update reject(VideoPlayer& player, MovieTvError error, double now);
   Update adopt(VideoPlayer& player, PreparedStream& next);
 };
