@@ -30,11 +30,10 @@ void StashPages::drawIcon(cairo_t* cr, StashIcon icon, double cx, double cy, dou
   cairo_new_path(cr);
   stroke24(cr, cx, cy, s, rgba);
   switch (icon) {
-    // Drawn as the menu's own icons, at Stash's pages' stroke.
     case StashIcon::Stash:
-      Menu::Impl::iconPath24(cr, Menu::Impl::Icon::Layers);
-      cairo_stroke(cr);
+      Menu::Impl::drawIcon(cr, Icon::Stash, 12, 12, 24, 1, 1, 1, rgba[3]);
       break;
+    // Drawn as the menu's own icons, at Stash's pages' stroke.
     case StashIcon::Scenes:
       Menu::Impl::iconPath24(cr, Menu::Impl::Icon::Film);
       cairo_stroke(cr);

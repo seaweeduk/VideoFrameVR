@@ -409,9 +409,9 @@ void Menu::Impl::drawBrowser(cairo_t* cr) {
     drawGroups(cr);
     if (relaySettingsShown()) RelayPages::drawMarks(*this, cr);
     if (controlsShown()) drawControls(cr);
-    if (page_ == Page::Settings && settingsPages_.section == SettingsSection::MovieTv &&
+    if (page_ == Page::Settings && settingsPages_.section == SettingsSection::MediaServers &&
         settingsPages_.panel == SettingsPanel::Sections)
-      drawMovieTvSettings(cr);
+      drawServerSettings(cr);
   }
 
   drawButtons(cr, kBrowser);

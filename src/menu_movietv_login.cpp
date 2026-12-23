@@ -79,7 +79,7 @@ void Menu::Impl::MovieTvPages::Login::syncRelink(Impl& m, const View& view) {
   }
   const auto& target = *view.relink;
   if (target.form ? form.relink == target.form->id : form.server == target.id) return;
-  const auto* server = state.selectSaved(view, target.id);
+  const auto* server = selectSaved(m.settingsPages_.servers, view, target.id);
   if (!server) return;
   state.service = server->service;
   state.shownAdded.reset();
@@ -94,6 +94,18 @@ void Menu::Impl::MovieTvPages::Login::syncRelink(Impl& m, const View& view) {
 
 void Menu::Impl::MovieTvPages::Login::sync(Impl& m, const View& view) {
   auto& state = m.settingsPages_.movieTv;
+  const auto* added = std::get_if<View::Added>(&view.setup);
+  if (!added) state.shownAdded.reset();
+  const auto panel = m.settingsPages_.panel;
+  const auto* managed = m.settingsPages_.servers.managed();
+  // A completed sign-in stays in the view until cancelled. A library shortcut
+  // or its editor can already have selected a different server.
+  if ((panel != SettingsPanel::Sections && panel != SettingsPanel::MovieTvLogin) ||
+      (panel == SettingsPanel::Sections && m.dialog_ != Dialog::None && m.dialog_ != Dialog::MovieTv) ||
+      (added && managed && std::holds_alternative<ServerKind>(managed->id) && state.form.step == Form::Idle)) {
+    if (added) state.shownAdded = added->id;
+    return;
+  }
   auto& form = state.form;
   if (form.step == Form::Rename) {
     if (std::none_of(view.servers.begin(), view.servers.end(), [&](const auto& s) { return s.id == form.server; }))
@@ -102,8 +114,13 @@ void Menu::Impl::MovieTvPages::Login::sync(Impl& m, const View& view) {
   }
   const auto& setup = view.setup;
   syncRelink(m, view);
-  if (std::holds_alternative<View::Added>(setup)) {
+  if (added) {
     if (form.step != Form::Idle) close(m);
+    if (state.shownAdded != added->id && selectSaved(m.settingsPages_.servers, view, added->id)) {
+      state.shownAdded = added->id;
+      m.openList_.close();
+      m.pageScroll_ = 0;
+    }
     return;
   }
   // An external request has no visible service until its first result.

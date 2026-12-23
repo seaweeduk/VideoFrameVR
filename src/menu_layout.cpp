@@ -7,6 +7,7 @@
 #include "menu_setup.h"
 #include "menu_sources.h"
 #include "menu_stash.h"
+#include "stash.h"
 #include "value_adjust.h"
 
 #include <algorithm>
@@ -161,7 +162,7 @@ void Menu::Impl::showPage(Page page) {
     settingsPages_.videoSection = view_.currentFile.empty() && picked == VideoSection::ThisVideo
                                       ? VideoSection::Display : picked;
   }
-  // Settings opens on General (showStashSettings(): on Stash).
+  // Shortcuts can select a different section after opening Settings.
   if (page == Page::Settings && page_ != page) settingsPages_.section = SettingsSection::General;
   // A change's notice on the Controls page is for the visit it was made in.
   if (controls_) controls_->notice.reset();
@@ -171,9 +172,7 @@ void Menu::Impl::showPage(Page page) {
   network_.form = {};
   navigation_.placeRename.reset();
   settingsPages_.presetChange.end();
-  // The panels typed into go with the keyboard; the send panel once Stash
-  // sees the page left (StashPages::update()).
-  if (settingsPages_.panel != SettingsPanel::SendPanel) settingsPages_.panel = SettingsPanel::Sections;
+  settingsPages_.panel = SettingsPanel::Sections;
   settingsPages_.scriptAddress.clear();
   // The user's presets as they are now (a file may have been copied in).
   if (page == Page::VideoSettings) queueCommand({MenuCommand::ListUserPresets});
@@ -184,6 +183,7 @@ void Menu::Impl::showPage(Page page) {
 }
 
 void Menu::Impl::openDialog(Dialog dialog, const std::string& path, const std::string& error) {
+  if (dialog_ != Dialog::None && dialog_ != dialog) closeDialog();
   dialog_ = dialog;
   dialogPath_ = path;
   dialogError_ = error;
@@ -192,6 +192,8 @@ void Menu::Impl::openDialog(Dialog dialog, const std::string& path, const std::s
 }
 
 void Menu::Impl::closeDialog() {
+  if (dialog_ == Dialog::ConfirmLibrary) settingsPages_.pendingServer = {};
+  if (dialog_ == Dialog::StashReview && stash_) stash_->closeSend();
   dialog_ = Dialog::None;
   dirty_ = true;
 }
@@ -206,6 +208,10 @@ void Menu::Impl::layoutDialog() {
     return MenuCommand{};
   };
   if (dialog_ == Dialog::MovieTv) return MovieTvPages::Login::dialog(*this);
+  if (dialog_ == Dialog::ConfirmLibrary) return StashPages::confirmServer(*this);
+  if (dialog_ == Dialog::StashReview) return StashPages::reviewSend(*this);
+  if (dialog_ == Dialog::StashDisplay || dialog_ == Dialog::StashFolders || dialog_ == Dialog::StashSend)
+    return StashPages::layoutOptions(*this);
   if (dialog_ == Dialog::WhatsNew) {  // its own size, its notes scrolling
     layoutWhatsNew();
     return;

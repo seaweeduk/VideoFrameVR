@@ -214,18 +214,18 @@ void useServer(StashSettings& inUse, std::vector<StashSettings>& others, ServerK
       others.erase(it);
       break;
     }
-  next.enabled = inUse.enabled;
-  next.card = inUse.card;
+  next.enabled = std::exchange(inUse.enabled, false);
+  next.card = std::exchange(inUse.card, false);
   others.push_back(std::move(inUse));
   inUse = std::move(next);
 }
 
-bool serverSetUp(const StashSettings& inUse, const std::vector<StashSettings>& others,
-                 ServerKind kind) {
-  if (inUse.kind == kind) return !inUse.url.empty();
-  return std::any_of(others.begin(), others.end(), [kind](const StashSettings& s) {
-    return s.kind == kind && !s.url.empty();
-  });
+const StashSettings* savedServer(const StashSettings& inUse, const std::vector<StashSettings>& others,
+                                 ServerKind kind) {
+  if (inUse.kind == kind) return inUse.url.empty() ? nullptr : &inUse;
+  for (const StashSettings& other : others)
+    if (other.kind == kind && !other.url.empty()) return &other;
+  return nullptr;
 }
 
 bool readServerSetting(const std::string& key, const std::string& value, StashSettings& s) {

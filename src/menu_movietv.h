@@ -80,6 +80,11 @@ struct Menu::Impl::MovieTvPages {
   };
   static void sources(Impl& m, std::vector<NavSource>& out);
   static void show(Impl& m, const std::string& serverId);
+  static const MovieTvView::Server* selectSaved(MediaServersPage& page, const MovieTvView& view,
+                                                const std::string& id);
+  static void serverChoices(Impl& m, std::vector<Tile>& choices);
+  static void savedRow(Impl& m, GroupLayout& group, const MovieTvView::Server& server, bool selected);
+  static void manageServer(Impl& m, PageLayout& page, const MovieTvView::Server& server);
   static Action relink(Impl& m, const std::string& serverId, const MovieTvAbilities& can);
   static void start(Impl& m, const MovieTvView::Server& server);
   static void changed(Impl& m);

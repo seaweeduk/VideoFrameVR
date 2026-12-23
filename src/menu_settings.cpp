@@ -16,11 +16,9 @@
 //   General: the menu and its colour, the view, playback, the app lock
 //   (menu_app_lock.cpp), subtitles, Help.
 //   Controls: what the controllers' buttons do (menu_controls.cpp).
-//   Stash / XBVR: which media server is used, its server and folders, how
-//   it syncs, and sending to it (menu_stash_settings.cpp).
-//   Funscripts: played on a device through Intiface (menu_scripts.cpp).
+//   Media servers: add a server or manage a saved connection.
 //   Relay: pairing and choosing a PC.
-//   Movie and TV servers: sign-in and saved servers (menu_movietv_settings.cpp).
+//   Funscripts: played on a device through Intiface (menu_scripts.cpp).
 // Video settings (menu_video_settings.cpp) and stereo focus (menu_focus.cpp)
 // are tabs of the playback strip and show without the sources column. The
 // page never scrolls (the debug fit check says where it would).
@@ -81,11 +79,11 @@ const Menu::Impl::PageText* Menu::Impl::pageText() const {
 
 void Menu::Impl::leaveSettings(Impl& m) {
   StashPages::leaveSettings(m);
-  if (m.settingsPages_.section == SettingsSection::MovieTv) m.leaveMovieTvSettings();
+  if (m.settingsPages_.section == SettingsSection::MediaServers) m.leaveMediaServers();
 }
 
 void Menu::Impl::layoutSettings() {
-  if (settingsPages_.section == SettingsSection::MovieTv)
+  if (settingsPages_.section == SettingsSection::MediaServers)
     MovieTvPages::Login::sync(*this, *view_.movieTv);
   switch (settingsPages_.panel) {
     case SettingsPanel::MovieTvLogin:
@@ -98,9 +96,6 @@ void Menu::Impl::layoutSettings() {
       if (!stashMenu_) break;
       StashPages::layoutServerEditor(*this);
       return;
-    case SettingsPanel::SendPanel:
-      if (stashMenu_ && StashPages::layoutSendPanel(*this)) return;
-      break;
     case SettingsPanel::Sections:
       break;
   }
@@ -110,18 +105,23 @@ void Menu::Impl::layoutSettings() {
   layoutSettingsSection(settingsPages_.section);
 }
 
-void Menu::Impl::showStashSettings() {
+void Menu::Impl::showStashSettings(bool folders) {
   showPage(Page::Settings);
-  settingsPages_.section = SettingsSection::Stash;
+  settingsPages_.section = SettingsSection::MediaServers;
+  if (view_.stash->url.empty()) {
+    settingsPages_.servers.addServer();
+  } else {
+    settingsPages_.servers.manage(view_.stash->kind);
+    if (folders) openDialog(Dialog::StashFolders, "");
+  }
 }
 
-void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash) {
+void Menu::Impl::layoutSettingsSection(SettingsSection section) {
   const Strings& t = text();
   PageLayout page(*this, t.settings);
   // By SettingsSection, in its order.
-  std::vector<std::string> names{t.general, t.controlsPage.section, mediaServerNames(), t.scripts.group,
-                                 t.relay.section};
-  if (!view_.movieTv->services.empty()) names.push_back(t.movieTv.mediaServers);
+  const std::vector<std::string> names{t.general, t.controlsPage.section, t.movieTv.mediaServers,
+                                       t.relay.section, t.scripts.group};
   page.sections(names, static_cast<int>(section), [this](int i) {
     if (static_cast<int>(settingsPages_.section) != i) leaveSettings(*this);
     if (controls_) controls_->notice.reset();
@@ -129,16 +129,12 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section, const StashSetti
     openList_.close();
     dirty_ = true;
   });
-  if (section == SettingsSection::MovieTv) {
-    layoutMovieTvSettings(page);
+  if (section == SettingsSection::MediaServers) {
+    layoutMediaServers(page);
     return;
   }
   if (section == SettingsSection::Controls) {
     layoutControls(page);
-    return;
-  }
-  if (section == SettingsSection::Stash) {
-    StashPages::layoutSettings(*this, page, stash ? *stash : StashPages::settingsShown(*this));
     return;
   }
   if (section == SettingsSection::Scripts) {
@@ -519,14 +515,21 @@ void Menu::Impl::checkSettingsFit() {
   openList_.close();
   fitCase_ = " (General, every row)";
   layoutSettingsSection(SettingsSection::General);
-  // Stash: on and connected, every state and folder line at its longest,
-  // named as one in use is (not every kind's name, as while none is).
-  const std::string named = serverNameShown();
-  setServerName(mediaServers().front()->name());
-  const StashSettingsShown fullest = StashPages::fullestSettings();
-  fitCase_ = " (Stash, every row)";
-  layoutSettingsSection(SettingsSection::Stash, &fullest);
-  setServerName(named);
+  // The connected library's details, without disturbing the current selection.
+  {
+    auto servers = std::exchange(settingsPages_.servers, {});
+    StashSettings sample;
+    sample.enabled = true;
+    sample.url = "https://server.example.com:9999";
+    settingsPages_.servers.manage(sample.kind);
+    fitCase_ = " (Media servers, every row)";
+    PageLayout page(*this, text().settings);
+    StashSettingsShown shown;
+    shown.connected = shown.firstSync = true;
+    shown.state = text().stashSetup.connecting;
+    StashPages::manageServer(*this, page, sample, shown);
+    settingsPages_.servers = std::move(servers);
+  }
   // Funscripts: on, an address, the longest state.
   v.scripts.enabled = true;
   v.scripts.address = "192.168.100.200:12345";

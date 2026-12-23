@@ -12,44 +12,7 @@ struct MovieTvSettings {
   static const char* modeName(MovieTvMode mode);
   std::string service;
   std::optional<std::string> shownAdded;
-  struct List {};
-  struct Manage {
-    std::string id;
-    bool confirming = false;
-  };
-  struct Add {};
-  std::variant<List, Manage, Add> panel;
-  static constexpr size_t kPerPage = 4;
-  size_t page = 0;
-
-  void showList(size_t next) {
-    page = next;
-    panel = List{};
-  }
-  void addServer() { panel = Add{}; }
-
-  const MovieTvView::Server* selectSaved(const MovieTvView& view, const std::string& id) {
-    for (size_t i = 0; i < view.servers.size(); ++i) {
-      if (view.servers[i].id != id) continue;
-      page = i / kPerPage;
-      panel = Manage{view.servers[i].id};
-      return &view.servers[i];
-    }
-    return nullptr;
-  }
-
-  struct Rule { double x, y, w; };
-  struct Heading { double x, y, w; std::string text; };
-  struct ServerRow {
-    double x, y, w, textWidth;
-    std::string service, name, detail;
-    enum Status { Idle, Online, Busy, Failed, Picker } status;
-    bool selected;
-  };
   struct Shown {
-    std::vector<Rule> rules;
-    std::vector<Heading> headings;
-    std::vector<ServerRow> rows;
     std::vector<double> dialogRows;
     double codeTop = 0;
   } shown;

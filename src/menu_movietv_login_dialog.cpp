@@ -52,20 +52,8 @@ auto Menu::Impl::MovieTvPages::Login::Sheet::dismiss() -> Button {
 }
 
 void Menu::Impl::MovieTvPages::Login::Sheet::title(const std::string& text) {
-  box.title(text, serviceIcon(service.id));
-  box.room(10, [&m = m](double x, double, double w) {
-    auto& title = m.dialogShown_.texts.front();
-    title.w -= 64;
-    auto close = m.iconButton(Icon::Close, [&m] { return cancel(m); });
-    close.panel = kBrowser;
-    close.popup = close.bare = true;
-    close.tooltip = m.text().whatsNew.close;
-    close.w = close.h = kit::kDialogButtonH;
-    close.radius = kit::kCorner;
-    close.x = x + w - close.w;
-    close.y = title.y + (title.h - close.h) / 2;
-    m.buttons_.push_back(std::move(close));
-  });
+  box.title(text, serviceIcon(service.id), [&m = m] { return cancel(m); });
+  box.room(10);
 }
 
 void Menu::Impl::MovieTvPages::Login::Sheet::row(const std::string& name, const std::string& detail,

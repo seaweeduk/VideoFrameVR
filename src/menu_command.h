@@ -66,7 +66,7 @@ struct MenuCommand {
               // Stash (docs/stash.md): on or off, its server, its switches,
               // its folders here, Sync now, and the format the Scenes page
               // shows. UseServer: which kind of media server is used, or none.
-              UseServer, SetStashServer, SetStashFolders, ToggleStashCovers, ToggleStashTitles,
+              UseServer, ForgetServer, SetStashServer, SetStashFolders, ToggleStashCovers, ToggleStashTitles,
               ToggleStashMalePerformers, SyncStash, SetStashFormat,
               ToggleStashWriteBack, SetStashSections, SetStashScenesSort, SetStashPerformersSort,
               SetStashStudiosSort, SetLanguage, DownloadReleaseUpdate,
@@ -168,7 +168,7 @@ struct MenuCommand {
   // screen setting 0..100, Packing (SetPacking), the flat screen's distance
   // and height in centimeters, its curve in percent, StashFormat
   // (SetStashFormat), PerformancePreset (ApplyPreset), ServerKind
-  // (SetStashServer, SetupStash; UseServer, -1 for none), Recenter: 1 at
+  // (SetStashServer, SetupStash, ForgetServer; UseServer, -1 for none), Recenter: 1 at
   // once, 0 after two seconds to look where the front should be, an accent.h
   // preset or kAccentCustom (SetAccent, SetPointerColour), hue degrees
   // (SetAccentHue, SetPointerHue)

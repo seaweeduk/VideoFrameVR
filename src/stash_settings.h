@@ -136,9 +136,9 @@ struct StashSettings {
 // `kind`'s setup made the one in use, the one it replaces put with the
 // others as it is. A kind never set up starts from the defaults.
 void useServer(StashSettings& inUse, std::vector<StashSettings>& others, ServerKind kind);
-// Whether `kind` has a server set up, in use or not.
-bool serverSetUp(const StashSettings& inUse, const std::vector<StashSettings>& others,
-                 ServerKind kind);
+// The saved setup for `kind`, even when off, or null without an address.
+const StashSettings* savedServer(const StashSettings& inUse, const std::vector<StashSettings>& others,
+                                 ServerKind kind);
 
 // settings.conf's media server lines, read in any order: `stash` (on, with
 // the first kind, as builds from before there were kinds wrote it),

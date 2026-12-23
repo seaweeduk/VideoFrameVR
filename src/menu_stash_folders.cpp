@@ -68,7 +68,7 @@ void Menu::Impl::updateStashFolders() {
     const auto& found = stash_->folderCheck() ? stash_->folderFinder().foundFor(f.folder) : none;
     if (!found.empty()) {
       queueStashFolders(stash_->foldersWith(f.folder, {found.front().pathFrom, found.front().pathTo}));
-      showStashSettings();  // which stops choosing
+      showStashSettings(true);  // which stops choosing
     } else {
       f.pick = Pick::NotThere;
     }
@@ -152,21 +152,33 @@ double Menu::Impl::layoutStashFolderChoice() {
     add(t.playFromServer, false, [this] {
       const MenuCommand c = stash_ ? stashFolders(stash_->foldersWithout(stashFolders_.folder))
                                    : MenuCommand{};
-      showStashSettings();
+      showStashSettings(true);
       return c;
     });
   add(strings().cancel, false, [this] {
-    showStashSettings();  // which stops choosing
+    showStashSettings(true);  // which stops choosing
     return MenuCommand{};
   });
   return right - 16;
 }
 
-// The Folders rows, once a sync has listed Stash's library folders: one per
-// folder with scenes, named above its field when there are several; the
-// field says where its videos play from here, or that they play from Stash,
-// with Change… or Choose…; under it what isn't as chosen, and the other
-// places its videos were found in, with Use.
+// The details panel needs just the count. Build suggestions only in the dialog.
+std::string StashPages::folderSummary(Impl& m) {
+  const auto& t = strings().stashSetup;
+  const auto* c = catalog(m);
+  if (!c) return t.streamingOnly;
+  const auto& s = *m.view_.stash;
+  const auto& folders = c->folders();
+  const int linked = std::count_if(folders.begin(), folders.end(), [&](const StashCatalogFolder& row) {
+    if (row.listed * 2 < row.scenes) return false;
+    if (!row.folder.empty()) return !s.localPath(row.folder).empty();
+    const auto* map = mappingOf(s, row.folder, row.samples);
+    return map && !map->to.empty();
+  });
+  return linked ? stashPrinted(t.linkedFolders, linked, static_cast<int>(folders.size())) : t.streamingOnly;
+}
+
+// Show where each folder plays from and any other places its videos were found.
 void StashPages::shownFolders(Impl& m, StashSettingsShown& shown) {
   const StashFoldersStrings& tf = strings().stashFolders;
   const StashSettings& s = *m.view_.stash;

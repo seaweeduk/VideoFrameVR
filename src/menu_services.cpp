@@ -123,15 +123,20 @@ void MenuServices::signInStash(const std::shared_ptr<std::promise<StashSignIn>>&
     StashSignIn r;
     r.host = stashHost(url);
     r.kind = kind;
+    r.ok = !moved;
     if (moved) {
       const FoundServer found = findServer(url, unverified, kind, true);
       r.kind = found.kind;
-      if (const auto* answered = std::get_if<FoundServer::Answered>(&found.result))
+      if (const auto* answered = std::get_if<FoundServer::Answered>(&found.result)) {
+        r.ok = true;
         r.url = answered->url;
-      else
-        r.untrusted = std::get<FoundServer::Missed>(found.result).untrusted;
+        r.needsSignIn = answered->answer == MediaClient::Answer::NeedsSignIn;
+      } else {
+        const auto& missed = std::get<FoundServer::Missed>(found.result);
+        r.untrusted = missed.untrusted;
+        r.error = missed.error;
+      }
     }
-    r.ok = !r.untrusted;
     if (r.ok && !password.empty() && mediaServer(r.kind).abilities().signIn) {
       const std::unique_ptr<MediaClient> client =
           mediaServer(r.kind).client(r.url.empty() ? url : r.url, std::string(), unverified);
