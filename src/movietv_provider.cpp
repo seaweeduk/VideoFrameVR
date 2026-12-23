@@ -58,6 +58,9 @@ std::shared_ptr<const SubtitleSearch> bindSubtitles(const MovieTvAbilities& abil
                                                    const MovieTvPlay& play, const MovieTvVersion& version,
                                                    Find find, DirectSubtitles direct = {}) {
   using Item = MovieTvItem::Type;
+  // A viewer-level pick addresses the title, not a particular cut.
+  if (abilities.subtitles == MovieTvAbilities::Subtitles::ViewerSelection && title.versions.size() != 1)
+    return {};
   const auto* item = title.playItem(version);
   if (!item || item->id != play.item || (item->type != Item::Movie && item->type != Item::Episode) ||
       version.parts.size() != 1) return {};
@@ -214,7 +217,13 @@ std::optional<InitialTracks> tracksFor(const MovieTvPart& part, StreamRequest& r
   }
   std::optional<std::string> failed;
   if (!select(Type::Subtitle, selection.subtitle, false)) {
-    if (!request.subtitleChosen || !request.restored.subtitle) return {};
+    // A bad on-demand default must not prevent opening the video.
+    // Explicit picks stay strict. The caller checks refusal and cancellation.
+    const bool optional = !copy && !request.subtitleChosen &&
+        std::any_of(part.tracks.begin(), part.tracks.end(), [&](const auto& t) {
+          return t.onDemand && t.id == selection.subtitle;
+        });
+    if (!optional && (!request.subtitleChosen || !request.restored.subtitle)) return {};
     failed = std::move(selection.subtitle);
     request.subtitleChosen = false;
     selection.subtitle = streamDefault(part, Type::Subtitle);
@@ -486,7 +495,17 @@ MovieTvResult<PreparedStream> MovieTvAccess::resolveAgain(const std::string& ite
   if (cancel || disconnected_ || refused) return MovieTvError{Reason::Unreachable};
   auto detail = read(item, cancel);
   if (auto* error = std::get_if<MovieTvError>(&detail)) return *error;
-  const auto& title = std::get<MovieTvTitle>(detail);
+  auto& title = std::get<MovieTvTitle>(detail);
+  // Plex can accept a pick before we receive or validate its bytes. Only
+  // the player's confirmed file may replace the current watch's selection.
+  if (request.viewerPick) {
+    for (auto& version : title.versions) {
+      if (version.id != request.version || version.parts.size() != 1) continue;
+      auto& tracks = version.parts.front().tracks;
+      tracks.erase(std::remove_if(tracks.begin(), tracks.end(), [](const auto& t) { return t.onDemand; }),
+                   tracks.end());
+    }
+  }
   if (title.item.id != item || request.version != original.id) return MovieTvError{Reason::InvalidReply};
   const auto* v = title.version(original.id);
   if (!v) return MovieTvError{Reason::NoVersions};
@@ -628,6 +647,11 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
           if (hit.reference.empty()) return Error::Failed;
           const auto file = direct.fetch ? numericId(hit.reference) : 0;
           if (direct.fetch && !file) return Error::Failed;
+          std::unique_lock lock(owner->decisions_, std::defer_lock);
+          if (!direct.fetch && owner->client_.service().abilities.subtitles == MovieTvAbilities::Subtitles::ViewerSelection) {
+            lock.lock();
+            if (stop || access() != owner) return Error::Expired;
+          }
           auto result = direct.fetch ? direct.fetch(file, stop)
                                      : owner->client_.fetchSubtitle(owner->server_, owner->origin_, current,
                                                                     version->parts.front(), hit, stop);

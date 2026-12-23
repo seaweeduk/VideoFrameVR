@@ -91,7 +91,6 @@ Strings japaneseStrings(const Strings& english) {
   s.subtitleSearch.direct = "OpenSubtitles で検索";
   s.subtitleSearch.sends = "作品 ID と言語を送信します";
   s.subtitleSearch.temporary = "サーバー：今回の再生のみ";
-  s.subtitleSearch.account = "サーバー：アカウントの字幕を変更";
   s.subtitleSearch.download = "OpenSubtitles：1ファイルで1回分消費";
   s.subtitleSearch.loaded = "読み込み済み";
   s.subtitleSearch.previous = "前のページ";

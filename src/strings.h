@@ -1834,7 +1834,6 @@ struct SubtitleSearchStrings {
   const char* direct;
   const char* sends;
   const char* temporary;
-  const char* account;
   const char* download;
   const char* loaded;
   const char* previous;

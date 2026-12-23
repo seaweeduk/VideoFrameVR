@@ -91,7 +91,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.subtitleSearch.direct = "在 OpenSubtitles 上搜索";
   s.subtitleSearch.sends = "将发送影片 ID 和语言";
   s.subtitleSearch.temporary = "服务器：仅用于本次播放";
-  s.subtitleSearch.account = "服务器：更改账号的字幕选择";
   s.subtitleSearch.download = "OpenSubtitles：每个新文件计1次下载";
   s.subtitleSearch.loaded = "已加载";
   s.subtitleSearch.previous = "上一页";

@@ -122,10 +122,10 @@ class VideoPlayer {
   void setLoop(bool loop);
   void selectAudio(int64_t id);
   void selectSubtitle(int64_t id);  // 0 or less: none
-  // Only for files supplied with this load. A trial becomes the selection
-  // for decoder retries only once the player confirms the exact file.
+  // A trial becomes the selection for retries only once the player
+  // confirms the exact file. Attach only to an input without a burn.
   enum class SubtitlePick { Missing, Waiting, Selected, Failed };
-  SubtitlePick pickSubtitle(const SubtitleFile& file);
+  SubtitlePick pickSubtitle(const SubtitleFile& file, bool attach = false);
   void cancelSubtitlePick();
   void clearSubtitle();  // failed retained file, not a viewer's Off choice
   // Seeks never queue behind one still on its way: one asked for meanwhile
@@ -373,7 +373,7 @@ class VideoPlayer {
   void subtitlePickReply(const mpv_event* ev);
   void selectInitialTracks();
   void addSidecarSubtitles();
-  bool submitSubtitle(uint64_t reply, const char** cmd);
+  bool submitSubtitle(uint64_t reply, const char** cmd, std::shared_ptr<const void> backing = {});
   void resetTracks();
   void reload(const PlayerLoad& request);
   void loadMedia(const PlayerLoad& request, double leadIn);
@@ -481,7 +481,8 @@ class VideoPlayer {
   std::vector<TrackSource> trackSources_;
   struct PickingSubtitle {
     uint64_t reply;
-    int64_t id, previous;
+    std::optional<int64_t> id;  // absent until the add reply identifies the new track
+    int64_t previous;
     size_t sidecar;
     double until;
     SubtitlePick state = SubtitlePick::Waiting;
@@ -498,7 +499,11 @@ class VideoPlayer {
   // scene's captions (in memory, titled by their file's name).
   std::future<std::vector<SubtitleFile>> sidecarSubtitles_;
   // One entry per accepted sub-add, even after cancellation or a new pick.
-  std::vector<uint64_t> subtitleAdds_;
+  struct SubtitleAdd {
+    uint64_t reply;
+    std::shared_ptr<const void> backing;  // hold the descriptor even if the next load replaces file_
+  };
+  std::vector<SubtitleAdd> subtitleAdds_;
   // One request per kind. Only its own tagged reply can advance it; an
   // observed track change (including mpv's defaults) never counts as a pick.
   struct Selection {

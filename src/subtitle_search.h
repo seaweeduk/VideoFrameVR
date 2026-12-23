@@ -17,6 +17,7 @@ struct SubtitleHit {
   std::string reference, name, language, codec;
   bool forced = false, hearingImpaired = false, hashMatch = false;
   double fps = 0;
+  std::string sourceKey;  // correlate a server pick with its newly issued stream
 };
 
 struct SubtitleSearch {

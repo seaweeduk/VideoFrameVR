@@ -91,7 +91,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.subtitleSearch.direct = "Buscar no OpenSubtitles";
   s.subtitleSearch.sends = "Envia o ID do título e o idioma";
   s.subtitleSearch.temporary = "Servidor: só para esta reprodução";
-  s.subtitleSearch.account = "Servidor: muda a faixa da sua conta";
   s.subtitleSearch.download = "OpenSubtitles: 1 download por arquivo";
   s.subtitleSearch.loaded = "Já carregada";
   s.subtitleSearch.previous = "Página anterior";

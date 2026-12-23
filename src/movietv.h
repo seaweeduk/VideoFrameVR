@@ -198,6 +198,7 @@ struct MovieTvTrack {
   std::string id, name, codec, language;
   std::optional<int> index;
   bool selected = false, external = false;
+  bool onDemand = false;  // replaced by the viewer's next server search pick
   std::string reference;  // client-local subtitle reference
   std::string profile, transfer;  // codec profile and colour transfer, when known
   int bitDepth = 0, channels = 0, dolbyVisionProfile = 0;
