@@ -1451,6 +1451,12 @@ Strings spanishStrings(const Strings& english) {
   s.relay.forgetHint = "Desempareja solo este PC. Para volver a emparejarlo hace falta un código nuevo.";
   s.relay.pairAgain = "%s pide emparejar de nuevo. El código está en Ajustes.";
   s.relay.search = "Buscar vídeos";
+  s.relay.sources = "Fuentes";
+  s.relay.sourceOptions = "Opciones de fuente";
+  s.relay.closeSources = "Cerrar fuentes";
+  s.relay.sourceRejected = "Relay no pudo usar esa opción. Comprueba los datos e inténtalo de nuevo.";
+  s.relay.updateSources = "Actualiza Relay en este Frame para configurar las fuentes.";
+  s.relay.noImports = "No hay archivos compatibles en esta carpeta.";
   s.relay.opening = "Abriendo …";
   s.relay.listsFailed = "No se pudieron obtener las listas de %s. Reintentando …";
   s.relay.noLists = "%s no tiene listas que mostrar.";

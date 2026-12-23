@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <set>
 #include <system_error>
 #include <thread>
@@ -28,8 +29,6 @@ constexpr int kHeadingSize = 30, kCodeSize = 44, kNoticeHintSize = 24;
 // 192 MiB.
 constexpr size_t kPictureBudget = 32u << 20;
 constexpr char kPictureKey[] = "relay-picture:";
-// The Search list (Relay's own id for it).
-constexpr char kSearchList[] = "search";
 
 std::string named(const char* sentence, const std::string& name) {
   char text[512];
@@ -117,6 +116,8 @@ bool Menu::Impl::RelayPages::showAgain(Impl& m) {
 void Menu::Impl::RelayPages::leave(Impl& m) {
   if (!m.relay_) return;
   RelayMenu& st = *m.relay_;
+  if (m.view_.relaySources) m.queueCommand({MenuCommand::CloseRelaySources});
+  clearInput(m);
   st.typed = st.sent;
   if (st.pictures && !st.wanted.empty()) st.pictures->want({});
   st.wanted.clear();
@@ -148,6 +149,10 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
   m.contentEdges();
   m.listShowsFolder_ = false;
   m.listColumns_ = false;
+  if (m.view_.relaySources) {
+    layoutSources(m);
+    return;
+  }
   const deovr::Lists* lists = listsOf(m.view_);
   const bool tabs = lists && !lists->lists.empty();
   if (!tabs) {
@@ -195,6 +200,8 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
       titleRight = pc.x - kit::kSpaceTight;
       pc.tooltip = pc.label;
     }
+    if (s.onDevice)
+      m.headerButton(titleRight, t.sources, [] { return MenuCommand{MenuCommand::OpenRelaySources}; });
   }
   if (s.onDevice && s.tools == RelayStatus::Tools::Failed)
     m.headerButton(titleRight, m.text().network.tryAgain, [] { return MenuCommand{MenuCommand::RetryRelayTools}; });
@@ -400,6 +407,20 @@ void Menu::Impl::RelayPages::layoutGrid(Impl& m, const deovr::List& list) {
     m.buttons_.push_back(b);
     double px, py, pw, ph;
     m.listPicture(b, px, py, pw, ph);
+    if (list.id == RelayLists::kSearchList && m.view_.relayStatus.onDevice) {
+      Button source = m.textButton(t.sourceOptions, Icon::None, [id = item.id] {
+        return MenuCommand{MenuCommand::OpenRelaySources, 0, id};
+      });
+      source.panel = kBrowser;
+      source.fontSize = kit::kRowSize;
+      source.w = std::min(pw - 2 * kit::kSpaceTight, m.textWidth(source.label, source.fontSize, false) + 32);
+      source.h = kPlaceRowH;
+      source.radius = kit::kCorner;
+      source.x = px + pw - kit::kSpaceTight - source.w;
+      source.y = py + ph - kit::kSpaceTight - source.h;
+      source.scrolls = true;
+      m.buttons_.push_back(source);
+    }
     if (item.live) {
       const Strings& base = m.text();
       Button live;
@@ -590,6 +611,7 @@ Menu::Impl::RelayPages::NoticeBox Menu::Impl::RelayPages::measure(const Impl& m,
 
 void Menu::Impl::RelayPages::drawHeading(Impl& m, cairo_t* cr) {
   m.drawPageHead(cr);
+  if (m.view_.relaySources) return;
   const Notice n = notice(m);
   if (n.heading.empty()) return;
   constexpr double kIcon = 72, kIconGap = 20, kGap = 8;
@@ -617,6 +639,15 @@ void Menu::Impl::RelayPages::drawHeading(Impl& m, cairo_t* cr) {
 // the card being opened, and its video opened: the strip shows, as after
 // any other open from a page.
 void Menu::Impl::RelayPages::update(Impl& m, const MenuView& view) {
+  if (view.relaySources != m.view_.relaySources) {
+    clearInput(m);
+    m.dropListPress();
+    m.openList_.close();
+    m.editing_ = false;
+    state(m).typed = state(m).sent;
+    state(m).placePending = true;
+    m.dirty_ = true;
+  }
   if (!view.relay) {
     m.showPage(Page::Files);
     return;
@@ -633,6 +664,15 @@ void Menu::Impl::RelayPages::update(Impl& m, const MenuView& view) {
 void Menu::Impl::RelayPages::advance(Impl& m) {
   if (!m.relay_) return;
   RelayMenu& st = *m.relay_;
+  if (m.page_ == Page::Relay && m.view_.relaySources) {
+    const auto& prompt = m.view_.relaySources->prompt;
+    const bool visible = prompt && prompt->until > static_cast<uint64_t>(std::time(nullptr));
+    if (st.promptShown != visible) {
+      st.promptShown = visible;
+      m.dirty_ = true;
+    }
+    if (st.input && st.input->files.poll()) m.dirty_ = true;
+  }
   if (!m.view_.relay) {
     // Off: the pictures go, on a thread of their own as Stash's do (its
     // workers may be in a download).
@@ -668,10 +708,18 @@ bool Menu::Impl::RelayPages::pictureComing(const Impl& m, const std::string& pat
 
 const std::string& Menu::Impl::RelayPages::typed(const Impl& m) {
   static const std::string none;
+  if (m.relay_ && m.relay_->input) return m.relay_->input->text;
   return m.relay_ ? m.relay_->typed : none;
 }
 
 void Menu::Impl::RelayPages::setText(Impl& m, const std::string& text) {
+  if (auto& input = state(m).input) {
+    if (text.size() <= input->action().maxBytes) {
+      input->text = text;
+      m.typedChanged();
+    }
+    return;
+  }
   if (text.size() > 400) return;  // words to search for, not a page of them
   state(m).typed = text;
   m.typedChanged();
@@ -681,11 +729,13 @@ void Menu::Impl::RelayPages::setText(Impl& m, const std::string& text) {
 // top. None: the search cleared.
 MenuCommand Menu::Impl::RelayPages::submitText(Impl& m) {
   RelayMenu& st = state(m);
+  if (st.input) return submitSource(m, st.input->page, st.input->index, st.input->text);
+  if (m.view_.relaySources) return {};
   st.sent = st.typed;
   m.editing_ = false;
   m.dirty_ = true;
-  st.places.erase(kSearchList);
-  showTab(m, kSearchList);
+  st.places.erase(RelayLists::kSearchList);
+  showTab(m, RelayLists::kSearchList);
   MenuCommand c{MenuCommand::SearchRelay};
   c.path = st.sent;
   return c;
@@ -694,6 +744,7 @@ MenuCommand Menu::Impl::RelayPages::submitText(Impl& m) {
 // The keyboard goes; words not sent with it.
 void Menu::Impl::RelayPages::stopEditing(Impl& m) {
   RelayMenu& st = state(m);
+  clearInput(m);
   st.typed = st.sent;
   m.editing_ = false;
   m.dirty_ = true;

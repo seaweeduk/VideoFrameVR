@@ -269,7 +269,7 @@ struct Menu::Impl {
   static const PageKind kPages[];
   const PageKind& pageKind() const { return kPages[static_cast<int>(page_)]; }
   bool pageIs(unsigned flags) const { return (pageKind().is & flags) == flags; }
-  enum class FileKind { Video, Subtitle };
+  using FileKind = FolderListing::Kind;
   enum class Icon { None, Play, Pause, Stop, Previous, Next, SkipBack, SkipForward, VolumeUp,
                     Mute, Folder, FolderUp, Settings, Recenter, Trash, Power,
                     Globe, FormatDome, ProjFlat, Proj180, Proj360,

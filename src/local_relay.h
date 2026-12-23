@@ -1,6 +1,7 @@
 #pragma once
 
 #include "relay_install.h"
+#include "relay_sources.h"
 
 #include <sys/types.h>
 
@@ -25,6 +26,8 @@ class LocalRelay {
   RelayInstall& install() { return install_; }
   bool installed() const { return !install_.status().installed.empty(); }
   void retryTools();
+  SourcesView sources(const RelaySources::Visit& visit, bool locked,
+                      std::optional<SourcesVisit::Submission> submission);
   void update(Clock::time_point now, bool inUse);
   void fail();
   State state() const { return state_; }
@@ -45,6 +48,7 @@ class LocalRelay {
   State state_ = State::Hidden, result_ = State::Stopped;
   Clock::time_point deadline_{};
   Launch launch_;
+  RelaySources sources_;
   RelayStatus::Tools tools_ = RelayStatus::Tools::Checking;
   std::string progress_, line_, version_;
   int input_ = -1, output_ = -1;

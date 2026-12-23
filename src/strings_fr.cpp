@@ -1451,6 +1451,12 @@ Strings frenchStrings(const Strings& english) {
   s.relay.forgetHint = "Désappaire uniquement ce PC. Un nouvel appairage nécessite un nouveau code.";
   s.relay.pairAgain = "%s demande un nouvel appairage. Le code est dans les Réglages.";
   s.relay.search = "Rechercher des vidéos";
+  s.relay.sources = "Sources";
+  s.relay.sourceOptions = "Options de la source";
+  s.relay.closeSources = "Fermer les sources";
+  s.relay.sourceRejected = "Relay n’a pas pu appliquer ce choix. Vérifiez les données et réessayez.";
+  s.relay.updateSources = "Mettez à jour Relay sur ce Frame pour configurer les sources.";
+  s.relay.noImports = "Aucun fichier compatible dans ce dossier.";
   s.relay.opening = "Ouverture …";
   s.relay.listsFailed = "Impossible d'obtenir les listes de %s. Nouvel essai …";
   s.relay.noLists = "%s n'a aucune liste à afficher.";

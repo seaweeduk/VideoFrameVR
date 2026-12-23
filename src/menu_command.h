@@ -3,8 +3,10 @@
 #include "open_request.h"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
+namespace relay { struct SourcesPage; }
 enum class ViewAxis : uint8_t;  // viewpoint.h
 
 // Something the menu asks the app to do.
@@ -133,6 +135,9 @@ struct MenuCommand {
               CheckRelayRelease, InstallRelay, CancelRelayInstall,
               SetRelaySharing,  // path: connected PC id; value: 1 to share or retry, 0 to stop
               RetryRelaySave,  // no payload: retry saving paired PCs and permissions
+              OpenRelaySources,  // path: optional item id from the local search list
+              SubmitRelaySource,  // sourcePage, option: button index, path: its input if any
+              CloseRelaySources,
               // ... a card of its lists pressed (path: the item's id,
               // deovr::Item::id); its search (path: the words, empty to
               // clear it).
@@ -175,6 +180,7 @@ struct MenuCommand {
   // Open: what to open and what is known about it. OpenFile and OpenFileAt
   // are the same with their path (and value) alone (openRequest()).
   OpenRequest open;
+  std::shared_ptr<const relay::SourcesPage> sourcePage;
 };
 
 // What an OpenFile, OpenFileAt or Open command asks to open.

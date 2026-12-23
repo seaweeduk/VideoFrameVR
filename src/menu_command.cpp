@@ -205,6 +205,9 @@ const char* commandName(MenuCommand::Type type) {
     case C::RecoverRelayItem: return "RecoverRelayItem";
     case C::SetRelaySharing: return "SetRelaySharing";
     case C::RetryRelaySave: return "RetryRelaySave";
+    case C::OpenRelaySources: return "OpenRelaySources";
+    case C::SubmitRelaySource: return "SubmitRelaySource";
+    case C::CloseRelaySources: return "CloseRelaySources";
     case C::OpenRelayItem: return "OpenRelayItem";
     case C::SearchRelay: return "SearchRelay";
     case C::ToggleControllerModels: return "ToggleControllerModels";
@@ -277,6 +280,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::VisitRelay: case C::ChooseLocalRelay: case C::RetryRelayTools:
     case C::RetryLocalSync: case C::RecoverRelayItem: return false;
     case C::RetryRelaySave: case C::SetRelaySharing: return false;  // consent only in Settings
+    case C::OpenRelaySources: case C::SubmitRelaySource: case C::CloseRelaySources: return false;
     case C::SetProjection:
       return indexBelow(v, static_cast<int>(Projection::kCount));
     case C::SetStereo:

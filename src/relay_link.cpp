@@ -10,6 +10,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -147,6 +148,7 @@ void RelayLink::resetPeer() {
   noticeShown_.clear();
   unplayableShown_.clear();
   lists_ = {};
+  sources_.reset();
   press_ = NotPressed{};
 }
 
@@ -155,12 +157,44 @@ void RelayLink::fill(MenuView& view) const {
   view.relayStatus.confirmStop = confirmStop_.has_value();
   view.relayStatus.recover = recovery_ == Recovery::Offered;
   view.relayLists = &lists_;
+  view.relaySources = sources_;
   const LookingUp* looking = std::get_if<LookingUp>(&press_);
   const Answered* answered = std::get_if<Answered>(&press_);
   const Failed* failed = std::get_if<Failed>(&press_);
   view.relayPressed = looking ? looking->item : answered ? answered->item : failed ? failed->item : std::string();
   view.relayFailure = failed ? failed->why : std::string();
   view.relayOpened = pressesOpened_;
+}
+
+void RelayLink::sourceCommand(Shared& shared, const MenuCommand& c) {
+  std::lock_guard lock(shared.mutex);
+  auto& visit = shared.sources;
+  if (c.type == MenuCommand::CloseRelaySources) {
+    sources_.reset();
+    visit.reset();
+    return;
+  }
+  if (shared.refuse || shared.switching || !shown_.onDevice || !shared.status.onDevice ||
+      shared.relayId.empty() || shared.relayId != shown_.selected || shared.selection != selection_) return;
+  if (c.type == MenuCommand::OpenRelaySources) {
+    if (visit) return;
+    if (!c.path.empty()) {
+      if (!shared.lists.lists) return;
+      const auto& lists = shared.lists.lists->lists;
+      const auto search = std::find_if(lists.begin(), lists.end(),
+                                       [](const auto& list) { return list.id == RelayLists::kSearchList; });
+      if (search == lists.end() || std::none_of(search->items.begin(), search->items.end(),
+                                               [&](const auto& item) { return item.id == c.path; })) return;
+    }
+    visit = std::make_shared<relay::SourcesVisit>();
+    visit->item = c.path;
+  } else {
+    if (!visit || !c.sourcePage || visit->view != c.sourcePage ||
+        static_cast<size_t>(c.option) >= c.sourcePage->actions.size()) return;
+    visit->submission = relay::SourcesVisit::Submission{c.sourcePage, static_cast<size_t>(c.option), c.path};
+    visit->view = std::make_shared<relay::SourcesPage>();
+  }
+  sources_ = visit->view;
 }
 
 bool RelayLink::handle(const MenuCommand& c) {
@@ -200,6 +234,11 @@ bool RelayLink::handle(const MenuCommand& c) {
         std::lock_guard lock(running->shared->mutex);
         running->shared->retrySave = true;
       }
+      break;
+    case MenuCommand::OpenRelaySources:
+    case MenuCommand::SubmitRelaySource:
+    case MenuCommand::CloseRelaySources:
+      if (running) sourceCommand(*running->shared, c);
       break;
     case MenuCommand::SetRelaySharing:
       if (running && shown_.link == RelayStatus::Link::Connected && shown_.selected == c.path) {
@@ -404,6 +443,11 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       wake = true;
     }
     shared.refuse = frame.refuse;
+    if (shared.sources && (frame.refuse || !frame.listsShown || shared.switching)) {
+      shared.sources.reset();
+      wake = true;
+    }
+    sources_ = shared.sources ? shared.sources->view : nullptr;
     if (!frame.settingsShown || !s.open || s.key != confirmStop_) confirmStop_.reset();
     const bool playing = s.open && !shared.localIssuer.empty() && s.keyIssuer == shared.localIssuer;
     const bool opening = pending_.has_value() || std::holds_alternative<LookingUp>(press_);

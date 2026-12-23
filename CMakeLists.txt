@@ -115,6 +115,7 @@ add_executable(videoframevr
   src/relay_install.cpp
   src/relay_release.cpp
   src/relay_sync.cpp
+  src/relay_sources.cpp
   src/deo_remote.cpp
   src/deovr_details.cpp
   src/deovr_lists.cpp
@@ -177,6 +178,7 @@ add_executable(videoframevr
   src/menu_browser.cpp
   src/menu_command.cpp
   src/menu_relay.cpp
+  src/menu_relay_sources.cpp
   src/menu_depth.cpp
   src/menu_grab.cpp
   src/menu_controls.cpp
