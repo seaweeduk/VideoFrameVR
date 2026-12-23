@@ -111,6 +111,7 @@ add_executable(videoframevr
   src/deo_protocol.cpp
   src/relay_link.cpp
   src/relay_worker.cpp
+  src/relay_sync.cpp
   src/deo_remote.cpp
   src/deovr_details.cpp
   src/deovr_lists.cpp

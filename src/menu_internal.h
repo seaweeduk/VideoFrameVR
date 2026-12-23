@@ -512,6 +512,7 @@ struct Menu::Impl {
   void layoutSettingsSection(SettingsSection section, const StashSettingsShown* stash = nullptr);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
   void layoutRelaySettings(PageLayout& page);      // VideoFrameVR Relay's switch and link
+  void layoutRelaySharing(PageLayout& page);
   void showStashSettings();  // Settings, opened on its Stash section
   // Funscripts played on a device (menu_scripts.cpp): Settings' Funscripts
   // section, and Intiface's address being typed, alone on the page over the

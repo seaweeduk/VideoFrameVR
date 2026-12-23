@@ -131,6 +131,21 @@ bool RelayLink::handle(const MenuCommand& c) {
         running->shared->tryAgain = shown_.selected;
       }
       break;
+    case MenuCommand::RetryRelaySave:
+      if (running) {
+        std::lock_guard lock(running->shared->mutex);
+        running->shared->retrySave = true;
+      }
+      break;
+    case MenuCommand::SetRelaySharing:
+      if (running && shown_.link == RelayStatus::Link::Connected && shown_.selected == c.path) {
+        auto& shared = *running->shared;
+        std::lock_guard lock(shared.mutex);
+        if (!shared.switching && shared.relayId == c.path && shared.selection == selection_ &&
+            (c.value == 0 || (shared.status.sync == shown_.sync && !shared.refuse)))
+          shared.sharing = Shared::Sharing{c.path, c.value == 1};
+      }
+      break;
     case MenuCommand::ChooseRelay:
       if (running) {
         std::lock_guard lock(running->shared->mutex);
@@ -303,6 +318,8 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       issuer_ = relay::kIssuerPrefix + shared.relayId;
     if (shared.generation != shownGeneration_ &&
         (shared.status.link != shown_.link || shared.status.selected != shown_.selected ||
+         shared.status.sync != shown_.sync || shared.status.sharing != shown_.sharing ||
+         shared.status.saveFailed != shown_.saveFailed ||
          now >= shownAt_ + kShowEvery)) {
       shown_ = shared.status;
       shownGeneration_ = shared.generation;

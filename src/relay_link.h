@@ -43,15 +43,25 @@ struct RelayStatus {
   struct Found {
     std::string id, name;
     bool pairAgain = false;
-    bool operator==(const Found& o) const { return id == o.id && name == o.name && pairAgain == o.pairAgain; }
+    bool pending = false;
+    bool operator==(const Found& o) const {
+      return id == o.id && name == o.name && pairAgain == o.pairAgain && pending == o.pending;
+    }
   };
   std::vector<Found> saved, found;
   std::string selected;  // the PC in the status line, including while pairing
   std::string preferred;  // the first PC to try on startup
   bool notFound = false;  // Looking: nothing found for a while
+  enum class Sync : uint8_t {
+    Unavailable, Approval, Waiting, Offer, Pending, Sending, Current, Conflict, Failed, Storage, TooLarge
+  };
+  Sync sync = Sync::Unavailable;
+  bool sharing = false;  // permission on this player, independent of the PC's approval
+  bool saveFailed = false;
   bool operator==(const RelayStatus& o) const {
     return link == o.link && name == o.name && code == o.code && refusal == o.refusal && found == o.found &&
-           notFound == o.notFound && saved == o.saved && selected == o.selected && preferred == o.preferred;
+           notFound == o.notFound && saved == o.saved && selected == o.selected && preferred == o.preferred &&
+           sync == o.sync && sharing == o.sharing && saveFailed == o.saveFailed;
   }
   bool operator!=(const RelayStatus& o) const { return !(*this == o); }
 };

@@ -1420,6 +1420,22 @@ struct RelayStrings {
   const char* choosePc;
   const char* preferred;   // printf: the PC to try first
   const char* prefer;
+  const char* subscriptions;
+  const char* share;
+  const char* shareHint;
+  const char* stopSharing;
+  const char* stopHint;
+  const char* approval;
+  const char* waiting;
+  const char* syncing;
+  const char* current;
+  const char* pending;  // printf: PC name
+  const char* conflict;
+  const char* syncFailed;
+  const char* storage;
+  const char* tooLarge;
+  const char* saveFailed;
+  const char* unsupported;
   const char* savedPcs;
   const char* newPcs;
   const char* morePcs;

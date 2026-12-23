@@ -462,6 +462,11 @@ void Menu::Impl::layoutRelaySettings(PageLayout& page) {
                    {{t.tryAgain, "", command(MenuCommand::PairRelayAgain)}, cancel});
       break;
   }
+  if (s.saveFailed) {
+    group.status(Lamp::Failed, t.saveFailed);
+    group.button(text().network.tryAgain, command(MenuCommand::RetryRelaySave));
+  }
+  if (s.link == Link::Connected) layoutRelaySharing(page);
   // Keep names in the wrapping part of each row. Actions carry the id,
   // never a position that discovery could change under the pointer.
   auto computers = [&](bool saved, const std::vector<RelayStatus::Found>& pcs, size_t& index) {
@@ -492,7 +497,8 @@ void Menu::Impl::layoutRelaySettings(PageLayout& page) {
       if (saved) actions.push_back({t.forget, t.forgetHint, send(MenuCommand::ForgetRelay)});
       const Lamp lamp = !selected ? Lamp::None : s.link == Link::Connected ? Lamp::Ok
                                               : s.link == Link::Refused ? Lamp::Failed : Lamp::Busy;
-      list.status(lamp, item.id == s.preferred ? named(t.preferred, item.name) : item.name, actions);
+      const auto name = item.id == s.preferred ? named(t.preferred, item.name) : item.name;
+      list.status(lamp, item.pending ? named(t.pending, name) : name, actions);
     }
     if (last) {
       auto turn = [this, &index](size_t to) {
@@ -508,6 +514,39 @@ void Menu::Impl::layoutRelaySettings(PageLayout& page) {
   };
   computers(true, s.saved, settingsPages_.savedPcsPage);
   computers(false, s.found, settingsPages_.newPcsPage);
+}
+
+void Menu::Impl::layoutRelaySharing(PageLayout& page) {
+  using Sync = RelayStatus::Sync;
+  const auto& s = view_.relayStatus;
+  if (s.sync == Sync::Unavailable && !s.sharing) return;
+  const auto& t = text().relay;
+  auto group = page.group(0, t.subscriptions);
+  auto set = [id = s.selected](bool allow) {
+    return [id, allow] { return MenuCommand{MenuCommand::SetRelaySharing, allow ? 1.0 : 0.0, id}; };
+  };
+  switch (s.sync) {
+    case Sync::Unavailable: group.note(t.unsupported, true); break;
+    case Sync::Approval: group.note(t.approval, true); break;
+    case Sync::Waiting: group.status(Lamp::Busy, t.waiting); break;
+    case Sync::Offer:
+      group.note(t.shareHint, true, 10);
+      group.button(t.share, set(true));
+      return;
+    case Sync::Pending:
+    case Sync::Sending: group.status(Lamp::Busy, t.syncing); break;
+    case Sync::Current: group.status(Lamp::Ok, t.current); break;
+    case Sync::Conflict: group.status(Lamp::Failed, t.conflict); break;
+    case Sync::Failed: group.status(Lamp::Failed, t.syncFailed); break;
+    case Sync::Storage: group.status(Lamp::Failed, t.storage); break;
+    case Sync::TooLarge: group.status(Lamp::Failed, t.tooLarge); break;
+  }
+  if (!s.sharing) return;
+  std::vector<Action> actions;
+  if (s.sync == Sync::Failed || s.sync == Sync::Storage || s.sync == Sync::TooLarge)
+    actions.push_back({text().network.tryAgain, "", set(true)});
+  actions.push_back({t.stopSharing, t.stopHint, set(false)});
+  group.buttons(actions);
 }
 
 // Help: What's new (if this build has notes for this device), and the logs

@@ -1420,6 +1420,23 @@ constexpr Strings englishStrings() {
   s.relay.choosePc = "Choose a PC";
   s.relay.preferred = "%s (preferred)";
   s.relay.prefer = "Try first";
+  s.relay.subscriptions = "Subscriptions";
+  s.relay.share = "Share subscriptions";
+  s.relay.shareHint = "Combine both lists and share future additions and removals when you connect. "
+                      "Every headset paired with this PC can see its lists. Share only within your household.";
+  s.relay.stopSharing = "Stop sharing";
+  s.relay.stopHint = "Keep both copies and stop sharing future changes with this PC.";
+  s.relay.approval = "To share subscriptions, allow sharing for this headset in Settings on the PC.";
+  s.relay.waiting = "Waiting for subscriptions on the PC.";
+  s.relay.syncing = "Syncing changes …";
+  s.relay.current = "Up to date with this PC";
+  s.relay.pending = "%s (changes pending)";
+  s.relay.conflict = "This PC already shares a different list. The two lists can’t be combined.";
+  s.relay.syncFailed = "Changes pending. Try again or reconnect to this PC.";
+  s.relay.storage = "Can’t read or save subscriptions here. Check storage and try again.";
+  s.relay.tooLarge = "Changes pending. The combined list is too large to share.";
+  s.relay.saveFailed = "Can’t save paired PCs. Check storage and try again. Closing now may restore earlier permissions.";
+  s.relay.unsupported = "This PC doesn’t support sharing.";
   s.relay.savedPcs = "Paired PCs";
   s.relay.newPcs = "New PCs";
   s.relay.morePcs = "More PCs";
