@@ -53,6 +53,14 @@ bool valid(Plan& p, const MovieTvDeleteTarget& target) {
   return true;
 }
 
+// Jellyfin and Emby also delete files whose names only start with the
+// episode's: Show S01E1 takes the subtitles of Show S01E10.
+bool unpadded(const Plan& p) {
+  const auto dot = p.video.rfind('.');
+  return p.scope == Plan::Scope::MatchingSidecars && p.item.episode < 10 && dot != p.video.npos && dot > 1 &&
+         p.video[dot - 1] == '0' + p.item.episode && (p.video[dot - 2] < '0' || p.video[dot - 2] > '9');
+}
+
 auto identity(const Plan& p) {
   const auto& i = p.item;
   return std::tie(i.type, i.id, i.section, i.title, i.year, i.showId, i.seasonId, i.showTitle, i.season,
@@ -70,8 +78,10 @@ MovieTvResult<Plan> MovieTvAccess::prepareDelete(const MovieTvDeleteTarget& targ
     return MovieTvError{Reason::DeleteDenied};
   auto reply = client_.prepareDelete(server_, origin_, *home_, target, cancel);
   if (!available() || failed_ || cancel) return MovieTvError{Reason::DeleteChanged};
-  if (auto* plan = std::get_if<Plan>(&reply); plan && !valid(*plan, target))
-    return MovieTvError{Reason::DeleteChanged};
+  if (auto* plan = std::get_if<Plan>(&reply)) {
+    if (!valid(*plan, target)) return MovieTvError{Reason::DeleteChanged};
+    if (unpadded(*plan)) return MovieTvError{Reason::DeleteDenied};
+  }
   return reply;
 }
 
