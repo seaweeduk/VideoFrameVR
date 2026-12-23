@@ -79,7 +79,6 @@ constexpr Strings englishStrings() {
   s.subtitleSearch.direct = "Search OpenSubtitles";
   s.subtitleSearch.sends = "Sends the title ID and language";
   s.subtitleSearch.temporary = "Server: play for this session";
-  s.subtitleSearch.account = "Server: sets the track on your account";
   s.subtitleSearch.download = "OpenSubtitles: 1 download per new file";
   s.subtitleSearch.loaded = "Already loaded";
   s.subtitleSearch.previous = "Previous page";

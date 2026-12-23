@@ -143,8 +143,10 @@ std::optional<MovieTvTrack> track(const json& row) {
   result.selected = flag(row, "selected");
   result.external = !text(row, "key").empty();
   if (result.external && !result.id.empty() && result.type == MovieTvTrack::Type::Subtitle &&
-      text(row, "key") == "/library/streams/" + result.id)
+      text(row, "key") == "/library/streams/" + result.id) {
     result.reference = text(row, "key");
+    result.onDemand = !text(row, "sourceKey").empty();
+  }
   return result;
 }
 

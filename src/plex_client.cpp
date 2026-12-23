@@ -1,6 +1,7 @@
 #include "plex_client.h"
 
 #include "movietv_client.h"
+#include "movietv_subtitles.h"
 #include "platform.h"
 #include "plex_browse.h"
 #include "plex_connections.h"
@@ -33,6 +34,8 @@ using Error = MovieTvError;
 using Reason = Error::Reason;
 using Candidates = MovieTvClient::Candidates;
 using Cancel = const std::atomic<bool>&;
+using Search = SubtitleSearch;
+using server_json::array;
 using plex::identifier;
 using plex::validToken;
 using server_json::flag;
@@ -71,7 +74,8 @@ server_http::Candidate candidate(const MovieTvOrigin& origin, const std::string&
 class Requests {
  public:
   static constexpr long kTimeoutMs = 8000;
-  enum class Method { Get, Post, Put, TypedOwner, Title, OfflineStop, AnonymousSections, DeleteCheck, DeleteMedia };
+  enum class Method { Get, Post, Put, TypedOwner, Title, OfflineStop, AnonymousSections, DeleteCheck, DeleteMedia,
+                      SubtitleGet, SubtitlePick };
   Requests(const std::string& device, Cancel cancel) : cancel_(cancel), cloud_(true) {
     at_.push_back(candidate({"https://plex.tv", MovieTvRoute::Remote, {}}, device, "Linux", "application/json"));
   }
@@ -109,9 +113,13 @@ class Requests {
     if (at_.empty()) return Error{Reason::InvalidAddress};
     if (!curl || cancel_) return Error{Reason::Unreachable};
     curl_easy_reset(curl);
-    if (method == Method::Post || method == Method::Put || method == Method::OfflineStop)
+    const bool pick = method == Method::SubtitlePick;
+    if (method == Method::Post || method == Method::Put || method == Method::OfflineStop || pick)
       curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
-    if (method == Method::Put) curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PUT");
+    if ((method == Method::Put || pick) && curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PUT") != CURLE_OK)
+      return Error{Reason::InvalidReply};
+    if (pick && curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1)) != CURLE_OK)
+      return Error{Reason::InvalidReply};
     // A fresh handle and HTTP/1.1 avoid replay on a reused connection or
     // a refused multiplexed stream. No body, redirects or second address.
     const bool deleting = method == Method::DeleteMedia;
@@ -128,7 +136,8 @@ class Requests {
     const auto until = Clock::now() + (timeoutMs < kTimeoutMs ? std::chrono::milliseconds(timeoutMs) : 20s);
     const server_http::Request request{path, [&] { body.clear(); },
                                        [&] { return cancel_ || Clock::now() >= until; }, unverified_,
-                                       !cloud_ && method != Method::OfflineStop && !checking && !deleting};
+                                       !cloud_ && method != Method::OfflineStop && !checking && !deleting &&
+                                           !pick && method != Method::SubtitleGet};
     const auto result = server_http::perform(curl, at_, request);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, nullptr);
     if (method == Method::AnonymousSections) {
@@ -457,6 +466,45 @@ std::optional<Error> write(const MovieTvServer& server, const MovieTvOrigin& ori
   return {};
 }
 
+Search::Error subtitleError(const Error& error) {
+  if (error.reason == Reason::PlaybackDenied || error.reason == Reason::Refused) return Search::Error::Denied;
+  return Search::Error::Failed;
+}
+
+// Plex reports three-letter stream languages but searches with a language tag.
+std::string subtitleLanguage(const std::string& code) {
+  if (code == "eng") return "en";
+  if (code == "deu" || code == "ger") return "de";
+  if (code == "spa") return "es";
+  if (code == "por") return "pt";
+  if (code == "fra" || code == "fre") return "fr";
+  if (code == "zho" || code == "chi") return "zh";
+  if (code == "jpn") return "ja";
+  return code;
+}
+
+// The search key authorizes a pick, not a file read. Only a fresh selection
+// on the playing part can supply the stream id for the download.
+Search::Result<std::string> selectedSubtitle(const json& data, const MovieTvPlay& play,
+                                             const MovieTvPart& part, const SubtitleHit& hit) {
+  const auto& rows = array(member(data, "MediaContainer"), "Metadata");
+  if (rows.size() != 1 || plex::id(rows.front(), "ratingKey") != play.item) return Search::Error::Expired;
+  const auto& media = array(rows.front(), "Media");
+  if (media.size() != 1 || plex::id(media.front(), "id") != play.version) return Search::Error::Expired;
+  const auto& parts = array(media.front(), "Part");
+  if (parts.size() != 1 || plex::id(parts.front(), "id") != part.id) return Search::Error::Expired;
+  std::string id;
+  for (const auto& row : array(parts.front(), "Stream")) {
+    if (server_json::number<int>(row, "streamType") != 3 || !flag(row, "selected") ||
+        text(row, "sourceKey") != hit.sourceKey) continue;
+    if (!id.empty() || text(row, "languageCode") != hit.language || text(row, "codec") != hit.codec)
+      return Search::Error::Failed;
+    id = plex::id(row, "id");
+    if (id.empty() || text(row, "key") != "/library/streams/" + id) return Search::Error::Failed;
+  }
+  return id;
+}
+
 class PlexClient final : public MovieTvClient {
  public:
   StreamPresets presets(const MovieTvServer& server) const override {
@@ -475,6 +523,7 @@ class PlexClient final : public MovieTvClient {
       a.connectionModes = true;
       a.relayKbps = 2000;
       a.deletion = true;
+      a.subtitles = MovieTvAbilities::Subtitles::ViewerSelection;
       a.directFallbackOnly = true;
       return service;
     }();
@@ -709,6 +758,73 @@ class PlexClient final : public MovieTvClient {
   }
 
   Preview preview(const MovieTvPlay& play) const override { return plex::preview(play); }
+
+  Search::Result<Search::Hits> findSubtitles(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                             const MovieTvPlay& play, const MovieTvPart&,
+                                             const std::string& language, Cancel cancel) const override {
+    const auto code = subtitleLanguage(language);
+    if (!plex::validId(play.item) || code.empty() || code.size() > 8 ||
+        code.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-") != code.npos)
+      return Search::Error::Unavailable;
+    Requests requests(server, origin, cancel);
+    auto reply = requests.read("/library/metadata/" + play.item + "/subtitles?language=" + code +
+                               "&hearingImpaired=0&forced=0", Requests::Method::SubtitleGet);
+    if (auto* error = std::get_if<Error>(&reply)) return subtitleError(*error);
+    const auto& container = member(std::get<json>(reply), "MediaContainer");
+    const auto& rows = array(container, "Stream");
+    if (rows.empty() && server_json::number<int>(container, "size", -1) != 0) return Search::Error::Failed;
+    Search::Hits hits;
+    for (const auto& row : rows) {
+      const auto id = plex::id(row, "id");
+      if (server_json::number<int>(row, "streamType") != 3 || id.empty() ||
+          text(row, "key") != "/library/streams/" + id) continue;
+      SubtitleHit hit{id, text(row, "title"), text(row, "languageCode"), text(row, "codec")};
+      hit.sourceKey = text(row, "sourceKey");
+      if (hit.sourceKey.empty() || hit.sourceKey.size() > 512 || hit.name.empty() ||
+          subtitleLanguage(hit.language) != code.substr(0, code.find('-')) ||
+          (hit.codec != "srt" && hit.codec != "ass" && hit.codec != "ssa" && hit.codec != "webvtt")) continue;
+      hit.forced = flag(row, "forced");
+      hit.hearingImpaired = flag(row, "hearingImpaired");
+      hit.hashMatch = text(row, "perfectMatch") == "1" || flag(row, "perfectMatch");
+      hits.push_back(std::move(hit));
+      if (hits.size() == 32) break;
+    }
+    return hits;
+  }
+
+  Search::Result<SubtitleFile> fetchSubtitle(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                             const MovieTvPlay& play, const MovieTvPart& part,
+                                             const SubtitleHit& hit, Cancel cancel) const override {
+    if (cancel || !plex::validId(play.item) || !plex::validId(hit.reference) || hit.sourceKey.empty())
+      return Search::Error::Expired;
+    const auto path = "/library/metadata/" + play.item;
+    // Never replay the viewer's PUT, even if its reply is lost.
+    Requests requests(server, origin, cancel);
+    auto pick = requests.fetch(path + "/subtitles?key=%2Flibrary%2Fstreams%2F" + hit.reference,
+                               Requests::Method::SubtitlePick);
+    if (auto* error = std::get_if<Error>(&pick)) return subtitleError(*error);
+    const auto deadline = Clock::now() + 5s;
+    for (auto delay : {200ms, 400ms, 800ms, 1400ms, 1800ms}) {
+      const auto until = Clock::now() + delay;
+      if (until >= deadline) break;
+      while (!cancel && Clock::now() < until) std::this_thread::sleep_for(20ms);
+      const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
+      if (cancel || left.count() <= 0) break;
+      auto detail = requests.read(path, Requests::Method::SubtitleGet, left.count());
+      if (auto* error = std::get_if<Error>(&detail)) return subtitleError(*error);
+      auto selected = selectedSubtitle(std::get<json>(detail), play, part, hit);
+      if (auto* error = std::get_if<Search::Error>(&selected)) return *error;
+      const auto& id = std::get<std::string>(selected);
+      if (id.empty()) continue;
+      Requests stream(server, origin, cancel, "Generic", {}, "*/*");
+      auto body = stream.fetch("/library/streams/" + id, Requests::Method::SubtitleGet, 4000);
+      if (auto* error = std::get_if<Error>(&body)) return subtitleError(*error);
+      auto file = MovieTvSubtitle::fromText(std::get<std::string>(body), hit.codec, cancel);
+      if (!file) return Search::Error::Failed;
+      return SubtitleFile{file->path(), hit.name, hit.language, false, file, id};
+    }
+    return Search::Error::Failed;
+  }
 
   MovieTvResult<std::string> picture(const MovieTvServer& server, const MovieTvOrigin& origin,
                                      const std::string& ref, int width, int height, Cancel cancel) const override {

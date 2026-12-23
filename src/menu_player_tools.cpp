@@ -370,16 +370,14 @@ struct Menu::Impl::Strip::SubtitleList {
     else if (*message)
       items.push_back({Icon::Info, message, "", "", false, {}});
 
-    // Reserve column one for navigation and destinations. Disclose the
-    // result of a pick next to the files, including after a failed pick.
+    // Reserve column one for navigation and destinations.
     if (search.rows.empty() && !search.retained) return;
     items.resize(strip::kListRows);
     const bool matches = search.source && !search.rows.empty();
-    if (matches) {
-      const char* effect = *search.source == SubtitleSearch::Source::Direct ? labels.download
-                         : search.native == Native::ViewerSelection ? labels.account : labels.temporary;
-      items.push_back({Icon::Info, effect, "", "", false, {}});
-    }
+    if (matches && *search.source == SubtitleSearch::Source::Direct)
+      items.push_back({Icon::Info, labels.download, "", "", false, {}});
+    else if (matches && search.native == Native::Temporary)
+      items.push_back({Icon::Info, labels.temporary, "", "", false, {}});
     const size_t before = items.size();
     bool retainedShown = false;
     if (matches) {

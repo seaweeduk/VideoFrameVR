@@ -37,6 +37,15 @@ bool localFile(const SubtitleFile& file) {
   return file.backing && file.url.compare(0, prefix.size(), prefix) == 0 && file.url.size() > prefix.size() &&
          file.url.find_first_not_of("0123456789", prefix.size()) == file.url.npos;
 }
+
+void removeOnDemandRow(StreamChoices& choices, const MovieTvVersion& version) {
+  auto& rows = choices.subtitles;
+  for (const auto& t : version.parts.front().tracks) {
+    if (!t.onDemand) continue;
+    rows.erase(std::remove_if(rows.begin(), rows.end(), [&](const auto& row) { return row.id == t.id; }),
+               rows.end());
+  }
+}
 }  // namespace
 
 // A selected separate file can be switched locally even on converted
@@ -62,6 +71,26 @@ void StreamSwitch::initSearch() {
     if (sub.id == accepted_.subtitle && languageCode(sub.language) && sub.language != "und")
       v.language = sub.language;
   std::replace(v.language.begin(), v.language.end(), '_', '-');
+  // A previous Plex search result is already buffered. Keep it available
+  // across Off and quality changes even if a later PUT replaces its id.
+  if (v.native != Native::ViewerSelection || !active_.load.tracks) return;
+  for (const auto& track : provider_.version->parts.front().tracks) {
+    if (!track.onDemand) continue;
+    for (auto& file : active_.load.tracks->external) {
+      if (file.streamId != track.id) continue;
+      file.searchId = std::to_string(++search_->nextId);
+      search_->retained = file;
+      v.retained = StreamTrack{file.searchId, track.name, track.language, track.codec, {}};
+      v.selected = file.selected;
+      active_.request.viewerPick = true;
+      if (file.selected) {
+        active_.request.chooseSubtitle({});
+        accepted_.subtitle.reset();
+      }
+      removeOnDemandRow(active_.choices, *provider_.version);
+      return;
+    }
+  }
 }
 
 void StreamSwitch::searchUpdate() {
@@ -123,6 +152,18 @@ void StreamSwitch::searchChange(const StreamChange::Search& change, VideoPlayer&
       v.phase = Phase::Applying;
     } else {
       const auto index = s.order[row - v.rows.begin()];
+      if (v.native == Native::ViewerSelection && v.source == Source::Server) {
+        // Pin Off or the current server default before the account changes.
+        const auto pin = [](StreamRequest& request) {
+          if (!request.subtitleChosen) request.chooseSubtitle(request.selection.subtitle);
+          request.viewerPick = true;
+        };
+        pin(active_.request);
+        if (pending_ && !pending_->intent.viewerPick) {
+          pin(pending_->intent);
+          pending_->work.emplace<std::monostate>();
+        }
+      }
       v.phase = Phase::Fetching;
       s.job = std::make_unique<MovieTvJob<Search::Reply>>(
           [fetch = s.matches.fetch, index](const auto& cancel) -> Search::Reply {
@@ -252,7 +293,8 @@ void StreamSwitch::pollSearch(VideoPlayer& player, bool scrubbing) {
   auto& v = s.view;
   const auto& file = s.verify ? *s.retained : *s.trial;
   using Pick = VideoPlayer::SubtitlePick;
-  const auto result = player.pickSubtitle(file);
+  const bool attach = !s.verify && v.native == Native::ViewerSelection && !burned(active_);
+  const auto result = player.pickSubtitle(file, attach);
   if (result == Pick::Waiting) return;
   if (s.verify) {
     s.verify = false;
@@ -288,6 +330,8 @@ void StreamSwitch::pollSearch(VideoPlayer& player, bool scrubbing) {
     return searchResult(Error::Failed);
   }
   active_.request.chooseSubtitle({});
+  // HLS may have listed a previous, unselected result without loading it.
+  if (active_.request.viewerPick) removeOnDemandRow(active_.choices, *provider_.version);
   accepted_.subtitle.reset();
   confirmed_.subtitle.reset();
   forgetSubtitle_ = true;

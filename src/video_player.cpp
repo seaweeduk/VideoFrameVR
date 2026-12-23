@@ -1038,9 +1038,9 @@ void VideoPlayer::selectTrack(Selection& pick, int64_t id) {
     pick = {Selection::Stage::Done};
 }
 
-bool VideoPlayer::submitSubtitle(uint64_t reply, const char** cmd) {
+bool VideoPlayer::submitSubtitle(uint64_t reply, const char** cmd, std::shared_ptr<const void> backing) {
   if (mpv_command_async(mpv_, reply, cmd) < 0) return false;
-  subtitleAdds_.push_back(reply);
+  subtitleAdds_.push_back({reply, std::move(backing)});
   return true;
 }
 
@@ -1217,7 +1217,7 @@ void VideoPlayer::applyTrackChoices() {
   }
 }
 
-VideoPlayer::SubtitlePick VideoPlayer::pickSubtitle(const SubtitleFile& file) {
+VideoPlayer::SubtitlePick VideoPlayer::pickSubtitle(const SubtitleFile& file, bool attach) {
   if (!current_ || beforeTracks_ || !sleep_.awake()) return SubtitlePick::Waiting;
   if (!file_.tracks || failed() || file.searchId.empty()) return SubtitlePick::Failed;
   auto& tracks = *file_.tracks;
@@ -1252,12 +1252,20 @@ VideoPlayer::SubtitlePick VideoPlayer::pickSubtitle(const SubtitleFile& file) {
       previous = source.id;
     }
   }
+  const auto reply = kSubtitleReply + ++nextToken_;
   if (!wanted) {
     if (std::any_of(tracks.external.begin(), tracks.external.end(), matches))
       return SubtitlePick::Failed;  // supplied but not decoded
-    return SubtitlePick::Missing;
+    // A new load compacts the inventory down to the retained file and
+    // its trial. Bound the number of open results between those loads.
+    if (!attach || !file.backing || std::count_if(tracks.external.begin(), tracks.external.end(),
+        [](const SubtitleFile& sub) { return !sub.searchId.empty(); }) >= 8) return SubtitlePick::Missing;
+    const char* cmd[] = {"sub-add", file.url.c_str(), "auto", nullptr};
+    if (!submitSubtitle(reply, cmd, file.backing)) return SubtitlePick::Failed;
+    pickingSubtitle_ = PickingSubtitle{reply, {}, previous, tracks.external.size(), nowSeconds() + 4};
+    tracks.external.push_back(file);
+    return SubtitlePick::Waiting;
   }
-  const auto reply = kSubtitleReply + ++nextToken_;
   // On a replay selectInitialTracks already submitted the choice.
   const int status = previous == wanted ? mpv_get_property_async(mpv_, reply, "track-list", MPV_FORMAT_NODE)
                                         : setProperty(mpv_, "sid", std::to_string(wanted), reply);
@@ -1286,7 +1294,7 @@ void VideoPlayer::subtitlePickReply(const mpv_event* ev) {
   auto& pick = *pickingSubtitle_;
   pick.state = SubtitlePick::Failed;
   if (ev->error < 0 || !current_ || !file_.tracks || failed()) return;
-  if (ev->event_id == MPV_EVENT_SET_PROPERTY_REPLY) {
+  if (ev->event_id == MPV_EVENT_SET_PROPERTY_REPLY || ev->event_id == MPV_EVENT_COMMAND_REPLY) {
     if (mpv_get_property_async(mpv_, pick.reply, "track-list", MPV_FORMAT_NODE) >= 0)
       pick.state = SubtitlePick::Waiting;
     return;
@@ -1294,13 +1302,20 @@ void VideoPlayer::subtitlePickReply(const mpv_event* ev) {
   const auto* prop = static_cast<const mpv_event_property*>(ev->data);
   if (prop->format != MPV_FORMAT_NODE) return;
   const auto list = parseTracks(*static_cast<mpv_node*>(prop->data));
-  int matches = 0;
+  std::optional<int64_t> found;
   for (const auto& source : trackSources_) {
     if (source.sidecar != pick.sidecar) continue;
-    if (source.id != pick.id) return;
-    ++matches;
+    if (found) return;
+    found = source.id;
   }
-  if (matches != 1) return;
+  if (!found) return;
+  if (!pick.id) {
+    pick.id = found;
+    if (setProperty(mpv_, "sid", std::to_string(*found), pick.reply) >= 0)
+      pick.state = SubtitlePick::Waiting;
+    return;
+  }
+  if (found != pick.id) return;
   int selected = 0;
   for (const auto& track : list) {
     if (track.type != "sub" || !track.selected) continue;
@@ -2396,7 +2411,8 @@ void VideoPlayer::onSetPropertyReply(const mpv_event* ev) {
 }
 
 void VideoPlayer::onCommandReply(const mpv_event* ev) {
-  const auto add = std::find(subtitleAdds_.begin(), subtitleAdds_.end(), ev->reply_userdata);
+  const auto add = std::find_if(subtitleAdds_.begin(), subtitleAdds_.end(),
+                                [&](const SubtitleAdd& a) { return a.reply == ev->reply_userdata; });
   if (add != subtitleAdds_.end()) {
     subtitleAdds_.erase(add);  // a sidecar batch shares one tag
     if (auto* next = std::get_if<Draining>(&opening_)) {
@@ -2405,6 +2421,7 @@ void VideoPlayer::onCommandReply(const mpv_event* ev) {
       return;
     }
   }
+  if (pickingSubtitle_ && ev->reply_userdata == pickingSubtitle_->reply) return subtitlePickReply(ev);
   if (selectionPending(ev->reply_userdata)) return selectionReply(ev);
   if (ev->reply_userdata == kSidecarReply + loadRequest_ && current_ && tracks_.sidecars) {
     // Keep the last one outstanding until the refreshed list arrives.

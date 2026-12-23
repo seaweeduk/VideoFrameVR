@@ -149,6 +149,7 @@ struct StreamRequest {
   std::shared_ptr<const MovieTvVersion> sources;  // inventory that owns selection's ids
   TrackChoices restored;  // saved choices not superseded by a pick during this watch
   bool protectAudio = false;  // a subtitle-only switch must not change the server's sound
+  bool viewerPick = false;  // this watch owns the on-demand subtitle, including while a pick is pending
   void chooseAudio(std::string id);
   void chooseSubtitle(std::optional<std::string> id);
 };

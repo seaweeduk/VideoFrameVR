@@ -54,7 +54,6 @@ Strings frenchStrings(const Strings& english) {
   s.subtitleSearch.direct = "Chercher sur OpenSubtitles";
   s.subtitleSearch.sends = "Envoie l’identifiant du titre et la langue";
   s.subtitleSearch.temporary = "Serveur : pour cette lecture";
-  s.subtitleSearch.account = "Serveur : change la piste du compte";
   s.subtitleSearch.download = "OpenSubtitles : 1 téléchargement/fichier";
   s.subtitleSearch.loaded = "Déjà chargé";
   s.subtitleSearch.previous = "Page précédente";

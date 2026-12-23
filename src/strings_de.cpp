@@ -54,7 +54,6 @@ Strings germanStrings(const Strings& english) {
   s.subtitleSearch.direct = "Bei OpenSubtitles suchen";
   s.subtitleSearch.sends = "Sendet Titel-ID und Sprache";
   s.subtitleSearch.temporary = "Server: nur für diese Wiedergabe";
-  s.subtitleSearch.account = "Server: ändert die Spur für dein Konto";
   s.subtitleSearch.download = "OpenSubtitles: 1 Download pro Datei";
   s.subtitleSearch.loaded = "Bereits geladen";
   s.subtitleSearch.previous = "Vorherige Seite";
