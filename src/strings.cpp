@@ -1714,7 +1714,9 @@ constexpr Strings englishStrings() {
   s.relay.forget = "Forget";
   s.relay.forgetHint = "Unpair only this PC. Pairing again requires a new code.";
   s.relay.pairAgain = "%s asks to pair again. The code is in Settings.";
-  s.relay.search = "Search videos";
+  s.relay.search = "Search";
+  s.relay.searchCategories = "Search categories";
+  s.relay.browseFailed = "Couldn't load this page.";
   s.relay.sources = "Sources";
   s.relay.sourceOptions = "Source options";
   s.relay.closeSources = "Close sources";

@@ -2,12 +2,12 @@
 
 #include "app_dirs.h"
 #include "relay_link.h"
-#include "deovr_lists.h"
+#include "library.h"
 #include "menu_grid.h"
 #include "menu_list_parts.h"
+#include "menu_sources.h"
 #include "menu_style.h"
 
-#include <glib.h>
 #include <pango/pangocairo.h>
 
 #include <algorithm>
@@ -21,7 +21,6 @@
 namespace {
 
 constexpr double kSearchW = 400;
-constexpr double kTabMostW = 360;  // a tab at its widest; a longer name is cut short
 constexpr double kPopPad = 12;     // the More list's box around its rows (as toolsSort()'s)
 constexpr double kPopMostW = 640;
 constexpr int kHeadingSize = 30, kCodeSize = 44, kNoticeHintSize = 24;
@@ -61,18 +60,15 @@ ImageCache::Request pictureRequest(const std::string& url, int width) {
 
 int pictureWidth(double w) { return static_cast<int>(std::ceil(w * menu_geometry::kRasterScale)); }
 
-const deovr::Lists* listsOf(const MenuView& view) {
-  return view.relay && view.relayStatus.link == RelayStatus::Link::Connected
-             ? view.relayLists->lists.get()
-             : nullptr;
-}
+using Browse = relay::BrowseAction;
+using Action = Browse::Type;
+using Kind = relay::Destination::Kind;
+using State = relay::Page::State;
 
-// The list with the tab's id, else the first; null if there are none.
-const deovr::List* listOf(const deovr::Lists* lists, const std::string& tab) {
-  if (!lists || lists->lists.empty()) return nullptr;
-  for (const deovr::List& l : lists->lists)
-    if (l.id == tab) return &l;
-  return &lists->lists.front();
+MenuCommand navigate(Action type, uint64_t visit, std::string id = {}) {
+  MenuCommand command{MenuCommand::BrowseRelay};
+  command.browse = std::make_shared<Browse>(Browse{type, visit, std::move(id)});
+  return command;
 }
 
 }  // namespace
@@ -82,24 +78,32 @@ RelayMenu& Menu::Impl::RelayPages::state(Impl& m) {
   return *m.relay_;
 }
 
-const deovr::List* Menu::Impl::RelayPages::shownList(Impl& m) {
-  return listOf(listsOf(m.view_), state(m).tab);
-}
-
-double Menu::Impl::RelayPages::layoutNavigation(Impl& m, double y) {
-  Button& row = m.navRow(m.text().relay.section, Icon::Computer, m.page_ == Page::Relay, y, false,
-                         [&m] { show(m); });
-  if (m.view_.relayStatus.local != RelayStatus::Local::Hidden)
-    row.action = [&m] {
-      show(m);
-      return MenuCommand{MenuCommand::VisitRelay};
-    };
-  return y + row.h + kit::kSpacePiece;
+Menu::Impl::NavSource Menu::Impl::RelayPages::source(Impl& m) {
+  auto& st = state(m);
+  st.children = false;
+  const auto& v = st.shown;
+  const bool active = m.page_ == Page::Relay;
+  const bool multiple = v && v->directory->sources.size() > 1;
+  NavSource nav{"relay", m.text().relay.section, Icon::Computer, {}};
+  nav.pages.push_back({"", nav.title, nav.icon, active && !multiple, [&m] {
+    show(m);
+    if (m.view_.relayStatus.local != RelayStatus::Local::Hidden)
+      m.queueCommand({MenuCommand::VisitRelay});
+  }});
+  if (multiple)
+    for (const auto& source : v->directory->sources)
+      nav.pages.push_back({source.id, source.name, Icon::Video, active && v->source == &source,
+                           [&m, visit = v->visit, id = source.id] {
+        show(m);
+        m.queueCommand(navigate(Action::Source, visit, id));
+      }});
+  return nav;
 }
 
 void Menu::Impl::RelayPages::show(Impl& m) {
   m.showPage(Page::Relay);
-  state(m).placePending = true;
+  state(m).restore = true;
+  follow(m);
 }
 
 bool Menu::Impl::RelayPages::showAgain(Impl& m) {
@@ -115,34 +119,15 @@ void Menu::Impl::RelayPages::leave(Impl& m) {
   RelayMenu& st = *m.relay_;
   if (m.view_.relaySources) m.queueCommand({MenuCommand::CloseRelaySources});
   clearInput(m);
-  st.typed = st.sent;
+  st.typed = st.shown ? st.shown->query : "";
   if (st.pictures && !st.wanted.empty()) st.pictures->want({});
   st.wanted.clear();
-}
-
-void Menu::Impl::RelayPages::showTab(Impl& m, const std::string& id) {
-  RelayMenu& st = state(m);
-  st.tab = id;
-  st.placePending = true;
-  m.openList_.close();
-  m.dirty_ = true;
 }
 
 // The header row and the tools row over the cards (or over what the page
 // says instead), or over where the link stands while it has no lists.
 void Menu::Impl::RelayPages::layout(Impl& m) {
   RelayMenu& st = state(m);
-  if (st.pc != m.view_.relayStatus.selected) {
-    st.pc = m.view_.relayStatus.selected;
-    st.tab.clear();
-    st.typed.clear();
-    st.sent.clear();
-    st.places.clear();
-    st.placePending = true;
-    m.dropListPress();
-    m.editing_ = false;
-    m.openList_.close();
-  }
   m.contentEdges();
   m.listShowsFolder_ = false;
   m.listColumns_ = false;
@@ -150,23 +135,13 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
     layoutSources(m);
     return;
   }
-  const deovr::Lists* lists = listsOf(m.view_);
-  const bool tabs = lists && !lists->lists.empty();
-  if (!tabs) {
-    if (m.editingFilter()) stopEditing(m);
-    m.openList_.close();
-  }
+  const auto* v = st.shown.get();
+  const bool tabs = v && v->source;
   const bool editing = m.editingFilter();
   m.list_.top = tabs ? kGridTop : kBrowserToolsY;
   m.list_.bottom = editing ? kKeyboardY - 16 : kListBottom;
-  if (m.view_.relayLists->generation != st.generation) {
-    st.generation = m.view_.relayLists->generation;
-    st.placePending = true;
-  }
-  const deovr::List* list = shownList(m);
-  if (list) st.tab = list->id;
-  if (list && !list->items.empty()) {
-    layoutGrid(m, *list);
+  if (tabs && v->grid && !v->grid->cards.empty()) {
+    layoutGrid(m, *v);
   } else {
     if (!st.wanted.empty()) {
       st.pictures->want({});
@@ -176,15 +151,21 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
     m.list_.rows = 1;
     layoutLink(m);
   }
+  layoutHeader(m, v);
+  if (tabs) layoutTools(m, *v);
+  if (editing) m.layoutKeyboard();
+}
+
+void Menu::Impl::RelayPages::layoutHeader(Impl& m, const relay::BrowseView* v) {
   const RelayStatus& s = m.view_.relayStatus;
   const RelayStrings& t = m.text().relay;
   std::string status;
   if (s.onDevice && s.tools != RelayStatus::Tools::Ready)
     status = s.progress;
-  else if (tabs && m.view_.relayLists->reading == RelayLists::Reading::Failed)
+  else if (v && m.view_.relayLists->reading == RelayLists::Reading::Failed)
     status = named(t.listsFailed, s.name.empty() ? t.name : s.name);
-  else if (list && !list->items.empty() && list->state != deovr::List::State::Ready)
-    status = list->state == deovr::List::State::Loading ? m.text().loading : list->message;
+  else if (v && v->grid && v->state != State::Ready)
+    status = v->state == State::Loading ? m.text().loading : v->message.empty() ? t.browseFailed : v->message;
   double titleRight = kContentRight;
   if (s.link == RelayStatus::Link::Connected) {
     const auto choose = s.install.phase == RelayInstallStatus::Phase::Unavailable ? t.choosePc : t.chooseRelay;
@@ -204,137 +185,132 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
     m.headerButton(titleRight, m.text().network.tryAgain, [] { return MenuCommand{MenuCommand::RetryRelayTools}; });
   if (s.recover && s.local != RelayStatus::Local::Stopping)
     m.headerButton(titleRight, t.recover, [] { return MenuCommand{MenuCommand::RecoverRelayItem}; });
-  m.contentTitle(t.section, "", titleRight, status);
-  if (tabs) {
-    const double right = m.toolsJumps(
-        kBrowserToolsY,
-        [&m] {
-          m.list_.setPosition(0);
-          return MenuCommand{};
-        },
-        [&m] {
-          m.list_.offset = 1 << 30;  // clamped to the last page by the layout
-          return MenuCommand{};
-        });
-    const double x = right - kSearchW;
-    m.toolsSearch(x, kBrowserToolsY, right, st.typed, t.search, editing,
-                  [&m] {
-                    m.editing_ = true;
-                    m.dirty_ = true;
-                    return MenuCommand{};
-                  },
-                  [&m] {
-                    state(m).typed.clear();
-                    return submitText(m);
-                  });
-    layoutTabs(m, x - kit::kSpace);
-  }
-  if (editing) m.layoutKeyboard();
-}
-
-// One tab a list, in Relay's order, in a well along the tools row;
-// those that don't fit under More, at the well's end (the one shown always
-// among those that do).
-void Menu::Impl::RelayPages::layoutTabs(Impl& m, double right) {
-  const deovr::Lists* lists = listsOf(m.view_);
-  const deovr::List* shown = shownList(m);
-  if (!lists || !shown) return;
-  const RelayStrings& t = m.text().relay;
-  const double most = kTabMostW - 2 * kButtonPadX;
-  auto cut = [&m, most](const std::string& name) {
-    if (m.textWidth(name, kit::kWellSize, false) <= most) return name;
-    const glong chars = g_utf8_strlen(name.c_str(), -1);
-    glong lo = 0, hi = chars;
-    while (lo < hi) {  // the most characters that fit before the ellipsis
-      const glong mid = (lo + hi + 1) / 2;
-      const std::string part(name.c_str(), g_utf8_offset_to_pointer(name.c_str(), mid) - name.c_str());
-      if (m.textWidth(part + "…", kit::kWellSize, false) <= most) lo = mid;
-      else hi = mid - 1;
-    }
-    return std::string(name.c_str(), g_utf8_offset_to_pointer(name.c_str(), lo) - name.c_str()) + "…";
-  };
-  std::vector<ToolPiece> tabs;
-  int chosen = 0;
-  for (const deovr::List& l : lists->lists) {
-    ToolPiece p;
-    p.label = cut(l.name.empty() ? l.id : l.name);
-    if (p.label != l.name) p.tooltip = l.name;
-    p.chosen = &l == shown;
-    if (p.chosen) chosen = static_cast<int>(tabs.size());
-    p.action = [&m, id = l.id] {
-      showTab(m, id);
-      return MenuCommand{};
-    };
-    tabs.push_back(std::move(p));
-  }
-  const double room = right - kContentLeft;
-  std::vector<ToolPiece> pieces = tabs;
-  std::vector<int> hidden;
-  if (m.toolsWellWidth(tabs) > room) {
-    ToolPiece more;
-    more.label = t.more;
-    more.count = "00";  // room for its count
-    const double moreW = m.pieceWidth(more) + kit::kSpacePiece;
-    std::vector<int> kept;
-    double w = kit::kSpacePiece + moreW;
-    for (int i = 0; i < static_cast<int>(tabs.size()); ++i) {
-      const double tw = m.pieceWidth(tabs[i]) + kit::kSpacePiece;
-      if (w + tw > room) break;
-      kept.push_back(i);
-      w += tw;
-    }
-    if (std::find(kept.begin(), kept.end(), chosen) == kept.end()) {
-      const double cw = m.pieceWidth(tabs[chosen]) + kit::kSpacePiece;
-      while (!kept.empty() && w + cw > room) {
-        w -= m.pieceWidth(tabs[kept.back()]) + kit::kSpacePiece;
-        kept.pop_back();
-      }
-      kept.push_back(chosen);
-    }
-    pieces.clear();
-    for (const int i : kept) pieces.push_back(tabs[i]);
-    for (int i = 0; i < static_cast<int>(tabs.size()); ++i)
-      if (std::find(kept.begin(), kept.end(), i) == kept.end()) hidden.push_back(i);
-    more.count = std::to_string(hidden.size());
-    more.chosen = m.openList_.is(Dropdown::RelayLists);
-    more.action = [&m] {
-      m.openList_.toggle(Dropdown::RelayLists);
-      return MenuCommand{};
-    };
-    pieces.push_back(std::move(more));
-  }
-  m.toolsWell(kContentLeft, kBrowserToolsY, pieces);
-  if (hidden.empty()) {
-    if (m.openList_.is(Dropdown::RelayLists)) m.openList_.close();
+  if (!v || !v->source) {
+    m.contentTitle(t.section, "", titleRight, status);
     return;
   }
-  Button& opener = m.buttons_.back();
-  opener.opens = Dropdown::RelayLists;
-  if (!m.openList_.is(Dropdown::RelayLists)) return;
-  layoutMore(m, opener, *lists, hidden);
+  if (v->state == State::Failed)
+    m.headerButton(titleRight, m.text().network.tryAgain, [visit = v->visit] { return navigate(Action::Retry, visit); });
+  else if (v->more)
+    m.headerButton(titleRight, t.more, [visit = v->visit] { return navigate(Action::More, visit); });
+  const auto& sources = v->directory->sources;
+  if (!state(m).children && sources.size() > 1) {
+    std::vector<ToolPiece> choices;
+    for (const auto& src : sources) {
+      ToolPiece piece;
+      piece.label = src.name;
+      piece.chosen = &src == v->source;
+      piece.action = [visit = v->visit, id = src.id] { return navigate(Action::Source, visit, id); };
+      choices.push_back(std::move(piece));
+    }
+    const double edge = titleRight;
+    auto& pick = m.headerButton(titleRight, v->source->name, [&m] {
+      m.openList_.toggle(Dropdown::RelaySources);
+      return MenuCommand{};
+    });
+    pick.opens = Dropdown::RelaySources;
+    pick.part = PartKind::Select;
+    pick.w = std::clamp(pick.w + 32, 140.0, 300.0);
+    pick.x = edge - pick.w;
+    pick.tooltip = pick.label;
+    m.contentTitle(t.section, v->to.title, pick.x - kit::kSpaceTight, status);
+    if (m.openList_.is(Dropdown::RelaySources)) layoutChoices(m, pick, choices);
+  } else {
+    const auto& name = v->source->name;
+    m.contentTitle(m.textWidth(name, kit::kTitleSize, true) < titleRight - kContentLeft - 80 ? name : t.section,
+                   v->to.title, titleRight, status);
+  }
+}
+
+void Menu::Impl::RelayPages::layoutTools(Impl& m, const relay::BrowseView& v) {
+  constexpr double y = kBrowserToolsY;
+  const double right = m.toolsJumps(y, [&m] {
+    m.list_.setPosition(0);
+    return MenuCommand{};
+  }, [&m] {
+    m.list_.setPosition(std::max(0, m.list_.count - m.list_.rows));
+    return MenuCommand{};
+  });
+  const auto& t = m.text().relay;
+  m.toolsSearch(right - kSearchW, y, right, state(m).typed,
+                v.section->categories ? t.searchCategories : t.search, m.editingFilter(), [&m] {
+    m.editing_ = true;
+    m.dirty_ = true;
+    return MenuCommand{};
+  }, [&m] {
+    state(m).typed.clear();
+    return submitText(m);
+  });
+  double x = kContentLeft;
+  if (v.back) {
+    auto& back = m.addRound(Icon::ChevronLeft, m.text().back, [visit = v.visit] {
+      return navigate(Action::Back, visit);
+    }, x, y, kBrowserToolsH);
+    back.panel = kBrowser;
+    back.iconSize = 28;
+    x += kBrowserToolsH + kit::kSpaceTight;
+  }
+  const bool languages = v.to.kind == Kind::Category && v.grid && !v.grid->pages.front()->languages.empty();
+  const bool orders = v.to.kind == Kind::Root && !v.section->orders.empty();
+  const double room = right - kSearchW - kit::kSpace - x;
+  auto choices = [&](const auto& entries, const std::string& selected, Action action, Dropdown menu, double width) {
+    std::vector<ToolPiece> pieces;
+    size_t index = 0;
+    for (const auto& entry : entries) {
+      ToolPiece p;
+      p.label = entry.name;
+      p.chosen = entry.id == selected;
+      if (p.chosen) index = pieces.size();
+      p.action = [visit = v.visit, action, id = entry.id] { return navigate(action, visit, id); };
+      pieces.push_back(std::move(p));
+    }
+    if (action == Action::Section && m.toolsWellWidth(pieces) <= width) {
+      x = m.toolsWell(x, y, pieces) + kit::kSpace;
+      return;
+    }
+    Button b = m.textButton(pieces[index].label, Icon::None, [&m, menu] {
+      m.openList_.toggle(menu);
+      return MenuCommand{};
+    });
+    b.panel = kBrowser;
+    b.part = PartKind::Select;
+    b.opens = menu;
+    b.latched = m.openList_.is(menu);
+    b.fontSize = kit::kWellSize;
+    b.radius = kit::kCorner;
+    b.x = x;
+    b.y = y;
+    b.h = kBrowserToolsH;
+    b.w = std::min(width, m.textWidth(b.label, b.fontSize, false) + 72);
+    b.tooltip = b.label;
+    m.buttons_.push_back(b);
+    if (b.latched) layoutChoices(m, b, pieces);
+    x += b.w + kit::kSpace;
+  };
+  choices(v.source->sections, v.section->id, Action::Section, Dropdown::RelaySections,
+          room - (languages || orders ? 340 : 0));
+  if (languages)
+    choices(v.grid->pages.front()->languages, v.to.language, Action::Language, Dropdown::RelayFilters, 320);
+  if (orders)
+    choices(v.section->orders, v.to.order, Action::Order, Dropdown::RelayFilters, 320);
 }
 
 // Long menus fill down, then across, inside the page.
-void Menu::Impl::RelayPages::layoutMore(Impl& m, const Button& opener, const deovr::Lists& lists,
-                                           const std::vector<int>& hidden) {
+void Menu::Impl::RelayPages::layoutChoices(Impl& m, const Button& opener, const std::vector<ToolPiece>& choices) {
   constexpr double step = strip::kListItemH + kit::kSpacePiece;
   const double y = opener.y + opener.h + kit::kSpacePiece + kit::kSpaceTight + kPopPad;
   const int rows = static_cast<int>((kListBottom - kPopPad - y + kit::kSpacePiece) / step);
-  const int columns = (static_cast<int>(hidden.size()) + rows - 1) / rows;
+  const int columns = (static_cast<int>(choices.size()) + rows - 1) / rows;
   const double gaps = (columns - 1) * kit::kSpaceTight;
   double w = 300 - 2 * kPopPad;
-  for (const int i : hidden) {
-    const deovr::List& l = lists.lists[i];
-    w = std::max(w, m.textWidth(l.name.empty() ? l.id : l.name, kit::kRowSize, false) + 72);
-  }
+  for (const auto& p : choices) w = std::max(w, m.textWidth(p.label, kit::kRowSize, false) + 72);
   w = std::min({w, kPopMostW, (kContentRight - kContentLeft - 2 * kPopPad - gaps) / columns});
   const double x = std::min(opener.x + kPopPad, kContentRight - kPopPad - columns * w - gaps);
-  for (size_t k = 0; k < hidden.size(); ++k) {
-    const deovr::List& l = lists.lists[hidden[k]];
-    Button e = m.textButton(l.name.empty() ? l.id : l.name, Icon::None, [&m, id = l.id] {
-      showTab(m, id);
-      return MenuCommand{};
-    });
+  for (size_t k = 0; k < choices.size(); ++k) {
+    Button e = m.textButton(choices[k].label, Icon::None, [&m, choose = choices[k].action] {
+      m.openList_.close();
+      return choose();
+    }, choices[k].chosen);
     e.panel = kBrowser;
     e.popup = true;
     e.part = PartKind::ListItem;
@@ -349,58 +325,116 @@ void Menu::Impl::RelayPages::layoutMore(Impl& m, const Button& opener, const deo
   }
 }
 
-// Cards in the File explorer's columns, as Stash's results are: a picture,
-// the title, who it is by and Relay's note; LIVE on the picture of
-// a live one, "Opening …" over the one pressed while its video is looked up.
-void Menu::Impl::RelayPages::layoutGrid(Impl& m, const deovr::List& list) {
-  RelayMenu& st = state(m);
-  const RelayStrings& t = m.text().relay;
-  constexpr int columns = kGalleryColumns;
-  const int count = static_cast<int>(list.items.size());
-  std::vector<std::string> ids;
-  ids.reserve(list.items.size());
-  for (const deovr::Item& item : list.items) ids.push_back(item.id);
-  if (st.placePending) {
-    st.placePending = false;
-    const auto place = st.places.find(list.id);
-    if (place != st.places.end())
-      m.scrollToPlace(place->second, ids, columns);
-    else
-      m.list_.setPosition(0);
+// Group boundaries start a new row. Rebuild only when the grid changes,
+// including when a continuation finishes the last row of the previous page.
+void RelayMenu::arrange(const relay::Grid& grid) {
+  rows.clear();
+  rowOf.clear();
+  grouped = false;
+  for (int i = 0; i < static_cast<int>(grid.cards.size()); ++i) {
+    const auto& group = grid.cards[i]->group;
+    const bool start = !i || group != grid.cards[i - 1]->group;
+    if (start || rows.back().end - rows.back().first == kGalleryColumns)
+      rows.push_back({i, i, start && !group.empty()});
+    ++rows.back().end;
+    grouped |= !group.empty();
+    rowOf.push_back(static_cast<int>(rows.size()) - 1);
   }
-  auto addCard = [&](int i, CardGrid::Cell cell) {
-    const deovr::Item& item = list.items[i];
-    Button b;
-    b.panel = kBrowser;
-    b.x = cell.x;
-    b.y = cell.y;
-    b.w = cell.w;
-    b.h = cell.h;
-    b.radius = kCardCorner;
-    b.card = true;
-    b.scrolls = true;
-    b.label = item.title.empty() ? item.id : item.title;
-    b.byline = item.by;
-    std::string detail = item.note;
-    if (item.length > 0) detail += (detail.empty() ? "" : " · ") + formatTime(item.length);
-    b.detail = detail;
-    if (item.picture.empty())
-      b.icon = Icon::Video;
-    else
-      b.thumbPath = kPictureKey + item.picture;
-    if (m.shortened(b.label, kit::kRowSize, b.w - 2 * kit::kSpace, b.byline.empty() ? 2 : 1))
-      b.tooltip = b.label;
-    b.action = [id = item.id] {
-      MenuCommand c{MenuCommand::OpenRelayItem};
-      c.path = id;
-      return c;
-    };
-    m.buttons_.push_back(b);
+}
+
+void Menu::Impl::RelayPages::layoutGrid(Impl& m, const relay::BrowseView& view) {
+  RelayMenu& st = state(m);
+  const auto& grid = *view.grid;
+  const double x0 = m.list_.left;
+  const double cardW = m.gridCellWidth(x0, kGalleryColumns, kGalleryGap);
+  const double heading = st.grouped ? kListHeaderH : 0;
+  const double rowH = CardGrid::wideHeight(cardW) + kGalleryGap + heading;
+  if (st.restore) {
+    const auto it = grid.index.find(st.place.path);
+    m.list_.setPosition(it == grid.index.end() ? 0 : std::max(0.0, st.rowOf[it->second] - st.place.rowsFromTop));
+    st.restore = false;
+  }
+  int first, end;
+  m.gridRows(static_cast<int>(st.rows.size()), 1, rowH, first, end);
+  for (int i = first; i < end; ++i) {
+    const auto& row = st.rows[i];
+    const double y = m.list_.top + (i - first - m.list_.fraction) * rowH;
+    if (row.heading)
+      m.addLabel(x0 + kit::kSpace, y, kContentRight - x0 - kit::kSpace, heading,
+                 grid.cards[row.first]->group, kit::kGroupTitleSize, true).scrolls = true;
+    for (int k = row.first; k < row.end; ++k)
+      layoutCard(m, *grid.cards[k], x0 + (k - row.first) * (cardW + kGalleryGap), y + heading, cardW);
+  }
+  if (end > first) wantPictures(m, grid, st.rows[first].first, st.rows[end - 1].end, cardW - 2 * kCardIn);
+  m.addScrollbar();
+}
+
+void Menu::Impl::RelayPages::layoutCard(Impl& m, const relay::Card& item, double x, double y, double w) {
+  const auto& v = *state(m).shown;
+  const bool video = item.kind == relay::Card::Kind::Video;
+  Button b;
+  b.panel = kBrowser;
+  b.x = x;
+  b.y = y;
+  b.w = w;
+  b.h = CardGrid::wideHeight(w);
+  b.radius = kCardCorner;
+  b.card = true;
+  b.scrolls = true;
+  b.label = item.title;
+  if (item.picture.empty())
+    b.icon = video ? Icon::Video : item.kind == relay::Card::Kind::Channel ? Icon::People : Icon::Grid;
+  else
+    b.thumbPath = kPictureKey + item.picture;
+  if (m.shortened(b.label, kit::kRowSize, w - 2 * kit::kSpace, 2)) b.tooltip = b.label;
+  b.action = [id = item.id, video, visit = v.visit] {
+    if (!video) return navigate(Action::Enter, visit, id);
+    MenuCommand c{MenuCommand::OpenRelayItem, 0, id};
+    c.relayVisit = visit;
+    return c;
+  };
+  if (video && !item.live && m.library_) {
+    const auto rec = m.library_->keyedRecord({relay::kIssuerPrefix + m.view_.relayStatus.selected, item.id});
+    const double duration = rec.durationSeconds > 0 ? rec.durationSeconds : item.length;
+    if (duration > 0 && resumePoint(rec.resumeSeconds, duration) > 0)
+      b.progress = rec.resumeSeconds / duration;
+  }
+  if (item.by.empty()) b.detail = item.note;
+  m.buttons_.push_back(b);
+  if (!item.by.empty()) {
+    Button by;
+    by.panel = kBrowser;
+    by.scrolls = true;
+    by.bare = true;
+    by.part = PartKind::List;
+    by.look = static_cast<int>(ListLook::Creator);
+    by.x = x + kCardIn;
+    by.y = y + b.h - kPlaceRowH;
+    by.w = w - 2 * kCardIn;
+    by.h = kPlaceRowH;
+    by.radius = kit::kCorner;
+    by.label = item.by;
+    by.detail = item.note;
+    if (!item.avatar.empty()) by.thumbPath = kPictureKey + item.avatar;
+    if (!item.channel.empty() && !(v.to.kind == Kind::Channel && v.to.id == item.channel)) {
+      by.action = [id = item.id, visit = v.visit] { return navigate(Action::Creator, visit, id); };
+      by.tooltip = item.by;
+    }
+    m.buttons_.push_back(std::move(by));
+  }
+  layoutBadges(m, item, b);
+}
+
+void Menu::Impl::RelayPages::layoutBadges(Impl& m, const relay::Card& item, const Button& b) {
+    const auto& t = m.text().relay;
+    const auto& v = *state(m).shown;
     double px, py, pw, ph;
     m.listPicture(b, px, py, pw, ph);
-    if (list.id == RelayLists::kSearchList && m.view_.relayStatus.onDevice) {
-      Button source = m.textButton(t.sourceOptions, Icon::None, [id = item.id] {
-        return MenuCommand{MenuCommand::OpenRelaySources, 0, id};
+    if (item.setup && v.to.kind == Kind::Search && !v.section->categories && m.view_.relayStatus.onDevice) {
+      Button source = m.textButton(t.sourceOptions, Icon::None, [id = item.id, visit = v.visit] {
+        MenuCommand c{MenuCommand::OpenRelaySources, 0, id};
+        c.relayVisit = visit;
+        return c;
       });
       source.panel = kBrowser;
       source.fontSize = kit::kRowSize;
@@ -408,9 +442,16 @@ void Menu::Impl::RelayPages::layoutGrid(Impl& m, const deovr::List& list) {
       source.h = kPlaceRowH;
       source.radius = kit::kCorner;
       source.x = px + pw - kit::kSpaceTight - source.w;
-      source.y = py + ph - kit::kSpaceTight - source.h;
+      source.y = py + kit::kSpaceTight;
       source.scrolls = true;
       m.buttons_.push_back(source);
+    }
+    if (!item.viewers.empty() || (!item.live && item.length > 0)) {
+      auto stamp = m.cardBadge(b, item.viewers.empty() ? formatTime(item.length) : item.viewers);
+      stamp.w = std::min(stamp.w, pw - 2 * kit::kSpaceTight);
+      stamp.x = px + pw - kit::kSpaceTight - stamp.w;
+      stamp.y = py + ph - kit::kSpaceTight - stamp.h;
+      m.buttons_.push_back(stamp);
     }
     if (item.live) {
       const Strings& base = m.text();
@@ -439,40 +480,35 @@ void Menu::Impl::RelayPages::layoutGrid(Impl& m, const deovr::List& list) {
       veil.scrolls = true;
       m.buttons_.push_back(veil);
     }
-  };
-  const CardGrid grid =
-      CardGrid::layout(m, count, m.list_.left, columns, kGalleryGap, CardGrid::wideHeight, addCard);
-  wantPictures(m, list, grid.first, grid.end, grid.page, grid.width - 2 * kCardIn);
-  st.places[list.id] = m.listPlace(ids, columns);
 }
 
-// The cards on screen first, then a screen's worth after them and a row
-// before: no more. Asked again only when that changes.
-void Menu::Impl::RelayPages::wantPictures(Impl& m, const deovr::List& list, int first, int end, int page,
+// Visible cards first, then one row on either side.
+void Menu::Impl::RelayPages::wantPictures(Impl& m, const relay::Grid& grid, int first, int end,
                                               double pictureW) {
   RelayMenu& st = state(m);
-  const int count = static_cast<int>(list.items.size());
-  std::vector<std::string> urls;
+  const int count = static_cast<int>(grid.cards.size());
+  const int width = pictureWidth(pictureW);
+  std::vector<std::pair<std::string, int>> urls;
   std::set<std::string> taken;
   auto add = [&](int i) {
     if (i < 0 || i >= count) return;
-    const std::string& url = list.items[i].picture;
-    if (!url.empty() && taken.insert(url).second) urls.push_back(url);
+    const auto& url = grid.cards[i]->picture;
+    if (!url.empty() && taken.insert(url).second) urls.emplace_back(url, width);
+    const auto& avatar = grid.cards[i]->avatar;
+    if (!avatar.empty() && taken.insert(avatar).second) urls.emplace_back(avatar, pictureWidth(34));
   };
   for (int i = first; i < end; ++i) add(i);
-  for (int i = end; i < end + page; ++i) add(i);
+  for (int i = end; i < end + kGalleryColumns; ++i) add(i);
   for (int i = first - 1; i >= first - kGalleryColumns; --i) add(i);
-  const int width = pictureWidth(pictureW);
-  if (urls == st.wanted && width == st.wantedWidth) return;
+  if (urls == st.wanted) return;
   if (!st.pictures) {
     st.pictures = std::make_unique<ImageCache>(cacheDir() / "relay", kPictureBudget);
     st.pictures->start();
   }
-  st.wanted = urls;
-  st.wantedWidth = width;
+  st.wanted = std::move(urls);
   std::vector<ImageCache::Request> requests;
-  requests.reserve(urls.size());
-  for (const std::string& url : urls) requests.push_back(pictureRequest(url, width));
+  requests.reserve(st.wanted.size());
+  for (const auto& [url, pixels] : st.wanted) requests.push_back(pictureRequest(url, pixels));
   st.pictures->want(requests);
 }
 
@@ -526,20 +562,18 @@ Menu::Impl::RelayPages::Notice Menu::Impl::RelayPages::notice(const Impl& m) {
   const RelayStatus& s = m.view_.relayStatus;
   const std::string pc = s.onDevice ? t.local : s.name.empty() ? app : s.name;
   const RelayLists& l = *m.view_.relayLists;
-  if (listsOf(m.view_)) {
-    if (l.lists->lists.empty()) return {Icon::Computer, named(t.noLists, pc), "", "", false};
-    const deovr::List* list = listOf(l.lists.get(), m.relay_ ? m.relay_->tab : std::string());
-    if (!list->items.empty()) return {};
-    using State = deovr::List::State;
-    switch (list->state) {
+  if (m.relay_ && m.relay_->shown) {
+    const auto& v = *m.relay_->shown;
+    if (!v.source) return {Icon::Computer, named(t.noLists, pc), "", "", false};
+    if (v.grid && !v.grid->cards.empty()) return {};
+    switch (v.state) {
       case State::Loading: return {Icon::Refresh, m.text().loading, "", "", false};
       case State::Needs:
       case State::Failed:
-        return {Icon::Warning, list->message.empty() ? named(t.listsFailed, pc) : list->message, "", "", false};
+        return {Icon::Warning, v.message.empty() ? t.browseFailed : v.message};
       case State::Ready: break;
     }
-    return {Icon::Video, list->empty.empty() ? std::string(m.text().libraryShowsNone) : list->empty, "", "",
-            false};
+    return {Icon::Video, v.message.empty() ? m.text().libraryShowsNone : v.message};
   }
   switch (s.link) {
     case Link::Off:
@@ -627,24 +661,66 @@ void Menu::Impl::RelayPages::drawHeading(Impl& m, cairo_t* cr) {
   }
 }
 
-// The lists (a new generation is laid out again, each list's place kept),
-// the card being opened, and its video opened: the strip shows, as after
-// any other open from a page.
+// Hold the visible snapshot still until a list press is released.
+void Menu::Impl::RelayPages::follow(Impl& m) {
+  auto& st = state(m);
+  const auto& next = m.view_.relayLists->browse;
+  if (st.shown == next) return;
+  if (m.page_ == Page::Relay && next && st.shown && m.holding<ListDrag>() && !m.listDragging()) return;
+  const bool change = !next || !st.shown || next->visit != st.shown->visit;
+  if (change) {
+    st.typed = next ? next->query : "";
+    st.restore = true;
+    if (m.page_ == Page::Relay && !m.view_.relaySources) {
+      m.dropListPress();
+      m.editing_ = false;
+      m.openList_.close();
+    }
+  }
+  if (next && next->grid && (change || !st.shown->grid ||
+                             next->grid->pages.front() != st.shown->grid->pages.front())) {
+    st.place = {next->anchor, 0, 0, next->offset};
+    st.restore = true;
+  }
+  if (next && next->grid && (!st.shown || st.shown->grid != next->grid)) st.arrange(*next->grid);
+  if (m.page_ == Page::Relay || !st.shown || !next || next->directory != st.shown->directory) m.dirty_ = true;
+  st.shown = next;
+  st.reported.reset();
+}
+
+void Menu::Impl::RelayPages::report(Impl& m) {
+  auto& st = state(m);
+  if (st.restore || !st.shown || !st.shown->grid || st.rows.empty() || m.editingFilter()) return;
+  const double position = m.list_.offset + m.list_.fraction;
+  if (st.reported == position) return;
+  st.reported = position;
+  const int last = static_cast<int>(st.rows.size()) - 1;
+  const int row = std::clamp(static_cast<int>(std::ceil(position)), 0, last);
+  const int end = st.rows[std::min(last, row + std::max(1, m.list_.rows) - 1)].end;
+  const auto& id = st.shown->grid->cards[st.rows[row].first]->id;
+  st.place = {id, st.rows[row].first, 0, row - position};
+  MenuCommand command{MenuCommand::BrowseRelay};
+  command.browse = std::make_shared<Browse>(Browse{Action::Visible, st.shown->visit, id,
+                                                 row - position, static_cast<size_t>(end)});
+  m.queueCommand(std::move(command));
+}
+
 void Menu::Impl::RelayPages::update(Impl& m, const MenuView& view) {
   if (view.relaySources != m.view_.relaySources) {
     clearInput(m);
     m.dropListPress();
     m.openList_.close();
     m.editing_ = false;
-    state(m).typed = state(m).sent;
-    state(m).placePending = true;
+    auto& st = state(m);
+    st.typed = st.shown ? st.shown->query : "";
+    st.restore = true;
     m.dirty_ = true;
   }
   if (!view.relay) {
     m.showPage(Page::Files);
     return;
   }
-  if (*view.relayLists != *m.view_.relayLists || view.relayPressed != m.view_.relayPressed ||
+  if (view.relayLists->reading != m.view_.relayLists->reading || view.relayPressed != m.view_.relayPressed ||
       view.relayFailure != m.view_.relayFailure)
     m.dirty_ = true;
   if (view.relayOpened != m.view_.relayOpened) {
@@ -656,6 +732,8 @@ void Menu::Impl::RelayPages::update(Impl& m, const MenuView& view) {
 void Menu::Impl::RelayPages::advance(Impl& m) {
   if (!m.relay_) return;
   RelayMenu& st = *m.relay_;
+  follow(m);
+  if (m.page_ == Page::Relay && !m.view_.relaySources) report(m);
   if (m.page_ == Page::Relay && m.view_.relaySources) {
     const auto& prompt = m.view_.relaySources->prompt;
     const bool visible = prompt && prompt->until > static_cast<uint64_t>(std::time(nullptr));
@@ -717,27 +795,20 @@ void Menu::Impl::RelayPages::setText(Impl& m, const std::string& text) {
   m.typedChanged();
 }
 
-// The words sent once, and their results shown: the Search list from its
-// top. None: the search cleared.
 MenuCommand Menu::Impl::RelayPages::submitText(Impl& m) {
   RelayMenu& st = state(m);
   if (st.input) return submitSource(m, st.input->page, st.input->index, st.input->text);
-  if (m.view_.relaySources) return {};
-  st.sent = st.typed;
+  if (m.view_.relaySources || !st.shown) return {};
   m.editing_ = false;
   m.dirty_ = true;
-  st.places.erase(RelayLists::kSearchList);
-  showTab(m, RelayLists::kSearchList);
-  MenuCommand c{MenuCommand::SearchRelay};
-  c.path = st.sent;
-  return c;
+  return navigate(Action::Search, st.shown->visit, st.typed);
 }
 
 // The keyboard goes; words not sent with it.
 void Menu::Impl::RelayPages::stopEditing(Impl& m) {
   RelayMenu& st = state(m);
   clearInput(m);
-  st.typed = st.sent;
+  st.typed = st.shown ? st.shown->query : "";
   m.editing_ = false;
   m.dirty_ = true;
 }

@@ -7,8 +7,7 @@
 #include <string>
 #include <string_view>
 
-// What DeoVR's JSON readers (deovr_details.cpp, deovr_lists.cpp) share:
-// reading a row's fields as DeoVR writes them.
+// Shared by the video details and Relay directory readers.
 namespace deovr {
 
 // A string field, empty if absent or not a string.

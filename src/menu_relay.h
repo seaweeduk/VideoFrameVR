@@ -1,8 +1,7 @@
 #pragma once
 
 // The menu's Relay page, while VideoFrameVR Relay is on
-// (relay_link.h): its lists as tabs, each a grid of cards that open
-// their video when pressed, and its search. Laid out and drawn by
+// (relay_link.h): the current visit and the native controls. Laid out and drawn by
 // RelayPages, nested in Menu as StashPages is; its state is a
 // RelayMenu, made as the page first shows.
 
@@ -11,22 +10,25 @@
 #include "stash_images.h"
 
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace deovr {
-struct List;
-struct Lists;
-}
-
 // The page's state, kept for the session while Relay is on.
 struct RelayMenu {
-  std::string pc;      // list ids and searches belong to this PC
-  std::string tab;     // the list shown, by its id; none: the first
+  relay::BrowseSnapshot shown;
   std::string typed;   // the search's words, as typed
-  std::string sent;    // ... as last sent
+  struct Row {
+    int first, end;
+    bool heading;
+  };
+  std::vector<Row> rows;
+  std::vector<int> rowOf;
+  bool grouped = false, children = false;
+  bool restore = true;
+  ListPlace place;
+  std::optional<double> reported;
+  void arrange(const relay::Grid& grid);
   struct Input {
     relay::SourcesView page;
     int index;
@@ -36,23 +38,15 @@ struct RelayMenu {
   };
   std::optional<Input> input;
   bool promptShown = false;
-  // Each list's place, by its id: kept when another shows or the lists
-  // change, and found again (placePending) in the next layout.
-  std::map<std::string, ListPlace> places;
-  bool placePending = true;
-  uint64_t generation = 0;  // the lists' (RelayLists::generation) last laid out
-  // The cards' pictures, each from its own address, made as they are first
-  // wanted; what was last asked of the cache.
   std::unique_ptr<ImageCache> pictures;
-  std::vector<std::string> wanted;
-  int wantedWidth = 0;
+  std::vector<std::pair<std::string, int>> wanted;
 };
 
 struct Menu::Impl::RelayPages {
   using Button = Menu::Impl::Button;
+  using Action = relay::BrowseAction::Type;
 
-  // The page's row in the navigation column at y; where the next goes.
-  static double layoutNavigation(Impl& m, double y);
+  static NavSource source(Impl& m);
   static void show(Impl& m);  // the page, as it was left
   static bool showAgain(Impl& m);  // ... unless Relay is off
   static void leave(Impl& m);
@@ -76,18 +70,21 @@ struct Menu::Impl::RelayPages {
 
  private:
   static RelayMenu& state(Impl& m);
-  static const deovr::List* shownList(Impl& m);
-  static void showTab(Impl& m, const std::string& id);
-  static void layoutTabs(Impl& m, double right);
-  static void layoutMore(Impl& m, const Button& opener, const deovr::Lists& lists, const std::vector<int>& hidden);
-  static void layoutGrid(Impl& m, const deovr::List& list);
+  static void follow(Impl& m);
+  static void report(Impl& m);
+  static void layoutTools(Impl& m, const relay::BrowseView& view);
+  static void layoutHeader(Impl& m, const relay::BrowseView* view);
+  static void layoutChoices(Impl& m, const Button& opener, const std::vector<ToolPiece>& choices);
+  static void layoutGrid(Impl& m, const relay::BrowseView& view);
+  static void layoutCard(Impl& m, const relay::Card& item, double x, double y, double w);
+  static void layoutBadges(Impl& m, const relay::Card& item, const Button& b);
   static void layoutSources(Impl& m);
   static void clearInput(Impl& m);
   static MenuCommand chooseSource(Impl& m, const relay::SourcesView& page, int index);
   static MenuCommand submitSource(Impl& m, const relay::SourcesView& page, int index, std::string value);
   static void openImportFolder(Impl& m, const std::string& path);
   static void layoutImport(Impl& m);
-  static void wantPictures(Impl& m, const deovr::List& list, int first, int end, int page, double pictureW);
+  static void wantPictures(Impl& m, const relay::Grid& grid, int first, int end, double pictureW);
   static void layoutLink(Impl& m);
   static MenuCommand picker(Impl& m);
   // What the page says instead of a grid, centred where it would be:

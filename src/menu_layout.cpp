@@ -541,11 +541,12 @@ void Menu::Impl::layoutNavigation() {
   for (const auto& place : nav.places.places())
     if (!place.hidden) places.push_back(&place);
   std::vector<NavSource> sources;
+  if (view_.relay) sources.push_back(RelayPages::source(*this));
   if (stash_) sources.push_back(StashPages::source(*this));
   MovieTvPages::sources(*this, sources);
   const bool card = !stash_ && view_.stash->card;
   const double bottom = settingsY - 12 - (card ? 136 : 0);
-  const double fixed = kNavTop + rule + (3 + bool(offline_) + view_.relay) * row;
+  const double fixed = kNavTop + rule + (3 + bool(offline_)) * row;
   // Leave room for subpages and their own pager even with many servers.
   const int limit = static_cast<int>((bottom - fixed - 3 * small) / row);
   const int total = static_cast<int>(sources.size());
@@ -600,7 +601,6 @@ void Menu::Impl::layoutNavigation() {
            [this] { showOffline(); }).badge = toGo > 0 ? stashNumber(toGo) : "";
     y += kNavRowH + kit::kSpacePiece;
   }
-  if (view_.relay) y = RelayPages::layoutNavigation(*this, y);
   navRow(t.settings, Icon::Settings, settingsShown(), settingsY, false,
          [this] { showPage(Page::Settings); });
   navigation_.stashCardY.reset();
@@ -608,6 +608,7 @@ void Menu::Impl::layoutNavigation() {
   for (int i = nav.sourceOffset; i < std::min(nav.sourceOffset + count, total); ++i) {
     const auto& s = sources[i];
     const bool expanded = (together || !showPlaces) && nav.lastSource == s.id;
+    if (s.id == "relay") relay_->children = expanded && s.pages.size() > 1;
     s.draw(*this, y, expanded ? room - (showPlaces ? static_cast<int>(places.size()) : 0) : 0);
   }
 }

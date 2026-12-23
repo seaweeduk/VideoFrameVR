@@ -236,6 +236,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SubmitRelaySource: return "SubmitRelaySource";
     case C::CloseRelaySources: return "CloseRelaySources";
     case C::OpenRelayItem: return "OpenRelayItem";
+    case C::BrowseRelay: return "BrowseRelay";
     case C::SearchRelay: return "SearchRelay";
     case C::ToggleControllerModels: return "ToggleControllerModels";
     case C::SetOriginUp: return "SetOriginUp";
@@ -375,6 +376,7 @@ bool commandInRange(const MenuCommand& c) {
   const double v = c.value;
   switch (c.type) {
     case C::ToggleRelay: return c.option == 0;
+    case C::BrowseRelay: return false;
     case C::CheckRelayRelease: case C::InstallRelay: case C::CancelRelayInstall:
     case C::VisitRelay: case C::ChooseLocalRelay: case C::RetryRelayTools:
     case C::RetryLocalSync: case C::RecoverRelayItem: return false;

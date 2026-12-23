@@ -970,6 +970,12 @@ const Library::Change* Library::waitingFor(const std::string& key, bool stream) 
   return it != unresolved_.end() ? &it->second.waiting : nullptr;
 }
 
+VideoRecord Library::keyedRecord(const VideoKey& key) const {
+  if (available_)
+    if (const Video* v = videoAt(keyStreamKey(key), true)) return v->record;
+  return {};
+}
+
 VideoRecord Library::record(const std::string& location) const {
   VideoRecord r;
   if (!available_ || location.empty()) return r;
