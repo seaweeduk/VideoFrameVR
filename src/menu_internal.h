@@ -1039,8 +1039,9 @@ struct Menu::Impl {
                    double x, double y, double size = 88, bool selected = false);
   // A single column opens upwards if it doesn't fit below the opener.
   enum class ListPlacement { Columns, Single, SingleRight };
+  // With `split`, always two columns: that many in the first, the rest in the second.
   void addDropdownBelow(const Button& opener, std::vector<Button> entries,
-                        ListPlacement placement = ListPlacement::Columns);
+                        ListPlacement placement = ListPlacement::Columns, int split = 0);
   bool onPopups(int panel, double px, double py) const;
   void layoutDialog();
   void drawDialog(cairo_t* cr);

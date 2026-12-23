@@ -20,6 +20,10 @@ plants and most materials come from [Poly Haven](https://polyhaven.com/) and
 [ambientCG](https://ambientcg.com/), all under CC0. It has shaders of its
 own.
 
+Snow Lodge (`lodge.room`) has five seats on and before the porch of a cabin,
+facing a 12 × 6.75 m screen in a snowy clearing. Most of its materials come from
+Poly Haven and ambientCG too, under CC0. It has shaders of its own.
+
 ## Export a room
 
 1. Work in metres. Centre the default seat at X = 0. Set each seat's

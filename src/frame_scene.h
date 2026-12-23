@@ -119,6 +119,7 @@ struct FrameScene {
   Environment environment = Environment::None;  // room-fixed, behind a flat screen
   FloorPose floor;  // origin and heading shared by the background draws
   RoomLightPush roomLight;  // baked rooms only
+  float snow = 0;  // how much of Snow Lodge's snowfall shows
   AuroraScene aurora;  // Environment::SteamVr's
   AfterglowScene afterglow;  // Environment::Afterglow's
   std::optional<VideoDraw> video;

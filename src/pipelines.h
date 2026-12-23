@@ -57,6 +57,10 @@ class Pipelines {
     kRoom,            // a baked mesh, with depth
     kHills,           // the house in Hollywood Hills
     kHillsNight,      // everything outside it
+    kSnowLodge,       // the porch and the clearing in Snow Lodge
+    kSnowLodgeSnow,
+    kSnowLodgeNight,  // everything around it
+    kSnowfall,        // its falling snow
     kCount
   };
   // The video's pipeline: the surround or the flat screen, with the mask
@@ -75,7 +79,7 @@ class Pipelines {
     kVideoTrilinear,  // 16x anisotropy
     kVideoBase,       // the full-size level alone, bilinear (the shaders take several taps)
     kCanvas,          // 8x anisotropy
-    kSky,             // the background's cubemap, and Afterglow's glow: trilinear, clamped
+    kSky,             // the background's cubemap, Afterglow's glow, Snow Lodge: trilinear, clamped
     kChroma,          // the second texture (a video's chroma): linear, clamped
     kRepeat,          // trilinear, repeating across (the aurora's noise strip)
     kSamplerCount
@@ -128,7 +132,8 @@ class Pipelines {
    private:
     static void gap() { assert(false && "set every lower constant id first"); }
   };
-  // The room mesh writes depth. The recommended seat star only tests it.
+  // The room mesh writes depth. The recommended seat star and falling snow
+  // only test it.
   enum class Target { Scene, Both, RoomMesh, RoomReadOnly };
   // A pipeline's shaders and fixed state.
   struct Desc {

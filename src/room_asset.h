@@ -25,7 +25,7 @@ struct RoomVertex {
   uint8_t weights[4];  // house, accents, total spill, finish (0 matte, 1-254 rounded, 255 planar)
   uint8_t zones[2][4];  // share of spill from each screen region, top row first
   uint8_t tint[4];  // diffuse RGB and highlight strength (planar: X bit, 2 finish bits, 5 sqrt strength bits)
-  // Hollywood Hills has shaders and a layout of its own.
+  // Hollywood Hills and Snow Lodge have shaders and a layout of their own.
 };
 
 // Centred on the room's -Z axis. Metres from the room origin,
@@ -39,8 +39,15 @@ struct RoomAsset {
   std::vector<RoomSeat> seats;
   std::vector<RoomVertex> vertices;
   std::vector<uint32_t> indices;
-  uint32_t blendedCount = 0;  // trailing indices in back-to-front order
-  uint32_t distantCount = 0;  // the first of those, which travel with the eye
+
+  // Hollywood Hills and Snow Lodge, in drawing order.
+  struct Part {
+    uint32_t first, end;
+    enum Kind { kSnow, kSolid, kNight } kind;
+    bool distant;  // travels with the eye
+  };
+  std::vector<Part> parts;
+
   uint32_t width, height;
   const uint8_t* rgba;  // baked sRGB, linear screen response in alpha, in the packed file
 

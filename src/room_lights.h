@@ -14,7 +14,7 @@ struct RoomLightPush {
   float shape[2][4] = {};
   float house = 1;
 
-  void boostBrightScenes();
+  void boostBrightScenes(float most = 3.5f);
   void setCircuits(bool staged);
 };
 static_assert(sizeof(RoomLightPush) == 164, "room.vert");
@@ -30,7 +30,7 @@ class RoomLights {
   static constexpr double kLeadIn = kHold + kFade + kDark;
 
   void update(Mode mode, double now, const ImageReadback::Pixels& capture, float relativeAspect,
-              double leadInRemaining);
+              double leadInRemaining, bool exact = false);
   const RoomLightPush& light() const { return light_; }
   // First capture row with picture inside a pair of dark bars, or zero.
   // A sampling hint only: never used to place, crop or resize the video.
@@ -38,7 +38,7 @@ class RoomLights {
 
  private:
   void change(Mode mode, double now);
-  void sample(const ImageReadback::Pixels& capture, float relativeAspect);
+  void sample(const ImageReadback::Pixels& capture, float relativeAspect, bool exact);
   struct Reflection {
     float energy[3] = {};
     float mass = 0, x = 0, y = 0, xx = 0, yy = 0;

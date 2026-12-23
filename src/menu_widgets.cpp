@@ -61,7 +61,8 @@ Menu::Impl::Button& Menu::Impl::addRound(Icon icon, const std::string& tooltip,
   return buttons_.back();
 }
 
-void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entries, ListPlacement placement) {
+void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entries, ListPlacement placement,
+                                  int split) {
   double w = 0;
   for (const Button& e : entries) w = std::max(w, textWidth(e.label, 26, false));
   w += 60;
@@ -80,15 +81,17 @@ void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entr
       top = opener.y - 16 - (count * 64 - 8);
     rows = count;
   }
+  if (split) rows = split;
   const int panel = opener.panel;
-  for (size_t i = 0; i < entries.size(); ++i) {
+  for (int i = 0; i < count; ++i) {
+    const int column = split ? i >= split : i / rows;
     Button& e = entries[i];
     e.panel = panel;
     e.popup = true;
     e.fontSize = 26;
     e.radius = kit::kCorner;
-    e.x = left + (i / rows) * (w + kGap);
-    e.y = top + (i % rows) * 64;
+    e.x = left + column * (w + kGap);
+    e.y = top + (i - column * rows) * 64;
     e.w = w;
     e.h = 56;
     buttons_.push_back(e);

@@ -282,15 +282,18 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
       const Button opener = row.control();
       std::vector<Button> entries;
       const int first = list == Dropdown::PlaybackEnvironment ? -1 : 0;
-      for (int i = first; i < kEnvironmentCount; ++i)
+      int backgrounds = 0;  // the rooms have a column of their own
+      for (int i = first; i < kEnvironmentCount; ++i) {
+        if (!hasRoom(static_cast<Environment>(i))) ++backgrounds;
         entries.push_back(textButton(name(i), Icon::None, [this, type, i] {
           openList_.close();
           return command(type, i)();
         }, i == chosen));
+      }
       // List the indoor cinemas by size without changing command values.
       std::swap(entries[static_cast<int>(Environment::Cinema) - first],
                 entries[static_cast<int>(Environment::IndependentCinema) - first]);
-      addDropdownBelow(opener, std::move(entries));
+      addDropdownBelow(opener, std::move(entries), ListPlacement::Columns, backgrounds);
     };
     environment(t.browsingEnvironment, Dropdown::Environment, view_.environment, MenuCommand::SetEnvironment);
     environment(t.playbackEnvironment, Dropdown::PlaybackEnvironment, view_.playbackEnvironment,

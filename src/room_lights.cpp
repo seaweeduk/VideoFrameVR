@@ -3,10 +3,21 @@
 #include "picture_glow.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace {
 constexpr float kWhite = 0.18f;
+
+// Linear light of each sRGB level, on the scale of its square.
+const std::array<uint16_t, 256> kLinear = [] {
+  std::array<uint16_t, 256> table;
+  for (int i = 0; i < 256; ++i) {
+    const float v = i / 255.f;
+    table[i] = std::lround(65025 * (v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f)));
+  }
+  return table;
+}();
 }
 
 // The unused fourth components of the end zones drive two light circuits.
@@ -27,14 +38,14 @@ void RoomLightPush::setCircuits(bool staged) {
 // Let a bright picture fill a large auditorium, but keep dark shots and
 // small highlights at their original level. Use one gain for the whole
 // mount so colours, direction and the contribution of black bars survive.
-void RoomLightPush::boostBrightScenes() {
+void RoomLightPush::boostBrightScenes(float most) {
   float sum = 0;
   for (const auto& row : zones)
     for (const auto& zone : row) sum += zone[0] + zone[1] + zone[2];
   const float level = sum / (24 * kWhite);
   if (level <= 0.08f) return;
   const float t = std::min((level - 0.08f) / 0.57f, 1.f);
-  const float gain = 1 + 2.5f * t * t * (3 - 2 * t);
+  const float gain = 1 + (most - 1) * t * t * (3 - 2 * t);
   for (auto& row : zones)
     for (auto& zone : row)
       for (int c = 0; c < 3; ++c) zone[c] *= gain;
@@ -101,8 +112,9 @@ void RoomLights::Reflection::follow(const Reflection& t, float amount, RoomLight
 }
 
 // Average light, not dominant hues: a white picture lights the room and
-// black gives none. As on the controllers, approximate linear by squaring.
-void RoomLights::sample(const ImageReadback::Pixels& capture, float relativeAspect) {
+// black gives none. As on the controllers, approximate linear by squaring;
+// `exact` is closer.
+void RoomLights::sample(const ImageReadback::Pixels& capture, float relativeAspect, bool exact) {
   sampled_ = capture.serial;
   constexpr int size = PictureGlow::kRoomSize;
   constexpr int width = size / 4, height = size / 2;
@@ -128,7 +140,9 @@ void RoomLights::sample(const ImageReadback::Pixels& capture, float relativeAspe
         const float v = (.5f - (y + .5f) / size) * vertical;
         const uint8_t* p = capture.pixels + y * capture.stride + first * 4;
         for (int x = first; x < last; ++x, p += 4) {
-          for (int c = 0; c < 3; ++c) sum[c] += p[c] * p[c];
+          // Make up for the capture's darker edge.
+          const int faded = (x == 0 || x == size - 1) + (y == 0 || y == size - 1);
+          for (int c = 0; c < 3; ++c) sum[c] += exact ? kLinear[p[c]] << faded : p[c] * p[c];
           const int peak = std::max({p[0], p[1], p[2]});
           lit[y] += peak > 12;
           const float u = ((x + .5f) / size - .5f) * fraction;
@@ -155,7 +169,7 @@ void RoomLights::sample(const ImageReadback::Pixels& capture, float relativeAspe
 }
 
 void RoomLights::update(Mode mode, double now, const ImageReadback::Pixels& capture, float relativeAspect,
-                        double leadInRemaining) {
+                        double leadInRemaining, bool exact) {
   if (mode != mode_) change(mode, now);
   const bool opening = mode == Mode::Playing && leadInRemaining > 0;
   if (opening || light_.house != target_.house) {
@@ -182,7 +196,7 @@ void RoomLights::update(Mode mode, double now, const ImageReadback::Pixels& capt
     for (auto& s : sources_) s = {};
     sampled_ = 0;
   } else if (mode != Mode::House && capture.serial != sampled_) {
-    sample(capture, relativeAspect);
+    sample(capture, relativeAspect, exact);
   }
   // A single 24 fps picture brings the light up about 70%. Let it fall
   // more slowly so rapid cuts don't flicker, but lose 99% in 350 ms.

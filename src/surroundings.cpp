@@ -6,16 +6,23 @@
 #include <algorithm>
 #include <cmath>
 
+namespace {
+// The most a bright picture brightens Snow Lodge by. 1: not at all.
+constexpr float kSnowLodgeBoost = 1.6f;
+}
+
 void Surroundings::update(const Input& in) {
   shown_ = in.shown ? in.chosen : Environment::None;
   aurora_.seconds = in.now;
   floor_ = in.floor;
   if (in.room) {
     if (!lights_) lights_.emplace();
-    lights_->update(*in.room, in.now, in.capture, in.relativeAspect, in.leadInRemaining);
+    lights_->update(*in.room, in.now, in.capture, in.relativeAspect, in.leadInRemaining,
+                    shown_ == Environment::SnowLodge);
   } else {
     lights_.reset();
   }
+  updateSnow(in.now);
   updateAfterglow(in);
   // SteamVR's theatre: while a picture is open in its look.
   if (shown_ != Environment::SteamVr) {
@@ -105,6 +112,17 @@ void Surroundings::colourRoom(const Input& in, const SteamvrEnvironment& look, b
   }
 }
 
+// Snow falls while the film isn't running. The house lights bring it in and
+// take it out: full at their paused level, none at their playing one. It stops
+// by itself in the end, for a headset left on.
+void Surroundings::updateSnow(double now) {
+  constexpr double kFalls = 600, kThins = 60;  // seconds
+  const float lights = lights_ ? lights_->light().house : 0;
+  snow_ = std::clamp((lights - 0.05f) / 0.2f, 0.0f, 1.0f);
+  if (shown_ != Environment::SnowLodge || snow_ == 0) snowBegan_ = now;
+  snow_ *= static_cast<float>(std::clamp((kFalls + kThins - (now - snowBegan_)) / kThins, 0.0, 1.0));
+}
+
 // Afterglow: its own light goes while a picture is open in it, and the
 // horizon takes the picture's colours, behind the screen.
 void Surroundings::updateAfterglow(const Input& in) {
@@ -145,5 +163,9 @@ void Surroundings::addTo(FrameScene& scene) const {
     scene.roomLight = lights_->light();
     if (shown_ == Environment::Cinema || shown_ == Environment::GrandCinema)
       scene.roomLight.boostBrightScenes();
+    if (shown_ == Environment::SnowLodge) {
+      scene.snow = snow_;
+      scene.roomLight.boostBrightScenes(kSnowLodgeBoost);
+    }
   }
 }

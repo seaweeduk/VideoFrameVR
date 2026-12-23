@@ -294,6 +294,7 @@ bool FrameLoop::startFrame() {
   // Emptied, keeping its overlay list's storage: no allocation per frame.
   scene.clear = ClearMode::Dark;
   scene.environment = Environment::None;
+  scene.snow = 0;
   scene.video.reset();
   scene.onPicture.clear();
   scene.overlays.clear();
@@ -361,6 +362,7 @@ bool FrameLoop::submitFrame() {
     scene.overlays.clear();
     for (ControllerItem& controller : scene.controllers) controller.opacity = 0;
     scene.environment = Environment::None;
+    scene.snow = 0;
     scene.clear = ClearMode::Transparent;
   }
   // The GL work of this iteration is all issued: what it drew goes to Vulkan.
