@@ -913,6 +913,7 @@ constexpr Strings englishStrings() {
   s.focusStatus.unavailable = "Automatic is unavailable (the depth estimator could not start)";
   s.releaseUpdate.offer = "%s is available. The app restarts to finish updating.";
   s.releaseUpdate.downloading = "Downloading %s …";
+  s.releaseUpdate.installing = "Installing %s …";
   s.releaseUpdate.restarting = "Restarting with %s …";
   s.releaseUpdate.ready = "Restart the app to use %s";
   s.releaseUpdate.downloadFailed = "Can't install the update. Check your connection and free space.";

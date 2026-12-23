@@ -385,6 +385,7 @@ void Menu::Impl::drawDialog(cairo_t* cr) {
     else
       drawText(cr, t.text, x, t.y, w, t.h, t.size, t.bold, false, ink[0], ink[1], ink[2]);
   }
+  if (d.barW > 0) drawProgressBar(cr, d.barX, d.barY, d.barW, d.barAt, false);
   if (dialog_ == Dialog::WhatsNew) drawWhatsNew(cr);
   if (dialog_ == Dialog::Relay) RelayPages::drawDialog(*this, cr);
   if (dialog_ == Dialog::MovieTv) MovieTvPages::Login::drawDialog(*this, cr);

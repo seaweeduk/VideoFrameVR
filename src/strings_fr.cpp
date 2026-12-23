@@ -890,6 +890,7 @@ Strings frenchStrings(const Strings& english) {
   s.focusStatus.unavailable = "Mode auto indisponible (échec du démarrage de l'estimation de profondeur)";
   s.releaseUpdate.offer = "%s est disponible. L'app redémarre pour terminer la mise à jour.";
   s.releaseUpdate.downloading = "Téléchargement de %s …";
+  s.releaseUpdate.installing = "Installation de %s …";
   s.releaseUpdate.restarting = "Redémarrage avec %s …";
   s.releaseUpdate.ready = "Redémarrer l'app pour utiliser %s";
   s.releaseUpdate.downloadFailed = "Installation impossible. Vérifier la connexion et l'espace libre.";

@@ -116,6 +116,8 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   MenuView& view = menu.nextView();
   view.releaseUpdate = releaseUpdate.state();
   view.releaseVersion = releaseUpdate.version();
+  view.updateTotal = releaseUpdate.total();
+  view.updateReceived = releaseUpdate.received();
   view.diagnostics = diagnostics.state();
   view.diagnosticsResult = diagnostics.result();
   view.crashedLastRun = previousRunCrashed() && view.diagnostics != DiagnosticsExport::State::Saved &&

@@ -959,6 +959,7 @@ struct Menu::Impl {
       Icon icon;  // before it, in its ink
     };
     std::vector<Text> texts;
+    double barX = 0, barY = 0, barW = 0, barAt = 0;  // the update's progress bar, 0 wide: none
   } dialogShown_;
   // What's new: the releases shown, the line under its title, and the
   // notes laid out once (measured as they are drawn) and how far they are

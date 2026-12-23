@@ -381,6 +381,7 @@ struct FocusStatusStrings {
 struct ReleaseUpdateStrings {
   const char* offer;        // printf: release tag
   const char* downloading;  // printf: release tag
+  const char* installing;   // printf: release tag; downloaded, being unpacked
   const char* restarting;   // printf: release tag
   const char* ready;        // printf: release tag; when the app can't restart itself
   const char* downloadFailed;

@@ -890,6 +890,7 @@ Strings germanStrings(const Strings& english) {
   s.focusStatus.unavailable = "Automatik nicht verfügbar (Tiefenschätzung konnte nicht starten)";
   s.releaseUpdate.offer = "%s ist verfügbar. Die App startet neu, um das Update abzuschließen.";
   s.releaseUpdate.downloading = "%s wird heruntergeladen …";
+  s.releaseUpdate.installing = "%s wird installiert …";
   s.releaseUpdate.restarting = "Neustart mit %s …";
   s.releaseUpdate.ready = "App neu starten, um %s zu nutzen";
   s.releaseUpdate.downloadFailed = "Installation fehlgeschlagen. Verbindung und Speicherplatz prüfen.";
