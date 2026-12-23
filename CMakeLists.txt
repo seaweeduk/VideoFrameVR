@@ -34,6 +34,7 @@ find_package(Vulkan REQUIRED)
 
 set(room_dir "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms")
 set(room_files
+  "${room_dir}/hills.room"
   "${room_dir}/drive_in.room"
   "${room_dir}/grand_cinema.room"
   "${room_dir}/screening.room"
@@ -485,6 +486,10 @@ foreach(shader IN ITEMS
     sky.frag
     room.vert
     room.frag
+    hills.vert
+    hills.frag
+    hills_night.vert
+    hills_night.frag
     surround.vert
     background.vert
     background.frag

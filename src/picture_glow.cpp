@@ -92,13 +92,19 @@ bool PictureGlow::createGlow() {
   if (!createImages()) return false;
   constexpr VkColorComponentFlags rgba = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                                          VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-  downPipeline_ = fullscreenPipeline(*gpu_, pipelines_->layout(), glowPass_, kSpirv_glow_down_frag,
-                                     sizeof(kSpirv_glow_down_frag), 0, rgba, "picture glow down");
   easePipeline_ = fullscreenPipeline(*gpu_, pipelines_->layout(), glowPass_, kSpirv_glow_ease_frag,
                                      sizeof(kSpirv_glow_ease_frag), 0, rgba, "picture glow ease");
+  return easePipeline_;
+}
+
+bool PictureGlow::createAfterglow() {
+  constexpr VkColorComponentFlags rgba = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                         VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+  downPipeline_ = fullscreenPipeline(*gpu_, pipelines_->layout(), glowPass_, kSpirv_glow_down_frag,
+                                     sizeof(kSpirv_glow_down_frag), 0, rgba, "picture glow down");
   floorPipeline_ = fullscreenPipeline(*gpu_, pipelines_->layout(), glowPass_, kSpirv_afterglow_pool_frag,
                                       sizeof(kSpirv_afterglow_pool_frag), 0, rgba, "picture glow floor");
-  return downPipeline_ && easePipeline_ && floorPipeline_;
+  return downPipeline_ && floorPipeline_;
 }
 
 bool PictureGlow::createImages() {
@@ -191,9 +197,10 @@ void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now) {
                VK_ACCESS_SHADER_READ_BIT);
   readback_.copy(slot, captureImage_.image, 0);
   progress_.capturedAt = now;
-  // Switching back from a baked room, seed the glow from the new
-  // full-size capture even if paused, rather than blending from an old glow.
-  if (readback_.size() == kRoomSize || progress_.glow == Glow::Dark) {
+  // Between a baked room and Afterglow, seed the glow from the new capture
+  // even if paused, rather than blending from the other's.
+  if (progress_.size != readback_.size() || progress_.glow == Glow::Dark) {
+    progress_.size = readback_.size();
     progress_.glow = Glow::Captured;
     progress_.litAt = now;
   } else if (progress_.glow == Glow::Settled) {
@@ -207,6 +214,8 @@ void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now) {
 void PictureGlow::ease(VkCommandBuffer cmd, double now) {
   if (progress_.glow == Glow::Dark || progress_.glow == Glow::Settled) return;
   if (glowState_ == State::Empty) glowState_ = createGlow() ? State::Ready : State::Failed;
+  const bool room = progress_.size == kRoomSize;
+  if (glowState_ == State::Ready && !room && !floorPipeline_ && !createAfterglow()) glowState_ = State::Failed;
   if (glowState_ != State::Ready) return;
   // The first glow is the capture itself: the picture's light comes in from
   // nothing over it (light()). The last step goes the rest of the way,
@@ -219,17 +228,20 @@ void PictureGlow::ease(VkCommandBuffer cmd, double now) {
   if (!first && !last && since <= 0.0) return;
   const float share = first || last ? 1.0f : static_cast<float>(1.0 - std::exp(-since / kEaseSeconds));
   const int from = progress_.current, to = 1 - from;
-  const VkRect2D area{{0, 0}, {kGlowSize, kGlowSize}};
+  const uint32_t size = progress_.size / 4;
+  const VkRect2D area{{0, 0}, {size, size}};
   beginOffscreenPass(cmd, glowPass_, glowTargets_[to][0], area, false);
   setViewport(cmd, area);
   vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, easePipeline_);
   pipelines_->bindTextures(cmd, first ? &capture_ : &glowLevels_[from][0], Pipelines::kChroma, &capture_);
   const float texel = 1.0f / static_cast<float>(kCaptureSize);
-  push(cmd, *pipelines_, EasePush{{share, texel, texel, 0.0f}});
+  push(cmd, *pipelines_, EasePush{{share, texel, texel, room ? 1.0f : 0.0f}});
   vkCmdDraw(cmd, 3, 1, 0, 0);
   vkCmdEndRenderPass(cmd);
-  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, downPipeline_);
-  for (uint32_t level = 1; level < kGlowLevels; ++level) down(cmd, to, level);
+  if (!room) {
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, downPipeline_);
+    for (uint32_t level = 1; level < kGlowLevels; ++level) down(cmd, to, level);
+  }
   progress_.current = to;
   progress_.easedAt = now;
   floorFor_.clear();
@@ -271,8 +283,9 @@ float PictureGlow::light(double now) const {
 }
 
 const Texture* PictureGlow::glow() const {
-  return progress_.glow == Glow::Easing || progress_.glow == Glow::Settled ? &glows_[progress_.current]
-                                                                           : nullptr;
+  if (progress_.glow != Glow::Easing && progress_.glow != Glow::Settled) return nullptr;
+  const int i = progress_.current;
+  return progress_.size == kRoomSize ? &glowLevels_[i][0] : &glows_[i];
 }
 
 void PictureGlow::submitted(uint64_t value) {

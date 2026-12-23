@@ -365,8 +365,8 @@ void SceneRenderer::recordPictureGlow(const GpuContext::FrameSlot& slot, const F
     drawVideo(slot.cmd, plain, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f, captureOnly);
     glow_.endCapture(slot, scene.afterglow.seconds);
   }
+  if (!captureOnly || scene.environment == Environment::Hills) glow_.ease(slot.cmd, scene.afterglow.seconds);
   if (captureOnly) return;
-  glow_.ease(slot.cmd, scene.afterglow.seconds);
   // The screen's light on the floor, at full strength: the eyes' draws
   // scale it (drawAfterglowLight).
   const ScreenSurface screen = shownSurface(video->screen, video->shown);

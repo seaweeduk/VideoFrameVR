@@ -191,7 +191,7 @@ bool RoomCache::upload(Room& room, const RoomAsset& asset) {
 }
 
 void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye,
-                             const FrameScene& scene, const VkRect2D& hole) {
+                             const FrameScene& scene, const VkRect2D& hole, double time) {
   const RoomCache::Room& room = rooms_[static_cast<int>(scene.environment)];
   if (hole.extent.width) {
     // Reject fragments hidden by the opaque screen before they sample the
@@ -220,22 +220,52 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
   const RoomScreen& mount = asset.screen;
   Push push{correction * eye.projection * view, scene.roomLight, {0, mount.elevation, -mount.distance},
             {position.x, position.y, position.z}};
-  push.light.setCircuits(scene.environment == Environment::ScreeningRoom);
-  for (auto& patch : push.light.shape) {
-    patch[0] *= mount.width;
-    patch[1] = mount.elevation + patch[1] * mount.height;
-    patch[2] *= mount.width * mount.width;
-    patch[3] *= mount.height * mount.height;
+  const bool house = scene.environment == Environment::Hills;
+  const Texture* film = nullptr;
+  if (house) {
+    if (scene.video && scene.roomLight.house < 1) film = glow_.glow();
+    float width = mount.width, height = mount.height;
+    if (film) {
+      const ScreenSurface picture = shownSurface(scene.video->screen, scene.video->shown);
+      width = picture.width();
+      height = picture.height();
+    }
+    constexpr float part = static_cast<float>(PictureGlow::kRoomSize) / PictureGlow::kCaptureSize;
+    const float sampling[2][4] = {
+        {part / width, -part / height, 0.5f * part, part * (0.5f + mount.elevation / height)},
+        {film ? 0.5f * width : -mount.width, 0.5f * height, mount.elevation, 0}};
+    std::memcpy(push.light.shape, sampling, sizeof(sampling));
+    // One phase for both eyes, independent of media time and frame reuse.
+    push.eye[3] = static_cast<float>(std::fmod(time, 128.0) / 128.0);
+  } else {
+    push.light.setCircuits(scene.environment == Environment::ScreeningRoom);
+    for (auto& patch : push.light.shape) {
+      patch[0] *= mount.width;
+      patch[1] = mount.elevation + patch[1] * mount.height;
+      patch[2] *= mount.width * mount.width;
+      patch[3] *= mount.height * mount.height;
+    }
+    for (auto& row : push.light.zones)
+      for (int c = 0; c < 3; ++c) row[c][3] *= mount.width * mount.height;
   }
-  for (auto& row : push.light.zones)
-    for (int c = 0; c < 3; ++c) row[c][3] *= mount.width * mount.height;
-  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kRoom, pass));
-  pipelines_.bindTextures(cmd, &room.atlas, Pipelines::kCanvas);
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                    pipelines_.get(house ? Pipelines::kHills : Pipelines::kRoom, pass));
+  pipelines_.bindTextures(cmd, &room.atlas, Pipelines::kCanvas, film);
   vkCmdPushConstants(cmd, pipelines_.layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                      0, sizeof(push), &push);
   const VkDeviceSize start = 0;
   vkCmdBindVertexBuffers(cmd, 0, 1, &room.mesh.buffer, &start);
   vkCmdBindIndexBuffer(cmd, room.mesh.buffer, room.indexOffset, VK_INDEX_TYPE_UINT32);
-  const uint32_t first = asset.firstIndex(push.clipFromRoom);
-  vkCmdDrawIndexed(cmd, room.indexCount - first, 1, first, 0, 0);
+  const uint32_t opaque = room.indexCount - asset.blendedCount;
+  const auto drawVisible = [&](const Mat4& clip, uint32_t at, uint32_t end) {
+    for (RoomAsset::Run run; (run = asset.visibleRun(clip, at, end)).count; at = run.first + run.count)
+      vkCmdDrawIndexed(cmd, run.count, 1, run.first, 0, 0);
+  };
+  drawVisible(push.clipFromRoom, 0, opaque);
+  if (asset.blendedCount) {
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kHillsNight, pass));
+    const uint32_t near = opaque + asset.distantCount;
+    drawVisible(push.clipFromRoom * translation(position), opaque, near);
+    drawVisible(push.clipFromRoom, near, room.indexCount);
+  }
 }

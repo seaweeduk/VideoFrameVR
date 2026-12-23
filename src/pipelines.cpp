@@ -18,6 +18,10 @@
 #include "shaders/background.vert.h"
 #include "shaders/fullscreen.vert.h"
 #include "shaders/foveation.frag.h"
+#include "shaders/hills.frag.h"
+#include "shaders/hills.vert.h"
+#include "shaders/hills_night.frag.h"
+#include "shaders/hills_night.vert.h"
 #include "shaders/key_distance.frag.h"
 #include "shaders/key_distance_tp10.frag.h"
 #include "shaders/key_reach.frag.h"
@@ -198,6 +202,10 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
     {kAfterglowHorizon, "afterglow horizon",
      {kSpirv_background_vert, kSpirv_afterglow_horizon_frag, kTriangles, kOpaque}},
     {kRoom, "room", {kSpirv_room_vert, kSpirv_room_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
+    {kHills, "Hollywood Hills",
+     {kSpirv_hills_vert, kSpirv_hills_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
+    {kHillsNight, "Hollywood Hills at night",
+     {kSpirv_hills_night_vert, kSpirv_hills_night_frag, kTriangles, kBlended, {}, Target::RoomMesh}},
 };
 
 // The one-tap HDR pipelines always apply the colour balance, as the
@@ -671,9 +679,9 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
       VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
   multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
   VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-  const bool readOnly = desc.target == Target::RoomReadOnly;
+  const bool readOnly = desc.target == Target::RoomReadOnly || (mesh && desc.blend);
   depth.depthTestEnable = mesh || readOnly;
-  depth.depthWriteEnable = mesh;
+  depth.depthWriteEnable = mesh && !readOnly;
   depth.depthCompareOp = readOnly ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_LESS;
   VkPipelineColorBlendAttachmentState attachment{};
   attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |

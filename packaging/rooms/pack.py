@@ -23,6 +23,13 @@ def mesh(path):
             continue
         if row[0] == "v":
             xyz = numbers(row[1:4], 3)
+            if row[4:5] == ["bytes"]:
+                # A room with shaders of its own fills these in.
+                attributes = tuple(map(int, row[5:]))
+                if len(attributes) != 16 or min(attributes) < 0 or max(attributes) > 255:
+                    raise ValueError("Expected sixteen attribute bytes")
+                positions.append(xyz + attributes)
+                continue
             # Keep the overall response separate so dimly lit surfaces
             # still have eight bits of precision for the direction of light.
             house, accent, *zones = numbers(row[4:14], 10) if len(row) > 4 else (1, 0, *([0] * 8))

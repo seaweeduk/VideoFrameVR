@@ -148,6 +148,7 @@ Strings germanStrings(const Strings& english) {
   s.environments[6] = "Programmkino";
   s.environments[7] = "Großkino";
   s.environments[8] = "Autokino";
+  s.environments[9] = "Hollywood Hills";
   s.recenterIn = "Zentrieren in %d …";
   s.subtitleSize = "Größe";
   s.subtitleRaise = "Höhe";

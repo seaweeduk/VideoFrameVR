@@ -11,6 +11,7 @@ import sys
 # front speaker offset, RT60 in seconds and high frequency damping.
 # Coordinates are relative to the same reference eye as each room file.
 HALLS = {
+    "hills": (4.1, 4.1, -3.9, 2.96, 1.22, 2.31, .28, .56),
     "screening": (4, 3.5, -5.2, 2.4, .4, 3.18, .34, .56),
     "cinema": (9.4, 8.4, -13.46, 7.76, 1.94, 6.6, .81, .43),
     "independent_cinema": (6.15, 5.05, -11.268, 4.86, 1.2225, 4.15, .57, .49),
@@ -37,6 +38,11 @@ def sources(name, eye):
         side = (5, 1, 1)
         rear = (4, 1, 6)
     centre = (0, elevation, front + .2)
+    if name == "hills":
+        # Two towers beside the TV. Dialogue comes from the picture itself.
+        tower = (spacing, .95, -3.43)
+        side = (3.0, 1.7, .9)
+        rear = (1.7, 1.8, 3.6)
     def pair(p):
         return [(-p[0], p[1], p[2]), p]
     # FLC/FRC are between centre and the screen edges, unlike the wide
@@ -61,7 +67,12 @@ def arrivals(name, eye, source):
     # Pressure coefficients below and above the absorption crossover.
     # Approximate the carpeted rake by the local floor at the listener.
     planes = [(1, eye[1] - 1.19, .46, .16)]
-    if name not in ("drive_in", "night_sky"):
+    if name == "hills":
+        # A rug and deep sofas on stone, plaster and glass to the left, lined
+        # cedar, slate and bookshelves. The right side opens onto the pool.
+        planes = [(1, 0, .46, .16), (0, -half, .50, .28), (1, top, .42, .20),
+                  (2, front, .24, .12), (2, back, .34, .16)]
+    elif name not in ("drive_in", "night_sky"):
         planes += [(0, -half, .54, .29), (0, half, .54, .29),
                    (1, top, .47, .22), (2, front, .24, .09), (2, back, .39, .16)]
     direct = dist(source, eye)
