@@ -208,6 +208,8 @@ class VideoPlayer {
   // video then, from its next frame.
   void setFrameRead(bool read);
   const PlaybackState& playback() const { return playback_; }
+  // A seek can still be waiting for its first frame when playback stops.
+  double resumePosition() const { return seeks_.destination(playback_.position); }
   void pollEvents();
   // Standalone session visibility, not focus. A short interruption keeps
   // playing. A longer one pauses in place until the session is visible.
