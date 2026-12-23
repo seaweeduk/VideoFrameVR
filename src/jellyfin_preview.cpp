@@ -3,6 +3,7 @@
 #include "jellyfin_items.h"
 #include "jellyfin_media.h"
 #include "jellyfin_request.h"
+#include "mediabrowser_preview.h"
 #include "stash_images.h"
 
 #include <algorithm>
@@ -16,11 +17,7 @@ using Reason = MovieTvError::Reason;
 using Clock = std::chrono::steady_clock;
 using Image = MovieTvPreview::Image;
 
-double seconds(const json& row, const char* name) {
-  const auto it = row.find(name);
-  if (it == row.end() || !it->is_number_integer()) return -1;
-  return it->get<double>() / 10000000;
-}
+using mediabrowser::seconds;
 
 int integer(const json& row, const char* name) {
   const auto it = row.find(name);
@@ -78,12 +75,7 @@ struct Sheet {
 void jellyfin::previewData(const json& detail, MovieTvPart& part) {
   for (const auto& row : array(detail, "Chapters")) {
     if (part.chapters.size() == 256) break;
-    const auto start = seconds(row, "StartPositionTicks");
-    if (!(start >= 0 && start < part.duration)) continue;
-    const auto label = text(row, "Name");
-    size_t n = std::min<size_t>(label.find('\0'), 256);
-    while (n && n < label.size() && (label[n] & 0xc0) == 0x80) --n;
-    part.chapters.push_back({start, label.substr(0, n)});
+    mediabrowser::chapter(part, row, seconds(row, "StartPositionTicks"));
   }
 
   const auto& sizes = member(member(detail, "Trickplay"), part.sourceId.c_str());
@@ -106,10 +98,7 @@ MovieTvResult<TitleTimeline> JellyfinClient::timeline(const MovieTvServer& serve
     if (cancel) return MovieTvError{Reason::Unreachable};
     const auto& part = version.parts[i];
     const double begin = streamPartSpan(version, i).begin;
-    for (const auto& c : part.chapters) {
-      if (timeline.chapters.size() == 256) break;
-      timeline.chapters.push_back({begin + c.time, c.title});
-    }
+    mediabrowser::chapters(timeline, part, begin);
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
     if (ms <= 0 || !jellyfin::key(part.id)) continue;
     auto reply = jellyfin::previewBytes(server, origin, "/MediaSegments/" + part.id, cancel, ms);

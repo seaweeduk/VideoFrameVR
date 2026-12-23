@@ -1440,6 +1440,7 @@ Strings japaneseStrings(const Strings& english) {
   s.movieTv.decade = "年代";
   s.movieTv.ageRating = "年齢制限";
   s.movieTv.resolution = "解像度";
+  s.movieTv.dynamicRange = "ダイナミックレンジ";
   s.movieTv.sd = "SD";
   s.movieTv.hd = "HD";
   s.movieTv.fourK = "4K";

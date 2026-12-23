@@ -1438,6 +1438,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.movieTv.decade = "年代";
   s.movieTv.ageRating = "年龄分级";
   s.movieTv.resolution = "分辨率";
+  s.movieTv.dynamicRange = "动态范围";
   s.movieTv.sd = "标清";
   s.movieTv.hd = "高清";
   s.movieTv.fourK = "4K";

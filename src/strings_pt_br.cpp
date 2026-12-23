@@ -1440,6 +1440,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.movieTv.decade = "Década";
   s.movieTv.ageRating = "Classificação indicativa";
   s.movieTv.resolution = "Resolução";
+  s.movieTv.dynamicRange = "Faixa dinâmica";
   s.movieTv.sd = "SD";
   s.movieTv.hd = "HD";
   s.movieTv.fourK = "4K";

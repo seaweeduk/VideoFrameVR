@@ -1,11 +1,10 @@
-#include "jellyfin_client.h"
-
-#include "jellyfin_items.h"
-#include "jellyfin_request.h"
+#include "mediabrowser_browse.h"
+#include "mediabrowser_items.h"
 #include "strings.h"
 
 #include <algorithm>
 
+namespace mediabrowser {
 namespace {
 
 using Layout = MovieTvShelf::Layout;
@@ -16,11 +15,12 @@ using server_json::json;
 using server_json::text;
 constexpr size_t kShelfSize = 24;
 
-std::optional<Library> libraryType(const json& row) {
+std::optional<Library> libraryType(const json& row, bool folderViews) {
   const auto kind = text(row, "CollectionType");
   if (kind == "movies") return Library::Movies;
   if (kind == "tvshows") return Library::Shows;
   if (kind == "homevideos") return Library::Videos;
+  if (!folderViews) return {};
   if (kind == "folders") return Library::Folders;
   // Mixed libraries have a null collection type, usually omitted on the wire.
   const auto type = row.find("CollectionType");
@@ -37,12 +37,12 @@ bool accepts(Layout layout, Type type) {
 
 // Latest is an array per library. Keep each reply in server order,
 // including grouped seasons and individual episodes on the same shelf.
-std::optional<MovieTvError> fill(const MovieTvServer& server, const MovieTvOrigin& origin,
+std::optional<MovieTvError> fill(const Api& api, const MovieTvServer& server, const MovieTvOrigin& origin,
                                  const std::string& path, MovieTvShelf& shelf, MovieTvBrowse::Cancel cancel,
                                  size_t remaining = 1) {
   if (shelf.items.size() == kShelfSize) return {};
   const auto wanted = std::max<size_t>(1, (kShelfSize - shelf.items.size()) / remaining);
-  auto result = jellyfin::request(server, origin, path + "&Limit=" + std::to_string(wanted), cancel);
+  auto result = api.request(server, origin, path + "&Limit=" + std::to_string(wanted), cancel);
   if (auto* error = std::get_if<MovieTvError>(&result)) return *error;
   const auto& data = std::get<json>(result);
   const auto* rows = &data;
@@ -53,7 +53,7 @@ std::optional<MovieTvError> fill(const MovieTvServer& server, const MovieTvOrigi
   }
   if (!rows->is_array() || rows->size() > wanted) return MovieTvError{Reason::InvalidReply};
   for (const auto& row : *rows) {
-    auto result = jellyfin::item(row);
+    auto result = api.item(row);
     if (auto* card = std::get_if<MovieTvItem>(&result); card && accepts(shelf.layout, card->type))
       shelf.items.push_back(std::move(*card));
   }
@@ -62,23 +62,23 @@ std::optional<MovieTvError> fill(const MovieTvServer& server, const MovieTvOrigi
 
 }  // namespace
 
-MovieTvResult<MovieTvHome> JellyfinClient::home(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                                Cancel cancel) const {
-  auto result = jellyfin::request(server, origin, "/UserViews", cancel);
+MovieTvResult<MovieTvHome> Client::home(const MovieTvServer& server, const MovieTvOrigin& origin, Cancel cancel) const {
+  if (!key(server.credentials.userId)) return MovieTvError{Reason::InvalidAddress};
+  const auto paths = api.paths(server.credentials.userId);
+  auto result = api.request(server, origin, paths.views, cancel);
   if (auto* error = std::get_if<MovieTvError>(&result)) return *error;
   const auto& data = std::get<json>(result);
   const auto rows = data.find("Items");
   if (rows == data.end() || !rows->is_array()) return MovieTvError{Reason::InvalidReply};
   MovieTvHome home;
   for (const auto& row : *rows) {
-    const auto type = libraryType(row);
+    const auto type = libraryType(row, api.folderViews);
     if (!type) continue;
     auto id = text(row, "Id");
     auto name = text(row, "Name");
-    if (!jellyfin::key(id) || name.empty()) return MovieTvError{Reason::InvalidReply};
+    if (!key(id) || name.empty()) return MovieTvError{Reason::InvalidReply};
     home.libraries.push_back({*type, std::move(id), std::move(name)});
   }
-  if (!jellyfin::key(server.credentials.userId)) return MovieTvError{Reason::InvalidAddress};
   MovieTvShelf resume{Layout::Continue, "Resume", {}, {}, &MovieTvStrings::continueWatching};
   MovieTvShelf next{Layout::NextUp, "NextUp", {}, {}, &MovieTvStrings::nextUp};
   MovieTvShelf movies{Layout::RecentMovies, "Movie", {}, {}, &MovieTvStrings::recentMovies};
@@ -89,14 +89,14 @@ MovieTvResult<MovieTvHome> JellyfinClient::home(const MovieTvServer& server, con
   auto load = [&](const std::string& path, MovieTvShelf& shelf, size_t remaining = 1) -> std::optional<MovieTvError> {
     if (cancel) return MovieTvError{Reason::Unreachable};
     if (!reachable) return {};
-    auto error = fill(server, origin, path, shelf, cancel, remaining);
+    auto error = fill(api, server, origin, path, shelf, cancel, remaining);
     if (!error || error->reason == Reason::InvalidReply) return {};
     if (error->reason != Reason::Unreachable || cancel) return error;
     reachable = false;
     return {};
   };
-  if (auto error = load("/UserItems/Resume?MediaTypes=Video", resume)) return *error;
-  if (auto error = load("/Shows/NextUp?EnableResumable=false", next)) return *error;
+  if (auto error = load(paths.resume, resume)) return *error;
+  if (auto error = load(paths.nextUp, next)) return *error;
   const auto latest = "/Users/" + server.credentials.userId + "/Items/Latest?GroupItems=true&ParentId=";
   for (const auto type : {Library::Movies, Library::Shows}) {
     auto& shelf = type == Library::Movies ? movies : shows;
@@ -113,3 +113,5 @@ MovieTvResult<MovieTvHome> JellyfinClient::home(const MovieTvServer& server, con
     if (!shelf->items.empty()) home.shelves.push_back(std::move(*shelf));
   return home;
 }
+
+}  // namespace mediabrowser

@@ -1,13 +1,10 @@
-#include "jellyfin_browse.h"
-
-#include "jellyfin_client.h"
-#include "jellyfin_items.h"
-#include "jellyfin_request.h"
+#include "mediabrowser_browse.h"
+#include "mediabrowser_items.h"
 
 #include <algorithm>
 #include <climits>
 
-namespace jellyfin {
+namespace mediabrowser {
 namespace {
 
 using server_json::array;
@@ -42,7 +39,7 @@ bool matches(Library type, Type card) {
 
 // The Folders root can also contain music and special views. Restrict
 // that page on the server so its count and offsets still describe the grid.
-std::string folders(const MovieTvHome& home, const std::string& root) {
+std::string folders(const Paths& paths, const MovieTvHome& home, const std::string& root) {
   std::string ids;
   for (const auto& lib : home.libraries) {
     if (lib.type == Library::Folders) continue;
@@ -50,10 +47,10 @@ std::string folders(const MovieTvHome& home, const std::string& root) {
     ids += lib.id;
   }
   if (ids.empty()) return {};
-  return "/Items?Recursive=false&IncludeItemTypes=CollectionFolder&ParentId=" + root + "&Ids=" + ids;
+  return paths.items + "?Recursive=false&IncludeItemTypes=CollectionFolder&ParentId=" + root + "&Ids=" + ids;
 }
 
-bool prepare(MovieTvItem& card, const json& row, const MovieTvQuery& query, int offset,
+bool prepare(const Api& api, MovieTvItem& card, const json& row, const MovieTvQuery& query, int offset,
              const MovieTvHome& home) {
   // A mixed list can contain a virtual episode. Keep its disabled slot so
   // its neighbours and the server's page offsets still agree.
@@ -79,7 +76,8 @@ bool prepare(MovieTvItem& card, const json& row, const MovieTvQuery& query, int 
       return card.type == Type::Collection;
     case Source::Collection:
       return listed == Type::Movie || listed == Type::Show || listed == Type::Video || listed == Type::Episode;
-    case Source::Playlists: return card.type == Type::Playlist && text(row, "MediaType") == "Video";
+    case Source::Playlists:
+      return card.type == Type::Playlist && (!api.videoPlaylists || text(row, "MediaType") == "Video");
     case Source::Playlist:
       // A video playlist may contain audio. The child route ignores both
       // media and type filters. Keep every occurrence, including duplicates.
@@ -108,22 +106,21 @@ const MovieTvLibrary* library(const MovieTvHome& home, const std::string& id) {
   return nullptr;
 }
 
-std::optional<int> window(const json& data, int offset, int limit) {
+std::optional<int> window(const Api& api, const json& data, int offset, int limit) {
   const int total = count(data, "TotalRecordCount");
   const auto rows = data.find("Items");
-  if (total < 0 || count(data, "StartIndex") != offset || rows == data.end() || !rows->is_array() ||
+  if ((api.echoesOffset || data.contains("StartIndex")) && count(data, "StartIndex") != offset) return {};
+  if (total < 0 || rows == data.end() || !rows->is_array() ||
       rows->size() > size_t(std::min(limit, std::max(0, total - offset))) ||
       (offset < total && rows->empty())) return {};
   return total;
 }
 
-}  // namespace jellyfin
-
-MovieTvResult<MovieTvPage> JellyfinClient::page(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                                const MovieTvHome& home, const MovieTvQuery& query,
-                                                int offset, int limit, Cancel cancel) const {
-  using namespace jellyfin;
+MovieTvResult<MovieTvPage> Client::page(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                        const MovieTvHome& home, const MovieTvQuery& query,
+                                        int offset, int limit, Cancel cancel) const {
   if (offset < 0 || limit < 1) return MovieTvError{Reason::InvalidAddress};
+  const auto paths = api.paths(server.credentials.userId);
   MovieTvPage page;
   page.offset = offset;
   std::string path;
@@ -132,36 +129,39 @@ MovieTvResult<MovieTvPage> JellyfinClient::page(const MovieTvServer& server, con
     if (!lib) return MovieTvError{Reason::InvalidAddress};
     if (lib->type == Library::Folders || lib->type == Library::Mixed) {
       if (!query.filters.empty() || !query.sort.empty()) return MovieTvError{Reason::InvalidAddress};
-      path = lib->type == Library::Folders ? folders(home, query.id) : listPath(home, {Source::Folder, query.id});
+      path = lib->type == Library::Folders ? folders(paths, home, query.id)
+                                          : listPath(api, paths, home, {Source::Folder, query.id});
       if (path.empty()) return page;
     } else {
-      auto route = libraryPath(lib->type, query, page);
+      auto route = libraryPath(api, paths, lib->type, query, page);
       if (auto* error = std::get_if<MovieTvError>(&route)) return *error;
       path = std::get<std::string>(std::move(route));
       if (path.empty()) return page;  // disjoint year and decade choices
     }
   } else {
-    path = listPath(home, query);
+    path = listPath(api, paths, home, query);
   }
   if (path.empty()) return MovieTvError{Reason::InvalidAddress};
   path += "&StartIndex=" + std::to_string(offset) + "&Limit=" + std::to_string(limit);
-  auto reply = request(server, origin, path, cancel);
+  auto reply = api.request(server, origin, path, cancel);
   if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
   const auto& data = std::get<json>(reply);
-  const auto total = window(data, offset, limit);
+  const auto total = window(api, data, offset, limit);
   if (!total) return MovieTvError{Reason::InvalidReply};
   page.total = *total;
   for (const auto& row : array(data, "Items")) {
-    auto result = item(row);
+    auto result = api.item(row);
     auto* card = std::get_if<MovieTvItem>(&result);
-    if (!card || !prepare(*card, row, query, offset + int(page.items.size()), home))
+    if (!card || !prepare(api, *card, row, query, offset + int(page.items.size()), home))
       return MovieTvError{Reason::InvalidReply};
     page.items.push_back(std::move(*card));
   }
   return page;
 }
 
-MovieTvResult<std::vector<MovieTvLetter>> JellyfinClient::letters(
+MovieTvResult<std::vector<MovieTvLetter>> Client::letters(
     const MovieTvServer&, const MovieTvOrigin&, const MovieTvHome&, const MovieTvQuery&, Cancel) const {
   return std::vector<MovieTvLetter>{};
 }
+
+}  // namespace mediabrowser

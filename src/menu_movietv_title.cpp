@@ -501,8 +501,10 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
       b.latched = film.choosing;
       b.tooltip = std::string(labels.version) + " · " + name;
     }
-    if (abilities(m).watched && !item.id.empty()) place(watchedButton(m, item, false), kit::kSpaceEdge);
-    if (abilities(m).favorites && !item.id.empty()) place(favoriteButton(m, item), kit::kSpace);
+    const auto& can = abilities(m);
+    const auto& edit = can.versionEdits && selected ? *selected : item;
+    if (can.watched && !edit.id.empty()) place(watchedButton(m, edit, false), kit::kSpaceEdge);
+    if (can.favorites && !edit.id.empty()) place(favoriteButton(m, edit), kit::kSpace);
     if (x > left) y += kit::kDialogButtonH;
     if (here && open->error) {
       constexpr double lampW = 24;

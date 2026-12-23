@@ -1,7 +1,7 @@
-#include "jellyfin_hls.h"
+#include "mediabrowser_hls.h"
 
-#include "jellyfin_bridge.h"
-#include "jellyfin_login.h"
+#include "mediabrowser_bridge.h"
+#include "mediabrowser_request.h"
 #include "stash_http.h"
 
 #include <algorithm>
@@ -11,7 +11,7 @@
 #include <map>
 #include <string_view>
 
-namespace jellyfin {
+namespace mediabrowser {
 namespace {
 
 using Reason = MovieTvError::Reason;
@@ -76,8 +76,8 @@ bool withinRate(Fields& fields, const HlsRequest& input) {
   return int64_t(video) + audio <= int64_t(input.maxKbps) * 1000;
 }
 
-// All three URLs carry the offer, even when the encoder selects AVC.
-// Rewriting the child query for audio copy can escape the comma.
+// Both playlists carry the offer even when the encoder selects AVC.
+// Jellyfin repeats it on segments and can escape the comma for audio copy.
 bool matchesOffer(View codecs, const HlsRequest& input) {
   return codecs == input.videoCodecs() ||
          (input.offerHevc && (codecs == "hevc%2Ch264" || codecs == "hevc%2ch264"));
@@ -99,8 +99,13 @@ struct Session {
     if (master ? file != result : file != name) return {};
     Fields fields;
     if (!query(uri, fields, result) || result.find(server.credentials.token) != result.npos ||
-        fields["deviceid"] != server.credentials.deviceId || fields["mediasourceid"] != input.source ||
-        fields["playsessionid"] != input.session || fields["segmentcontainer"] != "ts" ||
+        fields["playsessionid"] != input.session) return {};
+    // The item, exact sequence number and private session are the entire
+    // segment address on a session-scoped playlist.
+    const bool scoped = input.protocol == PlaybackProtocol::Emby;
+    if (scoped && length > 0) return fields.size() == 1 ? result : std::string{};
+    if (fields["deviceid"] != server.credentials.deviceId || fields["mediasourceid"] != input.source ||
+        fields["segmentcontainer"] != "ts" ||
         !matchesOffer(fields["videocodec"], input) || !withinRate(fields, input)) return {};
     if (fields.count("subtitlestreamindex") && fields["subtitlestreamindex"] != "-1") return {};
     if (fields.count("starttimeticks") && fields["starttimeticks"] != "0") return {};
@@ -118,7 +123,7 @@ struct Session {
     if (input.audioIndex) {
       if (fields["audiostreamindex"] != std::to_string(*input.audioIndex)) return {};
       const auto codec = fields["audiocodec"];
-      if (master || input.mode == StreamMode::AudioConversion) {
+      if (master || scoped || input.mode == StreamMode::AudioConversion) {
         if (codec != "aac") return {};
       } else if (codec != "copy" && (input.mode == StreamMode::Remux || codec != "aac")) return {};
     } else if (fields.count("audiostreamindex") && fields["audiostreamindex"] != "-1") return {};
@@ -129,7 +134,7 @@ struct Session {
 bool selectedVideo(View video, const HlsRequest& input) {
   if (video.substr(0, 5) == "avc1.") {
     if (video.size() != 11 || video.find_first_not_of("0123456789abcdefABCDEF", 5) != video.npos) return false;
-    if (input.mode != StreamMode::Transcode) return true;
+    if (input.protocol == PlaybackProtocol::Emby || input.mode != StreamMode::Transcode) return true;
     const auto id = lower(video.substr(5, 2));
     const char* profile = id == "64" ? "high" : id == "4d" ? "main" : id == "42" ? "baseline" : nullptr;
     return profile && input.avcProfiles.find(profile) != std::string::npos;
@@ -146,6 +151,7 @@ bool selectedVideo(View video, const HlsRequest& input) {
 }
 
 bool variant(View attrs, const HlsRequest& input, StreamOutput& out) {
+  const bool embyPair = input.protocol == PlaybackProtocol::Emby && input.offerHevc;
   Fields values;
   while (!attrs.empty()) {
     const auto name = take(attrs, '=');
@@ -158,18 +164,29 @@ bool variant(View attrs, const HlsRequest& input, StreamOutput& out) {
       if (attrs.find('"') == attrs.npos) return false;
       value = take(attrs, '"');
       if (!take(attrs, ',').empty()) return false;
-    } else value = take(attrs, ',');
+    } else {
+      if (embyPair && name == "CODECS") return false;
+      value = take(attrs, ',');
+    }
     if (value.empty() || !values.emplace(name, value).second) return false;
   }
   auto size = values["RESOLUTION"];
-  int64_t rate = 0;
+  int64_t rate = 0, peak = 0;
+  // Some masters include both the budget and the higher peak estimate.
+  // Check the actual encoder allocation (withinRate) and its average.
+  if (!number(values["BANDWIDTH"], peak) || peak <= 0) return false;
+  rate = peak;
+  if (input.protocol == PlaybackProtocol::Emby &&
+      (!number(values["AVERAGE-BANDWIDTH"], rate) || rate <= 0 || rate > peak)) return false;
   if (!number(take(size, 'x'), out.width) || !number(size, out.height) ||
       out.width <= 0 || out.height <= 0 || out.width > input.maxWidth || out.height > input.maxHeight ||
-      !number(values["BANDWIDTH"], rate) || rate <= 0 ||
       (input.maxKbps && rate > int64_t(input.maxKbps) * 1000)) return false;
   if (input.mode != StreamMode::Transcode &&
       (out.width != input.maxWidth || out.height != input.maxHeight)) return false;
-  auto codecs = values["CODECS"];
+  // Emby 4.10 can omit CODECS for HEVC. The player still requires selected video.
+  const auto declared = values.find("CODECS");
+  if (declared == values.end()) return embyPair;
+  auto codecs = declared->second;
   const auto video = input.audioIndex ? take(codecs, ',') : codecs;
   return selectedVideo(video, input) && (!input.audioIndex || codecs == "mp4a.40.2");
 }
@@ -181,6 +198,8 @@ std::string child(View text, const Session& session, StreamOutput& out) {
   while (!text.empty()) {
     const auto row = line(text);
     if (row.empty()) continue;
+    if (!stream && session.input.protocol == PlaybackProtocol::Emby &&
+        (row == "#EXT-X-VERSION:3" || row == "#EXT-X-INDEPENDENT-SEGMENTS")) continue;
     // Indexed titles append Trickplay descriptors after the video URI.
     // The preview reader uses its own verified index. Ignore the whole
     // descriptor here, never resolving its URI or accepting a second path.
@@ -233,7 +252,18 @@ bool playlist(View text, const Session& session, Vod& vod) {
         if (!type || !sequence || !target || pending ||
             seconds.find_first_not_of("0123456789.") != seconds.npos || seconds.size() > 24 ||
             !number(seconds, pending) || !(pending > 0 && pending <= target + .5)) return false;
-        vod.playlist += "#EXTINF:" + std::string(seconds) + ",\n";
+        // Emby gives even a fractional tail the full segment duration.
+        // Keep its last samples, but end the timeline at the file runtime.
+        if (session.input.protocol == PlaybackProtocol::Emby && duration + pending > session.input.duration) {
+          pending = session.input.duration - duration;
+          if (pending <= 0) return false;
+          char tail[32];
+          const auto length = std::to_chars(tail, tail + sizeof(tail), pending, std::chars_format::fixed, 7);
+          if (length.ec != std::errc()) return false;
+          vod.playlist += "#EXTINF:" + std::string(tail, length.ptr) + ",\n";
+        } else {
+          vod.playlist += "#EXTINF:" + std::string(seconds) + ",\n";
+        }
       } else if (!vod.segments.empty() || pending) return false;
       else if (tag == "#EXT-X-PLAYLIST-TYPE" && !type && row == "VOD") type = true;
       else if (tag == "#EXT-X-MEDIA-SEQUENCE" && !sequence && row == "0") sequence = true;
@@ -273,12 +303,10 @@ MovieTvResult<std::string> fetch(const server_http::Candidate& at, const std::st
 }  // namespace
 
 MovieTvResult<MovieTvDelivery::Hls> startHls(
-    const MovieTvServer& server, const MovieTvOrigin& origin,
+    const MovieTvServer& server, const server_http::Candidate& at,
     const HlsRequest& input, const StreamCleanup& cleanup,
     MovieTvBrowse::Cancel cancel) {
   if (cancel || !cleanup) return MovieTvError{Reason::Unreachable};
-  auto at = authorizedOrigin(server, origin);
-  if (!at) return MovieTvError{Reason::InvalidAddress};
   if (!identifier(input.item) || !identifier(input.source) || !identifier(input.session) ||
       input.duration <= 0 || !std::isfinite(input.duration) || input.maxKbps < 0 ||
       input.maxWidth <= 0 || input.maxHeight <= 0 || input.mode == StreamMode::DirectPlay ||
@@ -298,7 +326,7 @@ MovieTvResult<MovieTvDelivery::Hls> startHls(
   if (master.empty()) return MovieTvError{Reason::InvalidReply};
   const auto stop = "/Videos/ActiveEncodings?deviceId=" + server.credentials.deviceId +
                     "&playSessionId=" + input.session;
-  return prepareBridge(std::move(*at), server.unverifiedHost, stop, cleanup, cancel,
+  return prepareBridge(at, server.unverifiedHost, stop, cleanup, cancel,
       [&](const server_http::Candidate& at, Vod& vod) -> MovieTvResult<StreamOutput> {
         auto reply = fetch(at, server.unverifiedHost, master, cancel);
         if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
@@ -312,4 +340,4 @@ MovieTvResult<MovieTvDelivery::Hls> startHls(
       });
 }
 
-}  // namespace jellyfin
+}  // namespace mediabrowser

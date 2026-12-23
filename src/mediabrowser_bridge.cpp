@@ -1,4 +1,4 @@
-#include "jellyfin_bridge.h"
+#include "mediabrowser_bridge.h"
 
 #include "range_fingerprint.h"
 #include "stash_http.h"
@@ -18,7 +18,7 @@
 #include <string_view>
 #include <thread>
 
-namespace jellyfin {
+namespace mediabrowser {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -167,7 +167,11 @@ struct Response {
     if (status == 206) {
       if (!requested.matches(range) || body.size() != range.to - range.from + 1 ||
           range.total > kMaxSegment || range.total % 188) return false;
-    } else if (status != 200 || ranged || !requested.bytes.empty() || body.size() % 188) return false;
+    } else {
+      // Emby sends the whole segment for mpv's open-ended range from zero.
+      if (status != 200 || ranged || body.size() % 188 ||
+          (!requested.bytes.empty() && requested.bytes != "0-")) return false;
+    }
     // A partial read need not start or end on a TS packet boundary.
     for (size_t i = (188 - range.from % 188) % 188; i < body.size(); i += 188)
       if (body[i] != 0x47) return false;
@@ -430,4 +434,4 @@ MovieTvResult<MovieTvDelivery::Hls> prepareBridge(
              }};
 }
 
-}  // namespace jellyfin
+}  // namespace mediabrowser

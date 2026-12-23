@@ -1470,6 +1470,7 @@ constexpr Strings englishStrings() {
   s.movieTv.decade = "Decade";
   s.movieTv.ageRating = "Age rating";
   s.movieTv.resolution = "Resolution";
+  s.movieTv.dynamicRange = "Dynamic range";
   s.movieTv.sd = "SD";
   s.movieTv.hd = "HD";
   s.movieTv.fourK = "4K";

@@ -172,11 +172,11 @@ void MovieTvAccess::applyBookmark(MovieTvTitle& title, const MovieTvBookmark& bo
 }
 
 MovieTvResult<MovieTvBookmark> MovieTvAccess::bookmark(const std::string& item, Cancel cancel,
-                                                       const MovieTvItem* detail) {
+                                                       const MovieTvItem* detail, std::string_view copyVersion) {
   if (cancel || !available() || streamGeneration_ != account_->streamGeneration) return MovieTvError{Reason::Unreachable};
   if (item.empty() || (detail && detail->id != item)) return MovieTvError{Reason::InvalidReply};
   if (auto reader = client_.bookmarkReader()) {
-    auto result = checked(reader(server_, origin_, item, cancel), cancel);
+    auto result = checked(reader(server_, origin_, item, copyVersion, cancel), cancel);
     if (refused) return MovieTvError{Reason::Refused};
     if (cancel || disconnected_ || streamGeneration_ != account_->streamGeneration)
       return MovieTvError{Reason::Unreachable};
@@ -199,6 +199,9 @@ MovieTvResult<MovieTvSiblings> MovieTvAccess::siblingBaselines(const MovieTvTitl
   }
   if (std::none_of(title.playItems.begin(), title.playItems.end(), [&](const auto& e) { return e.second.id == selected; }))
     return MovieTvError{Reason::InvalidReply};
+  // Per-cut watched writes cannot clear another cut's bookmark. There
+  // is no sibling baseline to collect at download or refresh afterwards.
+  if (client_.service().abilities.versionEdits) return MovieTvSiblings{};
   auto entries = std::make_shared<Bookmarks>();
   for (const auto& [version, item] : title.playItems) {
     if (item.id == selected) continue;
@@ -230,17 +233,21 @@ MovieTvResult<MovieTvTitle> MovieTvAccess::detail(const MovieTvPlay& play, Cance
   }
   // Reconnect supplies only the item, and an open may request a different version.
   auto destination = play;
+  std::string_view copyVersion;
   if (saved->pending && !saved->pending->version.empty()) {
     destination.version = saved->pending->version;
     const auto copy = movies.recorded(destination);
     if (!hasOriginal(*title, destination, copy.get())) return reply;
+    copyVersion = destination.version;
   }
-  auto fresh = bookmark(play.item, cancel, &title->item);
+  auto fresh = bookmark(play.item, cancel, &title->item, copyVersion);
   if (auto* error = std::get_if<MovieTvError>(&fresh)) return *error;
   const auto server = std::get<MovieTvBookmark>(fresh);
   applyBookmark(*title, server);
   const auto siblings = [&] { return siblingBaselines(*title, play.item, cancel); };
-  const auto rule = client_.service().abilities.completion;
+  const auto& abilities = client_.service().abilities;
+  const auto rule = abilities.completion;
+  const bool sharedCompletion = !abilities.versionEdits && (saved->siblings || title->playItems.size() > 1);
   const auto& pending = saved->pending;
   const bool changed = !same(server, saved->baseline);
   if (!pending || applied(rule, saved->baseline, *pending, server) ||
@@ -253,11 +260,11 @@ MovieTvResult<MovieTvTitle> MovieTvAccess::detail(const MovieTvPlay& play, Cance
       if (title->playItems.size() <= 1) saved->siblings.reset();
       if (!movies.replace(play, *saved)) return reply;
     }
-    refreshGroup(*account_, play, *title, siblings);
+    if (sharedCompletion) refreshGroup(*account_, play, *title, siblings);
     return reply;
   }
   SiblingGuard guard;
-  if (pending->finished && (saved->siblings || title->playItems.size() > 1)) {
+  if (pending->finished && sharedCompletion) {
     if (!guard.acquire(*account_, *title, saved->siblings) || guard.busy(movies, play.server, saved->siblings))
       return reply;
     auto result = siblings();
@@ -281,21 +288,35 @@ MovieTvResult<MovieTvTitle> MovieTvAccess::detail(const MovieTvPlay& play, Cance
       streamGeneration_ != account_->streamGeneration || guard.busy(movies, play.server, saved->siblings))
     return reply;
   auto error = client_.saveProgress(server_, origin_, destination, *pending, cancel);
+  if (error && !copyVersion.empty() && error->reason == Reason::NoVersions) return *error;
   if (error && error->reason == Reason::Refused) {
     failed(*error, cancel);
     return *error;
   }
   // A lost reply can still mean a counted completion. Conversely even a
   // successful HTTP response need not mean a saved bookmark.
-  auto after = bookmark(play.item, cancel);
-  if (auto* failure = std::get_if<MovieTvError>(&after)) return *failure;
+  auto after = bookmark(play.item, cancel, nullptr, copyVersion);
+  if (auto* failure = std::get_if<MovieTvError>(&after)) {
+    // A missing readback cannot turn a dispatched save into a quiet missing original.
+    if (!copyVersion.empty() && error) {
+      failed(*error, cancel);
+      return *error;
+    }
+    if (!copyVersion.empty() && failure->reason == Reason::NoVersions) return MovieTvError{Reason::SaveFailed};
+    return *failure;
+  }
+  // A later matching position cannot repair an ambiguous cut at save time.
+  if (!copyVersion.empty() && error && error->reason == Reason::InvalidReply) return *error;
   const auto observed = std::get<MovieTvBookmark>(after);
   applyBookmark(*title, observed);
   if (applied(rule, server, *pending, observed)) {
     confirm(movies, play, *saved, observed, true);
     guard.locks.clear();
-    if (pending->finished) refreshGroup(*account_, play, *title, siblings);
-  } else if (error) failed(*error, cancel);
+    if (pending->finished && sharedCompletion) refreshGroup(*account_, play, *title, siblings);
+  } else if (error) {
+    failed(*error, cancel);
+    if (!copyVersion.empty()) return *error;
+  }
   return reply;
 }
 
@@ -371,6 +392,9 @@ class MovieTvWatch {
     }
     if (event.event != Event::Stop) return;
     const auto remaining = --title_->watching;
+    // A failed live copy Stop has already had its readback. Don't queue an
+    // unbound refresh of a missing or replaced file.
+    if (input_ == Input::Copy && !deferred && route_ == Route::Offline) return;
     auto current = account_->current();
     if (!current || cancel || current->streamGeneration_ != generation_) return;
     // Do not immediately follow a failed live Stop with a second write.
@@ -455,7 +479,7 @@ class MovieTvWatch {
       const auto* title = std::get_if<MovieTvTitle>(&reply);
       const auto copy = movies.recorded(play_);
       if (!saved || !title || !copy || !hasOriginal(*title, play_, copy.get())) return false;
-      auto fresh = source.bookmark(play_.item, cancel, &title->item);
+      auto fresh = source.bookmark(play_.item, cancel, &title->item, play_.version);
       const auto* b = std::get_if<MovieTvBookmark>(&fresh);
       if (!b || !same(saved->baseline, *b)) return false;
     }
@@ -471,14 +495,21 @@ class MovieTvWatch {
       if (error) source.failed(*error, cancel);
       return !error;
     }
-    auto reply = source.bookmark(play_.item, cancel);
+    const auto copyVersion = input_ == Input::Copy ? std::string_view(play_.version) : std::string_view{};
+    auto reply = source.bookmark(play_.item, cancel, nullptr, copyVersion);
     const auto* observed = std::get_if<MovieTvBookmark>(&reply);
-    if (!observed) return !error;
+    if (!observed) {
+      if (input_ != Input::Copy) return !error;
+      if (error) source.failed(*error, cancel);
+      return false;
+    }
     if (edit && applied(rule, saved->baseline, *edit, *observed)) {
       const bool latest = saved->pending && saved->pending->version == edit->version &&
                           saved->pending->positionMs == edit->positionMs &&
                           saved->pending->finished == edit->finished;
       confirm(movies, play_, *saved, *observed, latest);
+    } else if (error && input_ == Input::Copy) {
+      source.failed(*error, cancel);
     } else if (start && !error && saved->baseline.playCount && observed->playCount &&
                *observed->playCount == *saved->baseline.playCount + 1 &&
                observed->positionMs == saved->baseline.positionMs && observed->watched == saved->baseline.watched) {

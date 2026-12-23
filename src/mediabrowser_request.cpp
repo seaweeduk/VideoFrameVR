@@ -1,4 +1,4 @@
-#include "jellyfin_login.h"
+#include "mediabrowser_request.h"
 
 #include "platform.h"
 
@@ -7,7 +7,13 @@
 #include <memory>
 #include <string_view>
 
-namespace jellyfin {
+namespace mediabrowser {
+
+std::string deviceFields(const std::string& device) {
+  return std::string("Client=\"") + kAppTitle +
+         "\", Device=\"Linux\", DeviceId=\"" + device + "\", Version=\"" VIDEOFRAMEVR_VERSION "\"";
+}
+
 namespace {
 
 using Error = MovieTvError;
@@ -38,11 +44,6 @@ bool validPath(std::string_view path) {
     path.remove_prefix(end);
   }
   return true;
-}
-
-std::string header(const std::string& device) {
-  return std::string("Authorization: MediaBrowser Client=\"") + kAppTitle +
-         "\", Device=\"Linux\", DeviceId=\"" + device + "\", Version=\"" VIDEOFRAMEVR_VERSION "\"";
 }
 
 template <size_t limit>
@@ -92,23 +93,31 @@ MovieTvResult<Response> fetch(Candidate at, const std::string& host, const std::
                                      host, purpose == Purpose::Resource && get};
   const auto result = server_http::perform(curl.get(), {at}, request);
   if (purpose == Purpose::Deletion) {
-    if (result.code != CURLE_OK || result.elsewhere)
-      return Error{method == Method::Delete ? Reason::DeleteUnknown : Reason::Unreachable};
+    const bool deleting = method == Method::Delete;
+    const Error failed{deleting ? Reason::DeleteUnknown : Reason::Unreachable};
+    if (result.code != CURLE_OK || result.elsewhere) return failed;
     if (result.status == 401) return Error{Reason::Refused};
     if (result.status == 403) return Error{Reason::DeleteDenied};
     if (result.status == 404 || result.status == 410) return Error{Reason::DeleteChanged};
-    if (method == Method::Delete && result.status != 204) return Error{Reason::DeleteUnknown};
-    if (method == Method::Get && result.status != 200) return Error{Reason::Unreachable};
+    if (result.status != (deleting ? 204 : 200) || (deleting && !response.bytes.empty())) return failed;
     response.status = result.status;
     return response;
   }
   if (cancel) return Error{Reason::Unreachable};
+  // A timeout can include the TLS handshake. Only a failed connection
+  // without a server or proxy reply permits trying the legacy address.
+  if (purpose == Purpose::Setup && method == Method::Get && result.code == CURLE_COULDNT_CONNECT && !result.status) {
+    long proxy = 0;
+    if (curl_easy_getinfo(curl.get(), CURLINFO_HTTP_CONNECTCODE, &proxy) == CURLE_OK && !proxy)
+      return Error{Reason::Unreachable, {}, true};
+  }
   if (result.code == CURLE_PEER_FAILED_VERIFICATION || result.code == CURLE_SSL_ISSUER_ERROR)
     return Error{Reason::Certificate, server_http::host(at.base)};
   if (result.status == 401) return Error{Reason::Refused};
   if (result.status == 403) {
+    const auto route = std::string_view(path).substr(0, path.find('?'));
     const bool playback = purpose == Purpose::Preview ||
-                          (method == Method::Post && std::string_view(path).substr(path.rfind('/')) == "/PlaybackInfo");
+                          (method == Method::Post && route.substr(route.rfind('/')) == "/PlaybackInfo");
     return Error{playback ? Reason::PlaybackDenied : Reason::AccessDenied};
   }
   if (purpose == Purpose::Preview && (result.status == 404 || result.status == 410)) return Response{};
@@ -157,29 +166,29 @@ std::optional<MovieTvOrigin> directOrigin(const MovieTvServer& server) {
   return MovieTvOrigin{server.typed, route, {}};
 }
 
-std::optional<Candidate> authorizedOrigin(const MovieTvServer& server, const MovieTvOrigin& origin) {
+std::optional<Candidate> Http::authorizedOrigin(const MovieTvServer& server, const MovieTvOrigin& origin) const {
   const auto checked = directOrigin(server);
   const auto& c = server.credentials;
   if (!checked || checked->base != origin.base || checked->route != origin.route || !origin.resolveIp.empty() ||
       !identifier(server.machineId) || !identifier(c.userId) || !identifier(c.deviceId) || !quoted(c.token))
     return {};
-  return Candidate{origin.base, {header(c.deviceId) + ", Token=\"" + c.token + "\""}};
+  return Candidate{origin.base, headers(c)};
 }
 
-MovieTvResult<json> anonymous(const MovieTvServer& server, const std::string& path, Cancel cancel,
-                              Method method, const json& body) {
+MovieTvResult<json> Http::anonymous(const MovieTvServer& server, const std::string& path, Cancel cancel,
+                                    Method method, const json& body) const {
   if (!directOrigin(server)) return Error{Reason::InvalidAddress};
   Candidate at{server.typed};
   const auto& device = server.credentials.deviceId;
   if (!device.empty()) {
     if (!identifier(device)) return Error{Reason::InvalidAddress};
-    at.headers.push_back(header(device));
+    at.headers = headers({{}, device});
   }
   return read(std::move(at), server.unverifiedHost, path, cancel, method, body.is_null() ? nullptr : &body,
               Purpose::Setup);
 }
 
-MovieTvResult<json> pollApproval(const MovieTvServer& server, const std::string& secret, Cancel cancel) {
+MovieTvResult<json> Http::pollApproval(const MovieTvServer& server, const std::string& secret, Cancel cancel) const {
   const auto& device = server.credentials.deviceId;
   if (!directOrigin(server) || !identifier(device) || !server.credentials.token.empty())
     return Error{Reason::InvalidAddress};
@@ -187,35 +196,47 @@ MovieTvResult<json> pollApproval(const MovieTvServer& server, const std::string&
   // setup connection's base, out of redirects, shared caches and errors.
   const auto value = encode(secret);
   if (value.empty()) return Error{Reason::InvalidReply};
-  Candidate at{server.typed, {header(device), "Cache-Control: no-store"}};
+  Candidate at{server.typed, headers({{}, device})};
+  at.headers.emplace_back("Cache-Control: no-store");
   return read(std::move(at), server.unverifiedHost, "/QuickConnect/Connect?secret=" + value,
               cancel, Method::Get, nullptr, Purpose::Approval);
 }
 
-MovieTvResult<json> request(const MovieTvServer& server, const MovieTvOrigin& origin, const std::string& path,
-                           Cancel cancel, Method method, const std::optional<json>& body) {
+MovieTvResult<json> Http::operator()(const MovieTvServer& server, const MovieTvOrigin& origin, const std::string& path,
+                                     Cancel cancel, Method method, const std::optional<json>& body) const {
   auto at = authorizedOrigin(server, origin);
   if (!at) return Error{Reason::InvalidAddress};
   return read(std::move(*at), server.unverifiedHost, path, cancel, method, body ? &*body : nullptr);
 }
 
-MovieTvResult<json> request(const MovieTvServer& server, const MovieTvOrigin& origin, const std::string& path,
-                           Cancel cancel, Method method, const json& body) {
+MovieTvResult<json> Http::operator()(const MovieTvServer& server, const MovieTvOrigin& origin, const std::string& path,
+                                     Cancel cancel, Method method, const json& body) const {
   auto at = authorizedOrigin(server, origin);
   if (!at) return Error{Reason::InvalidAddress};
   return read(std::move(*at), server.unverifiedHost, path, cancel, method, &body);
 }
 
-MovieTvResult<json> deletionRequest(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                    const std::string& path, Cancel cancel, Method method) {
+MovieTvResult<json> Http::deletionRequest(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                          const std::string& viewer, const std::string& path,
+                                          Cancel cancel, Method method) const {
   auto at = authorizedOrigin(server, origin);
   if (!at || (method != Method::Get && method != Method::Delete)) return Error{Reason::InvalidAddress};
   at->headers.emplace_back("Cache-Control: no-cache, no-store");
-  return read(std::move(*at), server.unverifiedHost, path, cancel, method, nullptr, Purpose::Deletion);
+  auto reply = read(*at, server.unverifiedHost, path, cancel, method, nullptr, Purpose::Deletion);
+  const auto* error = std::get_if<Error>(&reply);
+  if (!error || error->reason != Reason::Refused || path == viewer) return reply;
+
+  // Never repeat the operation, even if its 401 was an item-level denial.
+  auto me = read(std::move(*at), server.unverifiedHost, viewer, cancel, Method::Get, nullptr, Purpose::Deletion);
+  if (const auto* user = std::get_if<json>(&me)) {
+    if (server_json::text(*user, "ServerId") == server.machineId &&
+        server_json::text(*user, "Id") == server.credentials.userId) return Error{Reason::DeleteDenied};
+  } else if (std::get<Error>(me).reason == Reason::Refused) return Error{Reason::Refused};
+  return Error{method == Method::Delete ? Reason::DeleteUnknown : Reason::Unreachable};
 }
 
-MovieTvResult<std::string> pictureBytes(CURL* worker, const MovieTvServer& server, const MovieTvOrigin& origin,
-                                        const std::string& path, Cancel cancel) {
+MovieTvResult<std::string> Http::pictureBytes(CURL* worker, const MovieTvServer& server, const MovieTvOrigin& origin,
+                                              const std::string& path, Cancel cancel) const {
   auto at = authorizedOrigin(server, origin);
   if (!at) return Error{Reason::InvalidAddress};
   auto reply = fetch(std::move(*at), server.unverifiedHost, path, cancel, Method::Get, nullptr,
@@ -224,8 +245,8 @@ MovieTvResult<std::string> pictureBytes(CURL* worker, const MovieTvServer& serve
   return std::get<Response>(std::move(reply)).bytes;
 }
 
-MovieTvResult<std::string> previewBytes(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                        const std::string& path, Cancel cancel, long timeoutMs) {
+MovieTvResult<std::string> Http::previewBytes(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                              const std::string& path, Cancel cancel, long timeoutMs) const {
   auto at = authorizedOrigin(server, origin);
   if (!at) return Error{Reason::InvalidAddress};
   if (timeoutMs <= 0) return Error{Reason::Unreachable};
@@ -235,4 +256,4 @@ MovieTvResult<std::string> previewBytes(const MovieTvServer& server, const Movie
   return std::get<Response>(std::move(reply)).bytes;
 }
 
-}  // namespace jellyfin
+}  // namespace mediabrowser

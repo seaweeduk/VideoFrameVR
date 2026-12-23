@@ -1440,6 +1440,7 @@ Strings spanishStrings(const Strings& english) {
   s.movieTv.decade = "Década";
   s.movieTv.ageRating = "Clasificación por edad";
   s.movieTv.resolution = "Resolución";
+  s.movieTv.dynamicRange = "Rango dinámico";
   s.movieTv.sd = "SD";
   s.movieTv.hd = "HD";
   s.movieTv.fourK = "4K";

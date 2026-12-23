@@ -1447,6 +1447,7 @@ struct MovieTvStrings {
   const char* videoCodec;
   const char* audioCodec;
   const char* subtitleCodec;
+  const char* dynamicRange;
   const char* unmatched;
   const char* sortTitle;
   const char* releaseDate;

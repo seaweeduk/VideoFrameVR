@@ -1440,6 +1440,7 @@ Strings germanStrings(const Strings& english) {
   s.movieTv.decade = "Jahrzehnt";
   s.movieTv.ageRating = "Altersfreigabe";
   s.movieTv.resolution = "Auflösung";
+  s.movieTv.dynamicRange = "Dynamikumfang";
   s.movieTv.sd = "SD";
   s.movieTv.hd = "HD";
   s.movieTv.fourK = "4K";
