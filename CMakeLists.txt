@@ -155,6 +155,8 @@ add_executable(videoframevr
   src/deo_protocol.cpp
   src/relay_link.cpp
   src/relay_worker.cpp
+  src/relay_browse.cpp
+  src/relay_directory.cpp
   src/local_relay.cpp
   src/relay_install.cpp
   src/relay_release.cpp
@@ -162,7 +164,6 @@ add_executable(videoframevr
   src/relay_sources.cpp
   src/deo_remote.cpp
   src/deovr_details.cpp
-  src/deovr_lists.cpp
   src/depth_estimator.cpp
   src/diagnostics.cpp
   src/diagnostics_upload.cpp

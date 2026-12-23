@@ -335,7 +335,7 @@ struct Menu::Impl {
                         DownloadsTo,  // the drive offline downloads go to
                         Environment, PlaybackEnvironment,  // what surrounds the flat screen
                         MovieTvQuality, MovieTvCap,
-                        RelayLists };  // the Relay page's lists whose tabs don't fit
+                        RelaySources, RelaySections, RelayFilters };
   // File browser order (folders always come first).
   using SortMode = FolderListing::Order;
 
@@ -381,6 +381,7 @@ struct Menu::Impl {
     std::string plays;       // ... and its Plays column (empty: never played)
     std::string length;      // ... and its Length column (empty: not known)
     std::string thumbPath; // file browser video row: whose thumbnail to show
+    double progress = 0;  // fraction of a recording already seen
     std::string tooltip;   // icon-only button: its name, shown after hovering a while
     bool popup = false;         // part of the open dropdown or dialog, drawn on top
     bool raised = false;        // ... a dialog's button: raised as off the dialog (popups are flush)

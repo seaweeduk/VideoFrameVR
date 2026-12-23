@@ -116,6 +116,8 @@ class Library {
   // A file path or stream location, also with changes still waiting for
   // its fingerprint.
   VideoRecord record(const std::string& location) const;
+  // The in-memory record of a keyed recording, even when it isn't open.
+  VideoRecord keyedRecord(const VideoKey& key) const;
   // Whether the location has a record (a new file has none until its
   // fingerprint arrives).
   bool known(const std::string& location) const;

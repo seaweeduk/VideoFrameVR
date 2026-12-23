@@ -1052,6 +1052,14 @@ void Menu::Impl::drawPlainButton(cairo_t* cr, const Button& b, const double ink[
     }
     if (stashCovers_ && !b.thumbPath.empty()) drawStudioMark(cr, b.thumbPath, tx, ty, tw, th);
     drawCoverStrip(cr, b, tx, ty, tw, th);  // under the stars, and the plays
+    if (b.progress > 0) {
+      roundedRect(cr, tx + 6, ty + th - 8, tw - 12, 5, 2);
+      cairo_set_source_rgba(cr, 0, 0, 0, 0.7);
+      cairo_fill(cr);
+      roundedRect(cr, tx + 6, ty + th - 8, std::max(5.0, (tw - 12) * b.progress), 5, 2);
+      setColor(cr, pal.textAccent);
+      cairo_fill(cr);
+    }
     drawOfflineState(cr, b, tx, ty, tw, th);
     // The name in two lines under the picture (the playing one's after
     // its mark), the size and date on the last line; a name that would

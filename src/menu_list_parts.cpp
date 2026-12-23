@@ -151,6 +151,23 @@ void Menu::Impl::drawListPart(cairo_t* cr, const Button& b, const double ink[4])
     case ListLook::LiveBadge:
       drawLiveBadge(cr, b);
       return;
+    case ListLook::Creator: {
+      constexpr double size = 34;
+      double x = b.x + kit::kSpaceTight;
+      const double right = b.x + b.w - kit::kSpaceTight;
+      if (!b.thumbPath.empty()) {
+        drawThumbnail(cr, b.thumbPath, x, b.y + (b.h - size) / 2, size, size, size / 2);
+        x += size + kit::kSpaceTight;
+      }
+      const double note = std::min((right - x) * 0.47, textWidth(b.detail, 22, false) + 2);
+      const auto& color = b.action ? pal.textAccent : pal.textDim;
+      drawText(cr, b.label, x, b.y, right - x - note - kit::kSpaceTight, b.h, 22, false, false,
+               color.r, color.g, color.b);
+      if (!b.detail.empty())
+        drawText(cr, b.detail, right - note, b.y, note, b.h, 22, false, false,
+                 pal.textDim.r, pal.textDim.g, pal.textDim.b);
+      return;
+    }
     case ListLook::Opening:
       drawOpening(cr, b);
       return;

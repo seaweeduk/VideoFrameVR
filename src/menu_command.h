@@ -6,7 +6,7 @@
 #include <memory>
 #include <string>
 
-namespace relay { struct SourcesPage; }
+namespace relay { struct SourcesPage; struct BrowseAction; }
 enum class ViewAxis : uint8_t;  // viewpoint.h
 struct MovieTvLogin;
 class MovieTvDeleteReview;
@@ -155,9 +155,8 @@ struct MenuCommand {
               OpenRelaySources,  // path: optional item id from the local search list
               SubmitRelaySource,  // sourcePage, option: button index, path: its input if any
               CloseRelaySources,
-              // ... a card of its lists pressed (path: the item's id,
-              // deovr::Item::id); its search (path: the words, empty to
-              // clear it).
+              BrowseRelay,  // menu only: browse holds the action and visit
+              // path: video id or words to search for in the current section
               OpenRelayItem, SearchRelay };
   Type type = None;
   // seconds (Seek, SeekTo), enum index, track id (0 = off), volume in percent,
@@ -218,6 +217,8 @@ struct MenuCommand {
   uint64_t skipGeneration = 0;
   // DeleteMovieTv: one confirmed review, never a path or a bare item ID.
   std::shared_ptr<MovieTvDeleteReview> movieDelete;
+  std::shared_ptr<const relay::BrowseAction> browse;
+  uint64_t relayVisit = 0;  // OpenRelayItem from a particular page
 };
 
 // What an OpenFile, OpenFileAt or Open command asks to open.

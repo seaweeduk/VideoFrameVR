@@ -123,8 +123,7 @@ bool RelayLink::expired(const PlaybackStatus& s) {
 // and only after the viewer asks to play that item again.
 void RelayLink::recover() {
   if (recovery_ != Recovery::Requested || !shown_.onDevice ||
-      shown_.link != RelayStatus::Link::Connected || !lists_.lists) return;
-  recovery_ = Recovery::None;
+      shown_.link != RelayStatus::Link::Connected || !lists_.browse) return;
   if (issuer_ == lost_.issuer) {
     press(lost_.id);
     if (std::holds_alternative<LookingUp>(press_)) {
@@ -132,6 +131,7 @@ void RelayLink::recover() {
       return;
     }
   }
+  recovery_ = Recovery::None;
   said_ = strings().relay.gone;
 }
 
@@ -179,12 +179,10 @@ void RelayLink::sourceCommand(Shared& shared, const MenuCommand& c) {
   if (c.type == MenuCommand::OpenRelaySources) {
     if (visit) return;
     if (!c.path.empty()) {
-      if (!shared.lists.lists) return;
-      const auto& lists = shared.lists.lists->lists;
-      const auto search = std::find_if(lists.begin(), lists.end(),
-                                       [](const auto& list) { return list.id == RelayLists::kSearchList; });
-      if (search == lists.end() || std::none_of(search->items.begin(), search->items.end(),
-                                               [&](const auto& item) { return item.id == c.path; })) return;
+      const auto& v = shared.lists.browse;
+      const auto* item = v && v->grid ? v->grid->find(c.path) : nullptr;
+      if (!item || !item->setup || v->to.kind != relay::Destination::Kind::Search || v->section->categories ||
+          !lists_.browse || lists_.browse->visit != v->visit || c.relayVisit != v->visit) return;
     }
     visit = std::make_shared<relay::SourcesVisit>();
     visit->item = c.path;
@@ -300,14 +298,19 @@ bool RelayLink::handle(const MenuCommand& c) {
       break;
     case MenuCommand::OpenRelayItem:
       recovery_ = Recovery::None;
-      if (running) press(c.path);
+      if (running) press(c.path, c.relayVisit);
       break;
+    case MenuCommand::BrowseRelay:
     case MenuCommand::SearchRelay:
-      if (running) {
-        std::lock_guard lock(running->shared->mutex);
-        if (!running->shared->relayId.empty() && running->shared->relayId == shown_.selected &&
-            !running->shared->switching && running->shared->selection == selection_)
-          running->shared->search = c.path;
+      if (running && lists_.browse) {
+        auto& s = *running->shared;
+        std::lock_guard lock(s.mutex);
+        if (s.refuse || s.switching || s.selection != selection_ || s.relayId.empty() ||
+            s.relayId != shown_.selected || !s.lists.browse || s.navigation.size() >= 32) break;
+        if (c.type == MenuCommand::SearchRelay)
+          s.navigation.push_back({relay::BrowseAction::Type::Search, lists_.browse->visit, c.path});
+        else if (c.browse)
+          s.navigation.push_back(*c.browse);
       }
       break;
     default:
@@ -328,20 +331,26 @@ bool copy(std::string& to, const std::string& from) {
 
 }  // namespace
 
-void RelayLink::press(const std::string& item) {
-  const deovr::Item* found = nullptr;
-  if (lists_.lists)
-    for (const deovr::List& list : lists_.lists->lists)
-      for (const deovr::Item& i : list.items)
-        if (!found && i.id == item) found = &i;
-  if (!found) return;  // gone from the lists since they were shown
+void RelayLink::press(const std::string& item, uint64_t visit) {
+  const auto& v = lists_.browse;
+  if (!v || (visit && v->visit != visit)) return;
+  const auto* found = v->grid ? v->grid->find(item) : nullptr;
+  if (found && found->kind != relay::Card::Kind::Video) return;
+  if (!found && recovery_ != Recovery::Requested) return;
   Running& running = std::get<Running>(run_);
   std::lock_guard lock(running.shared->mutex);
   if (running.shared->relayId.empty() || running.shared->relayId != shown_.selected ||
-      running.shared->switching || running.shared->selection != selection_) return;
-  press_ = LookingUp{++presses_, item, found->title};
+      running.shared->switching || running.shared->selection != selection_ ||
+      !running.shared->lists.browse || running.shared->lists.browse->visit != v->visit) return;
+  ++presses_;
+  if (found) {
+    press_ = LookingUp{presses_, item, found->title, v->source->id, found->category};
+    running.shared->press = Shared::Press{presses_, found->details};
+  } else {
+    press_ = LookingUp{presses_, item};
+    running.shared->press = Shared::Press{presses_, {}, item};
+  }
   pending_.reset();  // an earlier one's video, waiting
-  running.shared->press = Shared::Press{presses_, found->details, found->own};
 }
 
 bool RelayLink::isYouTube(const VideoKey& key) {
@@ -443,6 +452,7 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       shared.settingsShown = frame.settingsShown;
       wake = true;
     }
+    wake |= shared.refuse != frame.refuse;
     shared.refuse = frame.refuse;
     if (shared.sources && (frame.refuse || !frame.listsShown || shared.switching)) {
       shared.sources.reset();
@@ -462,6 +472,11 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
     else if (issuer_.size() < prefix || issuer_.compare(prefix, std::string::npos, shared.relayId) != 0)
       issuer_ = relay::kIssuerPrefix + shared.relayId;
     changed |= tell(frame);
+    if (opened_ && !opened_->category.empty() && s.video && s.asked == opened_->path &&
+        s.keyIssuer == issuer_ && !issuer_.empty() && s.failure == PlaybackFailure::None) {
+      shared.played = Shared::Played{opened_->source, std::exchange(opened_->category, {})};
+      wake = true;
+    }
     if (shared.listsShown != frame.listsShown) {
       shared.listsShown = frame.listsShown;
       wake = true;
@@ -504,9 +519,9 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
   if (!frame.refuse && frame.listsShown) recover();
   for (const Event& e : events) act(frame, e, inbox);
   if (pending_ && now >= nextOpen_) {
-    if (std::holds_alternative<Answered>(press_)) {
+    const auto* answered = std::get_if<Answered>(&press_);
+    if (answered) {
       if (!frame.refuse) ++pressesOpened_;
-      press_ = NotPressed{};
     }
     if (frame.refuse) {
       std::printf("Relay: an open refused while setup or the app lock shows\n");
@@ -515,6 +530,10 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       nextOpen_ = now + kOpenGap;
       opened_ = Asked{pending_->tag, pending_->path};
       pending_->hardwareOnly = true;
+      if (answered) {
+        opened_->source = answered->source;
+        opened_->category = answered->category;
+      }
       // The address can carry the pairing token, even after this link closes.
       pending_->reportPath = "relay:";
       if (pending_->key) pending_->reportPath += pending_->key->id;
@@ -524,6 +543,7 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       c.open = std::move(*pending_);
       inbox.post(std::move(c));
     }
+    if (answered) press_ = NotPressed{};
     pending_.reset();
   }
   follow(frame, now);
@@ -538,7 +558,8 @@ void RelayLink::act(const Frame& frame, const Event& event, CommandInbox& inbox)
     const LookingUp* looking = std::get_if<LookingUp>(&press_);
     if (o->press && (!looking || looking->number != o->press)) return;
     const std::string title = looking && o->press ? looking->title : std::string();
-    const std::string item = looking && o->press ? looking->item : std::string();
+    const Answered answer = looking && o->press ? Answered{looking->item, looking->source, looking->category}
+                                                : Answered{};
     const bool recovering = recovery_ == Recovery::Opening;
     if (recovering) recovery_ = Recovery::None;
     press_ = NotPressed{};
@@ -546,7 +567,7 @@ void RelayLink::act(const Frame& frame, const Event& event, CommandInbox& inbox)
       pending_ = *request;
       pending_->tag = o->request;
       if (pending_->title.empty()) pending_->title = title;
-      if (o->press) press_ = Answered{item};
+      if (o->press) press_ = answer;
       return;
     }
     const deovr::Unplayable& u = std::get<deovr::Unplayable>(o->details);
@@ -568,7 +589,7 @@ void RelayLink::act(const Frame& frame, const Event& event, CommandInbox& inbox)
                                                          : LoadingNotice::PlaybackFailed);
     if (o->press) {
       if (recovering) said_ = text;
-      press_ = Failed{item, std::move(text), now + kUnplayableShown};
+      press_ = Failed{answer.item, std::move(text), now + kUnplayableShown};
       return;
     }
     if (s.open) inbox.post({MenuCommand::Stop});

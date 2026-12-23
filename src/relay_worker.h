@@ -48,12 +48,10 @@ struct RelayLink::Shared {
   bool switching = false;  // hold events until the worker has applied a picker action
   bool listsShown = false;  // the Relay page shows (Frame::listsShown)
   relay::RelaySources::Visit sources;
-  // A card pressed: its details asked for (replacing an earlier press's),
-  // from `details` (Relay's address for them) or read from `own`
-  // (the row's own, deovr::Item::own).
+  // A card press, or a recovery by stable item id after a child restart.
   struct Press {
     uint64_t number;
-    std::string details, own;
+    std::string details, recover;
   };
   std::optional<Press> press;
   struct Refresh {
@@ -61,7 +59,12 @@ struct RelayLink::Shared {
     std::promise<std::shared_ptr<const StreamQualities>> reply;
   };
   std::optional<Refresh> refresh;
-  std::optional<std::string> search;  // the words of a search to send (empty: clear it)
+
+  std::deque<relay::BrowseAction> navigation;
+  struct Played {
+    std::string source, category;
+  };
+  std::optional<Played> played;
 
   // From the worker. Events past kMaxEvents drop the oldest.
   static constexpr size_t kMaxEvents = 32;
@@ -74,8 +77,6 @@ struct RelayLink::Shared {
 };
 
 namespace relay {
-
-inline constexpr char kIssuerPrefix[] = "relay.";
 
 // The worker: discovery, the connection, the details asked for, the lists
 // read and the pairing kept, until told to quit.

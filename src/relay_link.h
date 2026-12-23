@@ -2,7 +2,7 @@
 
 #include "decodes.h"
 #include "deovr_details.h"
-#include "deovr_lists.h"
+#include "relay_browse.h"
 #include "open_request.h"
 
 #include <chrono>
@@ -17,7 +17,10 @@
 #include <vector>
 
 class CommandInbox;
-namespace relay { struct SourcesPage; }
+namespace relay {
+struct SourcesPage;
+inline constexpr char kIssuerPrefix[] = "relay.";
+}
 class PlaybackSession;
 struct MenuCommand;
 struct MenuView;
@@ -92,10 +95,8 @@ struct RelayStatus {
   bool operator!=(const RelayStatus& o) const { return !(*this == o); }
 };
 
-// Relay's lists (GET /deovr), for its page: as last read, and how
-// reading them goes. Kept while the link is down; another PC's go.
+// The directory and current visit, published together.
 struct RelayLists {
-  static constexpr char kSearchList[] = "search";  // Relay's own id for it
   enum class Reading : uint8_t {
     NotYet,   // not asked for yet
     Reading,  // asked for
@@ -103,10 +104,9 @@ struct RelayLists {
     Failed,   // the last asking failed; asked again later while the page shows
   };
   Reading reading = Reading::NotYet;
-  std::shared_ptr<const deovr::Lists> lists;  // null until read once
-  uint64_t generation = 0;                    // counts changes
+  relay::BrowseSnapshot browse;
   bool operator==(const RelayLists& o) const {
-    return reading == o.reading && lists == o.lists && generation == o.generation;
+    return reading == o.reading && browse == o.browse;
   }
   bool operator!=(const RelayLists& o) const { return !(*this == o); }
 };
@@ -212,7 +212,7 @@ class RelayLink {
   // so that it is sent at once.
   bool tell(const Frame& frame);
   void follow(const Frame& frame, Clock::time_point now);  // the notice's and the refusal's life
-  void press(const std::string& item);  // a card: its details asked for
+  void press(const std::string& item, uint64_t visit = 0);
 
   // Off: no thread, no socket. StartFailed: nothing could wake a worker to
   // stop it (no file descriptors left), so none was started; started again
@@ -243,6 +243,7 @@ class RelayLink {
   // What Relay opened last: its request is echoed while it is open.
   struct Asked {
     std::string request, path;
+    std::string source, category;
   };
   std::optional<Asked> opened_;
   // The last open or control refused: told Relay until another
@@ -276,10 +277,10 @@ class RelayLink {
   struct NotPressed {};
   struct LookingUp {
     uint64_t number;
-    std::string item, title;
+    std::string item, title, source, category;
   };
   struct Answered {
-    std::string item;
+    std::string item, source, category;
   };
   struct Failed {
     std::string item, why;
