@@ -1,7 +1,8 @@
 # The Frame's V4L2 decoder
 
-The Steam Frame build decodes H.264 and HEVC on the headset's Iris decoder
-through FFmpeg's V4L2 decoders (`h264_v4l2m2m`, `hevc_v4l2m2m`). FFmpeg's own
+The Steam Frame build decodes H.264, HEVC and, where supported, AV1 on the headset's
+Iris decoder through FFmpeg's V4L2 decoders (`h264_v4l2m2m`, `hevc_v4l2m2m`,
+`av1_v4l2m2m`). FFmpeg's own
 version of them copies every frame to the CPU and has no working seek, so the
 Frame build replaces it with the files in `libavcodec/` here. `vp9_v4l2m2m` is
 built too, but the app decodes VP9 in software.
@@ -41,6 +42,11 @@ All of it works around the Frame's `iris_driver` or fits the decoder to this app
   instead of Q08C when an SPS crop would change the compressed layout.
 - **Capture pool.** `capture_spare` sizes the pool as the driver's own minimum
   plus the caller's spare frames, instead of a fixed count.
+- **AV1.** Start each temporal unit with a delimiter. If the container supplies
+  just a sequence header and the packet has its own, send only the packet's
+  header. Conflicting headers can cost the first group of pictures.
+  Reopen AV1 on seeks: restarting the same session can return a run of
+  empty error buffers and trigger software decoding.
 - **Seeks.** For H.264 and HEVC a seek keeps the session. It stops the decoder, discards
   old pictures up to the last one and starts it again, without restarting either
   queue. If an HEVC seek starts at a clean random access picture, the
