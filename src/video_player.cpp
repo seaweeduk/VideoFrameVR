@@ -2473,7 +2473,8 @@ void VideoPlayer::onCommandReply(const mpv_event* ev) {
 }
 
 void VideoPlayer::onPlaybackRestart() {
-  if (Loaded* file = loaded(); file && loading()) {
+  // Also a first picture slower than timeOutLoad() waits.
+  if (Loaded* file = loaded(); file && (loading() || (!file->restarted && !failed()))) {
     // When mpv reuses the audio output, it can report unavailable params
     // on close without repeating the same format for the new input.
     if (!file->restarted && current_ &&
