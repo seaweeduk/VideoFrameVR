@@ -3,6 +3,7 @@
 #include "cairo_canvas.h"
 #include "curved_panel.h"
 #include "frame_scene.h"
+#include "keyframe_grabber.h"
 #include "playback_state.h"
 #include "preview_source.h"
 #include "subtitle_overlay.h"
@@ -37,6 +38,7 @@ class SeekPreview {
     std::string location;
     double duration = 0;  // seconds
     VideoFormat format;
+    bool timeOnly = false;
     TwoViews views = TwoViews::No;  // as playback decodes them
     bool flip = false;
     bool stereo = false;  // each eye its own picture of a 3D video, else both the left
@@ -47,8 +49,8 @@ class SeekPreview {
   SeekPreview& operator=(const SeekPreview&) = delete;
 
   // hwdec: copy-back (e.g. "nvdec-copy"), so frames can be shrunk on the
-  // CPU, or "no": the file's keyframes, decoded on the CPU. False if its
-  // canvases could not be made; without its mpv it never shows.
+  // CPU, or "no": the file's keyframes, decoded on the CPU. Signed links
+  // always use keyframes. False if its canvases could not be made.
   bool init(GlInterop& interop, const std::string& hwdec, Uploader& uploader,
             const MpvGlContext& glContext);
   // Off, it shows nothing and keeps no video open.
@@ -58,7 +60,7 @@ class SeekPreview {
   // Another video plays: a link or a server's stream (`stream`), or a file.
   // A photo has no preview, nor a partial download: it would be another
   // reader of a growing file, which may have no data where it points.
-  void videoChanged(const std::string& location, bool stream);
+  void videoChanged(const std::string& location, bool stream, int requestBytes = 0);
   // Lets go of the video (it was closed, or its file is about to be deleted).
   void close() { videoChanged({}, false); }
   // Every frame, inside GL's access window (gl_interop.h): takes a frame
@@ -75,12 +77,16 @@ class SeekPreview {
   void addTo(std::vector<OverlayDraw>& overlays, float opacity = 1);
 
  private:
+  void selectSource();
   void place(double fraction, float aspect, const CurvedPanel& strip);
 
-  std::unique_ptr<PreviewSource> source_;  // none: it never shows
+  std::unique_ptr<PreviewSource> grabber_;
+  std::unique_ptr<KeyframeGrabber> http_;
+  PreviewSource* source_ = nullptr;
   bool enabled_ = true;
   std::string video_;    // the playing video, if it has a preview
   bool stream_ = false;  // ... and is a stream
+  int requestBytes_ = 0;
   bool stereo_ = false;
   SubtitleOverlay time_;     // the time under the frame
   CairoCanvas placeholder_;  // shown while the first frame is still loading

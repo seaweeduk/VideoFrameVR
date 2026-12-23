@@ -135,6 +135,8 @@ Strings japaneseStrings(const Strings& english) {
   s.streamQuality = "画質";
   s.bestQuality = "最高画質";
   s.flatAtThisQuality = "この画質では2Dで再生されます。VRで見るにはVRの画質を選んでください。";
+  s.qualityWithSound = "音声付きでは一部の画質を選べない場合があります。";
+  s.flatWithSound = "音声を再生するため、2Dで再生します。";
   s.tipSearchFolder = "このフォルダを検索";
   s.clear = "クリア";
   s.noMatches = "このフォルダに「%s」に一致する項目はありません";

@@ -36,6 +36,11 @@ struct Chapter {
 };
 
 struct PlaybackState {
+  // Keep background requests off a connection that's struggling to fill the buffer.
+  bool bufferedForPreview() const {
+    return readAhead || bufferedUntil - position >= 8 || (duration > 0 && bufferedUntil >= duration - 0.25);
+  }
+
   double position = 0;  // seconds
   double duration = 0;  // seconds, 0 if unknown
   double bufferedUntil = 0;  // seconds: how far ahead the stream is already downloaded

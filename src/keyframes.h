@@ -21,7 +21,7 @@ struct Sample {
 // threads beside playback.
 class Keyframes {
  public:
-  Keyframes(const std::string& path, Interrupt& interrupt);
+  Keyframes(const std::string& path, Interrupt& interrupt, int requestBytes);
   ~Keyframes();
   Keyframes(const Keyframes&) = delete;
   Keyframes& operator=(const Keyframes&) = delete;
@@ -41,6 +41,7 @@ class Keyframes {
  private:
   Interrupt& interrupt_;
   MediaInput input_;
+  bool preview_;
   AVCodecContext* codec_ = nullptr;
   SwsContext* sws_ = nullptr;
   AVFrame* frame_ = nullptr;  // the last keyframe decoded

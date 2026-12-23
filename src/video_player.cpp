@@ -167,16 +167,24 @@ std::string redactPaths(std::string text, const StreamSource& source) {
 // Why a stream didn't open, from the few log lines that say it plainly:
 // FFmpeg's and mpv's own HTTP reader's, for a server not reached and for one
 // that answered with an error (HTTP status 400 or more). None for any other.
-std::optional<PlaybackFailure> networkFailure(const char* prefix, const char* text) {
+std::optional<PlaybackFailure> networkFailure(const char* prefix, const char* text, bool playlist) {
   const auto starts = [text](const char* start) { return std::strncmp(text, start, std::strlen(start)) == 0; };
+  const auto httpError = [playlist, text] {
+    // Let the playlist reader handle transient segment errors itself.
+    if (playlist) {
+      const int code = std::atoi(std::strstr(text, "HTTP error ") + std::strlen("HTTP error "));
+      if (code != 401 && code != 403 && code != 404 && code != 410) return PlaybackFailure::Error;
+    }
+    return PlaybackFailure::Refused;
+  };
   if (std::strcmp(prefix, "ffmpeg") == 0) {
     // Not an address of several that failed before the next one answered.
     if ((starts("tcp: Connection to ") && !std::strstr(text, "trying next address")) ||
         starts("tcp: Failed to resolve hostname "))
       return PlaybackFailure::Unreachable;
-    if (starts("http: HTTP error ") || starts("https: HTTP error ")) return PlaybackFailure::Refused;
+    if (starts("http: HTTP error ") || starts("https: HTTP error ")) return httpError();
   } else if (std::strcmp(prefix, "curl") == 0) {
-    if (starts("HTTP error ")) return PlaybackFailure::Refused;
+    if (starts("HTTP error ")) return httpError();
     for (const char* unreachable : {"Could not resolve hostname", "Couldn't resolve host", "Could not connect to server",
                                     "Couldn't connect to server", "Timeout was reached"})
       if (std::strstr(text, unreachable)) return PlaybackFailure::Unreachable;
@@ -500,9 +508,10 @@ void VideoPlayer::reopen(double start) {
   reload(again);
 }
 
-void VideoPlayer::switchSource(const StreamSource& next) {
+void VideoPlayer::switchSource(const StreamSource& next, const std::string& preview) {
   PlayerLoad again = file_;
   again.source = next;
+  if (again.renewable) again.preview = preview;
   // An unsuccessful open restores mpv's global pause value. Keep the
   // pause and start we asked for until a picture actually plays.
   if (!failed() && (!loading() || leadIn_)) again.paused = playback_.paused;
@@ -1406,13 +1415,12 @@ void VideoPlayer::pollEvents() {
   timeOutLoad();
   // Logs have no entry id. After a poll with START_FILE we have drained
   // the previous input's messages, even if FILE_LOADED hasn't arrived.
-  const bool readingPair = !file_.source.sound.empty() &&
-                           (current_ || std::holds_alternative<Started>(opening_));
+  const bool readingStream = current_ || std::holds_alternative<Started>(opening_);
   while (true) {
     mpv_event* ev = mpv_wait_event(mpv_, 0);
     if (ev->event_id == MPV_EVENT_NONE) break;
     switch (ev->event_id) {
-      case MPV_EVENT_LOG_MESSAGE: onLogMessage(ev, readingPair); break;
+      case MPV_EVENT_LOG_MESSAGE: onLogMessage(ev, readingStream); break;
       case MPV_EVENT_START_FILE: onStartFile(ev); break;
       case MPV_EVENT_FILE_LOADED: onFileLoaded(); break;
       case MPV_EVENT_VIDEO_RECONFIG: onVideoReconfig(); break;
@@ -1452,7 +1460,7 @@ void VideoPlayer::pollEvents() {
 void VideoPlayer::timeOutLoad() {
   // Files without video never deliver a first frame; stop waiting for one.
   if (const Loaded* file = loaded(); file && loading() && nowSeconds() - file->at > 10.0) {
-    if (!file_.source.sound.empty() && file->trackListPending) return refuseSplit();
+    if (!file_.source.sound.empty() && file->trackListPending) return refuseStream();
     firstFrame_ = FirstFrame::Shown;
   }
   // Closing the last file can wait for its decoder, which on the Frame may
@@ -1468,7 +1476,7 @@ void VideoPlayer::timeOutLoad() {
   }
 }
 
-void VideoPlayer::onLogMessage(const mpv_event* ev, bool readingPair) {
+void VideoPlayer::onLogMessage(const mpv_event* ev, bool readingStream) {
   auto* msg = static_cast<mpv_event_log_message*>(ev->data);
   std::string text = msg->text;
   for (const auto& file : tracks_.files) replaceAll(text, remote::mpvUrl(file, true), "<subtitle>");
@@ -1484,20 +1492,22 @@ void VideoPlayer::onLogMessage(const mpv_event* ev, bool readingPair) {
     logFailure_ = Failure::DecoderRefused;
   // A range can fail in the same batch as the track listing. Don't wait
   // for another error: one half may keep playing while the other stalls.
-  if (!file_.source.sound.empty() && (readingPair || logReachedLoad_) &&
+  // A playlist's signed segment URLs can also expire during playback.
+  const bool playlist = renewable() && file_.source.sound.empty();
+  if ((!file_.source.sound.empty() || playlist) && (readingStream || logReachedLoad_) &&
       (current_ || std::holds_alternative<Started>(opening_)) &&
-      networkFailure(msg->prefix, msg->text) == Failure::Refused)
-    return refuseSplit();
+      networkFailure(msg->prefix, msg->text, playlist) == Failure::Refused)
+    return refuseStream();
   // mpv hands out log lines after the events read with them: a line can
   // tell why the opening that has just failed did.
   if (std::holds_alternative<Started>(opening_))
-    if (const std::optional<Failure> told = networkFailure(msg->prefix, msg->text)) {
+    if (const std::optional<Failure> told = networkFailure(msg->prefix, msg->text, playlist)) {
       openingTold_ = std::max(openingTold_, *told);
       if (failed()) fail(*told);
     }
 }
 
-void VideoPlayer::rememberSplitPosition() {
+void VideoPlayer::rememberStreamPosition() {
   // Save the pending seek and pause before mpv restores its global pause.
   if (leadIn_ || !loading()) file_.paused = playback_.paused;
   const double position = videoRestarted() ? lastPosition_ : file_.start.value_or(lastPosition_);
@@ -1505,9 +1515,9 @@ void VideoPlayer::rememberSplitPosition() {
   seeks_.reset();
 }
 
-void VideoPlayer::refuseSplit() {
-  std::fprintf(stderr, "Playback failed: separate video or audio stream unavailable\n");
-  if (!failed()) rememberSplitPosition();
+void VideoPlayer::refuseStream() {
+  std::fprintf(stderr, "Playback failed: video or audio stream unavailable\n");
+  if (!failed()) rememberStreamPosition();
   startOpening(Idle{});
   failOpening(Failure::Refused);
   command("stop");
@@ -1544,7 +1554,7 @@ void VideoPlayer::onFileLoaded() {
     opened_ = current_ = true;
     loaded()->trackListPending =
         mpv_get_property_async(mpv_, kTracksReply + loadRequest_, "track-list", MPV_FORMAT_NODE) >= 0;
-    if (!loaded()->trackListPending && !file_.source.sound.empty()) return refuseSplit();
+    if (!loaded()->trackListPending && !file_.source.sound.empty()) return refuseStream();
     // mpv tells of a title only when it changes: one equal to the last
     // file's (the same file again) would leave it at "Loading ...".
     mpv_get_property_async(mpv_, kTitleReply + loadRequest_, "media-title", MPV_FORMAT_STRING);
@@ -1591,7 +1601,7 @@ void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
   if (ev->reply_userdata == kTracksReply + loadRequest_ && current_ && sleep_.awake()) {
     const auto* prop = static_cast<mpv_event_property*>(ev->data);
     if (ev->error < 0 || prop->format != MPV_FORMAT_NODE) {
-      if (!file_.source.sound.empty()) return refuseSplit();
+      if (!file_.source.sound.empty()) return refuseStream();
     } else {
       auto tracks = parseTracks(*static_cast<mpv_node*>(prop->data));
       // FILE_LOADED can mean just the picture opened. Check this load's
@@ -1599,7 +1609,7 @@ void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
       if (!file_.source.sound.empty() && std::none_of(tracks.begin(), tracks.end(), [](const Track& t) {
             return t.type == "audio" && t.external && t.selected;
           }))
-        return refuseSplit();
+        return refuseStream();
       if (std::none_of(tracks.begin(), tracks.end(), [](const Track& t) {
             return t.type == "video" && t.selected;
           })) {
@@ -1858,7 +1868,7 @@ void VideoPlayer::onEndFile(const mpv_event* ev) {
       ((countedEntry_ && end->playlist_entry_id == countedEntry_) ||
        (current_ && end->playlist_entry_id == startedEntry_))) {
     std::fprintf(stderr, "Playback failed: %s\n", mpv_error_string(end->error));
-    if (!failed() && !file_.source.sound.empty()) rememberSplitPosition();
+    if (!failed() && (!file_.source.sound.empty() || renewable())) rememberStreamPosition();
     // What the log told counts for an opening that ended before it loaded.
     failOpening(end->error == MPV_ERROR_UNKNOWN_FORMAT ? Failure::NotVideo
                 : loaded()                             ? Failure::Error

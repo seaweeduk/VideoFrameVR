@@ -14,6 +14,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <variant>
 
 class Deletion;
 class Library;
@@ -22,6 +23,7 @@ class Notices;
 class Offline;
 class Passthrough;
 class PhotoPreloader;
+class RelayLink;
 class RunningVideo;
 class ScriptPlayer;
 class SeekPreview;
@@ -122,7 +124,7 @@ class PlaybackSession {
   // `locked` (the app lock's): nothing opens. A failed scene's stream, the
   // command line's file, the next video or photo and the slideshow wait,
   // and happen once it is unlocked.
-  void pollFailure(bool locked);
+  void pollFailure(bool locked, RelayLink& relay);
   // Once per failed open, without covering another dialog or first-run setup.
   struct FailureDialogFrame {
     bool canShow;
@@ -193,6 +195,7 @@ class PlaybackSession {
   void cycleLoop();
   void chooseStreamHeight(int lines);
   void switchStream(const StreamSource& next);
+  void retryStream(RelayLink& relay);
   // Another video, or none: what the last one had going on ends.
   void videoChanged();
   bool inCinema() const;
@@ -235,6 +238,11 @@ class PlaybackSession {
   TwoViews knownViews = TwoViews::No;
   FormatGuess guessed;  // formatGuess(knownWidth, knownHeight)
   std::optional<VideoFormat> sourceFormat;  // of the source this open plays (StreamSource::format)
+  // One automatic renewal, re-armed by playback after a minute.
+  struct Original {};
+  using Renewing = std::future<std::shared_ptr<const StreamQualities>>;
+  struct Retried { double rearmAt; };
+  std::variant<Original, Renewing, Retried> streamRetry;
   VideoCheck eyesCheck;
   // The format check of the open video (VideoCheck::Kind::EyesAlike): waiting for its start
   // time, running on the worker, or over for this opening (answered or not).

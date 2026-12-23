@@ -44,7 +44,7 @@ int positive(const json& object, const char* key, int most) {
   return n > 0 && n <= most ? static_cast<int>(std::round(n)) : 0;
 }
 
-std::shared_ptr<const StreamQualities> qualities(const json& encodings, const std::vector<std::string>& codecs) {
+std::shared_ptr<StreamQualities> qualities(const json& encodings, const std::vector<std::string>& codecs) {
   if (!encodings.is_array()) return {};
   std::map<int, StreamSource, std::greater<int>> sizes;
   for (const json& encoding : encodings) {
@@ -87,16 +87,22 @@ std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const s
   OpenRequest r;
   r.path = text(details, "path");
   if (!link(r.path)) r.path.clear();
+  std::shared_ptr<StreamQualities> choices;
   if (r.path.empty()) {
     const auto encodings = details.find("encodings");
     if (encodings != details.end()) {
-      r.qualities = qualities(*encodings, codecs);
-      if (r.qualities) r.path = r.qualities->sources.front().path;
+      choices = qualities(*encodings, codecs);
+      if (choices) r.path = choices->sources.front().path;
       // Sources there, none this device decodes.
       if (r.path.empty() && encodings->is_array() && !encodings->empty()) return Unplayable{"unsupported", {}, title};
     }
   }
   if (r.path.empty()) return Unplayable{"failed", {}, title};
+  if (auto preview = text(own, "preview"); link(preview)) {
+    if (!choices) choices = std::make_shared<StreamQualities>(StreamQualities{{StreamSource{r.path}}});
+    choices->preview = std::move(preview);
+  }
+  r.qualities = std::move(choices);
   r.title = title;
   r.format = format(details);
   if (const std::string key = text(own, "key"); !key.empty()) r.key = VideoKey{keyIssuer, key};
@@ -106,6 +112,8 @@ std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const s
   }
   if (const auto resume = own.find("resume"); resume != own.end() && resume->is_boolean()) r.resume = resume->get<bool>();
   r.live = live(details);
+  if (const auto fallback = own.find("audioFallback"); fallback != own.end())
+    r.audioFallback = *fallback == true;
   return r;
 }
 

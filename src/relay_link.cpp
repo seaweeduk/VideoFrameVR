@@ -181,6 +181,26 @@ void RelayLink::press(const std::string& item) {
   running.shared->press = Shared::Press{presses_, found->details, found->own};
 }
 
+bool RelayLink::isYouTube(const VideoKey& key) {
+  constexpr char prefix[] = "youtube.";
+  constexpr size_t start = sizeof(prefix) - 1;
+  constexpr char alphabet[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
+  return key.issuer.rfind(relay::kIssuerPrefix, 0) == 0 && key.id.rfind(prefix, 0) == 0 &&
+         key.id.size() == start + 11 && key.id.find_first_not_of(alphabet, start) == std::string::npos;
+}
+
+std::optional<std::future<std::shared_ptr<const StreamQualities>>> RelayLink::refresh(const VideoKey& key) {
+  Running* running = std::get_if<Running>(&run_);
+  if (!running || !isYouTube(key)) return {};
+  Shared& shared = *running->shared;
+  std::lock_guard lock(shared.mutex);
+  if (shared.relayId.empty() || key.issuer != relay::kIssuerPrefix + shared.relayId) return {};
+  auto& request = shared.refresh.emplace();
+  request.item = key.id;
+  shared.wakeWorker();
+  return request.reply.get_future();
+}
+
 bool RelayLink::tell(const Frame& frame) {
   const PlaybackStatus& s = frame.status;
   static const std::string none;

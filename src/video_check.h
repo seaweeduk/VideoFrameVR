@@ -74,7 +74,7 @@ class VideoCheck {
   ~VideoCheck();
 
   // Checks this video (a local file or a remote one), replacing a check in progress.
-  void start(const std::string& path, const VideoFormat& format, Kind kind);
+  void start(const std::string& path, const VideoFormat& format, Kind kind, int requestBytes = 0);
   // Each kind's answer. A green screen check's holds the fill check's
   // answer too, and the fill's colour as the key compares it (display RGB
   // of the frame).
@@ -107,6 +107,7 @@ class VideoCheck {
     VideoFormat format;
     Kind kind = Kind::GreenScreen;
     uint64_t generation = 0;
+    int requestBytes = 0;
   };
   void work();
 

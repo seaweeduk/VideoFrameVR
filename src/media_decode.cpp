@@ -7,11 +7,11 @@ extern "C" {
 
 namespace {
 
-AVFormatContext* openMedia(const std::string& path, RemoteAvio& remote, Interrupt& interrupt) {
+AVFormatContext* openMedia(const std::string& path, RemoteAvio& remote, Interrupt& interrupt, int requestBytes) {
   AVFormatContext* format = avformat_alloc_context();
   if (!format) return nullptr;
   format->interrupt_callback = {Interrupt::check, &interrupt};
-  if (!remote.attach(format, path)) {
+  if (!remote.attach(format, path, requestBytes)) {
     avformat_free_context(format);
     return nullptr;
   }
@@ -25,8 +25,8 @@ AVFormatContext* openMedia(const std::string& path, RemoteAvio& remote, Interrup
 
 }  // namespace
 
-MediaInput::MediaInput(const std::string& path, Interrupt& interrupt)
-    : format_(openMedia(path, remote_, interrupt)) {}
+MediaInput::MediaInput(const std::string& path, Interrupt& interrupt, int requestBytes)
+    : format_(openMedia(path, remote_, interrupt, requestBytes)) {}
 
 MediaInput::~MediaInput() {
   avformat_close_input(&format_);  // before remote_ frees its IO

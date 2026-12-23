@@ -35,10 +35,10 @@ KeyframeReader::~KeyframeReader() {
   av_packet_free(&packet_);
 }
 
-bool KeyframeReader::open(const std::string& path) {
+bool KeyframeReader::open(const std::string& path, int requestBytes) {
   close();
   if (!packet_ || !frame_) return false;
-  AVFormatContext* format = input_.emplace(path, interrupt_).format();
+  AVFormatContext* format = input_.emplace(path, interrupt_, requestBytes).format();
   if (format) stream_ = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
   bool ok = format && stream_ >= 0 && format->duration > 0 &&
             !(format->ctx_flags & AVFMTCTX_UNSEEKABLE) &&
@@ -76,6 +76,7 @@ void KeyframeReader::rest() {
 KeyframeReader::Read KeyframeReader::read(double seconds, int maxWidth, int maxHeight,
                                           Picture& out) {
   if (!input_) return Read::Failed;
+  if (given_) input_->nextPreview();  // first picture includes the cost of opening
   AVFormatContext* format = input_->format();
   const int64_t at =
       origin_ + std::clamp<int64_t>(std::llround(seconds * AV_TIME_BASE), 0, format->duration);

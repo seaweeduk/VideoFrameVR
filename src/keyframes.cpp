@@ -12,8 +12,8 @@ extern "C" {
 #include <algorithm>
 #include <cmath>
 
-Keyframes::Keyframes(const std::string& path, Interrupt& interrupt)
-    : interrupt_(interrupt), input_(path, interrupt_) {
+Keyframes::Keyframes(const std::string& path, Interrupt& interrupt, int requestBytes)
+    : interrupt_(interrupt), input_(path, interrupt_, requestBytes), preview_(requestBytes > 0) {
   AVFormatContext* format = input_.format();
   if (!format || format->duration <= 0) return;
   codec_ = openVideoDecoder(format, stream_, [](AVCodecContext* c) {
@@ -40,7 +40,8 @@ const AVFrame* Keyframes::at(double fraction, bool after) {
   auto time = static_cast<int64_t>(duration_ * fraction * AV_TIME_BASE);
   // From the video's first timestamp (hours in, in some MPEG-TS files).
   if (after && format->start_time != AV_NOPTS_VALUE) time += format->start_time;
-  if ((after ? avformat_seek_file(format, -1, time, time, INT64_MAX, 0)
+  // A forward seek in a fragmented preview may read through many fragments.
+  if ((after && !preview_ ? avformat_seek_file(format, -1, time, time, INT64_MAX, 0)
              : av_seek_frame(format, -1, time, AVSEEK_FLAG_BACKWARD)) < 0)
     return nullptr;
   avcodec_flush_buffers(codec_);

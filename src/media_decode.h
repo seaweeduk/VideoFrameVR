@@ -47,13 +47,15 @@ class Interrupt {
 // the input before it frees the IO the input reads through.
 class MediaInput {
  public:
-  MediaInput(const std::string& path, Interrupt& interrupt);
+  // Positive requestBytes uses isolated HTTP reads up to this size.
+  MediaInput(const std::string& path, Interrupt& interrupt, int requestBytes = 0);
   ~MediaInput();
   MediaInput(const MediaInput&) = delete;
   MediaInput& operator=(const MediaInput&) = delete;
 
   // Null if it couldn't be opened; else lent for the input's lifetime.
   AVFormatContext* format() const { return format_; }
+  void nextPreview() { remote_.nextPreview(); }
 
  private:
   RemoteAvio remote_;  // made before format_ opens through it

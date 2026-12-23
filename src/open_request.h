@@ -36,6 +36,7 @@ struct StreamSource {
 // carry a sound file or request limit.
 struct StreamQualities {
   std::vector<StreamSource> sources;
+  std::string preview;  // flat file shared by all sizes
 
   bool anyVr() const {
     return std::any_of(sources.begin(), sources.end(), [](const StreamSource& s) { return s.vr(); });
@@ -57,6 +58,16 @@ struct PlayerLoad {
   bool live = false;
   bool paused = false;
   bool hardwareOnly = false;
+  bool renewable = false;  // a recorded YouTube video from Relay, including its playlists
+  std::string preview;
+
+  // Keep background reads small and within the site's limit. Zero uses
+  // the usual reader for files and other streams.
+  int backgroundBytes() const {
+    if (!renewable) return 0;
+    constexpr int limit = 32 * 1024;
+    return source.requestBytes > 0 ? std::min(limit, source.requestBytes) : limit;
+  }
 };
 
 // What to open, and what its caller knows about it that the app would
@@ -92,5 +103,6 @@ struct OpenRequest {
   // When present, path still identifies the original request, whichever
   // address is playing. Shared with the menu; never copied per frame.
   std::shared_ptr<const StreamQualities> qualities;
+  bool audioFallback = false;  // Relay had to leave out sizes with separate sound
   bool hardwareOnly = false;  // on the headset, play only through its decoder
 };

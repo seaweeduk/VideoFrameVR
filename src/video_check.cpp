@@ -492,12 +492,12 @@ bool hasTwoViews(Keyframes& video, StereoLayout stereo, Interrupt& interrupt, in
 // one once: a long gap between keyframes gives the same one twice; one
 // without a time is never taken for the last).
 // `looked`: the keyframes read; `decided`: bars found, or three read without.
-BarDepths findBars(Keyframes& video, Interrupt& interrupt, int& looked, bool& decided, int& width,
+BarDepths findBars(Keyframes& video, Interrupt& interrupt, int samples, int& looked, bool& decided, int& width,
                    int& height) {
   std::vector<KeyframeBars> seen;
   int64_t last = AV_NOPTS_VALUE;
-  for (int i = 0; i < kBarSamples; ++i) {
-    const AVFrame* frame = video.at(0.2 + 0.6 * i / (kBarSamples - 1), true);
+  for (int i = 0; i < samples; ++i) {
+    const AVFrame* frame = video.at(0.2 + 0.6 * i / (samples - 1), true);
     if (Interrupt::check(&interrupt)) break;
     const AVPixFmtDescriptor* d = frame ? planarYuv(frame) : nullptr;
     const int64_t time = video.keyTime();
@@ -528,12 +528,12 @@ VideoCheck::~VideoCheck() {
   if (worker_.joinable()) worker_.join();
 }
 
-void VideoCheck::start(const std::string& path, const VideoFormat& format, Kind kind) {
+void VideoCheck::start(const std::string& path, const VideoFormat& format, Kind kind, int requestBytes) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     const uint64_t generation = ++generation_;
     if (path.empty()) job_.reset();  // nothing to check: it only cancels
-    else job_ = Job{path, format, kind, generation};
+    else job_ = Job{path, format, kind, generation, requestBytes};
     result_.reset();
   }
   if (!worker_.joinable()) worker_ = std::thread([this] { work(); });
@@ -571,7 +571,7 @@ void VideoCheck::work() {
     bool decided = true;
     Answer answer;
     {
-      Keyframes video(job.path, interrupt);
+      Keyframes video(job.path, interrupt, job.requestBytes);
       const bool open = video.open();
       switch (job.kind) {
         case Kind::GreenScreen: {
@@ -612,7 +612,10 @@ void VideoCheck::work() {
         case Kind::Bars: {
           what = "Bars check";
           BarsCheck bars{kBarsVersion};
-          if (open) bars.depths = findBars(video, interrupt, looked, decided, bars.width, bars.height);
+          // Each seek on a signed link can cost several requests. Three
+          // samples suffice for a decision either way.
+          const int samples = job.requestBytes ? 3 : kBarSamples;
+          if (open) bars.depths = findBars(video, interrupt, samples, looked, decided, bars.width, bars.height);
           least = bars.depths.any() ? 2 : 3;
           said = bars.depths.any() ? "found" : "none";
           if (bars.depths.any())

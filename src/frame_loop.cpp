@@ -154,7 +154,7 @@ bool FrameLoop::poll() {
     player.setPaused(true);
     panelFades.cut();
   }
-  session.pollFailure(appLock.locked());
+  session.pollFailure(appLock.locked(), relay);
   const bool opened = player.takeOpened();
   decoderRescue.opened(opened);
   if (opened && setupBanner && !isPhotoFile(running.currentFile)) hideSetupBanner();

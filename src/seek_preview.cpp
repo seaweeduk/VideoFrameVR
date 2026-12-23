@@ -2,7 +2,6 @@
 
 #include "file_util.h"
 #include "frame_grabber.h"
-#include "keyframe_grabber.h"
 #include "menu_command.h"
 #include "menu_geometry.h"
 #include "menu_style.h"
@@ -27,12 +26,13 @@ constexpr double kSteady = strip::kSeekSteady / (strip::kRight - strip::kLeft);
 
 bool SeekPreview::init(GlInterop& interop, const std::string& hwdec, Uploader& uploader,
                        const MpvGlContext& glContext) {
+  http_ = std::make_unique<KeyframeGrabber>(uploader, kFrameSize, kFrameSize, kSteady);
   if (hwdec == "no") {
-    source_ = std::make_unique<KeyframeGrabber>(uploader, kFrameSize, kFrameSize, kSteady);
+    grabber_ = std::make_unique<KeyframeGrabber>(uploader, kFrameSize, kFrameSize, kSteady);
   } else {
     auto grabber = std::make_unique<FrameGrabber>();
     if (grabber->init(interop, hwdec, kFrameSize, kFrameSize, glContext))
-      source_ = std::move(grabber);
+      grabber_ = std::move(grabber);
   }
   if (!time_.init(uploader) || !placeholder_.init(uploader, 320, 180)) return false;
   cairo_set_source_rgba(placeholder_.cr(), 0.12, 0.12, 0.15, 1.0);
@@ -45,7 +45,7 @@ void SeekPreview::setEnabled(bool enabled) {
   if (enabled == enabled_) return;
   enabled_ = enabled;
   if (!enabled_) shown_ = false;
-  if (source_) source_->setVideo(enabled_ ? video_ : std::string(), stream_);
+  selectSource();
 }
 
 bool SeekPreview::handle(const MenuCommand& c, Settings& settings) {
@@ -56,23 +56,35 @@ bool SeekPreview::handle(const MenuCommand& c, Settings& settings) {
   return true;
 }
 
-void SeekPreview::videoChanged(const std::string& location, bool stream) {
+void SeekPreview::videoChanged(const std::string& location, bool stream, int requestBytes) {
   const bool previewed = !isPhotoFile(location) && !isPartialDownload(location);
   video_ = previewed ? location : std::string();
   stream_ = stream;
-  if (source_ && enabled_) source_->setVideo(video_, stream_);
+  requestBytes_ = requestBytes;
+  selectSource();
+}
+
+void SeekPreview::selectSource() {
+  // Only the keyframe reader can keep HTTP errors out of playback's log.
+  auto* next = requestBytes_ ? http_.get() : grabber_.get();
+  if (source_ && source_ != next) source_->setVideo({}, false);
+  source_ = next;
+  if (!source_) return;
+  if (enabled_ && requestBytes_) http_->setHttpVideo(video_, requestBytes_);
+  else source_->setVideo(enabled_ ? video_ : std::string(), stream_);
 }
 
 void SeekPreview::poll(const PlaybackState& playback) {
-  if (source_) source_->update(playback);
+  if (grabber_) grabber_->update(playback);  // drain a closed mpv as well
+  if (source_ == http_.get()) http_->update(playback);
 }
 
 void SeekPreview::show(double fraction, const Playing& playing, const CurvedPanel& strip) {
   shown_ = source_ && enabled_ && !video_.empty() && playing.location == video_;
   if (!shown_) return;
   const double target = fraction * playing.duration;
-  source_->point(target, fraction);
-  const PreviewSource::State state = source_->state();
+  if (!playing.timeOnly) source_->point(target, fraction);
+  const auto state = playing.timeOnly ? PreviewSource::State::Unavailable : source_->state();
   timeOnly_ = state == PreviewSource::State::Unavailable;
   format_ = playing.format;
   // One picture, where playback shows both views side by side.

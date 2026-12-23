@@ -1562,6 +1562,8 @@ struct Strings {
   const char* streamVr;
   const char* streamFlat;
   const char* flatAtThisQuality;  // a VR video opened at a size that is its flat picture
+  const char* qualityWithSound;  // separate sound failed; the remaining sizes may be lower
+  const char* flatWithSound;     // only the flat picture has working sound
   const char* tipSearchFolder;
   const char* clear;
   const char* noMatches;  // printf format: the search words
