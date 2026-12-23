@@ -99,19 +99,23 @@ void MovieTvStack::search(std::string name) {
   path_.push_back({std::move(name), Search{}});
 }
 
+MovieTvQuery MovieTvQuery::related(const MovieTvItem& item, bool includeEpisodes) {
+  MovieTvQuery query{item.type == MovieTvItem::Type::Person ? Source::Person : Source::Tag, item.id};
+  query.name = item.title;
+  query.section = item.section;
+  query.tagKind = item.tagKind;
+  query.includeEpisodes = includeEpisodes;
+  return query;
+}
+
 void MovieTvStack::open(const MovieTvItem& item) {
   using Type = MovieTvItem::Type;
   if (item.type == Type::Unsupported) return;
   if (item.type == Type::Folder) return open(item.title, {Source::Folder, item.id});
   if (item.type == Type::Playlist) return open(item.title, {Source::Playlist, item.id});
   if (item.type == Type::Collection) return open(item.title, {Source::Collection, item.id});
-  if (item.type == Type::Person || item.type == Type::Tag) {
-    MovieTvQuery query{item.type == Type::Person ? Source::Person : Source::Tag, item.id};
-    query.name = item.title;
-    query.section = item.section;
-    query.tagKind = item.tagKind;
-    return open(item.title, std::move(query));
-  }
+  if (item.type == Type::Person || item.type == Type::Tag)
+    return open(item.title, MovieTvQuery::related(item));
   path_.push_back({item.title, Detail{item}, 0, item.id, item.playlist});
   fetch(std::get<Detail>(top().screen));
 }

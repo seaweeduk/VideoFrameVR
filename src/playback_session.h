@@ -182,6 +182,7 @@ class PlaybackSession {
   bool recognised() const;
   // What is open is a live stream (OpenRequest::live).
   bool live() const;
+  std::shared_ptr<const RelayAbout> relayAbout() const;
 
  private:
   VideoPlayer& player;

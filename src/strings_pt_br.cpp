@@ -658,6 +658,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.info.unavailable = "Indisponível";
   s.info.active = "Ativo";
   s.info.channels = "%d canais";
+  s.info.stream = "Stream";
+  s.info.channel = "Canal";
+  s.info.pastBroadcast = "Transmissão anterior";
   s.stashScene.yourRating = "Sua nota";
   s.stashScene.played = "Reproduzida %d×";
   s.stashScene.lastPlayed = "última vez %s";

@@ -1,6 +1,7 @@
 #include "relay_link.h"
 
 #include "command_inbox.h"
+#include "relay_info.h"
 #include "relay_worker.h"
 #include "menu_command.h"
 #include "menu_view.h"
@@ -37,6 +38,16 @@ std::string deviceName() {
 }
 
 }  // namespace
+
+bool RelayAbout::available(const RelayStatus& status, const RelayLists& lists) const {
+  return status.link == RelayStatus::Link::Connected && !pc.empty() && pc == status.selected &&
+         onDevice == status.onDevice && lists.reading == RelayLists::Reading::Read &&
+         lists.browse && lists.browse->source && !source.empty() && source == lists.browse->source->id;
+}
+
+bool RelayAbout::canVisitChannel(const RelayStatus& status, const RelayLists& lists) const {
+  return hasChannel() && available(status, lists);
+}
 
 RelayLink::~RelayLink() { stop(true); }
 
@@ -200,7 +211,7 @@ void RelayLink::sourceCommand(Shared& shared, const MenuCommand& c) {
   sources_ = visit->view;
 }
 
-bool RelayLink::handle(const MenuCommand& c) {
+bool RelayLink::handle(const MenuCommand& c, const PlaybackSession& session) {
   Running* running = std::get_if<Running>(&run_);
   switch (c.type) {
     case MenuCommand::OpenFile:
@@ -324,10 +335,16 @@ bool RelayLink::handle(const MenuCommand& c) {
     case MenuCommand::BrowseRelay:
     case MenuCommand::SearchRelay:
       if (running && lists_.browse) {
+        const bool fromInfo = c.type == MenuCommand::BrowseRelay && c.browse &&
+                              c.browse->type == relay::BrowseAction::Type::PlayingCreator;
+        if (fromInfo && (!c.browse->playing || c.browse->playing != session.relayAbout() ||
+                         !c.browse->id.empty() || c.browse->visit != lists_.browse->visit)) break;
         auto& s = *running->shared;
         std::lock_guard lock(s.mutex);
         if (s.refuse || s.switching || s.selection != selection_ || s.relayId.empty() ||
             s.relayId != shown_.selected || !s.lists.browse || s.navigation.size() >= 32) break;
+        if (fromInfo && (c.browse->visit != s.lists.browse->visit || c.browse->playing->pc != s.relayId ||
+                         !c.browse->playing->canVisitChannel(s.status, s.lists))) break;
         if (c.type == MenuCommand::SearchRelay)
           s.navigation.push_back({relay::BrowseAction::Type::Search, lists_.browse->visit, c.path});
         else if (c.browse)
@@ -356,21 +373,27 @@ void RelayLink::press(const std::string& item, uint64_t visit) {
   const auto& v = lists_.browse;
   if (!v || (visit && v->visit != visit)) return;
   const auto* found = v->grid ? v->grid->find(item) : nullptr;
-  if (found && found->kind != relay::Card::Kind::Video) return;
+  if (found && (found->kind != relay::Card::Kind::Video || !v->source)) return;
   if (!found && recovery_ != Recovery::Requested) return;
+  std::shared_ptr<RelayAbout> about;
+  if (found)
+    about = std::make_shared<RelayAbout>(RelayAbout{*found, shown_.selected, v->source->id,
+                                                   v->source->name, shown_.onDevice, v->source->icon});
   Running& running = std::get<Running>(run_);
   std::lock_guard lock(running.shared->mutex);
+  const auto& current = running.shared->lists.browse;
   if (running.shared->relayId.empty() || running.shared->relayId != shown_.selected ||
       running.shared->switching || running.shared->selection != selection_ ||
-      !running.shared->lists.browse || running.shared->lists.browse->visit != v->visit) return;
+      !current || current->visit != v->visit) return;
+  if (found && (!current->grid || current->grid->find(item) != found)) return;
   ++presses_;
-  if (found) {
-    press_ = LookingUp{presses_, item, found->title, v->source->id, found->category};
-    running.shared->press = Shared::Press{presses_, found->details};
+  if (about) {
+    // Only the worker needs the lookup address. Keep it out of the snapshot.
+    running.shared->press = Shared::Press{presses_, std::exchange(about->card.details, {})};
   } else {
-    press_ = LookingUp{presses_, item};
     running.shared->press = Shared::Press{presses_, {}, item};
   }
+  press_ = LookingUp{presses_, item, std::move(about)};
   pending_.reset();  // an earlier one's video, waiting
 }
 
@@ -559,9 +582,9 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       nextOpen_ = now + kOpenGap;
       opened_ = Asked{pending_->tag, pending_->path};
       pending_->hardwareOnly = true;
-      if (answered) {
-        opened_->source = answered->source;
-        opened_->category = answered->category;
+      if (const auto& about = pending_->relayAbout) {
+        opened_->source = about->source;
+        opened_->category = about->card.category;
       }
       // The address can carry the pairing token, even after this link closes.
       pending_->reportPath = "relay:";
@@ -586,14 +609,15 @@ void RelayLink::act(const Frame& frame, const Event& event, CommandInbox& inbox)
     // something meanwhile): dropped. Relay's open replaces a press.
     const LookingUp* looking = std::get_if<LookingUp>(&press_);
     if (o->press && (!looking || looking->number != o->press)) return;
-    const std::string title = looking && o->press ? looking->title : std::string();
-    const Answered answer = looking && o->press ? Answered{looking->item, looking->source, looking->category}
-                                                : Answered{};
+    const auto about = o->press ? looking->about : nullptr;
+    const std::string title = about ? about->card.title : std::string();
+    const Answered answer = o->press ? Answered{looking->item} : Answered{};
     const bool recovering = recovery_ == Recovery::Opening;
     if (recovering) recovery_ = Recovery::None;
     press_ = NotPressed{};
     if (const OpenRequest* request = std::get_if<OpenRequest>(&o->details)) {
       pending_ = *request;
+      pending_->relayAbout = about;
       pending_->tag = o->request;
       if (pending_->title.empty()) pending_->title = title;
       if (o->press) press_ = answer;

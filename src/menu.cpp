@@ -1,4 +1,5 @@
 #include "menu_internal.h"
+#include "menu_info.h"
 #include "menu_style.h"
 
 #include "menu_relay.h"

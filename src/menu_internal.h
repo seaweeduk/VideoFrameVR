@@ -63,6 +63,7 @@ class StashCatalog;
 class StashCovers;
 struct StashMenu;
 struct RelayMenu;
+struct InfoMenu;
 struct MovieTvMenu;
 struct StashSettingsShown;
 struct SetupMenu;
@@ -298,6 +299,7 @@ struct Menu::Impl {
                     Slideshow, JumpTop, JumpBottom, Grid, MenuLines, Focus, Audio, Subtitles, Chapters, StreamQuality,
                     LoopPart, List, Star, Info,
                     StarFilled, Search, Library, Video, Pin, MoveUp, MoveDown,
+                    Plex, Jellyfin, Emby,
                     Download, Check, Card, Storage, Close, Pencil, Plus,
                     Refresh, Arrow, ArrowRight, Chevron, Caret, Trigger, Controller, Warning,
                     Headset, Computer, YouTube, Twitch,
@@ -781,6 +783,8 @@ struct Menu::Impl {
   // The strip's rows (menu_player.cpp): the top one, the tools and the transport.
   void layoutStripTop(StripLayout& strip);
   struct InfoLayout;
+  std::unique_ptr<InfoMenu> info_;
+  void leaveInfo();
   void layoutInfo();
   void drawInfo(cairo_t* cr);
   void updateInfo(const MenuView& view);
@@ -907,6 +911,7 @@ struct Menu::Impl {
   bool shiftWhatsNew();
   bool overWhatsNewNotes() const;
   // Info's offline box: Download, or the state.
+  Button& offlineBox(double x, double y, double w, double h);
   void addOfflineBox(const std::string& path, double x, double y, double w, double h, int64_t id = 0);
   // The tab "Main menu": the browser where it was last.
   void showBrowser();

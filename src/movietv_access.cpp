@@ -40,6 +40,12 @@ std::optional<MovieTvError> MovieTvAccess::connectionError() {
   return failure_;
 }
 
+void MovieTvAccess::checkDownloads(MovieTvTitle& title) const {
+  const auto& abilities = client_.service().abilities;
+  for (auto& version : title.versions)
+    version.canPlayOffline = std::holds_alternative<StreamPlan>(planDownload(version, decodes_, abilities));
+}
+
 bool MovieTvAccess::allows(const std::string& section) const {
   std::lock_guard lock(downloadsMutex_);
   return available() && !section.empty() &&
@@ -163,9 +169,7 @@ MovieTvView::Connected MovieTvAccess::view() {
     auto* title = std::get_if<MovieTvTitle>(&reply);
     auto a = weak.lock();
     if (!title || !a || cancel) return reply;
-    const auto& abilities = a->client_.service().abilities;
-    for (auto& version : title->versions)
-      version.canPlayOffline = std::holds_alternative<StreamPlan>(planDownload(version, a->decodes_, abilities));
+    a->checkDownloads(*title);
     return reply;
   };
   if (client_.service().abilities.letterIndex) result.browse.letters = bind(&MovieTvClient::letters);

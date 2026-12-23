@@ -8,6 +8,8 @@
 #include <memory>
 #include <unordered_map>
 
+struct RelayAbout;
+
 namespace relay {
 
 // An immutable window. The page owns the strings; a continuation copies
@@ -40,7 +42,7 @@ struct BrowseView {
 using BrowseSnapshot = std::shared_ptr<const BrowseView>;
 
 struct BrowseAction {
-  enum class Type { Source, Section, Search, Enter, Creator, Category, Back, Order, Language, Visible, Retry, More };
+  enum class Type { Source, Section, Search, Enter, Creator, PlayingCreator, Category, Back, Order, Language, Visible, Retry, More };
   Type type;
   uint64_t visit;
   std::string id;
@@ -49,6 +51,8 @@ struct BrowseAction {
   double offset = 0;
   size_t end = 0;
   std::optional<Search> search;
+  // PlayingCreator takes its destination from the playing request, with id empty.
+  std::shared_ptr<const RelayAbout> playing;
 };
 
 // Worker only. One visit per tab, including its own trail. Navigation

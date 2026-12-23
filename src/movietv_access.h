@@ -70,6 +70,7 @@ class MovieTvAccess : public std::enable_shared_from_this<MovieTvAccess> {
   std::atomic<bool> viewerRefused_{false}, downloadsChanged_{false};
   mutable std::mutex downloadsMutex_;
   std::vector<std::string> downloadSections_;
+  void checkDownloads(MovieTvTitle& title) const;
   MovieTvResult<MovieTvFile> download(const MovieTvTitle&, const std::string& version, MovieTvBrowse::Cancel);
   const std::shared_ptr<MovieTvAccount> account_;
   const uint64_t streamGeneration_;
@@ -90,7 +91,7 @@ class MovieTvAccess : public std::enable_shared_from_this<MovieTvAccess> {
                                               const StreamRequest& request, MovieTvBrowse::Cancel cancel);
   static MovieTvResult<OpenRequest> fromCopy(const std::shared_ptr<MovieTvAccount>& account,
                                              const MovieTvPlay& play, const Offline::Download& copy,
-                                             const MovieTvItem& navigation,
+                                             std::shared_ptr<MovieTvAbout> about,
                                              std::weak_ptr<MovieTvAccess> source, MovieTvBrowse::Cancel cancel);
 
   struct Refresh {

@@ -241,6 +241,7 @@ add_executable(videoframevr
   src/menu_browser.cpp
   src/menu_command.cpp
   src/menu_relay.cpp
+  src/menu_relay_info.cpp
   src/menu_relay_search.cpp
   src/menu_relay_dialog.cpp
   src/menu_relay_settings.cpp
@@ -267,6 +268,10 @@ add_executable(videoframevr
   src/menu_player.cpp
   src/menu_player_tools.cpp
   src/menu_info.cpp
+  src/menu_info_details.cpp
+  src/menu_info_movie.cpp
+  src/menu_info_overview.cpp
+  src/menu_movietv_info.cpp
   src/menu_presets.cpp
   src/menu_rating.cpp
   src/menu_redraw.cpp

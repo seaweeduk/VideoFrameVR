@@ -23,6 +23,8 @@ struct MovieTvMenu {
     ~Pictures();
     void dropDemand();
 
+    // Info can show a different account from the saved browser stack.
+    std::string serverId;
     std::shared_ptr<const MovieTvHome> home;
     uint64_t cleared;
     std::unique_ptr<ImageCache> cache;
@@ -30,6 +32,9 @@ struct MovieTvMenu {
   };
   std::unique_ptr<Pictures> pictures;
   std::vector<ImageCache::Request> visible;
+  struct InfoArt {
+    std::string backdrop, poster;
+  } info;
   struct Progress {
     double x, bottom, width, fraction;
   };
@@ -102,6 +107,18 @@ struct Menu::Impl::MovieTvPages {
   static std::string offlinePicture(const Offline::Download& d);
   static void offlineRow(Impl& m, Button& row, const Offline::Download& d);
 
+  static bool infoConnected(Impl& m);
+  static void infoPerson(Impl& m, const MovieTvItem& person);
+  static void infoGenre(Impl& m, const MovieTvItem& tag);
+  // Begin the layout with the cover, then add visible cast cards.
+  static void infoArt(Impl& m);
+  static void infoDownload(Impl& m, const MovieTvVersion& version);
+  static void infoPortrait(Impl& m, Button& b, const MovieTvItem& person);
+  static void drawInfoArt(Impl& m, cairo_t* cr);
+  static void drawInfoPortraits(Impl& m, cairo_t* cr);
+  static void leaveInfo(Impl& m);
+  static void advanceInfo(Impl& m, const MenuView& view);
+
   static bool isPicture(const std::string& key);
   static cairo_surface_t* picture(const Impl& m, const std::string& key, double w);
   static bool pictureComing(const Impl& m, const std::string& key);
@@ -109,8 +126,12 @@ struct Menu::Impl::MovieTvPages {
 
  private:
   static MovieTvMenu& state(Impl& m);
+  static void openInfoItem(Impl& m, const MovieTvItem& item);
   static const MovieTvView::Server* server(const Impl& m, const MenuView& view);
-  static void syncPictures(MovieTvMenu& st, const MovieTvView::Server* server);
+  static void syncPictures(MovieTvMenu& st, const MovieTvView::Server* server,
+                           const MovieTvView::Server* before = nullptr);
+  static void wantPictures(MovieTvMenu& st, const MovieTvView::Server& server,
+                           std::vector<ImageCache::Request> ahead = {});
   static const ImageCache::Request* request(const Impl& m, const std::string& key);
 
   static constexpr int kWideColumns = 5, kPosterColumns = 6, kGridColumns = 7;
@@ -146,7 +167,10 @@ struct Menu::Impl::MovieTvPages {
   static MenuCommand play(Impl& m, const std::string& item, const std::string& version, bool fromStart,
                           const MovieTvShow* listing = nullptr);
   static const MovieTvAbilities& abilities(const Impl& m);
-  static bool downloadsAllowed(const Impl& m, const std::string& section);
+  static bool downloadable(const Impl& m, const MovieTvPlay& play, const MovieTvTitle& title,
+                           const MovieTvVersion& version);
+  static MenuCommand downloadMovie(Impl& m, const MovieTvPlay& play, const MovieTvTitle& title,
+                                   const MovieTvVersion& version);
   static MenuCommand rate(Impl& m, const std::string& item, float stars);
   static MenuCommand mark(Impl& m, const std::string& item, bool watched);
   static void titleArt(Impl& m, const MovieTvItem& item);

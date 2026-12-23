@@ -487,6 +487,60 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
       cairo_restore(cr);
       break;
     }
+    case Icon::Plex:
+      // Keep the 72-unit viewBox from https://app.plex.tv/desktop/favicon-mask.svg.
+      cairo_save(cr);
+      cairo_translate(cr, x, y);
+      cairo_scale(cr, s / 72, s / 72);
+      cairo_set_source_rgba(cr, 247.0 / 255, 198.0 / 255, 0, a);
+      cairo_move_to(cr, 14.03125, 0);
+      cairo_line_to(cr, 37.09375, 36);
+      cairo_line_to(cr, 14.03125, 72);
+      cairo_line_to(cr, 34.90625, 72);
+      cairo_line_to(cr, 57.96875, 36);
+      cairo_line_to(cr, 34.90625, 0);
+      cairo_close_path(cr);
+      cairo_fill(cr);
+      cairo_restore(cr);
+      break;
+    case Icon::Jellyfin: {
+      beginIcon24(cr, x, y, s);
+      auto* gradient = cairo_pattern_create_linear(1, 6, 23, 18);
+      cairo_pattern_add_color_stop_rgba(gradient, 0, .67, .36, .76, a);
+      cairo_pattern_add_color_stop_rgba(gradient, 1, 0, .64, .86, a);
+      cairo_set_source(cr, gradient);
+      cairo_pattern_destroy(gradient);
+      // The rim, its cutout and the centre share the same curved triangle.
+      cairo_translate(cr, 12, 14);
+      for (double scale : {1.0, .68, .32}) {
+        cairo_save(cr);
+        cairo_scale(cr, scale, scale);
+        cairo_move_to(cr, 0, -14);
+        cairo_curve_to(cr, 3, -14, 12, 3, 12, 7);
+        cairo_curve_to(cr, 12, 11, -12, 11, -12, 7);
+        cairo_curve_to(cr, -12, 3, -3, -14, 0, -14);
+        cairo_close_path(cr);
+        cairo_restore(cr);
+      }
+      cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+      cairo_fill(cr);
+      cairo_restore(cr);
+      break;
+    }
+    case Icon::Emby:
+      beginIcon24(cr, x, y, s);
+      cairo_set_source_rgba(cr, .32, .72, .29, a);
+      cairo_move_to(cr, 12, 0);
+      cairo_line_to(cr, 24, 12);
+      cairo_line_to(cr, 12, 24);
+      cairo_line_to(cr, 0, 12);
+      cairo_close_path(cr);
+      cairo_fill(cr);
+      cairo_set_source_rgba(cr, 1, 1, 1, a);
+      triangle(cr, 9.5, 7, 9.5, 17, 18, 12);
+      cairo_fill(cr);
+      cairo_restore(cr);
+      break;
     case Icon::Library: {
       // A pile of videos: one in front with its play mark, the edges of
       // another behind it.
@@ -995,6 +1049,7 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Focus:
     case Icon::Audio:
     case Icon::Video:
+    case Icon::Emby:
     case Icon::Trigger:  // filled lightly under its outline
     case Icon::Usb:
       return false;
@@ -1038,6 +1093,8 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::StarFilled:
     case Icon::Search:
     case Icon::Library:
+    case Icon::Plex:
+    case Icon::Jellyfin:
     case Icon::Pin:
     case Icon::MoveUp:
     case Icon::MoveDown:

@@ -658,6 +658,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.info.unavailable = "不可用";
   s.info.active = "已启用";
   s.info.channels = "%d 声道";
+  s.info.stream = "流媒体";
+  s.info.channel = "频道";
+  s.info.pastBroadcast = "直播回放";
   s.stashScene.yourRating = "我的评分";
   s.stashScene.played = "已播放 %d 次";
   s.stashScene.lastPlayed = "上次：%s";

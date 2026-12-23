@@ -171,8 +171,7 @@ void Menu::Impl::RelayPages::leave(Impl& m) {
   st.caller = RelayMenu::Caller::Browser;
   clearInput(m);
   st.draft = {};
-  if (st.pictures && !st.wanted.empty()) st.pictures->want({});
-  st.wanted.clear();
+  setPictures(st, {});
 }
 
 // The header row and the tools row over the cards (or over what the page
@@ -216,10 +215,7 @@ void Menu::Impl::RelayPages::layout(Impl& m) {
     }
     m.addScrollbar();
   } else {
-    if (!st.wanted.empty()) {
-      st.pictures->want({});
-      st.wanted.clear();
-    }
+    setPictures(st, {});
     m.list_.count = 0;
     m.list_.rows = 1;
     if (tabs && v->to.kind == Kind::Search && v->state == State::Ready) layoutEmptySearch(m, *v);
@@ -609,6 +605,12 @@ void Menu::Impl::RelayPages::layoutExact(Impl& m, const relay::Card& item, Butto
 
 void Menu::Impl::RelayPages::drawCard(const Impl& m, cairo_t* cr, const Button& b, const double ink[4]) {
   const auto look = static_cast<ListLook>(b.look);
+  if (m.page_ == Page::Info) {
+    if (look == ListLook::Channel) drawInfoChannel(m, cr, b);
+    else if (b.thumbPath.empty()) drawInfoHeading(m, cr, b);
+    else m.drawThumbnail(cr, b.thumbPath, b.x, b.y, b.w, b.h, b.radius);
+    return;
+  }
   const bool channel = look == ListLook::Channel || look == ListLook::ExactChannel;
   const bool compact = channel || look == ListLook::LiveResult || look == ListLook::ChannelLive;
   const double w = pictureWidth(look), h = pictureHeight(look);
@@ -748,7 +750,37 @@ void Menu::Impl::RelayPages::wantPictures(Impl& m, const relay::Grid& grid, int 
   for (int i = first; i < end; ++i) row(st.rows[i]);
   if (end < static_cast<int>(st.rows.size())) row(st.rows[end]);
   if (first) row(st.rows[first - 1]);
+  setPictures(st, std::move(urls));
+}
+
+// The smaller grid image can show while the cache fits the same still to
+// Info's width. One avatar size covers both the channel row and fallback.
+auto Menu::Impl::RelayPages::infoPictures(Impl& m, const relay::Card& card) -> InfoPictures {
+  auto& st = state(m);
+  std::vector<std::pair<std::string, int>> urls;
+  if (!card.picture.empty() && card.picture != card.avatar)
+    urls.emplace_back(card.picture, rasterWidth(info::kCoverWidth));
+  if (!card.avatar.empty()) urls.emplace_back(card.avatar, rasterWidth(kCoverAvatar));
+  setPictures(st, std::move(urls));
+  auto ready = [&](const std::string& url, double w) -> std::string {
+    if (url.empty() || !st.pictures || !st.pictures->find(pictureRequest(url, rasterWidth(w)))) return {};
+    return kPictureKey + url;
+  };
+  return {card.picture == card.avatar ? std::string() : ready(card.picture, info::kCoverWidth),
+          ready(card.avatar, kCoverAvatar)};
+}
+
+void Menu::Impl::RelayPages::leaveInfo(Impl& m) {
+  if (m.relay_) setPictures(*m.relay_, {});
+}
+
+void Menu::Impl::RelayPages::setPictures(RelayMenu& st, std::vector<std::pair<std::string, int>> urls) {
   if (urls == st.wanted) return;
+  if (urls.empty()) {
+    st.wanted.clear();
+    if (st.pictures) st.pictures->want({});
+    return;
+  }
   if (!st.pictures) {
     st.pictures = std::make_unique<ImageCache>(cacheDir() / "relay", kPictureBudget);
     st.pictures->start();
@@ -1072,6 +1104,9 @@ void Menu::Impl::RelayPages::advance(Impl& m) {
   }
   if (!st.pictures || !st.pictures->update()) return;
   if (m.page_ == Page::Relay) m.thumbnailsPending_ = true;
+  // A cover arriving moves the channel out of its place and the tracks
+  // down. Rebuild the hit targets along with the page.
+  if (m.page_ == Page::Info && m.view_.relayAbout && !st.wanted.empty()) m.browserChanged();
   if (!m.panelShown(kBrowser)) m.published_.forget();
 }
 

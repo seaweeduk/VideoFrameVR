@@ -658,6 +658,9 @@ Strings japaneseStrings(const Strings& english) {
   s.info.unavailable = "利用不可";
   s.info.active = "有効";
   s.info.channels = "%d チャンネル";
+  s.info.stream = "ストリーム";
+  s.info.channel = "チャンネル";
+  s.info.pastBroadcast = "過去の配信";
   s.stashScene.yourRating = "評価";
   s.stashScene.played = "再生%d回";
   s.stashScene.lastPlayed = "前回：%s";

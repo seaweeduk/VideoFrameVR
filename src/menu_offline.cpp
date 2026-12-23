@@ -894,8 +894,11 @@ void Menu::Impl::drawOfflineButton(cairo_t* cr, const Button& b, const double in
       std::string line;
       Rgba lineInk = pal.textDim;
       if (!own) {
-        const uint64_t bytes = sizeFor(b.offlinePath);
-        line = bytes ? std::string(t.download) + " · " + sizeText(bytes) : t.download;
+        line = b.label;
+        if (line.empty()) {
+          const uint64_t bytes = sizeFor(b.offlinePath);
+          line = bytes ? std::string(t.download) + " · " + sizeText(bytes) : t.download;
+        }
         lineInk = pal.textAccent;
         drawIcon(cr, Icon::Download, b.x + pad + 12, b.y + 74, 26, lineInk.r, lineInk.g, lineInk.b);
         drawText(cr, line, b.x + pad + 36, b.y + 54, b.w - 2 * pad - 36, 40, 24, false, false,
@@ -928,9 +931,8 @@ void Menu::Impl::drawOfflineButton(cairo_t* cr, const Button& b, const double in
   }
 }
 
-void Menu::Impl::addOfflineBox(const std::string& path, double x, double y, double w, double h, int64_t id) {
-  if (!offline_ || (!id && !downloadOf(path) && !downloadable(path))) return;
-  Button b;
+Menu::Impl::Button& Menu::Impl::offlineBox(double x, double y, double w, double h) {
+  auto& b = buttons_.emplace_back();
   b.panel = kBrowser;
   b.x = x;
   b.y = y;
@@ -939,6 +941,12 @@ void Menu::Impl::addOfflineBox(const std::string& path, double x, double y, doub
   b.radius = 18;
   b.bare = true;
   b.part = PartKind::Offline, b.look = static_cast<int>(OfflineLook::Box);
+  return b;
+}
+
+void Menu::Impl::addOfflineBox(const std::string& path, double x, double y, double w, double h, int64_t id) {
+  if (!offline_ || (!id && !downloadOf(path) && !downloadable(path))) return;
+  auto& b = offlineBox(x, y, w, h);
   b.offlinePath = path;
   b.downloadId = id;
   b.action = [this, path, id] {
@@ -947,7 +955,6 @@ void Menu::Impl::addOfflineBox(const std::string& path, double x, double y, doub
     return MenuCommand{};
   };
   b.tooltip = id || downloadOf(path) ? text().offline.tipShow : "";
-  buttons_.push_back(b);
 }
 
 // Save downloads to (the drives as cards to pick from), Won't fit, and

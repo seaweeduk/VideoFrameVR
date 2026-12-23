@@ -146,6 +146,8 @@ struct MovieTvQuery {
   bool descending = false;
   std::map<std::string, std::vector<std::string>> filters;
   std::string section, tagKind, name;
+  bool includeEpisodes = false;  // credits or genres opened from an episode
+  static MovieTvQuery related(const MovieTvItem& item, bool includeEpisodes = false);
 };
 
 struct MovieTvStrings;
@@ -221,7 +223,7 @@ struct MovieTvVersion {
   double duration = 0;
   std::vector<MovieTvPart> parts;
   bool mvc = false;  // positive evidence for this version only
-  bool canPlayOffline = false;  // title page only, independent of the server's download grant
+  bool canPlayOffline = false;  // native playback capability, independent of the server's download grant
   bool canDelete = false;  // transient grant for this exact version
 };
 

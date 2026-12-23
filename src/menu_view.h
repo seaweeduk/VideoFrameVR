@@ -298,8 +298,13 @@ struct MenuViewRows {
 // Shown on one page only, which compares them itself (Menu::PageKind's
 // update): Video settings' Display, Focus, the Library's banner, the PIN's
 // page and the Relay page.
+struct MovieTvAbout;
+struct RelayAbout;
+
 struct MenuViewPage {
+  std::shared_ptr<const MovieTvAbout> movieAbout;
   std::string decoder, hwPixelFormat;  // Info: decoder and its underlying picture format
+  std::shared_ptr<const RelayAbout> relayAbout;
   bool spatialActive = false;  // the mixer has accepted audio
   // Global eye size: the choice (pixels with stops, otherwise percent),
   // and the requested and allowed scales in percent.

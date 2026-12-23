@@ -90,8 +90,10 @@ bool prepare(const Api& api, MovieTvItem& card, const json& row, const MovieTvQu
     case Source::Person:
       for (const auto& person : array(row, "People"))
         if (text(person, "Id") == query.id) credit(card, person);
-      return card.type == Type::Movie || card.type == Type::Show;
-    case Source::Tag: return card.type == Type::Movie || card.type == Type::Show;
+      [[fallthrough]];
+    case Source::Tag:
+      return card.type == Type::Movie || card.type == Type::Show ||
+             (query.includeEpisodes && card.type == Type::Episode);
     case Source::Credits: return false;
   }
   return false;
