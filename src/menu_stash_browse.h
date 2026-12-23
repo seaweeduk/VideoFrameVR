@@ -91,13 +91,18 @@ struct StashList {
 struct StashPin {
   std::string name;
   StashList list;
+  std::string id;
+  std::string sidebarId() const { return "pin:" + id; }
 };
 
 // configDir()/stash_lists.conf: the pinned lists (user data, kept as made).
 // Each kind of server has its own (their ids are the server's): Stash's in
 // stash_lists.conf as ever, another's in <its id>_lists.conf.
-std::vector<StashPin> loadStashPins(ServerKind kind);
-void saveStashPins(const std::vector<StashPin>& pins, ServerKind kind);
+struct LoadedStashPins {
+  std::vector<StashPin> pins;
+  bool newIds = false;
+};
+LoadedStashPins loadStashPins(ServerKind kind);
 
 // The catalog's filter and order for a list (its ids that the catalog has
 // no longer are left out); `now` for the added-since span.
@@ -218,7 +223,7 @@ struct StashBrowse {
     std::function<void(const std::function<void(StashPerformerChoice&)>&)> changePerformers;
     std::function<void(StashFull, StashLookKind)> showFull;
     std::function<void(bool)> editSections;
-    std::function<void(int)> openPin;
+    std::function<void(const std::string&)> openPin;
     std::function<int(const std::string& label, double indent)> switchLines;
   };
   Host host;

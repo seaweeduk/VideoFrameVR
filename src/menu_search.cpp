@@ -164,7 +164,7 @@ const std::string& Menu::Impl::filterText() const {
       return network_.form.text[network_.form.field];
     case TextTarget::PlaceName: {
       static const std::string none;
-      return navigation_.placeRename ? navigation_.placeRename->text : none;
+      return navigation_.editor.rename ? navigation_.editor.rename->text : none;
     }
     case TextTarget::PresetName:
       return settingsPages_.presetChange.naming()->text;
@@ -185,8 +185,8 @@ void Menu::Impl::setFilter(const std::string& text) {
       typedIntoSmbForm(text);
       return;
     case TextTarget::PlaceName:
-      if (!navigation_.placeRename) return;
-      navigation_.placeRename->text = text;
+      if (!navigation_.editor.rename) return;
+      navigation_.editor.rename->text = text;
       typedChanged();
       return;
     case TextTarget::PresetName: {
@@ -226,7 +226,7 @@ MenuCommand Menu::Impl::submitText() {
     case TextTarget::SmbForm:
       return submitSmbForm();
     case TextTarget::PlaceName:
-      if (!navigation_.placeRename) break;
+      if (!navigation_.editor.rename) break;
       savePlaceName();
       return {};
     case TextTarget::PresetName:

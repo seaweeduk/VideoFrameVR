@@ -17,6 +17,7 @@
 #include "panel_hover.h"
 #include "performance_preset.h"
 #include "places.h"
+#include "sidebar_preferences.h"
 #include "delete_info.h"
 #include "diagnostics.h"
 #include "file_util.h"
@@ -239,7 +240,7 @@ struct Menu::Impl {
   void pollFoldersAndLibrary();
 
   enum class Page { Main, Settings, VideoSettings, Files, Library, Focus, StashScenes, StashHome, StashPerformers, StashPerformer,
-                    StashStudios, StashStudio, Network, Offline, Places,
+                    StashStudios, StashStudio, Network, Offline, Sidebar,
                     Info,  // the playing video, with its scene when matched
                     Pin,  // the app lock's PIN asked for (menu_app_lock.cpp)
                     Relay,  // Relay's lists, while it is on (menu_relay.cpp)
@@ -762,34 +763,51 @@ struct Menu::Impl {
   double videoSettingsBottom(bool advanced, bool check);
   double focusBottom(bool advanced, bool check);
   bool groupedPage() const { return pageIs(PageKind::kGrouped); }
-  void layoutNavigation();
-  double layoutShortcuts(double y, const std::vector<const Places::Place*>& places, int capacity);
   struct NavSource;
+  struct Sidebar;
+  std::vector<NavSource> navSources();
+  void layoutNavigation(const std::vector<NavSource>& sources);
+  void layoutSidebar();
+  void editSidebar();
+  std::string fileSection() const;
+  bool sectionHidden(Page page) const;
+  void showFirstSource();
   LibraryIndex* index_ = nullptr;
   std::vector<std::string> indexPins_;  // the pins the index was last given
   void pinsChanged();
-  int placeOf(const std::string& path) const;
-  // Edit places (menu_places.cpp): each place with its name, a switch and
-  // its moves; or one being renamed, over the keyboard.
-  void layoutPlacesPage();
+  struct SidebarEditor;
+  void layoutSidebarPage(const std::vector<NavSource>& sources);
+  void drawSidebarPage(cairo_t* cr);
+  void finishSidebar();
   void layoutPlaceRename();
   void savePlaceName();
   struct PlaceRename {
     std::string path;
     std::string ownName, text;
   };
-  // The navigation column's: its places (Edit places changes them, a place
-  // renamed there), how far they are scrolled and where its parts were laid out.
   struct Navigation {
     Places places;
-    // The last source stays open on other pages, unless the places need its room.
-    std::optional<std::string> lastSource;
+    SidebarPreferences preferences;
+    // An arrow points to the first item on the requested page. A selection
+    // points to the row itself, so it follows a reorder or an arriving list.
+    using Anchors = std::map<std::string, std::string>;
+    Anchors browsing;
+    struct Editor {
+      Page from = Page::Sources;
+      std::optional<PlaceRename> rename;
+      std::optional<std::string> selected;
+      int sectionOffset = 0, childOffset = 0;
+      std::optional<std::string> reveal, revealChild;
+      Anchors preview;
+      struct Row { double x, y, w, h; bool selected, rule; };
+      std::vector<Row> rows;
+    } editor;
+    std::optional<std::string> current;
     std::map<std::string, std::string> lastPage;
-    bool filesLast = true;
-    int placeOffset = 0, sourceOffset = 0, pageOffset = 0;
-    double lineY = 0;  // the line under the places
+    std::set<std::string> fullyShown;
+    bool showsAllChildren(const std::string& id) const { return fullyShown.count(id); }
+    bool allHidden = false;
     std::optional<double> stashCardY;  // the "Use Stash?" card's top, if shown (StashPages::layoutCard())
-    std::optional<PlaceRename> placeRename;  // the place being renamed
   } navigation_;
   void openPlace(const std::string& path);
   void refreshPlaces();
@@ -976,6 +994,7 @@ struct Menu::Impl {
   void addOfflineBox(const std::string& path, double x, double y, double w, double h, int64_t id = 0);
   // The tab "Main menu": the browser where it was last.
   void showBrowser();
+  void showInfo();
   Page lastBrowserPage_ = Page::Files;
   // A list page shown again as it was left; false for any other page.
   bool showListPage(Page page);
@@ -1041,7 +1060,7 @@ struct Menu::Impl {
   TextTarget textTarget() const {
     if (setupShown() && setupText()) return TextTarget::Setup;
     if (network_.form.kind != SmbForm::Kind::None) return TextTarget::SmbForm;
-    if (page_ == Page::Places) return TextTarget::PlaceName;
+    if (page_ == Page::Sidebar) return TextTarget::PlaceName;
     if (page_ == Page::VideoSettings && settingsPages_.presetChange.naming()) return TextTarget::PresetName;
     const PageText* field = pageText();
     if (field && (!field->available || field->available(*this))) return TextTarget::PageField;

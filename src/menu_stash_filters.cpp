@@ -42,7 +42,7 @@ StashBrowse::Host StashPages::browseHost(Impl& m) {
   };
   h.showFull = [&m](StashFull full, StashLookKind look) { showFull(m, full, look); };
   h.editSections = [&m](bool on) { editSections(m, on); };
-  h.openPin = [&m](int pin) { openPin(m, pin); };
+  h.openPin = [&m](const std::string& id) { openPin(m, id); };
   // Two lines for a label too wide beside its switch and moves (as layoutRail
   // and the switch row lay them out).
   h.switchLines = [&m](const std::string& label, double indent) {

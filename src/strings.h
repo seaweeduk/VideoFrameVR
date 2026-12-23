@@ -669,13 +669,26 @@ struct SoftwareDecodingStrings {
   const char* unavailable;
 };
 
-// Edit places: the navigation's places in the user's order, shown or not,
-// renamed.
+// Edit sidebar and rename a place.
 struct PlacesStrings {
   const char* edit;  // the navigation's link to the page
-  const char* title;
   const char* hint;
-  const char* show;  // whether a place shows in the navigation
+  const char* sections;
+  const char* title;  // Places
+  const char* sources;
+  const char* shortcuts;
+  const char* show;
+  const char* allHidden;
+  const char* hidden;
+  const char* showSection;
+  const char* placesHint;
+  const char* librariesHint;
+  const char* sourcesHint;
+  const char* shortcutsHint;
+  const char* noPlaces;
+  const char* noLibraries;
+  const char* noSources;
+  const char* noShortcuts;
   const char* tipRename;
   const char* tipMoveUp;
   const char* tipMoveDown;

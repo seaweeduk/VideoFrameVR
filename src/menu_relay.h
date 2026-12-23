@@ -58,7 +58,6 @@ struct RelayMenu {
   double height = 0;
   int results = 0, added = 0;
   std::string channelPicture;
-  bool children = false;
   bool restore = true;
   ListPlace place;
   std::optional<double> reported;

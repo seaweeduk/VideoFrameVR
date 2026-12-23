@@ -20,7 +20,11 @@ namespace fs = std::filesystem;
 
 // The file browser: the folder's contents, list and gallery.
 
-void Menu::Impl::showFileBrowser() { openFiles(FileKind::Video); }
+void Menu::Impl::showFileBrowser() {
+  if (page_ == Page::Main && directory().empty() && sectionHidden(Page::Files))
+    return showPage(Page::Sources);
+  openFiles(FileKind::Video);
+}
 
 // The same folder rows and scrolling, without the video browser's history,
 // network places, thumbnails or playback actions.

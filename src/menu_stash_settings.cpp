@@ -73,27 +73,38 @@ std::string stashJoined(const std::vector<std::string>& parts, const char* betwe
 }
 
 Menu::Impl::NavSource StashPages::source(Impl& m) {
-  StashMenu& st = state(m);
-  const StashStrings& t = strings().stash;
-  const bool scenes = m.page_ == Menu::Impl::Page::StashScenes;
-  const bool allPins = scenes && st.showsFull(StashFull::Pins);
-  const int pin = allPins ? -1 : shownPin(m);
+  const StashMenu& st = state(m);
+  const auto& server = mediaServer(st.kind);
+  const StashStrings& t = stringsNamed(server.name()).stash;
   const Page page = m.page_;
-  NavSource source{"stash", t.group, mediaServerIcon(st.kind), {
-      {"home", t.navHome, Icon::Home, page == Page::StashHome, [&m] { showHome(m); }},
-      {"scenes", t.navScenes, Icon::Film, scenes && !allPins && !st.pinShown(), [&m] { showOwnScenes(m); }},
-      {"performers", t.navPerformers, Icon::People,
-       page == Page::StashPerformers || page == Page::StashPerformer, [&m] { showPerformers(m); }},
-      {"studios", t.navStudios, Icon::Building,
-       page == Page::StashStudios || page == Page::StashStudio, [&m] { showStudios(m); }}}, 1};
+  const bool scenes = page == Page::StashScenes;
   const int count = static_cast<int>(st.pins.size());
-  const int shown = std::min(8, count);
-  for (int i = 0; i < shown; ++i)
-    source.pages.push_back({"pin:" + st.pins[i].name, st.pins[i].name, Icon::Pin, scenes && pin == i,
-                            [&m, i] { openPin(m, i); }});
-  if (shown < count)
-    source.pages.push_back({"pins", stashPrinted(t.allPins, count), Icon::Pin, allPins || (scenes && pin >= shown),
-                            [&m] { showFull(m, StashFull::Pins); }});
+  const bool hasAllPins = count > 8;
+  const bool allPins = hasAllPins && scenes && st.showsFull(StashFull::Pins);
+  const int pin = allPins ? -1 : shownPin(m);
+  auto open = [&m, kind = st.kind](auto show) {
+    return [&m, kind, show] {
+      if (m.stash_ && state(m).kind == kind) show(m);
+    };
+  };
+  NavSource source{server.id(), t.group, mediaServerIcon(st.kind),
+                   {"home", t.navHome, Icon::Home, page == Page::StashHome, open(showHome)},
+                   {{"scenes", t.navScenes, Icon::Film, scenes && !allPins && pin < 0, open(showOwnScenes)},
+                    {"performers", t.navPerformers, Icon::People,
+                     page == Page::StashPerformers || page == Page::StashPerformer, open(showPerformers)},
+                    {"studios", t.navStudios, Icon::Building,
+                     page == Page::StashStudios || page == Page::StashStudio, open(showStudios)}}};
+  source.initial = "scenes";
+  source.detail = NavSource::Detail::Shortcuts;
+  source.children.reserve(source.children.size() + st.pins.size() + (hasAllPins ? 1 : 0));
+  for (int i = 0; i < count; ++i) {
+    const auto& p = st.pins[i];
+    source.children.push_back({p.sidebarId(), p.name, Icon::Pin, pin == i,
+                               open([id = p.id](Impl& menu) { openPin(menu, id); })});
+  }
+  if (hasAllPins)
+    source.children.push_back({"pins", stashPrinted(t.allPins, count), Icon::Pin, allPins,
+                               open([](Impl& menu) { showFull(menu, StashFull::Pins); })});
   return source;
 }
 

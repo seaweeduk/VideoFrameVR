@@ -46,8 +46,8 @@ void StashPages::attach(Impl& m) {
   d.shown.reset();
   staleHome(m);
   staleStudios(m);
-  if (!st.pinsLoaded && !st.pendingPins.valid()) {
-    auto done = std::make_shared<std::promise<std::vector<StashPin>>>();
+  if (st.pinState == StashMenu::PinState::Unloaded && !st.pendingPins.valid()) {
+    auto done = std::make_shared<std::promise<LoadedStashPins>>();
     st.pendingPins = done->get_future();
     queueConfigWork([done, kind = st.kind] { done->set_value(loadStashPins(kind)); });
   }
@@ -70,8 +70,9 @@ void StashPages::update(Impl& m) {
   StashMenu& st = state(m);
   if (st.pendingPins.valid() &&
       st.pendingPins.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    st.pins = st.pendingPins.get();
-    st.pinsLoaded = true;
+    auto loaded = st.pendingPins.get();
+    st.pins = std::move(loaded.pins);
+    st.pinState = loaded.newIds ? StashMenu::PinState::NewIds : StashMenu::PinState::Ready;
     st.stale = st.fullStale = true;
     staleHome(m);
     m.dirty_ = true;
@@ -401,7 +402,7 @@ void StashPages::endRename(Impl& m) {
   if (!st.renaming) return;
   StashPin& pin = st.pins[*st.renaming];
   if (pin.name.empty()) pin.name = stashListName(pin.list, catalog(m));
-  saveStashPins(st.pins, st.kind);
+  st.savePins();
   st.renaming.reset();
   st.typing = StashMenu::Typing::Search;
   m.editing_ = false;

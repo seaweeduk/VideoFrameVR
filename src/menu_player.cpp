@@ -209,18 +209,14 @@ void Menu::Impl::layoutStripTop(StripLayout& strip) {
     });
   };
   // Any of the main menu's own pages.
-  const bool browsing = page_ == Page::Files || page_ == Page::Library || page_ == Page::Settings ||
-                        page_ == Page::Network || page_ == Page::Offline ||
-                        page_ == Page::Places || stashListPage();
+  const bool browsing = pageIs(PageKind::kKept) || page_ == Page::Sidebar;
   tab(Icon::MenuLines, t.tabMainMenu, browsing, [this] { showBrowser(); });
   tab(Icon::FormatDome, t.videoSettings, page_ == Page::VideoSettings,
       [this] { showPage(Page::VideoSettings); });
   tab(Icon::Focus, t.stereoFocus, page_ == Page::Focus, [this] { showPage(Page::Focus); });
   const bool info = page_ == Page::Info;
-  tab(Icon::Info, t.info.tab, info, [this] {
-    showPage(Page::Info);
-    if (stashMenu_) StashPages::enterSceneDetails(*this);
-  }).disabled = !info && (view_.currentFile.empty() || view_.photo);
+  tab(Icon::Info, t.info.tab, info, [this] { showInfo(); }).disabled =
+      !info && (view_.currentFile.empty() || view_.photo);
   strip_.infoX = strip.endTabs() + kit::kSpace;
   const Button& quit = strip.quit(kRight, t.quitApp, [this] {
     openDialog(Dialog::ConfirmQuit, "");
@@ -435,10 +431,17 @@ void Menu::Impl::layoutTransport(StripLayout& strip) {
   }
 }
 
+void Menu::Impl::showInfo() {
+  showPage(Page::Info);
+  if (stashMenu_) StashPages::enterSceneDetails(*this);
+}
+
 // The tabs' panel "Main menu": the browser where it was last.
 void Menu::Impl::showBrowser() {
   if (showListPage(lastBrowserPage_)) return;
-  showPage(kPages[static_cast<int>(lastBrowserPage_)].fallback);
+  const auto fallback = kPages[static_cast<int>(lastBrowserPage_)].fallback;
+  if (sectionHidden(fallback)) return showFirstSource();
+  showPage(fallback);
 }
 
 void Menu::Impl::showPlayedFrom() {
@@ -472,6 +475,9 @@ MenuCommand Menu::Impl::openShuffled(std::vector<std::string> videos) {
 }
 
 bool Menu::Impl::showListPage(Page page) {
+  // Files is also the initial choice before any list has been visited.
+  // A real playback origin remains valid even if its shortcut was hidden.
+  if (page == Page::Files && directory().empty() && sectionHidden(page)) return false;
   const PageKind& kind = kPages[static_cast<int>(page)];
   if (!kind.showAgain || ((kind.is & PageKind::kStash) && !(stash_ && stashMenu_))) return false;
   return kind.showAgain(*this);

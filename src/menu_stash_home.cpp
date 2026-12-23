@@ -216,7 +216,7 @@ void StashPages::layoutHome(Impl& m) {
     if (i < st.pins.size()) {
       const std::string count = i < p.pinCounts.size() ? stashNumber(p.pinCounts[i]) : "";
       // A raised button: the list's name, how many it has dim at its end.
-      Button b = facetButton(m, st.pins[i].name, count, 0, [&m, i] { openPin(m, static_cast<int>(i)); },
+      Button b = facetButton(m, st.pins[i].name, count, 0, [&m, id = st.pins[i].id] { openPin(m, id); },
                              at.x, top + pinsTop + at.y, at.w, kPinH);
       b.bare = false;
       add(b);

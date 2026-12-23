@@ -212,8 +212,8 @@ void StashPages::showFull(Impl& m, StashFull kind, StashLookKind look) {
   // A performer's or a studio's page shows the full list in place of its
   // scenes, the Performers page a look's in place of its cards.
   const bool cards = m.page_ == Menu::Impl::Page::StashPerformers && kind == StashFull::Look;
-  if (m.page_ != Menu::Impl::Page::StashScenes && m.page_ != Menu::Impl::Page::StashPerformer &&
-      m.page_ != Menu::Impl::Page::StashStudio && !cards)
+  const bool profile = m.page_ == Page::StashPerformer || m.page_ == Page::StashStudio;
+  if (m.page_ != Page::StashScenes && !cards && (!profile || kind == StashFull::Pins))
     showScenes(m);
   if (!st.full) {
     (cards ? st.performers.scroll : st.scroll) = m.list_.offset + m.list_.fraction;
@@ -236,34 +236,42 @@ void StashPages::leaveFull(Impl& m) {
   m.list_.setPosition(m.page_ == Menu::Impl::Page::StashPerformers ? st.performers.scroll : st.scroll);
 }
 
-int StashPages::pinOfList(Impl& m) {
-  StashMenu& st = state(m);
+int StashPages::pinOfList(const Impl& m) {
+  const StashMenu& st = *m.stashMenu_;
   const StashList list = scopedList(m);
+  // Older files can contain the same list twice. Prefer the pin opened.
+  const auto* shown = st.pinShown();
+  if (m.page_ == Page::StashScenes && shown && shown->pin) {
+    const int pin = st.pinIndex(*shown->pin);
+    if (pin >= 0 && st.pins[pin].list == list) return pin;
+  }
   for (size_t i = 0; i < st.pins.size(); ++i)
     if (st.pins[i].list == list) return static_cast<int>(i);
   return -1;
 }
 
 // While it is changed, the pin it was opened as; one it then matches wins.
-int StashPages::shownPin(Impl& m) {
-  StashMenu& st = state(m);
+int StashPages::shownPin(const Impl& m) {
+  const StashMenu& st = *m.stashMenu_;
   const StashMenu::PinShown* shown = st.pinShown();
   if (m.page_ != Menu::Impl::Page::StashScenes || !shown) return -1;
   const int pin = pinOfList(m);
-  return pin >= 0 ? pin : shown->pin.value_or(-1);
+  return pin >= 0 || !shown->pin ? pin : st.pinIndex(*shown->pin);
 }
 
 // A pinned list as it was pinned, in the Scenes page's place: the page's
 // own list is put aside until its row in the navigation brings it back, or
 // another list opens there (openScenes()).
-void StashPages::openPin(Impl& m, int pin) {
+void StashPages::openPin(Impl& m, const std::string& id) {
+  if (!m.stash_) return;
   StashMenu& st = state(m);
-  if (pin < 0 || pin >= static_cast<int>(st.pins.size())) return;
+  const int pin = st.pinIndex(id);
+  if (pin < 0) return;
   if (m.page_ != Menu::Impl::Page::StashScenes) showScenes(m);
   if (StashMenu::PinShown* shown = st.pinShown())
-    shown->pin = pin;
+    shown->pin = id;
   else
-    st.scenesList = StashMenu::PinShown{pin, listShown(m)};
+    st.scenesList = StashMenu::PinShown{id, listShown(m)};
   StashSavedList pinned;
   pinned.list = st.pins[pin].list;
   pinned.fullByName = st.fullByName;
@@ -365,44 +373,48 @@ void StashPages::layoutHeader(Impl& m, double x0) {
     right = b.x - kit::kSpaceTight;
     m.buttons_.push_back(b);
   };
-  const int pin = pinOfList(m);
-  if (pin >= 0) {
+  const int selected = pinOfList(m);
+  if (selected >= 0) {
+    auto currentPin = [&m, kind = st.kind, id = st.pins[selected].id] {
+      return m.stash_ && state(m).kind == kind ? state(m).pinIndex(id) : -1;
+    };
     add(actionButton(
         m, t.unpin, StashIcon::Pin,
-        [&m, pin] {
+        [&m, currentPin] {
+          const int pin = currentPin();
+          if (pin < 0) return MenuCommand{};
           StashMenu& s = state(m);
-          const bool shown = shownPin(m) == pin;
-          endRename(m);  // first, while its pin is where it was
+          endRename(m);
+          if (auto* p = s.pinShown(); p && (p->pin == s.pins[pin].id || shownPin(m) == pin))
+            p->pin.reset();  // stays shown, unpinned: Pin takes it back
+          const auto shortcut = s.pins[pin].sidebarId();
           s.pins.erase(s.pins.begin() + pin);
-          saveStashPins(s.pins, s.kind);
-          if (StashMenu::PinShown* p = s.pinShown()) {
-            if (shown || p->pin == pin)  // stays shown, unpinned: Pin takes it back
-              p->pin.reset();
-            else if (p->pin > pin)
-              --*p->pin;
-          }
+          s.savePins();
+          m.navigation_.preferences.forget(mediaServer(s.kind).id(), shortcut);
           return MenuCommand{};
         },
         0, y, h));
     add(actionButton(
         m, t.rename, StashIcon::None,
-        [&m, pin] {
-          startRename(m, pin);
+        [&m, currentPin] {
+          if (const int pin = currentPin(); pin >= 0) startRename(m, pin);
           return MenuCommand{};
         },
         0, y, h));
-  } else if (c && st.pinsLoaded) {
+  } else if (c && st.pinState != StashMenu::PinState::Unloaded) {
     add(actionButton(
         m, t.pin, StashIcon::Pin,
-        [&m] {
+        [&m, kind = st.kind] {
           StashMenu& s = state(m);
+          if (!m.stash_ || s.kind != kind || s.pinState == StashMenu::PinState::Unloaded ||
+              pinOfList(m) >= 0)
+            return MenuCommand{};
           const StashList list = scopedList(m);
-          s.pins.push_back({stashListName(list, catalog(m)), list});
-          saveStashPins(s.pins, s.kind);
+          s.addPin(stashListName(list, catalog(m)), list);
           // A pinned list changed and pinned anew shows as the new pin; the
           // Scenes page's own list pinned stays the Scenes page.
           if (StashMenu::PinShown* p = s.pinShown(); p && m.page_ == Menu::Impl::Page::StashScenes)
-            p->pin = static_cast<int>(s.pins.size()) - 1;
+            p->pin = s.pins.back().id;
           return MenuCommand{};
         },
         0, y, h));
@@ -613,18 +625,9 @@ void StashPages::drawScenesHeading(const Impl& m, cairo_t* cr) {
   std::string heading = m.page_ == Menu::Impl::Page::StashPerformer ? performerTitle(m) : t.scenes;
   const int studio = c && fixedStudio(m) ? c->studioById(fixedStudio(m)) : -1;
   if (studio >= 0) heading = c->studios()[studio].name;
-  const StashList list = scopedList(m);
-  bool pinned = false;
-  for (const StashPin& p : st.pins)
-    if (p.list == list) {
-      heading = p.name;
-      pinned = true;
-    }
   // A pinned list keeps its name while changed.
-  const StashMenu::PinShown* shown = st.pinShown();
-  if (!pinned && m.page_ == Menu::Impl::Page::StashScenes && shown && shown->pin &&
-      *shown->pin < static_cast<int>(st.pins.size()))
-    heading = st.pins[*shown->pin].name;
+  const int pin = m.page_ == Page::StashScenes && st.pinShown() ? shownPin(m) : pinOfList(m);
+  if (pin >= 0) heading = st.pins[pin].name;
   if (st.renaming) {  // being renamed: as typed
     heading = st.pins[*st.renaming].name;
     heading.insert(heading == m.filterText() ? m.cursorAt() : heading.size(), "▏");
