@@ -1433,6 +1433,9 @@ struct Strings {
   const char* gpuMemoryWarningDetail;
   const char* discEncrypted;  // instead of playbackFailed: an encrypted Blu-ray disc image
   const char* partialFailed;  // instead of playbackFailed: a partial download
+  const char* serverUnreachable;  // ... a link whose server couldn't be reached
+  const char* serverRefused;      // ... a link whose server answered with an error
+  const char* notVideo;           // ... what arrived isn't a video (a web page, a damaged file)
   const char* photoFailed;    // a photo that can't be read or decoded
   const char* format;
   const char* projections[7];  // by Projection value

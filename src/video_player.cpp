@@ -154,6 +154,26 @@ std::string redactPaths(std::string text, const std::string& videoPath) {
   return out;
 }
 
+// Why a stream didn't open, from the few log lines that say it plainly:
+// FFmpeg's and mpv's own HTTP reader's, for a server not reached and for one
+// that answered with an error (HTTP status 400 or more). None for any other.
+std::optional<PlaybackFailure> networkFailure(const char* prefix, const char* text) {
+  const auto starts = [text](const char* start) { return std::strncmp(text, start, std::strlen(start)) == 0; };
+  if (std::strcmp(prefix, "ffmpeg") == 0) {
+    // Not an address of several that failed before the next one answered.
+    if ((starts("tcp: Connection to ") && !std::strstr(text, "trying next address")) ||
+        starts("tcp: Failed to resolve hostname "))
+      return PlaybackFailure::Unreachable;
+    if (starts("http: HTTP error ") || starts("https: HTTP error ")) return PlaybackFailure::Refused;
+  } else if (std::strcmp(prefix, "curl") == 0) {
+    if (starts("HTTP error ")) return PlaybackFailure::Refused;
+    for (const char* unreachable : {"Could not resolve hostname", "Couldn't resolve host", "Could not connect to server",
+                                    "Couldn't connect to server", "Timeout was reached"})
+      if (std::strstr(text, unreachable)) return PlaybackFailure::Unreachable;
+  }
+  return std::nullopt;
+}
+
 // Reads mpv's "chapter-list" property: an array of maps with time and title.
 std::vector<Chapter> parseChapters(const mpv_node& list) {
   std::vector<Chapter> chapters;
@@ -566,6 +586,7 @@ void VideoPlayer::startOpening(Opening stage) {
   countedEntry_.reset();
   failure_ = Failure::None;
   logFailure_.reset();
+  openingTold_ = Failure::Error;
   logReachedLoad_ = false;
   remoteFailed_ = false;
   gpuRetry_ = GpuRetry::None;
@@ -1321,6 +1342,13 @@ void VideoPlayer::onLogMessage(const mpv_event* ev) {
   if (logReachedLoad_ && (loading() || current_) && std::strcmp(msg->prefix, "vd") == 0 &&
       std::strncmp(msg->text, "Software decoding fallback is disabled", 38) == 0)
     logFailure_ = Failure::DecoderRefused;
+  // mpv hands out log lines after the events read with them: a line can
+  // tell why the opening that has just failed did.
+  if (std::holds_alternative<Started>(opening_))
+    if (const std::optional<Failure> told = networkFailure(msg->prefix, msg->text)) {
+      openingTold_ = std::max(openingTold_, *told);
+      if (failed()) fail(*told);
+    }
 }
 
 void VideoPlayer::onStartFile(const mpv_event* ev) {
@@ -1401,7 +1429,10 @@ void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
             return t.type == "video" && t.selected;
           })) {
         std::fprintf(stderr, "Playback failed: no video track could be started\n");
-        failOpening(Failure::Error);
+        // One that is there but can't be decoded here is no "not a video".
+        const bool hasVideo = std::any_of(tracks.begin(), tracks.end(),
+                                          [](const Track& t) { return t.type == "video"; });
+        failOpening(hasVideo ? Failure::Error : Failure::NotVideo);
       }
       // A disc's main video, never a 3D disc's second view (mpv may
       // list both when they share a transport stream).
@@ -1636,7 +1667,10 @@ void VideoPlayer::onEndFile(const mpv_event* ev) {
       ((countedEntry_ && end->playlist_entry_id == countedEntry_) ||
        (current_ && end->playlist_entry_id == startedEntry_))) {
     std::fprintf(stderr, "Playback failed: %s\n", mpv_error_string(end->error));
-    failOpening(Failure::Error);
+    // What the log told counts for an opening that ended before it loaded.
+    failOpening(end->error == MPV_ERROR_UNKNOWN_FORMAT ? Failure::NotVideo
+                : loaded()                             ? Failure::Error
+                                                       : openingTold_);
   }
 }
 

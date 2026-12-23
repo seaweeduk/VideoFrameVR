@@ -64,7 +64,8 @@ nlohmann::ordered_json statusJson(const ControlSocket::Status& from) {
   j["paused"] = s.paused;
   j["ended"] = s.ended;
   j["loading"] = s.loading;
-  j["failed"] = s.failed;
+  j["failed"] = s.failure != PlaybackFailure::None;
+  if (s.failure != PlaybackFailure::None) j["reason"] = failureCode(s.failure);
   j["seeking"] = s.seeking;
   j["moving"] = s.moving;
   j["menuOpen"] = from.menuOpen;

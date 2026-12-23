@@ -2,7 +2,6 @@
 
 #include "menu.h"
 #include "menu_command.h"
-#include "menu_view.h"
 #include "platform.h"
 #include "running_video.h"
 #include "settings.h"
@@ -137,9 +136,4 @@ decoder_holders::Busy DecoderRescue::busy() const {
     case Stage::StillBusy: return Busy::StillBusy;
   }
   return Busy::No;
-}
-
-void DecoderRescue::fill(MenuView& view) const {
-  const decoder_holders::Busy b = busy();
-  view.decoderBusy = b == decoder_holders::Busy::Steam || b == decoder_holders::Busy::StillBusy;
 }

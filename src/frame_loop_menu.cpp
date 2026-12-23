@@ -3,7 +3,6 @@
 #include "app_dirs.h"
 #include "app_lock.h"
 #include "autofocus.h"
-#include "bluray.h"
 #include "control_map.h"
 #include "controller_guide.h"
 #include "controller_state.h"
@@ -130,9 +129,9 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.scriptStatus = scripts.status();
   deoRemote.fill(view);
   appLock.fill(view);
-  view.playbackFailed = player.failed();
-  view.discEncrypted = player.failed() && bdmv::isEncrypted(running.currentFile);
-  decoderRescue.fill(view);
+  // Not while the decoder's holders are found or it is freed: it opens again then.
+  const LoadingNotice notice = session.loadingNotice(decoderRescue.busy());
+  view.playbackFailed = player.failed() && loadingNoticeWarns(notice) ? std::optional(notice) : std::nullopt;
   view.videoWidth = photo ? photoWidth : sized ? player.width() : 0;
   view.videoHeight = photo ? photoHeight : sized ? player.height() : 0;
   if (photo)

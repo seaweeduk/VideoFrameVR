@@ -203,7 +203,7 @@ bool PlaybackSession::inCinema() const {
 
 double PlaybackSession::roomLeadIn() const {
   const auto previous = status();
-  if (!previous.video || previous.failed || !inCinema()) return RoomLights::kLeadIn;
+  if (!previous.video || previous.failure != PlaybackFailure::None || !inCinema()) return RoomLights::kLeadIn;
   if (previous.ended && (afterVideo() == AfterVideo::Stop || menuAtEnd)) return RoomLights::kLeadIn;
   // Changing films while the lights are down, or already going down.
   return player.leadInRemaining();
@@ -651,14 +651,15 @@ PlaybackStatus PlaybackSession::status() const {
   const bool ended = known && p.endReached;
   const bool playing = video && !p.paused && !player.asleep() && !ended && !player.loading() && !player.failed();
   // A photo's are its own: the player was stopped for it.
-  bool loading = player.loading(), failed = player.failed();
+  bool loading = player.loading();
+  PlaybackFailure failure = player.failure();
   if (photo) {
     const PhotoPreloader::State shown = photoPreloader.state();
     loading = shown == PhotoPreloader::State::Loading;
-    failed = shown == PhotoPreloader::State::Failed;
+    failure = shown == PhotoPreloader::State::Failed ? PlaybackFailure::Error : PlaybackFailure::None;
   }
   return {running.currentFile, openedAs, open, photo, video, known ? p.position : 0,
-          known ? p.duration : 0, p.paused, ended, loading, failed, player.seeking(),
+          known ? p.duration : 0, p.paused, ended, loading, failure, player.seeking(),
           playing, playing && !player.seeking()};
 }
 
@@ -676,7 +677,13 @@ LoadingNotice PlaybackSession::loadingNotice(decoder_holders::Busy decoder) cons
   if (player.gpuMemoryFailed()) return N::NoGpuMemory;
   if (bdmv::isEncrypted(file)) return N::DiscEncrypted;
   if (decoder != Busy::No) return N::DecoderBusy;
-  return isPartialDownload(file) ? N::PartialDownloadFailed : N::PlaybackFailed;
+  if (isPartialDownload(file)) return N::PartialDownloadFailed;
+  switch (player.failure()) {
+    case PlaybackFailure::Unreachable: return N::Unreachable;
+    case PlaybackFailure::Refused: return N::Refused;
+    case PlaybackFailure::NotVideo: return N::NotVideo;
+    default: return N::PlaybackFailed;
+  }
 }
 
 bool loadingNoticeWarns(LoadingNotice notice) {
@@ -686,7 +693,8 @@ bool loadingNoticeWarns(LoadingNotice notice) {
       return false;
     case LoadingNotice::PhotoFailed: case LoadingNotice::NoGpuMemory:
     case LoadingNotice::DiscEncrypted: case LoadingNotice::DecoderBusy:
-    case LoadingNotice::PartialDownloadFailed: case LoadingNotice::PlaybackFailed:
+    case LoadingNotice::PartialDownloadFailed: case LoadingNotice::Unreachable:
+    case LoadingNotice::Refused: case LoadingNotice::NotVideo: case LoadingNotice::PlaybackFailed:
       return true;
   }
   return true;
@@ -704,6 +712,9 @@ const char* loadingNoticeText(LoadingNotice notice) {
     case LoadingNotice::DiscEncrypted: return t.discEncrypted;
     case LoadingNotice::DecoderBusy: return t.decoderBusy.busy;
     case LoadingNotice::PartialDownloadFailed: return t.partialFailed;
+    case LoadingNotice::Unreachable: return t.serverUnreachable;
+    case LoadingNotice::Refused: return t.serverRefused;
+    case LoadingNotice::NotVideo: return t.notVideo;
     case LoadingNotice::PlaybackFailed: return t.playbackFailed;
   }
   return t.playbackFailed;
@@ -723,5 +734,4 @@ void PlaybackSession::fill(MenuView& view) const {
                                                             : MenuView::Deletable::Yes;
   view.slideshowSeconds = slideshowSeconds;
   view.afterVideo = afterVideo();
-  view.gpuMemoryFailed = player.gpuMemoryFailed();
 }
