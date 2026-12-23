@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 class BarsProbe;
 class Library;
@@ -84,6 +85,8 @@ class PictureBars {
   // Opening, settled: the stored answer, else the check, 2 s on; none for
   // a partial download or a live stream.
   void settle(double now, bool live);
+  // The input the check can read, or null for a transcode.
+  const std::string* checkPath() const;
   // Waiting: the check starts.
   void startCheck();
   // Checking: its answer, or none.
