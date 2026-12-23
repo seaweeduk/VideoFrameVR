@@ -11,6 +11,7 @@ You only need them to reproduce a release. For a development build, see
 
 Python 3.11 or newer, Bubblewrap, GNU tar, GNU cp, Git and readelf. `doctor`
 checks that Bubblewrap can create user namespaces.
+See [Building the Relay pairing library](../../pairing/BUILDING.md) for Rust 1.100.0, Cargo, the Steam Frame target and vendored crates for source archive rebuilds.
 
 ## Build
 
