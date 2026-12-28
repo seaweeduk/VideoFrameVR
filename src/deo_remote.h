@@ -97,7 +97,7 @@ class DeoRemote {
   std::variant<Off, StartFailed, Running> run_;
   std::string reported_;  // the path last handed to the worker
   deo::Report said_;      // ... and the rest, as last frame (without the path)
-  bool seeking_ = false;  // ... and whether a seek was under way
+  std::optional<Clock::time_point> seekingSince_;  // none: no seek is under way
   // ... worked out for this, and the catalog then.
   std::string reportedFor_;
   const StashCatalog* reportedCatalog_ = nullptr;

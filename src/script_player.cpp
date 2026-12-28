@@ -42,6 +42,9 @@ constexpr int kMinGapMs = 20;
 // from wherever it is to the script: over at least this long for a whole
 // stroke, less in proportion.
 constexpr int kCatchUpMs = 200;
+// From a place not known, a move with more than twice this left goes to where
+// the script is this much later first: gently, as it may be a whole stroke away.
+constexpr int kFirstMoveMs = 500;
 constexpr int kHoldMs = 100;  // the move that stops the device where the video stopped
 
 double steadySeconds() {
@@ -288,7 +291,9 @@ void Worker::follow(const Wanted& wanted, int64_t& wakeAt) {
   const int at = wanted.script->actionAt(t);
   const bool fresh = !following || following->jump != wanted.jump ||
                      following->script != wanted.script.get() || following->settings != wanted.settings;
-  const bool due = fresh || at > following->action;
+  // A move from a place not known may have gone only part of the way.
+  const bool arrived = lastMove && !lastMove->from && lastMove->over(nowMs());
+  const bool due = fresh || at > following->action || arrived;
   const int64_t soonest = lastMove ? lastMove->at + kMinGapMs : 0;
   if (due && nowMs() < soonest) {
     wakeAt = std::min(wakeAt, soonest);
@@ -298,22 +303,32 @@ void Worker::follow(const Wanted& wanted, int64_t& wakeAt) {
   if (const int next = following->action + 1; next < count)
     wakeAt = std::min(wakeAt, nowMs() + static_cast<int64_t>(std::ceil(std::max(
                                             0.0, actions[next].at - t))));
+  if (!lastMove->from && !lastMove->over(nowMs()))
+    wakeAt = std::min(wakeAt, lastMove->at + static_cast<int64_t>(std::ceil(lastMove->ms)));
 }
 
-// The move from action `at` (the video at `t`, ms) to the next.
+// The move from action `at` (the video at `t`, ms) to the next. A long one
+// from a place not known is sent in two parts (kFirstMoveMs): until the first
+// is over the device can't be held.
 void Worker::send(const Wanted& wanted, double t, int at, bool fresh) {
   const std::vector<Funscript::Action>& actions = wanted.script->actions;
   const int count = static_cast<int>(actions.size());
   // After the last action, its place: where the script ends, also
   // when the actions before it came too close together to send.
   const Funscript::Action& next = actions[std::min(at + 1, count - 1)];
-  const double target = place(wanted.settings, next.pos);
+  double pos = next.pos, left = next.at - t;
   const std::optional<double> here = lastMove ? lastMove->where(nowMs()) : std::nullopt;
-  // A device not where the script has it takes its time to get there.
-  const double catchUp = !fresh ? 0 : (here ? std::abs(target - *here) : 1.0) * kCatchUpMs;
   // While the script rests it is already there, not on its way until the rest ends.
   const bool resting = fresh && (at < 0 || actions[at].pos == next.pos);
-  const double ms = std::max({resting ? 0.0 : next.at - t, catchUp, 1.0});
+  if (!here && !resting && left > 2 * kFirstMoveMs) {
+    const Funscript::Action& last = actions[at];
+    left = kFirstMoveMs;
+    pos = last.pos + (next.pos - last.pos) * (t + left - last.at) / (next.at - last.at);
+  }
+  const double target = place(wanted.settings, pos);
+  // A device not where the script has it takes its time to get there.
+  const double catchUp = !fresh ? 0 : (here ? std::abs(target - *here) : 1.0) * kCatchUpMs;
+  const double ms = std::max({resting ? 0.0 : left, catchUp, 1.0});
   // One already there (the script rests) isn't sent again.
   if (fresh || !lastMove || target != lastMove->to) {
     link.move(target, static_cast<int>(std::lround(ms)));
@@ -326,7 +341,8 @@ void Worker::send(const Wanted& wanted, double t, int at, bool fresh) {
 // Whatever stopped the video (or the script, the connection's address,
 // the app), the device doesn't finish a stroke the video didn't. Except
 // one from an unknown place: sent where it is guessed to be, it would
-// hurry there. (Intiface's StopDeviceCmd doesn't stop a stroke.)
+// hurry there, and send() keeps those short. (Intiface's StopDeviceCmd
+// doesn't stop a stroke.)
 void Worker::hold() {
   if (following && lastMove && lastMove->from && !lastMove->over(nowMs()) && link.connected() &&
       !link.devices().empty()) {
