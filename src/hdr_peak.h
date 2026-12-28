@@ -76,7 +76,7 @@ class HdrScene {
 // time, at most about 30 times a second; the filter steps by the frames since
 // the last one, so its time constant stays mpv's 20 frames at 60 fps. A
 // second pass (hdr_peak_reduce.frag) sums the grid's pixels into a few, so
-// the CPU reads 4.5 kilobytes. Measure the first picture when it arrives,
+// the CPU reads little. Measure the first picture when it arrives,
 // so it can take its own tone before it is shown. Later pictures take the
 // tone their predecessors left, and are measured after xrEndFrame, behind
 // the eyes and the runtime's work. Owned by DirectVideo. Main thread.

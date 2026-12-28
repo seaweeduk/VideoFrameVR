@@ -291,7 +291,7 @@ Strings spanishStrings(const Strings& english) {
   s.showFoveation = "Mostrar foveation";
   s.showFoveationHint = "Verde: detalle total. Amarillo: mitad por eje. Sin color: un cuarto. Cruz: mirada.";
   s.frameReuse = "Omitir fotogramas repetidos";
-  s.frameReuseHint = "Dibuja una imagen nueva solo si cambia el vídeo o tu vista. Gasta menos energía y mantiene el visor más fresco. Desactívalo si el movimiento se ve irregular.";
+  s.frameReuseHint = "Gasta menos energía. Desactívalo si el movimiento se ve irregular.";
   s.sharpArea = "Zona nítida";
   s.sharpBins[0] = "1 bin";
   s.sharpBins[1] = "3 bins";

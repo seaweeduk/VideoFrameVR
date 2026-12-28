@@ -525,12 +525,16 @@ bool GpuContext::createPipelineCache() {
   return true;
 }
 
+size_t GpuContext::pipelineCacheSize() const {
+  size_t size = 0;
+  if (vkGetPipelineCacheData(device(), pipelineCache_, &size, nullptr) != VK_SUCCESS) return 0;
+  return size;
+}
+
 void GpuContext::savePipelineCache() {
   if (!pipelineCache_ || lost_) return;
-  size_t size = 0;
-  if (vkGetPipelineCacheData(device(), pipelineCache_, &size, nullptr) != VK_SUCCESS || size == 0 ||
-      size > kMaxPipelineCacheBytes)
-    return;
+  size_t size = pipelineCacheSize();
+  if (size == 0 || size > kMaxPipelineCacheBytes) return;
   std::vector<char> data(size);
   if (vkGetPipelineCacheData(device(), pipelineCache_, &size, data.data()) != VK_SUCCESS) return;
   std::error_code ec;

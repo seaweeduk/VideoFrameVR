@@ -291,7 +291,7 @@ Strings frenchStrings(const Strings& english) {
   s.showFoveation = "Afficher la fovéation";
   s.showFoveationHint = "Vert : tous les détails. Jaune : moitié par axe. Sans teinte : quart. Croix : regard.";
   s.frameReuse = "Ignorer les images répétées";
-  s.frameReuseHint = "Ne dessine une nouvelle image que si la vidéo ou votre vue change. Consomme moins d'énergie et garde le casque plus frais. Désactivez-le si les mouvements paraissent irréguliers.";
+  s.frameReuseHint = "Consomme moins d'énergie. Désactivez-le si les mouvements paraissent irréguliers.";
   s.sharpArea = "Zone nette";
   s.sharpBins[0] = "1 bin";
   s.sharpBins[1] = "3 bins";

@@ -280,7 +280,7 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
 
   // Performance: the eye images' size (video and menus) as a factor with its
   // pixels across, switched to once the choice settles (main.cpp), and what
-  // it says about it; the refresh rate; on the Frame, repeated frames.
+  // it says about it; the refresh rate; repeated frames.
   {
     GroupLayout performance = page.group(2, t.performance);
     const int now = view_.videoResolution;
@@ -328,7 +328,8 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
                   [](int i) { return valued(MenuCommand::SetRefreshRate, kRefreshRates[i]); })
           .tip(t.tipRefreshRate);
     }
-    if (kStandaloneHeadset && view_.advancedSettings)
+    // On the Frame an advanced row; the desktop has no advanced switch here.
+    if (!kStandaloneHeadset || view_.advancedSettings)
       performance.toggle(t.frameReuse, view_.frameReuse, command(MenuCommand::ToggleFrameReuse))
           .tip(t.frameReuseHint);
   }

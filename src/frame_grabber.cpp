@@ -35,6 +35,9 @@ bool FrameGrabber::init(GlInterop& interop, const std::string& hwdec, int maxWid
   if (!glContext.configure(mpv_)) return false;
   mpv_set_option_string(mpv_, "vo", "libmpv");
   mpv_set_option_string(mpv_, "hwdec", hwdec.c_str());
+  // Frames always come copied back here, so mpv needs nothing for showing them
+  // without the copy.
+  if (hwdec == "nvdec-copy") mpv_set_option_string(mpv_, "gpu-hwdec-interop", "no");
   // The same video track as the player's (VideoPlayer::init).
   mpv_set_option_string(mpv_, "flatten-editions", "yes");
   mpv_set_option_string(mpv_, "pause", "yes");

@@ -318,7 +318,7 @@ constexpr Strings englishStrings() {
   s.showFoveation = "Show foveation";
   s.showFoveationHint = "Green: full detail. Yellow: half per axis. Untinted: quarter. Cross: gaze.";
   s.frameReuse = "Skip repeated frames";
-  s.frameReuseHint = "Draws a new picture only when the video or your view changes. Uses less power and keeps the headset cooler. Turn off if movement looks uneven.";
+  s.frameReuseHint = "Uses less power. Turn off if movement looks uneven.";
   s.sharpArea = "Sharp area";
   s.sharpBins[0] = "1 bin";
   s.sharpBins[1] = "3 bins";

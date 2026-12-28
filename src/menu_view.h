@@ -194,7 +194,7 @@ struct MenuViewLayout {
   int sharpBins = kDefaultSharpBins;
   bool foveationRing = kDefaultFoveationRing;
   int foveationOutside = 4;
-  bool frameReuse = true;  // Frame: repeated frames not drawn, this run's (frame_reuse.h)
+  bool frameReuse = true;  // repeated frames not drawn, this run's (frame_reuse.h)
   bool advancedSettings = false;
   int refreshRate = 0;  // Frame: Hz, SteamVR's for this app (refresh_rate.h); 0: not changeable
   std::array<int, 9> foveationMaps{{0, 1, 2, 3, 4, 5, 6, 7, 8}};

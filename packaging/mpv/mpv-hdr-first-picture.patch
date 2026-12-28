@@ -1,0 +1,37 @@
+# Both architectures: the first HDR picture after a video opens or a seek is drawn with
+# its own brightness, not that of what played before.
+--- a/video/out/gpu/video.c
++++ b/video/out/gpu/video.c
+@@ -210,6 +210,7 @@
+     int idx_hook_textures;
+ 
+     struct ra_buf *hdr_peak_ssbo;
++    bool hdr_peak_outdated; // nothing measured since the last reset
+     struct surface surfaces[SURFACES_MAX];
+ 
+     // user pass descriptions and textures
+@@ -628,6 +629,7 @@
+     p->surface_now = 0;
+     p->frames_drawn = 0;
+     p->output_tex_valid = false;
++    p->hdr_peak_outdated = true;
+ }
+ 
+ static void gl_video_reset_hooks(struct gl_video *p)
+@@ -3627,6 +3629,16 @@
+                     r ? &(struct ra_fbo) { .tex = p->output_tex, .color_space = fbo->color_space } : fbo;
+                 p->output_tex_valid = r;
+                 pass_draw_to_screen(p, dest_fbo, flags);
++
++                // A frame is drawn with the brightness measured on the frames
++                // before it. The first new one after a reset has none that belong
++                // to it: draw it again with its own.
++                if (is_new && p->hdr_peak_outdated) {
++                    p->hdr_peak_outdated = false;
++                    if (p->hdr_peak_ssbo && pl_color_space_is_hdr(&p->image_params.color) &&
++                        pass_render_frame(p, frame->current, frame->frame_id, flags))
++                        pass_draw_to_screen(p, dest_fbo, flags);
++                }
+             }
+ 
+             // "output tex valid" and "output tex needed" are equivalent

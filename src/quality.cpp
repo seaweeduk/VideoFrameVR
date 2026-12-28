@@ -276,7 +276,7 @@ bool Quality::handle(const MenuCommand& c, VideoPlayer& player) {
     case MenuCommand::ToggleFrameReuse:
       settings.frameReuse = !frameReuse.enabled();
       saveSettings(settings);
-      frameReuse.setEnabled(kStandaloneHeadset && settings.frameReuse);
+      frameReuse.setEnabled(settings.frameReuse);
       frameReuse.forget();  // nothing drawn before the switch is shown again
       std::printf("Frame reuse: %s\n", frameReuse.enabled() ? "on" : "off");
       break;

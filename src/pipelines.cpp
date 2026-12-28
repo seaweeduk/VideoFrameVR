@@ -675,18 +675,28 @@ bool Pipelines::createAll(const std::vector<Job>& jobs) {
   if (ok) {
     // Each job writes only its own pipeline; the pipeline cache synchronizes
     // itself (GpuContext makes it without EXTERNALLY_SYNCHRONIZED).
+    auto make = [&](size_t i) {
+      *jobs[i].pipeline = create(jobs[i].desc, stages[i].first, stages[i].second, jobs[i].pass,
+                                 jobs[i].what, jobs[i].layout);
+    };
+    // NVIDIA's driver sets up part of its compiler when a device first compiles
+    // a pipeline, and can crash if a second thread compiles meanwhile. So this
+    // thread starts alone, with the short jobs at the end, until the cache has
+    // grown: a pipeline already in it isn't compiled.
+    size_t count = jobs.size();
+    if (gpu_->caps().driverId == VK_DRIVER_ID_NVIDIA_PROPRIETARY) {
+      const size_t cached = gpu_->pipelineCacheSize();
+      while (count && gpu_->pipelineCacheSize() == cached) make(--count);
+    }
     std::atomic<size_t> next{0};
     auto work = [&] {
-      for (size_t i; (i = next++) < jobs.size();) {
-        *jobs[i].pipeline = create(jobs[i].desc, stages[i].first, stages[i].second, jobs[i].pass,
-                                   jobs[i].what, jobs[i].layout);
-      }
+      for (size_t i; (i = next++) < count;) make(i);
     };
     // This thread works the queue too; a worker that can't start leaves its
     // share to the others.
     const unsigned cores = std::thread::hardware_concurrency();  // 0: unknown
     const size_t threads =
-        std::min<size_t>(cores ? std::clamp(cores, 2u, 9u) - 1 : 4, jobs.size());
+        std::min<size_t>(cores ? std::clamp(cores, 2u, 9u) - 1 : 4, count);
     std::vector<std::thread> workers;
     workers.reserve(threads ? threads - 1 : 0);
     try {

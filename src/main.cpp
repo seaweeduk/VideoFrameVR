@@ -470,10 +470,9 @@ int run(Options opts) {
       opts.videoPipeline < 0 ? platform.pipelineByDefault : opts.videoPipeline == 1;
   std::printf("Video pipeline: %s\n", pipelineVideo ? "on, one headset frame ahead" : "off");
   // A frame that would look like the last one drawn is not drawn: the
-  // runtime shows that one again (frame_reuse.h). The setting decides on
-  // the Steam Frame, --frame-reuse at start anywhere.
-  frameReuse.setEnabled(opts.frameReuse < 0 ? kStandaloneHeadset && settings.frameReuse
-                                             : opts.frameReuse == 1);
+  // runtime shows that one again (frame_reuse.h). The setting decides,
+  // --frame-reuse at start.
+  frameReuse.setEnabled(opts.frameReuse < 0 ? settings.frameReuse : opts.frameReuse == 1);
   std::printf("Frame reuse: %s\n", frameReuse.enabled() ? "on" : "off");
   seekPreview.setEnabled(settings.seekPreview);
   FolderMemory folders;

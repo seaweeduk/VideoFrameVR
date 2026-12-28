@@ -4,6 +4,7 @@
 #include "frame_reuse.h"
 
 #include "controller_bounds.h"
+#include "platform.h"
 #include "texture.h"
 
 #include <algorithm>
@@ -21,8 +22,8 @@ constexpr float kMaxTurn = 0.15f * 3.14159265f / 180.0f;
 // How far anything in the picture may be from where a drawn frame would
 // show it, for what reprojection does not follow (the eyes' places, the
 // stereo correction, a zoomed view): 0.02° is under a pixel of a 3780 pixel
-// eye image, and half an 8K video's.
-constexpr float kMaxShift = 0.02f * 3.14159265f / 180.0f;
+// eye image, and half an 8K video's. On a PC less, for sharper headsets.
+constexpr float kMaxShift = (kStandaloneHeadset ? 0.02f : 0.015f) * 3.14159265f / 180.0f;
 // The gaze may have moved by this fraction of the sharp area's size.
 constexpr int kGazeFraction = 8;
 // An eye moves steadily if its last step and the one predicted next each

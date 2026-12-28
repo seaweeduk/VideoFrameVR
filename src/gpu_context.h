@@ -211,6 +211,8 @@ class GpuContext {
 
   // Loaded from cacheDir() at init, saved by savePipelineCache().
   VkPipelineCache pipelineCache() const { return pipelineCache_; }
+  // In bytes: grows with each pipeline it didn't have yet. 0 if unknown.
+  size_t pipelineCacheSize() const;
   void savePipelineCache();
 
   // Extension entry points.

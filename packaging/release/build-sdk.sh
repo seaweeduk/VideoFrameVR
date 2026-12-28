@@ -146,6 +146,7 @@ patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-ambisonic.patch
 cp /src/src/subtitle_export.h "$mpv_source/video/out/"
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-subtitle-export.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-spatial.patch
+patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-hdr-first-picture.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-stream-close.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-segment-start.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-fewer-wakes.patch

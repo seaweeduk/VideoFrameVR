@@ -38,6 +38,7 @@
 
 #include <fcntl.h>
 #include <linux/videodev2.h>
+#include <malloc.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 
@@ -72,6 +73,7 @@ constexpr uint64_t kCommandReply = 3;
 // the counted ones).
 constexpr uint64_t kLiveObserved = 4;
 constexpr uint64_t kDownloadObserved = 5;
+constexpr uint64_t kUnloadedReply = 6;
 // A live stream's reads wait this long for data before mpv gives up on
 // them: through a silence such as an ad break the program relaying it
 // filters out (mpv's default is 60 s).
@@ -489,6 +491,10 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_set_option_string(mpv_, "msg-level", "ffmpeg/demuxer=error");
   // The 8-bit target would band 10-bit sources; dithering costs nothing measurable.
   mpv_set_option_string(mpv_, "dither-depth", "8");
+  // How a PC smooths steps in gradients, where updateVideoSize turns it on:
+  // little enough to keep detail, and without noise of its own.
+  mpv_set_option_string(mpv_, "deband-threshold", "36");
+  mpv_set_option_string(mpv_, "deband-grain", "0");
   // No early frames when timing to audio: render() never blocks for the target.
   mpv_set_option_string(mpv_, "video-timing-offset", "0");
   if (kStandaloneHeadset)
@@ -2139,6 +2145,9 @@ void VideoPlayer::onVideoReconfig() {
   // shuts its video down: no target for a file that is gone.
   if (path().empty()) {
     releaseTarget();
+    // On a PC mpv holds on to its last picture, and the decoder with it,
+    // until a render call after its video output has closed.
+    if (!kStandaloneHeadset) returnFrames();
     return;
   }
   // Until the first frame arrives, the VO may still describe the old file.
@@ -2477,6 +2486,9 @@ void VideoPlayer::onEndFile(const mpv_event* ev) {
   // After Stop there may be no next render to let mpv forget its last
   // hardware frame. Don't consume a frame from a new file already opening.
   if (direct_ && lastFileOnly()) returnFrames();
+  // mpv answers this once it has let go of the file's buffer.
+  const char* nothing[] = {"ignore", nullptr};
+  mpv_command_async(mpv_, kUnloadedReply, nothing);
   auto* end = static_cast<mpv_event_end_file*>(ev->data);
   if (file_.refreshOnWake && (!sleep_.awake() || demand_)) return;
   if (file_.refreshOnWake && end->reason == MPV_END_FILE_REASON_REDIRECT &&
@@ -2546,6 +2558,9 @@ void VideoPlayer::onCommandReply(const mpv_event* ev) {
     const auto& result = static_cast<mpv_event_command*>(ev->data)->result;
     if (result.format == MPV_FORMAT_STRING) std::printf("%s\n", result.u.string);
   }
+  // glibc keeps the memory of a closed file's buffer, and the next file's can
+  // come from another of its heaps.
+  if (ev->reply_userdata == kUnloadedReply) std::thread([] { malloc_trim(0); }).detach();
   if (ev->reply_userdata == kCommandReply && ev->error < 0)
     std::fprintf(stderr, "mpv command failed: %s\n", mpv_error_string(ev->error));
   if (const Sent* sent = std::get_if<Sent>(&opening_);
@@ -2719,12 +2734,16 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
   int64_t w = 0, h = 0, rotate = 0;
   int64_t cropW = 0, cropH = 0;
   std::string_view stereo;
+  bool tenBit = false;
   DecodedSize decoded;
   if (params.format == MPV_FORMAT_NODE_MAP)
     for (int i = 0; i < params.u.list->num; ++i) {
       const auto& value = params.u.list->values[i];
       const std::string_view key = params.u.list->keys[i];
       if (key == "stereo-in" && value.format == MPV_FORMAT_STRING) stereo = value.u.string;
+      if ((key == "pixelformat" || key == "hw-pixelformat") && value.format == MPV_FORMAT_STRING &&
+          std::strstr(value.u.string, "10"))
+        tenBit = true;
       if (value.format != MPV_FORMAT_INT64) continue;
       if (key == "dw") w = value.u.int64;
       else if (key == "dh") h = value.u.int64;
@@ -2739,6 +2758,9 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
     if (!preparing) releaseTarget();
     return false;
   }
+  // Up to 4K. 10-bit video's steps are too small to need it.
+  if (!kStandaloneHeadset)
+    setProperty(mpv_, "deband", !tenBit && decoded.width * decoded.height <= 4096 * 2304 ? "yes" : "no");
   // dwidth/dheight are before rotation, which mpv applies while rendering
   // into our target: a portrait video turned 90° needs a portrait target,
   // or it is shrunk to fit a landscape one.

@@ -61,8 +61,7 @@ SETTING_LINES(resolutionAndFoveationLines)
 // which fits its own calibration to them (eye_evidence.h)
 SETTING(bool, eyeTrackingClicks, "eye_tracking_clicks", true, FalseIfZero{})
 SETTING_LINES(foveationShapeLines)
-// Frame: a frame that would look like the last one drawn is not drawn
-// (frame_reuse.h); elsewhere only --frame-reuse=on turns it on.
+// a frame that would look like the last one drawn is not drawn (frame_reuse.h)
 SETTING(bool, frameReuse, "frame_reuse", true, FalseIfZero{})
 SETTING(bool, advancedSettings, "advanced_settings", false, TrueIfOne{})
 // Match the room (colour_balance.h): how much of the room's measured

@@ -291,7 +291,7 @@ Strings japaneseStrings(const Strings& english) {
   s.showFoveation = "Foveationを可視化";
   s.showFoveationHint = "緑：全精細。黄：各軸1/2。無色：1/4。十字：視線。";
   s.frameReuse = "重複フレームを省略";
-  s.frameReuseHint = "動画か視点が変わったときだけ描き直します。消費電力とヘッドセットの発熱を抑えます。動きがぎこちない場合はオフに。";
+  s.frameReuseHint = "消費電力を抑えます。動きがぎこちない場合はオフに。";
   s.sharpArea = "高精細領域";
   s.sharpBins[0] = "1ビン";
   s.sharpBins[1] = "3ビン";

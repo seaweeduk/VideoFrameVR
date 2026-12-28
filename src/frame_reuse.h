@@ -64,9 +64,8 @@
 // A mesh has sharp detail in any direction: compare the eye's movement
 // against its clearance from the room, even with no picture open.
 //
-// On by default on the Steam Frame, where the setting Skip repeated frames
-// (Settings::frameReuse) turns it off; elsewhere off unless --frame-reuse=on
-// (main.cpp).
+// On by default; the setting Skip repeated frames (Settings::frameReuse) or
+// --frame-reuse=off turns it off (main.cpp).
 class FrameReuse {
  public:
   // Longer ago than this, a frame is drawn again: 30 drawn frames a second
