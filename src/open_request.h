@@ -5,6 +5,7 @@
 
 #include "video_format.h"
 
+#include <atomic>
 #include <cstdint>
 #include <algorithm>
 #include <memory>
@@ -92,6 +93,14 @@ struct PlayerLoad {
   };
   std::optional<Part> part;  // only for a part-local input of a multipart title
   bool refreshOnWake = false;
+  // A reader can run out of retries while the player is seeking. Its end
+  // of input is then a failure, even if the player reports a restart.
+  struct SegmentRetry {
+    explicit SegmentRetry(double seconds) : seconds(seconds) {}
+    const double seconds;
+    std::atomic<double> expiredAt{0};  // steady clock, seconds
+  };
+  std::shared_ptr<const SegmentRetry> segmentRetry;
   uint64_t retryToken = 0;  // the player's retry, carried through a deferred load
   std::shared_ptr<const TitleTimeline> timeline;
   uint16_t tunnelPort = 0;  // this input's loopback CONNECT listener, if needed

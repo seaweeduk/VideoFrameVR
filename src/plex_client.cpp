@@ -685,7 +685,14 @@ class PlexClient final : public MovieTvClient {
     const auto path = "/:/timeline?key=%2Flibrary%2Fmetadata%2F" + play.item + "&ratingKey=" + play.item +
                       "&state=" + state + "&time=" + ms(event.finished ? *event.duration : *event.position) +
                       "&duration=" + ms(*event.duration);
-    return write(server, origin, path, Requests::Method::Post, cancel);
+    if (auto error = write(server, origin, path, Requests::Method::Post, cancel)) return error;
+    // Plex removes a conversion that isn't read for three minutes, as in a pause
+    // with the buffer full. Naming it in the report keeps it too, but Plex then
+    // still lists it as playing after a change of quality.
+    if (event.paused && !stop && event.target && !event.target->session.empty())
+      write(server, origin, "/video/:/transcode/universal/ping?session=" + event.target->session,
+            Requests::Method::Get, cancel);
+    return {};
   }
 
   std::optional<Error> saveProgress(const MovieTvServer& server, const MovieTvOrigin& origin,

@@ -80,9 +80,13 @@ constexpr const char* kLiveNetworkTimeout = "300";
 constexpr double kCloseTimeout = 10.0;
 // A wait for data shorter than this isn't shown (waiting()).
 constexpr double kWaitShown = 0.5;
-// ... nor a partial download's seek shorter than this: one that finds its
-// data is done well inside it, one waiting for the download isn't.
+// ... nor a partial download's or a link's seek shorter than this: one that
+// finds its data is done well inside it, one waiting for more isn't.
 constexpr double kSeekWaitShown = 2.0;
+// How long a viewer with nothing left to watch waits for a dropped
+// connection: a video that plays, and one still opening.
+constexpr double kReconnectWait = 25.0;
+constexpr double kReconnectOpening = 10.0;
 
 // Whether the headset's decoder takes AV1: the upstream Iris driver in
 // SteamOS 0.5.10 does, the vendor driver before it didn't. Only the
@@ -516,10 +520,10 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
     std::fprintf(stderr, "mpv_initialize failed\n");
     return false;
   }
-  remote::addTo(mpv_, false, &remoteFailed_);
+  remote::addTo(mpv_, false, &remote_);
   partial_stream::addTo(mpv_);
-  addServerStreams(mpv_, false, &remoteFailed_);
-  bdmv::addTo(mpv_, false, &remoteFailed_);
+  addServerStreams(mpv_, false, &remote_);
+  bdmv::addTo(mpv_, false, &remote_);
   // This app's own mpv decodes both views of 3D Blu-ray (MVC) video.
   char* mvc = mpv_get_property_string(mpv_, "option-info/vd-lavc-mvc/name");
   bdmv::setPlayBothViews(mvc != nullptr);
@@ -544,7 +548,7 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_observe_property(mpv_, 0, "sub-text", MPV_FORMAT_STRING);
   mpv_observe_property(mpv_, 0, "eof-reached", MPV_FORMAT_FLAG);
   mpv_observe_property(mpv_, 0, "paused-for-cache", MPV_FORMAT_FLAG);
-  mpv_observe_property(mpv_, 0, "seeking", MPV_FORMAT_FLAG);  // DownloadEdge's
+  mpv_observe_property(mpv_, 0, "seeking", MPV_FORMAT_FLAG);
   mpv_observe_property(mpv_, 0, "video-format", MPV_FORMAT_STRING);
   mpv_observe_property(mpv_, 0, "video-params", MPV_FORMAT_NODE);
   mpv_observe_property(mpv_, 0, "video-params/pixelformat", MPV_FORMAT_STRING);
@@ -660,12 +664,17 @@ static std::string streamOptions(const PlayerLoad& request, bool curlRequestSize
     options += ",tls-verify=yes";
     if (request.tunnelPort)
       options += ",demuxer=lavf,http-proxy=http://127.0.0.1:" + std::to_string(request.tunnelPort);
-  } else if (kStandaloneHeadset && !request.live &&
-             (remote::isRemote(source.path) || isStashScene(source.path) ||
-              isMovieTvItem(source.path) || isHttpLink(source.path)) &&
-             !isPartialDownload(source.path) && !bdmv::isDiscImage(source.path)) {
+  } else if (kStandaloneHeadset && !request.live && !isPartialDownload(source.path) &&
+             !bdmv::isDiscImage(source.path)) {
     // Leave live streams and negotiated server streams on their own playback schedule.
-    options += ",cache-secs=45,demuxer-hysteresis-secs=30";
+    if (remote::isRemote(source.path) || isStashScene(source.path) || isMovieTvItem(source.path) ||
+        isHttpLink(source.path))
+      // Refilled once both marks are reached: the buffer (init()) can't hold that many seconds of the largest files.
+      // Keeps more of what has played than init() does, so that going back a little doesn't wait for the network.
+      options += ",cache-secs=45,demuxer-hysteresis-secs=30,demuxer-hysteresis-bytes=288MiB,demuxer-max-back-bytes=256MiB";
+    // A file here: once full, the buffer (init()) is refilled when half of it has played.
+    else if (!isStream(source.path))
+      options += ",demuxer-hysteresis-bytes=192MiB";
   }
   if (const auto title = request.title.empty() && !request.refreshOnWake ? linkTitle(source.path) : request.title;
       !title.empty())
@@ -689,6 +698,11 @@ static std::string streamOptions(const PlayerLoad& request, bool curlRequestSize
     }
     if (!paths.empty()) options += ",sub-files=" + quote(paths);
   }
+  // A playlist's segments are asked for again for about 11 s too, as a file
+  // is by default: skipping them would soon end the video. Not where the
+  // server's reader does that itself.
+  if (!request.segmentRetry && isHttpLink(source.path))
+    options += ",demuxer-lavf-o=" + quote("reconnect=1,reconnect_on_network_error=1,reconnect_delay_max=7");
   if (source.requestBytes > 0) {
     const std::string size = std::to_string(source.requestBytes);
     options += curlRequestSize ? ",curl-max-request-size=" + size
@@ -768,6 +782,7 @@ void VideoPlayer::loadMedia(const PlayerLoad& request, double leadIn) {
     playback_.paused = paused;
   }
   cacheWaitSince_.reset();
+  seekingSince_.reset();
   edge_.load(path);
   // A live stream's cache is followed while it plays; nothing else's.
   if (request.live && !live_.on()) mpv_observe_property(mpv_, kLiveObserved, "demuxer-cache-state", MPV_FORMAT_NODE);
@@ -839,7 +854,8 @@ void VideoPlayer::startOpening(Opening stage) {
   logFailure_.reset();
   openingTold_ = Failure::Error;
   logReachedLoad_ = false;
-  remoteFailed_ = false;
+  remote_.failed = false;
+  outOfReachSince_.reset();
   gpuRetry_ = GpuRetry::None;
   playback_.title.clear();  // "Loading …" until this file's title, not the last one's
   playback_.views = TwoViews::No;  // until mpv says (setViews())
@@ -869,6 +885,7 @@ void VideoPlayer::forgetLastFile() {
   mpvChapter_ = -1;
   updateChapters();
   cacheWaitSince_.reset();
+  seekingSince_.reset();
 }
 
 void VideoPlayer::fileStarted() {
@@ -911,10 +928,14 @@ void VideoPlayer::loadFile(std::string url, std::string options) {
 
 bool VideoPlayer::waiting() const {
   if (!current_ || loading() || failed() || !sleep_.awake() || playback_.endReached) return false;
-  const double now = nowSeconds();
-  // A partial download's seek past what has arrived, paused or playing.
-  if (edge_.seekWaits(now, kSeekWaitShown)) return true;
-  return cacheWaitSince_ && now - *cacheWaitSince_ > kWaitShown && !seeks_.onItsWay() && !playback_.paused;
+  const auto longer = [now = nowSeconds()](const std::optional<double>& since, double seconds) {
+    return since && now - *since > seconds;
+  };
+  // A partial download's or a link's seek past what has arrived, paused or
+  // playing.
+  if ((edge_.partial() || isHttpLink(file_.source.path)) && longer(seekingSince_, kSeekWaitShown)) return true;
+  if (readerRetries() && longer(seekingSince_, kWaitShown)) return true;
+  return longer(cacheWaitSince_, kWaitShown) && !seeks_.onItsWay() && !playback_.paused;
 }
 
 bool VideoPlayer::takeOpened() {
@@ -1665,7 +1686,8 @@ void VideoPlayer::sendSeek() {
   if (demand_ || failed()) return;
   if (!seeks_.send(firstFrame_ == FirstFrame::Shown && loaded(), playback_.position, playback_.duration,
                    edge_.dropBeforeSeek(playback_.endReached),
-                   live_.on() && !sleep_.waking() ? SeekQueue::Bounds(within) : SeekQueue::Bounds(), inputBegin())) {
+                   live_.on() && !sleep_.waking() ? SeekQueue::Bounds(within) : SeekQueue::Bounds(),
+                   inputBegin(), readerRetries())) {
     if (landing_ && landing_->stage == Landing::Stage::Seeking && !seeks_.busy()) missedLanding();
     return;
   }
@@ -2188,6 +2210,7 @@ void VideoPlayer::onPropertyChange(const mpv_event* ev) {
   else if (ev->reply_userdata == kDownloadObserved) {
     if (downloadKbps_)
       downloadKbps_ = prop->format == MPV_FORMAT_INT64 ? *static_cast<int64_t*>(prop->data) * .008 : 0;
+    outOfReachSince_.reset();  // mpv's speed only changes while its reader isn't stuck
   }
   else if (ev->reply_userdata == kLiveObserved) {
     if (current_)
@@ -2289,7 +2312,10 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
       if (!v) cacheWaitSince_.reset();
       else if (!cacheWaitSince_) cacheWaitSince_ = nowSeconds();
     }
-    else if (name == "seeking") edge_.seeking(v, nowSeconds());
+    else if (name == "seeking") {
+      if (!v) seekingSince_.reset();
+      else if (!seekingSince_) seekingSince_ = nowSeconds();
+    }
   } else if (prop->format == MPV_FORMAT_STRING) {
     const char* s = *static_cast<char**>(prop->data);
     if (name == "media-title" && !providerInput() && (!sessionInputSeen_ || current_)) playback_.title = s;
@@ -2349,7 +2375,7 @@ void VideoPlayer::onPropertyGone(const std::string& name) {
   else if (name == "sub-text") playback_.subtitleText.clear();
   else if (name == "eof-reached") playback_.endReached = false;
   else if (name == "paused-for-cache") cacheWaitSince_.reset();
-  else if (name == "seeking") edge_.seeking(false, 0);
+  else if (name == "seeking") seekingSince_.reset();
   else if (name == "video-format") playback_.videoCodec.clear();
   else if (name == "video-params/pixelformat") playback_.pixelFormat.clear();
   else if (name == "video-params/gamma") {
@@ -2411,10 +2437,10 @@ void VideoPlayer::onEndFile(const mpv_event* ev) {
        (current_ && end->playlist_entry_id == startedEntry_))) {
     std::fprintf(stderr, "Playback failed: %s\n", mpv_error_string(end->error));
     if (!failed() && (!file_.source.sound.empty() || renewable())) rememberStreamPosition();
-    // What the log told counts for an opening that ended before it loaded.
-    failOpening(end->error == MPV_ERROR_UNKNOWN_FORMAT ? Failure::NotVideo
-                : loaded()                             ? Failure::Error
-                                                       : openingTold_);
+    // A stream that failed before delivering any bytes also looks like
+    // an unknown format to mpv.
+    const bool unknown = end->error == MPV_ERROR_UNKNOWN_FORMAT && !remote_.failed;
+    failOpening(unknown ? Failure::NotVideo : loaded() ? Failure::Error : openingTold_);
   }
 }
 
@@ -2478,7 +2504,34 @@ void VideoPlayer::onCommandReply(const mpv_event* ev) {
     failVideoResume(mpv_error_string(ev->error));
 }
 
+bool VideoPlayer::seekTimedOut() const {
+  const auto& retry = file_.segmentRetry;
+  return retry && seeks_.onItsWay() &&
+         (seeks_.sentBefore(retry->expiredAt) || seeks_.timedOut(nowSeconds(), retry->seconds));
+}
+
+// A dropped connection costs the viewer nothing while the buffer lasts, or
+// while the video is paused. The time counts from when they wait for it.
+bool VideoPlayer::outOfReach() {
+  const bool opening = loading() || !videoRestarted();
+  // mpv's own flags: it also seeks by itself (Repeat, a loop), and a seek
+  // can outlast its time in the queue.
+  const bool ranOut = (cacheWaitSince_ || seekingSince_) && !playback_.paused && !asleep();
+  // FFmpeg's reader of a link doesn't say that it reconnects. Its time starts
+  // over whenever something arrives (kDownloadObserved). Not a live stream:
+  // it can be silent for long (kLiveNetworkTimeout), and ends when it is gone.
+  const bool link = !opening && !file_.live && !file_.segmentRetry && isHttpLink(file_.source.path);
+  if (link && ranOut) watchDownload();
+  if (!(remote_.reconnecting || link) || !(opening || ranOut)) {
+    outOfReachSince_.reset();
+    return false;
+  }
+  if (!outOfReachSince_) outOfReachSince_ = nowSeconds();
+  return nowSeconds() - *outOfReachSince_ > (opening ? kReconnectOpening : kReconnectWait);
+}
+
 void VideoPlayer::onPlaybackRestart() {
+  if (seekTimedOut()) return;  // stopFailedPlayback keeps the destination
   // Also a first picture slower than timeOutLoad() waits.
   if (Loaded* file = loaded(); file && (loading() || (!file->restarted && !failed()))) {
     // When mpv reuses the audio output, it can report unavailable params
@@ -2531,7 +2584,7 @@ void VideoPlayer::stopFailedPlayback() {
   // With nothing asked, or the load waiting for the slept decoder, a read's
   // or the log's failure is the last file's.
   if (lastFileOnly()) {
-    remoteFailed_ = false;
+    remote_.failed = false;
     logFailure_.reset();
     return;
   }
@@ -2541,11 +2594,13 @@ void VideoPlayer::stopFailedPlayback() {
   // One out of GPU memory that failed otherwise meanwhile failed for it.
   const bool outOfMemory = gpuRetry_ == GpuRetry::OutOfMemory;
   if (outOfMemory && failed()) fail(Failure::GpuMemory);
-  if (((remoteFailed_.load(std::memory_order_relaxed) || outOfMemory) && !failed()) ||
+  const bool timedOut = seekTimedOut() || outOfReach();
+  if (((remote_.failed || outOfMemory || timedOut) && !failed()) ||
       logFailure_) {
     if (outOfMemory) std::fprintf(stderr, "Playback failed: not enough GPU memory for the video image\n");
     const double destination = restartPosition();
     failOpening(outOfMemory ? Failure::GpuMemory : Failure::Error);
+    if (timedOut) fail(Failure::Unreachable);
     if (logFailure_) {
       std::fprintf(stderr, "Playback failed: the hardware decoder can't start this video\n");
       fail(*logFailure_);

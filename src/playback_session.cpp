@@ -713,7 +713,10 @@ void PlaybackSession::pollFailure(bool locked, RelayLink& relay) {
         const std::string listed = request_.path;
         OpenRequest fallback = request_;
         fallback.path = stream;
+        const bool continuing = videoOpened && library.oshashOf(running.currentFile) == scene.oshash;
+        if (continuing) fallback.start = player.restartPosition();
         open(fallback);
+        videoOpened = continuing;
         request_.path = listed;
       }
     }
@@ -1040,11 +1043,13 @@ PlaybackStatus PlaybackSession::status() const {
   }
   static const std::string none;
   const bool live = video && this->live();
+  const bool interrupted = video && stream_ && failure == PlaybackFailure::Unreachable;
   const std::string& asked = request_.path.empty() ? running.currentFile : request_.path;
   return {running.currentFile, request_.path, request_.reportPath.empty() ? asked : request_.reportPath,
           open && request_.key ? request_.key->id : none, open && request_.key ? request_.key->issuer : none,
           open ? request_.tag : none, open, photo,
-          video, known ? p.position : 0, known ? p.duration : 0, p.paused, ended, loading, failure,
+          video, interrupted ? player.restartPosition() : known ? p.position : 0,
+          interrupted ? stream_->load().titleDuration : known ? p.duration : 0, p.paused, ended, loading, failure,
           player.seeking(), playing, playing && !player.seeking(), video && !loading && player.waiting(),
           live, live && player.live().atLive(),
           live && known ? player.live().behind() : std::nullopt};
@@ -1128,6 +1133,11 @@ void PlaybackSession::fill(MenuView& view) const {
   view.streamHeight = player.source().lines;
   view.streamBest = !settings.streamHeight;
   view.relayAbout = relayAbout();
+  // The player forgets both when a server stays away.
+  if (const PlaybackStatus now = status(); now.failure == PlaybackFailure::Unreachable) {
+    view.playback.position = now.position;
+    view.playback.duration = now.duration;
+  }
   view.liveBand = {};
   if (view.live) {
     // A bar over a few seconds isn't one to aim along.

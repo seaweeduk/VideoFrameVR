@@ -38,9 +38,10 @@ class SeekQueue {
   // just before it (DownloadEdge), and a distance is sent as the time it
   // reaches from `position`, as it is with `within`. True if it went to mpv;
   // a request `within` sends nowhere, or a distance it turns round or
-  // stops, is dropped.
+  // stops, is dropped. A retrying reader needs the destination even
+  // after a timeout, so the player handles that failure.
   bool send(bool ready, double position, double duration, bool dropFirst = false,
-            const Bounds& within = {}, double inputBegin = 0);
+            const Bounds& within = {}, double inputBegin = 0, bool readerRetries = false);
   // mpv's frame-back-step, which goes as an exact seek does. True if sent.
   bool stepBack(double position);
   void reset();
@@ -56,6 +57,8 @@ class SeekQueue {
   // A seek is on its way or waiting.
   bool busy() const { return seekStage_ != SeekStage::None || waitingSeek_; }
   bool onItsWay() const { return seekStage_ != SeekStage::None; }
+  bool sentBefore(double time) const { return onItsWay() && seekSentAt_ < time; }
+  bool timedOut(double now, double retrySeconds = 0) const;
   bool started() const { return seekStage_ == SeekStage::Started; }
   bool exact() const { return onItsWay() && seekExact_; }
   // Seeks sent so far: the last one's number.

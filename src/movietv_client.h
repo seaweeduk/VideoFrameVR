@@ -79,6 +79,7 @@ struct MovieTvDelivery {
     uint16_t tunnelPort = 0;  // loopback only, lifetime held by lease
     // Install the 401 handler and optional byte counter before the first player read.
     std::function<void(std::function<void()>, std::shared_ptr<std::atomic<uint64_t>>)> activateBridge = {};
+    std::shared_ptr<const PlayerLoad::SegmentRetry> segmentRetry = {};
   };
   std::optional<Hls> hls;  // absent: open file through the original reader
   std::vector<StreamQuality> qualities;  // choices for this version

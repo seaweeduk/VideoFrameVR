@@ -406,12 +406,15 @@ MovieTvResult<MovieTvDelivery> negotiate(const MovieTvServer& server, const Movi
   Attempt attempt{version, media, index, std::get<StreamPlan>(std::move(planned)), decodes.limits.get()};
   auto& plan = attempt.plan;
   MovieTvDelivery result{std::get<MovieTvFile>(std::move(file)), {}, std::move(plan.qualities)};
+  // The same item and version for every part and quality: Plex keeps one position for the title.
+  PlaybackReporter::Input watched{title.item.id, version.id, {}, streamPartSpan(version, index)};
   if (plan.route == Route::Original) {
     if (auto error = direct(server, origin, result.file, media, index, part.id, cancel)) {
       if ((request.originalOnly || version.mvc) && error->reason == Reason::NoDirectPlay)
         return Error{Reason::OriginalRequired};
       return *error;
     }
+    result.target = std::make_shared<const PlaybackReporter::Input>(std::move(watched));
     return result;
   }
   if (!cleanup) return Error{Reason::Unreachable};
@@ -437,6 +440,8 @@ MovieTvResult<MovieTvDelivery> negotiate(const MovieTvServer& server, const Movi
   auto hls = startHls(server, origin, input, std::get<HlsDecision>(output), version, index, cleanup, cancel);
   if (auto* error = std::get_if<Error>(&hls)) return *error;
   result.hls = std::get<MovieTvDelivery::Hls>(std::move(hls));
+  watched.session = input.session;
+  result.target = std::make_shared<const PlaybackReporter::Input>(std::move(watched));
   return result;
 }
 

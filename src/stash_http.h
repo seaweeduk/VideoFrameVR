@@ -65,6 +65,9 @@ using StashReply = server_http::Reply;
 StashReply stashPerform(CURL* curl, const StashAddress& address, const std::string& path,
                         const std::function<void()>& restart, bool pathChange = true,
                         const std::function<CURLcode(CURL*)>& perform = {});
+// One cancellable transfer for stashPerform(). The caller owns the multi
+// and can reuse it between requests, one at a time.
+CURLcode stashTransfer(CURLM* multi, CURL* curl, const std::function<bool()>& stopped);
 // stashPerform()'s setup alone, for a request to address.base() that runs
 // elsewhere (a curl multi's): no redirects followed, http and https only, no
 // proxy for a private address, the certificate not verified if `unverified`.

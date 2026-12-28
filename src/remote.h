@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <atomic>
 #include <cstdint>
 #include <future>
 #include <memory>
@@ -13,6 +12,7 @@
 
 struct mpv_handle;
 struct mpv_stream_cb_info;
+struct StreamHealth;
 
 // Files on other computers, browsed and read in the app without an OS
 // mount, on the desktop and the Steam Frame: SMB2/3 shares (smb.cpp,
@@ -181,12 +181,12 @@ void setName(const std::string& root, const std::string& name);
 // mpv: registers the stream protocols for locators on this instance (call
 // once after mpv_initialize), and the URL to load a locator with.
 // background: seek previews share the single background-request budget.
-// failed: optional read-error flag, kept alive until mpv is destroyed.
-void addTo(mpv_handle* mpv, bool background = false, std::atomic<bool>* failed = nullptr);
+// health: optional, kept alive until mpv is destroyed.
+void addTo(mpv_handle* mpv, bool background = false, StreamHealth* health = nullptr);
 std::string mpvUrl(const std::string& locator, bool background = false);
 // Opens `locator` as those protocols do, for a protocol of mpv's that
 // serves parts of it (disc images, bluray.h). False if it can't be opened.
-bool openMpvStream(const std::string& locator, bool background, std::atomic<bool>* failed,
+bool openMpvStream(const std::string& locator, bool background, StreamHealth* health,
                    mpv_stream_cb_info* info);
 
 }  // namespace remote

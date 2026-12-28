@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <optional>
 #include <string>
 
 // VideoPlayer's partial download (isPartialDownload()) where its data ends:
@@ -28,13 +27,8 @@ class DownloadEdge {
   // A seek from here drops mpv's buffers first (SeekQueue::send()): its
   // demuxer remembers where the data ended.
   bool dropBeforeSeek(bool endReached) const { return partial_ && endReached; }
-  // mpv's seeking flag, now (steady seconds).
-  void seeking(bool on, double now);
-  // A seek has waited for its data longer than `after` seconds.
-  bool seekWaits(double now, double after) const;
 
  private:
   bool partial_ = false;
   double largest_ = 0;        // seconds, of this file
-  std::optional<double> seekingSince_;  // steady seconds, while mpv seeks
 };

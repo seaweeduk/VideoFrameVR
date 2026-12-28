@@ -68,20 +68,7 @@ class Download {
     Body body{bytes, cancel};
     curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &body);
     auto perform = [&](CURL* curl) {
-      if (curl_multi_add_handle(multi_, curl) != CURLM_OK) return CURLE_FAILED_INIT;
-      int running = 0;
-      CURLMcode result;
-      do {
-        result = curl_multi_perform(multi_, &running);
-        if (result != CURLM_OK || !running || cancel.stopped()) break;
-        result = curl_multi_poll(multi_, nullptr, 0, 25, nullptr);
-      } while (result == CURLM_OK && !cancel.stopped());
-      CURLcode done = CURLE_ABORTED_BY_CALLBACK;  // stopped before it finished
-      int left = 0;
-      while (CURLMsg* message = curl_multi_info_read(multi_, &left))
-        if (message->msg == CURLMSG_DONE) done = message->data.result;
-      curl_multi_remove_handle(multi_, curl);
-      return result == CURLM_OK ? done : CURLE_FAILED_INIT;
+      return stashTransfer(multi_, curl, [&] { return cancel.stopped(); });
     };
     const StashReply reply = stashPerform(curl_, address, path, [&bytes] { bytes.clear(); }, true, perform);
     return reply.code == CURLE_OK && reply.status == 200 && !bytes.empty() && !cancel.stopped();

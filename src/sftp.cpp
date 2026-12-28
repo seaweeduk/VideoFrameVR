@@ -458,7 +458,8 @@ class Sftp : public Backend {
     session_ = nullptr;
   }
 
-  int fd() const override { return session_ ? ssh_get_fd(session_) : -1; }
+  // None once lost: what the server still sends would keep waking the worker.
+  int fd() const override { return lost() ? -1 : ssh_get_fd(session_); }
   short events() const override { return POLLIN; }
 
   // Each block's replies that arrived, in any order (libssh keeps those read
@@ -467,22 +468,31 @@ class Sftp : public Backend {
   bool service(short revents) override {
     if (!sftp_) return true;
     quickAck();
-    // Idle, nothing else reads the server's keepalives, or that it closed.
-    if (revents && c.streams.empty() && ssh_channel_poll(sftp_->channel, 0) < 0) return false;
+    if (requests_.empty()) {
+      // Nothing else reads the server's keepalives, or that it closed.
+      if (revents) ssh_channel_poll(sftp_->channel, 0);
+      // A stream that reads nothing (paused) finds that out at its next read:
+      // its time to reconnect starts then, however long the pause.
+      return !c.streams.empty() || !lost();
+    }
     for (auto it = requests_.begin(); it != requests_.end();) {
       Request& r = *it;
+      const auto asked = Clock::now();
       const ssize_t n = sftp_aio_wait_read(&r.aio, r.out, r.length);
       if (n == SSH_AGAIN) {
         ++it;
         continue;
       }
       heard_ = Clock::now();
+      // It waits only for the rest of a reply that began to arrive. libssh
+      // gives up on that without saying that the connection stalled.
+      if (n < 0 && heard_ - asked > std::chrono::seconds(1)) return false;
       Stream& s = *r.stream;
       ReadAhead::Block& b = *r.block;
       std::lock_guard lock(s.mutex);
       if (n > 0) {
         b.filled += n;
-        if (b.generation == s.generation) s.retryUntil.reset();
+        if (b.generation == s.generation) s.lostSince.reset();
         // A short read: the rest asked for again.
         if (static_cast<size_t>(n) < r.length && !s.ended() && !s.cancelled &&
             !request(s, b, r.offset + n, r.length - n))
@@ -566,8 +576,10 @@ class Sftp : public Backend {
     if (session_) setsockopt(ssh_get_fd(session_), IPPROTO_TCP, TCP_QUICKACK, &one, sizeof(one));
   }
 
+  // The connection broke, or the server ended its SFTP channel.
   bool lost() const {
-    return !session_ || !ssh_is_connected(session_) || ssh_get_error_code(session_) == SSH_FATAL;
+    return !session_ || !ssh_is_connected(session_) || ssh_get_error_code(session_) == SSH_FATAL ||
+           (sftp_ && ssh_channel_is_eof(sftp_->channel));
   }
 
   // A request failed: what the server said, or Offline once the connection

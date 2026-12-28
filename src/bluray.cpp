@@ -129,10 +129,10 @@ struct ClipStream {
   uint64_t imagePosition = UINT64_MAX;  // where the image's stream is
 };
 bool openClip(const std::string& path, const DiscFile& file, bool background,
-              std::atomic<bool>* failed, mpv_stream_cb_info& info) {
+              StreamHealth* health, mpv_stream_cb_info& info) {
   auto clip = std::make_unique<ClipStream>();
   const bool opened = remote::isRemote(path)
-                          ? remote::openMpvStream(path, background, failed, &clip->image)
+                          ? remote::openMpvStream(path, background, health, &clip->image)
                           : openLocalImage(path, clip->image);
   if (!opened) return false;
   clip->extents = file.extents;
@@ -210,16 +210,16 @@ std::string edlQuoted(const std::string& text) {
   return "%" + std::to_string(text.size()) + "%" + text;
 }
 
-// Per instance: background reads, or playback's with its read-failure flag.
+// Per instance: background reads, or playback's with its health.
 int backgroundTag, playbackTag;
 struct Mode {
   bool background;
-  std::atomic<bool>* failed;
+  StreamHealth* health;
 };
 Mode modeOf(void* data) {
   if (data == &backgroundTag) return {true, nullptr};
   if (data == &playbackTag) return {false, nullptr};
-  return {false, static_cast<std::atomic<bool>*>(data)};
+  return {false, static_cast<StreamHealth*>(data)};
 }
 
 const std::string kTitleScheme = "bdimage://";
@@ -246,7 +246,7 @@ int openTitle(void* data, char* uri, mpv_stream_cb_info* info) {
   // One clip played whole: read directly.
   if (title.clips.size() == 1 && !title.clips[0].trimmed) {
     const auto file = disc->files.find(clipFile(*disc, title.clips[0].id, baseView));
-    if (file == disc->files.end() || !openClip(path, file->second, mode.background, mode.failed, *info))
+    if (file == disc->files.end() || !openClip(path, file->second, mode.background, mode.health, *info))
       return MPV_ERROR_LOADING_FAILED;
     return 0;
   }
@@ -277,7 +277,7 @@ int openClipUrl(void* data, char* uri, mpv_stream_cb_info* info) {
   const auto file = disc->files.find((ext == ".ssif" ? "SSIF/" : "STREAM/") + name);
   if (disc->status != Disc::Status::Ok || file == disc->files.end()) return MPV_ERROR_LOADING_FAILED;
   const Mode mode = modeOf(data);
-  return openClip(path, file->second, mode.background, mode.failed, *info) ? 0 : MPV_ERROR_LOADING_FAILED;
+  return openClip(path, file->second, mode.background, mode.health, *info) ? 0 : MPV_ERROR_LOADING_FAILED;
 }
 
 }  // namespace
@@ -344,9 +344,9 @@ std::string mpvOptions(const std::string& path) {
   return disc && playsStereo(*disc) && disc->title.baseViewRight ? ",vd-lavc-mvc-base-view=right" : "";
 }
 
-void addTo(mpv_handle* mpv, bool background, std::atomic<bool>* failed) {
+void addTo(mpv_handle* mpv, bool background, StreamHealth* health) {
   void* data = background ? static_cast<void*>(&backgroundTag)
-               : failed   ? static_cast<void*>(failed)
+               : health   ? static_cast<void*>(health)
                           : static_cast<void*>(&playbackTag);
   mpv_stream_cb_add_ro(mpv, "bdimage", data, openTitle);
   mpv_stream_cb_add_ro(mpv, "bdimagebase", data, openTitle);

@@ -33,6 +33,11 @@ Gap lacking(const ReadAhead& r, const ReadAhead::Window& w, uint64_t length) {
 }
 }  // namespace
 
+ReadAhead::Clock::duration ReadAhead::retryPause() const {
+  using namespace std::chrono_literals;
+  return std::clamp<Clock::duration>((Clock::now() - *lostSince) / 8, 250ms, 2s);
+}
+
 void ReadAhead::seek(uint64_t offset) {
   position = offset;
   auto covers = [&](const Window& w) {

@@ -153,6 +153,7 @@ if [[ $arch == aarch64 ]]; then
   patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-v4l2-interrupt.patch
   patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-export-release.patch
   patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-v4l2-av1.patch
+  patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-read-ahead-marks.patch
   cp /src/packaging/frame/mpv/dmabuf_ubwc.{c,h} /src/src/video_export.h "$mpv_source/video/out/hwdec/"
   glslangValidator -V --target-env vulkan1.2 --vn dmabuf_ubwc_spv /src/packaging/frame/mpv/dmabuf_ubwc.comp \
     -o "$mpv_source/video/out/hwdec/dmabuf_ubwc.spv.h"

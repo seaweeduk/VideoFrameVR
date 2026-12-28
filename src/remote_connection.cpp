@@ -37,7 +37,7 @@ void Connection::destroy(bool retry) {
     const bool reconnects = retry && !s->cancelled && !s->growing &&
                             (link == Link::Open || link == Link::Lost || link == Link::Reconnecting);
     s->link = reconnects ? Link::Reconnecting : Link::Closed;
-    if (reconnects && !s->retryUntil) s->retryUntil = Clock::now() + std::chrono::seconds(10);
+    if (reconnects && !s->lostSince) s->lostSince = Clock::now();
   }
   backend_->disconnect();
   ++epoch;
@@ -58,8 +58,8 @@ void Connection::reconnect() {
   if (Clock::now() < retryAt_) return;
   Status status = Status::Offline;
   Handle handle;
-  if (!s->cancelled && s->retryUntil && Clock::now() < *s->retryUntil) {
-    deadline = s->retryUntil;
+  if (!s->cancelled && !s->givesUp()) {
+    if (!s->playback) deadline = *s->lostSince + ReadAhead::kRetryFor;
     status = backend_->open(s->locator, handle);
     deadline.reset();
   }
@@ -69,12 +69,11 @@ void Connection::reconnect() {
     ++s->generation;
     s->windows.clear();
     if (s->link == Link::Reconnecting) s->link = Link::Open;  // else ended while it opened
-  } else if (s->cancelled || status != Status::Offline || !s->retryUntil ||
-             Clock::now() >= *s->retryUntil) {
+  } else if (s->cancelled || status != Status::Offline || s->givesUp()) {
     s->link = Link::Closed;
     s->cv.notify_all();
   } else {
-    retryAt_ = Clock::now() + std::chrono::milliseconds(250);
+    retryAt_ = Clock::now() + s->retryPause();
   }
 }
 
@@ -84,7 +83,7 @@ void Connection::fill() {
                                [](auto& s) { return s->link == Link::Closed; }), streams.end());
   if (!backend_->connected()) return;
   const bool playing = std::any_of(streams.begin(), streams.end(),
-                                   [](auto& s) { return !s->background && s->link != Link::Closed; });
+                                   [](auto& s) { return s->playback && s->link != Link::Closed; });
   for (auto& s : streams) {
     std::lock_guard lock(s->mutex);
     const Link link = s->link;
@@ -103,7 +102,7 @@ void Connection::fill() {
     }
     if (s->windows.empty()) s->seek(s->position);
     s->retire();
-    if (s->background && playing) continue;
+    if (!s->playback && playing) continue;  // a download's reads wait
     s->queue(backend_->blockSize(), s->handle.length);
     for (auto& b : s->blocks)
       if (!b.pending && !b.done && b.generation == s->generation) backend_->read(*s, b);

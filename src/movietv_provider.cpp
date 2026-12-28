@@ -457,6 +457,7 @@ MovieTvResult<PreparedStream> MovieTvAccess::prepare(const MovieTvTitle& title, 
     if (hls->activateBridge) hls->activateBridge(file.onRefused, result.received);
     load.source.path = hls->path;
     load.refreshOnWake = true;
+    load.segmentRetry = hls->segmentRetry;
     load.tunnelPort = hls->tunnelPort;
     result.output = hls->output;
     result.lease = hls->lease;

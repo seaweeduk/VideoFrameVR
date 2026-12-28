@@ -195,6 +195,7 @@ class Bridge {
   server_http::Candidate at;
   std::string unverifiedHost;
   Vod vod;
+  const std::shared_ptr<PlayerLoad::SegmentRetry> retry = std::make_shared<PlayerLoad::SegmentRetry>(kRetryFor.count());
 
   ~Bridge() {
     if (listener_ >= 0) close(listener_);
@@ -357,6 +358,7 @@ class Bridge {
       wait(fd, POLLIN, again);
       if (Clock::now() < again) return;  // released, or the player hung up (it can have moved on)
       if (again > until) {
+        retry->expiredAt = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
         expire();
         return reply(fd, "502 Bad Gateway");
       }
@@ -460,7 +462,7 @@ MovieTvResult<MovieTvDelivery::Hls> prepareBridge(
   return Hls{std::move(path), std::get<StreamOutput>(output), std::move(lease), Hls::Scope::Part, 0,
              [weak = std::weak_ptr<Bridge>(bridge)](auto refused, auto received) {
                if (auto active = weak.lock()) active->activate(std::move(refused), std::move(received));
-             }};
+             }, bridge->retry};
 }
 
 }  // namespace mediabrowser

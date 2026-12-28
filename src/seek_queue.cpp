@@ -13,7 +13,7 @@
 namespace {
 
 // A keyframe seek on its way holds the next back this long at most, waiting
-// for its picture; one that never arrives is forgotten after kSeekGiveUp.
+// for its picture. A reader retry gives that picture more time to arrive.
 constexpr double kSeekPatience = 1.5;
 constexpr double kSeekGiveUp = 6.0;
 // Seek replies carry this plus the seek's number.
@@ -40,10 +40,14 @@ void SeekQueue::add(const SeekRequest& request) {
   }
 }
 
+bool SeekQueue::timedOut(double now, double retrySeconds) const {
+  return sentBefore(now - kSeekGiveUp - retrySeconds);
+}
+
 bool SeekQueue::send(bool ready, double position, double duration, bool dropFirst,
-                     const Bounds& within, double inputBegin) {
+                     const Bounds& within, double inputBegin, bool readerRetries) {
   const double now = nowSeconds();
-  if (seekStage_ != SeekStage::None && now - seekSentAt_ > kSeekGiveUp) {
+  if (!readerRetries && timedOut(now)) {
     if (timing_)
       std::printf("[seek-timing] #%llu no frame after %.0f ms, given up\n",
                   static_cast<unsigned long long>(seekCount_), (now - seekSentAt_) * 1000);

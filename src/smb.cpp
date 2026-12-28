@@ -564,7 +564,7 @@ class Smb : public Backend {
       s.broke(connectionLost(status, smb2_get_nterror(ctx)));
       return;
     } else {
-      s.retryUntil.reset();
+      s.lostSince.reset();
       b.filled += status;
       b.done = b.filled == b.bytes.size();
       // A server that answers with less than a block is never waited on for

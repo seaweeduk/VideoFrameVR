@@ -126,6 +126,25 @@ void stashSetUp(CURL* curl, const StashAddress& address) {
   server_http::detail::setUp(curl, address.privateHost(), address.unverified);
 }
 
+CURLcode stashTransfer(CURLM* multi, CURL* curl, const std::function<bool()>& stopped) {
+  if (stopped()) return CURLE_ABORTED_BY_CALLBACK;
+  if (!multi || curl_multi_add_handle(multi, curl) != CURLM_OK) return CURLE_FAILED_INIT;
+  int running = 0;
+  CURLMcode result;
+  do {
+    result = curl_multi_perform(multi, &running);
+    if (result != CURLM_OK || !running || stopped()) break;
+    result = curl_multi_poll(multi, nullptr, 0, 25, nullptr);
+  } while (result == CURLM_OK && !stopped());
+  CURLcode done = CURLE_FAILED_INIT;
+  int left = 0;
+  while (CURLMsg* message = curl_multi_info_read(multi, &left))
+    if (message->msg == CURLMSG_DONE) done = message->data.result;
+  curl_multi_remove_handle(multi, curl);
+  if (stopped()) return CURLE_ABORTED_BY_CALLBACK;
+  return result == CURLM_OK ? done : CURLE_FAILED_INIT;
+}
+
 StashReply stashPerform(CURL* curl, const StashAddress& address, const std::string& path,
                         const std::function<void()>& restart, bool pathChange,
                         const std::function<CURLcode(CURL*)>& perform) {

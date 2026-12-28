@@ -94,8 +94,11 @@ RemoteAvio::~RemoteAvio() {
 
 bool RemoteAvio::attach(AVFormatContext* format, const std::string& path, int requestBytes) {
   mpv_stream_cb_info stream{};
+  auto interrupted = [cb = format->interrupt_callback] {
+    return cb.callback && cb.callback(cb.opaque);
+  };
   if (relay::served(path)) {
-    if (!relay::openMedia(path, stream)) return false;
+    if (!relay::openMedia(path, stream, interrupted)) return false;
     source_ = stream;
     if (!stream.seek_fn || !stream.size_fn) return false;
   } else if (requestBytes > 0) {
@@ -106,9 +109,7 @@ bool RemoteAvio::attach(AVFormatContext* format, const std::string& path, int re
     source_ = std::move(http);
     requestBytes_ = requestBytes;
   } else if (isStashScene(path) || isMovieTvItem(path)) {
-    if (!openServerStream(path, stream, [cb = format->interrupt_callback] {
-          return cb.callback && cb.callback(cb.opaque);
-        })) return false;
+    if (!openServerStream(path, stream, interrupted)) return false;
     source_ = stream;
   } else if (bdmv::isDiscImage(path)) {
     if (!bdmv::openFirstClip(path, stream)) return false;

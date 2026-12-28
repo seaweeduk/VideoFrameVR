@@ -5,12 +5,12 @@
 
 #include "bluray_disc.h"
 
-#include <atomic>
 #include <memory>
 #include <string>
 
 struct mpv_handle;
 struct mpv_stream_cb_info;
+struct StreamHealth;
 
 // Blu-ray disc images (.iso) played as any video: the image is read once
 // (bluray_disc.h) for its main title, and mpv plays that through this app's
@@ -53,9 +53,9 @@ bool playsStereo(const Disc& disc);
 std::string mpvOptions(const std::string& path);
 
 // mpv: registers the protocols on this instance (call once after
-// mpv_initialize). background: seek previews' instance. failed: as
+// mpv_initialize). background: seek previews' instance. health: as
 // remote::addTo()'s.
-void addTo(mpv_handle* mpv, bool background = false, std::atomic<bool>* failed = nullptr);
+void addTo(mpv_handle* mpv, bool background = false, StreamHealth* health = nullptr);
 // The URL mpv loads the image's main title with; baseView: a 3D title's
 // base view alone, as 2D (seek previews).
 std::string mpvUrl(const std::string& path, bool baseView = false);

@@ -8,12 +8,12 @@
 #include "movietv_source.h"
 #include "range_fingerprint.h"
 #include "read_ahead.h"
+#include "stream_health.h"
 
 #include <curl/curl.h>
 #include <mpv/stream_cb.h>
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -24,7 +24,6 @@
 #include <mutex>
 #include <optional>
 #include <thread>
-#include <variant>
 #include <vector>
 
 namespace {
@@ -83,29 +82,22 @@ struct Stream : ReadAhead {
   std::condition_variable cv;
   std::atomic<bool> cancelled{false};
   bool stopped() const { return cancelled || (movie && !movie->active()); }
-  // Under the mutex. Reading: requests go out. Retrying: a connection
-  // dropped or the server erred, and requests go again from where they
-  // stopped, until `until`. Failed: for good, as an HTTP error, or as the
-  // file answered whole (changed since If-Range's date).
-  struct Reading {};
-  struct Retrying {
-    Clock::time_point until;
-  };
+  // Under the mutex. Failed for good, as an HTTP error, or as the file
+  // answered whole (changed since If-Range's date). While lostSince is set,
+  // a connection dropped or the server erred, and requests go again from
+  // where they stopped.
   enum class Failure { Http, SourceChanged, Denied };
-  struct Failed {
-    Failure why;
-  };
-  std::variant<Reading, Retrying, Failed> link;
-  // A successful sibling can clear Retrying, but mustn't undo a server's
+  std::optional<Failure> failure;
+  // A successful sibling can clear lostSince, but mustn't undo a server's
   // limit. Only a MovieTv download can switch to one request at a time.
   struct Backoff {
     Clock::time_point retryAt{};
     bool serial = false;
   };
   std::optional<Backoff> backoff;
-  bool failed() const { return std::holds_alternative<Failed>(link); }
+  bool failed() const { return failure.has_value(); }
   void fail(Failure why, long status) {
-    link = Failed{why};
+    failure = why;
     std::fprintf(stderr, "%s stream: failed (HTTP %ld)\n", name, status);
   }
   ~Stream() { curl_slist_free_all(headers); }
@@ -244,7 +236,7 @@ class Service {
       s.fail(Stream::Failure::SourceChanged, status);
     } else if (status == 206 && b.filled == b.bytes.size()) {
       b.done = true;
-      s.link = Stream::Reading{};
+      s.lostSince.reset();
     } else if (download && (status == 503 || status == 509)) {
       // A busy server may accept a single range. Leave a second refusal
       // or a bandwidth limit to the Offline queue's longer server wait.
@@ -253,17 +245,16 @@ class Service {
       else
         s.backoff = Stream::Backoff{now + std::chrono::seconds(1), true};
     } else if (status == 206 || status == 0 || status >= 500) {
-      // A dropped connection or a server error: again from where it stopped,
-      // for up to 10 s.
-      if (const auto* retrying = std::get_if<Stream::Retrying>(&s.link)) {
-        if (now >= retrying->until) s.fail(Stream::Failure::Http, status);
+      // A dropped connection or a server error: again from where it stopped.
+      if (s.lostSince) {
+        if (s.givesUp()) s.fail(Stream::Failure::Http, status);
       } else {
-        s.link = Stream::Retrying{now + std::chrono::seconds(10)};
+        s.lostSince = now;
         std::fprintf(stderr, "%s stream: %s (HTTP %ld), reconnecting\n", s.name,
                      curl_easy_strerror(code), status);
       }
       if (!s.backoff) s.backoff.emplace();
-      s.backoff->retryAt = std::max(s.backoff->retryAt, now + std::chrono::milliseconds(250));
+      s.backoff->retryAt = std::max(s.backoff->retryAt, now + s.retryPause());
     } else {
       s.fail(status == 200 ? Stream::Failure::SourceChanged : Stream::Failure::Http, status);
     }
@@ -342,29 +333,17 @@ Service& service() {
   return s;
 }
 
-size_t contentRange(char* data, size_t size, size_t count, void* length) {
-  const size_t n = size * count;
-  const std::string line(data, n);
-  const std::string_view name = "content-range:";
-  const size_t slash = line.find('/');
-  if (n > name.size() && slash != std::string::npos &&
-      std::equal(name.begin(), name.end(), line.begin(),
-                 [](char a, char b) { return a == std::tolower(static_cast<unsigned char>(b)); }))
-    *static_cast<uint64_t*>(length) = std::strtoull(line.c_str() + slash + 1, nullptr, 10);
-  return n;
-}
-size_t discard(char*, size_t size, size_t count, void*) { return size * count; }
-
 int backgroundReader, fileReader;  // seek previews', FFmpeg's (thumbnails)
 struct MpvStream {
   std::shared_ptr<Stream> stream;
-  std::atomic<bool>* failed;
+  StreamHealth* health;
   std::function<bool()> interrupted;
+
+  bool ready();
 };
-bool openScene(const char* uri, const std::shared_ptr<Stream>& s) {
+bool setUpScene(const char* uri, const std::shared_ptr<Stream>& s) {
   Named named;
   if (!locatorNamed(uri, named)) return false;
-  const long long id = named.scene;
   Server server;
   {
     std::lock_guard lock(servedMutex);
@@ -375,33 +354,61 @@ bool openScene(const char* uri, const std::shared_ptr<Stream>& s) {
   s->address = server.address;
   s->path = server.kind->streamPath(named.scene, named.file);
   s->headers = server.keyHeader();
-  // Its size, from one byte's range; stashPerform() also learns where the
-  // server answers.
+  return true;
+}
+
+// mpv installs cancellation after open and its seek to zero. Only the
+// reader probes the length, before handing the stream to the service.
+bool MpvStream::ready() {
+  auto& s = *stream;
+  if (s.length) return true;
+  auto stopped = [&] { return s.stopped() || (interrupted && interrupted()); };
+  if (s.failed() || stopped()) return false;
   CURL* curl = curl_easy_init();
   if (!curl) return false;
-  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, s->headers);
+  CURLM* multi = curl_multi_init();
+  HttpRange range;
+  std::string bytes;
+  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, s.headers);
   curl_easy_setopt(curl, CURLOPT_RANGE, "0-0");
-  curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, contentRange);
-  curl_easy_setopt(curl, CURLOPT_HEADERDATA, &s->length);
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, discard);
+  curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, HttpRange::header);
+  curl_easy_setopt(curl, CURLOPT_HEADERDATA, &range);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<16384>);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &bytes);
   curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 3000L);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 10000L);
-  if (!s->background) ++opening;
-  const StashReply reply = stashPerform(curl, s->address, s->path, [&] { s->length = 0; }, false);
-  if (!s->background) --opening;
+  auto perform = [&](CURL* c) {
+    // A whole file in answer to a range is a final refusal. Don't wait
+    // for its body or try another port.
+    long status = 0;
+    const auto code = stashTransfer(multi, c, [&] {
+      curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+      return status == 200 || stopped();
+    });
+    return status == 200 ? CURLE_OK : code;
+  };
+  if (!s.background) ++opening;
+  const auto reply = stashPerform(curl, s.address, s.path, [&] { range = {}; bytes.clear(); }, false, perform);
+  if (!s.background) --opening;
   curl_easy_cleanup(curl);
-  if (reply.code != CURLE_OK || reply.status != 206 || !s->length) {
-    std::fprintf(stderr, "%s stream: scene %lld didn't open: %s (HTTP %ld)\n", s->name, id,
-                 curl_easy_strerror(reply.code), reply.status);
+  if (multi) curl_multi_cleanup(multi);
+  if (stopped()) return false;
+  if (reply.code != CURLE_OK || reply.status != 206 || bytes.size() != 1 ||
+      range.from || range.to || !range.total || range.total > INT64_MAX) {
+    s.fail(Stream::Failure::Http, reply.status);
+    if (health && !s.cancelled) health->failed = true;
     return false;
   }
+  s.length = range.total;
+  service().add(stream);
   return true;
 }
 
 int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
   auto s = std::make_shared<Stream>();
   s->background = data == &backgroundReader || data == &fileReader;
+  s->playback = !s->background;
   // Seek previews' requests are as asked; FFmpeg's half a block at least:
   // fewer round trips, about as many bytes as SMB's (measured).
   if (s->background) s->chunk = data == &fileReader ? ReadAhead::kBlock / 2 : 0;
@@ -410,15 +417,16 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
     if (!s->movie) return MPV_ERROR_LOADING_FAILED;
     s->name = "Media server";
     s->length = s->movie->length;
-  } else if (!openScene(uri, s)) {
+    service().add(s);
+  } else if (!setUpScene(uri, s)) {
     return MPV_ERROR_LOADING_FAILED;
   }
-  service().add(s);
-  auto* p = new MpvStream{s, s->background ? nullptr : static_cast<std::atomic<bool>*>(data), {}};
-  if (p->failed) *p->failed = false;
+  auto* p = new MpvStream{s, s->background ? nullptr : static_cast<StreamHealth*>(data), {}};
+  if (p->health) p->health->failed = false;
   info->cookie = p;
   info->read_fn = [](void* cookie, char* out, uint64_t count) -> int64_t {
     auto& p = *static_cast<MpvStream*>(cookie);
+    if (!p.ready()) return -1;
     auto& s = *p.stream;
     std::unique_lock lock(s.mutex);
     // As SMB's: FFmpeg's whole grown buffer at a time would read on past
@@ -428,6 +436,7 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
       if (p.interrupted && p.interrupted()) return -1;
       if (s.position >= s.length) return 0;
       if (const size_t n = s.take(out, count)) {
+        if (p.health) p.health->reconnecting = false;
         lock.unlock();
         if (!s.background) service().wake();
         return n;
@@ -442,14 +451,18 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
         s.blocks.push_back({&s, s.generation, 0, s.position, std::vector<uint8_t>(size)});
         service().wake();
       }
+      if (p.health) p.health->reconnecting = s.lostSince.has_value();
       s.cv.wait_for(lock, std::chrono::milliseconds(50));
     }
-    if (p.failed && !s.cancelled && (s.failed() ||
-        (s.movie && s.movie->state == MovieTvSource::State::Refused))) *p.failed = true;
+    if (p.health) p.health->reconnecting = false;
+    if (p.health && !s.cancelled && (s.failed() ||
+        (s.movie && s.movie->state == MovieTvSource::State::Refused))) p.health->failed = true;
     return -1;
   };
   info->seek_fn = [](void* cookie, int64_t offset) -> int64_t {
-    auto& s = *static_cast<MpvStream*>(cookie)->stream;
+    auto& p = *static_cast<MpvStream*>(cookie);
+    if (offset > 0 && !p.ready()) return -1;
+    auto& s = *p.stream;
     std::lock_guard lock(s.mutex);
     if (offset < 0 || s.stopped() || s.failed()) return -1;
     if (uint64_t(offset) != s.position) {
@@ -460,7 +473,8 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
     return offset;
   };
   info->size_fn = [](void* cookie) -> int64_t {
-    return static_cast<MpvStream*>(cookie)->stream->length;
+    auto& p = *static_cast<MpvStream*>(cookie);
+    return p.ready() ? static_cast<int64_t>(p.stream->length) : -1;
   };
   info->cancel_fn = [](void* cookie) {
     auto& s = *static_cast<MpvStream*>(cookie)->stream;
@@ -525,8 +539,8 @@ FileFingerprint stashSceneFile(std::string_view location) {
   return id && it != knownFiles.end() ? it->second : FileFingerprint();
 }
 
-void addServerStreams(mpv_handle* mpv, bool background, std::atomic<bool>* failed) {
-  void* data = background ? static_cast<void*>(&backgroundReader) : failed;
+void addServerStreams(mpv_handle* mpv, bool background, StreamHealth* health) {
+  void* data = background ? static_cast<void*>(&backgroundReader) : health;
   mpv_stream_cb_add_ro(mpv, "stashscene", data, openMpv);
   mpv_stream_cb_add_ro(mpv, "movietvitem", data, openMpv);
 }
@@ -708,13 +722,11 @@ void StashReader::cancel() {
 bool StashReader::changed() const {
   auto& s = *impl_->stream;
   std::lock_guard lock(s.mutex);
-  const auto* failed = std::get_if<Stream::Failed>(&s.link);
-  return failed && failed->why == Stream::Failure::SourceChanged;
+  return s.failure == Stream::Failure::SourceChanged;
 }
 
 bool StashReader::denied() const {
   auto& s = *impl_->stream;
   std::lock_guard lock(s.mutex);
-  const auto* failed = std::get_if<Stream::Failed>(&s.link);
-  return failed && failed->why == Stream::Failure::Denied;
+  return s.failure == Stream::Failure::Denied;
 }

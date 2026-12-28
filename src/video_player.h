@@ -12,6 +12,7 @@
 #include "live_edge.h"
 #include "seek_queue.h"
 #include "spatial_output.h"
+#include "stream_health.h"
 #include "subtitle_picture.h"
 #include "track_choices.h"
 #include "video_format.h"
@@ -536,7 +537,9 @@ class VideoPlayer {
   uint64_t trackRequest_ = 0;
   bool hardwareAv1_ = false;  // hwdec-codecs includes AV1
   Decodes decodes_;
-  std::atomic<bool> remoteFailed_{false};  // a remote file's read, or Stash's stream
+  StreamHealth remote_;  // a remote file's, or a media server's stream
+  // Since when a dropped connection leaves nothing to watch (outOfReach()).
+  std::optional<double> outOfReachSince_;  // seconds, steady clock
   // Why playback failed (a close timed out is withdrawn by onStartFile()).
   using Failure = PlaybackFailure;
   Failure failure_ = Failure::None;
@@ -582,6 +585,7 @@ class VideoPlayer {
   double subtitlePos_ = -1;     // mpv's sub-pos, as last set
   SubtitleExport subtitles_;
   std::optional<double> cacheWaitSince_;  // seconds, steady clock: mpv paused for its cache
+  std::optional<double> seekingSince_;    // the same: mpv seeks, asked to or by itself
   std::optional<double> downloadKbps_;
   // How far the file of the last load() got: nothing asked (stop()); the
   // load postponed while the slept decoder lets go (PlayerSleep) or the
@@ -724,6 +728,10 @@ class VideoPlayer {
   void missedLanding();
   PlayerSleep sleep_{export_};
   SeekQueue seeks_;
+  bool seekTimedOut() const;
+  // The reader of the video tries again meanwhile: a seek can take that long.
+  bool readerRetries() const { return file_.segmentRetry || remote_.reconnecting; }
+  bool outOfReach();
   DownloadEdge edge_;
   LiveEdge live_;  // mpv's demuxer-cache-state is observed while it is on
   bool timing_ = false;
