@@ -16,3 +16,6 @@ hide AI use, or that look like unreviewed AI output, are closed without review.
 - Keep a pull request to one change, and say how you tested it: which device and
   what video.
 - Building: see [BUILDING.md](BUILDING.md).
+- `master` is updated once per release. An accepted pull request isn't merged with
+  the button: the maintainer adds the change to the next release, credits you as
+  co-author, and closes the pull request when that release is out.

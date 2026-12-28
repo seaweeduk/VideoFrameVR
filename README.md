@@ -24,37 +24,43 @@ On Steam Frame, we optimise playback for a sharp picture and smooth motion,
 even at 8K. We aim to keep power use low so the fan stays quiet and you have
 enough battery life to get through most full-length movies.
 
-- **180°, 360°, fisheye and flat video** in 2D or 3D. Play local files, use
-  microSD or USB, or browse SMB and SFTP shares without mounting them.
+- **180°, 360°, fisheye and flat video** in 2D or 3D, including unencrypted 2D
+  and 3D Blu-ray images (`.iso`). Play local files, use microSD or USB, or
+  browse SMB and SFTP shares without mounting them.
 - **3D environments.** Choose a seat facing a 27-metre cinema screen
   or settle into a sofa overlooking Los Angeles.
   Press play and the lights dim as colours from the film spill across the room.
 - **Spatial audio** keeps dialogue anchored to the screen as you turn your head.
-  **Room reflections** change with the environment and your seat.
+  With **Room reflections** on, the sound changes with the environment and your seat.
 - **Hardware decoding** on Steam Frame: 8K at 60 fps in HEVC (8-bit and 10-bit)
-  and H.264, tested up to 150 Mbit/s over SMB without dropped frames.
-  AV1 (8-bit and 10-bit) requires SteamOS 0.5.10+.
-- **Eye-tracked foveated rendering** keeps the picture sharp where you look.
-  Steam Frame defaults to 3780 × 3780 pixels per eye at 120 Hz, with resolutions
-  up to 4608 × 4608.
-- **[Plex, Jellyfin and Emby](#films-and-tv)**: resume films and series and skip marked intros.
-  Play the original or let the server adjust the quality to your connection.
+  and H.264. Keep SteamOS up to date. AV1 (8-bit and 10-bit) needs 0.5.10 or later.
+- **Eye-tracked foveated rendering** on Steam Frame keeps the picture sharp where
+  you look. It defaults to 3780 × 3780 pixels per eye at 120 Hz, with
+  resolutions up to 4608 × 4608.
+- **[Plex, Jellyfin and Emby](#films-and-tv)**: resume films and series and
+  skip marked intros and credits. Play the original or let the server adjust the
+  quality to your connection.
 - **[YouTube and Twitch](#videoframevr-relay)** with the optional VideoFrameVR Relay.
-  Search in the headset, browse subscriptions and see who's live.
+  Search in the headset, browse subscriptions and see who's live. Read a live
+  Twitch stream's chat on a floating tablet that you can move and resize.
   **SponsorBlock** can skip sponsored segments on YouTube automatically.
 - **[Stash](https://stashapp.cc) and [XBVR](https://github.com/xbapps/xbvr) integration** (optional): filter scenes by performer,
   studio or tag, with covers and moving previews. Browse your library even when
-  the server is off. Ratings and play counts sync back to Stash.
-- **Offline downloads.** Save videos from SMB, SFTP or Stash to the headset,
-  a microSD card or a USB drive.
+  the server is off. You can choose to send your ratings and plays back.
+- **Offline downloads.** Save videos to the headset, a microSD card or a USB drive
+  to watch without a connection.
 - **Stereo focus** makes close-ups in 3D 180° and fisheye videos more comfortable
-  to watch. On Steam Frame it follows your gaze.
-- **Passthrough**: videos with their own alpha mask (DeoVR) or a green screen
+  to watch. On Steam Frame it can follow your gaze.
+- **Passthrough**: VR videos with their own alpha mask (DeoVR) or a green screen
   put the people in them into your room.
-- **Presets and per-video settings.** Choose Low, Balanced or High, or save your own
-  preset. Each video remembers its format, picture, stereo focus and passthrough settings.
+- **Presets and per-video settings.** Choose Low (Steam Frame only), Balanced or High,
+  or save your own preset. Each video remembers its format, picture, audio and
+  subtitle tracks, stereo focus and passthrough settings.
+- **Your own controls.** Change what the controller buttons and gestures do in
+  **Settings → Controls**.
 - **Remote control.** Use DeoVR-compatible remote apps to open videos, seek,
-  pause and follow playback.
+  pause and follow playback. Turn it on in **Settings → General**. While it's on,
+  any device on your network can control playback.
 
 Native C++ with Vulkan rendering straight into OpenXR, mpv and FFmpeg for
 decoding (the Steam Frame's hardware decoder, NVDEC on NVIDIA, or VA-API on AMD), and Cairo
@@ -107,16 +113,26 @@ installer again.
 
 ### Steam Frame
 
-1. Switch to Desktop Mode and download the installer.
-2. Open it from your Downloads folder. If asked, choose **Launch**, then **Continue**.
-3. Choose **Install**. VideoFrameVR is added to your Steam library.
+1. In the dashboard, choose **+**, then **Desktop**.
+2. Download the installer in a browser there. If the browser asks, choose **Keep**.
+   It may save the file with `.download` at the end of its name.
+3. When the download has finished, open the file from the **Downloads** folder,
+   not from the browser.
+4. If asked, choose **Launch**, then **Continue**. Never choose **Open**, which
+   doesn't install anything.
+5. Choose **Install**. VideoFrameVR is added to your Steam library.
+
+If nothing opens, remove `.download` from the end of the file's name, if it's
+there, and try again.
 
 ### Desktop PC
 
-You need Steam (not the Flatpak version), SteamVR and zenity. Video decoding uses
+You need Steam (not the Flatpak or Snap version), SteamVR, Python 3 and Zenity.
+Sign in to Steam before you install. Video decoding uses
 NVDEC on NVIDIA cards. AMD support is experimental and has not been verified on
 AMD hardware. It requires Mesa 26.1+ with radeonsi, RADV and the Mesa VA-API driver.
-Supported codecs and resolutions depend on the GPU. Other cards decode on the CPU.
+Supported codecs and resolutions depend on the GPU. Other cards decode on the CPU,
+but still need a driver with OpenGL 4.5 and Vulkan 1.2.
 
 1. Download the installer and open it.
 2. Choose **Install**.
@@ -127,8 +143,9 @@ Supported codecs and resolutions depend on the GPU. Other cards decode on the CP
 ### First run
 
 Add folders and servers, or choose **Set up later**. Local files play offline
-without an account. **Pinned** replaces **Library** and lists videos in folders
-you pin in **File explorer**. For Stash and XBVR, open **Scenes**.
+without an account. **Pinned** lists the videos in folders you pin in
+**File explorer**. For Stash (0.31 or newer) and XBVR, add the server in
+**Settings → Media servers**, then open **Scenes**.
 
 ### Films and TV
 
@@ -163,12 +180,25 @@ In **Settings → Relay**, turn on **Use Relay**.
   beside your PC. Enter the six digits shown on the PC. Choose **Pair** in
   the headset, then **Pair** on the PC.
 
-The connection to your PC is encrypted. A paired PC can see and control
-what's playing.
+Pair only a PC you trust. It can see what's playing, including the paths of
+local files, and control playback. The connection is encrypted.
+
+During a live Twitch stream, choose **Show chat** on the playback bar, then look
+down to your right. To move the chat, point at it, hold grip and move your hand.
+While you hold it, the stick changes its size.
+
+To find 360° and VR180 videos, search YouTube, open **Any format** and choose
+**All VR**, **VR180** or **360°**. This works on Steam Frame without a PC.
+
+Choose **No Shorts** in your YouTube subscriptions or on a channel's page. You can
+search YouTube by length, and filter Twitch's **Top streams** by language.
 
 ### Updating and uninstalling
 
-When a new version is out, the app tells you. Choose **Update now**.
+When a new version is out, the app shows **Update available**. Choose it, then
+**Update now**. On Steam Frame, this updates Relay too.
+
+Relay on a PC updates separately. It tells you when a new version is out.
 
 To uninstall, right-click VideoFrameVR in the application menu, or open the
 installer again, and choose **Uninstall**. Your settings and history are kept.
@@ -185,12 +215,12 @@ line that starts with `app_lock_pin=` from `~/.config/videoframevr/settings.conf
 2. [Open a bug report](https://github.com/seaweeduk/VideoFrameVR/issues/new?template=bug_report.yml)
    and enter the six-character code. No file to attach.
 
-The app hides credentials, paths, filenames and server names. Only the developer
-can read the report, which includes recent logs and selected playback settings.
-It expires after 7 days.
+The app hides the credentials, paths, filenames and server names it recognises.
+Only the developer can read the report, which includes recent logs and selected
+playback settings. It expires after 7 days.
 
-**Save ZIP locally** saves a copy in Downloads without sending anything.
-Review it before sharing. GitHub issue attachments are public.
+**Save ZIP locally** saves logs and settings in Downloads without sending
+anything. Check the ZIP before you share it. GitHub issue attachments are public.
 
 If Relay is installed on your Steam Frame, both options include the Relay
 logs stored on that headset when available. They may include YouTube and
