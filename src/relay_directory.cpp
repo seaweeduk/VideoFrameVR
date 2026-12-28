@@ -4,12 +4,11 @@
 #include "relay_directory.h"
 
 #include "deovr_json.h"
+#include "png_image.h"
 
-#include <cairo.h>
 #include <glib.h>
 
 #include <algorithm>
-#include <cstring>
 #include <functional>
 #include <set>
 #include <type_traits>
@@ -31,30 +30,12 @@ void readIcon(Source& source, const json& entry) {
   if (encoded.empty() || encoded.size() % 4) return;
   gsize size = 0;
   g_autofree auto* bytes = g_base64_decode(encoded.c_str(), &size);
-  if (size < 33 || size > maxBytes || std::memcmp(bytes, "\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16)) return;
+  if (size > maxBytes) return;
   // GLib skips non-alphabet bytes. Accept only canonical standard base64.
   g_autofree auto* canonical = g_base64_encode(bytes, size);
   if (encoded != canonical) return;
-
-  // Bound the image before Cairo allocates pixels. IHDR dimensions are big endian.
-  auto dimension = [&](size_t offset) {
-    uint32_t value;
-    std::memcpy(&value, bytes + offset, sizeof(value));
-    return GUINT32_FROM_BE(value);
-  };
-  const auto width = dimension(16), height = dimension(20);
-  if (!width || width > 256 || !height || height > 256) return;
-  std::string_view png(reinterpret_cast<const char*>(bytes), size);
-  auto read = [](void* data, unsigned char* out, unsigned int count) {
-    auto& input = *static_cast<std::string_view*>(data);
-    if (count > input.size()) return CAIRO_STATUS_READ_ERROR;
-    std::memcpy(out, input.data(), count);
-    input.remove_prefix(count);
-    return CAIRO_STATUS_SUCCESS;
-  };
-  std::shared_ptr<cairo_surface_t> image(cairo_image_surface_create_from_png_stream(read, &png),
-                                         cairo_surface_destroy);
-  if (cairo_surface_status(image.get()) != CAIRO_STATUS_SUCCESS || !png.empty()) return;
+  auto image = readPng({reinterpret_cast<const char*>(bytes), size}, 256, 256);
+  if (!image) return;
   source.icon = std::move(image);
   source.iconKey = kIconPrefix + std::to_string(std::hash<std::string>{}(encoded));
 }

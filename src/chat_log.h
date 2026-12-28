@@ -17,7 +17,15 @@
 
 struct ChatMessage {
   std::string id, user;  // only to find it when it is removed
-  std::string name, text;
+  std::string name;
+  struct Part {
+    std::string text;
+    std::string picture;  // Relay's key of the emote the text stands for; empty: only text
+    double shape = 1;     // ... its width over its height
+    bool over = false;    // ... drawn over the picture part before it
+    bool moves = false;   // ... may have more than one frame
+  };
+  std::vector<Part> parts;
   std::optional<uint32_t> colour;  // the name's, 0xRRGGBB as the site gave it
   double at = 0;                   // seconds on the video's clock
   bool removed = false;            // by the chat's moderators: crossed out
@@ -54,6 +62,10 @@ class ChatLog {
   bool changed(double position) const { return changed_ || due(position) != shown_; }
   // The newest `most` of the messages due by then, oldest first.
   std::vector<ChatMessage> shown(double position, size_t most);
+  // Those that shown() gives, newest first, and those due in the next `seconds`
+  // after them. Good until the next change.
+  std::vector<const ChatMessage*> newest(double position, size_t most) const;
+  std::vector<const ChatMessage*> soon(double position, double seconds) const;
   // Chat is hidden: only what shown() gives is kept.
   void rest(double position, size_t most);
 

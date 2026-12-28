@@ -7,6 +7,7 @@
 #include "relay_install.h"
 #include "relay_sources.h"
 
+#include <array>
 #include <atomic>
 #include <deque>
 #include <mutex>
@@ -85,7 +86,8 @@ struct RelayLink::Shared {
   // another, so that the worker sees it.
   struct Chat {
     std::string id;
-    std::vector<ChatAnswer> answers;
+    ChatNews news;
+    std::array<std::optional<ChatPictureAsk>, kPictures> pictures;  // asked for and haven't come
   };
   std::shared_ptr<Chat> chat;
 

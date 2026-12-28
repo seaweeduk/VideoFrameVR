@@ -76,6 +76,7 @@ struct PanelItem {
   std::optional<PanelHover> hover;
   float opacity = 1;  // faded out toward 0
   float uv[4] = {0, 1, 0, 1};  // flat: the part of the texture shown, u0, u1, v0, v1
+  bool withNextFrame = false;  // what changes in it shows with the next frame drawn anyway
 };
 // Laser-coloured quads: the flat screen's corner handles.
 struct QuadsItem {

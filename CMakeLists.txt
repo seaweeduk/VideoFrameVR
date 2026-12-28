@@ -161,7 +161,9 @@ add_executable(videoframevr
   src/deo_protocol.cpp
   src/chat_grab.cpp
   src/chat_log.cpp
+  src/chat_motion.cpp
   src/chat_page.cpp
+  src/chat_pictures.cpp
   src/chat_tablet.cpp
   src/relay_link.cpp
   src/relay_worker.cpp
@@ -202,6 +204,7 @@ add_executable(videoframevr
   src/frame_reuse.cpp
   src/frame_grabber.cpp
   src/frame_scaler.cpp
+  src/png_image.cpp
   src/funscript.cpp
   src/gl_interop.cpp
   src/gpu_context.cpp

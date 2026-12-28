@@ -454,7 +454,7 @@ void RelayLink::startChat() {
   Running* running = std::get_if<Running>(&run_);
   if (!running) return;
   std::lock_guard lock(running->shared->mutex);
-  running->shared->chat = std::make_shared<Shared::Chat>(Shared::Chat{chat_, {}});
+  running->shared->chat = std::make_shared<Shared::Chat>(Shared::Chat{chat_, {}, {}});
   running->shared->wakeWorker();
 }
 
@@ -466,12 +466,24 @@ void RelayLink::stopChat() {
   running->shared->wakeWorker();
 }
 
-std::vector<ChatAnswer> RelayLink::takeChat() {
+void RelayLink::askPicture(const ChatPictureAsk& ask) {
+  Running* running = std::get_if<Running>(&run_);
+  if (!running) return;
+  std::lock_guard lock(running->shared->mutex);
+  if (!running->shared->chat) return;
+  auto& pictures = running->shared->chat->pictures;
+  const auto free = std::find(pictures.begin(), pictures.end(), std::nullopt);
+  if (free == pictures.end()) return;
+  *free = ask;
+  running->shared->wakeWorker();
+}
+
+RelayLink::ChatNews RelayLink::takeChat() {
   Running* running = std::get_if<Running>(&run_);
   if (!running) return {};
   std::lock_guard lock(running->shared->mutex);
   const auto& chat = running->shared->chat;
-  return chat ? std::exchange(chat->answers, {}) : std::vector<ChatAnswer>{};
+  return chat ? std::exchange(chat->news, {}) : ChatNews{};
 }
 
 bool RelayLink::tell(const Frame& frame) {

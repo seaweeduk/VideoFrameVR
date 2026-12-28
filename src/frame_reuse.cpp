@@ -274,6 +274,7 @@ FrameReuse::Reason comparePreview(const Eyes& eyes, const PreviewItem& a, const 
 
 // `image`: the drawn panel's canvas's, as it was then.
 FrameReuse::Reason comparePanel(const Eyes& eyes, const PanelItem& a, const PanelItem& d, VkImage image) {
+  if (a.withNextFrame && d.withNextFrame) return FrameReuse::Same;
   if (a.texture != d.texture || (a.texture ? a.texture->image : VK_NULL_HANDLE) != image ||
       a.opacity != d.opacity || !same(a.uv, d.uv, 4) || a.hover.has_value() != d.hover.has_value() ||
       (a.hover && !same(*a.hover, *d.hover)) || a.curved.has_value() != d.curved.has_value())

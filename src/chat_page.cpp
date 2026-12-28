@@ -9,6 +9,9 @@
 
 #include <pango/pangocairo.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <functional>
 #include <iterator>
 #include <utility>
@@ -17,6 +20,9 @@ namespace {
 
 constexpr float kScale = 1.75f;  // texture pixels in a layout pixel
 constexpr int kTextSize = 26;
+constexpr int kEmoteGap = 4;       // between lines with emotes
+constexpr int kWordSize = 16;      // an emote's, until its picture is there
+constexpr double kRemoved = 0.35;  // how much shows of a removed message's emotes
 constexpr double kPad = kit::kPanelInset + kit::kSpace;
 constexpr double kTop = kPad, kBottom = ChatPage::kHeight - kPad;
 constexpr double kMessageGap = 8;
@@ -39,6 +45,53 @@ Rgba nameColour(const ChatMessage& m) {
   return c;
 }
 
+// Where emotes stand in a line, in place of a kObject in the text.
+struct Room {
+  size_t at;     // in the text, bytes
+  int width;     // the widest one's, texture pixels
+  bool removed;  // with its message
+  const std::string* word;
+  struct Layer {
+    cairo_surface_t* picture;
+    std::shared_ptr<const ChatStrip> strip;  // null: it has none
+  };
+  std::vector<Layer> layers;  // over each other; none: the word, until they come
+};
+constexpr char kObject[] = "\ufffc";
+
+// Adds the message to the text, its emotes as rooms. One that can't be had is
+// text, and if it isn't over another, so are those over it.
+std::vector<Room> makeRooms(const ChatMessage& m, const ChatPictures::Used& pictures,
+                            const ChatMotion::Used& strips, std::string& text) {
+  std::vector<Room> rooms;
+  bool inRoom = false;  // the emote before
+  for (const ChatMessage::Part& part : m.parts) {
+    const auto found = pictures.find(part.picture);
+    cairo_surface_t* const picture = found == pictures.end() ? nullptr : found->second.get();
+    const int width = std::clamp(static_cast<int>(std::lround(ChatPictures::kHeight * part.shape)),
+                                 ChatPictures::kHeight / 4, ChatPictures::kMostWidth);
+    const auto strip = strips.find(part.picture);
+    const Room::Layer layer{picture, strip == strips.end() ? nullptr : strip->second};
+    if (part.over && inRoom) {
+      if (!picture && found != pictures.end()) {
+        text += part.text;
+        continue;
+      }
+      Room& room = rooms.back();
+      room.width = std::max(room.width, width);
+      if (picture && !room.layers.empty()) room.layers.push_back(layer);
+      continue;
+    }
+    inRoom = !part.over && !part.picture.empty() && (picture || found == pictures.end());
+    if (inRoom) {
+      Room& room = rooms.emplace_back(Room{text.size(), width, m.removed, &part.text, {}});
+      if (picture) room.layers.push_back(layer);
+    }
+    text += inRoom ? kObject : part.text;
+  }
+  return rooms;
+}
+
 PangoLayout* makeLayout(cairo_t* cr, const std::string& text, int size) {
   PangoLayout* layout = pango_cairo_create_layout(cr);
   PangoFontDescription* font = pango_font_description_from_string(kFont);
@@ -51,6 +104,90 @@ PangoLayout* makeLayout(cairo_t* cr, const std::string& text, int size) {
   pango_layout_set_height(layout, -kMessageLines);
   pango_layout_set_text(layout, text.data(), static_cast<int>(text.size()));
   return layout;
+}
+
+// An emote's place in its room, texture pixels: in the middle, and smaller if
+// it is wider, because the message can be wrong.
+struct Place {
+  double x, y, scale;
+};
+Place placeIn(const Room& room, double width, double height) {
+  const double scale = std::min(ChatPictures::kHeight / height, room.width / width);
+  return {std::floor((room.width - width * scale) / 2), (ChatPictures::kHeight - height * scale) / 2, scale};
+}
+
+// Draws a room at the current point, the line's baseline, up to the first
+// emote that moves. That one and those over it become panels.
+void drawRoom(cairo_t* cr, PangoAttrShape* shape, gboolean, gpointer data) {
+  const Room& room = *static_cast<const Room*>(shape->data);
+  std::vector<ChatPage::Panel>& panels = *static_cast<std::vector<ChatPage::Panel>*>(data);
+  double x, y;
+  cairo_get_current_point(cr, &x, &y);
+  cairo_save(cr);
+  // From here in texture pixels, on whole ones: the room, a picture high and
+  // in the middle of the line.
+  cairo_scale(cr, 1 / kScale, 1 / kScale);
+  const double middle = y + (shape->logical_rect.y + shape->logical_rect.height / 2.0) / PANGO_SCALE;
+  const double left = std::round(x * kScale), top = std::round(middle * kScale - ChatPictures::kHeight / 2.0);
+  cairo_translate(cr, left, top);
+  if (room.layers.empty()) {
+    PangoLayout* word = makeLayout(cr, *room.word, kWordSize * kScale);
+    pango_layout_set_width(word, room.width * PANGO_SCALE);
+    pango_layout_set_height(word, -1);
+    pango_layout_set_alignment(word, PANGO_ALIGN_CENTER);
+    int height = 0;
+    pango_layout_get_pixel_size(word, nullptr, &height);
+    cairo_move_to(cr, 0, (ChatPictures::kHeight - height) / 2);
+    setColor(cr, colours().textDim);
+    pango_cairo_show_layout(cr, word);
+    g_object_unref(word);
+  }
+  using Layer = Room::Layer;
+  auto moving = std::find_if(room.layers.begin(), room.layers.end(),
+                             [](const Layer& l) { return l.strip && l.strip->moves(); });
+  if (room.removed || panels.size() + (room.layers.end() - moving) > ChatPage::kPanels ||
+      !std::all_of(moving, room.layers.end(), [](const Layer& l) { return l.strip; }))
+    moving = room.layers.end();
+  for (auto layer = room.layers.begin(); layer != moving; ++layer) {
+    const Place place = placeIn(room, cairo_image_surface_get_width(layer->picture), ChatPictures::kHeight);
+    cairo_save(cr);
+    cairo_translate(cr, place.x, place.y);
+    cairo_scale(cr, place.scale, place.scale);
+    cairo_set_source_surface(cr, layer->picture, 0, 0);
+    if (place.scale == 1) cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_NEAREST);
+    cairo_paint_with_alpha(cr, room.removed ? kRemoved : 1);
+    cairo_restore(cr);
+  }
+  for (auto layer = moving; layer != room.layers.end(); ++layer) {
+    const ChatStrip& strip = *layer->strip;
+    const Place place = placeIn(room, strip.width, strip.height);
+    const double margin = ChatStrip::kMargin * place.scale;
+    const double pageWidth = ChatPage::kWidth * kScale, pageHeight = ChatPage::kHeight * kScale;
+    panels.push_back({layer->strip, static_cast<float>((left + place.x - margin) / pageWidth),
+                      static_cast<float>((top + place.y - margin) / pageHeight),
+                      static_cast<float>((strip.width * place.scale + 2 * margin) / pageWidth),
+                      static_cast<float>((strip.height * place.scale + 2 * margin) / pageHeight)});
+  }
+  cairo_restore(cr);
+}
+
+// Makes the text's rooms as high as its lines, a little apart from each other.
+void keepRooms(PangoLayout* layout, PangoAttrList* attributes, std::vector<Room>& rooms,
+               std::vector<ChatPage::Panel>& panels) {
+  if (rooms.empty()) return;
+  PangoContext* context = pango_layout_get_context(layout);
+  PangoFontMetrics* font = pango_context_get_metrics(context, pango_layout_get_font_description(layout), nullptr);
+  const int ascent = pango_font_metrics_get_ascent(font), descent = pango_font_metrics_get_descent(font);
+  pango_font_metrics_unref(font);
+  for (Room& room : rooms) {
+    const PangoRectangle box{0, -ascent, static_cast<int>(room.width / kScale * PANGO_SCALE), ascent + descent};
+    PangoAttribute* shape = pango_attr_shape_new_with_data(&box, &box, &room, nullptr, nullptr);
+    shape->start_index = static_cast<guint>(room.at);
+    shape->end_index = static_cast<guint>(room.at + std::strlen(kObject));
+    pango_attr_list_insert(attributes, shape);
+  }
+  pango_layout_set_spacing(layout, kEmoteGap * PANGO_SCALE);
+  pango_cairo_context_set_shape_renderer(context, drawRoom, &panels, nullptr);
 }
 
 // Draws it with its bottom there, if it fits whole, and frees it; its top.
@@ -83,19 +220,28 @@ ChatPage::~ChatPage() {
   thread_.join();
 }
 
-bool ChatPage::ready() {
-  if (!thread_.joinable()) return false;
+bool ChatPage::finish() {
   {
     std::lock_guard lock(mutex_);
-    if (step_ != Step::Drawn) return step_ == Step::Idle;
+    if (step_ != Step::Drawn) return false;
     step_ = Step::Idle;
   }
   canvas_.upload(0, -1, 0, -1, CairoCanvas::Show::WithNextFrame);
+  panels_ = std::move(drawnPanels_);
+  shown_ = drawnMessages_;
   return true;
 }
 
-void ChatPage::draw(std::vector<ChatMessage> messages, std::string sentence) {
+bool ChatPage::ready() {
+  std::lock_guard lock(mutex_);
+  return thread_.joinable() && step_ == Step::Idle;
+}
+
+void ChatPage::draw(std::vector<ChatMessage> messages, ChatPictures::Used pictures, ChatMotion::Used strips,
+                    std::string sentence) {
   messages_ = std::move(messages);
+  pictures_ = std::move(pictures);
+  strips_ = std::move(strips);
   sentence_ = std::move(sentence);
   {
     std::lock_guard lock(mutex_);
@@ -124,16 +270,23 @@ void ChatPage::drawPage() {
               kHeight - 2 * kit::kPanelInset, kit::kPanelCorner);
   setColor(cr, colours().panel);
   cairo_fill(cr);
+  drawnPanels_.clear();
+  drawnMessages_ = 0;
   double bottom = kBottom;
   if (!sentence_.empty())
     bottom = show(cr, makeLayout(cr, sentence_, kit::kGroupTitleSize), colours().textDim, bottom) - kMessageGap;
-  for (auto m = messages_.rbegin(); m != messages_.rend() && bottom > kTop; ++m)
-    bottom = drawMessage(*m, bottom) - kMessageGap;
+  for (auto m = messages_.rbegin(); m != messages_.rend() && bottom > kTop; ++m) {
+    const double top = drawMessage(*m, bottom);
+    if (top >= kTop) ++drawnMessages_;
+    bottom = top - kMessageGap;
+  }
 }
 
 double ChatPage::drawMessage(const ChatMessage& m, double bottom) {
   const std::string name = m.name + ": ";
-  PangoLayout* layout = makeLayout(canvas_.cr(), name + m.text, kTextSize);
+  std::string text = name;
+  std::vector<Room> rooms = makeRooms(m, pictures_, strips_, text);
+  PangoLayout* layout = makeLayout(canvas_.cr(), text, kTextSize);
   const Rgba colour = nameColour(m);
   const auto part = [](double value) { return static_cast<guint16>(value * 65535); };
   PangoAttribute* const named[] = {pango_attr_foreground_new(part(colour.r), part(colour.g), part(colour.b)),
@@ -145,6 +298,7 @@ double ChatPage::drawMessage(const ChatMessage& m, double bottom) {
   }
   pango_attr_list_insert(attributes, pango_attr_insert_hyphens_new(FALSE));  // none in a broken link
   if (m.removed) pango_attr_list_insert(attributes, pango_attr_strikethrough_new(TRUE));
+  keepRooms(layout, attributes, rooms, drawnPanels_);
   pango_layout_set_attributes(layout, attributes);
   pango_attr_list_unref(attributes);
   return show(canvas_.cr(), layout, m.removed ? colours().textDim : colours().text, bottom);

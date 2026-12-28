@@ -4,6 +4,7 @@
 #pragma once
 
 #include "chat_log.h"
+#include "chat_pictures.h"
 #include "decodes.h"
 #include "deovr_details.h"
 #include "relay_browse.h"
@@ -185,7 +186,14 @@ class RelayLink {
   // after a reconnect.
   void startChat();
   void stopChat();
-  std::vector<ChatAnswer> takeChat();  // what came since the last call
+  // Asks for a picture in it. At most kPictures at a time.
+  static constexpr size_t kPictures = 3;
+  void askPicture(const ChatPictureAsk& ask);
+  struct ChatNews {
+    std::vector<ChatAnswer> answers;
+    std::vector<ChatPictureAnswer> pictures;
+  };
+  ChatNews takeChat();  // what came since the last call
   // A quiet notice to show once (pairing is needed again); empty if none.
   std::string takeSaid() { return std::exchange(said_, {}); }
 

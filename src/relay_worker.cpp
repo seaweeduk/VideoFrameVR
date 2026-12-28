@@ -86,6 +86,7 @@ constexpr long kDetailsTimeoutMs = 30000;     // Relay finds the stream while as
 constexpr size_t kMaxMessage = 64 << 10;
 constexpr size_t kMaxDetails = 4 << 20;
 constexpr long kListsTimeoutMs = 15000;
+constexpr long kPictureTimeoutMs = 20000;     // Relay fetches it while asked
 constexpr auto kListsAgain = seconds(10);     // lists that couldn't be read, asked again while shown
 
 std::string lower(std::string text) {
@@ -524,11 +525,17 @@ class Socket {
 // (Multi), with its token: its body up to `most` bytes, and its ETag.
 class Request {
  public:
-  explicit Request(CURLM* multi) : multi_(multi) {}
-  ~Request() { cancel(); }
+  // One that `keeps` leaves its connection open for its next request, until close().
+  explicit Request(CURLM* multi, bool keeps = false) : multi_(multi), keeps_(keeps) {}
+  ~Request() { close(); }
   Request(const Request&) = delete;
   Request& operator=(const Request&) = delete;
   bool busy() const { return easy_ != nullptr; }
+  void close() {
+    cancel();
+    if (kept_) curl_share_cleanup(kept_);
+    kept_ = nullptr;
+  }
   void cancel() {
     if (!easy_) return;
     curl_multi_remove_handle(multi_, easy_);
@@ -548,6 +555,12 @@ class Request {
     if (!easy_) return;
     peer_ = target.pc;
     if (url.rfind(target.origin() + "/", 0) != 0 || (peer_ && !peer_->configure(easy_))) return cancel();
+    if (keeps_) {
+      if (!kept_ && (kept_ = curl_share_init()))
+        curl_share_setopt(kept_, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
+      curl_easy_setopt(easy_, CURLOPT_SHARE, kept_);
+      curl_easy_setopt(easy_, CURLOPT_FRESH_CONNECT, 0L);  // it holds only this PC's
+    }
     body_.clear();
     etag_.clear();
     encoded_ = false;
@@ -588,12 +601,18 @@ class Request {
     CURLcode result;
     long status;
     std::string body, etag;
+    std::string frames, step;  // of a chat picture
   };
   // The answer once it has come.
   std::optional<Answer> take() {
     if (!easy_ || !ended_) return std::nullopt;
-    Answer a{*ended_, 0, std::move(body_), std::move(etag_)};
+    Answer a{*ended_, 0, std::move(body_), std::move(etag_), {}, {}};
     curl_easy_getinfo(easy_, CURLINFO_RESPONSE_CODE, &a.status);
+    curl_header* found;
+    if (curl_easy_header(easy_, "X-VideoFrameVR-Frames", 0, CURLH_HEADER, -1, &found) == CURLHE_OK)
+      a.frames = found->value;
+    if (curl_easy_header(easy_, "X-VideoFrameVR-Step", 0, CURLH_HEADER, -1, &found) == CURLHE_OK)
+      a.step = found->value;
     if (post_ && a.status == 200) {
       char* type = nullptr;
       curl_easy_getinfo(easy_, CURLINFO_CONTENT_TYPE, &type);
@@ -625,6 +644,8 @@ class Request {
     return size * count;
   }
   CURLM* multi_;
+  const bool keeps_;
+  CURLSH* kept_ = nullptr;  // its open connection
   CURL* easy_ = nullptr;
   curl_slist* headers_ = nullptr;
   std::string body_, etag_;
@@ -805,6 +826,7 @@ class Worker {
   void listsSaid(const Linked& l, std::optional<uint64_t> revision);  // ready, paired, a lists push
   void listsDropped();  // the connection's gone: what was being read is stale
   void clearLists();
+  void readPictures(const Linked& l);
   void publishLists();
   void browse(Clock::time_point now);
   void serve(Linked& l, Clock::time_point now);
@@ -848,6 +870,13 @@ class Worker {
 
   Request listsGet_{multi_.handle}, subscriptionPost_{multi_.handle};
   Request browsePost_{multi_.handle};
+  struct PictureGet {
+    Request get;
+    ChatPictureAsk ask;
+  };
+  std::array<PictureGet, RelayLink::kPictures> pictures_{  // of Linked::chat
+      PictureGet{Request{multi_.handle, true}, {}}, PictureGet{Request{multi_.handle, true}, {}},
+      PictureGet{Request{multi_.handle, true}, {}}};
   RelayBrowse pages_;
   uint64_t posted_ = 0;
   SubscriptionSync sync_;
@@ -929,6 +958,7 @@ void Worker::post(RelayLink::Event event) {
 
 void Worker::disconnect() {
   subscriptionPost_.cancel();
+  for (PictureGet& p : pictures_) p.get.close();
   sync_ = {};
   socket_.close();
   check_.cancel();
@@ -944,7 +974,7 @@ void Worker::disconnect() {
   s_.navigation.clear();
   s_.played.reset();
   s_.press.reset();
-  if (s_.chat) s_.chat->answers.push_back({ChatState{ChatState::Link::Waiting, {}}, false, {}, {}});
+  if (s_.chat) s_.chat->news.answers.push_back({ChatState{ChatState::Link::Waiting, {}}, false, {}, {}});
 }
 
 void Worker::select(const std::string& id) {
@@ -1510,7 +1540,7 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
   } else if (type == "chat") {
     ChatAnswer answer = readChatAnswer(m);
     std::lock_guard lock(s_.mutex);
-    if (l.chat && l.chat->id == text(m, "id")) l.chat->answers.push_back(std::move(answer));
+    if (l.chat && l.chat->id == text(m, "id")) l.chat->news.answers.push_back(std::move(answer));
   }
   // Anything else: not for this version.
 }
@@ -1738,6 +1768,30 @@ void Worker::publishLists() {
   s_.lists = {reading, pages_.view()};
 }
 
+// Chat's pictures: what came is read here, and those wanted are asked for.
+void Worker::readPictures(const Linked& l) {
+  for (size_t i = 0; i < pictures_.size(); ++i) {
+    PictureGet& p = pictures_[i];
+    if (const auto a = p.get.take()) {
+      const bool came = a->result == CURLE_OK && a->status == 200;
+      ChatPictureAnswer answer = readChatPicture(p.ask, came ? a->body : "", a->frames, a->step);
+      std::lock_guard lock(s_.mutex);
+      l.chat->news.pictures.push_back(std::move(answer));
+      l.chat->pictures[i].reset();
+    }
+    if (p.get.busy()) continue;
+    std::optional<ChatPictureAsk> wanted;
+    {
+      std::lock_guard lock(s_.mutex);
+      wanted = l.chat->pictures[i];
+    }
+    if (const auto* key = token(l); key && wanted) {
+      p.ask = std::move(*wanted);
+      p.get.ask(l.target, l.target.origin() + p.ask.path(), *key, kPictureTimeoutMs, ChatPictures::kMostBytes);
+    }
+  }
+}
+
 void Worker::sendStatus(Linked& l) {
   std::string packet;
   {
@@ -1783,6 +1837,7 @@ void Worker::serve(Linked& l, Clock::time_point now) {
       // sent right after, would end it.
       if (s_.chat != l.chat && (!s_.chat || s_.chat->id == s_.report.id)) {
         l.chat = s_.chat;
+        for (PictureGet& p : pictures_) p.get.cancel();
         chat["type"] = "chat";
         if (l.chat) chat["id"] = l.chat->id;
         sendAt_ = now;
@@ -1809,7 +1864,8 @@ void Worker::serve(Linked& l, Clock::time_point now) {
         if (fresh_.get().busy()) refreshing_ = std::move(refresh);
       }
     }
-    multi_.perform(socket_, {&details_.get(), &listsGet_, &fresh_.get(), &subscriptionPost_, &browsePost_});
+    multi_.perform(socket_, {&details_.get(), &listsGet_, &fresh_.get(), &subscriptionPost_, &browsePost_,
+                             &pictures_[0].get, &pictures_[1].get, &pictures_[2].get});
     if (refreshing_) {
       if (auto answer = fresh_.take(kIssuerPrefix + l.target.id, s_.decodes.codecs)) {
         auto* video = std::get_if<OpenRequest>(&answer->details);
@@ -1828,6 +1884,7 @@ void Worker::serve(Linked& l, Clock::time_point now) {
     takeLists(now);
     readLists(l, now);
     browsePage(l, now);
+    if (l.chat) readPictures(l);
   }
 }
 

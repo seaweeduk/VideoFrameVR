@@ -19,6 +19,7 @@
 namespace {
 
 constexpr double kRedraw = 0.25;  // seconds between two drawings, at least
+constexpr double kSoon = 5;       // seconds ahead that emotes are asked for, as far as Relay sends
 
 constexpr float kDegrees = kPi / 180;
 // Its first place: this wide and this far away (metres). From the line to
@@ -119,23 +120,104 @@ void ChatTablet::update(const Frame& frame) {
     relay_.stopChat();
     if (shown->grab.hand()) remember(*shown->place);
     shown->log.rest(frame.position, ChatPage::kMessages);
-    state_ = Hidden{std::move(shown->video), std::move(shown->log)};
+    state_ = Hidden{std::move(shown->video), std::move(shown->log), std::move(shown->pictures)};
     shown = nullptr;
   }
   if (Hidden* hidden = std::get_if<Hidden>(&state_)) {
-    if (hidden->video != relay_.chat()) *hidden = {relay_.chat(), {}};
+    if (hidden->video != relay_.chat()) *hidden = {relay_.chat(), {}, {}};
     if (!wanted) return;
     Hidden was = std::move(*hidden);
     shown = &state_.emplace<Shown>(uploader_, std::move(was));
     relay_.startChat();
   }
-  for (ChatAnswer& answer : relay_.takeChat()) shown->log.take(std::move(answer));
-  if (!shown->page.ready() || !shown->inView || frame.now < shown->drawAt || !shown->log.changed(frame.position))
-    return;
+  if (frame.moving) shown->clock += frame.now - shown->clockAt;
+  shown->clockAt = frame.now;
+  const bool came = shown->take(relay_, frame);
+  if (std::exchange(shown->newPage, false) || came) shown->ask(relay_, frame);
+  if (!shown->inView || frame.now < shown->drawAt || !shown->page.ready()) return;
+  const bool linesMove = shown->log.changed(frame.position);
+  if (!linesMove && !shown->pictures.changed() && !shown->motion.changed()) return;
   shown->drawAt = frame.now + kRedraw;
   std::vector<ChatMessage> messages = shown->log.shown(frame.position, ChatPage::kMessages);
   std::string below = sentence(shown->log.state(), messages.empty());
-  shown->page.draw(std::move(messages), std::move(below));
+  ChatPictures::Used pictures = shown->pictures.use(messages, linesMove);
+  ChatMotion::Used strips = shown->motion.use(messages, pictures);
+  shown->page.draw(std::move(messages), std::move(pictures), std::move(strips), std::move(below));
+}
+
+void ChatTablet::showPage() {
+  Shown* shown = std::get_if<Shown>(&state_);
+  if (shown && shown->page.finish()) shown->newPage = true;
+}
+
+bool ChatTablet::Shown::take(RelayLink& relay, const Frame& frame) {
+  RelayLink::ChatNews news = relay.takeChat();
+  if (news.answers.empty() && news.pictures.empty()) return false;
+  for (ChatAnswer& answer : news.answers) {
+    pictures.renew(answer.messages, frame.now);
+    log.take(std::move(answer));
+  }
+  for (ChatPictureAnswer& answer : news.pictures) {
+    if (answer.ask.moving) {
+      motion.take(answer, frame.now);
+      movingAsked = false;
+    } else {
+      stillAsked.erase(std::remove(stillAsked.begin(), stillAsked.end(), answer.ask.key), stillAsked.end());
+      pictures.take(answer.ask.key, std::move(answer.picture), frame.now);
+    }
+  }
+  return true;
+}
+
+// For those on the tablet and those that soon will be. Frames only for those
+// that will move there, one emote after another, as Relay makes them.
+void ChatTablet::Shown::ask(RelayLink& relay, const Frame& frame) {
+  std::vector<const ChatMessage::Part*> moving;
+  const auto add = [&](const ChatMessage& m, size_t& panels) {
+    for (const ChatMessage::Part& part : m.parts) {
+      if (part.picture.empty()) continue;
+      if (stillAsked.size() + 1 < RelayLink::kPictures && pictures.wanted(part.picture) &&
+          std::find(stillAsked.begin(), stillAsked.end(), part.picture) == stillAsked.end()) {
+        relay.askPicture({part.picture});
+        stillAsked.push_back(part.picture);
+      }
+      if (!part.moves || m.removed || panels == 0 || !motion.mayMove(part.picture)) continue;
+      --panels;
+      if (pictures.has(part.picture)) moving.push_back(&part);
+    }
+  };
+  const auto shown = log.newest(frame.position, ChatPage::kMessages);
+  size_t panels = ChatPage::kPanels, none = 0;
+  for (size_t i = 0; i < shown.size(); ++i) add(*shown[i], i < page.messages() ? panels : none);
+  for (const ChatMessage* m : log.soon(frame.position, kSoon)) {
+    panels = ChatPage::kPanels;  // it will be the newest
+    add(*m, panels);
+  }
+  if (movingAsked) return;
+  if (std::string key = motion.next(moving, frame.now); !key.empty()) {
+    relay.askPicture({std::move(key), true});
+    movingAsked = true;
+  }
+}
+
+// Always as many once an emote has moved, so that one more or less isn't a
+// reason to draw a frame.
+void ChatTablet::Shown::addEmotes(FrameScene& scene) const {
+  if (!motion.any()) return;
+  const std::vector<ChatPage::Panel>& panels = page.panels();
+  for (size_t i = 0; i < ChatPage::kPanels; ++i) {
+    PanelItem item;
+    item.withNextFrame = true;
+    if (i < panels.size()) {
+      const ChatPage::Panel& p = panels[i];
+      item.texture = p.strip->canvas.texture();
+      p.strip->at(clock, item.uv[2], item.uv[3]);
+      const Vec3 middle{(p.x + p.width / 2 - 0.5f) * place->width, (0.5f - p.y - p.height / 2) * place->height(), 0};
+      item.model = place->pose * translation(middle) *
+                   scaling(p.width * place->width, p.height * place->height(), 1);
+    }
+    scene.overlays.push_back(item);
+  }
 }
 
 void ChatTablet::fill(MenuView& view) const {
@@ -207,5 +289,6 @@ void ChatTablet::addTo(FrameScene& scene, const Viewer& viewer) {
   item.texture = shown->page.texture();
   item.model = place->pose * scaling(place->width, place->height(), 1);
   scene.overlays.push_back(item);
+  shown->addEmotes(scene);
   if (shown->grab.hand()) scene.overlays.push_back(outlineOf(*place));
 }

@@ -23,16 +23,23 @@ constexpr size_t kHeld = 1000;  // messages
 constexpr size_t kMaxId = 128;  // bytes
 constexpr size_t kMaxName = 100, kMaxText = 500, kMaxSentence = 200;  // characters
 constexpr size_t kMaxParts = 100;
+constexpr size_t kMaxKey = 100;    // of a picture, bytes
+constexpr double kMaxSide = 4096;  // ... pixels
 constexpr int kMaxMarks = 3;  // on one letter
 
-// The text without what could hide or reorder what is around it, break the
-// line or pile marks over the lines above, at most `most` characters.
-// JSON's strings are valid UTF-8.
-std::string clean(const std::string& text, size_t most) {
+// Texts that are shown in a row, without what could hide or reorder what is
+// around it, break the line or pile marks over the lines above, at most `left`
+// characters in all. JSON's strings are valid UTF-8.
+struct Cleaner {
+  size_t left;
+  int marks = 0;
+  std::string operator()(const std::string& text);
+};
+
+std::string Cleaner::operator()(const std::string& text) {
   constexpr gunichar kNonJoiner = 0x200c, kJoiner = 0x200d;  // scripts and emoji need them
   std::string out;
-  int marks = 0;
-  for (const char *p = text.data(), *end = p + text.size(); p < end && most > 0; p = g_utf8_next_char(p)) {
+  for (const char *p = text.data(), *end = p + text.size(); p < end && left > 0; p = g_utf8_next_char(p)) {
     const gunichar c = g_utf8_get_char(p);
     const bool joiner = c == kNonJoiner || c == kJoiner;
     switch (g_unichar_type(c)) {
@@ -50,7 +57,7 @@ std::string clean(const std::string& text, size_t most) {
       default: marks = 0;  // not after a joiner: marks go on piling up
     }
     out.append(p, g_utf8_next_char(p) - p);
-    --most;
+    --left;
   }
   return out;
 }
@@ -62,15 +69,34 @@ std::optional<uint32_t> readColour(const std::string& text) {
   return rgb;
 }
 
+ChatMessage::Part readPart(const json& part, Cleaner& clean) {
+  if (part.is_string()) return {clean(part.get<std::string>())};
+  ChatMessage::Part p{clean(text(part, "text"))};  // all there is of a newer kind
+  const std::string key = text(part, "picture");
+  const double w = server_json::number<double>(part, "w"), h = server_json::number<double>(part, "h");
+  const auto plain = [](char c) { return g_ascii_isalnum(c) || c == '.' || c == '_' || c == '-'; };
+  if (key.size() > kMaxKey || !std::all_of(key.begin(), key.end(), plain) || !(w >= 1 && w <= kMaxSide) ||
+      !(h >= 1 && h <= kMaxSide)) return p;
+  p.picture = key;
+  p.shape = w / h;
+  p.moves = server_json::flag(part, "moves");
+  return p;
+}
+
 std::optional<ChatMessage> readMessage(const json& row) {
-  ChatMessage m{text(row, "id"), text(row, "user"), clean(text(row, "name"), kMaxName), {},
+  ChatMessage m{text(row, "id"), text(row, "user"), Cleaner{kMaxName}(text(row, "name")), {},
                 readColour(text(row, "colour")), server_json::number<double>(row, "at", NAN)};
   const json& parts = array(row, "parts");
   if (m.id.size() > kMaxId || m.user.size() > kMaxId || !std::isfinite(m.at) || parts.size() > kMaxParts) return {};
-  // A picture, or a part of a newer kind, shows the words it stands for.
-  for (const json& part : parts) m.text += part.is_string() ? part.get<std::string>() : text(part, "text");
-  m.text = clean(m.text, kMaxText);
-  if (m.name.empty() || m.text.empty()) return {};
+  Cleaner clean{kMaxText};
+  for (const json& row : parts) {
+    ChatMessage::Part part = readPart(row, clean);
+    if (part.text.empty()) continue;
+    part.over = !part.picture.empty() && server_json::flag(row, "over") && !m.parts.empty() &&
+                !m.parts.back().picture.empty();
+    m.parts.push_back(std::move(part));
+  }
+  if (m.name.empty() || m.parts.empty()) return {};
   return m;
 }
 
@@ -80,7 +106,7 @@ std::optional<ChatState> readState(const json& message) {
       {"connecting", Link::Connecting}, {"ready", Link::Ready}, {"waiting", Link::Waiting}, {"none", Link::None}};
   const std::string state = text(message, "state");
   for (const auto& [name, link] : kNames)
-    if (state == name) return ChatState{link, clean(text(message, "text"), kMaxSentence)};
+    if (state == name) return ChatState{link, Cleaner{kMaxSentence}(text(message, "text"))};
   return {};
 }
 
@@ -135,6 +161,23 @@ std::vector<ChatMessage> ChatLog::shown(double position, size_t most) {
   const size_t kept = std::min(earlier_.size(), most - out.size());
   earlier_.erase(earlier_.begin(), earlier_.end() - static_cast<std::ptrdiff_t>(kept));
   out.insert(out.begin(), earlier_.begin(), earlier_.end());
+  return out;
+}
+
+std::vector<const ChatMessage*> ChatLog::newest(double position, size_t most) const {
+  std::vector<const ChatMessage*> out;
+  const auto add = [&](const ChatMessage& m) {
+    if (out.size() < most) out.push_back(&m);
+  };
+  std::for_each(messages_.rend() - static_cast<std::ptrdiff_t>(due(position)), messages_.rend(), add);
+  std::for_each(earlier_.rbegin(), earlier_.rend(), add);
+  return out;
+}
+
+std::vector<const ChatMessage*> ChatLog::soon(double position, double seconds) const {
+  std::vector<const ChatMessage*> out;
+  for (size_t i = due(position), end = due(position + seconds); i < end; ++i)
+    out.push_back(&messages_[i]);
   return out;
 }
 

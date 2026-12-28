@@ -176,7 +176,7 @@ bool FrameLoop::poll() {
   relay.update({settings.relay, told, session.title(), refuse, player.decodes(),
                 panel.open && menu.relaySettingsShown(), panel.open && menu.relayShown(),
                 menu.setupRunning() && !appLock.locked(), settings.sponsorBlock.enabled}, inbox);
-  chatTablet.update({glfwGetTime(), told.position,
+  chatTablet.update({glfwGetTime(), told.position, told.moving && !told.buffering,
                      !refuse && xr.isVisible() && !player.asleep() && xr.userPresence() != Presence::TakenOff});
   // Pairing needed again: said once, unless Settings shows it.
   if (std::string said = relay.takeSaid(); !said.empty() && !refuse && !(panel.open && menu.settingsShown()))
@@ -276,6 +276,7 @@ bool FrameLoop::startFrame() {
   // iteration is shown from this headset frame on.
   player.showRendered();
   drawFrameAhead();
+  chatTablet.showPage();
   // Frame's Q10C conversion is asynchronous GPU work, independent of the
   // head pose. Submit it before the runtime wait so it can finish while
   // SteamVR paces the frame, rather than consuming the eye-render deadline.

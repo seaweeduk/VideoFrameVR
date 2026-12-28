@@ -26,8 +26,8 @@ struct Settings;
 // (Settings::chat) and Relay has chat for the video. It is low and to the
 // right of the picture until a hand picks it up (ChatGrab) and leaves it
 // elsewhere, which is remembered (Settings::chatPlace). Hidden, there is no
-// thread, no picture and nothing asked of Relay, only the lines that showed,
-// to be there at once. Main thread only.
+// thread, no picture and nothing asked of Relay, only the lines that showed
+// and the emotes, to be there at once. Main thread only.
 class ChatTablet {
  public:
   ChatTablet(Settings& settings, RelayLink& relay, Uploader& uploader)
@@ -39,6 +39,7 @@ class ChatTablet {
   struct Frame {
     double now;
     double position;  // the video's
+    bool moving;      // ... and it goes on now
     bool allowed;     // the headset is worn and awake; neither setup nor the app lock shows
   };
   // Each frame, after RelayLink's.
@@ -59,19 +60,32 @@ class ChatTablet {
     const EyeMatrices* eyes;
     int eyeCount;
   };
+  // The page drawn meanwhile. Its emotes move to new places with it, so the
+  // scene must be built anew before anything is drawn.
+  void showPage();
   void addTo(FrameScene& scene, const Viewer& viewer);
 
  private:
   struct Hidden {
     std::string video;
     ChatLog log;
+    ChatPictures pictures;
   };
   struct Shown {
     Shown(Uploader& uploader, Hidden was)
-        : video(std::move(was.video)), log(std::move(was.log)), page(uploader) {}
+        : video(std::move(was.video)), log(std::move(was.log)), pictures(std::move(was.pictures)),
+          motion(uploader), page(uploader) {}
     std::string video;  // whose chat it is
     ChatLog log;
+    ChatPictures pictures;
+    ChatMotion motion;
+    // Asked for and haven't come: emotes standing still, and one's frames.
+    std::vector<std::string> stillAsked;
+    bool movingAsked = false;
+    // What the emotes move by: goes on only while the video does.
+    double clock = 0, clockAt = 0;
     ChatPage page;
+    bool newPage = false;  // since the last ask()
     double drawAt = 0;  // not again before
     std::optional<ChatPlace> place;
     // At its first place: the picture that is by. Another one moves it.
@@ -86,6 +100,10 @@ class ChatTablet {
     std::optional<Picture> placedBy;
     ChatGrab grab;
     bool inView = false;
+
+    bool take(RelayLink& relay, const Frame& frame);  // what came; false: nothing
+    void ask(RelayLink& relay, const Frame& frame);   // for emotes
+    void addEmotes(FrameScene& scene) const;
   };
   void remember(const ChatPlace& place);
 
