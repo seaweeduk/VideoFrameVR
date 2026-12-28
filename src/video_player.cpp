@@ -491,6 +491,9 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   // SteamVR and Steam share, it is smaller: 384 MiB is still about 40 s of
   // 80 Mbit/s 8K (1.5 GiB was over 2 minutes).
   mpv_set_option_string(mpv_, "cache", "yes");
+  // The system keeps a volume, mute and output for each name. mpv's own would
+  // share them with every other mpv.
+  mpv_set_option_string(mpv_, "audio-client-name", "VideoFrameVR");
   // The volume goes up to the highest the user chose (Sound), at most this.
   mpv_set_option_string(mpv_, "volume-max", std::to_string(value_range::kVolume.most).c_str());
   mpv_set_option_string(mpv_, "demuxer-max-bytes", kStandaloneHeadset ? "384MiB" : "1536MiB");
@@ -2186,6 +2189,7 @@ void VideoPlayer::onGetPropertyReply(const mpv_event* ev) {
         const bool hasVideo = std::any_of(tracks.begin(), tracks.end(),
                                           [](const Track& t) { return t.type == "video"; });
         failOpening(hasVideo ? Failure::Error : Failure::NotVideo);
+        if (!hasVideo) command("stop");  // its sound would play on
       }
       // A disc's main video, never a 3D disc's second view (mpv may
       // list both when they share a transport stream).
