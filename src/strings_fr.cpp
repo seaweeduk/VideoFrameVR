@@ -14,6 +14,12 @@ Strings frenchStrings(const Strings& english) {
   s.skipCredits = "Passer le générique";
   s.skipMuted = "Passer la partie sans son";
   s.twitchMuted = "Passages sans son sur Twitch";
+  s.chat.show = "Afficher le chat";
+  s.chat.hide = "Masquer le chat";
+  s.chat.connecting = "Connexion au chat …";
+  s.chat.waiting = "Chat inaccessible. Nouvel essai …";
+  s.chat.none = "Pas de chat pour cette vidéo";
+  s.chat.empty = "Les nouveaux messages s’affichent ici.";
   s.skipFloating = "Message flottant";
   s.skipFloatingHint = "Un message s’affiche pendant 8 secondes au maximum. Pour passer la séquence, utilisez le bouton de la barre de lecture.";
   s.skipBar = "Barre de lecture uniquement";
@@ -1866,6 +1872,8 @@ Strings frenchStrings(const Strings& english) {
   s.jobs.previousChapter = "Chapitre précédent";
   s.jobs.nextChapter = "Chapitre suivant";
   s.jobs.skipSection = "Passer le segment";
+  s.jobs.chat = "Chat oui/non";
+  s.jobs.chatBring = "Ramener le chat";
   s.jobs.fromStart = "Depuis le début";
   s.jobs.loopPart = "Boucler un passage";
   s.jobs.scripts = "Funscripts oui/non";

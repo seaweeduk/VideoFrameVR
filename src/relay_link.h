@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "chat_log.h"
 #include "decodes.h"
 #include "deovr_details.h"
 #include "relay_browse.h"
@@ -178,6 +179,13 @@ class RelayLink {
   // Why the video Relay opened can't be played, while it shows
   // (nothing else open); empty if none.
   const std::string& unplayable() const { return unplayableShown_; }
+  // The key of the open video if Relay has chat for it; empty if not.
+  const std::string& chat() const { return chat_; }
+  // Asks for that chat, from now or anew, until stopChat(); again by itself
+  // after a reconnect.
+  void startChat();
+  void stopChat();
+  std::vector<ChatAnswer> takeChat();  // what came since the last call
   // A quiet notice to show once (pairing is needed again); empty if none.
   std::string takeSaid() { return std::exchange(said_, {}); }
 
@@ -261,8 +269,10 @@ class RelayLink {
   struct Asked {
     std::string request, path;
     std::string source, category;
+    bool chat = false;
   };
   std::optional<Asked> opened_;
+  std::string chat_;
   // The last open or control refused: told Relay until another
   // video opens (a lock's, until the lock ends). Its sentence shows until
   // then, or for a while with nothing open.

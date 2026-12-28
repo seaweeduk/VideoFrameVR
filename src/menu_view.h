@@ -226,6 +226,7 @@ struct MenuViewLayout {
   bool relay = false;          // VideoFrameVR Relay (Settings::relay) ...
   RelayStatus relayStatus;  // ... and where the link stands
   SkipMode twitchMuted = SkipMode::Floating;
+  std::optional<bool> chat;  // shown or hidden; absent unless Relay has chat for what is open
   SponsorSettings sponsorBlock;
   AppLockView appLock;          // the app lock: a PIN set, what its page asks for (app_lock.h)
   std::string downloadsTo;      // Settings::downloadsTo
@@ -257,7 +258,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                 relayStatus, twitchMuted, sponsorBlock, appLock,
+                 relayStatus, twitchMuted, chat, sponsorBlock, appLock,
                  downloadsTo, deletable, skip, timeline, otherServers] = v;
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
@@ -274,7 +275,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                    relayStatus, twitchMuted, sponsorBlock, appLock,
+                    relayStatus, twitchMuted, chat, sponsorBlock, appLock,
                     downloadsTo, deletable, skip, timeline, *otherServers);
   };
   return fields(a) == fields(b);

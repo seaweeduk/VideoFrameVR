@@ -6,6 +6,7 @@
 #include "accent.h"
 #include "app_lock.h"
 #include "autofocus.h"
+#include "chat_tablet.h"
 #include "relay_link.h"
 #include "controller_state.h"
 #include "controller_view.h"
@@ -356,6 +357,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   subtitlesFrame.loading = loading;
   subtitlesFrame.picture = videoImage && !photo;
   subtitles.addTo(scene, subtitlesFrame);
+  if (pictureOpen) chatTablet.addTo(scene, {headValid, headPos, headRot, &xr.eye(0), xr.eyeCount()});
   // Why a video Relay opened can't be played, in its words, as a
   // failed open's reason shows.
   const std::string& unplayable = relay.unplayable();

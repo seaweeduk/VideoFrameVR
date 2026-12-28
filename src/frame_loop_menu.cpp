@@ -6,6 +6,7 @@
 #include "app_dirs.h"
 #include "app_lock.h"
 #include "autofocus.h"
+#include "chat_tablet.h"
 #include "control_map.h"
 #include "controller_guide.h"
 #include "controller_state.h"
@@ -138,6 +139,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.scriptStatus = scripts.status();
   deoRemote.fill(view);
   relay.fill(view);
+  chatTablet.fill(view);
   movieTv.fill(view);
   view.opening = opening() && !appLock.locked() && !menu.setupRunning();
   appLock.fill(view);

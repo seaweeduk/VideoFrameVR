@@ -171,6 +171,7 @@ std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const s
   }
   if (const auto resume = own.find("resume"); resume != own.end() && resume->is_boolean()) r.resume = resume->get<bool>();
   r.live = live(details);
+  if (const auto chat = own.find("chat"); chat != own.end()) r.chat = *chat == 1;
   if (const auto fallback = own.find("audioFallback"); fallback != own.end())
     r.audioFallback = *fallback == true;
   if (!r.live) r.timeline = markers(own, sponsorBlock);

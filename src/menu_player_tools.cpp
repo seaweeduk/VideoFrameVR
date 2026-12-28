@@ -463,6 +463,8 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
   listTool(Icon::StreamQuality, quality, Dropdown::StreamQuality);
   listTool(Icon::Audio, tracks.audio, Dropdown::Audio);
   listTool(Icon::Subtitles, tracks.subtitle, Dropdown::Subtitles);
+  if (const auto chat = view_.chat)
+    x += strip.round(x, Icon::Chat, *chat ? t.chat.hide : t.chat.show, command(MenuCommand::ToggleChat), *chat).w + gap;
   if (chapters)
     listTool(Icon::Chapters,
              std::string(t.chapter) + " " + std::to_string(std::max(0, p.chapter) + 1) + "/" +

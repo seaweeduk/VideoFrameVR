@@ -6,6 +6,7 @@
 #include "autofocus.h"
 #include "bars_probe.h"
 #include "button_jobs.h"
+#include "chat_tablet.h"
 #include "command_inbox.h"
 #include "control_socket.h"
 #include "controller_view.h"
@@ -146,7 +147,8 @@ void printControls() {
       "                 180°/360°: move toward or away from the picture (also while dragging);\n"
       "                 with a grip held, up/down and left/right move the viewpoint up, down\n"
       "                 and sideways (no seek)\n"
-      "  Grip           hold on the menu to move it\n"
+      "  Grip           hold on the menu to move it, on chat's tablet to pick it up\n"
+      "                 (then stick up/down: its size, left/right: its distance)\n"
       "  Gestures       hold and twist the wrist (change them in Settings > Controls):\n"
       "                 opacity: Frame right Y or left D-pad up, Touch left Y, Index A;\n"
       "                 volume: grip, then the trigger\n"
@@ -488,6 +490,7 @@ int run(Options opts) {
   if (!opts.control.empty()) control.listen(opts.control);
   DeoRemote deoRemote;  // other apps' remote control (deo_remote.h): nothing runs while off
   RelayLink relay;  // VideoFrameVR Relay on the PC (relay_link.h): nothing runs while off
+  ChatTablet chatTablet{settings, relay, uploader};  // nothing of it runs while hidden
   MovieTvServers movieTv{player.decodes(), offline, library.keyedTracks()};
   AppLock appLock{settings};  // locked from the start if a PIN is set
   KeyboardInput keys{inbox, running, appLock};
@@ -574,7 +577,7 @@ int run(Options opts) {
                   autofocus, maskProbe, maskProbeReady, maskProbeDirect, maskProbeDirectReady,
                   keyPick, focusTargets, eyeEvidence, gazeGuard, focusMarker, thumbnailer, photoPreloader,
                   library, libraryIndex, offline, stash, scripts, stashCommands, pipelineVideo,
-                  running, inbox, control, deoRemote, relay, movieTv, appLock, keys, deletion, passthrough,
+                  running, inbox, control, deoRemote, relay, chatTablet, movieTv, appLock, keys, deletion, passthrough,
                   menuGrab, screenControl, gestureInput, gestureHost, turnDrag, viewpointStick,
                   recentering, floorCentre, roomSeats, lastFrameTime, samplingLog, panel, menuDepth, startPage,
                   setupPlacement, setupIntro, hints, setupBanner, panelFades, controllerView,
@@ -584,6 +587,7 @@ int run(Options opts) {
   loop.installGestureHost();
   stickSeek.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
   menuGrab.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
+  chatTablet.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
   turnDrag.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
 
   while (!loop.quitAsked() && !quitSignal && !glfwWindowShouldClose(input)) {

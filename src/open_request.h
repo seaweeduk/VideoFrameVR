@@ -148,6 +148,7 @@ struct OpenRequest {
   // counted or fingerprinted, and follows its newest part as it plays
   // (LiveEdge). Ignored for a file.
   bool live = false;
+  bool chat = false;  // Relay has the chat that goes with it (chat_log.h)
   // The caller's name for this request, echoed by the status while it is
   // what is open.
   std::string tag;

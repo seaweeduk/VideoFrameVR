@@ -8,6 +8,7 @@
 #include "value_ranges.h"
 #include "viewpoint.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -142,6 +143,10 @@ const JobInfo kJobTable[] = {
      L::None, command(M::ResetPicture)},
     {"skip_section", S::Playback, [](const Strings& t) { return t.jobs.skipSection; }, N::Video,
      L::None, {}},
+    {"chat", S::Picture, [](const Strings& t) { return t.jobs.chat; }, N::Video, L::None,
+     command(M::ToggleChat)},
+    {"chat_bring", S::Picture, [](const Strings& t) { return t.jobs.chatBring; }, N::Video, L::None,
+     command(M::BringChat)},
 };
 static_assert(sizeof(kJobTable) / sizeof(kJobTable[0]) == kJobs, "a JobInfo per Job");
 
@@ -660,6 +665,8 @@ void logControls(const ControllerBindings& bindings) {
   }
 }
 
+constexpr float kStickMiddle = 0.25f;  // a stick no farther out is let go
+
 ControlInput::ControlInput() { std::memset(active_, kFree, sizeof(active_)); }
 
 void ControlInput::cancelTap(int hand, Control control) {
@@ -694,8 +701,17 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
         tap_[h][c] = Tap::None;
         jobs_.lost |= 1 << h;
       }
-    // The grip first: a consumed one isn't held, for the other buttons either.
     const uint32_t gripBit = controlBit(Control::Grip);
+    if (taken_[h] == Taken::Hand && !(hand.controls & gripBit)) taken_[h] = Taken::Stick;
+    if (taken_[h] == Taken::Stick && std::max(std::abs(hand.stickX), std::abs(hand.stickY)) < kStickMiddle)
+      taken_[h] = Taken::No;
+    if (taken_[h] == Taken::Hand) {
+      consume_[h] |= hand.pressed;
+      for (int c = 0; c < kControls; ++c)
+        if (hand.controls & 1u << c) active_[h][c] = kConsumed;
+    }
+    if (taken_[h] != Taken::No) hand.stickX = hand.stickY = 0;
+    // The grip first: a consumed one isn't held, for the other buttons either.
     const int grip = static_cast<int>(Control::Grip);
     if (hand.pressed & consume_[h] & gripBit) active_[h][grip] = kConsumed;
     if (((hand.controls | hand.pressed) & gripBit) && active_[h][grip] == kConsumed)

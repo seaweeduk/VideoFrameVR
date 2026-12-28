@@ -159,6 +159,10 @@ add_executable(videoframevr
   src/gesture_input.cpp
   src/density_map.cpp
   src/deo_protocol.cpp
+  src/chat_grab.cpp
+  src/chat_log.cpp
+  src/chat_page.cpp
+  src/chat_tablet.cpp
   src/relay_link.cpp
   src/relay_worker.cpp
   src/relay_transport.cpp

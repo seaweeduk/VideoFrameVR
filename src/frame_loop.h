@@ -21,6 +21,7 @@ struct GLFWwindow;
 class AppLock;
 class Autofocus;
 class ButtonJobs;
+class ChatTablet;
 class CommandInbox;
 class ControlInput;
 class ControlSocket;
@@ -174,6 +175,7 @@ struct FrameLoopParts {
   ControlSocket& control;
   DeoRemote& deoRemote;
   RelayLink& relay;
+  ChatTablet& chatTablet;
   MovieTvServers& movieTv;
   AppLock& appLock;
   KeyboardInput& keys;

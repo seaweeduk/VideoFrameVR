@@ -14,6 +14,12 @@ Strings japaneseStrings(const Strings& english) {
   s.skipCredits = "エンドロールをスキップ";
   s.skipMuted = "ミュート区間をスキップ";
   s.twitchMuted = "Twitchのミュート区間";
+  s.chat.show = "チャットを表示";
+  s.chat.hide = "チャットを非表示";
+  s.chat.connecting = "チャットに接続中…";
+  s.chat.waiting = "チャットに接続できません。再試行中…";
+  s.chat.none = "この動画にチャットはありません";
+  s.chat.empty = "新しいメッセージがここに表示されます。";
   s.skipFloating = "映像に案内を表示";
   s.skipFloatingHint = "案内が最大8秒間表示されます。スキップするには再生バーのボタンを押してください。";
   s.skipBar = "再生バーのみ";
@@ -1862,6 +1868,8 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.previousChapter = "前のチャプター";
   s.jobs.nextChapter = "次のチャプター";
   s.jobs.skipSection = "区間をスキップ";
+  s.jobs.chat = "チャット オン/オフ";
+  s.jobs.chatBring = "チャットを元の位置に戻す";
   s.jobs.fromStart = "最初から再生";
   s.jobs.loopPart = "区間リピート";
   s.jobs.scripts = "Funscript オン/オフ";

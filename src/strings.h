@@ -978,6 +978,8 @@ struct JobStrings {
   const char* previousChapter;
   const char* nextChapter;
   const char* skipSection;
+  const char* chat;  // shown or hidden
+  const char* chatBring;  // chat's tablet, to its first place
   const char* fromStart;
   const char* loopPart;  // the A-B loop's start, end, or off, in turn
   const char* scripts;  // funscripts on or off
@@ -1878,6 +1880,16 @@ struct SponsorBlockStrings {
   const char* skipNonMusic;
 };
 
+// The open video's chat on its tablet (chat_tablet.h).
+struct ChatStrings {
+  const char* show;  // the strip's button
+  const char* hide;
+  const char* connecting;
+  const char* waiting;  // not connected: tried again soon
+  const char* none;     // there is none to read
+  const char* empty;    // connected, nothing written yet
+};
+
 // All text shown in VR.
 struct Strings {
   const char* noVideo;
@@ -1892,6 +1904,7 @@ struct Strings {
   const char* skipCredits;
   const char* skipMuted;
   const char* twitchMuted;
+  ChatStrings chat;
   SponsorBlockStrings sponsorBlock;
   const char* skipFloating;
   const char* skipFloatingHint;

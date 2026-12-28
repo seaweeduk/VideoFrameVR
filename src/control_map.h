@@ -33,6 +33,7 @@ enum class Job : uint8_t {
   ViewpointUp, ViewpointDown, ViewpointLeft, ViewpointRight,
   StereoFocus, ShowFocusTarget, ScreenUp, ScreenDown, ResetScreen, ResetPicture,
   SkipSection,
+  Chat, ChatBring,
   Count
 };
 constexpr int kJobs = static_cast<int>(Job::Count);

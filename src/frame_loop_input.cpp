@@ -5,6 +5,7 @@
 
 #include "app_lock.h"
 #include "button_jobs.h"
+#include "chat_tablet.h"
 #include "control_map.h"
 #include "controller_state.h"
 #include "controls.h"
@@ -89,9 +90,11 @@ const JobInput& FrameLoop::readControllers() {
   paired.update(settings);
   const ControllerState& raw = xr.input().controllers();
   // Grip held and a stick's click on the stars clears the rating.
-  if (panel.open && !menu.setupRunning() && (raw.hands[0].grip || raw.hands[1].grip))
+  const auto grips = [&](int h) { return raw.hands[h].grip && !controlInput.taken(h); };
+  if (panel.open && !menu.setupRunning() && (grips(0) || grips(1)))
     for (int h = 0; h < 2; ++h)
-      if ((raw.hands[h].pressed & controlBit(Control::StickClick)) && menu.clearRatingAtPointer())
+      if ((raw.hands[h].pressed & controlBit(Control::StickClick)) && !controlInput.taken(h) &&
+          menu.clearRatingAtPointer())
         controlInput.consume(h, Control::StickClick);
   if (menu.setupRunning() && !appLock.locked()) setupInput.takeIntroPresses(raw);
   takeGestureRecordingPresses(raw, panel, menu, controlInput);
@@ -259,6 +262,11 @@ void FrameLoop::runJobs(const JobInput& jobs) {
         if (keyPick.picking()) keyPick.end();
         c = menu.requestDelete();
         break;
+      case Job::Chat: case Job::ChatBring:
+        if (!relay.chat().empty()) break;
+        say(strings().chat.none);
+        c = {};
+        break;
       default: break;
     }
     if (!action.said.empty()) say(std::move(action.said));
@@ -313,6 +321,9 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     screenControl.reset();
     return;
   }
+
+  chatTablet.handInput(input, xr.input().controllers(),
+                       {now, dt, headValid, headPos, headRot, {onMenu[0], onMenu[1]}}, controlInput);
 
   // The gestures: buttons held and a twist of that wrist change a value.
   {

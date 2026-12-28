@@ -311,7 +311,7 @@ struct Menu::Impl {
                     Headset, Computer, YouTube, Twitch,
                     StopAtEnd, Repeat, PlayNext, Shuffle,  // by AfterVideo
                     Home, Usb, ChevronLeft, ArrowUp, ArrowDown,
-                    Layers, Film, People, Building };
+                    Layers, Film, People, Building, Chat };
  public:
   enum class Dialog { None, ConfirmDelete, Deleting, Error, Deleted, ConfirmQuit,
                       SaveTo, NoRoom, RemoveDownload,  // offline downloads' (menu_offline.cpp)

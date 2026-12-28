@@ -14,6 +14,12 @@ Strings germanStrings(const Strings& english) {
   s.skipCredits = "Abspann überspringen";
   s.skipMuted = "Tonlosen Teil überspringen";
   s.twitchMuted = "Stummgeschaltete Abschnitte auf Twitch";
+  s.chat.show = "Chat einblenden";
+  s.chat.hide = "Chat ausblenden";
+  s.chat.connecting = "Verbindung zum Chat …";
+  s.chat.waiting = "Chat nicht erreichbar. Neuer Versuch …";
+  s.chat.none = "Kein Chat für dieses Video";
+  s.chat.empty = "Neue Nachrichten erscheinen hier.";
   s.skipFloating = "Schwebender Hinweis";
   s.skipFloatingHint = "Ein Hinweis erscheint für bis zu 8 Sekunden. Zum Überspringen die Taste in der Wiedergabeleiste drücken.";
   s.skipBar = "Nur in der Wiedergabeleiste";
@@ -1866,6 +1872,8 @@ Strings germanStrings(const Strings& english) {
   s.jobs.previousChapter = "Voriges Kapitel";
   s.jobs.nextChapter = "Nächstes Kapitel";
   s.jobs.skipSection = "Abschnitt überspringen";
+  s.jobs.chat = "Chat an/aus";
+  s.jobs.chatBring = "Chat zurückholen";
   s.jobs.fromStart = "Von vorn";
   s.jobs.loopPart = "Teil wiederholen";
   s.jobs.scripts = "Funscripts an/aus";

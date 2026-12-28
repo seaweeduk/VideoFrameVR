@@ -14,6 +14,12 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.skipCredits = "跳过片尾";
   s.skipMuted = "跳过静音片段";
   s.twitchMuted = "Twitch 静音片段";
+  s.chat.show = "显示聊天";
+  s.chat.hide = "隐藏聊天";
+  s.chat.connecting = "正在连接聊天…";
+  s.chat.waiting = "无法连接聊天，正在重试…";
+  s.chat.none = "此视频没有聊天";
+  s.chat.empty = "新消息会显示在这里。";
   s.skipFloating = "悬浮提示";
   s.skipFloatingHint = "提示最多显示 8 秒。要跳过此片段，请按播放栏上的按钮。";
   s.skipBar = "仅在播放栏显示";
@@ -1859,6 +1865,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.previousChapter = "上一章节";
   s.jobs.nextChapter = "下一章节";
   s.jobs.skipSection = "跳过片段";
+  s.jobs.chat = "聊天开关";
+  s.jobs.chatBring = "将聊天移回原位";
   s.jobs.fromStart = "从头播放";
   s.jobs.loopPart = "区间循环";
   s.jobs.scripts = "Funscript 开关";

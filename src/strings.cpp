@@ -39,6 +39,12 @@ constexpr Strings englishStrings() {
   s.skipCredits = "Skip credits";
   s.skipMuted = "Skip muted section";
   s.twitchMuted = "Muted sections on Twitch";
+  s.chat.show = "Show chat";
+  s.chat.hide = "Hide chat";
+  s.chat.connecting = "Connecting to chat …";
+  s.chat.waiting = "Can't reach chat. Trying again …";
+  s.chat.none = "No chat for this video";
+  s.chat.empty = "New messages appear here.";
   s.skipFloating = "Floating prompt";
   s.skipFloatingHint = "A prompt appears for up to 8 seconds. Use the button on the playback bar to skip.";
   s.skipBar = "Playback bar only";
@@ -1898,6 +1904,8 @@ constexpr Strings englishStrings() {
   s.jobs.previousChapter = "Previous chapter";
   s.jobs.nextChapter = "Next chapter";
   s.jobs.skipSection = "Skip section";
+  s.jobs.chat = "Chat on or off";
+  s.jobs.chatBring = "Bring chat back";
   s.jobs.fromStart = "From the start";
   s.jobs.loopPart = "Loop part";
   s.jobs.scripts = "Funscripts on or off";

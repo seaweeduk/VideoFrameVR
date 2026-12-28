@@ -14,6 +14,12 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.skipCredits = "Pular créditos";
   s.skipMuted = "Pular trecho silenciado";
   s.twitchMuted = "Trechos silenciados na Twitch";
+  s.chat.show = "Mostrar chat";
+  s.chat.hide = "Ocultar chat";
+  s.chat.connecting = "Conectando ao chat …";
+  s.chat.waiting = "Não foi possível acessar o chat. Tentando de novo …";
+  s.chat.none = "Este vídeo não tem chat";
+  s.chat.empty = "As novas mensagens aparecem aqui.";
   s.skipFloating = "Aviso flutuante";
   s.skipFloatingHint = "Um aviso aparece por até 8 segundos. Para pular, use o botão na barra de reprodução.";
   s.skipBar = "Só na barra de reprodução";
@@ -1866,6 +1872,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.jobs.previousChapter = "Capítulo anterior";
   s.jobs.nextChapter = "Próximo capítulo";
   s.jobs.skipSection = "Pular trecho";
+  s.jobs.chat = "Alternar chat";
+  s.jobs.chatBring = "Trazer o chat de volta";
   s.jobs.fromStart = "Do início";
   s.jobs.loopPart = "Repetir trecho";
   s.jobs.scripts = "Alternar funscripts";

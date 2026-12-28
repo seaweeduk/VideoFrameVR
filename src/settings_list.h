@@ -128,6 +128,10 @@ SETTING(bool, remoteControl, "remote_control", false, TrueIfOne{})
 SETTING(bool, relay, "relay", false, TrueIfOne{})
 // Muted sections in Twitch recordings, whichever Relay supplied them.
 SETTING(SkipMode, twitchMuted, "twitch_muted", SkipMode::Floating, ByName{})
+// The open video's chat on a tablet, where Relay has it (chat_tablet.h).
+SETTING(bool, chat, "chat", false, TrueIfOne{})
+// ... and where the user put it, by ChatTablet; empty: its first place
+SETTING(std::string, chatPlace, "chat_place", "", Text{})
 SETTING_LINES(sponsorBlockLines)
 // The app lock's PIN (app_lock.h): a salt and the SHA-256 of it and the
 // digits (empty: none), and the wrong PINs in a row.

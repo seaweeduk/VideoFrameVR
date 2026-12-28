@@ -759,6 +759,7 @@ class Worker {
     std::array<unsigned char, 32> binding{};
     Login login{nullptr, relay_pair_cancel};
     Clock::time_point deadline, codeAt, upAt, heardAt, pingAt;
+    std::shared_ptr<RelayLink::Shared::Chat> chat;  // as last asked for on this connection
     bool connecting() const { return phase == Phase::Check || phase == Phase::Upgrade ||
                                      phase == Phase::Hello || phase == Phase::Pair; }
     bool pairing() const { return !connecting() && phase != Phase::Up; }
@@ -943,6 +944,7 @@ void Worker::disconnect() {
   s_.navigation.clear();
   s_.played.reset();
   s_.press.reset();
+  if (s_.chat) s_.chat->answers.push_back({ChatState{ChatState::Link::Waiting, {}}, false, {}, {}});
 }
 
 void Worker::select(const std::string& id) {
@@ -954,6 +956,7 @@ void Worker::select(const std::string& id) {
   s_.events.clear();
   s_.opening = false;
   s_.report = {};
+  s_.chat.reset();
 }
 
 void Worker::start(Clock::time_point now) {
@@ -1504,6 +1507,10 @@ void Worker::receive(Linked& l, const std::string& message, Clock::time_point no
     if (!n.id.empty()) post(std::move(n));
   } else if (type == "lists") {
     if (const std::optional<uint64_t> revision = revisionOf(m)) listsSaid(l, revision);
+  } else if (type == "chat") {
+    ChatAnswer answer = readChatAnswer(m);
+    std::lock_guard lock(s_.mutex);
+    if (l.chat && l.chat->id == text(m, "id")) l.chat->answers.push_back(std::move(answer));
   }
   // Anything else: not for this version.
 }
@@ -1764,6 +1771,7 @@ void Worker::serve(Linked& l, Clock::time_point now) {
   }
   if (l.phase == Linked::Phase::Up) {
     bool open;
+    json chat;
     std::optional<RelayLink::Shared::Refresh> refresh;
     {
       std::lock_guard lock(s_.mutex);
@@ -1771,6 +1779,18 @@ void Worker::serve(Linked& l, Clock::time_point now) {
       if (s_.changed) sendAt_ = std::min(sendAt_, std::max(now, sentAt_ + kChangeGap));
       s_.changed = false;
       open = s_.report.open;
+      // Chat is asked for once the status names its video, else that status,
+      // sent right after, would end it.
+      if (s_.chat != l.chat && (!s_.chat || s_.chat->id == s_.report.id)) {
+        l.chat = s_.chat;
+        chat["type"] = "chat";
+        if (l.chat) chat["id"] = l.chat->id;
+        sendAt_ = now;
+      }
+    }
+    if (!chat.is_null() && !socket_.send(chat.dump())) {
+      lose("it stopped answering", now);
+      return;
     }
     if (now >= sendAt_) {
       sendStatus(l);

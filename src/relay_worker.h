@@ -81,6 +81,14 @@ struct RelayLink::Shared {
   };
   std::optional<Played> played;
 
+  // One asking for a video's chat, and what came for it. Asking again makes
+  // another, so that the worker sees it.
+  struct Chat {
+    std::string id;
+    std::vector<ChatAnswer> answers;
+  };
+  std::shared_ptr<Chat> chat;
+
   // From the worker. Events past kMaxEvents drop the oldest.
   static constexpr size_t kMaxEvents = 32;
   std::deque<Event> events;

@@ -4,6 +4,7 @@
 #include "frame_loop.h"
 
 #include "app_lock.h"
+#include "chat_tablet.h"
 #include "colour_balance.h"
 #include "relay_link.h"
 #include "movietv_servers.h"
@@ -144,7 +145,7 @@ void FrameLoop::execute(const MenuCommand& c) {
       running.handle(c, passthrough, session.status().open) || passthrough.handle(c) ||
       stashCommands.handle(c) || keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
       seekPreview.handle(c, settings) || pictureBars.handle(c) || roomSeats.handle(c, now) ||
-      diagnostics.handle(c, settings))
+      diagnostics.handle(c, settings) || chatTablet.handle(c))
     return;
   switch (c.type) {
     case MenuCommand::Paste: menu.typeText(clipboardText(input)); break;
@@ -234,6 +235,9 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetStashStudiosSort: case MenuCommand::ToggleFreeDecoder:
     case MenuCommand::ToggleRemoteControl: case MenuCommand::ToggleSeekPreview3d:
     case MenuCommand::ToggleRelay: case MenuCommand::SetTwitchMuted:
+    case MenuCommand::ToggleChat:
+    // ChatTablet
+    case MenuCommand::BringChat:
     // PairedControllers
     case MenuCommand::SetButtonJob: case MenuCommand::RestoreButton:
     case MenuCommand::ResetButtons: case MenuCommand::AddGesture:

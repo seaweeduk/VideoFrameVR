@@ -100,6 +100,7 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
     case Icon::Film:
     case Icon::People:
     case Icon::Building:
+    case Icon::Chat:
       beginIcon24(cr, x, y, s);
       iconPath24(cr, icon);
       cairo_stroke(cr);
@@ -1192,6 +1193,7 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Film:
     case Icon::People:
     case Icon::Building:
+    case Icon::Chat:
       return true;
   }
   return false;
@@ -1283,6 +1285,17 @@ void Menu::Impl::iconPath24(cairo_t* cr, Icon icon) {
       cairo_line_to(cr, 10, 16);
       cairo_line_to(cr, 14, 16);
       cairo_line_to(cr, 14, 21);
+      break;
+    case Icon::Chat:  // a speech bubble with two lines
+      cairo_move_to(cr, 5, 4);
+      for (auto [u, v] : {std::pair{19, 4}, {21, 6}, {21, 15}, {19, 17}, {12, 17}, {7, 21}, {7, 17}, {5, 17},
+                          {3, 15}, {3, 6}})
+        cairo_line_to(cr, u, v);
+      cairo_close_path(cr);
+      cairo_move_to(cr, 8, 9);
+      cairo_line_to(cr, 16, 9);
+      cairo_move_to(cr, 8, 13);
+      cairo_line_to(cr, 13, 13);
       break;
     default:
       break;

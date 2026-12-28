@@ -124,6 +124,9 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       settings.relay = !settings.relay;
       saveSettings(settings);
       break;
+    case MenuCommand::ToggleChat:  // ChatTablet shows or hides in its update()
+      settings.chat = !settings.chat;
+      break;
     case MenuCommand::SetTwitchMuted:
       if (!commandInRange(c)) return false;
       settings.twitchMuted = static_cast<SkipMode>(c.option);

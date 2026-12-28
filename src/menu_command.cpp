@@ -228,6 +228,8 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleRemoteControl: return "ToggleRemoteControl";
     case C::ToggleRelay: return "ToggleRelay";
     case C::SetTwitchMuted: return "SetTwitchMuted";
+    case C::ToggleChat: return "ToggleChat";
+    case C::BringChat: return "BringChat";
     case C::ToggleSponsorBlock: return "ToggleSponsorBlock";
     case C::ResetSponsorBlock: return "ResetSponsorBlock";
     case C::SetSponsorBlock: return "SetSponsorBlock";
@@ -585,7 +587,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetPin: case C::ChangePin: case C::RemovePin: case C::CancelPin: case C::EnterPin:
     case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl: case C::ToggleControllerModels:
     case C::SetOriginUp: case C::SetOriginRight: case C::ToggleHideBars: case C::GoToLive:
-    case C::ToggleDesktopPreview:
+    case C::ToggleDesktopPreview: case C::ToggleChat: case C::BringChat:
     case C::ForgetRelay: case C::PairRelayAgain: case C::ChooseRelay: case C::PreferRelay:
     case C::OpenRelayItem: case C::SearchRelay:
       return true;

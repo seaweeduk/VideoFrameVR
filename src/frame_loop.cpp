@@ -6,6 +6,7 @@
 #include "app_lock.h"
 #include "autofocus.h"
 #include "button_jobs.h"
+#include "chat_tablet.h"
 #include "command_inbox.h"
 #include "control_socket.h"
 #include "controller_pass.h"
@@ -175,6 +176,8 @@ bool FrameLoop::poll() {
   relay.update({settings.relay, told, session.title(), refuse, player.decodes(),
                 panel.open && menu.relaySettingsShown(), panel.open && menu.relayShown(),
                 menu.setupRunning() && !appLock.locked(), settings.sponsorBlock.enabled}, inbox);
+  chatTablet.update({glfwGetTime(), told.position,
+                     !refuse && xr.isVisible() && !player.asleep() && xr.userPresence() != Presence::TakenOff});
   // Pairing needed again: said once, unless Settings shows it.
   if (std::string said = relay.takeSaid(); !said.empty() && !refuse && !(panel.open && menu.settingsShown()))
     say(std::move(said));
@@ -349,6 +352,7 @@ void FrameLoop::trackHead() {
       running.screen.anchorRotation = frame;
       running.screen.turn = 0.0f;
     }
+    chatTablet.recentred(headPos, frame);
     turnDrag.restart();  // a drag goes on from here, without catching up first
     // The menu comes along, in front of what is ahead now.
     if (panel.open) menuDepth.place({headPos, menuAt, now});
