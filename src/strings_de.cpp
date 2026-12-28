@@ -296,6 +296,7 @@ Strings germanStrings(const Strings& english) {
   s.foveationHint = "Höhere Stufen sparen GPU-Zeit durch weniger Details abseits des Blicks.";
   s.showFoveation = "Foveation anzeigen";
   s.showFoveationHint = "Grün: volle Details. Gelb: halb je Achse. Ungefärbt: Viertel. Kreuz: Blick.";
+  s.smoothRooms = "Kanten in 3D-Umgebungen glätten";
   s.frameReuse = "Wiederholte Bilder überspringen";
   s.frameReuseHint = "Braucht weniger Strom. Ausschalten, wenn Bewegungen ungleichmäßig wirken.";
   s.sharpArea = "Scharfer Bereich";

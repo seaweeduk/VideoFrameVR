@@ -296,6 +296,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.foveationHint = "档位越高，视线外围的细节越少，越节省 GPU 时间。";
   s.showFoveation = "显示渲染分区";
   s.showFoveationHint = "绿色：完整细节。黄色：各轴减半。无色：各轴四分之一。十字：视线。";
+  s.smoothRooms = "平滑 3D 环境边缘";
   s.frameReuse = "跳过重复帧";
   s.frameReuseHint = "更省电。如果运动看起来不流畅，请关闭。";
   s.sharpArea = "清晰区域";

@@ -2133,6 +2133,7 @@ struct Strings {
   const char* foveationHint;
   const char* showFoveation;
   const char* showFoveationHint;
+  const char* smoothRooms;
   const char* frameReuse;  // toggle: frames that would look like the last one are not drawn
   const char* frameReuseHint;
   const char* sharpArea;

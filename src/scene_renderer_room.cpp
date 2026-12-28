@@ -357,3 +357,12 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     vkCmdDraw(cmd, 6 * flakes, 1, 0, 0);
   }
 }
+
+void SceneRenderer::averageRoom(VkCommandBuffer cmd) {
+  Texture colour, depth;
+  colour.view = targets_->smoothColour().view;
+  depth.view = targets_->smoothDepth().view;
+  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.roomAverage());
+  pipelines_.bindTextures(cmd, &colour, Pipelines::kVideoBase, &depth);
+  vkCmdDraw(cmd, 3, 1, 0, 0);
+}

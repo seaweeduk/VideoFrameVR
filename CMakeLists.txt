@@ -542,6 +542,7 @@ foreach(shader IN ITEMS
     bars_probe.frag
     hdr_peak_reduce.frag
     sky.frag
+    room_average.frag
     room_clear.frag
     room.vert
     station.vert

@@ -122,6 +122,8 @@ SETTING(bool, showControllerModels, "show_controller_models", true, FalseIfZero{
 FRAME_SETTING(bool, headsetBattery, "show_headset_battery", false, true, TrueIfOne{})
 // PC: show the headset view in the desktop window, otherwise keep it black.
 SETTING(bool, desktopPreview, "desktop_preview", true, TrueIfOne{})
+// PC: smooth edges in 3D environments (EyeTargets::prepareSmooth()).
+SETTING(bool, smoothRooms, "smooth_rooms", false, TrueIfOne{})
 // Over a 3D video, the menu opens in front of what is behind it (menu_depth.h),
 // no nearer than this, cm.
 SETTING(bool, menuDepth, "menu_depth", true, FalseIfZero{})

@@ -296,6 +296,7 @@ Strings frenchStrings(const Strings& english) {
   s.foveationHint = "Un niveau élevé réduit les détails hors du regard pour alléger le GPU.";
   s.showFoveation = "Afficher la fovéation";
   s.showFoveationHint = "Vert : tous les détails. Jaune : moitié par axe. Sans teinte : quart. Croix : regard.";
+  s.smoothRooms = "Lisser les contours des environnements 3D";
   s.frameReuse = "Ignorer les images répétées";
   s.frameReuseHint = "Consomme moins d'énergie. Désactivez-le si les mouvements paraissent irréguliers.";
   s.sharpArea = "Zone nette";

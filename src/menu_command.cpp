@@ -271,6 +271,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleHideBars: return "ToggleHideBars";
     case C::SetScreenElevation: return "SetScreenElevation";
     case C::ToggleDesktopPreview: return "ToggleDesktopPreview";
+    case C::ToggleSmoothRooms: return "ToggleSmoothRooms";
     case C::Open: return "Open";
     case C::CancelOpen: return "CancelOpen";
     case C::GoToLive: return "GoToLive";
@@ -604,6 +605,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl: case C::ToggleControllerModels:
     case C::SetOriginUp: case C::SetOriginRight: case C::ToggleHideBars: case C::GoToLive:
     case C::ToggleDesktopPreview: case C::ToggleChat: case C::BringChat:
+    case C::ToggleSmoothRooms:
     case C::ForgetRelay: case C::PairRelayAgain: case C::ChooseRelay: case C::PreferRelay:
     case C::OpenRelayItem: case C::SearchRelay:
       return true;

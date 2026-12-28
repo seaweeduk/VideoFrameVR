@@ -102,6 +102,7 @@ void FrameLoop::chooseRoom() {
     chosen = Environment::None;
   const bool visible = scene.clear == ClearMode::Dark;
   scene.environment = visible ? chosen : Environment::None;
+  scene.smoothRoom = settings.smoothRooms;
   const bool wasMounted = roomSeats.active();
   roomSeats.show(chosen, visible);
   if (!wasMounted && roomSeats.active()) screenControl.reset();

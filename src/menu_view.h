@@ -197,6 +197,7 @@ struct MenuViewLayout {
   int sharpBins = kDefaultSharpBins;
   bool foveationRing = kDefaultFoveationRing;
   int foveationOutside = 4;
+  bool smoothRooms = false;  // PC (Settings::smoothRooms)
   bool frameReuse = true;  // repeated frames not drawn, this run's (frame_reuse.h)
   bool advancedSettings = false;
   int refreshRate = 0;  // Frame: Hz, SteamVR's for this app (refresh_rate.h); 0: not changeable
@@ -261,7 +262,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                  spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                  foveationAvailable, foveation,
-                 showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
+                 showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside, smoothRooms,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume, showEndTime,
                  freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showHints, showControllerModels,
                  headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
@@ -278,7 +279,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                     spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                     foveationAvailable, foveation,
-                    showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
+                    showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside, smoothRooms,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume, showEndTime,
                     freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showHints, showControllerModels,
                     headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,

@@ -296,6 +296,7 @@ Strings japaneseStrings(const Strings& english) {
   s.foveationHint = "強くするほど視線外の精細さを下げ、GPU負荷を軽減。";
   s.showFoveation = "Foveationを可視化";
   s.showFoveationHint = "緑：全精細。黄：各軸1/2。無色：1/4。十字：視線。";
+  s.smoothRooms = "3D環境の輪郭を滑らかにする";
   s.frameReuse = "重複フレームを省略";
   s.frameReuseHint = "消費電力を抑えます。動きがぎこちない場合はオフに。";
   s.sharpArea = "高精細領域";

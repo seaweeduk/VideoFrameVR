@@ -131,6 +131,7 @@ struct FrameScene {
   RoomLightPush roomLight;  // baked rooms only
   bool returningToHouse = false;  // the film has ended, but its light can linger
   float snow = 0;  // how much of Snow Lodge's snowfall shows
+  bool smoothRoom = false;  // Settings::smoothRooms
   AuroraScene aurora;  // Environment::SteamVr's
   AfterglowScene afterglow;  // Environment::Afterglow's
   std::optional<VideoDraw> video;

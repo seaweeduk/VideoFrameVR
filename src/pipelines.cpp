@@ -47,6 +47,7 @@
 #include "shaders/preview.frag.h"
 #include "shaders/preview.vert.h"
 #include "shaders/room.frag.h"
+#include "shaders/room_average.frag.h"
 #include "shaders/room_clear.frag.h"
 #include "shaders/room.vert.h"
 #include "shaders/station.frag.h"
@@ -403,6 +404,7 @@ bool Pipelines::init(GpuContext& gpu, const EyeTargets& targets,
   eyePass_ = targets.renderPass();
   plainEyePass_ = targets.plainRenderPass();
   roomPass_ = targets.renderPass(true);
+  smoothPass_ = targets.smoothPass();
   plainRoomPass_ = targets.plainRenderPass(true);
   distancePass_ = distancePass;
   VkDevice d = gpu.device();
@@ -508,6 +510,18 @@ bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
              q08cKeyLayout_[s], q08cLayout_[s]);
   }
   return createAll(jobs);
+}
+
+bool Pipelines::initSmooth() {
+  if (smoothReady_) return *smoothReady_;
+  std::vector<Job> jobs;
+  for (const Recipe& recipe : kRecipes)
+    if (recipe.desc.target == Target::RoomMesh || recipe.desc.target == Target::RoomReadOnly)
+      add(jobs, recipe.desc, smoothPass_, recipe.name, &pipelines_[recipe.id].smooth, layout_);
+  add(jobs, {kSpirv_fullscreen_vert, kSpirv_room_average_frag, kTriangles, kOpaque}, roomPass_,
+      "room average", &roomAverage_, layout_);
+  smoothReady_ = createAll(jobs);
+  return *smoothReady_;
 }
 
 bool Pipelines::initHdr() {
@@ -820,7 +834,7 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   raster.lineWidth = 1.0f;
   VkPipelineMultisampleStateCreateInfo multisample{
       VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-  multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+  multisample.rasterizationSamples = pass == smoothPass_ ? EyeTargets::kRoomSamples : VK_SAMPLE_COUNT_1_BIT;
   VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
   const bool readOnly = desc.target == Target::RoomReadOnly || (mesh && desc.blend);
   depth.depthTestEnable = mesh || readOnly;
@@ -829,11 +843,12 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   VkPipelineColorBlendAttachmentState attachment{};
   attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                               VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-  if (desc.fragment.code == kSpirv_room_clear_frag) {
+  const bool clears = desc.fragment.code == kSpirv_room_clear_frag;
+  if (clears || desc.fragment.code == kSpirv_room_average_frag) {
     depth.depthTestEnable = depth.depthWriteEnable = VK_TRUE;
     depth.depthCompareOp = VK_COMPARE_OP_ALWAYS;
-    attachment.colorWriteMask = 0;
   }
+  if (clears) attachment.colorWriteMask = 0;
   if (desc.blend) {
     attachment.blendEnable = VK_TRUE;
     attachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -864,7 +879,7 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   info.pViewportState = &viewport;
   info.pRasterizationState = &raster;
   info.pMultisampleState = &multisample;
-  if (pass == roomPass_ || pass == plainRoomPass_) info.pDepthStencilState = &depth;
+  if (pass == roomPass_ || pass == plainRoomPass_ || pass == smoothPass_) info.pDepthStencilState = &depth;
   info.pColorBlendState = &blend;
   info.pDynamicState = &dynamicInfo;
   info.layout = layout ? layout : layout_;

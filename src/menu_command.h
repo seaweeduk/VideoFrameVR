@@ -148,6 +148,7 @@ struct MenuCommand {
               ToggleHideBars,  // no payload: Hide black bars (picture_bars.h), on or off
               SetScreenElevation,  // the flat screen's elevation, value: centimetres
               ToggleDesktopPreview,  // no payload: headset view or black in the PC window
+              ToggleSmoothRooms,  // no payload: Smooth edges in 3D environments, on or off
               Open,  // a video, as `open` asks
               CancelOpen,  // no payload: cancel the menu's pending playback request
               GoToLive,  // no payload: the open live stream to its newest part

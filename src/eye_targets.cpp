@@ -4,6 +4,7 @@
 #include "eye_targets.h"
 
 #include "foveation.h"
+#include "platform.h"
 #include "xr_context.h"
 
 #include <algorithm>
@@ -57,7 +58,7 @@ EyeTargets::~EyeTargets() {
   gpu_->retire(pattern_);
   gpu_->retire(depth_);
   VkDevice d = gpu_->device();
-  const VkRenderPass passes[] = {sets_[0].main, sets_[0].plain, sets_[1].main, sets_[1].plain, surround_};
+  const VkRenderPass passes[] = {sets_[0].main, sets_[0].plain, sets_[1].main, sets_[1].plain, surround_, smoothPass_};
   gpu_->retire([d, passes] {
     for (VkRenderPass pass : passes)
       if (pass) vkDestroyRenderPass(d, pass, nullptr);
@@ -67,6 +68,7 @@ EyeTargets::~EyeTargets() {
 VkFormat EyeTargets::format() const { return xr_->eyeFormat(); }
 
 void EyeTargets::retireFramebuffers() {
+  retireSmooth();
   std::vector<VkFramebuffer> framebuffers;
   for (Set& set : sets_) {
     for (auto* images : {set.framebuffers, set.plainFramebuffers}) {
@@ -84,18 +86,19 @@ void EyeTargets::retireFramebuffers() {
     for (auto& rate : eye) gpu_->retire(rate.image);
     eye.clear();
   }
-  depthState_ = Depth::Unused;
+  depthState_ = Images::Unused;
 }
 
 VkRenderPass EyeTargets::createPass(GpuContext& gpu, VkFormat format, bool density, Background background) {
-  const bool depth = background == Background::Mesh;
+  const bool smooth = background == Background::Smooth;
+  const bool depth = smooth || background == Background::Mesh;
   const bool rate = density && gpu.caps().attachmentRate;
   VkAttachmentDescription2 attachments[3] = {{VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2},
                                              {VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2},
                                              {VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2}};
   VkAttachmentDescription2& color = attachments[0];
   color.format = format;
-  color.samples = VK_SAMPLE_COUNT_1_BIT;
+  color.samples = smooth ? kRoomSamples : VK_SAMPLE_COUNT_1_BIT;
   color.loadOp = background == Background::Surround ? VK_ATTACHMENT_LOAD_OP_DONT_CARE
                                                     : VK_ATTACHMENT_LOAD_OP_CLEAR;
   color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -103,7 +106,7 @@ VkRenderPass EyeTargets::createPass(GpuContext& gpu, VkFormat format, bool densi
   color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
   color.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
   // What OpenXR expects the image in when it is released.
-  color.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  color.finalLayout = smooth ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   // The rasterizer reads one of two mutually exclusive map formats.
   const uint32_t mapIndex = depth ? 2 : 1;
   VkAttachmentDescription2& map = attachments[mapIndex];
@@ -128,10 +131,12 @@ VkRenderPass EyeTargets::createPass(GpuContext& gpu, VkFormat format, bool densi
   if (depth) {
     attachments[1] = color;
     attachments[1].format = kDepth;
-    attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     depthRef.attachment = 1;
-    depthRef.layout = attachments[1].finalLayout;
+    depthRef.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    if (!smooth) {
+      attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+      attachments[1].finalLayout = depthRef.layout;
+    }
     depthRef.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
     subpass.pDepthStencilAttachment = &depthRef;
   }
@@ -167,6 +172,14 @@ VkRenderPass EyeTargets::createPass(GpuContext& gpu, VkFormat format, bool densi
   deps[1].dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
   deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
   deps[1].dstAccessMask = 0;
+  if (smooth) {
+    // The eye's pass reads both images before the next eye clears them.
+    deps[0].srcStageMask |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    deps[1].srcStageMask = deps[0].dstStageMask;
+    deps[1].srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    deps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+  }
 
   VkRenderPassFragmentDensityMapCreateInfoEXT densityInfo{
       VK_STRUCTURE_TYPE_RENDER_PASS_FRAGMENT_DENSITY_MAP_CREATE_INFO_EXT};
@@ -205,12 +218,16 @@ bool EyeTargets::init(GpuContext& gpu, const XrContext& xr) {
   }
   // Only loadOp differs, so the same framebuffers and pipelines work.
   if (foveated_) surround_ = createPass(gpu, xr.eyeFormat(), true, Background::Surround);
+  if (!kStandaloneHeadset && !foveated_) {
+    smoothPass_ = createPass(gpu, xr.eyeFormat(), false, Background::Smooth);
+    if (!smoothPass_) return false;
+  }
   return makeFramebuffers(false);
 }
 
 bool EyeTargets::prepareDepth() {
-  if (depthState_ != Depth::Unused) return depthState_ == Depth::Ready;
-  depthState_ = Depth::Failed;
+  if (depthState_ != Images::Unused) return depthState_ == Images::Ready;
+  depthState_ = Images::Failed;
   int width = 0, height = 0;
   for (int eye = 0; eye < xr_->eyeCount() && eye < 2; ++eye) {
     width = std::max(width, xr_->eyeWidth(eye));
@@ -227,8 +244,46 @@ bool EyeTargets::prepareDepth() {
       return false;
   }
   if (!makeFramebuffers(true)) return false;
-  depthState_ = Depth::Ready;
+  depthState_ = Images::Ready;
   return true;
+}
+
+bool EyeTargets::prepareSmooth(bool wanted) {
+  if (!wanted || !smoothPass_ || depthState_ != Images::Ready) {
+    retireSmooth();
+    return false;
+  }
+  if (smoothState_ != Images::Unused) return smoothState_ == Images::Ready;
+  smoothState_ = Images::Ready;
+  VkFramebufferCreateInfo fb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+  fb.renderPass = smoothPass_;
+  fb.width = depth_.width;
+  fb.height = depth_.height;
+  fb.layers = 1;
+  auto image = [&](VkFormat format, VkImageUsageFlags attachment, GpuImage& out) {
+    return gpu_->createImage(fb.width, fb.height, 1, format, attachment | VK_IMAGE_USAGE_SAMPLED_BIT, out,
+                             "smooth room", kRoomSamples);
+  };
+  if (image(format(), VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, smoothColour_) &&
+      image(kDepth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, smoothDepth_)) {
+    const VkImageView views[] = {smoothColour_.view, smoothDepth_.view};
+    fb.attachmentCount = 2;
+    fb.pAttachments = views;
+    if (gpu_->check(vkCreateFramebuffer(gpu_->device(), &fb, nullptr, &smoothFramebuffer_), "smooth room"))
+      return true;
+  }
+  retireSmooth();
+  smoothState_ = Images::Failed;  // until it's switched off and on, or the eyes' size changes
+  return false;
+}
+
+void EyeTargets::retireSmooth() {
+  if (smoothState_ == Images::Unused) return;
+  smoothState_ = Images::Unused;
+  gpu_->retire([d = gpu_->device(), fb = smoothFramebuffer_] { vkDestroyFramebuffer(d, fb, nullptr); });
+  smoothFramebuffer_ = VK_NULL_HANDLE;
+  gpu_->retire(smoothColour_);
+  gpu_->retire(smoothDepth_);
 }
 
 // At the size in use, not the images' (a rectangle at their origin): Turnip
@@ -370,7 +425,8 @@ void EyeTargets::abandonRates() {
 
 EyePass EyeTargets::beginEye(VkCommandBuffer cmd, int eye, const EyeImage& image,
                              const VkClearColorValue& clear, Background background) {
-  const bool depth = background == Background::Mesh && depthState_ == Depth::Ready;
+  const bool smooth = background == Background::Smooth;
+  const bool depth = smooth || (background == Background::Mesh && depthState_ == Images::Ready);
   const Set& set = sets_[depth];
   const bool plain = set.plain && !image.densityMap && !image.useRate;
   VkClearValue values[2]{};
@@ -380,6 +436,10 @@ EyePass EyeTargets::beginEye(VkCommandBuffer cmd, int eye, const EyeImage& image
   begin.renderPass = plain ? set.plain : set.main;
   if (!plain && background == Background::Surround && surround_) begin.renderPass = surround_;
   begin.framebuffer = (plain ? set.plainFramebuffers : set.framebuffers)[eye][image.index];
+  if (smooth) {
+    begin.renderPass = smoothPass_;
+    begin.framebuffer = smoothFramebuffer_;
+  }
   begin.renderArea = image.area;
   begin.clearValueCount = depth ? 2 : 1;
   begin.pClearValues = values;
@@ -396,7 +456,7 @@ EyePass EyeTargets::beginEye(VkCommandBuffer cmd, int eye, const EyeImage& image
   viewport.maxDepth = 1.0f;
   vkCmdSetViewport(cmd, 0, 1, &viewport);
   vkCmdSetScissor(cmd, 0, 1, &image.area);
-  return {!image.densityMap && !image.useRate, depth};
+  return {!image.densityMap && !image.useRate, depth, smooth};
 }
 
 void EyeTargets::endEye(VkCommandBuffer cmd, const EyeImage& image) {

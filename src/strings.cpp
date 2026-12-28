@@ -323,6 +323,7 @@ constexpr Strings englishStrings() {
   s.foveationHint = "Higher levels save GPU time by reducing detail outside your gaze.";
   s.showFoveation = "Show foveation";
   s.showFoveationHint = "Green: full detail. Yellow: half per axis. Untinted: quarter. Cross: gaze.";
+  s.smoothRooms = "Smooth edges in 3D environments";
   s.frameReuse = "Skip repeated frames";
   s.frameReuseHint = "Uses less power. Turn off if movement looks uneven.";
   s.sharpArea = "Sharp area";

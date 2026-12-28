@@ -334,6 +334,8 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
                   [](int i) { return valued(MenuCommand::SetRefreshRate, kRefreshRates[i]); })
           .tip(t.tipRefreshRate);
     }
+    if (!kStandaloneHeadset)
+      performance.toggle(t.smoothRooms, view_.smoothRooms, command(MenuCommand::ToggleSmoothRooms));
     // On the Frame an advanced row; the desktop has no advanced switch here.
     if (!kStandaloneHeadset || view_.advancedSettings)
       performance.toggle(t.frameReuse, view_.frameReuse, command(MenuCommand::ToggleFrameReuse))

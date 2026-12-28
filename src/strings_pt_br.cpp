@@ -296,6 +296,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.foveationHint = "Níveis altos poupam GPU ao reduzir detalhes fora do olhar.";
   s.showFoveation = "Mostrar foveation";
   s.showFoveationHint = "Verde: detalhe total. Amarelo: metade por eixo. Sem cor: um quarto. Cruz: olhar.";
+  s.smoothRooms = "Suavizar bordas em ambientes 3D";
   s.frameReuse = "Pular quadros repetidos";
   s.frameReuseHint = "Gasta menos energia. Desative se o movimento parecer irregular.";
   s.sharpArea = "Área nítida";

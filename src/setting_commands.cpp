@@ -114,6 +114,9 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleHeadsetBattery:
       settings.headsetBattery = !settings.headsetBattery;
       break;
+    case MenuCommand::ToggleSmoothRooms:
+      settings.smoothRooms = !settings.smoothRooms;
+      break;
     case MenuCommand::ToggleDesktopPreview:
       settings.desktopPreview = !settings.desktopPreview;
       saveSettings(settings);
@@ -269,6 +272,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.motionDistance = settings.motionDistance;
   view.resume = settings.resume;
   view.showEndTime = settings.showEndTime;
+  view.smoothRooms = settings.smoothRooms;
   view.freeDecoder = settings.freeDecoder;
   view.downloadsTo = settings.downloadsTo;
   view.seekPreview = settings.seekPreview;

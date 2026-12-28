@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <vector>
 
 // The scene's pipelines, made once at startup against the eye render pass,
@@ -274,6 +275,10 @@ class Pipelines {
   // caller retires it.
   VkPipeline create(const Desc& desc, VkRenderPass pass, const char* what);
 
+  // A room's pipelines for EyeTargets::smoothPass(), and what averages it.
+  // Made the first time; false if they couldn't be.
+  bool initSmooth();
+  VkPipeline roomAverage() const { return roomAverage_; }
   VkPipeline get(Id id, EyePass pass) const { return pipelines_[id].get(pass); }
   VkPipeline foveation(EyePass pass) const { return foveation_.get(pass); }
   VkPipeline screenDepth() const { return screenDepth_; }
@@ -362,7 +367,9 @@ class Pipelines {
   static const Recipe kHdrRecipes[kHdrCount];
   struct Variants {
     VkPipeline main[2] = {}, plain[2] = {};  // indexed by EyePass::depth
+    VkPipeline smooth = VK_NULL_HANDLE;
     VkPipeline get(EyePass pass) const {
+      if (pass.smooth) return smooth;
       return pass.plain && plain[pass.depth] ? plain[pass.depth] : main[pass.depth];
     }
   };
@@ -402,7 +409,9 @@ class Pipelines {
   Variants foveation_;
   VkPipeline screenDepth_ = VK_NULL_HANDLE;
   VkRenderPass eyePass_ = VK_NULL_HANDLE, plainEyePass_ = VK_NULL_HANDLE;
-  VkRenderPass roomPass_ = VK_NULL_HANDLE, plainRoomPass_ = VK_NULL_HANDLE;
+  VkRenderPass roomPass_ = VK_NULL_HANDLE, plainRoomPass_ = VK_NULL_HANDLE, smoothPass_ = VK_NULL_HANDLE;
+  VkPipeline roomAverage_ = VK_NULL_HANDLE;
+  std::optional<bool> smoothReady_;  // initSmooth()'s result
   VkRenderPass distancePass_ = VK_NULL_HANDLE;
   VkPipelineLayout tp10Layout_ = VK_NULL_HANDLE, tp10KeyLayout_ = VK_NULL_HANDLE;
   Variants tp10_[kDirectCount];

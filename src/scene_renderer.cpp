@@ -213,6 +213,9 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
   if (!testPattern_ && !surround && scene.clear == ClearMode::Dark &&
       rooms_[static_cast<int>(scene.environment)].indexCount != 0)
     background = EyeTargets::Background::Mesh;
+  if (targets_->prepareSmooth(scene.smoothRoom && background == EyeTargets::Background::Mesh) &&
+      pipelines_.initSmooth())
+    background = EyeTargets::Background::Smooth;
   for (int i = 0; i < eyes.count; ++i) {
     const EyeImage& image = eyes.eyes[i];
     VkClearColorValue clear = clearColor(scene.clear);
@@ -221,7 +224,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
       clear = i == 0 ? VkClearColorValue{{0.25f + 0.5f * pulse, 0.05f, 0.05f, 1.0f}}
                      : VkClearColorValue{{0.05f, 0.05f, 0.25f + 0.5f * pulse, 1.0f}};
     }
-    const EyePass pass = targets_->beginEye(cmd, i, image, clear, background);
+    EyePass pass = targets_->beginEye(cmd, i, image, clear, background);
     if (!testPattern_) {
       const EyeData eye = eyeData(matrices[i], image.area, i);
       // Not drawn where the opaque screen will cover it.
@@ -244,6 +247,11 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
       }
       if (pass.depth) {
         drawRoom(cmd, pass, matrices[i], i, scene, hole, time);
+        if (pass.smooth) {
+          targets_->endEye(cmd, image);
+          pass = targets_->beginEye(cmd, i, image, clear, EyeTargets::Background::Mesh);
+          averageRoom(cmd);
+        }
       } else if (scene.environment != Environment::None) {
         const bool plain = pass.plain;
         const EyeData room = roomEye(eye, matrices[i], scene.floor);
