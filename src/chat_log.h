@@ -52,7 +52,8 @@ struct ChatAnswer {
 ChatAnswer readChatAnswer(const nlohmann::json& message);
 
 // The messages held: those shown and those due in the next few seconds, and
-// what showed before chat was hidden until as many are there again.
+// what showed before chat was hidden or the video opened again, until as many
+// are there again.
 class ChatLog {
  public:
   // A removal alone changes nothing at once: it shows with the next drawing.
@@ -66,7 +67,7 @@ class ChatLog {
   // after them. Good until the next change.
   std::vector<const ChatMessage*> newest(double position, size_t most) const;
   std::vector<const ChatMessage*> soon(double position, double seconds) const;
-  // Chat is hidden: only what shown() gives is kept.
+  // Chat is hidden or its video opens again: only what shown() gives is kept.
   void rest(double position, size_t most);
 
  private:

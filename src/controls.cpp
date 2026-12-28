@@ -143,10 +143,15 @@ const JobInfo kJobTable[] = {
      L::None, command(M::ResetPicture)},
     {"skip_section", S::Playback, [](const Strings& t) { return t.jobs.skipSection; }, N::Video,
      L::None, {}},
-    {"chat", S::Picture, [](const Strings& t) { return t.jobs.chat; }, N::Video, L::None,
+    {"chat", S::Chat, [](const Strings& t) { return t.jobs.chat; }, N::Video, L::None,
      command(M::ToggleChat)},
-    {"chat_bring", S::Picture, [](const Strings& t) { return t.jobs.chatBring; }, N::Video, L::None,
+    {"chat_peek", S::Chat, [](const Strings& t) { return t.jobs.chatPeek; }, N::Video, L::None, {}, kHeld},
+    {"chat_hold", S::Chat, [](const Strings& t) { return t.jobs.chatHold; }, N::Video, L::None, {}, kHeld},
+    {"chat_carry", S::Chat, [](const Strings& t) { return t.jobs.chatCarry; }, N::Video, L::None, {}},
+    {"chat_bring", S::Chat, [](const Strings& t) { return t.jobs.chatBring; }, N::Video, L::None,
      command(M::BringChat)},
+    {"chat_larger", S::Chat, [](const Strings& t) { return t.jobs.chatLarger; }, N::Video, L::None, {}, kHeld},
+    {"chat_smaller", S::Chat, [](const Strings& t) { return t.jobs.chatSmaller; }, N::Video, L::None, {}, kHeld},
 };
 static_assert(sizeof(kJobTable) / sizeof(kJobTable[0]) == kJobs, "a JobInfo per Job");
 
@@ -434,6 +439,9 @@ const char* jobTip(Job job, const Strings& t) {
     case Job::PeekRoom: return j.peekRoomTip;
     case Job::Motion: return j.motionTip;
     case Job::ResetPicture: return t.colourBalance.tipReset;
+    case Job::ChatPeek: return j.chatPeekTip;
+    case Job::ChatHold: return j.chatHoldTip;
+    case Job::ChatBring: return j.chatBringTip;
     default: return nullptr;
   }
 }
@@ -445,7 +453,9 @@ const char* jobSectionTitle(JobSection section, const Strings& t) {
     case JobSection::Videos: return t.jobs.videos;
     case JobSection::Sound: return t.jobs.sound;
     case JobSection::Picture: return t.picture;
-    case JobSection::None: break;
+    case JobSection::Chat: return t.jobs.chatSection;
+    case JobSection::None:
+    case JobSection::Count: break;
   }
   return "";
 }
@@ -509,6 +519,14 @@ int ControlMap::count(ControllerType type, Job job) const {
     for (const LayoutControl& c : controllerLayout(type).controls)
       n += this->job(type, c.hand, c.control) == job;
   return n;
+}
+
+bool ControlMap::gives(ControllerType type, Job job) const {
+  if (type == ControllerType::Count) return false;
+  const std::vector<LayoutControl>& controls = controllerLayout(type).controls;
+  return std::any_of(controls.begin(), controls.end(), [&](const LayoutControl& c) {
+    return pressJob(type, c.hand, c.control, false) == job || pressJob(type, c.hand, c.control, true) == job;
+  });
 }
 
 bool ControlMap::allowed(ControllerType type, int hand, Control control, Job job) const {

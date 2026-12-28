@@ -16,9 +16,11 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.twitchMuted = "Twitch 静音片段";
   s.chat.show = "显示聊天";
   s.chat.hide = "隐藏聊天";
+  s.chat.textSize = "聊天文字大小";
   s.chat.connecting = "正在连接聊天…";
   s.chat.waiting = "无法连接聊天，正在重试…";
   s.chat.none = "此视频没有聊天";
+  s.chat.needed = "请先显示聊天";
   s.chat.empty = "新消息会显示在这里。";
   s.skipFloating = "悬浮提示";
   s.skipFloatingHint = "提示最多显示 8 秒。要跳过此片段，请按播放栏上的按钮。";
@@ -1866,7 +1868,12 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.nextChapter = "下一章节";
   s.jobs.skipSection = "跳过片段";
   s.jobs.chat = "聊天开关";
+  s.jobs.chatPeek = "看一眼聊天";
+  s.jobs.chatHold = "移动聊天";
+  s.jobs.chatCarry = "拿起 / 放下聊天";
   s.jobs.chatBring = "将聊天移回原位";
+  s.jobs.chatLarger = "放大聊天";
+  s.jobs.chatSmaller = "缩小聊天";
   s.jobs.fromStart = "从头播放";
   s.jobs.loopPart = "区间循环";
   s.jobs.scripts = "Funscript 开关";
@@ -1887,6 +1894,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.resetScreen = "重置屏幕";
   s.jobs.videos = "视频";
   s.jobs.sound = "声音";
+  s.jobs.chatSection = "聊天";
   s.jobs.menuTip = "打开和关闭菜单。";
   s.jobs.recenterTip = "将视频移到正前方。";
   s.jobs.chooseTip = "与扳机键相同。";
@@ -1929,6 +1937,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.jobs.afterVideoTip = "切换到视频播完后的下一项操作：停止、重复、下一个视频或随机播放。";
   s.jobs.peekRoomTip = "按住时隐藏视频并显示房间。仅在头显支持显示房间时可用。";
   s.jobs.motionTip = "运动模拟，适用于所有视频：在 180° 和 360° 视频中，移动头部会呈现视差。";
+  s.jobs.chatPeekTip = "按住时显示聊天。";
+  s.jobs.chatHoldTip = "按住时，聊天随该手移动。";
+  s.jobs.chatBringTip = "恢复最初的位置和大小。";
   s.jobs.switched = "%s：%s";
   s.jobs.rating = "★ %s";
   s.jobs.notRated = "未评分";
@@ -1983,7 +1994,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.controlsPage.chooseHow = "移动视频";
   s.controlsPage.chooseTip = "在菜单中：选择；在列表上按住可拖动列表。在菜单外：按住并移动可环绕拖动画面，或移动平面屏幕（菜单打开时对准边角可调整大小）。观看 180°/360° 视频时，拖动时转动手腕可调平地平线。";
   s.controlsPage.moveHow = "按住";
-  s.controlsPage.moveTip = "在菜单上按住握持键可移动菜单。与其他按键同时按住时，可触发该按键的握持组合功能或手势。";
+  s.controlsPage.moveTip = "在菜单或聊天上按住握持键可将其移动。与其他按键同时按住时，可触发该按键的握持组合功能或手势。";
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "轻推一下可跳转；推住不放时视频连续滑动，推得越远越快。指向菜单中的数值时，可像 − 和 + 一样步进调整。";
   s.controlsPage.gripSeek = "快进/后退或平移";

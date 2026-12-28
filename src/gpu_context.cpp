@@ -297,7 +297,7 @@ uint64_t GpuContext::completed() {
   return value;
 }
 
-GpuContext::FrameSlot* GpuContext::beginFrame() {
+GpuContext::FrameSlot* GpuContext::beginFrame(bool fewLayers) {
   if (lost_) return nullptr;
   // Slots alternate with the frames actually submitted.
   FrameSlot& slot = slots_[frameSubmissions_ % kFramesInFlight];
@@ -317,7 +317,10 @@ GpuContext::FrameSlot* GpuContext::beginFrame() {
   if (!check(vkResetCommandPool(device(), slot.pool, 0), "resetting a frame's commands"))
     return nullptr;
   VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-  begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+  // Submitted once either way. With fewLayers the other flag is on purpose: a
+  // hint to the driver, which changes nothing in the picture.
+  begin.flags = fewLayers ? VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT
+                          : VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   if (!check(vkBeginCommandBuffer(slot.cmd, &begin), "beginning a frame")) return nullptr;
   slot.waits.clear();
   slot.signals.clear();

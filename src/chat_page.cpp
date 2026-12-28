@@ -24,9 +24,11 @@ constexpr int kEmoteGap = 4;       // between lines with emotes
 constexpr int kWordSize = 16;      // an emote's, until its picture is there
 constexpr double kRemoved = 0.35;  // how much shows of a removed message's emotes
 constexpr double kPad = kit::kPanelInset + kit::kSpace;
-constexpr double kTop = kPad, kBottom = ChatPage::kHeight - kPad;
+// The oldest message runs on past the top and fades out between these.
+constexpr double kFadedOut = kPad - 4, kClear = kPad + 14;
 constexpr double kMessageGap = 8;
-constexpr int kMessageLines = 8;  // of one message, so none fills the page
+constexpr int kBeside = 8;  // kept empty round a page smaller than its texture
+constexpr int kMessageLines = 8;  // of one message, at most
 
 const Palette& colours() {
   static const Palette palette = paletteFor(accentColours(Accent{}));
@@ -92,13 +94,13 @@ std::vector<Room> makeRooms(const ChatMessage& m, const ChatPictures::Used& pict
   return rooms;
 }
 
-PangoLayout* makeLayout(cairo_t* cr, const std::string& text, int size) {
+PangoLayout* makeLayout(cairo_t* cr, const std::string& text, int size, double width) {
   PangoLayout* layout = pango_cairo_create_layout(cr);
   PangoFontDescription* font = pango_font_description_from_string(kFont);
   pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
   pango_layout_set_font_description(layout, font);
   pango_font_description_free(font);
-  pango_layout_set_width(layout, static_cast<int>((ChatPage::kWidth - 2 * kPad) * PANGO_SCALE));
+  pango_layout_set_width(layout, static_cast<int>(width * PANGO_SCALE));
   pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
   pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
   pango_layout_set_height(layout, -kMessageLines);
@@ -116,11 +118,18 @@ Place placeIn(const Room& room, double width, double height) {
   return {std::floor((room.width - width * scale) / 2), (ChatPictures::kHeight - height * scale) / 2, scale};
 }
 
+// What drawRoom() is told.
+struct Drawing {
+  std::vector<ChatPage::Panel>& panels;  // it adds to them
+  double textSize;
+  ChatPage::Size page;
+};
+
 // Draws a room at the current point, the line's baseline, up to the first
 // emote that moves. That one and those over it become panels.
 void drawRoom(cairo_t* cr, PangoAttrShape* shape, gboolean, gpointer data) {
   const Room& room = *static_cast<const Room*>(shape->data);
-  std::vector<ChatPage::Panel>& panels = *static_cast<std::vector<ChatPage::Panel>*>(data);
+  const auto& [panels, textSize, page] = *static_cast<const Drawing*>(data);
   double x, y;
   cairo_get_current_point(cr, &x, &y);
   cairo_save(cr);
@@ -131,8 +140,7 @@ void drawRoom(cairo_t* cr, PangoAttrShape* shape, gboolean, gpointer data) {
   const double left = std::round(x * kScale), top = std::round(middle * kScale - ChatPictures::kHeight / 2.0);
   cairo_translate(cr, left, top);
   if (room.layers.empty()) {
-    PangoLayout* word = makeLayout(cr, *room.word, kWordSize * kScale);
-    pango_layout_set_width(word, room.width * PANGO_SCALE);
+    PangoLayout* word = makeLayout(cr, *room.word, kWordSize * kScale, room.width);
     pango_layout_set_height(word, -1);
     pango_layout_set_alignment(word, PANGO_ALIGN_CENTER);
     int height = 0;
@@ -145,7 +153,9 @@ void drawRoom(cairo_t* cr, PangoAttrShape* shape, gboolean, gpointer data) {
   using Layer = Room::Layer;
   auto moving = std::find_if(room.layers.begin(), room.layers.end(),
                              [](const Layer& l) { return l.strip && l.strip->moves(); });
-  if (room.removed || panels.size() + (room.layers.end() - moving) > ChatPage::kPanels ||
+  // Where the page fades they stand still, to fade with it.
+  if (room.removed || top * textSize < kClear * kScale ||
+      panels.size() + (room.layers.end() - moving) > ChatPage::kPanels ||
       !std::all_of(moving, room.layers.end(), [](const Layer& l) { return l.strip; }))
     moving = room.layers.end();
   for (auto layer = room.layers.begin(); layer != moving; ++layer) {
@@ -154,7 +164,7 @@ void drawRoom(cairo_t* cr, PangoAttrShape* shape, gboolean, gpointer data) {
     cairo_translate(cr, place.x, place.y);
     cairo_scale(cr, place.scale, place.scale);
     cairo_set_source_surface(cr, layer->picture, 0, 0);
-    if (place.scale == 1) cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_NEAREST);
+    if (place.scale == 1 && textSize == 1) cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_NEAREST);
     cairo_paint_with_alpha(cr, room.removed ? kRemoved : 1);
     cairo_restore(cr);
   }
@@ -162,7 +172,7 @@ void drawRoom(cairo_t* cr, PangoAttrShape* shape, gboolean, gpointer data) {
     const ChatStrip& strip = *layer->strip;
     const Place place = placeIn(room, strip.width, strip.height);
     const double margin = ChatStrip::kMargin * place.scale;
-    const double pageWidth = ChatPage::kWidth * kScale, pageHeight = ChatPage::kHeight * kScale;
+    const double pageWidth = page.width * kScale / textSize, pageHeight = page.height * kScale / textSize;
     panels.push_back({layer->strip, static_cast<float>((left + place.x - margin) / pageWidth),
                       static_cast<float>((top + place.y - margin) / pageHeight),
                       static_cast<float>((strip.width * place.scale + 2 * margin) / pageWidth),
@@ -172,8 +182,7 @@ void drawRoom(cairo_t* cr, PangoAttrShape* shape, gboolean, gpointer data) {
 }
 
 // Makes the text's rooms as high as its lines, a little apart from each other.
-void keepRooms(PangoLayout* layout, PangoAttrList* attributes, std::vector<Room>& rooms,
-               std::vector<ChatPage::Panel>& panels) {
+void keepRooms(PangoLayout* layout, PangoAttrList* attributes, std::vector<Room>& rooms, Drawing& drawing) {
   if (rooms.empty()) return;
   PangoContext* context = pango_layout_get_context(layout);
   PangoFontMetrics* font = pango_context_get_metrics(context, pango_layout_get_font_description(layout), nullptr);
@@ -187,27 +196,35 @@ void keepRooms(PangoLayout* layout, PangoAttrList* attributes, std::vector<Room>
     pango_attr_list_insert(attributes, shape);
   }
   pango_layout_set_spacing(layout, kEmoteGap * PANGO_SCALE);
-  pango_cairo_context_set_shape_renderer(context, drawRoom, &panels, nullptr);
+  pango_cairo_context_set_shape_renderer(context, drawRoom, &drawing, nullptr);
 }
 
-// Draws it with its bottom there, if it fits whole, and frees it; its top.
-double show(cairo_t* cr, PangoLayout* layout, const Rgba& colour, double bottom) {
+// Draws it with its bottom there and frees it; its top.
+double show(cairo_t* cr, PangoLayout* layout, const Rgba& colour, double bottom, double textSize) {
   int height = 0;
   pango_layout_get_pixel_size(layout, nullptr, &height);
   const double top = bottom - height;
-  if (top >= kTop) {
-    setColor(cr, colour);
-    cairo_move_to(cr, kPad, top);
-    pango_cairo_show_layout(cr, layout);
-  }
+  setColor(cr, colour);
+  cairo_move_to(cr, kPad / textSize, top);
+  pango_cairo_show_layout(cr, layout);
   g_object_unref(layout);
   return top;
+}
+
+// The tablet's shape, this much smaller all round.
+void fillTablet(cairo_t* cr, ChatPage::Size size, const Rgba& colour, double inset = 0) {
+  const double edge = kit::kPanelInset + inset;
+  roundedRect(cr, edge, edge, size.width - 2 * edge, size.height - 2 * edge, kit::kPanelCorner - inset);
+  setColor(cr, colour);
+  cairo_fill(cr);
 }
 
 }  // namespace
 
 ChatPage::ChatPage(Uploader& uploader) {
-  if (canvas_.init(uploader, kWidth, kHeight, kScale)) thread_ = std::thread([this] { run(); });
+  if (back_.init(uploader, kMost.width, kMost.height) &&
+      canvas_.init(uploader, kMost.width, kMost.height, kScale))
+    thread_ = std::thread([this] { run(); });
 }
 
 ChatPage::~ChatPage() {
@@ -226,7 +243,17 @@ bool ChatPage::finish() {
     if (step_ != Step::Drawn) return false;
     step_ = Step::Idle;
   }
-  canvas_.upload(0, -1, 0, -1, CairoCanvas::Show::WithNextFrame);
+  const auto upload = [this](CairoCanvas& canvas) {
+    canvas.upload(0, size_.height + kBeside, 0, size_.width + kBeside, CairoCanvas::Show::Kept);
+  };
+  upload(canvas_);
+  if (!(shownSize_ == size_)) {
+    shownSize_ = size_;
+    back_.clear();
+    fillTablet(back_.cr(), size_, colours().panel);
+    fillTablet(back_.cr(), size_, colours().button, kit::kSpaceTight);
+    upload(back_);
+  }
   panels_ = std::move(drawnPanels_);
   shown_ = drawnMessages_;
   return true;
@@ -234,15 +261,17 @@ bool ChatPage::finish() {
 
 bool ChatPage::ready() {
   std::lock_guard lock(mutex_);
-  return thread_.joinable() && step_ == Step::Idle;
+  return thread_.joinable() && step_ == Step::Idle && !canvas_.uploading();
 }
 
 void ChatPage::draw(std::vector<ChatMessage> messages, ChatPictures::Used pictures, ChatMotion::Used strips,
-                    std::string sentence) {
+                    std::string sentence, float textSize, Size size) {
   messages_ = std::move(messages);
   pictures_ = std::move(pictures);
   strips_ = std::move(strips);
   sentence_ = std::move(sentence);
+  textSize_ = textSize;
+  size_ = size;
   {
     std::lock_guard lock(mutex_);
     step_ = Step::Asked;
@@ -265,28 +294,43 @@ void ChatPage::run() {
 
 void ChatPage::drawPage() {
   cairo_t* cr = canvas_.cr();
-  canvas_.clear();
-  roundedRect(cr, kit::kPanelInset, kit::kPanelInset, kWidth - 2 * kit::kPanelInset,
-              kHeight - 2 * kit::kPanelInset, kit::kPanelCorner);
-  setColor(cr, colours().panel);
-  cairo_fill(cr);
+  canvas_.clear(0, size_.height + kBeside);
+  fillTablet(cr, size_, colours().panel);
   drawnPanels_.clear();
   drawnMessages_ = 0;
-  double bottom = kBottom;
+  cairo_save(cr);
+  cairo_rectangle(cr, kPad, kFadedOut, size_.width - 2 * kPad, size_.height);
+  cairo_clip(cr);
+  cairo_save(cr);
+  // Larger text is the same text on a page that much smaller.
+  cairo_scale(cr, textSize_, textSize_);
+  double bottom = (size_.height - kPad) / textSize_;
   if (!sentence_.empty())
-    bottom = show(cr, makeLayout(cr, sentence_, kit::kGroupTitleSize), colours().textDim, bottom) - kMessageGap;
-  for (auto m = messages_.rbegin(); m != messages_.rend() && bottom > kTop; ++m) {
-    const double top = drawMessage(*m, bottom);
-    if (top >= kTop) ++drawnMessages_;
-    bottom = top - kMessageGap;
+    bottom = show(cr, makeLayout(cr, sentence_, kit::kGroupTitleSize, textWidth()),
+                  colours().textDim, bottom, textSize_) - kMessageGap;
+  for (auto m = messages_.rbegin(); m != messages_.rend() && bottom > kFadedOut / textSize_; ++m) {
+    bottom = drawMessage(*m, bottom) - kMessageGap;
+    ++drawnMessages_;
   }
+  cairo_restore(cr);
+  const Rgba& panel = colours().panel;
+  cairo_pattern_t* fade = cairo_pattern_create_linear(0, kFadedOut, 0, kClear);
+  cairo_pattern_add_color_stop_rgba(fade, 0, panel.r, panel.g, panel.b, 1);
+  cairo_pattern_add_color_stop_rgba(fade, 1, panel.r, panel.g, panel.b, 0);
+  cairo_set_source(cr, fade);
+  cairo_rectangle(cr, 0, kFadedOut, size_.width, kClear - kFadedOut);
+  cairo_fill(cr);
+  cairo_pattern_destroy(fade);
+  cairo_restore(cr);
 }
+
+double ChatPage::textWidth() const { return (size_.width - 2 * kPad) / textSize_; }
 
 double ChatPage::drawMessage(const ChatMessage& m, double bottom) {
   const std::string name = m.name + ": ";
   std::string text = name;
   std::vector<Room> rooms = makeRooms(m, pictures_, strips_, text);
-  PangoLayout* layout = makeLayout(canvas_.cr(), text, kTextSize);
+  PangoLayout* layout = makeLayout(canvas_.cr(), text, kTextSize, textWidth());
   const Rgba colour = nameColour(m);
   const auto part = [](double value) { return static_cast<guint16>(value * 65535); };
   PangoAttribute* const named[] = {pango_attr_foreground_new(part(colour.r), part(colour.g), part(colour.b)),
@@ -298,8 +342,9 @@ double ChatPage::drawMessage(const ChatMessage& m, double bottom) {
   }
   pango_attr_list_insert(attributes, pango_attr_insert_hyphens_new(FALSE));  // none in a broken link
   if (m.removed) pango_attr_list_insert(attributes, pango_attr_strikethrough_new(TRUE));
-  keepRooms(layout, attributes, rooms, drawnPanels_);
+  Drawing drawing{drawnPanels_, textSize_, size_};
+  keepRooms(layout, attributes, rooms, drawing);
   pango_layout_set_attributes(layout, attributes);
   pango_attr_list_unref(attributes);
-  return show(canvas_.cr(), layout, m.removed ? colours().textDim : colours().text, bottom);
+  return show(canvas_.cr(), layout, m.removed ? colours().textDim : colours().text, bottom, textSize_);
 }

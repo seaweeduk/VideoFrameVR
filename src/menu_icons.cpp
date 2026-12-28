@@ -101,6 +101,7 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
     case Icon::People:
     case Icon::Building:
     case Icon::Chat:
+    case Icon::TextSize:
       beginIcon24(cr, x, y, s);
       iconPath24(cr, icon);
       cairo_stroke(cr);
@@ -1194,6 +1195,7 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::People:
     case Icon::Building:
     case Icon::Chat:
+    case Icon::TextSize:
       return true;
   }
   return false;
@@ -1296,6 +1298,18 @@ void Menu::Impl::iconPath24(cairo_t* cr, Icon icon) {
       cairo_line_to(cr, 16, 9);
       cairo_move_to(cr, 8, 13);
       cairo_line_to(cr, 13, 13);
+      break;
+    case Icon::TextSize:  // a large A and a small one
+      cairo_move_to(cr, 2, 19);
+      cairo_line_to(cr, 7.5, 5);
+      cairo_line_to(cr, 13, 19);
+      cairo_move_to(cr, 4, 14);
+      cairo_line_to(cr, 11, 14);
+      cairo_move_to(cr, 15.5, 19);
+      cairo_line_to(cr, 18.75, 10.5);
+      cairo_line_to(cr, 22, 19);
+      cairo_move_to(cr, 16.7, 16);
+      cairo_line_to(cr, 20.8, 16);
       break;
     default:
       break;

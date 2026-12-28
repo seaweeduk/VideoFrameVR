@@ -19,6 +19,8 @@
 #include "video_memory.h"
 #include "xmath.h"
 
+#include <algorithm>
+#include <iterator>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -78,9 +80,10 @@ struct PanelItem {
   float uv[4] = {0, 1, 0, 1};  // flat: the part of the texture shown, u0, u1, v0, v1
   bool withNextFrame = false;  // what changes in it shows with the next frame drawn anyway
 };
-// Laser-coloured quads: the flat screen's corner handles.
+// Laser-coloured quads: corner handles, chat's outline.
 struct QuadsItem {
   std::vector<Quad> quads;
+  float opacity = 1;  // faded out toward 0
 };
 // A seat marker anchored in the room, behind the panels.
 struct SeatMarker {
@@ -135,6 +138,10 @@ struct FrameScene {
   // The controllers in the user's hands, over everything else (they are
   // nearer than any of it), in controllerLight.
   ControllerItem controllers[ControllerPass::kControllers];
+  bool controllersDrawn() const {
+    return std::any_of(std::begin(controllers), std::end(controllers),
+                       [](const ControllerItem& c) { return c.opacity > 0; });
+  }
   ControllerLight controllerLight;
   // Beam, dot and screen handles: pointerLinear fills RGB, alpha stays opaque.
   float pointer[4] = {0, 0, 0, 1};

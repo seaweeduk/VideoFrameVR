@@ -132,6 +132,7 @@ SETTING(SkipMode, twitchMuted, "twitch_muted", SkipMode::Floating, ByName{})
 SETTING(bool, chat, "chat", false, TrueIfOne{})
 // ... and where the user put it, by ChatTablet; empty: its first place
 SETTING(std::string, chatPlace, "chat_place", "", Text{})
+SETTING(int, chatTextSize, "chat_text_size", 100, Clamped{kChatTextSize})
 SETTING_LINES(sponsorBlockLines)
 // The app lock's PIN (app_lock.h): a salt and the SHA-256 of it and the
 // digits (empty: none), and the wrong PINs in a row.

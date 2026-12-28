@@ -79,7 +79,7 @@ constexpr double kLabelTurn = 26;
 // height from section to section.
 int jobRows() {
   int most = 0;
-  for (int s = 1; s <= static_cast<int>(JobSection::Picture); ++s) {
+  for (int s = 1; s < static_cast<int>(JobSection::Count); ++s) {
     int jobs = 0;
     for (int j = 1; j < kJobs; ++j) jobs += jobInfo(static_cast<Job>(j)).section == static_cast<JobSection>(s);
     most = std::max(most, (jobs + 1) / 2);
@@ -1208,10 +1208,10 @@ void Menu::Impl::layoutControlsDialog() {
   dialog.room(kHeadH, [this, &t](double x, double y, double w) {
     ControlsPage& page = *controls_;
     const JobSection sections[] = {JobSection::General, JobSection::Playback, JobSection::Videos,
-                                   JobSection::Sound, JobSection::Picture};
+                                   JobSection::Sound, JobSection::Picture, JobSection::Chat};
     constexpr double in = kit::kSpacePiece;
     double total = in;
-    for (JobSection s : sections) total += textWidth(jobSectionTitle(s, t), kSectionSize, false) + 2 * 20 + in;
+    for (JobSection s : sections) total += textWidth(jobSectionTitle(s, t), kSectionSize, false) + 2 * 18 + in;
     const double right = x + w + DialogLayout::kPad - kit::kSpace;
     Button well;
     well.panel = kBrowser;
@@ -1233,7 +1233,7 @@ void Menu::Impl::layoutControlsDialog() {
       b.popup = b.piece = true;
       b.radius = kit::kPieceCorner;
       b.fontSize = kSectionSize;
-      b.x = px, b.y = y + in, b.w = textWidth(name, kSectionSize, false) + 2 * 20, b.h = kHeadH - 2 * in;
+      b.x = px, b.y = y + in, b.w = textWidth(name, kSectionSize, false) + 2 * 18, b.h = kHeadH - 2 * in;
       buttons_.push_back(b);
       px += b.w + in;
     }

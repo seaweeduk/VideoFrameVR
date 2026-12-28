@@ -281,6 +281,7 @@ class FrameLoop : private FrameLoopParts {
   bool headFree() const;  // no stereo correction follows the head
 
   bool peeking = false;  // Peek at the room is held: the room shows instead of the video
+  bool chatPeeking = false;  // Peek at chat is held: chat shows, also when it is off
   std::optional<double> softwareSince;  // the video has played in software decoding since
   double pipelinePeriod = 0;
   App app;
@@ -327,7 +328,8 @@ class FrameLoop : private FrameLoopParts {
   bool stickScrolled = false, recentered = false, volumeTwisted = false;
   bool practising = false, listMode = false, keyPicking = false;
   float dt = 0;
-  bool onMenu[2] = {false, false};  // each hand's pointer is on a menu panel
+  bool atMenu[2] = {false, false};  // each hand's pointer is on a menu panel
+  bool onMenu[2] = {false, false};  // ... or on chat, with the menu open
   // pointAtMenu: the pointer ray against the menu panels.
   Vec3 rayOrigin, rayDir, hitPoint;
   float hitU = 0, hitV = 0;

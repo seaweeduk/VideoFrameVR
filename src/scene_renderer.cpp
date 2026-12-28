@@ -286,8 +286,7 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
 void SceneRenderer::recordControllers(const GpuContext::FrameSlot& slot, const EyeFrame& eyes,
                                       const EyeMatrices* matrices, const FrameScene& scene,
                                       const VideoDraw* video, double time) {
-  const bool drawn = std::any_of(std::begin(scene.controllers), std::end(scene.controllers),
-                                 [](const ControllerItem& c) { return c.opacity > 0; });
+  const bool drawn = scene.controllersDrawn();
   const bool picture = drawn && eyes.count > 0 && video && video->texture && !testPattern_;
   if (viewLight_.begin(slot, time, picture)) {
     drawViewLight(slot.cmd, matrices[0], scene, *video);
@@ -590,7 +589,9 @@ void SceneRenderer::drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeDat
       drawPanel(cmd, *panel);
     } else if (const QuadsItem* quads = std::get_if<QuadsItem>(&item)) {
       bind(Pipelines::kPointer);
-      for (const Quad& q : quads->quads) drawPointer(cmd, q, 0, pointer);
+      float color[4];
+      for (int i = 0; i < 4; ++i) color[i] = pointer[i] * quads->opacity;
+      for (const Quad& q : quads->quads) drawPointer(cmd, q, 0, color);
     } else if (const auto* marker = std::get_if<SeatMarker>(&item)) {
       // Other chairs can hide the star as the viewer leans. Keep the
       // pointer's target ring visible whenever the trigger would move.

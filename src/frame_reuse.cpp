@@ -302,7 +302,7 @@ FrameReuse::Reason compareQuad(const Eyes& eyes, const Quad& a, const Quad& d) {
 }
 
 FrameReuse::Reason compareQuads(const Eyes& eyes, const QuadsItem& a, const QuadsItem& d) {
-  if (a.quads.size() != d.quads.size()) return FrameReuse::Menu;
+  if (a.quads.size() != d.quads.size() || a.opacity != d.opacity) return FrameReuse::Menu;
   for (size_t i = 0; i < a.quads.size(); ++i) {
     const FrameReuse::Reason reason = compareQuad(eyes, a.quads[i], d.quads[i]);
     if (reason != FrameReuse::Same) return reason;

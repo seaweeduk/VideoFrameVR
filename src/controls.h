@@ -33,7 +33,7 @@ struct ControlInfo {
 const ControlInfo& controlInfo(Control control);
 
 // The chooser's sections (Nothing is in none).
-enum class JobSection : uint8_t { None, General, Playback, Videos, Sound, Picture };
+enum class JobSection : uint8_t { None, General, Playback, Videos, Sound, Picture, Chat, Count };
 // What a job needs to do anything: nothing, a file open (a video or a
 // photo), or a video.
 enum class JobNeeds : uint8_t { Nothing, File, Video };
@@ -206,6 +206,8 @@ class ControlInput {
   // the middle.
   void take(int hand) { taken_[hand] = Taken::Hand; }
   bool taken(int hand) const { return taken_[hand] == Taken::Hand; }
+  // Only its stick, from the next update() on until it is back in the middle.
+  void takeStick(int hand) { taken_[hand] = Taken::Stick; }
   // A gesture got under way with this button held: its press does no job.
   void cancelTap(int hand, Control control);
   // Another video or none: the presses waiting to do a job that needs one

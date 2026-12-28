@@ -148,7 +148,7 @@ void printControls() {
       "                 with a grip held, up/down and left/right move the viewpoint up, down\n"
       "                 and sideways (no seek)\n"
       "  Grip           hold on the menu to move it, on chat's tablet to pick it up\n"
-      "                 (then stick up/down: its size, left/right: its distance)\n"
+      "                 (then stick up/down: its distance, left/right: its size)\n"
       "  Gestures       hold and twist the wrist (change them in Settings > Controls):\n"
       "                 opacity: Frame right Y or left D-pad up, Touch left Y, Index A;\n"
       "                 volume: grip, then the trigger\n"
@@ -490,7 +490,7 @@ int run(Options opts) {
   if (!opts.control.empty()) control.listen(opts.control);
   DeoRemote deoRemote;  // other apps' remote control (deo_remote.h): nothing runs while off
   RelayLink relay;  // VideoFrameVR Relay on the PC (relay_link.h): nothing runs while off
-  ChatTablet chatTablet{settings, relay, uploader};  // nothing of it runs while hidden
+  ChatTablet chatTablet{settings, relay, uploader};  // closed, nothing of it runs
   MovieTvServers movieTv{player.decodes(), offline, library.keyedTracks()};
   AppLock appLock{settings};  // locked from the start if a PIN is set
   KeyboardInput keys{inbox, running, appLock};

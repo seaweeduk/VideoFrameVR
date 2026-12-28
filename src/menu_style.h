@@ -323,6 +323,7 @@ constexpr double kIconButtonW = 120;
 constexpr double kIconSize = 52;
 
 constexpr int kSlideshowSeconds[] = {0, 3, 5, 10, 20, 30, 60};
+constexpr int kChatTextSizes[] = {60, 70, 80, 100, 130, 170};  // percent
 
 inline double steadySeconds() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();

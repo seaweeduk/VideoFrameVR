@@ -41,9 +41,11 @@ constexpr Strings englishStrings() {
   s.twitchMuted = "Muted sections on Twitch";
   s.chat.show = "Show chat";
   s.chat.hide = "Hide chat";
+  s.chat.textSize = "Chat text size";
   s.chat.connecting = "Connecting to chat …";
   s.chat.waiting = "Can't reach chat. Trying again …";
   s.chat.none = "No chat for this video";
+  s.chat.needed = "Turn on chat first";
   s.chat.empty = "New messages appear here.";
   s.skipFloating = "Floating prompt";
   s.skipFloatingHint = "A prompt appears for up to 8 seconds. Use the button on the playback bar to skip.";
@@ -1905,7 +1907,12 @@ constexpr Strings englishStrings() {
   s.jobs.nextChapter = "Next chapter";
   s.jobs.skipSection = "Skip section";
   s.jobs.chat = "Chat on or off";
+  s.jobs.chatPeek = "Peek at chat";
+  s.jobs.chatHold = "Move chat";
+  s.jobs.chatCarry = "Pick up / put down chat";
   s.jobs.chatBring = "Bring chat back";
+  s.jobs.chatLarger = "Chat larger";
+  s.jobs.chatSmaller = "Chat smaller";
   s.jobs.fromStart = "From the start";
   s.jobs.loopPart = "Loop part";
   s.jobs.scripts = "Funscripts on or off";
@@ -1926,6 +1933,7 @@ constexpr Strings englishStrings() {
   s.jobs.resetScreen = "Reset screen";
   s.jobs.videos = "Videos";
   s.jobs.sound = "Sound";
+  s.jobs.chatSection = "Chat";
   s.jobs.menuTip = "Opens and closes the menu.";
   s.jobs.recenterTip = "Brings the video in front of you.";
   s.jobs.chooseTip = "The same as the trigger.";
@@ -1968,6 +1976,9 @@ constexpr Strings englishStrings() {
   s.jobs.afterVideoTip = "Goes on to the next of what happens when a video ends: stop, repeat, next video or shuffle.";
   s.jobs.peekRoomTip = "While held, the video goes and the room shows. Only where the headset shows the room.";
   s.jobs.motionTip = "Motion emulation, for all videos: in 180° and 360° video, moving your head shows parallax.";
+  s.jobs.chatPeekTip = "Shows chat while held.";
+  s.jobs.chatHoldTip = "Moves chat with that hand while held.";
+  s.jobs.chatBringTip = "Back to its first place and size.";
   s.jobs.switched = "%s: %s";
   s.jobs.rating = "★ %s";
   s.jobs.notRated = "Not rated";
@@ -2022,7 +2033,7 @@ constexpr Strings englishStrings() {
   s.controlsPage.chooseHow = "move the video";
   s.controlsPage.chooseTip = "In the menu: chooses; hold on a list to drag it. Off the menu: hold and move to drag the picture around you, or to carry the flat screen (on its corner, with the menu open, to resize it). With 180°/360° video, twist your wrist while dragging to level the horizon.";
   s.controlsPage.moveHow = "hold";
-  s.controlsPage.moveTip = "Hold grip on the menu to move it. Held with another button, it gives that button's grip job or a gesture.";
+  s.controlsPage.moveTip = "Hold grip on the menu or on chat to move it. Held with another button, it gives that button's grip job or a gesture.";
   s.controlsPage.seekHow = "left or right";
   s.controlsPage.seekTip = "A tap skips; held, the video glides on, faster the further you push. On a value pointed at in the menu, steps it as − and + do.";
   s.controlsPage.gripSeek = "Seek / move";

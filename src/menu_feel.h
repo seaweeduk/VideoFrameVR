@@ -73,6 +73,7 @@ class ShownFade {
   void hide() { ease_.set(0); }
   // Whether anything of it is still drawn.
   bool drawn() const { return ease_.value() > 0; }
+  float value() const { return ease_.value(); }
 
  private:
   Ease ease_;

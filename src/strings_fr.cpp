@@ -16,9 +16,11 @@ Strings frenchStrings(const Strings& english) {
   s.twitchMuted = "Passages sans son sur Twitch";
   s.chat.show = "Afficher le chat";
   s.chat.hide = "Masquer le chat";
+  s.chat.textSize = "Taille du texte du chat";
   s.chat.connecting = "Connexion au chat …";
   s.chat.waiting = "Chat inaccessible. Nouvel essai …";
   s.chat.none = "Pas de chat pour cette vidéo";
+  s.chat.needed = "Affichez d'abord le chat";
   s.chat.empty = "Les nouveaux messages s’affichent ici.";
   s.skipFloating = "Message flottant";
   s.skipFloatingHint = "Un message s’affiche pendant 8 secondes au maximum. Pour passer la séquence, utilisez le bouton de la barre de lecture.";
@@ -1873,7 +1875,12 @@ Strings frenchStrings(const Strings& english) {
   s.jobs.nextChapter = "Chapitre suivant";
   s.jobs.skipSection = "Passer le segment";
   s.jobs.chat = "Chat oui/non";
+  s.jobs.chatPeek = "Voir le chat";
+  s.jobs.chatHold = "Déplacer le chat";
+  s.jobs.chatCarry = "Prendre/poser le chat";
   s.jobs.chatBring = "Ramener le chat";
+  s.jobs.chatLarger = "Agrandir le chat";
+  s.jobs.chatSmaller = "Réduire le chat";
   s.jobs.fromStart = "Depuis le début";
   s.jobs.loopPart = "Boucler un passage";
   s.jobs.scripts = "Funscripts oui/non";
@@ -1894,6 +1901,7 @@ Strings frenchStrings(const Strings& english) {
   s.jobs.resetScreen = "Réinitialiser l'écran";
   s.jobs.videos = "Vidéos";
   s.jobs.sound = "Son";
+  s.jobs.chatSection = "Chat";
   s.jobs.menuTip = "Ouvre et ferme le menu.";
   s.jobs.recenterTip = "Ramène la vidéo devant vous.";
   s.jobs.chooseTip = "Identique à la gâchette.";
@@ -1936,6 +1944,9 @@ Strings frenchStrings(const Strings& english) {
   s.jobs.afterVideoTip = "Passe au choix suivant pour la fin d'une vidéo : arrêter, répéter, vidéo suivante ou aléatoire.";
   s.jobs.peekRoomTip = "Tant que vous le maintenez, la vidéo s'efface et la pièce apparaît. Uniquement si le casque affiche la pièce.";
   s.jobs.motionTip = "Simuler le mouvement, pour toutes les vidéos : en vidéo 180° et 360°, bouger la tête fait apparaître la parallaxe.";
+  s.jobs.chatPeekTip = "Affiche le chat tant que vous le maintenez.";
+  s.jobs.chatHoldTip = "Déplace le chat avec cette main tant que vous le maintenez.";
+  s.jobs.chatBringTip = "Retour à sa place et à sa taille de départ.";
   s.jobs.switched = "%s : %s";
   s.jobs.rating = "★ %s";
   s.jobs.notRated = "Sans note";
@@ -1990,7 +2001,7 @@ Strings frenchStrings(const Strings& english) {
   s.controlsPage.chooseHow = "bouger la vidéo";
   s.controlsPage.chooseTip = "Dans le menu : choisit ; maintenez sur une liste pour la faire glisser. Hors du menu : maintenez et déplacez pour faire glisser l'image autour de vous, ou déplacer l'écran plat (sur un coin, menu ouvert, pour le redimensionner). En vidéo 180°/360°, tournez le poignet en glissant pour redresser l'horizon.";
   s.controlsPage.moveHow = "tenir";
-  s.controlsPage.moveTip = "Maintenez la poignée sur le menu pour le déplacer. Maintenue avec un autre bouton, elle active son action avec poignée ou un geste.";
+  s.controlsPage.moveTip = "Maintenez la poignée sur le menu ou le chat pour le déplacer. Maintenue avec un autre bouton, elle active son action avec poignée ou un geste.";
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "Un appui bref fait un saut ; maintenu, la vidéo défile, plus vite selon l'inclinaison. Sur une valeur pointée dans le menu, la fait varier comme − et +.";
   s.controlsPage.gripSeek = "Avance/recul, dépl.";

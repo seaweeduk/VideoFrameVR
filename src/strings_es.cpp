@@ -16,9 +16,11 @@ Strings spanishStrings(const Strings& english) {
   s.twitchMuted = "Tramos silenciados en Twitch";
   s.chat.show = "Mostrar chat";
   s.chat.hide = "Ocultar chat";
+  s.chat.textSize = "Tamaño del texto del chat";
   s.chat.connecting = "Conectando con el chat …";
   s.chat.waiting = "No se puede conectar con el chat. Reintentando …";
   s.chat.none = "Este vídeo no tiene chat";
+  s.chat.needed = "Muestra primero el chat";
   s.chat.empty = "Los mensajes nuevos aparecen aquí.";
   s.skipFloating = "Aviso flotante";
   s.skipFloatingHint = "Aparece un aviso durante un máximo de 8 segundos. Para saltar, usa el botón de la barra de reproducción.";
@@ -1873,7 +1875,12 @@ Strings spanishStrings(const Strings& english) {
   s.jobs.nextChapter = "Capítulo siguiente";
   s.jobs.skipSection = "Saltar tramo";
   s.jobs.chat = "Chat sí/no";
+  s.jobs.chatPeek = "Vistazo al chat";
+  s.jobs.chatHold = "Mover chat";
+  s.jobs.chatCarry = "Coger/soltar chat";
   s.jobs.chatBring = "Traer el chat de vuelta";
+  s.jobs.chatLarger = "Agrandar chat";
+  s.jobs.chatSmaller = "Reducir chat";
   s.jobs.fromStart = "Desde el principio";
   s.jobs.loopPart = "Repetir un tramo";
   s.jobs.scripts = "Funscripts sí/no";
@@ -1894,6 +1901,7 @@ Strings spanishStrings(const Strings& english) {
   s.jobs.resetScreen = "Restablecer pantalla";
   s.jobs.videos = "Vídeos";
   s.jobs.sound = "Sonido";
+  s.jobs.chatSection = "Chat";
   s.jobs.menuTip = "Abre y cierra el menú.";
   s.jobs.recenterTip = "Trae el vídeo frente a ti.";
   s.jobs.chooseTip = "Lo mismo que el gatillo.";
@@ -1936,6 +1944,9 @@ Strings spanishStrings(const Strings& english) {
   s.jobs.afterVideoTip = "Pasa a la siguiente opción al acabar un vídeo: detener, repetir, vídeo siguiente o aleatorio.";
   s.jobs.peekRoomTip = "Mientras lo mantienes pulsado, el vídeo desaparece y se ve la sala. Solo si el visor muestra la sala.";
   s.jobs.motionTip = "Simular movimiento, para todos los vídeos: en vídeo de 180° y 360°, mover la cabeza muestra paralaje.";
+  s.jobs.chatPeekTip = "Muestra el chat mientras lo mantienes pulsado.";
+  s.jobs.chatHoldTip = "Mueve el chat con esa mano mientras lo mantienes pulsado.";
+  s.jobs.chatBringTip = "Vuelve a su primer lugar y tamaño.";
   s.jobs.switched = "%s: %s";
   s.jobs.rating = "★ %s";
   s.jobs.notRated = "Sin valorar";
@@ -1990,7 +2001,7 @@ Strings spanishStrings(const Strings& english) {
   s.controlsPage.chooseHow = "mover el vídeo";
   s.controlsPage.chooseTip = "En el menú: elige; mantén pulsado en una lista para arrastrarla. Fuera del menú: mantén pulsado y mueve para arrastrar la imagen a tu alrededor, o para mover la pantalla plana (en una esquina, con el menú abierto, para cambiar su tamaño). En vídeo 180°/360°, gira la muñeca al arrastrar para nivelar el horizonte.";
   s.controlsPage.moveHow = "mantener";
-  s.controlsPage.moveTip = "Mantén el agarre sobre el menú para moverlo. Pulsado con otro botón, activa la acción con agarre de ese botón o un gesto.";
+  s.controlsPage.moveTip = "Mantén el agarre sobre el menú o el chat para moverlo. Pulsado con otro botón, activa la acción con agarre de ese botón o un gesto.";
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "Un toque salta; si se mantiene, el vídeo avanza o retrocede de forma continua, más rápido cuanto más empujes. Sobre un valor señalado en el menú, lo ajusta como − y +.";
   s.controlsPage.gripSeek = "Saltar / mover";

@@ -253,7 +253,11 @@ void XrInput::updateControllers(bool focused, XrTime time) {
     if (hand.poseValid) {
       hand.aimPosition = toVec3(location.pose.position);
       hand.aimOrientation = toQuat(location.pose.orientation);
-      hand.pointDir = pointFilters_[h].update(aimDirection(hand), time * 1e-9);
+      const PointerFilter::Aim steady =
+          pointFilters_[h].update({hand.aimPosition, hand.aimOrientation}, time * 1e-9);
+      hand.steadyPosition = steady.position;
+      hand.steadyOrientation = steady.orientation;
+      hand.pointDir = aimDirection(steady.orientation);
     } else {
       pointFilters_[h].reset();
     }

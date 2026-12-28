@@ -127,6 +127,10 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleChat:  // ChatTablet shows or hides in its update()
       settings.chat = !settings.chat;
       break;
+    case MenuCommand::SetChatTextSize:
+      settings.chatTextSize = std::clamp(static_cast<int>(c.value), value_range::kChatTextSize.least,
+                                         value_range::kChatTextSize.most);
+      break;
     case MenuCommand::SetTwitchMuted:
       if (!commandInRange(c)) return false;
       settings.twitchMuted = static_cast<SkipMode>(c.option);
@@ -270,6 +274,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.remoteControl = settings.remoteControl;
   view.relay = settings.relay;
   view.twitchMuted = settings.twitchMuted;
+  view.chatTextSize = settings.chatTextSize;
   view.sponsorBlock = settings.sponsorBlock;
   view.controls.map = &settings.controls;
   view.controls.gestures = &settings.gestures;

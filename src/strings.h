@@ -979,7 +979,14 @@ struct JobStrings {
   const char* nextChapter;
   const char* skipSection;
   const char* chat;  // shown or hidden
-  const char* chatBring;  // chat's tablet, to its first place
+  const char* chatPeek;  // shown while held
+  // Chat's tablet: with the hand while held, or from one press to the next;
+  // to its first place; its size.
+  const char* chatHold;
+  const char* chatCarry;
+  const char* chatBring;
+  const char* chatLarger;
+  const char* chatSmaller;
   const char* fromStart;
   const char* loopPart;  // the A-B loop's start, end, or off, in turn
   const char* scripts;  // funscripts on or off
@@ -1001,6 +1008,7 @@ struct JobStrings {
   // The sections (General, Playback and Picture are the app's own).
   const char* videos;
   const char* sound;
+  const char* chatSection;
   // The chooser's tooltips, where the app has none of its own.
   const char* menuTip;
   const char* recenterTip;
@@ -1047,6 +1055,9 @@ struct JobStrings {
   const char* afterVideoTip;
   const char* peekRoomTip;
   const char* motionTip;
+  const char* chatPeekTip;
+  const char* chatHoldTip;
+  const char* chatBringTip;
   // A moment's message over the video, where a job's change doesn't show by
   // itself, or why it does nothing now.
   const char* switched;    // printf: a setting's name, then On or Off ("Tone look: On")
@@ -1884,9 +1895,11 @@ struct SponsorBlockStrings {
 struct ChatStrings {
   const char* show;  // the strip's button
   const char* hide;
+  const char* textSize;  // the strip's button beside it, while chat shows
   const char* connecting;
   const char* waiting;  // not connected: tried again soon
   const char* none;     // there is none to read
+  const char* needed;   // a button that moves or sizes it, while it is hidden
   const char* empty;    // connected, nothing written yet
 };
 

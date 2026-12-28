@@ -61,7 +61,7 @@ void ChatPictures::take(const std::string& key, ChatPicture picture, double now)
   }
   bytes_ += bytesOf(picture);
   kept.picture = std::move(picture);
-  kept.used = uses_ + 1;  // before any that shows later
+  kept.used = ++uses_;  // also if none shows, while chat is hidden
   changed_ = changed_ || contains(missing_, key);
   while (bytes_ > kHeld) {
     auto oldest = kept_.end();

@@ -154,8 +154,9 @@ std::vector<ChatMessage> ChatLog::shown(double position, size_t most) {
   changed_ = false;
   const auto end = messages_.begin() + static_cast<std::ptrdiff_t>(shown_);
   std::vector<ChatMessage> out(end - static_cast<std::ptrdiff_t>(std::min(shown_, most)), end);
-  const auto again = [&out](const ChatMessage& m) {  // Relay may have sent it anew
-    return !m.id.empty() && std::any_of(out.begin(), out.end(), [&m](const ChatMessage& n) { return n.id == m.id; });
+  const auto again = [this](const ChatMessage& m) {  // Relay may have sent it anew, due or not yet
+    return !m.id.empty() &&
+           std::any_of(messages_.begin(), messages_.end(), [&m](const ChatMessage& n) { return n.id == m.id; });
   };
   earlier_.erase(std::remove_if(earlier_.begin(), earlier_.end(), again), earlier_.end());
   const size_t kept = std::min(earlier_.size(), most - out.size());

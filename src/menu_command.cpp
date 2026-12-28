@@ -230,6 +230,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetTwitchMuted: return "SetTwitchMuted";
     case C::ToggleChat: return "ToggleChat";
     case C::BringChat: return "BringChat";
+    case C::SetChatTextSize: return "SetChatTextSize";
     case C::ToggleSponsorBlock: return "ToggleSponsorBlock";
     case C::ResetSponsorBlock: return "ResetSponsorBlock";
     case C::SetSponsorBlock: return "SetSponsorBlock";
@@ -444,6 +445,8 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kSubtitleRaise);
     case C::SetSubtitleDistance:
       return within(v, value_range::kSubtitleDistance);
+    case C::SetChatTextSize:
+      return within(v, value_range::kChatTextSize);
     case C::SendDiagnostics:
       return false;  // only the confirmation dialog can authorise an upload
     case C::SaveDiagnostics:

@@ -437,8 +437,11 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
   const bool loop = !view_.photo && !view_.live && p.duration > 0;
   const bool stars = !view_.currentFile.empty() && !view_.recordless && !view_.photo && library_ &&
                      library_->available() && (!view_.streaming || current_.id);
-  // All six tools and the stars need the smaller gap to clear Previous.
-  const bool full = stars && !quality.empty() && !tracks.audio.empty() && !tracks.subtitle.empty() && chapters && loop;
+  const bool chat = view_.chat.has_value(), chatShown = view_.chat.value_or(false);
+  // With the stars, all that can be there need the smaller gap to clear
+  // Previous: a video with chat is live, without chapters and a loop.
+  const int tools = !quality.empty() + !tracks.audio.empty() + !tracks.subtitle.empty() + chapters + loop + chat + chatShown;
+  const bool full = stars && tools >= 5;
   const double gap = full ? kit::kSpacePiece : strip::kButtonGap;
   double x = strip::kLeft;
   std::optional<Button> opener;
@@ -463,8 +466,9 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
   listTool(Icon::StreamQuality, quality, Dropdown::StreamQuality);
   listTool(Icon::Audio, tracks.audio, Dropdown::Audio);
   listTool(Icon::Subtitles, tracks.subtitle, Dropdown::Subtitles);
-  if (const auto chat = view_.chat)
-    x += strip.round(x, Icon::Chat, *chat ? t.chat.hide : t.chat.show, command(MenuCommand::ToggleChat), *chat).w + gap;
+  if (chat)
+    x += strip.round(x, Icon::Chat, chatShown ? t.chat.hide : t.chat.show, command(MenuCommand::ToggleChat), chatShown).w + gap;
+  if (chatShown) listTool(Icon::TextSize, t.chat.textSize, Dropdown::ChatTextSize);
   if (chapters)
     listTool(Icon::Chapters,
              std::string(t.chapter) + " " + std::to_string(std::max(0, p.chapter) + 1) + "/" +
@@ -506,6 +510,11 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
       item(std::to_string(i + 1) + "." + (c.title.empty() ? "" : "  " + c.title),
            formatTime(c.time), i == p.chapter, command(MenuCommand::SeekTo, c.time));
     }
+  } else if (openList_.is(Dropdown::ChatTextSize)) {
+    // It stays open, to compare them on the tablet.
+    for (const int size : kChatTextSizes)
+      items.push_back({Icon::None, std::to_string(size) + " %", "", "", size == view_.chatTextSize,
+                       command(MenuCommand::SetChatTextSize, size)});
   } else if (openList_.is(Dropdown::Subtitles)) {
     Strip::SubtitleList{strip_.subtitles, items}.layout(*this, strip, *opener, tracks, item);
     return;

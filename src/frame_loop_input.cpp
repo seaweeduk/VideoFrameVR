@@ -194,13 +194,14 @@ void FrameLoop::runJobs(const JobInput& jobs) {
   // Recenter, as its command (the R key's): it brings the PIN's page.
   if (appLock.locked()) {
     if (jobs.wasPressed(Job::Recenter)) execute({MenuCommand::Recenter, 1});
-    peeking = false;
+    peeking = chatPeeking = false;
     return;
   }
   // The buttons' other jobs, as the menu's or the strip's controls do
   // them. Menu and Recenter are above and below, Choose is the trigger's.
   // Not while setup's Your controllers shows what each does.
   practising = menu.setupShowsControls();
+  chatPeeking = !practising && jobs.held[static_cast<int>(Job::ChatPeek)] != 0;
   for (int j = 0; j < kJobs && !practising; ++j) {
     const Job job = static_cast<Job>(j);
     const int hand = jobs.pressedBy(job);
@@ -262,10 +263,15 @@ void FrameLoop::runJobs(const JobInput& jobs) {
         if (keyPick.picking()) keyPick.end();
         c = menu.requestDelete();
         break;
-      case Job::Chat: case Job::ChatBring:
+      case Job::Chat: case Job::ChatPeek: case Job::ChatBring:
         if (!relay.chat().empty()) break;
         say(strings().chat.none);
         c = {};
+        break;
+      // ChatGrab does these.
+      case Job::ChatHold: case Job::ChatCarry: case Job::ChatLarger: case Job::ChatSmaller:
+        if (relay.chat().empty()) say(strings().chat.none);
+        else if (!settings.chat && !chatPeeking) say(strings().chat.needed);
         break;
       default: break;
     }
@@ -299,8 +305,8 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
   for (int h = 0; h < 2; ++h) {
     const HandState& g = input.hands[h];
     float u, v, d;
-    onMenu[h] = g.poseValid && menuHitTest(panel, menu, g.aimPosition, g.pointDir, u, v,
-                                           d) >= 0;
+    atMenu[h] = onMenu[h] =
+        g.poseValid && menuHitTest(panel, menu, g.aimPosition, g.pointDir, u, v, d) >= 0;
   }
 
   {
@@ -322,8 +328,9 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     return;
   }
 
-  chatTablet.handInput(input, xr.input().controllers(),
-                       {now, dt, headValid, headPos, headRot, {onMenu[0], onMenu[1]}}, controlInput);
+  chatTablet.handInput(jobs, xr.input().controllers(),
+                       {now, dt, headValid, headPos, headRot, {onMenu[0], onMenu[1]}, false, panel.open},
+                       controlInput, onMenu);
 
   // The gestures: buttons held and a twist of that wrist change a value.
   {
@@ -438,7 +445,7 @@ void FrameLoop::stickInput(const ControllerState& input) {
                        !practising && !menu.setupRunning() && !menu.dragging() && !menu.dialogOpen();
     viewFrame.sticksFree = !listMode && !typing && !valueStick.held();
     viewFrame.menuHeld = menuGrab.hand() >= 0;
-    for (int h = 0; h < 2; ++h) viewFrame.onMenu[h] = onMenu[h];
+    for (int h = 0; h < 2; ++h) viewFrame.onMenu[h] = atMenu[h];
     const ViewpointStick::Moves moves = viewpointStick.update(input, viewFrame);
     if (moves.heightSteps) {
       const int cm = settings.seatedEyeHeight + moves.heightSteps * value_range::kSeatedEyeHeight.step;

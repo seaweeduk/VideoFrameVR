@@ -311,7 +311,7 @@ struct Menu::Impl {
                     Headset, Computer, YouTube, Twitch,
                     StopAtEnd, Repeat, PlayNext, Shuffle,  // by AfterVideo
                     Home, Usb, ChevronLeft, ArrowUp, ArrowDown,
-                    Layers, Film, People, Building, Chat };
+                    Layers, Film, People, Building, Chat, TextSize };
  public:
   enum class Dialog { None, ConfirmDelete, Deleting, Error, Deleted, ConfirmQuit,
                       SaveTo, NoRoom, RemoveDownload,  // offline downloads' (menu_offline.cpp)
@@ -337,7 +337,7 @@ struct Menu::Impl {
 
  private:
   // Small choice menus opened by their button.
-  enum class Dropdown { Slideshow, AfterVideo, Audio, Subtitles, Chapters, StreamQuality, Sort, Language,
+  enum class Dropdown { Slideshow, AfterVideo, Audio, Subtitles, ChatTextSize, Chapters, StreamQuality, Sort, Language,
                         Path, Filters,
                         Presets,  // the user's own presets (menu_presets.cpp)
                         KeyBackground,  // what the background key removes

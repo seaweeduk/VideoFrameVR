@@ -16,9 +16,11 @@ Strings japaneseStrings(const Strings& english) {
   s.twitchMuted = "Twitchのミュート区間";
   s.chat.show = "チャットを表示";
   s.chat.hide = "チャットを非表示";
+  s.chat.textSize = "チャットの文字サイズ";
   s.chat.connecting = "チャットに接続中…";
   s.chat.waiting = "チャットに接続できません。再試行中…";
   s.chat.none = "この動画にチャットはありません";
+  s.chat.needed = "先にチャットを表示してください";
   s.chat.empty = "新しいメッセージがここに表示されます。";
   s.skipFloating = "映像に案内を表示";
   s.skipFloatingHint = "案内が最大8秒間表示されます。スキップするには再生バーのボタンを押してください。";
@@ -1869,7 +1871,12 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.nextChapter = "次のチャプター";
   s.jobs.skipSection = "区間をスキップ";
   s.jobs.chat = "チャット オン/オフ";
+  s.jobs.chatPeek = "チャットをのぞく";
+  s.jobs.chatHold = "チャットを動かす";
+  s.jobs.chatCarry = "チャットを持つ/置く";
   s.jobs.chatBring = "チャットを元の位置に戻す";
+  s.jobs.chatLarger = "チャットを大きく";
+  s.jobs.chatSmaller = "チャットを小さく";
   s.jobs.fromStart = "最初から再生";
   s.jobs.loopPart = "区間リピート";
   s.jobs.scripts = "Funscript オン/オフ";
@@ -1890,6 +1897,7 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.resetScreen = "画面をリセット";
   s.jobs.videos = "動画";
   s.jobs.sound = "音声";
+  s.jobs.chatSection = "チャット";
   s.jobs.menuTip = "メニューを開閉します。";
   s.jobs.recenterTip = "動画を正面に戻します。";
   s.jobs.chooseTip = "トリガーと同じ操作です。";
@@ -1932,6 +1940,9 @@ Strings japaneseStrings(const Strings& english) {
   s.jobs.afterVideoTip = "動画終了後の動作を次に切り替えます（停止・リピート・次の動画・シャッフル）。";
   s.jobs.peekRoomTip = "押している間、動画が消えて部屋が表示されます。ヘッドセットが部屋を表示できる環境でのみ使えます。";
   s.jobs.motionTip = "「移動を再現」（全動画共通）：180°や360°の動画で、頭を動かすと視差が生まれます。";
+  s.jobs.chatPeekTip = "押している間、チャットを表示します。";
+  s.jobs.chatHoldTip = "押している間、チャットがその手と一緒に動きます。";
+  s.jobs.chatBringTip = "最初の位置と大きさに戻します。";
   s.jobs.switched = "%s：%s";
   s.jobs.rating = "★ %s";
   s.jobs.notRated = "未評価";
@@ -1986,7 +1997,7 @@ Strings japaneseStrings(const Strings& english) {
   s.controlsPage.chooseHow = "映像を移動";
   s.controlsPage.chooseTip = "メニュー内：選択。リスト上で長押しするとドラッグできます。メニュー外：押したまま動かして映像を周囲にドラッグ、または平面スクリーンを移動（メニューを開いた状態で角ではサイズ変更）。180°/360°動画ではドラッグ中に手首をひねると水平を調整します。";
   s.controlsPage.moveHow = "長押し";
-  s.controlsPage.moveTip = "メニュー上でグリップを長押しするとメニューを移動します。他のボタンと一緒に押さえると、そのボタンのグリップ時機能やジェスチャーになります。";
+  s.controlsPage.moveTip = "メニューやチャットの上でグリップを押し続けると移動できます。他のボタンと一緒に押さえると、そのボタンのグリップ時機能やジェスチャーになります。";
   s.controlsPage.seekHow = "左右";
   s.controlsPage.seekTip = "軽く倒すとスキップ。倒し続けると動画が滑らかに進み、大きく倒すほど速くなります。メニュー内の数値に合わせると、− と + のように段階変更します。";
   s.controlsPage.gripSeek = "シーク／移動";

@@ -175,8 +175,9 @@ class GpuContext {
   // The slot for the next submission, its command buffer reset and begun,
   // once the GPU has finished the slot's last submission (a wait, measured
   // by the caller). Its timestamps are those of that submission, unread.
-  // nullptr on failure.
-  FrameSlot* beginFrame();
+  // nullptr on failure. fewLayers: little is drawn over anything else, a hint
+  // to the driver.
+  FrameSlot* beginFrame(bool fewLayers);
   // Ends the slot's command buffer and submits it, waiting for slot.waits and
   // signalling the frame timeline (and slot.signals, binary semaphores). The
   // new submission's value, 0 on failure (nothing was submitted).

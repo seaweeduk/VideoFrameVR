@@ -39,6 +39,7 @@
 #include "notices.h"
 #include "offline.h"
 #include "options.h"
+#include "paired_controllers.h"
 #include "panel_fades.h"
 #include "passthrough.h"
 #include "picture_bars.h"
@@ -176,7 +177,8 @@ bool FrameLoop::poll() {
   relay.update({settings.relay, told, session.title(), refuse, player.decodes(),
                 panel.open && menu.relaySettingsShown(), panel.open && menu.relayShown(),
                 menu.setupRunning() && !appLock.locked(), settings.sponsorBlock.enabled}, inbox);
-  chatTablet.update({glfwGetTime(), told.position, told.moving && !told.buffering,
+  chatTablet.update({glfwGetTime(), told.position, player.positionKnown(), told.moving && !told.buffering,
+                     settings.controls.gives(paired.shownType(settings), Job::ChatPeek), chatPeeking,
                      !refuse && xr.isVisible() && !player.asleep() && xr.userPresence() != Presence::TakenOff});
   // Pairing needed again: said once, unless Settings shows it.
   if (std::string said = relay.takeSaid(); !said.empty() && !refuse && !(panel.open && menu.settingsShown()))
@@ -471,7 +473,9 @@ bool FrameLoop::submitFrame() {
 // A frame slot, the eye images, recorded and submitted with the mirror's
 // copy; true if submitted. `frame` is what they show, for frame reuse.
 bool FrameLoop::drawEyes(const FrameReuse::Frame& frame) {
-  GpuContext::FrameSlot* slot = gpu.beginFrame();
+  // Not with the controllers drawn: they have a multisampled pass of their own.
+  const bool fewLayers = scene.environment == Environment::None && !scene.controllersDrawn();
+  GpuContext::FrameSlot* slot = gpu.beginFrame(fewLayers);
   timer.lap(FrameTimer::Fence);
   if (!slot) return false;
   SceneRenderer::GpuTimes gpuTimes;

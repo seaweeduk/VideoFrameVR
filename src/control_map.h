@@ -33,7 +33,7 @@ enum class Job : uint8_t {
   ViewpointUp, ViewpointDown, ViewpointLeft, ViewpointRight,
   StereoFocus, ShowFocusTarget, ScreenUp, ScreenDown, ResetScreen, ResetPicture,
   SkipSection,
-  Chat, ChatBring,
+  Chat, ChatPeek, ChatHold, ChatCarry, ChatBring, ChatLarger, ChatSmaller,
   Count
 };
 constexpr int kJobs = static_cast<int>(Job::Count);
@@ -77,6 +77,8 @@ class ControlMap {
   bool set(ControllerType type, int hand, Control control, Job job);
   // How many of the type's controls do it.
   int count(ControllerType type, Job job) const;
+  // Whether one does, alone or with grip held.
+  bool gives(ControllerType type, Job job) const;
   // A change Menu allows: it always keeps a button (one of them fixed, or
   // the last one left).
   bool allowed(ControllerType type, int hand, Control control, Job job) const;

@@ -62,7 +62,7 @@ class ChatPictures {
  private:
   struct Kept {
     ChatPicture picture;
-    uint64_t used = 0;    // counts use(): the oldest goes first
+    uint64_t used = 0;    // the lowest goes first
     double askAgain = 0;  // without a picture: not before, and then 0
   };
   std::map<std::string, Kept> kept_;

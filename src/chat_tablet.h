@@ -6,6 +6,7 @@
 #include "chat_grab.h"
 #include "chat_page.h"
 #include "flat_screen.h"
+#include "menu_feel.h"
 #include "video_format.h"
 #include "xmath.h"
 
@@ -23,11 +24,13 @@ struct MenuView;
 struct Settings;
 
 // The open video's chat on a tablet, while the user has it on
-// (Settings::chat) and Relay has chat for the video. It is low and to the
-// right of the picture until a hand picks it up (ChatGrab) and leaves it
-// elsewhere, which is remembered (Settings::chatPlace). Hidden, there is no
-// thread, no picture and nothing asked of Relay, only the lines that showed
-// and the emotes, to be there at once. Main thread only.
+// (Settings::chat) or peeks at it, and Relay has chat for the video. It is low
+// and to the right of the picture until a hand picks it up (ChatGrab) and
+// leaves it elsewhere, which is remembered (Settings::chatPlace). Hidden,
+// there is no thread, no picture and nothing asked of Relay, only the lines
+// that showed and the emotes, to be there at once. Only where a button peeks
+// at it chat is read on while hidden, but not drawn: a peek shows it as it is
+// now. Main thread only.
 class ChatTablet {
  public:
   ChatTablet(Settings& settings, RelayLink& relay, Uploader& uploader)
@@ -39,7 +42,10 @@ class ChatTablet {
   struct Frame {
     double now;
     double position;  // the video's
+    bool known;       // ... or it is opening, or failed
     bool moving;      // ... and it goes on now
+    bool peekable;    // a button peeks at chat
+    bool peeked;      // ... and is held
     bool allowed;     // the headset is worn and awake; neither setup nor the app lock shows
   };
   // Each frame, after RelayLink's.
@@ -49,9 +55,11 @@ class ChatTablet {
   // The viewer's place and heading at start and at each recentre: the tablet
   // comes along, unless a hand has it.
   void recentred(Vec3 head, const Mat4& heading);
-  // The hands' hold on it, before anything else gets `input` (ChatGrab::update()).
-  void handInput(const ControllerState& input, const ControllerState& raw, ChatGrab::Frame frame,
-                 ControlInput& controls);
+  // The hands' hold on it, before anything else gets their input
+  // (ChatGrab::update()). onMenu is set for a hand on chat too:
+  // what is behind gets neither its pointer nor its trigger.
+  void handInput(const JobInput& jobs, const ControllerState& raw, ChatGrab::Frame frame,
+                 ControlInput& controls, bool (&onMenu)[2]);
 
   struct Viewer {
     bool headValid;  // else the tablet stays where it is
@@ -66,17 +74,18 @@ class ChatTablet {
   void addTo(FrameScene& scene, const Viewer& viewer);
 
  private:
-  struct Hidden {
+  struct Closed {
     std::string video;
     ChatLog log;
     ChatPictures pictures;
   };
-  struct Shown {
-    Shown(Uploader& uploader, Hidden was)
+  struct Open {
+    Open(Uploader& uploader, Closed was)
         : video(std::move(was.video)), log(std::move(was.log)), pictures(std::move(was.pictures)),
           motion(uploader), page(uploader) {}
     std::string video;  // whose chat it is
     ChatLog log;
+    std::optional<double> position;  // the video's, while it is known
     ChatPictures pictures;
     ChatMotion motion;
     // Asked for and haven't come: emotes standing still, and one's frames.
@@ -99,18 +108,23 @@ class ChatTablet {
     };
     std::optional<Picture> placedBy;
     ChatGrab grab;
+    ShownFade offer;  // handles with the menu open, otherwise the outline before a grip
+    bool corners = false;
+    bool visible = false;  // else it is only read
     bool inView = false;
 
     bool take(RelayLink& relay, const Frame& frame);  // what came; false: nothing
     void ask(RelayLink& relay, const Frame& frame);   // for emotes
     void addEmotes(FrameScene& scene) const;
   };
+  void hide(Open& open);
+  void letGo(Open& open);  // the hands' hold on it
   void remember(const ChatPlace& place);
 
   Settings& settings_;
   RelayLink& relay_;
   Uploader& uploader_;
-  std::variant<Hidden, Shown> state_;
+  std::variant<Closed, Open> state_;
   // Where the viewer was at the last recentre: what a remembered place is from.
   Vec3 anchor_;
   Mat4 heading_;

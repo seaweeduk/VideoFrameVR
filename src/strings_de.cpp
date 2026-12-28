@@ -16,9 +16,11 @@ Strings germanStrings(const Strings& english) {
   s.twitchMuted = "Stummgeschaltete Abschnitte auf Twitch";
   s.chat.show = "Chat einblenden";
   s.chat.hide = "Chat ausblenden";
+  s.chat.textSize = "Textgröße im Chat";
   s.chat.connecting = "Verbindung zum Chat …";
   s.chat.waiting = "Chat nicht erreichbar. Neuer Versuch …";
   s.chat.none = "Kein Chat für dieses Video";
+  s.chat.needed = "Zuerst Chat einblenden";
   s.chat.empty = "Neue Nachrichten erscheinen hier.";
   s.skipFloating = "Schwebender Hinweis";
   s.skipFloatingHint = "Ein Hinweis erscheint für bis zu 8 Sekunden. Zum Überspringen die Taste in der Wiedergabeleiste drücken.";
@@ -1873,7 +1875,12 @@ Strings germanStrings(const Strings& english) {
   s.jobs.nextChapter = "Nächstes Kapitel";
   s.jobs.skipSection = "Abschnitt überspringen";
   s.jobs.chat = "Chat an/aus";
+  s.jobs.chatPeek = "Chat kurz sehen";
+  s.jobs.chatHold = "Chat bewegen";
+  s.jobs.chatCarry = "Chat nehmen/ablegen";
   s.jobs.chatBring = "Chat zurückholen";
+  s.jobs.chatLarger = "Chat größer";
+  s.jobs.chatSmaller = "Chat kleiner";
   s.jobs.fromStart = "Von vorn";
   s.jobs.loopPart = "Teil wiederholen";
   s.jobs.scripts = "Funscripts an/aus";
@@ -1894,6 +1901,7 @@ Strings germanStrings(const Strings& english) {
   s.jobs.resetScreen = "Leinwand-Reset";
   s.jobs.videos = "Videos";
   s.jobs.sound = "Ton";
+  s.jobs.chatSection = "Chat";
   s.jobs.menuTip = "Öffnet und schließt das Menü.";
   s.jobs.recenterTip = "Holt das Video vor dich.";
   s.jobs.chooseTip = "Wie der Trigger.";
@@ -1936,6 +1944,9 @@ Strings germanStrings(const Strings& english) {
   s.jobs.afterVideoTip = "Schaltet durch, was am Videoende passiert: anhalten, wiederholen, nächstes Video oder zufällige Wiedergabe.";
   s.jobs.peekRoomTip = "Solange gedrückt, verschwindet das Video und du siehst den Raum. Nur, wenn das Headset den Raum zeigt.";
   s.jobs.motionTip = "Bewegung emulieren, für alle Videos: Bei 180°- und 360°-Videos zeigen Kopfbewegungen Parallaxe.";
+  s.jobs.chatPeekTip = "Zeigt den Chat, solange gedrückt.";
+  s.jobs.chatHoldTip = "Bewegt den Chat mit dieser Hand, solange gedrückt.";
+  s.jobs.chatBringTip = "Zurück an seinen ersten Platz und zur ersten Größe.";
   s.jobs.switched = "%s: %s";
   s.jobs.rating = "★ %s";
   s.jobs.notRated = "Nicht bewertet";
@@ -1990,7 +2001,7 @@ Strings germanStrings(const Strings& english) {
   s.controlsPage.chooseHow = "ziehen";
   s.controlsPage.chooseTip = "Im Menü: wählt aus; auf einer Liste gedrückt halten, um sie zu ziehen. Außerhalb des Menüs: halten und bewegen, um das Bild um dich zu ziehen oder die flache Leinwand zu versetzen (bei geöffnetem Menü an einer Ecke, um ihre Größe zu ändern). Bei 180°/360°-Video beim Ziehen das Handgelenk drehen, um den Horizont auszurichten.";
   s.controlsPage.moveHow = "halten";
-  s.controlsPage.moveTip = "Grifftaste auf dem Menü halten, um es zu verschieben. Zusammen mit einer anderen Taste löst sie deren Griff-Funktion oder eine Geste aus.";
+  s.controlsPage.moveTip = "Zum Verschieben die Grifftaste auf dem Menü oder dem Chat halten. Zusammen mit einer anderen Taste löst sie deren Griff-Funktion oder eine Geste aus.";
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "Kurz antippen spult schrittweise; gehalten gleitet das Video weiter, umso schneller, je weiter du drückst. Auf einem Wert im Menü schaltet er ihn wie − und +.";
   s.controlsPage.gripSeek = "Spulen / Versatz";

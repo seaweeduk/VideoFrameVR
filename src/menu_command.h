@@ -152,6 +152,7 @@ struct MenuCommand {
               SetTwitchMuted,
               ToggleChat,  // no payload: the open video's chat, shown or hidden
               BringChat,   // no payload: shown, back at its first place
+              SetChatTextSize,  // percent (value_range::kChatTextSize)
               ToggleSponsorBlock, ResetSponsorBlock, SetSponsorBlock,
               ForgetRelay, PairRelayAgain, ChooseRelay,
               EnterRelayCode,  // menu only: path holds six digits for this prompt
