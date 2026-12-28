@@ -2707,23 +2707,6 @@ void VideoPlayer::addSidecarSubtitles() {
   }
 }
 
-// The full stereo layout a doubled display axis would distort, if any.
-// Matroska's display size describes one view, but some files give both.
-// Depending on the reader, either convention can double one output axis.
-// Only undo an exact doubling when the stored eyes have a film aspect
-// (4:3 to less than twice that). Then the other interpretation lies outside
-// that range. In particular, keep the stretch for squeezed half-width eyes.
-static StereoLayout fullStereoLayout(int64_t w, int64_t h, int64_t dw, int64_t dh) {
-  const bool doubled = (dw == w && dh == 2 * h) || (dw == 2 * w && dh == h);
-  if (!doubled || w <= 0 || h <= 0) return StereoLayout::Mono;
-  const auto film = [](int64_t width, int64_t height) {
-    return 3 * width >= 4 * height && 3 * width < 8 * height;
-  };
-  if (w % 2 == 0 && film(w / 2, h)) return StereoLayout::SideBySide;
-  if (h % 2 == 0 && film(w, h / 2)) return StereoLayout::TopBottom;
-  return StereoLayout::Mono;
-}
-
 static StereoLayout taggedStereoLayout(std::string_view stereo) {
   if (stereo == "sbs2l" || stereo == "sbs2r") return StereoLayout::SideBySide;
   if (stereo == "ab2l" || stereo == "ab2r") return StereoLayout::TopBottom;
@@ -2768,7 +2751,7 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
   const int64_t displayW = w, displayH = h;
   StereoLayout fullStereo = StereoLayout::Mono;
   if (!rotate && playback_.views == TwoViews::No && cropW == decoded.width && cropH == decoded.height)
-    fullStereo = fullStereoLayout(decoded.width, decoded.height, w, h);
+    fullStereo = fullStereoLayout(decoded.width, decoded.height, w, h, taggedStereoLayout(stereo));
   // Without a matching tag the file may be mono: keep mpv's size, which its
   // subtitles need, and only expect the display size of one eye (each eye shown
   // at half its width or height). The chosen format decides whether aspect()
@@ -2777,8 +2760,6 @@ bool VideoPlayer::updateVideoSize(const mpv_node& params, bool preparing) {
   if (native) {
     w = decoded.width;
     h = decoded.height;
-  } else if (fullStereo == StereoLayout::SideBySide ? h == decoded.height : w == decoded.width) {
-    fullStereo = StereoLayout::Mono;
   }
   const int maxSize = static_cast<int>(interop_->maxSize());
   const bool reduced = w > maxSize || h > maxSize;

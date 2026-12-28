@@ -3,8 +3,10 @@
 
 #include "photo_preloader.h"
 
+#include "color_profile.h"
 #include "frame_scaler.h"
 #include "media_decode.h"
+#include "video_check.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -29,7 +31,7 @@ constexpr size_t kUploadBytes = 8u << 20;  // per frame
 
 // Decodes a photo at full size (at most maxSize) into RGBA, upright.
 bool decodePhoto(const std::string& path, int maxSize, std::vector<uint32_t>& pixels, int& width,
-                 int& height, Interrupt& interrupt) {
+                 int& height, VideoFormat& shownAs, Interrupt& interrupt) {
   if (Interrupt::check(&interrupt)) return false;
   MediaInput input(path, interrupt);
   AVFormatContext* format = input.format();
@@ -41,7 +43,9 @@ bool decodePhoto(const std::string& path, int maxSize, std::vector<uint32_t>& pi
   do {
     int stream = -1;
     codec = openVideoDecoder(format, stream, [](AVCodecContext* c) { c->thread_count = 0; });
-    if (!codec || !decodeFirstFrame(format, codec, stream, packet, frame, 100, interrupt)) break;
+    if (!codec || !decodeFirstFrame(format, codec, stream, packet, frame, 100, interrupt) ||
+        !fillTransparent(codec, frame))
+      break;
 
     const double scale =
         std::min({1.0, double(maxSize) / frame->width, double(maxSize) / frame->height});
@@ -53,8 +57,10 @@ bool decodePhoto(const std::string& path, int maxSize, std::vector<uint32_t>& pi
     const bool scaled = scaleInto(sws, frame, width, height, pixels);
     sws_freeContext(sws);
     if (!scaled) break;
+    convertToSrgb(frame, AV_PIX_FMT_RGBA, pixels);
     // Camera orientation (EXIF), as FFmpeg reports it.
     rotatePixels(pixels, width, height, frameRotation(frame));
+    shownAs = photoFormat(path, frame, width, height);
     ok = true;
   } while (false);
   av_frame_free(&frame);
@@ -157,7 +163,8 @@ void PhotoPreloader::work(const std::shared_ptr<Worker>& worker, int maxSize) {
     Decoded slot;
     slot.path = path;
     Interrupt interrupt{std::chrono::seconds(10), w.quit};
-    const bool ok = decodePhoto(path, maxSize, slot.pixels, slot.width, slot.height, interrupt);
+    const bool ok = decodePhoto(path, maxSize, slot.pixels, slot.width, slot.height,
+                                slot.format, interrupt);
     std::unique_lock<std::mutex> lock(w.mutex);
     if (w.quit) break;
     if (ok) {
@@ -182,9 +189,17 @@ void PhotoPreloader::update() {
     std::lock_guard<std::mutex> lock(state_->mutex);
     taken.swap(state_->decoded);
   }
+  if (taken) state_->wake.notify_all();  // the worker may wait to hand over the next one
+  if (current_.empty()) {
+    for (Slot& s : slots_) {
+      if (!s.image) continue;
+      interop_->retire(std::move(s.image));
+      s = {};
+    }
+    return;
+  }
   if (taken) {
     Decoded& incoming = *taken;
-    state_->wake.notify_all();  // the worker may wait to hand over the next one
     // Into a slot holding neither the current nor the next photo (else the
     // one not on screen).
     int index = shown_ == 0 ? 1 : 0;
@@ -239,13 +254,15 @@ void PhotoPreloader::update() {
   }
 }
 
-SharedImage* PhotoPreloader::image(const std::string& path, int& width, int& height) {
+SharedImage* PhotoPreloader::image(const std::string& path, int& width, int& height,
+                                   VideoFormat& format) {
   for (int i = 0; i < 2; ++i) {
     Slot& s = slots_[i];
     if (s.stage != Slot::Stage::Ready || s.path != path || s.image->inGl()) continue;
     shown_ = i;
     width = s.width;
     height = s.height;
+    format = s.format;
     return s.image.get();
   }
   return nullptr;

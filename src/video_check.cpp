@@ -4,6 +4,7 @@
 #include "video_check.h"
 
 #include "bars_check.h"
+#include "frame_scaler.h"
 #include "keyframes.h"
 #include "media_decode.h"
 #include "thread_priority.h"
@@ -11,6 +12,7 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/pixdesc.h>
+#include <libswscale/swscale.h>
 }
 
 
@@ -491,6 +493,22 @@ bool hasTwoViews(Keyframes& video, StereoLayout stereo, Interrupt& interrupt, in
   return alike >= 3;
 }
 
+// The format check of a photo, one eye above the other.
+bool hasTwoViews(const AVFrame* photo) {
+  Sample sample;
+  sample.width = kEyeWidth;
+  sample.height = 2 * kEyeHeight;
+  std::vector<uint32_t> pixels;
+  SwsContext* sws = nullptr;
+  const bool scaled = scaleAsPlayed(sws, photo, sample.width, sample.height, SWS_AREA, pixels);
+  sws_freeContext(sws);
+  if (!scaled) return false;
+  for (const uint32_t p : pixels)  // BT.601's luma
+    sample.plane[0].push_back(static_cast<uint8_t>(
+        ((p >> 16 & 255) * 77 + (p >> 8 & 255) * 150 + (p & 255) * 29 + 128) >> 8));
+  return eyesAlike(sample, StereoLayout::TopBottom);
+}
+
 // The bars check: keyframes from 20 to 80 % until two agree on bars (each
 // one once: a long gap between keyframes gives the same one twice; one
 // without a time is never taken for the last).
@@ -520,6 +538,12 @@ BarDepths findBars(Keyframes& video, Interrupt& interrupt, int samples, int& loo
 }
 
 }  // namespace
+
+VideoFormat photoFormat(const std::string& path, const AVFrame* frame, int width, int height) {
+  const FormatGuess guess = guessFormat(path, width, height);
+  // By size alone only a square photo is 3D, top-bottom.
+  return guess.bySize && !hasTwoViews(frame) ? VideoFormat{} : guess.format;
+}
 
 VideoCheck::~VideoCheck() {
   {

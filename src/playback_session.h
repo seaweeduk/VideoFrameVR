@@ -173,8 +173,9 @@ class PlaybackSession {
   // ... and its check of this opening hasn't ended: the format may still
   // turn flat.
   bool formatPending() const;
-  // A photo's pixels are there (photoWidth x photoHeight).
-  void photoShown(int photoWidth, int photoHeight);
+  // A photo's pixels are there (photoWidth x photoHeight), with the format
+  // detected for it (photoFormat()).
+  void photoShown(int photoWidth, int photoHeight, const VideoFormat& detected);
   void fill(MenuView& view) const;
   // Worked out when asked: a command earlier in the frame may have opened
   // or closed a file.
@@ -269,7 +270,7 @@ class PlaybackSession {
   void pollFormatCheck(double now);
 
   double nextSlideAt = 0;    // glfwGetTime() when it does
-  bool photoSized = false;  // the current photo's size is known (its format guessed)
+  bool photoSized = false;  // the current photo's size is known (its format detected)
   bool wasAtEnd = false;
   int knownWidth = 0, knownHeight = 0;
   TwoViews knownViews = TwoViews::No;

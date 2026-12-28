@@ -3,6 +3,7 @@
 
 #include "thumbnailer.h"
 
+#include "color_profile.h"
 #include "file_util.h"
 #include "frame_scaler.h"
 #include "media_decode.h"
@@ -12,6 +13,7 @@
 #include "remote.h"
 #include "stash_images.h"  // encodeJpeg, decodeJpeg, trimImageFiles
 #include "stash_stream.h"
+#include "video_check.h"  // photoFormat
 #include "video_format.h"
 
 #include <cairo.h>
@@ -21,12 +23,14 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/log.h>
+#include <libavutil/stereo3d.h>
 #include <libswscale/swscale.h>
 }
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -40,6 +44,9 @@ namespace {
 
 constexpr size_t kMemoryBudget = 140 << 20;  // beyond that unwanted ones are dropped
 constexpr uintmax_t kDiskBudget = uintmax_t{500} << 20;  // beyond that the least used go
+// Goes up when thumbnails are made differently: those on disk are made anew
+// as they are wanted, and the old ones go as the least used.
+constexpr char kDiskVersion[] = " 2", kOldDiskVersion[] = "";  // 1.0.1 had none
 using Clock = std::chrono::steady_clock;
 using Size = Thumbnailer::Size;
 // Lanczos, as Stash's covers are made.
@@ -56,6 +63,57 @@ AVPixelFormat pickCuda(AVCodecContext*, const AVPixelFormat* formats) {
   return formats[0];
 }
 
+// Crops a frame to one eye of a 3D video or photo (its format detected as the
+// player does, but for a video's check of its eyes), of that to the middle filling 16:9.
+bool cropToPicture(const std::string& path, AVFrame* frame) {
+  // Upright, as the player shows it and takes its eyes from it.
+  const FrameTurn turn = frameRotation(frame);
+  int width = frame->width, height = frame->height;
+  double pixel = pixelAspect(frame);
+  if (turn.sideways()) {
+    std::swap(width, height);
+    pixel = 1 / pixel;
+  }
+  const int shownW = static_cast<int>(std::lround(width * std::max(pixel, 1.0)));
+  const int shownH = static_cast<int>(std::lround(height / std::min(pixel, 1.0)));
+  VideoFormat guessed = isPhotoFile(path) ? photoFormat(path, frame, width, height)
+                                          : guessVideoFormat(path, shownW, shownH);
+  // VR video is shown by angle and full 3D by its stored eyes, whatever
+  // shape the file gives its pixels.
+  if (guessed.projection != Projection::Flat) {
+    guessed.stereo = guessVideoFormat(path, width, height).stereo;
+    pixel = 1;
+  } else if (guessed.stereo != StereoLayout::Mono && !turn.degrees) {
+    StereoLayout tagged = StereoLayout::Mono;
+    if (const AVFrameSideData* side = av_frame_get_side_data(frame, AV_FRAME_DATA_STEREO3D)) {
+      const AVStereo3DType type = reinterpret_cast<const AVStereo3D*>(side->data)->type;
+      if (type == AV_STEREO3D_SIDEBYSIDE) tagged = StereoLayout::SideBySide;
+      if (type == AV_STEREO3D_TOPBOTTOM) tagged = StereoLayout::TopBottom;
+    }
+    if (fullStereoLayout(width, height, shownW, shownH, tagged) == guessed.stereo) pixel = 1;
+  }
+  const int eyeW = width / (guessed.stereo == StereoLayout::SideBySide ? 2 : 1);
+  const int eyeH = height / (guessed.stereo == StereoLayout::TopBottom ? 2 : 1);
+  int w = std::min(eyeW, static_cast<int>(eyeH * 16 / (9 * pixel)));
+  int h = std::min(eyeH, static_cast<int>(eyeW * pixel * 9 / 16));
+  if (w < 2 || h < 2) return false;
+  int x = (eyeW - w) / 2, y = (eyeH - h) / 2;
+  // The same part of the frame as it is stored: turned on to a full circle,
+  // a quarter at a time, then flipped back.
+  for (int degrees = turn.degrees; degrees % 360 != 0; degrees += 90) {
+    x = std::exchange(y, x);
+    x = height - x - h;
+    std::swap(w, h);
+    std::swap(width, height);
+  }
+  if (turn.flipped) y = height - y - h;
+  frame->crop_left = x & ~1;
+  frame->crop_top = y & ~1;
+  frame->crop_right = width - frame->crop_left - w;
+  frame->crop_bottom = height - frame->crop_top - h;
+  return av_frame_apply_cropping(frame, AV_FRAME_CROP_UNALIGNED) >= 0;
+}
+
 // Decodes one frame (20% into a video, the picture of a photo) and makes the
 // `size` picture of it. With `gpu` (a CUDA device), videos are decoded on
 // the graphics card.
@@ -69,6 +127,7 @@ bool decodeFrame(const std::string& path, AVBufferRef* gpu, Size size,
   AVPacket* packet = av_packet_alloc();
   AVFrame* frame = av_frame_alloc();
   AVFrame* downloaded = av_frame_alloc();
+  const bool photo = isPhotoFile(path);
   bool ok = false;
   do {
     int stream = -1;
@@ -88,7 +147,7 @@ bool decodeFrame(const std::string& path, AVBufferRef* gpu, Size size,
     // Timestamps count from the file's start time: hours in on a Blu-ray
     // disc's transport streams.
     const int64_t start = format->start_time != AV_NOPTS_VALUE ? format->start_time : 0;
-    if (!isPhotoFile(path) && format->duration > 0)
+    if (!photo && format->duration > 0)
       av_seek_frame(format, -1, start + format->duration / 5, AVSEEK_FLAG_BACKWARD);
 
     // On the CPU the keyframe alone: the frames after it cost as much again.
@@ -96,27 +155,24 @@ bool decodeFrame(const std::string& path, AVBufferRef* gpu, Size size,
               : decodeKeyframe(format, codec, stream, packet, frame, 3000, interrupt)))
       break;
     if (frame->format == AV_PIX_FMT_CUDA) {  // copy the picture from the GPU
-      if (av_hwframe_transfer_data(downloaded, frame, 0) < 0) break;
+      if (av_hwframe_transfer_data(downloaded, frame, 0) < 0 ||
+          av_frame_copy_props(downloaded, frame) < 0)
+        break;
       std::swap(frame, downloaded);
     }
 
-    // One eye of a 3D video (guessed as the player does, from the name and
-    // size), of that the middle filling 16:9, scaled in one pass.
-    const VideoFormat guessed = guessVideoFormat(path, frame->width, frame->height);
-    const int eyeW = frame->width / (guessed.stereo == StereoLayout::SideBySide ? 2 : 1);
-    const int eyeH = frame->height / (guessed.stereo == StereoLayout::TopBottom ? 2 : 1);
-    const int w = std::min(eyeW, eyeH * 16 / 9), h = std::min(eyeH, eyeW * 9 / 16);
-    if (w < 2 || h < 2) break;
-    frame->crop_left = ((eyeW - w) / 2) & ~1;
-    frame->crop_top = ((eyeH - h) / 2) & ~1;
-    frame->crop_right = frame->width - frame->crop_left - w;
-    frame->crop_bottom = frame->height - frame->crop_top - h;
-    if (av_frame_apply_cropping(frame, AV_FRAME_CROP_UNALIGNED) < 0) break;
-    SwsContext* sws = frameScaler(nullptr, frame, frame->width, size.width, size.height,
-                                  AV_PIX_FMT_BGRA, kSharp);
-    if (!sws) break;
-    ok = scaleInto(sws, frame, size.width, size.height, pixels);
+    if (photo) {  // shown as it is stored, but for its orientation
+      if (!fillTransparent(codec, frame)) break;
+      frame->sample_aspect_ratio = {1, 1};
+      frame->color_trc = AVCOL_TRC_UNSPECIFIED;
+    } else {
+      labelAsPlayed(format, stream, frame);
+    }
+    if (!cropToPicture(path, frame)) break;
+    SwsContext* sws = nullptr;
+    ok = scaleAsPlayed(sws, frame, size.width, size.height, kSharp, pixels);
     sws_freeContext(sws);
+    if (ok) convertToSrgb(frame, AV_PIX_FMT_BGRA, pixels);
   } while (false);
   av_frame_free(&frame);
   av_frame_free(&downloaded);
@@ -167,10 +223,11 @@ size_t bytesOf(cairo_surface_t* surface) {
 // A file's thumbnail in the disk cache, named by a hash (FNV-1a, 64 bit) of
 // its path (a Stash scene's: its file's oshash), size and modification time:
 // no names show, and a changed file gets a new one.
-std::string diskName(const std::string& path, const struct stat& file) {
+std::string diskName(const std::string& path, const struct stat& file,
+                     const char* version = kDiskVersion) {
   const std::string key = path + '\n' + std::to_string(file.st_size) + ' ' +
                           std::to_string(file.st_mtim.tv_sec) + '.' +
-                          std::to_string(file.st_mtim.tv_nsec);
+                          std::to_string(file.st_mtim.tv_nsec) + version;
   uint64_t h = 14695981039346656037ull;
   for (const unsigned char c : key) h = (h ^ c) * 1099511628211ull;
   char name[24];
@@ -340,7 +397,8 @@ void dropThumbnail(const std::string& path, uint64_t size, int64_t seconds, long
   file.st_mtim.tv_sec = seconds;
   file.st_mtim.tv_nsec = nanos;
   std::error_code ec;
-  fs::remove(cacheDir() / "thumbnails" / diskName(path, file), ec);
+  for (const char* version : {kDiskVersion, kOldDiskVersion})
+    fs::remove(cacheDir() / "thumbnails" / diskName(path, file, version), ec);
 }
 
 void Thumbnailer::want(const std::vector<std::string>& listed, int width) {

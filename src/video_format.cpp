@@ -252,6 +252,26 @@ bool isHalfPacked(const VideoFormat& format) {
          format.packing == Packing::Half;
 }
 
+// Matroska's display size describes one view, but some files give both.
+// Depending on the reader, either convention can double one output axis.
+// Only undo an exact doubling when the stored eyes have a film aspect
+// (4:3 to less than twice that). Then the other interpretation lies outside
+// that range. In particular, keep the stretch for squeezed half-width eyes.
+StereoLayout fullStereoLayout(int64_t w, int64_t h, int64_t dw, int64_t dh, StereoLayout tagged) {
+  const bool wider = dw == 2 * w && dh == h, higher = dw == w && dh == 2 * h;
+  if (!(wider || higher) || w <= 0 || h <= 0) return StereoLayout::Mono;
+  const auto film = [](int64_t width, int64_t height) {
+    return 3 * width >= 4 * height && 3 * width < 8 * height;
+  };
+  // Without the file's tag, only the display size of one eye tells: each eye
+  // shown at half its width or height.
+  if (w % 2 == 0 && film(w / 2, h))
+    return tagged == StereoLayout::SideBySide || higher ? StereoLayout::SideBySide : StereoLayout::Mono;
+  if (h % 2 == 0 && film(w, h / 2))
+    return tagged == StereoLayout::TopBottom || wider ? StereoLayout::TopBottom : StereoLayout::Mono;
+  return StereoLayout::Mono;
+}
+
 float eyeDisplayAspect(const VideoFormat& format, float frameAspect) {
   // Half packing squeezed each eye to the frame's size: it has the frame's shape.
   if (isHalfPacked(format)) return frameAspect;

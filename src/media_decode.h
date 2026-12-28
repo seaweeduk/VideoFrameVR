@@ -72,7 +72,8 @@ AVCodecContext* openVideoDecoder(AVFormatContext* format, int& stream,
 
 // Feeds `stream`'s packets (at most `limit` of them) to `codec` until it
 // gives a frame, draining it at the end of the input. False without one or
-// once interrupted.
+// once interrupted. A photo stored as tiles comes out whole, whatever the
+// limit: `codec` gets all of them.
 bool decodeFirstFrame(AVFormatContext* format, AVCodecContext* codec, int stream,
                       AVPacket* packet, AVFrame* frame, int limit, Interrupt& interrupt);
 
@@ -82,7 +83,8 @@ bool decodeFirstFrame(AVFormatContext* format, AVCodecContext* codec, int stream
 // are decoded too, which for 8K takes as long again as the keyframe did.
 // If the packet gives no whole picture that way (the file calls it a
 // keyframe and it isn't one, or it is one field of two), it decodes on as
-// decodeFirstFrame() does. Flush `codec` before it decodes anything else.
+// decodeFirstFrame() does, and so for a photo stored as tiles. Flush `codec`
+// before it decodes anything else.
 bool decodeKeyframe(AVFormatContext* format, AVCodecContext* codec, int stream, AVPacket* packet,
                     AVFrame* frame, int limit, Interrupt& interrupt);
 

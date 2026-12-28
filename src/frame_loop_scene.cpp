@@ -108,12 +108,13 @@ void FrameLoop::chooseRoom() {
 
 void FrameLoop::findPicture() {
   if (photo) {
-    photoImage = photoPreloader.image(running.currentFile, photoWidth, photoHeight);
+    VideoFormat detected;
+    photoImage = photoPreloader.image(running.currentFile, photoWidth, photoHeight, detected);
     if (photoImage) {
       videoImage = &photoImage->texture();
       videoTexture = photoImage->glTexture();
       frameAspect = static_cast<float>(photoWidth) / photoHeight;
-      session.photoShown(photoWidth, photoHeight);
+      session.photoShown(photoWidth, photoHeight, detected);
     }
   } else if (!loading && !running.currentFile.empty()) {
     videoImage = player.texture();

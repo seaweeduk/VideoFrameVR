@@ -81,7 +81,7 @@ std::string lowerCase(std::string s) {
 }
 
 bool isVideoFile(const fs::path& p) {
-  return hasExtension(p.native(), {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".ts", ".m2ts",
+  return hasExtension(p.native(), {".mp4", ".mkv", ".mk3d", ".webm", ".mov", ".avi", ".m4v", ".ts", ".m2ts",
                                    ".mts", ".wmv", ".asf", ".flv", ".mpg", ".mpeg", ".3gp", ".ogv", ".iso"});
 }
 
@@ -126,8 +126,8 @@ std::vector<std::string> localSubtitles(const std::string& video) {
 bool isPhotoFile(const fs::path& p) { return isPhotoFile(p.native()); }
 
 bool isPhotoFile(const std::string& p) {
-  return hasExtension(p, {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff",
-                          ".avif", ".heic", ".jxl"});
+  return hasExtension(p, {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff",
+                          ".avif", ".heic", ".heif", ".hif"});
 }
 
 bool isSubtitleFile(const fs::path& p) {

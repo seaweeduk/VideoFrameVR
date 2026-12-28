@@ -268,6 +268,7 @@ void PlaybackSession::open(const OpenRequest& request, bool next) {
     nextPhoto = mediaNeighbor(path, 1, true);
     photoSized = request.format.has_value();  // given one, its size changes nothing
   } else {
+    photoPreloader.close();
     // A newly chosen video always plays, even if the last one was paused,
     // from where it was asked to start, else where it was left if the
     // library knows (streams start over), else where the player starts it.
@@ -442,6 +443,7 @@ void PlaybackSession::close() {
   stream_.reset();
   stickSeek.cancel(StickSeek::Resume::No);
   seekPreview.close();
+  photoPreloader.close();
   running.currentFile.clear();
   request_ = {};
   running.video.take(VideoSettings{}, VideoSettings::kAudio);
@@ -1082,12 +1084,12 @@ bool PlaybackSession::formatPending() const {
   return eyesLook != EyesLook::Over && formatToCheck();
 }
 
-void PlaybackSession::photoShown(int photoWidth, int photoHeight) {
-  if (!photoSized) {  // the size is known now: guess the format
+void PlaybackSession::photoShown(int photoWidth, int photoHeight, const VideoFormat& detected) {
+  if (!photoSized) {
     photoSized = true;
     std::printf("Photo size: %dx%d\n", photoWidth, photoHeight);
     if (!running.video.hasFormat) {
-      running.format = guessVideoFormat(running.currentFile, photoWidth, photoHeight);
+      running.format = detected;
       printFormat(running.format, "detected");
     }
   }

@@ -159,6 +159,7 @@ add_executable(videoframevr
   src/gesture_input.cpp
   src/density_map.cpp
   src/deo_protocol.cpp
+  src/color_profile.cpp
   src/chat_grab.cpp
   src/chat_log.cpp
   src/chat_motion.cpp
@@ -210,6 +211,7 @@ add_executable(videoframevr
   src/gpu_context.cpp
   src/gpu_deadline.cpp
   src/hdr_peak.cpp
+  src/hdr_picture.cpp
   src/headset_battery.cpp
   src/hints.cpp
   src/intiface.cpp

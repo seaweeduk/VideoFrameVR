@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 // How the video maps onto the viewer's field of view.
@@ -87,6 +88,11 @@ bool hasVrNameTag(const std::string& path);
 
 // Whether a flat 3D video's eyes are squeezed to half size (chosen by hand).
 bool isHalfPacked(const VideoFormat& format);
+
+// The full stereo layout a doubled display axis would distort, if any: for a
+// decoded frame of w x h with a display size of dw x dh, whose file names
+// `tagged` as its layout (Mono: none).
+StereoLayout fullStereoLayout(int64_t w, int64_t h, int64_t dw, int64_t dh, StereoLayout tagged);
 
 // The width/height one eye's picture is shown at on the flat screen.
 float eyeDisplayAspect(const VideoFormat& format, float frameAspect);

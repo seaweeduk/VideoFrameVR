@@ -3,8 +3,11 @@
 
 #include "frame_scaler.h"
 
+#include "hdr_picture.h"
+
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
 #include <libavutil/display.h>
 #include <libavutil/frame.h>
 #include <libavutil/pixdesc.h>
@@ -62,10 +65,16 @@ SwsContext* frameScaler(SwsContext* cached, const AVFrame* frame, int srcWidth, 
     int *inverse, *table, srcRange, dstRange, brightness, contrast, saturation;
     if (sws_getColorspaceDetails(sws, &inverse, &srcRange, &table, &dstRange, &brightness,
                                  &contrast, &saturation) >= 0) {
-      const int* coefficients =
-          sws_getCoefficients(frame->colorspace == AVCOL_SPC_BT709 ? SWS_CS_ITU709 : SWS_CS_DEFAULT);
-      sws_setColorspaceDetails(sws, coefficients, fullRange ? 1 : 0, table, dstRange, brightness,
-                               contrast, saturation);
+      // BT.2020 for pictures only: samples in YUV keep the decoder's values.
+      const AVPixFmtDescriptor* out = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(dstFormat));
+      const bool bt2020 = out && (out->flags & AV_PIX_FMT_FLAG_RGB) &&
+                          (frame->colorspace == AVCOL_SPC_BT2020_NCL ||
+                           frame->colorspace == AVCOL_SPC_BT2020_CL);
+      const int matrix = frame->colorspace == AVCOL_SPC_BT709 ? SWS_CS_ITU709
+                         : bt2020                             ? SWS_CS_BT2020
+                                                              : SWS_CS_DEFAULT;
+      sws_setColorspaceDetails(sws, sws_getCoefficients(matrix), fullRange ? 1 : 0, table,
+                               dstRange, brightness, contrast, saturation);
     }
   }
   return sws;
@@ -88,19 +97,86 @@ bool scaleInto(SwsContext* sws, const AVFrame* frame, int width, int height,
   return true;
 }
 
-int frameRotation(const AVFrame* frame) {
-  const AVFrameSideData* side = av_frame_get_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX);
-  if (!side) return 0;
-  const double angle = av_display_rotation_get(reinterpret_cast<const int32_t*>(side->data));
-  if (std::isnan(angle)) return 0;
-  const int clockwise = ((static_cast<int>(std::lround(-angle)) % 360) + 360) % 360;
-  return clockwise == 90 || clockwise == 180 || clockwise == 270 ? clockwise : 0;
+namespace {
+
+constexpr uint32_t kBehindTransparent = 255;  // white: each colour's value
+
+bool hasTransparency(const AVFrame* frame) {
+  const AVPixFmtDescriptor* d = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(frame->format));
+  if (!d || !(d->flags & AV_PIX_FMT_FLAG_ALPHA)) return false;
+  const bool palette = d->flags & AV_PIX_FMT_FLAG_PAL;
+  const auto* colours = reinterpret_cast<const uint32_t*>(frame->data[1]);
+  const AVComponentDescriptor& alpha = d->comp[d->nb_components - 1];
+  for (int y = 0; y < frame->height; ++y) {
+    const uint8_t* row = frame->data[alpha.plane] + static_cast<ptrdiff_t>(y) * frame->linesize[alpha.plane];
+    uint32_t all = 255;  // stays so while every byte of alpha is full
+    if (palette) {
+      for (int x = 0; x < frame->width; ++x) all &= colours[row[x]] >> 24;
+    } else {
+      for (int byte = 0; byte < (alpha.depth + 7) / 8; ++byte)
+        for (int x = 0; x < frame->width; ++x) all &= row[x * alpha.step + alpha.offset + byte];
+    }
+    if (all != 255) return true;
+  }
+  return false;
 }
 
-void rotatePixels(std::vector<uint32_t>& pixels, int& width, int& height, int degrees) {
-  if (degrees != 90 && degrees != 180 && degrees != 270) return;
+}  // namespace
+
+bool fillTransparent(const AVCodecContext* codec, AVFrame* frame) {
+  if (codec->codec_id == AV_CODEC_ID_TIFF || !hasTransparency(frame)) return true;
+  AVFrame* filled = av_frame_alloc();
+  SwsContext* sws = frameScaler(nullptr, frame, frame->width, frame->width, frame->height,
+                                AV_PIX_FMT_RGBA, SWS_BICUBIC);
+  bool ok = false;
+  if (filled && sws) {
+    filled->format = AV_PIX_FMT_RGBA;
+    filled->width = frame->width;
+    filled->height = frame->height;
+    ok = av_frame_get_buffer(filled, 0) >= 0 && av_frame_copy_props(filled, frame) >= 0 &&
+         sws_scale(sws, frame->data, frame->linesize, 0, frame->height, filled->data,
+                   filled->linesize) > 0;
+  }
+  sws_freeContext(sws);
+  for (int y = 0; ok && y < filled->height; ++y) {
+    uint8_t* pixel = filled->data[0] + static_cast<ptrdiff_t>(y) * filled->linesize[0];
+    for (int x = 0; x < filled->width; ++x, pixel += 4) {
+      const uint32_t alpha = pixel[3];
+      for (int c = 0; c < 3; ++c)
+        pixel[c] = static_cast<uint8_t>((pixel[c] * alpha + kBehindTransparent * (255 - alpha) + 127) / 255);
+      pixel[3] = 255;
+    }
+  }
+  if (ok) {
+    av_frame_unref(frame);
+    av_frame_move_ref(frame, filled);
+  }
+  av_frame_free(&filled);
+  return ok;
+}
+
+FrameTurn frameRotation(const AVFrame* frame) {
+  const AVFrameSideData* side = av_frame_get_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX);
+  if (!side) return {};
+  const auto* m = reinterpret_cast<const int32_t*>(side->data);
+  const double angle = av_display_rotation_get(m);
+  if (std::isnan(angle)) return {};
+  FrameTurn turn;
+  turn.flipped = static_cast<int64_t>(m[0]) * m[4] < static_cast<int64_t>(m[1]) * m[3];
+  const int clockwise = ((static_cast<int>(std::lround(-angle)) % 360) + 360) % 360;
+  if (clockwise % 90 == 0) turn.degrees = clockwise;
+  return turn;
+}
+
+void rotatePixels(std::vector<uint32_t>& pixels, int& width, int& height, FrameTurn turn) {
+  const int w = width, h = height, degrees = turn.degrees;
+  if (turn.flipped)
+    for (int y = 0; y < h / 2; ++y)
+      std::swap_ranges(pixels.begin() + static_cast<ptrdiff_t>(y) * w,
+                       pixels.begin() + static_cast<ptrdiff_t>(y + 1) * w,
+                       pixels.begin() + static_cast<ptrdiff_t>(h - 1 - y) * w);
+  if (degrees == 0) return;
   std::vector<uint32_t> out(pixels.size());
-  const int w = width, h = height;
   for (int y = 0; y < h; ++y)
     for (int x = 0; x < w; ++x) {
       const uint32_t p = pixels[static_cast<size_t>(y) * w + x];
@@ -109,5 +185,37 @@ void rotatePixels(std::vector<uint32_t>& pixels, int& width, int& height, int de
       else out[static_cast<size_t>(w - 1 - x) * h + y] = p;
     }
   pixels.swap(out);
-  if (degrees != 180) std::swap(width, height);
+  if (turn.sideways()) std::swap(width, height);
+}
+
+void labelAsPlayed(AVFormatContext* format, int stream, AVFrame* frame) {
+  const AVCodecParameters* file = format->streams[stream]->codecpar;
+  frame->sample_aspect_ratio =
+      av_guess_sample_aspect_ratio(format, format->streams[stream], frame);
+  if (frame->color_trc == AVCOL_TRC_UNSPECIFIED) frame->color_trc = file->color_trc;
+  if (frame->colorspace == AVCOL_SPC_UNSPECIFIED) frame->colorspace = file->color_space;
+  if (frame->colorspace == AVCOL_SPC_UNSPECIFIED)
+    frame->colorspace =
+        frame->width >= 1280 || frame->height > 576 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
+}
+
+double pixelAspect(const AVFrame* frame) {
+  const double aspect = av_q2d(frame->sample_aspect_ratio);
+  return aspect > 0 ? aspect : 1;  // NaN where it isn't known
+}
+
+bool scaleAsPlayed(SwsContext*& sws, const AVFrame* frame, int width, int height, int flags,
+                   std::vector<uint32_t>& pixels) {
+  const FrameTurn turn = frameRotation(frame);
+  if (turn.sideways()) std::swap(width, height);
+  const bool pq = frame->color_trc == AVCOL_TRC_SMPTE2084;
+  const bool hdr = pq || frame->color_trc == AVCOL_TRC_ARIB_STD_B67;
+  // The tone curve would show what swscale's faster conversion rounds off.
+  if (hdr) flags |= SWS_ACCURATE_RND | SWS_FULL_CHR_H_INT;
+  sws = frameScaler(sws, frame, frame->width, width, height,
+                    hdr ? AV_PIX_FMT_X2RGB10LE : AV_PIX_FMT_BGRA, flags);
+  if (!sws || !scaleInto(sws, frame, width, height, pixels)) return false;
+  if (hdr) toneMap(pixels, pq ? HdrSignal::Pq : HdrSignal::Hlg);
+  rotatePixels(pixels, width, height, turn);
+  return true;
 }
