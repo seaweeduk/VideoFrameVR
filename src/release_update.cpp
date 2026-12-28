@@ -76,7 +76,8 @@ void ReleaseUpdate::menuOpened() {
 }
 
 void ReleaseUpdate::download() {
-  if (state_ == State::Available || state_ == State::DownloadFailed) start(State::Downloading);
+  if (state_ == State::Available || state_ == State::DownloadFailed || state_ == State::CannotStart)
+    start(State::Downloading);
 }
 
 void ReleaseUpdate::start(State running) {
@@ -98,7 +99,7 @@ void ReleaseUpdate::poll() {
   Result result;
   try { result = worker_.get(); } catch (...) {}
   if (!result.success) {
-    state_ = update ? State::DownloadFailed : State::CheckFailed;
+    state_ = result.cannotStart ? State::CannotStart : update ? State::DownloadFailed : State::CheckFailed;
     return;
   }
   version_ = std::move(result.version);
@@ -233,12 +234,13 @@ ReleaseUpdate::Result ReleaseUpdate::run(bool update) {
     if (reaped != child) return {};
     process.exited = true;
   }
-  if (failed || !WIFEXITED(status) || WEXITSTATUS(status) != 0) return {};
+  if (failed || !WIFEXITED(status)) return {};
   const auto json = nlohmann::json::parse(body, nullptr, false);
   if (!json.is_object() || !json.contains("status") || !json["status"].is_string() ||
       !json.contains("version") || !json["version"].is_string() ||
       !json.contains("message") || !json["message"].is_string()) return {};
   const std::string result = json["status"].get<std::string>();
+  if (WEXITSTATUS(status) != 0) return {.cannotStart = update && result == "cannot-start"};
   const std::string version = json["version"].get<std::string>();
   if (!displayVersion(version) || (update ? result != "ready"
                                          : result != "available" && result != "current")) return {};

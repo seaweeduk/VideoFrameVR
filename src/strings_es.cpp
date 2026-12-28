@@ -909,6 +909,7 @@ Strings spanishStrings(const Strings& english) {
   s.releaseUpdate.restarting = "Reiniciando con %s …";
   s.releaseUpdate.ready = "Reinicia la app para usar %s";
   s.releaseUpdate.downloadFailed = "No se pudo instalar. Revisa la conexión y el espacio libre.";
+  s.releaseUpdate.cannotStart = "%s no puede iniciarse en este dispositivo. Se mantiene la versión instalada.";
   s.releaseUpdate.updateNow = "Actualizar ahora";
   s.releaseUpdate.notNow = "Ahora no";
   s.releaseUpdate.tryAgain = "Reintentar";

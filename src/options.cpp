@@ -243,6 +243,7 @@ std::optional<int> parseOptions(int argc, char** argv, Options& opts) {
     } else if (arg == "--eye-server-evidence") {
       return sendEyeEvidence();
     } else if (arg == "--version") {
+      // The installer runs this before it replaces an older version: 0 says that this one starts.
       std::printf("%s %s\n", kAppTitle, VIDEOFRAMEVR_VERSION);
       return 0;
     } else if (arg.rfind("--", 0) == 0) {

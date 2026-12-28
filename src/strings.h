@@ -387,6 +387,7 @@ struct ReleaseUpdateStrings {
   const char* restarting;   // printf: release tag
   const char* ready;        // printf: release tag; when the app can't restart itself
   const char* downloadFailed;
+  const char* cannotStart;  // printf: release tag
   const char* updateNow;
   const char* notNow;
   const char* tryAgain;

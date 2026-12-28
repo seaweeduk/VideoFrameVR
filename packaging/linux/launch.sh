@@ -117,7 +117,11 @@ else
       if [[ -x $candidate/run ]]; then runtime=$candidate; break; fi
     done
   fi
-  [[ -n $runtime ]] || fail "\"$runtime_title\" is not installed. Install it from your Steam library (steam://install/$runtime_app), then start again."
+  if [[ -z $runtime ]]; then
+    # Without a terminal, also have Steam offer the download.
+    [[ -t 2 ]] || steam "steam://install/$runtime_app" >/dev/null 2>&1 &
+    fail "\"$runtime_title\" is not installed. Install it from your Steam library (steam://install/$runtime_app), then start again."
+  fi
   # Only the payload gets our library directory. pressure-vessel must start with
   # its own libraries. Keep Steam's process ancestry, overlay and app identity.
   export VIDEOFRAMEVR_SLR_ENTERED=1 LD_PRELOAD

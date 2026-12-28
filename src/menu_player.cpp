@@ -272,6 +272,7 @@ void Menu::Impl::layoutStripTop(StripLayout& strip) {
   }
   const bool update = view_.releaseUpdate == ReleaseUpdate::State::Available ||
                       view_.releaseUpdate == ReleaseUpdate::State::DownloadFailed ||
+                      view_.releaseUpdate == ReleaseUpdate::State::CannotStart ||
                       view_.relayStatus.install.updateOffered();
   const bool notice = (update || view_.crashedLastRun) &&
                       chip(update ? t.releaseUpdate.notice : t.diagnostics.crashed, false,

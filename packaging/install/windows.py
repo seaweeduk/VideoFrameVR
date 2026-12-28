@@ -20,18 +20,29 @@ class NoWindow(Exception):
     """No program could open the window. Holds what each of them said."""
 
 
-def _open(*programs):
-    """Try each (command, exit codes of an opened window). Returns the first result that is one."""
+def _open(*programs, stdin=None, until=lambda: False):
+    """Try each (command, exit codes of an opened window). Returns the first result that is one,
+    or None as soon as until() is true, which closes the window."""
     problems = []
     for command, opened in programs:
         try:
-            result = subprocess.run(command, env={**os.environ, **ANSWERS}, capture_output=True, errors="replace")
+            window = subprocess.Popen(command, env={**os.environ, **ANSWERS}, stdin=stdin,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, errors="replace")
         except OSError as error:
             problems.append(str(error))
             continue
-        if result.returncode in opened:
-            return result
-        problems.append(f"{command[0]} ended with {result.returncode}: {result.stderr.strip()}")
+        while True:
+            try:
+                output, error = window.communicate(timeout=2)
+                break
+            except subprocess.TimeoutExpired:
+                if until():
+                    window.terminate()
+                    window.communicate()
+                    return None
+        if window.returncode in opened:
+            return subprocess.CompletedProcess(command, window.returncode, output)
+        problems.append(f"{command[0]} ended with {window.returncode}: {error.strip()}")
     raise NoWindow("\n".join(problems))
 
 
@@ -40,6 +51,19 @@ def message(text, error=False):
     _open((ZENITY + ["--error" if error else "--info", "--no-markup", "--text", text], (0, 10, 11)),
           (["kdialog", "--title", TITLE, "--error" if error else "--msgbox", text], (0, 2)),
           (["notify-send", "--urgency", "critical", TITLE, text], (0,)))  # critical: stays until it's closed
+
+
+def wait(text, until):
+    """Shows text until until() is true or the person closes it. Returns whether it is true. Raises NoWindow."""
+    bar, end = os.pipe()  # kept open, so that the bar keeps moving
+    try:
+        os.write(end, b"100\npulsate:true\n")  # zenity's button only works from 100 on
+        return _open((ZENITY + ["--progress", "--no-cancel", "--text", text], (0, 10, 11)),
+                     (["kdialog", "--title", TITLE, "--msgbox", text], (0, 2)),
+                     (["notify-send", "--urgency", "critical", TITLE, text], (0,)), stdin=bar, until=until) is None
+    finally:
+        os.close(bar)
+        os.close(end)
 
 
 def ask(text, action, cancel, extra=None, default_cancel=False):
@@ -68,6 +92,7 @@ def ask(text, action, cancel, extra=None, default_cancel=False):
 @contextmanager
 def progress(text):
     """A progress bar and the function that moves it. The work goes on without it if it can't open or is closed."""
+    text = text.replace("…", "...")  # zenity takes only ASCII if the system's language isn't installed
     try:
         window = subprocess.Popen(ZENITY + ["--progress", "--text", text, "--no-cancel", "--auto-close",
                                             "--percentage", "0"], stdin=subprocess.PIPE, text=True)

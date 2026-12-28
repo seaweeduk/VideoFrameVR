@@ -909,6 +909,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.releaseUpdate.restarting = "正在重启以使用 %s…";
   s.releaseUpdate.ready = "重启应用以使用 %s";
   s.releaseUpdate.downloadFailed = "无法安装更新。请检查网络连接和可用空间。";
+  s.releaseUpdate.cannotStart = "%s 无法在此设备上启动。已安装的版本保持不变。";
   s.releaseUpdate.updateNow = "立即更新";
   s.releaseUpdate.notNow = "暂不";
   s.releaseUpdate.tryAgain = "重试";

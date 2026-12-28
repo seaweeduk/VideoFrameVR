@@ -25,6 +25,10 @@ the bootstrap in the desktop entry says so. It installs to:
 ~/.local/share/applications/videoframevr.desktop
 ```
 
+If Steam Linux Runtime 4.0 is missing, the installer has Steam download it and
+waits in a window that can be closed at any time. The app is installed and added to
+Steam before that. Started without the runtime, `launch.sh` asks Steam for it again.
+
 The Steam shortcut is added through the running Steam client when it offers its
 debugging interface on `127.0.0.1:8080`, as Steam on the Steam Frame always does
 (`steam_client.py`). Steam then adds it to the signed-in account, with its
@@ -38,6 +42,9 @@ last. Steam rewrites that file when it exits, so the installer can only change
 it while Steam is stopped; that's why adding to Steam then restarts it. A
 shortcut that is already there is never a reason for a restart.
 Problems go to `~/.local/state/videoframevr-installer.log`.
+
+Before a new version replaces an installed one, `launch.sh --version` has to end
+with 0. If it doesn't, but the installed version's does, the installed one stays.
 
 ## Smaller in-app updates
 

@@ -108,8 +108,8 @@ There's one file for each device:
 | Steam Frame | `Install-VideoFrameVR-<version>-aarch64.desktop` |
 | Desktop PC  | `Install-VideoFrameVR-<version>-x86_64.desktop`  |
 
-If Steam asks to download Steam Linux Runtime 4.0, let it finish, then open the
-installer again.
+If Steam asks to download Steam Linux Runtime 4.0, choose **Install**. VideoFrameVR
+is ready when that has finished.
 
 ### Steam Frame
 

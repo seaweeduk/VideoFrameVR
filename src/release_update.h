@@ -16,8 +16,9 @@ class ReleaseUpdate {
  public:
   // Ready: installed, but the launcher didn't say where it is (an older
   // install's), so the app can't restart itself. Restarting: it can.
+  // CannotStart: the new release doesn't start here, so this one stays installed.
   enum class State { Disabled, Idle, Checking, Current, Available, Downloading, Ready,
-                     Restarting, CheckFailed, DownloadFailed };
+                     Restarting, CheckFailed, DownloadFailed, CannotStart };
   ReleaseUpdate();
   ~ReleaseUpdate();
   ReleaseUpdate(const ReleaseUpdate&) = delete;
@@ -37,6 +38,7 @@ class ReleaseUpdate {
   struct Result {
     bool success = false, available = false;
     std::string version;
+    bool cannotStart = false;
   };
   void start(State running);
   Result run(bool update);

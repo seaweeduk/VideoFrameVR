@@ -932,6 +932,7 @@ constexpr Strings englishStrings() {
   s.releaseUpdate.restarting = "Restarting with %s …";
   s.releaseUpdate.ready = "Restart the app to use %s";
   s.releaseUpdate.downloadFailed = "Can't install the update. Check your connection and free space.";
+  s.releaseUpdate.cannotStart = "%s can't start on this device. The installed version stays.";
   s.releaseUpdate.updateNow = "Update now";
   s.releaseUpdate.notNow = "Not now";
   s.releaseUpdate.tryAgain = "Try again";

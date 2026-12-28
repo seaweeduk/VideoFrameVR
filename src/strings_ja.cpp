@@ -909,6 +909,7 @@ Strings japaneseStrings(const Strings& english) {
   s.releaseUpdate.restarting = "%sで再起動中…";
   s.releaseUpdate.ready = "%sを使うにはアプリを再起動してください";
   s.releaseUpdate.downloadFailed = "インストールできません。接続と空き容量を確認してください。";
+  s.releaseUpdate.cannotStart = "%sはこのデバイスで起動できません。インストール済みのバージョンをそのまま使えます。";
   s.releaseUpdate.updateNow = "今すぐアップデート";
   s.releaseUpdate.notNow = "今はしない";
   s.releaseUpdate.tryAgain = "再試行";

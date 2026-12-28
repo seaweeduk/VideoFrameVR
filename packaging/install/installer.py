@@ -16,6 +16,7 @@ import errno
 import fcntl
 import hashlib
 import json
+import locale
 import os
 from pathlib import Path, PurePosixPath
 import pkgutil
@@ -35,7 +36,7 @@ import uuid
 
 import install_steam_shortcut as steam
 import steam_client
-from windows import NoWindow, ask, message, progress
+from windows import NoWindow, ask, message, progress, wait
 
 CONFIG = json.loads(pkgutil.get_data(__name__, "config.json"))
 APP_ID = CONFIG["app_id"]
@@ -79,8 +80,9 @@ FLATPAK_STEAM = HOME / ".var/app/com.valvesoftware.Steam/.local/share/Steam"
 LAUNCHER = ROOT / (APP_ID + ".sh")
 HELPER = ROOT / "helper.pyz"
 ARTWORK = ROOT / "current/share" / APP_ID / "steam"
-# Steam Linux Runtime 4.0, which launch.sh enters: its app ID and folder.
-RUNTIME = {"aarch64": ("4185400", "SteamLinuxRuntime_4-arm64"), "x86_64": ("4183110", "SteamLinuxRuntime_4")}
+# Steam Linux Runtime 4.0, which launch.sh enters: its app ID, folder and name in Steam.
+RUNTIME = {"aarch64": ("4185400", "SteamLinuxRuntime_4-arm64", "Steam Linux Runtime 4.0 - Arm64"),
+           "x86_64": ("4183110", "SteamLinuxRuntime_4", "Steam Linux Runtime 4.0")}
 UID = os.getuid()
 # The Frame's Desktop Mode is a nested Plasma session with its own runtime
 # directory and session bus, so reach the user's systemd manager explicitly.
@@ -94,6 +96,10 @@ class InstallError(Exception):
 
 class NotEnoughSpace(InstallError):
     """Downloading a full installer won't help."""
+
+
+class CannotStart(InstallError):
+    """The new version doesn't start here, so the installed one stays."""
 
 
 def log(*lines):
@@ -322,8 +328,36 @@ def install_file(path, progress, *, target=None):
     return version
 
 
+def starts(release):
+    """Whether a release starts here, as far as saying its version. It opens no window."""
+    # In an in-app update, the installed release's libraries would hide that one is missing.
+    installed_libraries = str((ROOT / "releases").resolve()) + "/"
+    libraries = [path for path in os.environ.get("LD_LIBRARY_PATH", "").split(":")
+                 if not path.startswith(installed_libraries)]
+    environment = {**os.environ, "LD_LIBRARY_PATH": ":".join(libraries), "WAYLAND_DISPLAY": "none"}
+    environment.pop("DISPLAY", None)
+    with open(os.memfd_create("output"), "w+", errors="replace") as output:
+        try:
+            failed = subprocess.run([release / "launch.sh", "--version"], stdin=subprocess.DEVNULL, stdout=output,
+                                    stderr=output, env=environment, timeout=60).returncode
+        except (OSError, subprocess.TimeoutExpired) as error:
+            failed = error
+        if failed:
+            output.seek(0)
+            log(f"{release.name} doesn't start: {failed}", *output.read().splitlines()[-20:])
+    return not failed
+
+
 def activate(extracted, helper, metadata):
     """Publish a verified, staged release while holding the install lock."""
+    # A new version that doesn't start never replaces one that does. If the installed one
+    # doesn't start either, the reason isn't the new one, and nothing is lost by going on.
+    # Nothing starts without Steam's runtime; an in-app update already runs inside it.
+    runtime = "container" in os.environ or runtime_installed()
+    if (runtime and not starts(extracted) and starts(ROOT / "current")
+            and not starts(extracted)):  # again, in case the computer was only busy
+        raise CannotStart(APP_NAME + " " + metadata["version"] + " can't start on this device. "
+                          "The installed version stays.")
     releases = ROOT / "releases"
     releases.mkdir(exist_ok=True)
     destination = releases / (metadata["version"] + "-" + metadata["archive_sha256"][:16])
@@ -717,7 +751,8 @@ def helper_command(args):
         print(json.dumps({"status": status, "version": version, "message": ""}))
     except Exception as error:
         log(args.command + " failed")
-        print(json.dumps({"status": "error", "version": version, "message": failure(error)}))
+        status = "cannot-start" if isinstance(error, CannotStart) else "error"
+        print(json.dumps({"status": status, "version": version, "message": failure(error)}))
         raise SystemExit(1)
 
 
@@ -750,7 +785,7 @@ def saved_shortcut():
 
 
 def add_to_library(question, later):
-    """Says Done only when the library has the shortcut. Asks first only when Steam
+    """Returns Done only when the library has the shortcut. Asks first only when Steam
     has to restart to add it, and never restarts for one that was already there."""
     require_steam()
     before = saved_shortcut()
@@ -762,10 +797,48 @@ def add_to_library(question, later):
                 raise InstallError(NOT_ADDED)
             if kind and ask(question + "\n\n" + restart_note(), "Restart Steam" if kind == "desktop" else "Add to Steam",
                             "Later") != "ok":
-                return message(later)
+                return later
             if not change_steam(remove=False) or not saved_shortcut():
                 raise InstallError(NOT_ADDED)
-    message("Done. " + APP_NAME + " is in your Steam library.")
+    return "Done. " + APP_NAME + " is in your Steam library."
+
+
+WAITING = {
+    "en": '{app} is installed, but Steam still has to download "{runtime}". If Steam asks, choose Install.\n\n'
+          "You can close this window. {app} stays installed and is ready when the download has finished.",
+    "de": "{app} ist installiert, aber Steam muss noch „{runtime}“ herunterladen. Wenn Steam fragt, wähle "
+          "Installieren.\n\nDu kannst dieses Fenster schließen. {app} bleibt installiert und ist bereit, sobald der "
+          "Download fertig ist.",
+    "es": "{app} está instalado, pero Steam aún tiene que descargar «{runtime}». Si Steam pregunta, elige "
+          "Instalar.\n\nPuedes cerrar esta ventana. {app} seguirá instalado y estará listo cuando termine la descarga.",
+    "fr": "{app} est installé, mais Steam doit encore télécharger « {runtime} ». Si Steam le demande, choisissez "
+          "Installer.\n\nVous pouvez fermer cette fenêtre. {app} reste installé et sera prêt une fois le "
+          "téléchargement terminé.",
+    "ja": "{app}はインストールされましたが、Steamが「{runtime}」をダウンロードする必要があります。"
+          "Steamで確認が表示されたら「インストール」を選んでください。\n\n"
+          "このウィンドウは閉じてもかまいません。{app}はインストールされたままで、ダウンロードが終わると使えます。",
+    "pt": "{app} está instalado, mas o Steam ainda precisa baixar “{runtime}”. Se o Steam perguntar, escolha "
+          "Instalar.\n\nVocê pode fechar esta janela. {app} continua instalado e estará pronto quando o download terminar.",
+    "zh": "{app} 已安装，但 Steam 还需要下载“{runtime}”。如果 Steam 询问，请选择“安装”。\n\n"
+          "你可以关闭此窗口。{app} 会保持安装，下载完成后即可使用。",
+}
+
+
+def wait_for_runtime():
+    """Has Steam download its runtime if it's missing. False if the person closed the window before
+    it was there; launch.sh then asks Steam again."""
+    if runtime_installed():
+        return True
+    app, _, name = RUNTIME[machine()]
+    log("Waiting for Steam to download " + name)
+    with suppress(OSError):
+        subprocess.Popen(["steam", "steam://install/" + app], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    language = "en"
+    with suppress(locale.Error):  # not on this computer; zenity then only takes ASCII
+        locale.setlocale(locale.LC_ALL, "")
+        language = locale.setlocale(locale.LC_MESSAGES)[:2]
+    return wait(WAITING.get(language, WAITING["en"]).format(app=APP_NAME, runtime=name), runtime_installed)
 
 
 def gui_install(path):
@@ -786,19 +859,16 @@ def gui_install(path):
     if choice != "ok":
         return
     require_steam()
-    if not runtime_installed():
-        subprocess.Popen(["steam", "steam://install/" + RUNTIME[machine()][0]],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        return message(APP_NAME + " needs Steam Linux Runtime 4.0, which Steam now offers to download.\n\n"
-                       "When the download finishes, open this installer again.")
     with progress("Installing " + APP_NAME + "…") as report:
         version = install(path, report)
-    add_to_library(APP_NAME + " " + version + " is installed. Add it to your Steam library?",
-                   "Done. Open " + APP_NAME + " from the application menu.\n\n" + ADD_LATER)
+    done = add_to_library(APP_NAME + " " + version + " is installed. Add it to your Steam library?",
+                          "Done. Open " + APP_NAME + " from the application menu.\n\n" + ADD_LATER)
+    if wait_for_runtime():
+        message(done)
 
 
 def gui_add_to_steam():
-    add_to_library("Add " + APP_NAME + " to your Steam library?", ADD_LATER)
+    message(add_to_library("Add " + APP_NAME + " to your Steam library?", ADD_LATER))
 
 
 def gui_uninstall():

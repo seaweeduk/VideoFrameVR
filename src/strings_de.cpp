@@ -909,6 +909,7 @@ Strings germanStrings(const Strings& english) {
   s.releaseUpdate.restarting = "Neustart mit %s …";
   s.releaseUpdate.ready = "App neu starten, um %s zu nutzen";
   s.releaseUpdate.downloadFailed = "Installation fehlgeschlagen. Verbindung und Speicherplatz prüfen.";
+  s.releaseUpdate.cannotStart = "%s kann auf diesem Gerät nicht starten. Die installierte Version bleibt.";
   s.releaseUpdate.updateNow = "Jetzt aktualisieren";
   s.releaseUpdate.notNow = "Jetzt nicht";
   s.releaseUpdate.tryAgain = "Erneut versuchen";

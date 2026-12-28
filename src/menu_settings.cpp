@@ -669,16 +669,20 @@ void Menu::Impl::layoutUpdateDialog(DialogLayout& dialog) {
                            : relayShown ? std::string(kAppTitle) + " " + view_.releaseVersion
                                         : view_.releaseVersion;
   dialog.title(t.notice);
-  if (app) dialog.line(stashPrinted(state == State::Ready ? t.ready : t.offer, name));
+  const bool cannotStart = app && state == State::CannotStart;
+  if (cannotStart)
+    dialog.line(stashPrinted(t.cannotStart, name), Ink::Warn);
+  else if (app)
+    dialog.line(stashPrinted(state == State::Ready ? t.ready : t.offer, name));
   if (relayStaged && !app)
     dialog.line(stashPrinted(text().relay.staged, relay.version));
   else if (relayShown)
     dialog.line(stashPrinted(text().relay.available, relay.version, relay.mib));
   // With both, how the app's goes: Relay's is a small part of the wait.
-  const bool failed = app ? state == State::DownloadFailed : relayOffered && relay.phase != Phase::Offer;
+  const bool failed = app ? state == State::DownloadFailed || cannotStart : relayOffered && relay.phase != Phase::Offer;
   const bool moving = app ? state == State::Downloading : relayMoving;
   const bool restarting = app && state == State::Restarting;
-  if (failed)
+  if (failed && !cannotStart)
     dialog.line(t.downloadFailed, Ink::Warn);
   else if (restarting)
     dialog.line(stashPrinted(t.restarting, name), Ink::Strong, 3, true);
