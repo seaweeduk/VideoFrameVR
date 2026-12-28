@@ -527,6 +527,7 @@ int run(Options opts) {
     // Show the warning even when starting directly into a video.
     if (!opts.file.empty() && opts.startMenu == StartMenu::None) opts.startMenu = StartMenu::Strip;
   }
+  if (player.outdatedDriver() && !settings.updateSteamosSeen) launchDialogs.steamosOutdated();
   // --open-menu's page, or without a video the file browser, as soon as the
   // head is tracked.
   StartPage startPage{opts.startMenu, opts.file.empty() && !showSetup};

@@ -9,14 +9,15 @@
 #include <variant>
 #include <vector>
 
-// Show a library warning before offering an update or showing What's new.
-// All three wait for setup, unlock and other dialogs.
+// Show a library warning, then the notice to update SteamOS, before offering
+// an update or showing What's new. All wait for setup, unlock and other dialogs.
 class LaunchDialogs {
  public:
   // What's new's notes since the version last seen (WhatsNewLaunch);
   // none: nothing opens.
   explicit LaunchDialogs(std::vector<ReleaseNotes> whatsNew);
   void libraryUnavailable() { libraryWarning_ = true; }
+  void steamosOutdated() { steamosNotice_ = true; }
 
   struct Frame {
     bool menuOpened = false;  // this frame (PanelFades::followMenu())
@@ -31,6 +32,7 @@ class LaunchDialogs {
   // What the caller does this frame, in this order.
   struct Steps {
     bool showLibraryWarning = false;
+    bool showUpdateSteamos = false;
     bool showUpdate = false;                                 // Menu::showUpdate()
     std::optional<std::vector<ReleaseNotes>> showWhatsNew;  // Menu::showWhatsNew()
     bool versionSeen = false;  // What's new closed, however: markVersionSeen()
@@ -40,6 +42,7 @@ class LaunchDialogs {
 
  private:
   bool libraryWarning_ = false;
+  bool steamosNotice_ = false;
   enum class Offer { NotOffered, Offered };
   Offer offer_ = Offer::NotOffered;
   // What's new waits for the menu with its notes, is open, then counts

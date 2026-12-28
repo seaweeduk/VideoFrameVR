@@ -19,14 +19,24 @@ void DrawAhead::drawn(Cause cause) {
   state_ = cause == Cause::Moved ? State::DrawnMoved : State::DrawnForPicture;
 }
 
-FrameReuse::Reason DrawAhead::judged(FrameReuse::Reason reason, bool deferGaze) {
+FrameReuse::Reason DrawAhead::judged(FrameReuse& reuse, const FrameReuse::Frame* frame, bool deferGaze) {
+  auto reason = frame ? reuse.compare(*frame) : FrameReuse::Off;
   const bool defer = deferGaze && reason == FrameReuse::Gaze && state_ != State::Moving &&
                      state_ != State::Deferred;
   if (defer) reason = FrameReuse::Same;
-  if (state_ == State::DrawnForPicture || state_ == State::DrawnMoved) {
+  const bool drawnAhead = state_ == State::DrawnForPicture || state_ == State::DrawnMoved;
+  if (drawnAhead) {
     const bool shown = reason == FrameReuse::Same;
     ++(shown ? total_.shown : total_.redrawn);
     if (state_ == State::DrawnMoved) ++(shown ? total_.movedShown : total_.movedRedrawn);
+  }
+  // After a miss, wait for the next pose and keep waiting during fast
+  // motion. A new picture ends the comparison before it checks the pose.
+  const bool moved = reason == FrameReuse::Turn || reason == FrameReuse::Move;
+  if ((drawnAhead && moved) ||
+      (state_ == State::Rejected && (moved || reason == FrameReuse::Picture) && reuse.movingFast(*frame))) {
+    state_ = State::Rejected;
+    return reason;
   }
   // Overlays: never shown again. The hands and the menu move or change from
   // one frame to the next: a frame drawn ahead with them as they were would

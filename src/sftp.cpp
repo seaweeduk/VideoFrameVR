@@ -514,6 +514,8 @@ class Sftp : public Backend {
     return !lost();
   }
 
+  bool busy() const override { return !requests_.empty(); }
+
   // The account's home folder (sftp.h).
   Status home(std::string& locator) {
     const Status status = connect();

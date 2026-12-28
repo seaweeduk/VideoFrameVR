@@ -196,8 +196,8 @@ class SceneRenderer {
   // A surround draw's own pipeline (a common mode's or the colour key's), if
   // it has one, and all HDR draws. Null selects a general SDR pipeline.
   VkPipeline surroundPipeline(const VideoDraw& video, Pipelines::SurroundSource source,
-                              const SurroundPush& p, float sharpen, bool maskFirst,
-                              bool plain, bool hdr) const;
+                              const EyeData& eye, const SurroundPush& p, float sharpen,
+                              bool maskFirst, bool plain, bool hdr) const;
   // pointer: FrameScene::pointer.
   void drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeData& eye,
                     const EyeMatrices& matrices, const std::vector<OverlayDraw>& items,

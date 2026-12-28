@@ -227,7 +227,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
                 "packaging/mpv/mvc sources (3D Blu-ray, GPL-3.0), mpv-ambisonic.patch, mpv-subtitle-export.patch, mpv-spatial.patch "
                 "and mpv-stream-close.patch; Frame build also by mpv-v4l2-reset.patch, "
                 "mpv-v4l2-hardware-only.patch, mpv-v4l2-interrupt.patch, mpv-export-release.patch, mpv-v4l2-av1.patch, "
-                "mpv-read-ahead-marks.patch and dmabuf_ubwc sources"),
+                "mpv-read-ahead-marks.patch, mpv-software-spread.patch and dmabuf_ubwc sources"),
         "ffmpeg": ("upstream LGPL-2.1-or-later. Desktop build: unmodified, LGPL-2.1-or-later. "
                    "Frame build: its V4L2 decoder replaced by the packaging/frame/ffmpeg sources, which are FFmpeg's "
                    "decoder as rewritten by John Cox in rpi-ffmpeg (https://github.com/jc-kynesim/rpi-ffmpeg, commit "
@@ -237,7 +237,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
                    "configured with --enable-gpl --enable-version3)"),
         "nv-codec-headers": "MIT (in each header); desktop build only, compiled into FFmpeg's NVIDIA decoding, unmodified",
     }
-    descriptions["mpv"] += ". Both builds also apply mpv-split-audio-seek.patch and mpv-segment-start.patch."
+    descriptions["mpv"] += ". Both builds also apply mpv-split-audio-seek.patch, mpv-segment-start.patch and mpv-fewer-wakes.patch."
     for item in lock["sources"]:
         if item["name"] == "nv-codec-headers" and metadata["architecture"] != "x86_64":
             continue

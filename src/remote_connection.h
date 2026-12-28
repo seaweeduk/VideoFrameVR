@@ -137,9 +137,9 @@ class Backend {
   // After the poll: handles what arrived (revents: fd's); false if the
   // connection broke.
   virtual bool service(short revents) = 0;
-  // Whether it awaits replies with no stream open: the worker then doesn't
-  // sleep, as they have deadlines.
-  virtual bool busy() const { return false; }
+  // Whether it awaits replies: the worker then doesn't sleep, as they have
+  // deadlines.
+  virtual bool busy() const = 0;
   // A job just ran.
   virtual void jobDone() {}
 
@@ -171,8 +171,8 @@ class Connection {
 
   // The worker thread's.
   Backend& backend() { return *backend_; }
-  // Polls for up to `timeout` ms (-1: until something happens), keeping
-  // streams filled; false if the connection broke.
+  // Polls for up to `timeout` ms (-1: until something happens, or 20 while
+  // something is awaited), keeping streams filled; false if the connection broke.
   bool pump(int timeout = 20);
   // Ends the connection. retry: its streams reconnect, else they fail.
   void destroy(bool retry = false);
@@ -181,7 +181,7 @@ class Connection {
   std::optional<Clock::time_point> deadline;  // reconnecting a stream: requests give up by then
 
  private:
-  void reconnect();
+  bool reconnect();  // whether it tried
   void fill();
   void run();
 

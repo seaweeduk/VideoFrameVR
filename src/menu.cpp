@@ -84,6 +84,7 @@ void Menu::closeDecoderBusy() { impl_->closeDecoderBusy(); }
 void Menu::showGpuMemoryWarning() { impl_->showGpuMemoryWarning(); }
 void Menu::closeGpuMemoryWarning() { impl_->closeGpuMemoryWarning(); }
 void Menu::showLibraryWarning() { impl_->showLibraryWarning(); }
+void Menu::showUpdateSteamos() { impl_->showUpdateSteamos(); }
 void Menu::showWhatsNew(std::vector<ReleaseNotes> releases, const std::string& from, const std::string& to) {
   impl_->showWhatsNew(std::move(releases), from, to);
 }

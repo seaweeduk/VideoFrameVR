@@ -205,39 +205,6 @@ done:
     return ret;
 }
 
-// Why a stream Iris refused can't take the staged start, or NULL if it
-// can: HEVC Main or Main 10, or 8-bit H.264. Iris checks its per-session
-// size limit (8192x4320) against the input format, which the staged start
-// sets smaller, so it is checked here (and on the SPS's coded size).
-static const char *iris_staged_start_refusal(const V4L2m2mContext * const s)
-{
-    const AVCodecContext *const avctx = s->avctx;
-    const enum AVPixelFormat pix_fmt =
-        ff_v4l2_iris_layout(((const V4L2m2mPriv *)s->priv)->source_pix_fmt);
-
-    if (!avctx || (avctx->codec_id != AV_CODEC_ID_HEVC && avctx->codec_id != AV_CODEC_ID_H264))
-        return "codec";
-    if (!s->iris_staged_eligible && !(avctx->codec_id == AV_CODEC_ID_HEVC && s->iris_sps_in_band))
-        return s->iris_staged_refusal ? s->iris_staged_refusal : "SPS";
-    if (pix_fmt != AV_PIX_FMT_YUV420P &&
-        (avctx->codec_id != AV_CODEC_ID_HEVC || pix_fmt != AV_PIX_FMT_YUV420P10LE))
-        return "pixel format";
-    if (((avctx->coded_width + 15) >> 4) * ((avctx->coded_height + 15) >> 4) >
-        (8192 / 16) * (4320 / 16))
-        return "size above the session limit";
-    return NULL;
-}
-
-static int iris_set_input_size(const V4L2m2mContext * const s, struct v4l2_format * const fmt,
-                               const unsigned int width, const unsigned int height)
-{
-    fmt->fmt.pix_mp.width = width;
-    fmt->fmt.pix_mp.height = height;
-    if (ioctl(s->fd, VIDIOC_S_FMT, fmt) < 0)
-        return AVERROR(errno);
-    return fmt->fmt.pix_mp.width == width && fmt->fmt.pix_mp.height == height ? 0 : AVERROR(EINVAL);
-}
-
 static int v4l2_configure_contexts(V4L2m2mContext *s)
 {
     void *log_ctx = s->avctx;
@@ -292,70 +259,6 @@ static int v4l2_configure_contexts(V4L2m2mContext *s)
     }
 
     ret = ff_v4l2_context_init(&s->output);
-    // The staged start relies on the old driver keeping the capture format
-    // through input format changes; the upstream driver replaces it.
-    if (ret == AVERROR(ENOMEM) && s->avctx && av_codec_is_decoder(s->avctx->codec) &&
-        !s->iris_reports_minimum) {
-        V4L2m2mPriv *priv = s->priv;
-        struct v4l2_capability cap = {0};
-        const int iris = !ioctl(s->fd, VIDIOC_QUERYCAP, &cap) && !strcmp(cap.driver, "iris_driver");
-        const char *refusal = iris ? iris_staged_start_refusal(s) : NULL;
-        if (refusal) {
-            av_log(log_ctx, AV_LOG_WARNING, "Iris staged startup not used: %s (%dx%d, SPS %dx%d, %s)\n",
-                   refusal, s->avctx->coded_width, s->avctx->coded_height,
-                   s->iris_coded_width, s->iris_coded_height,
-                   av_get_pix_fmt_name(priv->source_pix_fmt) ?: "unknown");
-        } else if (iris) {
-            const char *step = "capture format";
-            // Iris charges a new session's input size against every open
-            // session (Steam keeps one after sleep), so it refuses large
-            // streams. Their input format is only provisional: the stream's
-            // headers give the real size at its source change. So program
-            // the real full-size compressed capture first, then input formats
-            // Iris accepts: one above 36864 MBs, from which it sizes input
-            // buffers for 8K frames, and then its smallest size, from which
-            // it sizes the working memory it allocates at STREAMON. The
-            // source change allocates the real size's working memory before
-            // freeing the old, and that peak decides whether START succeeds.
-            priv->capture_ubwc = 1;
-            s->capture.format.fmt.pix_mp.pixelformat = priv->capture_10bit ?
-                v4l2_fourcc('Q','1','0','C') : v4l2_fourcc('Q','0','8','C');
-            // The SPS's coded size, which a conformance window crop leaves
-            // larger than the context's: Iris sizes the pool from it again
-            // at the source change.
-            if (s->iris_coded_width) {
-                s->capture.format.fmt.pix_mp.width = s->iris_coded_width;
-                s->capture.format.fmt.pix_mp.height = s->iris_coded_height;
-            }
-            ret = ff_v4l2_context_set_format(&s->capture);
-            if (ret == -1)
-                ret = AVERROR(errno);
-            if (!ret) {
-                s->iris_capture_format = s->capture.format;
-                step = "input format";
-                ret = iris_set_input_size(s, &s->output.format, 4096, 2560);
-            }
-            if (!ret) {
-                step = "input buffers";
-                ret = ff_v4l2_context_init(&s->output);
-            }
-            if (!ret) {
-                struct v4l2_format smallest = s->output.format;
-                step = "smallest input format";
-                ret = iris_set_input_size(s, &smallest, 128, 128);
-            }
-            if (!ret) {
-                s->iris_startup = IRIS_START_FIRST_PACKET;
-                av_log(log_ctx, AV_LOG_WARNING,
-                       "Iris allocation failed; using staged hardware startup (capture %ux%u)\n",
-                       s->iris_capture_format.fmt.pix_mp.width,
-                       s->iris_capture_format.fmt.pix_mp.height);
-            } else {
-                av_log(log_ctx, AV_LOG_WARNING, "Iris staged startup failed at its %s: %s\n",
-                       step, av_err2str(ret));
-            }
-        }
-    }
     if (ret) {
         av_log(log_ctx, AV_LOG_ERROR, "no v4l2 output context's buffers\n");
         goto error;

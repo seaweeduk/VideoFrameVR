@@ -242,7 +242,7 @@ void Menu::Impl::layoutDialog() {
   }
   const bool narrow = dialog_ == Dialog::ConfirmQuit || dialog_ == Dialog::Error ||
                       dialog_ == Dialog::Deleted || dialog_ == Dialog::GpuMemoryWarning ||
-                      dialog_ == Dialog::Opening;
+                      dialog_ == Dialog::Opening || dialog_ == Dialog::UpdateSteamos;
   DialogLayout dialog(*this, narrow ? DialogLayout::kNarrow : DialogLayout::kWide);
   if (dialog_ == Dialog::SaveTo || dialog_ == Dialog::NoRoom || dialog_ == Dialog::RemoveDownload) {
     layoutOfflineDialog(dialog);
@@ -296,6 +296,10 @@ void Menu::Impl::layoutDialog() {
   } else if (dialog_ == Dialog::LibraryWarning) {
     dialog.title(t.libraryWarningTitle, Icon::Warning);
     dialog.line(t.libraryWarningDetail, DialogLayout::Ink::Dim, 5);
+    dialog.button(textButton(t.ok, Icon::None, close, true));
+  } else if (dialog_ == Dialog::UpdateSteamos) {
+    dialog.title(t.updateSteamosTitle, Icon::Warning);
+    dialog.line(t.updateSteamosDetail, DialogLayout::Ink::Dim, 2);
     dialog.button(textButton(t.ok, Icon::None, close, true));
   } else if (dialog_ == Dialog::GpuMemoryWarning) {
     dialog.title(t.gpuMemoryWarningTitle, Icon::Warning);

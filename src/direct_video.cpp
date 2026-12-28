@@ -574,7 +574,7 @@ void DirectVideo::enableHdr() {
   if (!hdrPipelines_) std::printf("Video: no HDR peak measurement; HDR video stays with mpv\n");
 }
 
-void DirectVideo::resetTone(bool newVideo) { peak_.reset(newVideo); }
+void DirectVideo::resetTone(bool newVideo) { peak_.reset(newVideo, serials_); }
 
 bool DirectVideo::updateTone(bool paused) {
   const uint64_t serial = peak_.update({paused});
@@ -936,6 +936,7 @@ DirectFrame* DirectVideo::accept(video_export& e) {
     t.yuv = f.get();
   }
   computeColor(*f);
+  if (f->hdr_) peak_.measureFirst(*f);
   frames_.push_back(std::move(f));
   return frames_.back().get();
 }

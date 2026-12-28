@@ -83,6 +83,11 @@ void FrameLoop::menuDialogs() {
   launchFrame.whatsNewOpen = menu.whatsNewOpen();
   LaunchDialogs::Steps launch = launchDialogs.update(launchFrame);
   if (launch.showLibraryWarning) menu.showLibraryWarning();
+  if (launch.showUpdateSteamos) {
+    menu.showUpdateSteamos();
+    settings.updateSteamosSeen = true;
+    saveSettings(settings);
+  }
   if (launch.showUpdate) menu.showUpdate();
   // A development build's feel.conf is read again as the menu opens; as
   // it closes, nothing stays pointed.

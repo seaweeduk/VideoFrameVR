@@ -147,6 +147,13 @@ class FrameReuse {
   // Same if showing the last drawn frame again cannot be told from drawing
   // `frame`, else the first reason found to draw it.
   Reason compare(const Frame& frame);
+  // Even a slow movement can require a fresh draw for nearby objects.
+  bool movingFast(const Frame& frame) const;
+  // For a picture in a room (frame_loop.cpp, drawFrameAhead): how many
+  // display periods to draw `frame` further along the eyes' motion, so that
+  // it can be shown for longer. `previous`: the eyes tracked for the refresh
+  // before. Called at every refresh, to follow them; 0 unless `drawing`.
+  float roomLead(const Frame& frame, const EyeMatrices* previous, double period, bool drawing);
   // `frame` was drawn and submitted. Whether the runtime still has its eye
   // images is XrContext::canShowAgain()'s to say.
   void drawn(const Frame& frame);
@@ -185,12 +192,14 @@ class FrameReuse {
 
   bool enabled_ = false;
   RoomClearance clearance_[2];
+  // roomLead(): where the eyes were a refresh ago and the step that took them
+  // there, as tracked, never as drawn further along.
+  Vec3 tracked_[2], step_[2];
   std::optional<Drawn> last_;  // none: no drawn frame to show again
   // The picture last drawn, and the display times the last pictures were
   // first drawn at, oldest first.
   uint64_t picture_ = 0;
   double pictureTimes_[kSteadyPictures + 1] = {};
-  // When a steadily changing picture's next one is due, with the margin;
-  // 0 if the picture does not change steadily.
-  double filmDue() const;
+  // Seconds between pictures, 0 if they don't change steadily.
+  double pictureInterval() const;
 };

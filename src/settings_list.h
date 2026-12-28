@@ -93,6 +93,8 @@ SETTING(bool, autoPassthrough, "auto_passthrough", true, FalseIfZero{})
 SETTING(bool, keyGreen, "key_green", false, TrueIfOne{})
 // its notice is shown the first time only
 SETTING(bool, passthroughNoticeSeen, "passthrough_notice_seen", false, TrueIfOne{})
+// Frame: the notice to update SteamOS is shown the first time only
+SETTING(bool, updateSteamosSeen, "update_steamos_seen", false, TrueIfOne{})
 // the Library's "You're all set" after setup, until dismissed or a video starts
 SETTING(bool, setupBanner, "setup_banner", false, TrueIfOne{})
 // What's new (whats_new.h): it opens after an update, and the highest

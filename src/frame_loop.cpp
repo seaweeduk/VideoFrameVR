@@ -427,15 +427,14 @@ bool FrameLoop::submitFrame() {
     }
     shown.uploads = uploader.needsFrame();
     shownCanvases = uploader.canvasesGone();
-    const FrameReuse::Reason reason =
-        ahead.judged(roomBlank || opts.xrTest || !xr.canShowAgain() ? FrameReuse::Off : frameReuse.compare(shown),
-                     pipelineVideo && headFree());
+    const bool canRepeat = !roomBlank && !opts.xrTest && xr.canShowAgain();
+    const auto reason = ahead.judged(frameReuse, canRepeat ? &shown : nullptr, pipelineVideo && headFree());
     shownAgain = reason == FrameReuse::Same;
     ++framesBy[reason];
     if (shownAgain) timer.lap(FrameTimer::Fence);
     else drawn = drawEyes(shown);
   } else {
-    ahead.judged(FrameReuse::Off, false);
+    ahead.judged(frameReuse, nullptr, false);
   }
   gpu.collect();
   if (drawn && roomBlank) passthrough.blankSubmitted();

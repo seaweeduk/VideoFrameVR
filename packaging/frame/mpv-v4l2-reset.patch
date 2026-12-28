@@ -52,7 +52,7 @@
          {0}
      },
      .size = sizeof(struct hwdec_opts),
-@@ -223,6 +252,13 @@ typedef struct lavc_ctx {
+@@ -223,6 +252,12 @@ typedef struct lavc_ctx {
      bool hwdec_failed;
      bool hwdec_notified;
      bool force_eof;
@@ -61,29 +61,23 @@
 +    bool retry_v4l2_allocation;
 +    bool retried_v4l2_allocation;
 +    bool v4l2_smallest_pool;  // this session asked for the driver's minimum and one more
-+    bool prefer_v4l2_ubwc;
 +    bool v4l2_eof;
      int wait_for_keyframe; // max number of frames to wait for keyframe after reset
  
      bool intra_only;
-@@ -716,10 +752,23 @@ static void force_fallback(struct mp_fil
+@@ -716,10 +751,18 @@ static void force_fallback(struct mp_fil
  {
      vd_ffmpeg_ctx *ctx = vd->priv;
  
 +    bool retry = ctx->retry_v4l2_allocation;
 +    ctx->retry_v4l2_allocation = false;
-+    if (retry) {
-+        ctx->retried_v4l2_allocation = true;
-+        ctx->prefer_v4l2_ubwc = !ctx->hwdec.copying &&
-+                                ctx->hwdec.pix_fmt == AV_PIX_FMT_DRM_PRIME;
-+    }
      uninit_avctx(vd);
 -    int lev = ctx->hwdec_notified ? MSGL_WARN : MSGL_V;
 -    mp_msg(vd->log, lev, "Attempting next decoding method after failure of %.*s.\n",
 -           BSTR_P(ctx->attempted_hwdecs[ctx->num_attempted_hwdecs - 1]));
 +    if (retry) {
-+        MP_WARN(vd, "Retrying V4L2 once after a startup allocation failure%s.\n",
-+                ctx->prefer_v4l2_ubwc ? " using GPU-compatible compressed buffers" : "");
++        ctx->retried_v4l2_allocation = true;
++        MP_WARN(vd, "Retrying V4L2 once after a startup allocation failure.\n");
 +        ctx->num_attempted_hwdecs--;
 +    } else {
 +        int lev = ctx->hwdec_notified ? MSGL_WARN : MSGL_V;
@@ -93,7 +87,7 @@
      select_and_set_hwdec(vd);
      init_avctx(vd);
  }
-@@ -729,6 +778,8 @@ static void reinit(struct mp_filter *vd)
+@@ -729,6 +772,8 @@ static void reinit(struct mp_filter *vd)
      vd_ffmpeg_ctx *ctx = vd->priv;
  
      uninit_avctx(vd);
@@ -102,7 +96,7 @@
  
      /*
       * Reset attempted hwdecs so that if the hwdec list is reconfigured
-@@ -761,6 +812,10 @@ static void init_avctx(struct mp_filter
+@@ -761,6 +806,10 @@ static void init_avctx(struct mp_filter
      vd_ffmpeg_ctx *ctx = vd->priv;
      struct vd_lavc_params *lavc_param = ctx->opts;
      struct mp_codec_params *c = ctx->codec;
@@ -113,7 +107,7 @@
  
      m_config_cache_update(ctx->opts_cache);
  
-@@ -776,6 +831,34 @@ static void init_avctx(struct mp_filter
+@@ -776,6 +825,32 @@ static void init_avctx(struct mp_filter
      if (!lavc_codec)
          return;
  
@@ -137,8 +131,6 @@
 +                        "using software decoding.\n");
 +            return;
 +        }
-+        if (direct_main10)
-+            ctx->prefer_v4l2_ubwc = true;
 +        q08c = ctx->hwdec_opts->v4l2_q08c &&
 +               (lavc_codec->id == AV_CODEC_ID_HEVC || lavc_codec->id == AV_CODEC_ID_H264) &&
 +               source && source->comp[0].depth == 8 && !ctx->hwdec.copying &&
@@ -148,7 +140,7 @@
      const AVCodecDescriptor *desc = avcodec_descriptor_get(lavc_codec->id);
      ctx->intra_only = desc && (desc->props & AV_CODEC_PROP_INTRA_ONLY);
  
-@@ -791,6 +874,37 @@ static void init_avctx(struct mp_filter
+@@ -791,6 +866,37 @@ static void init_avctx(struct mp_filter
      avctx->codec_id = lavc_codec->id;
      avctx->pkt_timebase = ctx->codec_timebase;
  
@@ -180,13 +172,13 @@
 +        if (ctx->v4l2_smallest_pool)
 +            av_opt_set_int(avctx->priv_data, "capture_spare", 1, 0);
 +    }
-+    if (wrapper && strcmp(wrapper, "v4l2m2m") == 0 && (ctx->prefer_v4l2_ubwc || q08c))
++    if (q08c)
 +        av_opt_set_int(avctx->priv_data, "capture_ubwc", 1, 0);
 +
      ctx->pic = av_frame_alloc();
      if (!ctx->pic)
          goto error;
-@@ -941,8 +1055,20 @@ static void reset_avctx(struct mp_filter
+@@ -941,8 +1047,20 @@ static void reset_avctx(struct mp_filter
  {
      vd_ffmpeg_ctx *ctx = vd->priv;
  
@@ -209,7 +201,7 @@
      ctx->flushing = false;
      ctx->hwdec_request_reinit = false;
      // Wait for the first keyframe after reset to ensure the decoder state is
-@@ -984,7 +1110,13 @@ static void uninit_avctx(struct mp_filte
+@@ -984,7 +1102,13 @@ static void uninit_avctx(struct mp_filte
      mp_free_av_packet(&ctx->avpkt);
      av_buffer_unref(&ctx->cached_hw_frames_ctx);
  
@@ -223,7 +215,7 @@
  
      av_buffer_unref(&ctx->hwdec_dev);
  
-@@ -1249,7 +1381,7 @@ static void prepare_decoding(struct mp_f
+@@ -1249,7 +1373,7 @@ static void prepare_decoding(struct mp_f
          reset_avctx(vd);
  }
  
@@ -232,7 +224,7 @@
  {
      vd_ffmpeg_ctx *ctx = vd->priv;
      struct hwdec_opts *hwdec_opts = ctx->hwdec_opts;
-@@ -1258,6 +1390,27 @@ static void handle_err(struct mp_filter
+@@ -1258,6 +1382,27 @@ static void handle_err(struct mp_filter
              ctx->use_hwdec ? " (hardware decoding)" : "");
  
      if (ctx->use_hwdec) {
@@ -260,7 +252,7 @@
          ctx->hwdec_fail_count += 1;
          if (ctx->hwdec_fail_count >= hwdec_opts->software_fallback)
              ctx->hwdec_failed = true;
-@@ -1307,7 +1460,7 @@ static bool send_mvc_queue(struct mp_fil
+@@ -1307,7 +1452,7 @@ static bool send_mvc_queue(struct mp_fil
          if (ret == AVERROR(EAGAIN))
              return true;
          if (ret < 0 && ret != AVERROR_EOF)
@@ -269,7 +261,7 @@
          vd_mvc_pop(ctx->mvc);
      }
      return false;
-@@ -1316,6 +1469,30 @@ static bool send_mvc_queue(struct mp_fil
+@@ -1316,6 +1461,30 @@ static bool send_mvc_queue(struct mp_fil
  static int send_packet(struct mp_filter *vd, struct demux_packet *pkt)
  {
      vd_ffmpeg_ctx *ctx = vd->priv;
@@ -277,15 +269,15 @@
 +        if (!pkt)
 +            return AVERROR_EOF;
 +        int64_t kept = 0;
-+        if (ctx->avctx && (ctx->avctx->codec_id == AV_CODEC_ID_HEVC ||
-+                           ctx->avctx->codec_id == AV_CODEC_ID_H264) &&
-+            av_opt_find(ctx->avctx->priv_data, "drain_seek_status", NULL, 0, 0)) {
++        if (ctx->avctx && av_opt_find(ctx->avctx->priv_data, "drain_seek_status", NULL, 0, 0)) {
 +            avcodec_flush_buffers(ctx->avctx);
 +            av_opt_get_int(ctx->avctx->priv_data, "drain_seek_status", 0, &kept);
 +        }
 +        if (kept > 0) {
 +            ctx->reopen_v4l2 = false;
 +            ctx->v4l2_eof = false;
++            // Hidden AV1 pictures count as errors, also those of the old packets.
++            ctx->hwdec_fail_count = -16;
 +        } else {
 +            // A seek's new session of the same decoder is no news.
 +            bool notified = ctx->hwdec_notified, hw = ctx->use_hwdec;
@@ -300,7 +292,7 @@
  
      if (ctx->num_requeue_packets && ctx->requeue_packets[0] != pkt)
          return AVERROR(EAGAIN); // cannot consume the packet
-@@ -1354,6 +1531,7 @@ static int send_packet(struct mp_filter
+@@ -1354,6 +1523,7 @@ static int send_packet(struct mp_filter
          return 0;
  
      int ret;
@@ -308,7 +300,7 @@
      if (ctx->mvc) {
          if (!vd_mvc_send(ctx->mvc, pkt)) {
              // The rewrite can't take this stream: carry on in 2D, from a
-@@ -1391,7 +1569,7 @@ static int send_packet(struct mp_filter
+@@ -1391,7 +1561,7 @@ static int send_packet(struct mp_filter
      }
  
      if (ret < 0)
@@ -317,7 +309,7 @@
      return ret;
  }
  
-@@ -1415,6 +1593,8 @@ static int decode_frame(struct mp_filter
+@@ -1415,6 +1585,8 @@ static int decode_frame(struct mp_filter
  
      if (!avctx || ctx->force_eof)
          return AVERROR_EOF;
@@ -326,7 +318,7 @@
  
      prepare_decoding(vd);
  
-@@ -1425,9 +1605,20 @@ static int decode_frame(struct mp_filter
+@@ -1425,9 +1597,20 @@ static int decode_frame(struct mp_filter
      if (ctx->mvc)
          send_mvc_queue(vd);
  
@@ -347,7 +339,7 @@
              // If flushing was initialized earlier and has ended now, make it
              // start over in case we get new packets at some point in the future.
              // This must take the delay queue into account, so avctx returns EOF
-@@ -1437,11 +1628,23 @@ static int decode_frame(struct mp_filter
+@@ -1437,11 +1620,11 @@ static int decode_frame(struct mp_filter
          } else if (ret == AVERROR(EAGAIN)) {
              // just retry after caller writes a packet
          } else {
@@ -357,22 +349,10 @@
          return ret;
      }
  
-+    // FFmpeg's V4L2 wrapper returns success even for driver-marked damaged
-+    // frames. Discard them and use mpv's existing consecutive-error fallback
-+    // instead of presenting corrupt capture memory as a successful frame.
-+    const char *wrapper = avctx->codec->wrapper_name;
-+    if (wrapper && strcmp(wrapper, "v4l2m2m") == 0 &&
-+        (ctx->pic->decode_error_flags || (ctx->pic->flags & AV_FRAME_FLAG_CORRUPT)))
-+    {
-+        av_frame_unref(ctx->pic);
-+        handle_err(vd, AVERROR_INVALIDDATA);
-+        return AVERROR_INVALIDDATA;
-+    }
-+
      mp_codec_info_from_av(avctx, ctx->codec);
  
      // If something was decoded successfully, it must return a frame with valid
-@@ -1457,7 +1660,7 @@ static int decode_frame(struct mp_filter
+@@ -1457,7 +1640,7 @@ static int decode_frame(struct mp_filter
      if (mpi->imgfmt == IMGFMT_CUDA && !mpi->planes[0]) {
          MP_ERR(vd, "CUDA frame without data. This is a FFmpeg bug.\n");
          talloc_free(mpi);
@@ -381,7 +361,7 @@
          return AVERROR_BUG;
      }
  
-@@ -1478,7 +1681,7 @@ static int decode_frame(struct mp_filter
+@@ -1478,7 +1661,7 @@ static int decode_frame(struct mp_filter
              if (!sw) {
                  MP_ERR(vd, "Could not copy back hardware decoded frame.\n");
                  ctx->hwdec_fail_count = INT_MAX - 1; // force fallback
@@ -390,7 +370,7 @@
                  return AVERROR_UNKNOWN;
              }
              mpi = sw;
-@@ -1489,6 +1692,21 @@ static int decode_frame(struct mp_filter
+@@ -1489,6 +1672,22 @@ static int decode_frame(struct mp_filter
              return ret;
      }
  
@@ -400,6 +380,7 @@
 +    // DRM PRIME frames have independently exported DMA-BUFs: the Frame's
 +    // FFmpeg decoder closes without waiting for those GPU references.
 +    // MVC's joined frame is already a copy.
++    const char *wrapper = avctx->codec->wrapper_name;
 +    if (wrapper && strcmp(wrapper, "v4l2m2m") == 0 && !ctx->mvc &&
 +        mpi->imgfmt != IMGFMT_DRMPRIME) {
 +        struct mp_image *owned = mp_image_pool_new_copy(ctx->hwdec_swpool, mpi);
@@ -412,7 +393,7 @@
      MP_TARRAY_APPEND(ctx, ctx->delay_queue, ctx->num_delay_queue, mpi);
      return ret;
  }
-@@ -1553,7 +1771,7 @@ static int receive_frame(struct mp_filte
+@@ -1553,7 +1752,7 @@ static int receive_frame(struct mp_filte
          if (!res) {
              MP_ERR(vd, "Could not copy back hardware decoded frame.\n");
              ctx->hwdec_fail_count = INT_MAX - 1; // force fallback
@@ -421,7 +402,7 @@
              return AVERROR_UNKNOWN;
          }
      }
-@@ -1637,6 +1855,10 @@ static void vd_lavc_reset(struct mp_filt
+@@ -1637,6 +1836,10 @@ static void vd_lavc_reset(struct mp_filt
  
      flush_all(vd);
  

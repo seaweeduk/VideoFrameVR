@@ -88,10 +88,14 @@ constexpr double kSeekWaitShown = 2.0;
 constexpr double kReconnectWait = 25.0;
 constexpr double kReconnectOpening = 10.0;
 
-// Whether the headset's decoder takes AV1: the upstream Iris driver in
-// SteamOS 0.5.10 does, the vendor driver before it didn't. Only the
-// decoder's node is opened; most others are the cameras'.
-bool decoderTakesAv1() {
+struct HeadsetDecoder {
+  bool av1 = false;       // it takes AV1: SteamOS 0.5.10 and later
+  bool outdated = false;  // the driver before SteamOS 0.5.10
+};
+
+// The headset's decoder, told by what its driver offers. Only the decoder's
+// node is opened; most others are the cameras'.
+HeadsetDecoder headsetDecoder() {
   std::error_code error;
   for (const auto& node : std::filesystem::directory_iterator("/sys/class/video4linux", error)) {
     std::ifstream nameFile(node.path() / "name");
@@ -100,19 +104,24 @@ bool decoderTakesAv1() {
     const std::string path = "/dev/" + node.path().filename().string();
     const int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) continue;
-    bool av1 = false;
+    HeadsetDecoder decoder;
     v4l2_capability cap{};
-    if (::ioctl(fd, VIDIOC_QUERYCAP, &cap) == 0 &&
-        std::strcmp(reinterpret_cast<const char*>(cap.driver), "iris_driver") == 0) {
+    const bool iris = ::ioctl(fd, VIDIOC_QUERYCAP, &cap) == 0 &&
+                      std::strcmp(reinterpret_cast<const char*>(cap.driver), "iris_driver") == 0;
+    if (iris) {
       v4l2_fmtdesc format{};
       format.type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
-      for (; !av1 && ::ioctl(fd, VIDIOC_ENUM_FMT, &format) == 0; ++format.index)
-        av1 = format.pixelformat == v4l2_fourcc('A', 'V', '0', '1');
+      for (; !decoder.av1 && ::ioctl(fd, VIDIOC_ENUM_FMT, &format) == 0; ++format.index)
+        decoder.av1 = format.pixelformat == v4l2_fourcc('A', 'V', '0', '1');
+      // As FFmpeg's decoder tells the two apart (iris_reports_minimum).
+      v4l2_queryctrl minimum{};
+      minimum.id = V4L2_CID_MIN_BUFFERS_FOR_CAPTURE;
+      decoder.outdated = ::ioctl(fd, VIDIOC_QUERYCTRL, &minimum) != 0;
     }
     ::close(fd);
-    if (av1) return true;
+    if (iris) return decoder;
   }
-  return false;
+  return {};
 }
 
 int setProperty(mpv_handle* mpv, const char* name, const std::string& value, uint64_t reply = 0) {
@@ -423,7 +432,9 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
     // fell back and the picture froze. Software decodes 4K60 VP9 at about
     // 170 fps on the Frame's cores; H.264 and HEVC stay on the hardware, and
     // AV1 where the decoder takes it (8K AV1 plays at about 28 fps in software).
-    hardwareAv1_ = kStandaloneHeadset && decoderTakesAv1();
+    const HeadsetDecoder decoder = kStandaloneHeadset ? headsetDecoder() : HeadsetDecoder{};
+    hardwareAv1_ = decoder.av1;
+    outdatedDriver_ = decoder.outdated;
     mpv_set_option_string(mpv_, "hwdec-codecs", hardwareAv1_ ? "h264,hevc,av1" : "h264,hevc");
     decodes_ = {{"h264", "hevc"}, true, {}};
     if (hardwareAv1_) decodes_.codecs.push_back("av1");
@@ -1617,7 +1628,6 @@ bool VideoPlayer::frameStep(bool back) {
   if (providerInput()) file_.paused = playback_.paused = true;
   ++counts_.restarts;
   counts_.seek = true;
-  if (direct_) direct_->resetTone(false);
   return true;
 }
 
@@ -1746,7 +1756,6 @@ void VideoPlayer::sendSeek() {
   }
   ++counts_.restarts;
   counts_.seek = true;
-  if (direct_) direct_->resetTone(false);
 }
 
 void VideoPlayer::addSubtitle(const std::string& path) {
@@ -1963,7 +1972,11 @@ void VideoPlayer::pollEvents() {
       case MPV_EVENT_END_FILE: onEndFile(ev); break;
       case MPV_EVENT_SET_PROPERTY_REPLY: onSetPropertyReply(ev); break;
       case MPV_EVENT_COMMAND_REPLY: onCommandReply(ev); break;
-      case MPV_EVENT_SEEK: seeks_.seekEvent(); break;
+      case MPV_EVENT_SEEK:
+        seeks_.seekEvent();
+        // Only now has mpv discarded the pictures queued before the seek.
+        if (direct_) direct_->resetTone(false);
+        break;
       case MPV_EVENT_PLAYBACK_RESTART: onPlaybackRestart(); break;
       case MPV_EVENT_SHUTDOWN:
         shutdown_ = true;
@@ -3050,6 +3063,8 @@ GLuint VideoPlayer::glTexture() {
 }
 
 void VideoPlayer::showRendered() {
+  // Take the first HDR picture's measurement before even the early eye draw.
+  if (direct_ && direct_->updateTone(playback_.paused)) ++pictureVersion_;
   bool advanced = false;
   if (directPending_) {
     direct_->hold(directCurrent_, false);
@@ -3068,7 +3083,6 @@ void VideoPlayer::showRendered() {
 
 void VideoPlayer::render() {
   if (!render_) return;
-  if (direct_ && direct_->updateTone(playback_.paused)) ++pictureVersion_;
   if (export_.close_pending) {
     returnFrames();
     return;

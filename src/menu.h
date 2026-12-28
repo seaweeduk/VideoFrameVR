@@ -154,6 +154,7 @@ class Menu {
   void showGpuMemoryWarning();
   void closeGpuMemoryWarning();
   void showLibraryWarning();
+  void showUpdateSteamos();
   // What's new (menu_whats_new.cpp): these releases' notes, newest first,
   // over the page shown. Several came with an update from `from` to `to`;
   // otherwise it is headed by the app's name.

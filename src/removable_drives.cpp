@@ -30,6 +30,9 @@
 namespace {
 
 constexpr auto kInterval = std::chrono::seconds(3);
+// Times udisks is asked after something changed: it learns of a drive, and what
+// is on it, some time after the kernel's lists name it.
+constexpr int kLooks = 10;
 constexpr const char* kMediaRoot = "/run/media/";
 constexpr const char* kUdisks = "org.freedesktop.UDisks2";
 
@@ -56,6 +59,13 @@ bool wanted(Kind kind, const std::string& type) {
   if (kind == Kind::Card) return foreign.count(type) > 0;
   if (kind == Kind::Usb) return foreign.count(type) > 0 || type == "ext4";
   return false;
+}
+
+// The kernel's drives and mounts: udisks has nothing new while they stay the same.
+std::string kernelLists() {
+  std::ostringstream lists;
+  for (const char* path : {"/proc/partitions", "/proc/self/mounts"}) lists << std::ifstream(path).rdbuf();
+  return lists.str();
 }
 
 // /proc/mounts writes spaces and a few other bytes as \ooo.
@@ -231,6 +241,8 @@ void RemovableDrives::work() {
   }
   std::set<std::string> tried;  // udisks objects seen mounted, or mounted once, while present
   std::vector<Drive> known = mountedDrives();
+  std::string lists;
+  int looks = 0;
   for (;;) {
     {
       std::unique_lock<std::mutex> lock(mutex_);
@@ -238,6 +250,12 @@ void RemovableDrives::work() {
     }
     Change change;
     if (bus) {
+      std::string now = kernelLists();
+      if (now != lists) looks = kLooks;
+      lists = std::move(now);
+    }
+    if (bus && looks > 0) {
+      --looks;
       const std::vector<Filesystem> present = filesystems(bus);
       // Forget drives taken out, so they mount when put back; one unmounted
       // in Steam (still in) stays so.

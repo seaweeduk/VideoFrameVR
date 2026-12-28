@@ -1931,6 +1931,8 @@ struct Strings {
   const char* gpuMemoryWarningDetail;
   const char* libraryWarningTitle;
   const char* libraryWarningDetail;
+  const char* updateSteamosTitle;
+  const char* updateSteamosDetail;
   const char* discEncrypted;  // instead of playbackFailed: an encrypted Blu-ray disc image
   const char* partialFailed;  // instead of playbackFailed: a partial download
   const char* serverUnreachable;  // ... a link whose server couldn't be reached

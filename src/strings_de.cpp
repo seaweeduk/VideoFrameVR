@@ -64,6 +64,8 @@ Strings germanStrings(const Strings& english) {
   s.gpuMemoryWarningDetail = "Der Grafikspeicher reicht nicht aus, um dieses Video abzuspielen.";
   s.libraryWarningTitle = "Bibliothek lässt sich nicht öffnen";
   s.libraryWarningDetail = "Videos lassen sich abspielen, aber Wiedergabepositionen, Bewertungen und Einstellungen pro Video werden nicht gespeichert. Schließe andere Instanzen von VideoFrameVR, prüfe den freien Speicherplatz und starte die App neu.";
+  s.updateSteamosTitle = "SteamOS aktualisieren";
+  s.updateSteamosDetail = "Mit deiner aktuellen Version lassen sich Videos möglicherweise nicht richtig abspielen.";
   s.discEncrypted = "Dieses Disc-Abbild ist verschlüsselt und kann nicht abgespielt werden.";
   s.partialFailed = "Dieser Download kann noch nicht abgespielt werden. Nach dem Abschluss klappt es vielleicht.";
   s.serverUnreachable = "Server nicht erreichbar. Prüfe die Verbindung und versuche es erneut.";

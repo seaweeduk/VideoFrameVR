@@ -76,13 +76,10 @@ class HdrScene {
 // time, at most about 30 times a second; the filter steps by the frames since
 // the last one, so its time constant stays mpv's 20 frames at 60 fps. A
 // second pass (hdr_peak_reduce.frag) sums the grid's pixels into a few, so
-// the CPU reads 4.5 kilobytes. Both are submitted after the frame that
-// first drew the measured frame has gone to the compositor
-// (submitMeasurement(), after xrEndFrame, as DirectDepth's reads), so they
-// queue behind that frame's work and the runtime's, and ahead of the next
-// frame's. A frame takes tone() when it is accepted and keeps it, as mpv's
-// frame takes the state its predecessors left. Owned by DirectVideo. Main
-// thread.
+// the CPU reads 4.5 kilobytes. Measure the first picture when it arrives,
+// so it can take its own tone before it is shown. Later pictures take the
+// tone their predecessors left, and are measured after xrEndFrame, behind
+// the eyes and the runtime's work. Owned by DirectVideo. Main thread.
 class HdrPeak {
  public:
   // Off: no HDR video. Waiting: a new video or a seek: scene_ stands in (the
@@ -101,8 +98,10 @@ class HdrPeak {
   bool init(GpuContext& gpu, DirectVideo& direct);
   // HDR video or not. Off without init()'s resources.
   void setActive(bool active);
-  void reset(bool newVideo);
+  void reset(bool newVideo, uint64_t lastSerial);
   HdrTone tone() const { return scene_.tone(); }
+  // Before the runtime wait, while the previous picture is still shown.
+  void measureFirst(DirectFrame& frame);
   // A frame drawn for the first time in the submission just made: measured
   // by the next submitMeasurement(), unless that would take more than about
   // 30 a second (while Tracking and playing: at 60 fps every other frame).

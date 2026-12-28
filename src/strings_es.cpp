@@ -64,6 +64,8 @@ Strings spanishStrings(const Strings& english) {
   s.gpuMemoryWarningDetail = "No hay suficiente memoria gráfica para reproducir este vídeo.";
   s.libraryWarningTitle = "No se puede abrir la biblioteca";
   s.libraryWarningDetail = "Puedes reproducir vídeos, pero no se guardarán las posiciones de reproducción, las valoraciones ni los ajustes de cada vídeo. Cierra las demás instancias de VideoFrameVR, comprueba el espacio libre y reinicia la aplicación.";
+  s.updateSteamosTitle = "Actualiza SteamOS";
+  s.updateSteamosDetail = "Es posible que los vídeos no se reproduzcan bien con tu versión actual.";
   s.discEncrypted = "Esta imagen de disco está cifrada y no se puede reproducir.";
   s.partialFailed = "Esta descarga aún no se puede reproducir. Puede que funcione cuando termine.";
   s.serverUnreachable = "No se puede conectar con el servidor. Revisa la conexión e inténtalo de nuevo.";

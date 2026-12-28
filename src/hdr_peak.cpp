@@ -236,14 +236,15 @@ void HdrPeak::setActive(bool active) {
     return;
   }
   state_ = State::Waiting;
-  reset(true);
+  reset(true, lastSerial_);
 }
 
-void HdrPeak::reset(bool newVideo) {
+void HdrPeak::reset(bool newVideo, uint64_t lastSerial) {
   if (state_ == State::Off) return;
   dropQueued();
   ++generation_;
   if (newVideo) scene_ = HdrScene{};
+  lastSerial_ = lastSerial;  // a pending picture from before the seek may still be drawn
   lastMeasured_ = 0;
   state_ = State::Waiting;
 }
@@ -264,6 +265,12 @@ HdrScene::Measured HdrPeak::read(int slot) const {
     logs += v[2 * i + 1];
   }
   return {std::exp(logs / (kColumns * kRows)), peak};
+}
+
+void HdrPeak::measureFirst(DirectFrame& frame) {
+  if (state_ != State::Waiting || lastMeasured_) return;
+  measure(frame);
+  submitMeasurement();
 }
 
 void HdrPeak::measure(DirectFrame& frame) {
@@ -313,6 +320,8 @@ uint64_t HdrPeak::update(const Input& input) {
 
 void HdrPeak::submitMeasurement() {
   if (!queued_ || static_cast<int>(inFlight_.size()) >= kSlots) return;
+  // The first measurement can precede the eye passes and their conversion wait.
+  if (state_ == State::Waiting && !direct_->conversionDone(*queued_)) return;
   DirectFrame& frame = *queued_;
   queued_ = nullptr;
   submit(frame);
@@ -328,7 +337,7 @@ void HdrPeak::submit(DirectFrame& frame) {
     direct_->unpin(frame, 0);
     return;
   }
-  direct_->recordBarriers(cmd, frame, true);
+  const auto before = direct_->recordBarriers(cmd, frame, true);
   VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
   begin.renderPass = pass_;
   begin.framebuffer = framebuffer_;
@@ -357,8 +366,8 @@ void HdrPeak::submit(DirectFrame& frame) {
   vkCmdEndRenderPass(cmd);
   recordReduce(cmd, slot);
   direct_->recordBarriers(cmd, frame, false);
-  // After the frame's eye passes gave its planes back (DirectVideo::useWait).
   const uint64_t value = gpu_->submitOneShot(cmd, {direct_->useWait(frame)});
+  if (!value) direct_->restoreLayouts(frame, before);
   direct_->unpin(frame, value);
   if (value) inFlight_.push_back({value, frame.serial(), generation_, slot, queuedFrames_});
 }

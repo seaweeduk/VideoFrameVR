@@ -122,40 +122,6 @@ static void set_buf_length(V4L2Buffer *out, unsigned int plane, uint32_t bytesus
     }
 }
 
-static enum AVColorPrimaries v4l2_get_color_primaries(V4L2Buffer *buf)
-{
-    enum v4l2_ycbcr_encoding ycbcr;
-    enum v4l2_colorspace cs;
-
-    cs = V4L2_TYPE_IS_MULTIPLANAR(buf->buf.type) ?
-        buf->context->format.fmt.pix_mp.colorspace :
-        buf->context->format.fmt.pix.colorspace;
-
-    ycbcr = V4L2_TYPE_IS_MULTIPLANAR(buf->buf.type) ?
-        buf->context->format.fmt.pix_mp.ycbcr_enc:
-        buf->context->format.fmt.pix.ycbcr_enc;
-
-    switch(ycbcr) {
-    case V4L2_YCBCR_ENC_XV709:
-    case V4L2_YCBCR_ENC_709: return AVCOL_PRI_BT709;
-    case V4L2_YCBCR_ENC_XV601:
-    case V4L2_YCBCR_ENC_601:return AVCOL_PRI_BT470M;
-    default:
-        break;
-    }
-
-    switch(cs) {
-    case V4L2_COLORSPACE_470_SYSTEM_BG: return AVCOL_PRI_BT470BG;
-    case V4L2_COLORSPACE_SMPTE170M: return AVCOL_PRI_SMPTE170M;
-    case V4L2_COLORSPACE_SMPTE240M: return AVCOL_PRI_SMPTE240M;
-    case V4L2_COLORSPACE_BT2020: return AVCOL_PRI_BT2020;
-    default:
-        break;
-    }
-
-    return AVCOL_PRI_UNSPECIFIED;
-}
-
 static void v4l2_set_color(V4L2Buffer *buf,
                            const enum AVColorPrimaries avcp,
                            const enum AVColorSpace avcs,
@@ -255,24 +221,6 @@ static void v4l2_set_color(V4L2Buffer *buf,
     }
 }
 
-static enum AVColorRange v4l2_get_color_range(V4L2Buffer *buf)
-{
-    enum v4l2_quantization qt;
-
-    qt = V4L2_TYPE_IS_MULTIPLANAR(buf->buf.type) ?
-        buf->context->format.fmt.pix_mp.quantization :
-        buf->context->format.fmt.pix.quantization;
-
-    switch (qt) {
-    case V4L2_QUANTIZATION_LIM_RANGE: return AVCOL_RANGE_MPEG;
-    case V4L2_QUANTIZATION_FULL_RANGE: return AVCOL_RANGE_JPEG;
-    default:
-        break;
-    }
-
-     return AVCOL_RANGE_UNSPECIFIED;
-}
-
 static void v4l2_set_color_range(V4L2Buffer *buf, const enum AVColorRange avcr)
 {
     const enum v4l2_quantization q =
@@ -285,82 +233,6 @@ static void v4l2_set_color_range(V4L2Buffer *buf, const enum AVColorRange avcr)
     } else {
         buf->context->format.fmt.pix.quantization = q;
     }
-}
-
-static enum AVColorSpace v4l2_get_color_space(V4L2Buffer *buf)
-{
-    enum v4l2_ycbcr_encoding ycbcr;
-    enum v4l2_colorspace cs;
-
-    cs = V4L2_TYPE_IS_MULTIPLANAR(buf->buf.type) ?
-        buf->context->format.fmt.pix_mp.colorspace :
-        buf->context->format.fmt.pix.colorspace;
-
-    ycbcr = V4L2_TYPE_IS_MULTIPLANAR(buf->buf.type) ?
-        buf->context->format.fmt.pix_mp.ycbcr_enc:
-        buf->context->format.fmt.pix.ycbcr_enc;
-
-    switch(cs) {
-    case V4L2_COLORSPACE_SRGB: return AVCOL_SPC_RGB;
-    case V4L2_COLORSPACE_REC709: return AVCOL_SPC_BT709;
-    case V4L2_COLORSPACE_470_SYSTEM_M: return AVCOL_SPC_FCC;
-    case V4L2_COLORSPACE_470_SYSTEM_BG: return AVCOL_SPC_BT470BG;
-    case V4L2_COLORSPACE_SMPTE170M: return AVCOL_SPC_SMPTE170M;
-    case V4L2_COLORSPACE_SMPTE240M: return AVCOL_SPC_SMPTE240M;
-    case V4L2_COLORSPACE_BT2020:
-        if (ycbcr == V4L2_YCBCR_ENC_BT2020_CONST_LUM)
-            return AVCOL_SPC_BT2020_CL;
-        else
-             return AVCOL_SPC_BT2020_NCL;
-    default:
-        break;
-    }
-
-    return AVCOL_SPC_UNSPECIFIED;
-}
-
-static enum AVColorTransferCharacteristic v4l2_get_color_trc(V4L2Buffer *buf)
-{
-    enum v4l2_ycbcr_encoding ycbcr;
-    enum v4l2_xfer_func xfer;
-    enum v4l2_colorspace cs;
-
-    cs = V4L2_TYPE_IS_MULTIPLANAR(buf->buf.type) ?
-        buf->context->format.fmt.pix_mp.colorspace :
-        buf->context->format.fmt.pix.colorspace;
-
-    ycbcr = V4L2_TYPE_IS_MULTIPLANAR(buf->buf.type) ?
-        buf->context->format.fmt.pix_mp.ycbcr_enc:
-        buf->context->format.fmt.pix.ycbcr_enc;
-
-    xfer = V4L2_TYPE_IS_MULTIPLANAR(buf->buf.type) ?
-        buf->context->format.fmt.pix_mp.xfer_func:
-        buf->context->format.fmt.pix.xfer_func;
-
-    switch (xfer) {
-    case V4L2_XFER_FUNC_709: return AVCOL_TRC_BT709;
-    case V4L2_XFER_FUNC_SRGB: return AVCOL_TRC_IEC61966_2_1;
-    default:
-        break;
-    }
-
-    switch (cs) {
-    case V4L2_COLORSPACE_470_SYSTEM_M: return AVCOL_TRC_GAMMA22;
-    case V4L2_COLORSPACE_470_SYSTEM_BG: return AVCOL_TRC_GAMMA28;
-    case V4L2_COLORSPACE_SMPTE170M: return AVCOL_TRC_SMPTE170M;
-    case V4L2_COLORSPACE_SMPTE240M: return AVCOL_TRC_SMPTE240M;
-    default:
-        break;
-    }
-
-    switch (ycbcr) {
-    case V4L2_YCBCR_ENC_XV709:
-    case V4L2_YCBCR_ENC_XV601: return AVCOL_TRC_BT1361_ECG;
-    default:
-        break;
-    }
-
-    return AVCOL_TRC_UNSPECIFIED;
 }
 
 static int v4l2_buf_is_interlaced(const V4L2Buffer * const buf)
@@ -879,10 +751,6 @@ int ff_v4l2_buffer_buf_to_avframe(AVFrame *frame, V4L2Buffer *avbuf)
         (avbuf->buf.flags & V4L2_BUF_FLAG_PFRAME) != 0 ? AV_PICTURE_TYPE_P :
         (avbuf->buf.flags & V4L2_BUF_FLAG_BFRAME) != 0 ? AV_PICTURE_TYPE_B :
             AV_PICTURE_TYPE_NONE;
-    frame->color_primaries = v4l2_get_color_primaries(avbuf);
-    frame->colorspace = v4l2_get_color_space(avbuf);
-    frame->color_range = v4l2_get_color_range(avbuf);
-    frame->color_trc = v4l2_get_color_trc(avbuf);
     frame->pts = v4l2_get_pts(avbuf);
     frame->pkt_dts = AV_NOPTS_VALUE;
     if (v4l2_buf_is_interlaced(avbuf)) {
@@ -894,7 +762,6 @@ int ff_v4l2_buffer_buf_to_avframe(AVFrame *frame, V4L2Buffer *avbuf)
     /* these values are updated also during re-init in v4l2_process_driver_event */
     frame->height = ctx->height;
     frame->width = ctx->width;
-    frame->sample_aspect_ratio = ctx->sample_aspect_ratio;
 
     if (ctx->selection.height && ctx->selection.width) {
         frame->crop_left = ctx->selection.left < frame->width ? ctx->selection.left : 0;

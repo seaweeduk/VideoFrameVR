@@ -491,7 +491,7 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
   const bool colourKey = (p.mode[1] & kColourKey) && !hdr;
   const bool maskFirst = (p.mode[1] & kPackedAlpha) && (p.mode[1] & (kKeyGreen | kAlphaOut));
   const VkPipeline own =
-      surroundPipeline(v, src.surround, p, sharpen, maskFirst, pass.plain, hdr);
+      surroundPipeline(v, src.surround, eye, p, sharpen, maskFirst, pass.plain, hdr);
   bind(own ? own : general(false, maskFirst, colourKey), colourKey);
   pushEye(cmd, eye);
   pushDraw(cmd, p);
@@ -499,8 +499,9 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
 }
 
 VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::SurroundSource source,
-                                           const SurroundPush& p, float sharpen,
-                                           bool maskFirst, bool plain, bool hdr) const {
+                                           const EyeData& eye, const SurroundPush& p,
+                                           float sharpen, bool maskFirst, bool plain,
+                                           bool hdr) const {
   const uint32_t flags = p.mode[1];
   const int projection = static_cast<int>(p.mode[0]);
   // A common mode has a pipeline of its own: the full-size level with one
@@ -553,8 +554,13 @@ VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::Surrou
       cut == Pipelines::kUncut &&
       finish == Pipelines::kAsItIs && !(flags & (kFlip | kAlphaOut | kKeyGreen))) {
     // At least 1000 texels each way even in half a frame: half a texel
-    // never exceeds the shader's minimum margin of 0.0005.
-    if ((flags & kCorrect) && v.texture->width >= 2000 && v.texture->height >= 2000)
+    // never exceeds the shader's minimum margin of 0.0005. The eye must also be
+    // inside the focus sphere, with a little to spare for rounding: at a
+    // short focus distance it can be outside.
+    const Vec3 from{eye.viewer[0] - eye.camera[0], eye.viewer[1] - eye.camera[1],
+                    eye.viewer[2] - eye.camera[2]};
+    const bool inside = dot(from, from) < 0.99f * eye.viewer[3] * eye.viewer[3];
+    if ((flags & kCorrect) && inside && v.texture->width >= 2000 && v.texture->height >= 2000)
       return projection == 0 ? pipelines_.correctedFront(source) : pipelines_.correctedFish(source);
     if (projection == 0) return pipelines_.frontHemisphere(source);
   }

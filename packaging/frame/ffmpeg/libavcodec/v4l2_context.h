@@ -79,7 +79,6 @@ typedef struct V4L2Context {
      * or accepts (in case of an output context, e.g. when encoding).
      */
     int width, height;
-    AVRational sample_aspect_ratio;
     struct v4l2_rect selection;
 
     /**
@@ -120,6 +119,8 @@ typedef struct V4L2Context {
     /**
      *  Either no more buffers available or an unrecoverable error was notified
      *  by the V4L2 kernel driver: once set the context has to be exited.
+     *  An error (negative) is what every further read returns, or a decoder
+     *  that failed would look like the end of the stream.
      */
     int done;
 

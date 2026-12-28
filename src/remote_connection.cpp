@@ -49,13 +49,13 @@ void Connection::destroy(bool retry) {
   if (!retry) streams.clear();
 }
 
-void Connection::reconnect() {
+bool Connection::reconnect() {
   using Link = Stream::Link;
   const auto it = std::find_if(streams.begin(), streams.end(),
                                [](auto& s) { return s->link == Link::Reconnecting; });
-  if (it == streams.end()) return;
+  if (it == streams.end()) return false;
   const auto s = *it;
-  if (Clock::now() < retryAt_) return;
+  if (Clock::now() < retryAt_) return false;
   Status status = Status::Offline;
   Handle handle;
   if (!s->cancelled && !s->givesUp()) {
@@ -75,6 +75,7 @@ void Connection::reconnect() {
   } else {
     retryAt_ = Clock::now() + s->retryPause();
   }
+  return true;
 }
 
 void Connection::fill() {
@@ -111,6 +112,11 @@ void Connection::fill() {
 
 bool Connection::pump(int timeout) {
   fill();
+  // Awaiting replies, closing or reconnecting have deadlines to look at.
+  if (timeout < 0 && (backend_->busy() || std::any_of(streams.begin(), streams.end(), [](auto& s) {
+                        return s->link != Stream::Link::Open;
+                      })))
+    timeout = 20;
   pollfd fds[2] = {{backend_->fd(), backend_->events(), 0}, {wake_, POLLIN, 0}};
   const int rc = poll(fds, 2, timeout);
   if (fds[1].revents) { uint64_t n; (void)::read(wake_, &n, sizeof(n)); }
@@ -128,16 +134,14 @@ void Connection::run() {
       auto& jobs = urgent_.empty() ? background_ : urgent_;
       if (!jobs.empty()) { job = std::move(jobs.front()); jobs.pop_front(); }
     }
-    // Taken first: like a job's, reconnect's waits may consume a wake-up.
-    const bool idle = streams.empty() && !backend_->busy();
-    reconnect();
+    const bool reconnected = reconnect();
     fill();
     if (job) {
       job();
       backend_->jobDone();
     }
-    // A job's waits may have consumed another queued job's wake-up.
-    if (!pump(job ? 0 : idle ? -1 : 20)) destroy(true);
+    // Their waits may have consumed another queued job's wake-up.
+    if (!pump(job || reconnected ? 0 : -1)) destroy(true);
   }
   destroy();
 }

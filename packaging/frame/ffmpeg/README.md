@@ -34,8 +34,10 @@ All of it works around the Frame's `iris_driver` or fits the decoder to this app
 
 - **Iris fixes.** The known coded size is set before input buffers are
   allocated. An empty buffer marked as an error is a damaged frame, not the end
-  of the stream. A missing end-of-stream event after the last buffer is the end
-  of the stream. A failed allocation is reported as such.
+  of the stream. Before SteamOS 0.5.10, Iris sends no end-of-stream event, so
+  there the last buffer alone is the end. A failed allocation is reported as
+  such. A session that failed keeps returning its error, so the caller can decode
+  in software instead of taking it for the end of the stream.
 - **Compressed capture.** `capture_ubwc` asks for Qualcomm's compressed layouts,
   Q08C for 8-bit and Q10C for 10-bit HEVC and AV1, and describes them as NV12
   or P010 with the Qualcomm DRM modifier. 10-bit always uses Q10C. Linear
@@ -45,9 +47,12 @@ All of it works around the Frame's `iris_driver` or fits the decoder to this app
 - **AV1.** Start each temporal unit with a delimiter. If the container supplies
   just a sequence header and the packet has its own, send only the packet's
   header. Conflicting headers can cost the first group of pictures.
-  Reopen AV1 on seeks: restarting the same session can return a run of
-  empty error buffers and trigger software decoding.
-- **Seeks.** For H.264 and HEVC a seek keeps the session. It stops the decoder, discards
+- **Colours and pixel shape.** They come from the stream's own headers and stay
+  with the packet they arrived in, so a change midway shows on the right picture.
+  What the headers leave out comes from the container, as in FFmpeg's software
+  decoders. V4L2 can't express every combination (it has no HLG or Display P3),
+  and Iris always reports square pixels.
+- **Seeks.** A seek keeps the session. For H.264 and HEVC it stops the decoder, discards
   old pictures up to the last one and starts it again, without restarting either
   queue. If an HEVC seek starts at a clean random access picture, the
   decoder skips its RASL slices: they can reference pictures before the seek.
@@ -56,10 +61,13 @@ All of it works around the Frame's `iris_driver` or fits the decoder to this app
   when a fresh decoder starts at an open GOP. Later groups of pictures play
   normally. `drain_seek_status` tells the caller
   whether the restart worked or the decoder must be reopened.
-- **Staged start.** When Iris refuses a new session for a large stream, the
-  decoder programs the full-size compressed capture format first and
-  provisional, smaller input sizes, so the stream's own headers bring the real
-  size at its first source change. Every step has a deadline.
+  H.264 whose pictures leave in decoding order (`pic_order_cnt_type` 2, usual
+  without B-frames) isn't stopped, because the decoder may not recover from it.
+  Neither is AV1. The new packets follow the old ones instead, and the old pictures
+  are discarded as they come out. mpv allows for more empty buffers until the next
+  picture, as the old packets' hidden pictures come out as well.
+- **Skipped pictures.** `skip_frame` leaves out H.264 and HEVC pictures that no later
+  picture needs, as in FFmpeg's software decoders.
 - **Interrupt.** `av_v4l2_m2m_set_interrupted()` lets another thread wake a
   decoder that waits for its caller to return a capture buffer.
 
@@ -73,7 +81,7 @@ All of it works around the Frame's `iris_driver` or fits the decoder to this app
    - the MP4 reader adds a multilayer stream's other-layer parameter sets
      (MV-HEVC's second view) to the codec header, and FFmpeg's header parser
      reads them. `hevc_base_extradata()` is that parser reading the base layer
-     only, so the size, crop and buffer checks see what they saw before. The
+     only, so the crop and reorder checks see what they saw before. The
      header itself still goes to Iris with those sets in it;
    - `hevc_mp4toannexb` puts the header's parameter sets before a keyframe's own
      instead of after them.

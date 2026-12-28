@@ -437,8 +437,9 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
       if (s.position >= s.length) return 0;
       if (const size_t n = s.take(out, count)) {
         if (p.health) p.health->reconnecting = false;
+        const bool wake = !s.background && s.wantsBlocks(s.length);
         lock.unlock();
-        if (!s.background) service().wake();
+        if (wake) service().wake();  // it has a block to ask for
         return n;
       }
       // Seek previews and FFmpeg: one request at a time, for the block asked for.

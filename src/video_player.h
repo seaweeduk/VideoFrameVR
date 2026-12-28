@@ -309,6 +309,8 @@ class VideoPlayer {
   uint64_t loadCount() const { return loadRequest_; }
   // The headset's decoder takes AV1 (SteamOS 0.5.10 and later).
   bool hardwareAv1() const { return hardwareAv1_; }
+  // The headset's decoder has the driver before SteamOS 0.5.10.
+  bool outdatedDriver() const { return outdatedDriver_; }
   // What plays smoothly for ordinary streams (as Relay is told):
   // the Frame's decoder's codecs only; elsewhere all four.
   const Decodes& decodes() const { return decodes_; }
@@ -549,6 +551,7 @@ class VideoPlayer {
   } tracks_;
   uint64_t trackRequest_ = 0;
   bool hardwareAv1_ = false;  // hwdec-codecs includes AV1
+  bool outdatedDriver_ = false;
   Decodes decodes_;
   StreamHealth remote_;  // a remote file's, or a media server's stream
   // Since when a dropped connection leaves nothing to watch (outOfReach()).
