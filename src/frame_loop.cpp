@@ -176,7 +176,8 @@ bool FrameLoop::poll() {
   deoRemote.update({settings.remoteControl, told, refuse, stash ? stash->catalog().get() : nullptr}, inbox);
   relay.update({settings.relay, told, session.title(), refuse, player.decodes(),
                 panel.open && menu.relaySettingsShown(), panel.open && menu.relayShown(),
-                menu.setupRunning() && !appLock.locked(), settings.sponsorBlock.enabled}, inbox);
+                menu.setupRunning() && !appLock.locked(), settings.sponsorBlock.enabled,
+                panel.open && !told.loading, settings.relayUpdates == RelayUpdates::Automatic}, inbox);
   chatTablet.update({glfwGetTime(), told.position, player.positionKnown(), told.moving && !told.buffering,
                      settings.controls.gives(paired.shownType(settings), Job::ChatPeek), chatPeeking,
                      !refuse && xr.isVisible() && !player.asleep() && xr.userPresence() != Presence::TakenOff});

@@ -237,7 +237,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetStashScenesSort: case MenuCommand::SetStashPerformersSort:
     case MenuCommand::SetStashStudiosSort: case MenuCommand::ToggleFreeDecoder:
     case MenuCommand::ToggleRemoteControl: case MenuCommand::ToggleSeekPreview3d:
-    case MenuCommand::ToggleRelay: case MenuCommand::SetTwitchMuted:
+    case MenuCommand::ToggleRelay: case MenuCommand::ToggleRelayUpdates: case MenuCommand::SetTwitchMuted:
     case MenuCommand::ToggleChat: case MenuCommand::SetChatTextSize:
     // ChatTablet
     case MenuCommand::BringChat:

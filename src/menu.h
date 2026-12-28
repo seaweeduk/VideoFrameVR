@@ -144,6 +144,7 @@ class Menu {
   void showSettings();
   // The update dialog, over the page shown (MenuView::releaseUpdate).
   void showUpdate();
+  bool askRelayUpdates();  // false while another dialog needs the menu
   // The decoder refused the playing video while Steam holds part of it:
   // ending Steam's holders (MenuCommand::FreeDecoder), over the page shown.
   void showDecoderBusy();
@@ -326,8 +327,8 @@ class Menu {
   // look eases toward what the pointer and the trigger do now (menu_feel.h).
   // Seconds: `now` the input's, `at` when the frame is shown (Ease).
   void easeHover(double now, double at);
-  // The menu closed: nothing stays pointed or easing.
-  void resetHover();
+  // The menu closed: forget the pointer and dismiss one-time questions.
+  void menuClosed();
   // How far the menu has faded away for a held value, 0..1: the strip
   // fades as much (its opacity), the browser by hoverLook().
   double heldFade() const;

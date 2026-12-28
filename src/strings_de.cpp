@@ -1763,6 +1763,10 @@ Strings germanStrings(const Strings& english) {
   s.relay.localHint = "Relay ohne PC nutzen. Beim ersten Start brauchen die Videotools etwa 350 MiB.";
   s.relay.getLocal = "Relay holen";
   s.relay.checkLocal = "Nach Updates suchen";
+  s.relay.autoUpdate = "Relay automatisch aktualisieren";
+  s.relay.askAutoUpdate = "Relay automatisch aktualisieren?";
+  s.relay.yes = "Ja";
+  s.relay.no = "Nein";
   s.relay.checkingLocal = "Suche nach einer Version…";
   s.relay.install = "Installieren";
   s.relay.update = "Aktualisieren";

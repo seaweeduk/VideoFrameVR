@@ -150,6 +150,7 @@ struct MenuCommand {
               // path (empty: selected PC); ChooseRelay takes the id of
               // a saved or newly discovered PC (empty: cancel the attempt).
               ToggleRelay,  // option 1: confirmed stop of a dependent video, 2: cancel
+              ToggleRelayUpdates,
               SetTwitchMuted,
               ToggleChat,  // no payload: the open video's chat, shown or hidden
               BringChat,   // no payload: shown, back at its first place

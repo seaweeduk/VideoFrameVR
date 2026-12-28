@@ -148,6 +148,8 @@ void Menu::Impl::RelaySettingsLayout::list(Group& group) {
         working || stopping ? Lamp::Busy : s.onDevice ? Lamp::Ok : Lamp::None, actions);
     if ((working || failed) && !s.progress.empty() && m.shortened(s.progress, 23, 380, 1))
       group.note(s.progress, true);
+    if (r.active() && !r.bundled)
+      group.toggle(t.autoUpdate, m.view_.relayAutoUpdate, command(MenuCommand::ToggleRelayUpdates));
   }
   const auto& pcs = s.saved;
   devices.saved = std::min(devices.saved, pcs.empty() ? 0 : (pcs.size() - 1) / kPage);

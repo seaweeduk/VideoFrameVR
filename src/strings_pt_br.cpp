@@ -1763,6 +1763,10 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.relay.localHint = "Use o Relay sem PC. Reserve cerca de 350 MiB para as ferramentas de vídeo no primeiro uso.";
   s.relay.getLocal = "Obter o Relay";
   s.relay.checkLocal = "Buscar atualizações";
+  s.relay.autoUpdate = "Atualizar o Relay automaticamente";
+  s.relay.askAutoUpdate = "Atualizar o Relay automaticamente?";
+  s.relay.yes = "Sim";
+  s.relay.no = "Não";
   s.relay.checkingLocal = "Buscando uma versão…";
   s.relay.install = "Instalar";
   s.relay.update = "Atualizar";

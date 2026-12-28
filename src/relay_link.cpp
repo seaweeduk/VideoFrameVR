@@ -568,7 +568,9 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       shared.settingsShown = frame.settingsShown;
       wake = true;
     }
-    wake |= shared.refuse != frame.refuse || shared.setup != frame.setup;
+    const auto updates = relay::RelayInstall::policy(frame, shared.updates);
+    wake |= shared.refuse != frame.refuse || shared.setup != frame.setup || shared.updates != updates;
+    shared.updates = updates;
     shared.refuse = frame.refuse;
     shared.setup = frame.setup;
     shared.sponsorBlock = frame.sponsorBlock;

@@ -24,6 +24,7 @@ using namespace std::chrono_literals;
 using Tools = RelayStatus::Tools;
 constexpr auto kIdle = 60s;
 constexpr auto kStartup = 10s;
+constexpr auto kFetch = 10s;
 constexpr auto kGrace = 1500ms;
 
 struct Pipe {
@@ -167,7 +168,13 @@ bool LocalRelay::spawn() {
 
 void LocalRelay::start() {
   if (state_ != State::Stopped && state_ != State::Failed) return;
-  state_ = spawn() ? State::Starting : State::Failed;
+  state_ = State::Starting;
+  deadline_ = Clock::now() + kFetch;
+  if (!install_.fetching()) launchChild();
+}
+
+void LocalRelay::launchChild() {
+  if (!spawn()) state_ = State::Failed;
   deadline_ = Clock::now() + kStartup;
 }
 
@@ -280,13 +287,13 @@ LocalRelay::Clock::time_point LocalRelay::nextWake() const {
 }
 
 void LocalRelay::update(Clock::time_point now, bool inUse) {
-  install_.update();
   if (state_ == State::Stopping) {
     if (reaped()) state_ = result_;
     else if (now >= deadline_) kill(pid_, SIGKILL);
     if (state_ == State::Stopping) return;
   }
   if (state_ == State::Stopped) install_.finishRemoval();
+  if (state_ == State::Starting && pid_ < 0 && (!install_.fetching() || now >= deadline_)) launchChild();
   if (pid_ < 0) return;
   if (reaped() || (state_ == State::Starting && now >= deadline_) || !drain()) {
     fail();

@@ -253,6 +253,14 @@ void Menu::Impl::layoutDialog() {
     dialog.button(textButton(t.cancel, Icon::None, command(MenuCommand::CancelOpen)));
   } else if (dialog_ == Dialog::Update) {
     layoutUpdateDialog(dialog);
+  } else if (dialog_ == Dialog::RelayUpdates) {
+    dialog.title(t.relay.askAutoUpdate, Icon::None, close);
+    dialog.line(stashPrinted(t.relay.staged, view_.relayStatus.install.installed));
+    dialog.button(textButton(t.relay.no, Icon::None, close));
+    dialog.button(textButton(t.relay.yes, Icon::None, [this] {
+      closeDialog();
+      return MenuCommand{MenuCommand::ToggleRelayUpdates};
+    }, true));
   } else if (dialog_ == Dialog::Diagnostics || dialog_ == Dialog::DiagnosticsWithRelay) {
     const DiagnosticsStrings& d = t.diagnostics;
     const bool relay = dialog_ == Dialog::DiagnosticsWithRelay;

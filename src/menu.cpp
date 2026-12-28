@@ -78,6 +78,7 @@ void Menu::showFileBrowser() { impl_->showFileBrowser(); }
 void Menu::showMainPage() { impl_->showMainPage(); }
 void Menu::showSettings() { impl_->showSettings(); }
 void Menu::showUpdate() { impl_->showUpdate(); }
+bool Menu::askRelayUpdates() { return impl_->askRelayUpdates(); }
 void Menu::showDecoderBusy() { impl_->showDecoderBusy(); }
 void Menu::closeDecoderBusy() { impl_->closeDecoderBusy(); }
 void Menu::showGpuMemoryWarning() { impl_->showGpuMemoryWarning(); }
@@ -162,7 +163,7 @@ bool Menu::working() const { return impl_->working(); }
 bool Menu::pointedButton() const { return impl_->pointedButton(); }
 bool Menu::hoverLook(PanelId panel, PanelHover& look) const { return impl_->hoverLook(panel, look); }
 void Menu::easeHover(double now, double at) { impl_->easeHover(now, at); }
-void Menu::resetHover() { impl_->resetHover(); }
+void Menu::menuClosed() { impl_->menuClosed(); }
 double Menu::heldFade() const { return impl_->heldFade(); }
 bool Menu::listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Texture*& texture) {
   return impl_->listFade(edge, on, part, texture);

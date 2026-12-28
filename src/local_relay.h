@@ -25,7 +25,7 @@ class LocalRelay {
   ~LocalRelay();
   LocalRelay(const LocalRelay&) = delete;
   LocalRelay& operator=(const LocalRelay&) = delete;
-  void start();
+  void start();  // waits a moment for a new version that is being fetched
   RelayInstall& install() { return install_; }
   bool installed() const { return install_.status().active(); }
   bool remove();
@@ -42,6 +42,7 @@ class LocalRelay {
   Clock::time_point nextWake() const;
 
  private:
+  void launchChild();
   bool spawn();
   bool drain();
   bool event(const std::string& line);

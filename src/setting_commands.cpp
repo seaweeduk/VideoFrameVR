@@ -127,6 +127,10 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       settings.relay = !settings.relay;
       saveSettings(settings);
       break;
+    case MenuCommand::ToggleRelayUpdates:
+      settings.relayUpdates = settings.relayUpdates == RelayUpdates::Automatic
+                                  ? RelayUpdates::Manual : RelayUpdates::Automatic;
+      break;
     case MenuCommand::ToggleChat:  // ChatTablet shows or hides in its update()
       settings.chat = !settings.chat;
       break;
@@ -281,6 +285,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.menuTilt = settings.menuTilt;
   view.remoteControl = settings.remoteControl;
   view.relay = settings.relay;
+  view.relayAutoUpdate = settings.relayUpdates == RelayUpdates::Automatic;
   view.twitchMuted = settings.twitchMuted;
   view.chatTextSize = settings.chatTextSize;
   view.sponsorBlock = settings.sponsorBlock;

@@ -1794,6 +1794,10 @@ constexpr Strings englishStrings() {
   s.relay.localHint = "Run Relay without a PC. Allow about 350 MiB for video tools on first use.";
   s.relay.getLocal = "Get Relay";
   s.relay.checkLocal = "Check for updates";
+  s.relay.autoUpdate = "Update Relay automatically";
+  s.relay.askAutoUpdate = "Update Relay automatically?";
+  s.relay.yes = "Yes";
+  s.relay.no = "No";
   s.relay.checkingLocal = "Checking for a release…";
   s.relay.install = "Install";
   s.relay.update = "Update";

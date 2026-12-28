@@ -40,12 +40,19 @@ struct RelayInstallStatus {
   std::string installed, version;
   unsigned mib = 0, percent = 0;
   bool bundled = false;
+  bool updated = false;  // staged an update, not a first install
   bool active() const {
     return !installed.empty() && phase != Phase::Removed && phase != Phase::Removing && phase != Phase::RemovalFailed;
   }
+  // A newer `version` can be downloaded, or the last attempt failed.
+  bool updateOffered() const {
+    return active() && !version.empty() && version != installed &&
+           (phase == Phase::Offer || phase == Phase::NoRelease || phase == Phase::Network ||
+            phase == Phase::Invalid || phase == Phase::Storage);
+  }
   bool operator==(const RelayInstallStatus& o) const {
     return phase == o.phase && installed == o.installed && version == o.version &&
-           mib == o.mib && percent == o.percent && bundled == o.bundled;
+           mib == o.mib && percent == o.percent && bundled == o.bundled && updated == o.updated;
   }
 };
 
@@ -153,6 +160,8 @@ class RelayLink {
     bool listsShown;  // the menu's Relay page shows: its lists are read again when they changed
     bool setup = false;  // unlocked first-run setup; playback still refused
     bool sponsorBlock;  // consent for new opens
+    bool menuOpen;
+    bool automaticUpdates;
   };
   // Each frame, in poll: starts or stops the worker with `enabled`, hands
   // it the status, and posts what Relay asked for to the inbox.
@@ -171,6 +180,7 @@ class RelayLink {
   // a search. Sees playback choices before the session consumes them so a
   // late card answer can't undo a newer choice.
   bool handle(const MenuCommand& c, const PlaybackSession& session);
+  bool updated() const { return shown_.install.updated; }
   bool allowToggle(const MenuCommand& c, PlaybackSession& session);
   void closeExpired(PlaybackSession& session);  // before a sleeping video can reopen
 

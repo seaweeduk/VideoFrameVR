@@ -1763,6 +1763,10 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.localHint = "PCなしでRelayを使えます。初回は動画ツール用に約350 MiBの空き容量が必要です。";
   s.relay.getLocal = "Relayを入手";
   s.relay.checkLocal = "更新を確認";
+  s.relay.autoUpdate = "Relayを自動更新";
+  s.relay.askAutoUpdate = "Relayを自動更新しますか？";
+  s.relay.yes = "はい";
+  s.relay.no = "いいえ";
   s.relay.checkingLocal = "リリースを確認中…";
   s.relay.install = "インストール";
   s.relay.update = "更新";

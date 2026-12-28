@@ -98,6 +98,13 @@ struct Snapped {
 
 // An enum by its name; an unknown name keeps the value read before it.
 struct ByName {
+  void write(std::ostream& out, RelayUpdates updates) const {
+    out << (updates == RelayUpdates::Automatic ? "automatic" : updates == RelayUpdates::Manual ? "manual" : "unasked");
+  }
+  void read(const std::string& value, RelayUpdates& updates) const {
+    if (value == "automatic") updates = RelayUpdates::Automatic;
+    if (value == "manual") updates = RelayUpdates::Manual;
+  }
   void write(std::ostream& out, SkipMode mode) const { out << skipModeName(mode); }
   void read(const std::string& value, SkipMode& mode) const { parseSkipMode(value, mode); }
   void write(std::ostream& out, AntiShimmer a) const { out << antiShimmerName(a); }

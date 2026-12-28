@@ -1734,6 +1734,10 @@ struct RelayStrings {
   const char* localHint;
   const char* getLocal;
   const char* checkLocal;
+  const char* autoUpdate;
+  const char* askAutoUpdate;
+  const char* yes;
+  const char* no;
   const char* checkingLocal;
   const char* install;
   const char* update;

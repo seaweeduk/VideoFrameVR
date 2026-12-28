@@ -92,10 +92,17 @@ void FrameLoop::menuDialogs() {
   // A development build's feel.conf is read again as the menu opens; as
   // it closes, nothing stays pointed.
   if (menuChange == PanelFades::MenuChange::Opened) reloadMenuFeel(configDir());
-  if (menuChange == PanelFades::MenuChange::Closed) menu.resetHover();
+  if (menuChange == PanelFades::MenuChange::Closed) menu.menuClosed();
   if (launch.showWhatsNew)
     menu.showWhatsNew(std::move(*launch.showWhatsNew), settings.versionSeen, VIDEOFRAMEVR_VERSION);
   if (launch.versionSeen && markVersionSeen(settings.versionSeen)) saveSettings(settings);
+  // Count closing the question, including quitting, as leaving updates manual.
+  if (settings.relayUpdates == RelayUpdates::Unasked && relay.updated() && panel.open && !launchFrame.menuTaken &&
+      releaseUpdate.state() != ReleaseUpdate::State::Downloading &&
+      releaseUpdate.state() != ReleaseUpdate::State::Restarting && menu.askRelayUpdates()) {
+    settings.relayUpdates = RelayUpdates::Manual;
+    saveSettings(settings);
+  }
   // An installed release restarts the app while the menu is open.
   if (panel.open && releaseUpdate.state() == ReleaseUpdate::State::Restarting && !app.quit) {
     std::printf("Update: restarting into %s\n", releaseUpdate.version().c_str());

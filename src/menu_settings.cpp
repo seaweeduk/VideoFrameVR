@@ -648,48 +648,67 @@ void Menu::Impl::checkSettingsFit() {
 }
 #endif
 
-// The update dialog: a newer release of the managed GitHub install, and once
-// the user updates, how that goes. The check itself never shows.
+// The update dialog: a newer release of the managed GitHub install, of the
+// Relay on this Frame or of both, and once the user updates, how that goes.
+// The check itself never shows.
 void Menu::Impl::layoutUpdateDialog(DialogLayout& dialog) {
   using State = ReleaseUpdate::State;
+  using Phase = RelayInstallStatus::Phase;
   using Ink = DialogLayout::Ink;
   const State state = view_.releaseUpdate;
+  const RelayInstallStatus& relay = view_.relayStatus.install;
   const ReleaseUpdateStrings& t = text().releaseUpdate;
-  const std::string& version = view_.releaseVersion;
+  const bool app = view_.appUpdateShown();
+  const bool relayOffered = relay.updateOffered();
+  const bool relayMoving = relay.active() && (relay.phase == Phase::Downloading || relay.phase == Phase::Verifying);
+  const bool relayStaged = relay.phase == Phase::Staged && !relay.version.empty();
+  const bool relayShown = relayOffered || (relayMoving && !view_.relayAutoUpdate) || (relayStaged && !app);
+  // The app's release goes by its tag alone, as long as Relay isn't beside it.
+  const std::string name = !app ? std::string(text().relay.section) + " " + relay.version
+                           : relayShown ? std::string(kAppTitle) + " " + view_.releaseVersion
+                                        : view_.releaseVersion;
   dialog.title(t.notice);
-  dialog.line(stashPrinted(state == State::Ready ? t.ready : t.offer, version));
-  if (state == State::DownloadFailed)
+  if (app) dialog.line(stashPrinted(state == State::Ready ? t.ready : t.offer, name));
+  if (relayStaged && !app)
+    dialog.line(stashPrinted(text().relay.staged, relay.version));
+  else if (relayShown)
+    dialog.line(stashPrinted(text().relay.available, relay.version, relay.mib));
+  // With both, how the app's goes: Relay's is a small part of the wait.
+  const bool failed = app ? state == State::DownloadFailed : relayOffered && relay.phase != Phase::Offer;
+  const bool moving = app ? state == State::Downloading : relayMoving;
+  const bool restarting = app && state == State::Restarting;
+  if (failed)
     dialog.line(t.downloadFailed, Ink::Warn);
-  else if (state == State::Restarting)
-    dialog.line(stashPrinted(t.restarting, version), Ink::Strong, 3, true);
-  else if (state == State::Downloading) {
-    const uint64_t received = view_.updateReceived, total = view_.updateTotal;
-    dialog.line(stashPrinted(total && received == total ? t.installing : t.downloading, version),
+  else if (restarting)
+    dialog.line(stashPrinted(t.restarting, name), Ink::Strong, 3, true);
+  else if (moving) {
+    const uint64_t received = app ? view_.updateReceived : relay.percent, total = app ? view_.updateTotal : 100;
+    dialog.line(stashPrinted(total && received == total ? t.installing : t.downloading, name),
                 Ink::Strong, 3, true);
     if (total) {
       dialog.room(kit::kSliderTrackH + 2 * kit::kSpaceTight, [this, received, total](double x, double y, double w) {
         dialogShown_.barX = x, dialogShown_.barY = y + kit::kSpaceTight, dialogShown_.barW = w;
         dialogShown_.barAt = static_cast<double>(received) / total;
       });
-      dialog.line(sizeText(received) + " / " + sizeText(total));
+      if (app) dialog.line(sizeText(received) + " / " + sizeText(total));
     }
   }
   auto close = [this] {
     closeDialog();
     return MenuCommand{};
   };
-  const bool failed = state == State::DownloadFailed;
-  if (state != State::Available && state != State::Downloading && state != State::Restarting &&
-      !failed) {
+  if (app ? state == State::Ready : !relayOffered && !relayMoving) {
     dialog.button(textButton(text().whatsNew.close, Icon::None, close, true));
     return;
   }
-  const bool busy = state == State::Downloading || state == State::Restarting;
+  const bool busy = moving || restarting;
   Button later = textButton(failed ? text().whatsNew.close : t.notNow, Icon::None, close);
   later.disabled = busy;
   dialog.button(later);
-  Button go = textButton(failed ? t.tryAgain : t.updateNow, Icon::None,
-                         command(MenuCommand::DownloadReleaseUpdate), true);
+  Button go = textButton(failed ? t.tryAgain : t.updateNow, Icon::None, [this, app, relayOffered] {
+    if (app && relayOffered) queueCommand({MenuCommand::InstallRelay});
+    return MenuCommand{app ? MenuCommand::DownloadReleaseUpdate : MenuCommand::InstallRelay};
+  }, true);
   go.disabled = busy;
   dialog.button(go);
 }

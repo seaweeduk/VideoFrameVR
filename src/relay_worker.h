@@ -33,6 +33,7 @@ struct RelayLink::Shared {
 
   // From the frame loop.
   bool refuse = false;  // opens are refused (setup, the app lock)
+  relay::RelayInstall::Policy updates = relay::RelayInstall::Policy::Wait;
   bool sponsorBlock = false;
   bool setup = false;   // the unlocked setup can still configure devices
   bool commitSetup = false;

@@ -1307,6 +1307,7 @@ void Worker::leaveLocal(Clock::time_point now) {
 void Worker::supervise(Clock::time_point now) {
   if (local_.state() == Local::Hidden) return;
   bool inUse, demand, locked, canStart;
+  RelayInstall::Policy updates;
   RelaySources::Visit visit;
   std::optional<SourcesVisit::Submission> submission;
   {
@@ -1322,7 +1323,9 @@ void Worker::supervise(Clock::time_point now) {
             ((s_.listsShown || s_.settingsShown) && !locked)));
     canStart = (!locked || s_.setup) && !s_.switching && !s_.quit;
     demand = onDevice() && canStart;
+    updates = s_.quit ? RelayInstall::Policy::Wait : s_.updates;
   }
+  local_.install().update(updates);
   local_.update(now, inUse || visit || (onDevice() && details_.get().busy()));
   if (startAfterInstall_ && canStart && !local_.install().busy()) {
     startAfterInstall_ = false;

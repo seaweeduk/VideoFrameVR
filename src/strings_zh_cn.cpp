@@ -1761,6 +1761,10 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.localHint = "无需电脑即可使用 Relay。首次使用时，请为视频工具预留约 350 MiB 空间。";
   s.relay.getLocal = "获取 Relay";
   s.relay.checkLocal = "检查更新";
+  s.relay.autoUpdate = "自动更新 Relay";
+  s.relay.askAutoUpdate = "自动更新 Relay？";
+  s.relay.yes = "是";
+  s.relay.no = "否";
   s.relay.checkingLocal = "正在检查版本…";
   s.relay.install = "安装";
   s.relay.update = "更新";

@@ -217,6 +217,7 @@ struct MenuViewLayout {
   bool setupBanner = false;     // the Library's "You're all set" after setup (DismissSetupBanner)
   bool showWhatsNew = true;     // What's new opens after updates (Settings::showWhatsNew)
   ReleaseUpdate::State releaseUpdate = ReleaseUpdate::State::Disabled;
+  bool appUpdateShown() const { return !releaseVersion.empty() && releaseUpdate != ReleaseUpdate::State::Current; }
   std::string releaseVersion;
   uint64_t updateTotal = 0;  // its download's bytes, once known: the dialog's progress bar shows
   DiagnosticsExport::State diagnostics = DiagnosticsExport::State::Idle;
@@ -228,6 +229,7 @@ struct MenuViewLayout {
   RemoteControlStatus remoteControlStatus;  // ... and how it is doing
   bool relay = false;          // VideoFrameVR Relay (Settings::relay) ...
   RelayStatus relayStatus;  // ... and where the link stands
+  bool relayAutoUpdate = false;
   SkipMode twitchMuted = SkipMode::Floating;
   std::optional<bool> chat;  // shown or hidden; absent unless Relay has chat for what is open
   int chatTextSize = 100;    // percent
@@ -262,7 +264,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                 relayStatus, twitchMuted, chat, chatTextSize, sponsorBlock, appLock,
+                 relayStatus, relayAutoUpdate, twitchMuted, chat, chatTextSize, sponsorBlock, appLock,
                  downloadsTo, deletable, skip, timeline, otherServers] = v;
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
@@ -279,7 +281,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                    relayStatus, twitchMuted, chat, chatTextSize, sponsorBlock, appLock,
+                    relayStatus, relayAutoUpdate, twitchMuted, chat, chatTextSize, sponsorBlock, appLock,
                     downloadsTo, deletable, skip, timeline, *otherServers);
   };
   return fields(a) == fields(b);

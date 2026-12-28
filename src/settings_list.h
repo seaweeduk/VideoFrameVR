@@ -133,6 +133,7 @@ SETTING(bool, menuTilt, "menu_tilt", false, TrueIfOne{})
 SETTING(bool, remoteControl, "remote_control", false, TrueIfOne{})
 // VideoFrameVR Relay on the PC opens and controls videos (relay_link.h)
 SETTING(bool, relay, "relay", false, TrueIfOne{})
+SETTING(RelayUpdates, relayUpdates, "relay_updates", RelayUpdates::Unasked, ByName{})
 // Muted sections in Twitch recordings, whichever Relay supplied them.
 SETTING(SkipMode, twitchMuted, "twitch_muted", SkipMode::Floating, ByName{})
 // The open video's chat on a tablet, where Relay has it (chat_tablet.h).

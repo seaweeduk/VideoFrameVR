@@ -23,6 +23,8 @@
 #include <string>
 #include <vector>
 
+enum class RelayUpdates { Unasked, Manual, Automatic };
+
 // User preferences, kept in settings.conf in configDir().
 struct Settings {
   // The plain settings, each declared with its line in settings.conf

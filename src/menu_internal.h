@@ -133,6 +133,11 @@ struct Menu::Impl {
   void showMainPage() { showPage(Page::Main); }
   void showSettings() { showPage(Page::Settings); }
   void showUpdate() { openDialog(Dialog::Update, ""); }
+  bool askRelayUpdates() {
+    if (dialogOpen() && (dialog_ != Dialog::Update || view_.appUpdateShown())) return false;
+    openDialog(Dialog::RelayUpdates, "");
+    return true;
+  }
   void showDecoderBusy() { openDialog(Dialog::DecoderBusy, ""); }
   void closeDecoderBusy() {
     if (dialog_ == Dialog::DecoderBusy) closeDialog();
@@ -235,7 +240,10 @@ struct Menu::Impl {
   Palette palette() const;
   bool hoverLook(PanelId panel, PanelHover& look) const;
   void easeHover(double now, double at);
-  void resetHover() { pointedEase_.reset(); }
+  void menuClosed() {
+    pointedEase_.reset();
+    if (dialog_ == Dialog::RelayUpdates) closeDialog();
+  }
   double heldFade() const;
   bool listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Texture*& texture);
 
@@ -322,6 +330,7 @@ struct Menu::Impl {
                       SaveTo, NoRoom, RemoveDownload,  // offline downloads' (menu_offline.cpp)
                       Opening,  // waiting for playback details
                       Update,  // a newer release (menu_settings.cpp)
+                      RelayUpdates,
                       Diagnostics, DiagnosticsWithRelay,  // send a report or save a local copy
                       // Steam holds the decoder a video needs: free it?
                       DecoderBusy, GpuMemoryWarning, MovieTv,

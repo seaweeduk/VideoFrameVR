@@ -1763,6 +1763,10 @@ Strings frenchStrings(const Strings& english) {
   s.relay.localHint = "Utilisez Relay sans PC. Prévoyez environ 350 Mio pour les outils vidéo au premier démarrage.";
   s.relay.getLocal = "Obtenir Relay";
   s.relay.checkLocal = "Chercher une mise à jour";
+  s.relay.autoUpdate = "Mettre à jour Relay automatiquement";
+  s.relay.askAutoUpdate = "Mettre à jour Relay automatiquement ?";
+  s.relay.yes = "Oui";
+  s.relay.no = "Non";
   s.relay.checkingLocal = "Recherche d’une version…";
   s.relay.install = "Installer";
   s.relay.update = "Mettre à jour";
