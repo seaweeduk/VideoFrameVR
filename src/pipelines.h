@@ -82,7 +82,7 @@ class Pipelines {
     kVideoTrilinear,  // 16x anisotropy
     kVideoBase,       // the full-size level alone, bilinear (the shaders take several taps)
     kCanvas,          // 8x anisotropy
-    kSky,             // the background's cubemap, Afterglow's glow, Snow Lodge: trilinear, clamped
+    kSky,             // trilinear, clamped: the background, Afterglow's glow, Snow Lodge on the Frame
     kChroma,          // the second texture (a video's chroma): linear, clamped
     kRepeat,          // trilinear, repeating across (the aurora's noise strip)
     kSamplerCount
@@ -136,8 +136,8 @@ class Pipelines {
     static void gap() { assert(false && "set every lower constant id first"); }
   };
   // The room mesh writes depth. The recommended seat star and falling snow
-  // only test it.
-  enum class Target { Scene, Both, RoomMesh, RoomReadOnly };
+  // only test it. Room: in a room alone, without either.
+  enum class Target { Scene, Both, Room, RoomMesh, RoomReadOnly };
   // A pipeline's shaders and fixed state.
   struct Desc {
     Shader vertex;
@@ -197,9 +197,12 @@ class Pipelines {
   VkPipeline screenMip(SurroundSource source, bool hdr, bool sharpen, EyePass pass) const {
     return mip_[source][hdr][sharpen].get(pass);
   }
-  // A Q08C or Q10C frame with anti-shimmer off. Only Q10C can be HDR.
-  VkPipeline screenTap(int q08c, bool hdr, bool singleBand, EyePass pass) const {
+  // A Q08C or Q10C frame with anti-shimmer off. Only Q10C can be HDR. bars:
+  // whether the shader has a letterbox edge to filter (ScreenPush::mode[0]).
+  VkPipeline screenTap(int q08c, bool hdr, bool singleBand, bool bars, EyePass pass) const {
     if (q08c >= 0) return q08c_[q08c][kDirectScreenTap].get(pass);
+    if (hdr && pass.depth && !bars)
+      return tp10_[singleBand ? kDirectRoomBandHdr : kDirectRoomTapHdr].get(pass);
     if (singleBand) return tp10_[hdr ? kDirectScreenBandHdr : kDirectScreenBand].get(pass);
     return tp10_[hdr ? kDirectScreenTapHdr : kDirectScreenTap].get(pass);
   }
@@ -315,6 +318,8 @@ class Pipelines {
     kDirectSurroundHdr,
     kDirectEquirectHdr,
     kDirectEquirectHdrLook,
+    kDirectRoomTapHdr,  // a room's screen without bars inside the video
+    kDirectRoomBandHdr,
     kDirectCount,
     kQ08cCount = kDirectScreenTapHdr
   };

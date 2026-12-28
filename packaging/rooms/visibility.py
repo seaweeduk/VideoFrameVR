@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Offline acoustic occlusion by furniture in a packed VRR4 room."""
+"""Offline acoustic occlusion by furniture in a packed VRR5 room."""
 
 from math import cos, dist, floor, hypot, sin, sqrt
 from pathlib import Path
@@ -15,7 +15,7 @@ _MARGIN = .32  # ignore the speaker cabinet or upholstery at either endpoint
 def _triangles(path):
     with path.open("rb") as data:
         magic, count, vertices, indices, _, _ = struct.unpack("<4s5I", data.read(24))
-        if magic != b"VRR4" or not count or indices % 3:
+        if magic != b"VRR5" or not count or indices % 3:
             raise ValueError(f"Unknown room format: {path}")
         eyes = list(struct.iter_unpack("<32x3f32x", data.read(76 * count)))
         data.seek(12 * count * count, 1)  # seat markers

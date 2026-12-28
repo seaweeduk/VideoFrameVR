@@ -51,8 +51,15 @@ struct RoomAsset {
   };
   std::vector<Part> parts;
 
-  uint32_t width, height;
-  const uint8_t* rgba;  // baked sRGB, linear screen response in alpha, in the packed file
+  // Baked sRGB, linear screen response in alpha. BC7 blocks in the packed
+  // file, each smaller copy after the larger one.
+  struct Level {
+    uint32_t width, height;
+    size_t offset;
+  };
+  std::vector<Level> levels;
+  const uint8_t* atlas;
+  size_t atlasBytes;
 
   // Boxes around runs of triangles, in index order.
   struct Bounds {

@@ -86,19 +86,22 @@ void HorizonColour::analyse(const ImageReadback::Pixels& capture) {
   sides_.analyse(small, kHalf * 4, capture.bgr);
 }
 
-void HorizonColour::step(double now) {
+void HorizonColour::step(double now, double shownSince) {
   sides_.step(now);
-  if (!sides_.valid()) return;
+  if (!sides_.valid()) {
+    if (light_ >= 0) since_ = now;  // a picture without colours to pick
+    return;
+  }
   float picks[2][3];
   shape(sides_.colour(0), picks[0]);
   shape(sides_.colour(1), picks[1]);
   const float level = kFloor + (1.0f - kFloor) * std::min(light_ / kFull, 1.0f);
   if (phase_ == Phase::None) {
     phase_ = Phase::Shown;
-    since_ = at_ = now;
+    since_ = std::max(since_, shownSince);
+    at_ = now;
     for (int s = 0; s < 2; ++s) std::copy(picks[s], picks[s] + 3, colours_[s]);
     level_ = level;
-    return;
   }
   const double elapsed = std::max(0.0, now - at_);
   at_ = now;

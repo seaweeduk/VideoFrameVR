@@ -23,6 +23,10 @@ bool maskShown(bool alphaPacked, const VideoFormat& format) {
 
 }  // namespace
 
+bool keyApplies(const std::string& path, const VideoFormat& format, const VideoSettings& video) {
+  return format.projection != Projection::Flat && !maskShown(packedMask(path, video), format);
+}
+
 MaskColours maskColours(const VideoSettings& video) {
   return video.maskLayersFound && !video.secondLayerHidden ? MaskColours::RedBlue
                                                            : MaskColours::Red;
@@ -34,7 +38,7 @@ SeeThrough seeThrough(bool passthrough, bool alphaPacked, const VideoFormat& for
   if (!passthrough) return s;
   s.packedAlpha = maskShown(alphaPacked, format);
   if (s.packedAlpha) s.maskColours = maskColours(video);
-  if (s.packedAlpha || !video.greenScreen.on) return s;
+  if (s.packedAlpha || format.projection == Projection::Flat || !video.greenScreen.on) return s;
   if (picking) {
     s.picking = true;
     return s;
@@ -67,6 +71,7 @@ AutoPassthrough autoPassthrough(const std::string& path, const VideoFormat& form
                                 const VideoSettings& video) {
   if (video.passthroughChosen) return AutoPassthrough::None;
   if (maskShown(packedMask(path, video), format)) return AutoPassthrough::Mask;
+  if (!keyApplies(path, format, video)) return AutoPassthrough::None;
   if (video.fillCheckVersion > 0 && video.fillFound) return AutoPassthrough::Fill;
   if (video.greenCheckVersion > 0 && video.greenScreenFound) return AutoPassthrough::GreenScreen;
   return AutoPassthrough::None;
@@ -74,14 +79,13 @@ AutoPassthrough autoPassthrough(const std::string& path, const VideoFormat& form
 
 bool greenCheckWanted(const std::string& path, const VideoFormat& format,
                       const VideoSettings& video) {
-  return !video.passthroughChosen && !maskShown(packedMask(path, video), format) &&
+  return !video.passthroughChosen && keyApplies(path, format, video) &&
          video.greenCheckVersion < VideoCheck::kGreenVersion;
 }
 
 bool fillCheckWanted(const std::string& path, const VideoFormat& format,
                      const VideoSettings& video) {
-  return (video.passthrough || !video.passthroughChosen) &&
-         !maskShown(packedMask(path, video), format) &&
+  return (video.passthrough || !video.passthroughChosen) && keyApplies(path, format, video) &&
          video.fillCheckVersion < VideoCheck::kFillVersion;
 }
 

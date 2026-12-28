@@ -58,9 +58,9 @@ class PictureBars {
 
  private:
   // The open video's: just opened (not settled, or nothing to do), its
-  // check due at checkAt, the check running, no answer this time (a
-  // partial download, or a video the check couldn't read), no bars, bars
-  // hidden, or the whole video frame shown although it has bars.
+  // check due, the check running, no answer this time (a partial download,
+  // or a video the check couldn't read), no bars, bars hidden, or the whole
+  // video frame shown although it has bars.
   enum class Stage { Opening, Waiting, Checking, NoAnswer, NoBars, Hidden, Whole };
   // What the probe did for the open video, for the line at its close.
   struct Counts {
@@ -85,9 +85,9 @@ class PictureBars {
   // Transitions. Back to Opening, a running check cancelled: nothing
   // applies, or another opening.
   void forget();
-  // Opening, settled: the stored answer, else the check, 2 s on; none for
-  // a partial download or a live stream.
-  void settle(double now, bool live);
+  // Opening, settled: the stored answer, else the check; none for a partial
+  // download or a live stream.
+  void settle(bool live);
   // The input the check can read, or null for a transcode.
   const std::string* checkPath() const;
   // Waiting: the check starts.
@@ -125,7 +125,6 @@ class PictureBars {
   BarsCheck active;  // in the playing frame's pixels
   Stage stage = Stage::Opening;
   uint64_t opening = 0;
-  double checkAt = 0;  // glfwGetTime()
 
   // Following. Answers of another generation are stale: raised by leaving
   // Hidden or Whole, a seek and a failed readback.

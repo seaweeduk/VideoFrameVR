@@ -21,7 +21,7 @@ layout(set = 0, binding = 1) uniform sampler2D chromaTex;  // kYuv
 layout(set = 1, binding = 0) uniform sampler2D reduced;
 #endif
 layout(constant_id = 0) const int kScreenPass = 0;
-const int kRoomCapture = 1, kMounted = 2;
+const int kRoomCapture = 1, kMounted = 2, kMountedNoBars = 3;  // the last: without letterbox()
 // What tex holds (video.glsl's kSource...); -1: an image or planes, from the
 // draw. A Y'CbCr image (2) is sampled from its only level.
 layout(constant_id = 1) const int kSource = -1;
@@ -161,7 +161,7 @@ void main() {
   // about 2% more GPU time per drawn frame on the Frame.
   vec2 distance = min(vUV, 1.0 - vUV) / (abs(dx) + abs(dy));
   vec2 inside = clamp(distance, 0.0, 1.0);
-  if (kScreenPass == kMounted && (flags & kPhoto) == 0u) {
+  if (kScreenPass >= kMounted && (flags & kPhoto) == 0u) {
     // A fragment-wide box filtered by a half-fragment box. Ease the
     // transition against black while preserving coverage across pixels.
     vec2 d = clamp(distance, 0.0, 1.5);

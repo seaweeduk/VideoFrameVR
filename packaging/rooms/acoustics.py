@@ -342,7 +342,7 @@ def arrivals(name, eye, source, channel, floor, patches, ref, layout, decay, vis
 def seats(path):
     with path.open("rb") as data:
         magic, count, *_ = struct.unpack("<4s5I", data.read(24))
-        if magic != b"VRR4":
+        if magic != b"VRR5":
             raise ValueError(f"Unknown seat format: {path}")
         for _ in range(count):
             tag, x, y, z, *_ = struct.unpack("<32s11f", data.read(76))

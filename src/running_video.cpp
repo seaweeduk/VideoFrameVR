@@ -142,6 +142,12 @@ void RunningVideo::setViewpoint(ViewAxis axis, float radii) {
   storeVideoSoon(VideoSettings::viewpointPart(axis));
 }
 
+unsigned RunningVideo::claimPassthrough() {
+  if (!video.passthrough || video.passthroughChosen) return 0;
+  video.passthroughChosen = true;
+  return VideoSettings::kPassthrough | VideoSettings::kGreenScreen;
+}
+
 void RunningVideo::applyPassthroughToggle(bool available, Passthrough& passthrough) {
   if (togglePassthrough && !available) {
     // The video keeps its choice for a runtime that shows the room.
@@ -151,9 +157,10 @@ void RunningVideo::applyPassthroughToggle(bool available, Passthrough& passthrou
   }
   if (togglePassthrough) {
     togglePassthrough = false;
+    const unsigned claimed = claimPassthrough();
     video.passthrough = !video.passthrough;
     video.passthroughChosen = true;  // never switched by itself again
-    storeVideo(VideoSettings::kPassthrough);
+    storeVideo(VideoSettings::kPassthrough | claimed);
     std::printf("Passthrough: %s\n", video.passthrough ? "on" : "off");
     passthrough.switchedByHand();
   }
@@ -255,7 +262,7 @@ bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough, bool p
       const bool on = !packedMask(currentFile, video);
       video.packedMask = on == hasPackedAlpha(currentFile) ? std::nullopt
                                                            : std::optional<bool>(on);
-      storeVideo(VideoSettings::kPackedMask);
+      storeVideo(VideoSettings::kPackedMask | claimPassthrough());
       std::printf("Passthrough: mask in the video %s\n", on ? "on" : "off");
       break;
     }
@@ -282,17 +289,17 @@ bool RunningVideo::handle(const MenuCommand& c, Passthrough& passthrough, bool p
       else if (c.type == MenuCommand::SetKeySoftness) sliders.softness = value;
       else if (c.type == MenuCommand::SetKeyShrink) sliders.shrink = value;
       else sliders.spill = value;
-      storeVideoSoon(VideoSettings::kGreenScreen);
+      storeVideoSoon(VideoSettings::kGreenScreen | claimPassthrough());
       break;
     }
     case MenuCommand::ResetPassthrough: {
       // What the group shows: the key's sliders only while the green
-      // screen is on (passthrough on, not the video's own mask) and removes
+      // screen is on (passthrough on, where the key applies) and removes
       // something, Match the room's strengths only while it is on.
       passthrough.resetMatch();
       unsigned parts = VideoSettings::kOpacity;
-      const bool own = packedMask(currentFile, video) && maskFormat(format);
-      if (video.passthrough && video.greenScreen.on && !own && video.keyRemoves()) {
+      if (video.passthrough && video.greenScreen.on && keyApplies(currentFile, format, video) &&
+          video.keyRemoves()) {
         video.keySliders() = GreenScreen().sliders(video.colourKeyed());
         parts |= VideoSettings::kGreenScreen;
       }

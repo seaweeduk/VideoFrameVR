@@ -22,7 +22,7 @@ VkClearColorValue clearColor(ClearMode mode) {
     case ClearMode::Transparent: return {{0.0f, 0.0f, 0.0f, 0.0f}};
     case ClearMode::Dark: break;
   }
-  return {{0.004f, 0.004f, 0.006f, 1.0f}};
+  return {{0.0f, 0.0f, 0.0f, 1.0f}};
 }
 
 // Backgrounds see the eye in the floor's coordinates: -Z is forward for all of them.
@@ -216,11 +216,6 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
   for (int i = 0; i < eyes.count; ++i) {
     const EyeImage& image = eyes.eyes[i];
     VkClearColorValue clear = clearColor(scene.clear);
-    // With a picture open Afterglow draws only its horizon's part of the
-    // view (drawAfterglow), and the rest is this clear: black, not the dark
-    // grey other looks clear to, which would show beside it.
-    if (scene.environment == Environment::Afterglow && scene.clear == ClearMode::Dark)
-      clear = VkClearColorValue{{0.0f, 0.0f, 0.0f, 1.0f}};
     if (testPattern_) {
       const float pulse = 0.5f + 0.5f * static_cast<float>(std::sin(time * 2.0));
       clear = i == 0 ? VkClearColorValue{{0.25f + 0.5f * pulse, 0.05f, 0.05f, 1.0f}}
@@ -473,7 +468,7 @@ void SceneRenderer::drawVideo(VkCommandBuffer cmd, EyePass pass, EyeData eye, in
                            v.adjust[0] == 0.0f && v.adjust[1] == 0.0f && v.adjust[2] == 0.0f;
     bind(roomCapture ? pipelines_.roomCapture(src.tp10, src.q08c, hdr)
          : reduced   ? pipelines_.screenMip(src.surround, hdr, sharpen > 0.0f, pass)
-         : singleTap ? pipelines_.screenTap(src.q08c, hdr, yuv->singleTp10Band(), pass)
+         : singleTap ? pipelines_.screenTap(src.q08c, hdr, yuv->singleTp10Band(), p.mode[0] != 0, pass)
          : src.tp10 && sharpen > 0.0f ? pipelines_.screenTp10Sharp(hdr, pass)
          : hdr       ? pipelines_.screenHdr(src.tp10, sharpen > 0.0f, pass)
                      : general(true, false, false));

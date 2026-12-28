@@ -550,6 +550,7 @@ void FrameLoop::drawFrameAhead() {
   if (!scene.onPicture.empty() && scene.video->screen.mountWidth > 0 && !(scene.video->shown == next))
     return;
   updateFoveation();  // the gaze as it is now, with the eyes it was corrected for
+  const EyeMatrices previous[] = {xr.eye(0), xr.eye(1)};
   const std::optional<double> displayTime = xr.locateAhead();
   if (!displayTime) return;
   FrameReuse::Frame frame = shown;
@@ -562,10 +563,12 @@ void FrameLoop::drawFrameAhead() {
   }
   const std::optional<DrawAhead::Cause> cause =
       DrawAhead::cause(in, in.due ? FrameReuse::Picture : frameReuse.compare(frame));
+  const float lead = in.headFree ? frameReuse.roomLead(frame, previous, xr.displayPeriod(), cause.has_value()) : 0;
   if (!cause) {
     xr.cancelAhead();
     return;
   }
+  if (lead > 0) xr.advanceViews(previous, lead);
   predictCorrection(*scene.video);
   scene.video->texture = picture;
   scene.video->shown = next;

@@ -3,11 +3,11 @@
 
 #include "scene_renderer.h"
 
+#include "platform.h"
 #include "room_asset.h"
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -17,11 +17,10 @@ namespace {
 // The atlas goes first for copy alignment. The mesh needs only four bytes.
 void copyRoom(void* mapped, const RoomAsset& asset) {
   auto* bytes = static_cast<uint8_t*>(mapped);
-  const size_t pixels = size_t(asset.width) * asset.height * 4;
   const size_t vertices = asset.vertices.size() * sizeof(RoomVertex);
-  std::memcpy(bytes, asset.rgba, pixels);
-  std::memcpy(bytes + pixels, asset.vertices.data(), vertices);
-  std::memcpy(bytes + pixels + vertices, asset.indices.data(), asset.indices.size() * sizeof(uint32_t));
+  std::memcpy(bytes, asset.atlas, asset.atlasBytes);
+  std::memcpy(bytes + asset.atlasBytes, asset.vertices.data(), vertices);
+  std::memcpy(bytes + asset.atlasBytes + vertices, asset.indices.data(), asset.indices.size() * sizeof(uint32_t));
 }
 
 }  // namespace
@@ -40,8 +39,7 @@ void RoomCache::release(Room& room) {
 }
 
 bool RoomCache::allocateStaging(const RoomAsset& asset) {
-  const VkDeviceSize size = VkDeviceSize(asset.width) * asset.height * 4 +
-                            asset.vertices.size() * sizeof(RoomVertex) +
+  const VkDeviceSize size = asset.atlasBytes + asset.vertices.size() * sizeof(RoomVertex) +
                             asset.indices.size() * sizeof(uint32_t);
   // During a switch, pinning and freeing system pages on NVIDIA can
   // each take longer than a refresh. Only the worker writes this buffer.
@@ -53,6 +51,10 @@ bool RoomCache::allocateStaging(const RoomAsset& asset) {
 
 bool RoomCache::init(GpuContext& gpu, Environments initial) {
   gpu_ = &gpu;
+  if (!gpu.caps().blockCompression) {
+    update(initial);
+    return true;
+  }
   for (Environment id : {initial.browsing, initial.playback}) {
     Room& room = rooms_[static_cast<int>(id)];
     if (room.indexCount) continue;
@@ -124,6 +126,7 @@ bool RoomCache::advance(Environments wanted) {
   }
   for (Environment id : {wanted.browsing, wanted.playback}) {
     if (active_.contains(id)) continue;
+    if (!gpu_->caps().blockCompression) return false;
     job_ = Reading{id, std::async(std::launch::async, roomAsset, id)};
     return true;
   }
@@ -133,20 +136,17 @@ bool RoomCache::advance(Environments wanted) {
 bool RoomCache::upload(Room& room, const RoomAsset& asset) {
   GpuContext& gpu = *gpu_;
   GpuBuffer& staging = staging_;
-  const VkDeviceSize pixels = VkDeviceSize(asset.width) * asset.height * 4;
   const VkDeviceSize vertices = asset.vertices.size() * sizeof(RoomVertex);
   const VkDeviceSize indices = asset.indices.size() * sizeof(uint32_t);
-  const VkDeviceSize total = pixels + vertices + indices;
-  const uint32_t levels =
-      1 + static_cast<uint32_t>(std::floor(std::log2(std::max(asset.width, asset.height))));
+  const VkDeviceSize total = asset.atlasBytes + vertices + indices;
+  const RoomAsset::Level& whole = asset.levels.front();
+  const uint32_t levels = static_cast<uint32_t>(asset.levels.size());
   if (!gpu.createBuffer(vertices + indices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
                                                VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
                                                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                         false, room.mesh, "room mesh") ||
-      !gpu.createImage(asset.width, asset.height, levels, VK_FORMAT_R8G8B8A8_SRGB,
-                       VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                           VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                       room.image, "room atlas"))
+      !gpu.createImage(whole.width, whole.height, levels, VK_FORMAT_BC7_SRGB_BLOCK,
+                       VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, room.image, "room atlas"))
     return false;
   gpu.flush(staging, 0, total);
 
@@ -161,14 +161,17 @@ bool RoomCache::upload(Room& room, const RoomAsset& asset) {
   atlas.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
   atlas.srcQueueFamilyIndex = atlas.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
   atlas.image = room.image.image;
-  atlas.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  atlas.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1};
   vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                        0, 0, nullptr, 0, nullptr, 1, &atlas);
-  VkBufferImageCopy copy{};
-  copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-  copy.imageExtent = {asset.width, asset.height, 1};
-  vkCmdCopyBufferToImage(cmd, staging.buffer, atlas.image, atlas.newLayout, 1, &copy);
-  const VkBufferCopy meshCopy{pixels, 0, vertices + indices};
+  std::vector<VkBufferImageCopy> copies(levels);
+  for (uint32_t i = 0; i < levels; ++i) {
+    copies[i].bufferOffset = asset.levels[i].offset;
+    copies[i].imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
+    copies[i].imageExtent = {asset.levels[i].width, asset.levels[i].height, 1};
+  }
+  vkCmdCopyBufferToImage(cmd, staging.buffer, atlas.image, atlas.newLayout, levels, copies.data());
+  const VkBufferCopy meshCopy{asset.atlasBytes, 0, vertices + indices};
   vkCmdCopyBuffer(cmd, staging.buffer, room.mesh.buffer, 1, &meshCopy);
 
   VkBufferMemoryBarrier mesh{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
@@ -178,18 +181,17 @@ bool RoomCache::upload(Room& room, const RoomAsset& asset) {
   mesh.buffer = room.mesh.buffer;
   mesh.size = VK_WHOLE_SIZE;
   atlas.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-  atlas.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+  atlas.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
   atlas.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-  atlas.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+  atlas.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
   vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                       VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                        0, 0, nullptr, 1, &mesh, 1, &atlas);
-  recordMipmaps(cmd, atlas.image, asset.width, asset.height, levels, 0);
   const bool ok = gpu.submitOneShot(cmd) != 0;
   gpu.retire(staging);
   room.indexOffset = vertices;
   room.indexCount = static_cast<uint32_t>(asset.indices.size());
-  room.atlas = {atlas.image, room.image.view, asset.width, asset.height, levels};
+  room.atlas = {atlas.image, room.image.view, whole.width, whole.height, levels};
   return ok;
 }
 
@@ -252,7 +254,8 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     for (auto& row : push.light.zones)
       for (int c = 0; c < 3; ++c) row[c][3] *= mount.width * mount.height;
   }
-  pipelines_.bindTextures(cmd, &room.atlas, lodge ? Pipelines::kSky : Pipelines::kCanvas, film);
+  pipelines_.bindTextures(cmd, &room.atlas,
+                          lodge && kStandaloneHeadset ? Pipelines::kSky : Pipelines::kCanvas, film);
   vkCmdPushConstants(cmd, pipelines_.layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                      0, sizeof(push), &push);
   const VkDeviceSize start = 0;

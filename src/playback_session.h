@@ -265,9 +265,10 @@ class PlaybackSession {
   // The open's position is resumed and kept: asked to be, and the video has
   // a record of its own or its link a key.
   bool keepsPosition() const;
-  // The format check of the open video, a moment after it settles; its
-  // answer is kept for the video it looked at, whatever plays by then.
-  void pollFormatCheck(double now);
+  // The format check of the open video, once it has settled and its first
+  // picture shows; its answer is kept for the video it looked at, whatever
+  // plays by then.
+  void pollFormatCheck();
 
   double nextSlideAt = 0;    // glfwGetTime() when it does
   bool photoSized = false;  // the current photo's size is known (its format detected)
@@ -282,11 +283,10 @@ class PlaybackSession {
   struct Retried { double rearmAt; };
   std::variant<Original, Renewing, Retried> streamRetry;
   VideoCheck eyesCheck;
-  // The format check of the open video (VideoCheck::Kind::EyesAlike): waiting for its start
-  // time, running on the worker, or over for this opening (answered or not).
-  enum class EyesLook { None, Waiting, Running, Over };
+  // The format check of the open video (VideoCheck::Kind::EyesAlike): not started,
+  // running on the worker, or over for this opening (answered or not).
+  enum class EyesLook { None, Running, Over };
   EyesLook eyesLook = EyesLook::None;
-  double eyesLookAt = 0;  // glfwGetTime() it starts
   bool formatDetected = false;  // for this file: logged once, then as it changes
   std::string startFile;  // start()'s, until it opens
   // The playing file's content record is still being found: its settings

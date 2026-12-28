@@ -90,7 +90,7 @@ Poly Haven and ambientCG too, under CC0. It has shaders of its own.
    ]
    ```
 
-4. Run `python3 packaging/rooms/pack.py path/to/name` to make `name.room`.
+4. Run `python3 packaging/rooms/pack.py path/to/name` to make `path/to/name.room`.
    The packer joins position and UV indices, sets the image origin to the
    top left and bounds the space around each seat for frame reuse. Split
    large diagonal faces if their bounding boxes reach the eyes.
@@ -100,14 +100,23 @@ Poly Haven and ambientCG too, under CC0. It has shaders of its own.
    or a full cushion depth away is too far from its chair, so the pointer
    skips that destination. Check that every seat can be reached and left,
    including via intermediate seats, and repack after moving furniture or
-   changing the seat list. The `VRR4` file stores these
+   changing the seat list. The file stores these
    ring positions after the seats, one row per viewer in seat order.
    Drive-in uses the cushion for the two rings inside the centre car and
    a higher sightline over the doors when pointing in from outside.
-5. Add the packed file to `room_files` in `CMakeLists.txt`, embed it with
+5. Compress its atlas. This writes the file the app reads:
+
+   ```sh
+   g++ -O3 -ffp-contract=off -fopenmp packaging/rooms/compress.cpp -o /tmp/compress-room &&
+     /tmp/compress-room path/to/name.room packaging/rooms/name.room
+   ```
+
+   The same input always gives the same file. Keep the one from step 4: later
+   changes start from it, never from a compressed one.
+6. Add the compressed file to `room_files` in `CMakeLists.txt`, embed it with
    `EMBED_ROOM` in `src/room_asset.cpp` and register it in `roomAsset`.
    Give it a `RoomScreen`: width, height, distance down -Z,
    elevation and curve. The screen is centred on X = 0. Size the backing
    to cover the full mount and check both bottom corners from every seat.
    Append its stable name to `environment.h` and its display
-   name to the environment strings. The build needs only the packed asset.
+   name to the environment strings. The build needs only the compressed file.

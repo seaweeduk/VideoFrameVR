@@ -32,6 +32,7 @@ struct GpuRequirements {
 struct GpuCapabilities {
   bool samplerAnisotropy = false;
   float maxAnisotropy = 1.0f;  // 1 without the feature
+  bool blockCompression = false;  // BC7 images, for the rooms
   bool memoryBudget = false;   // VK_EXT_memory_budget
   bool mirror = false;         // requested and enabled
   bool presentFences = false;  // ... with VK_EXT_swapchain_maintenance1's present fences

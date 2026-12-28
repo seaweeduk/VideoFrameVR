@@ -96,8 +96,10 @@ class VideoPlayer {
   bool canCheckPicture() const {
     return !renewable() || flatPreview() || !source().sound.empty() || source().requestBytes > 0;
   }
-  // Whether a check of the picture may read the file now, beside playback.
+  // Whether a check of the picture may read the file now, beside playback:
+  // the first picture and a seek go first.
   bool checkMayRead() const {
+    if (firstFrame_ != FirstFrame::Shown || seeking()) return false;
     return renewable() ? playback_.bufferedForPreview() : playback_.buffered(3);
   }
   const std::string& checkPath(const std::string& file) const {

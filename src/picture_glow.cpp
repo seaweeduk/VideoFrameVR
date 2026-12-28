@@ -191,7 +191,7 @@ void PictureGlow::down(VkCommandBuffer cmd, int glow, uint32_t level) {
   vkCmdEndRenderPass(cmd);
 }
 
-void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now) {
+void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now, double shownSince) {
   VkCommandBuffer cmd = slot.cmd;
   vkCmdEndRenderPass(cmd);
   imageBarrier(cmd, captureImage_.image, 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -205,7 +205,7 @@ void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now) {
   if (progress_.size != readback_.size() || progress_.glow == Glow::Dark) {
     progress_.size = readback_.size();
     progress_.glow = Glow::Captured;
-    progress_.litAt = now;
+    progress_.litAt = shownSince;
   } else if (progress_.glow == Glow::Settled) {
     // Easing from here: its clock starts at this capture, not at the step
     // that settled the glow, however long ago that was.

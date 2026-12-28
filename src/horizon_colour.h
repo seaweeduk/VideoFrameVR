@@ -27,13 +27,15 @@ class HorizonColour {
 
   // A new copy of the picture's capture: kSize x kSize RGBA8 texels.
   void analyse(const ImageReadback::Pixels& capture);
-  // Eases the colours toward the picks, to `now` (seconds).
-  void step(double now);
+  // Eases the colours toward the picks, to `now` (seconds). `shownSince`:
+  // when the picture first showed.
+  void step(double now, double shownSince);
   // No picture: forgotten.
   void reset();
 
   // How much of the picture's colours shows: 0 before the first picks,
-  // coming in to 1 from them.
+  // coming in to 1 from them, or from when the picture first showed if it
+  // had colours all along.
   float shown() const { return shown_; }
   // The horizon's colour left (0) and right (1) of the screen, linear RGB,
   // to be shown at level().
@@ -46,8 +48,8 @@ class HorizonColour {
 
   RoomColour sides_;  // its top quarters are the picks
   Phase phase_ = Phase::None;
-  double since_ = 0, at_ = 0;  // when the first picks came, and the last step
+  double since_ = 0, at_ = 0;  // when the colours start to come in, and the last step
   float colours_[2][3] = {};  // the horizon's left and right
-  float light_ = 0;  // the last capture's mean light, linear
+  float light_ = -1;  // the last capture's mean light, linear; none yet: below 0
   float level_ = 0, shown_ = 0;
 };

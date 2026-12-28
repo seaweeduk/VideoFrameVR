@@ -1043,6 +1043,18 @@ std::optional<double> XrContext::locateAhead() {
   return next * 1e-9;
 }
 
+void XrContext::advanceViews(const EyeMatrices* previous, float periods) {
+  for (size_t i = 0; i < eyes_.size(); ++i) {
+    EyeMatrices& eye = eyes_[i];
+    Vec3& p = eye.position;
+    Quat& q = eye.orientation;
+    p = p + (p - previous[i].position) * periods;
+    q = slerpShortest(q, previous[i].orientation, -periods);
+    eye.view = viewFromPose(q, p);
+    views_[i].pose = {{q.x, q.y, q.z, q.w}, {p.x, p.y, p.z}};
+  }
+}
+
 void XrContext::finishAhead(bool drawn) {
   if (frame_ != Frame::Ahead) return;
   frame_ = Frame::None;

@@ -366,7 +366,7 @@ void SceneRenderer::recordPictureGlow(const GpuContext::FrameSlot& slot, const F
     const VkRect2D area{{0, 0}, {size, size}};
     const EyePass plain{true};
     drawVideo(slot.cmd, plain, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f, captureOnly);
-    glow_.endCapture(slot, scene.afterglow.seconds);
+    glow_.endCapture(slot, scene.afterglow.seconds, scene.afterglow.pictureSince);
   }
   if (!captureOnly || scene.environment == Environment::Hills) glow_.ease(slot.cmd, scene.afterglow.seconds);
   if (captureOnly) return;

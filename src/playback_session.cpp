@@ -667,6 +667,7 @@ bool PlaybackSession::handle(const MenuCommand& c) {
     case MenuCommand::SetProjection:
       running.format.projection = static_cast<Projection>(static_cast<int>(c.value));
       rememberFormat();
+      passthrough.resettle();
       printFormat(running.format, "manual");
       break;
     case MenuCommand::SetStereo:
@@ -943,7 +944,7 @@ void PlaybackSession::poll(bool locked) {
   // The detected projection or an environment change can unmount the screen.
   if (player.leadInRemaining() > 0 && !inCinema()) player.skipLeadIn();
   const double now = glfwGetTime();
-  pollFormatCheck(now);
+  pollFormatCheck();
   if (nextPhoto.valid() &&
       nextPhoto.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     photoPreloader.preload(nextPhoto.get());
@@ -995,7 +996,7 @@ void PlaybackSession::poll(bool locked) {
   }
 }
 
-void PlaybackSession::pollFormatCheck(double now) {
+void PlaybackSession::pollFormatCheck() {
   // Collected first: a check started below would drop it.
   if (VideoCheck::Result checked; eyesCheck.result(checked)) {
     const bool current = checked.path == (stream_ ? stream_->load().source.path : player.checkPath(running.currentFile));
@@ -1017,15 +1018,10 @@ void PlaybackSession::pollFormatCheck(double now) {
   }
   // None of a live stream: the check would open it a second time.
   if (eyesLook == EyesLook::None && live()) eyesLook = EyesLook::Over;
-  if (eyesLook == EyesLook::None && formatToCheck()) {
-    eyesLook = EyesLook::Waiting;
-    eyesLookAt = now + 2.0;  // as the green screen check: the first seconds are playback's
-  }
-  if (eyesLook == EyesLook::Waiting && now >= eyesLookAt && player.checkMayRead()) {
-    eyesLook = formatToCheck() ? EyesLook::Running : EyesLook::Over;
-    if (eyesLook == EyesLook::Running)
-      eyesCheck.start(stream_ ? stream_->load().source.path : player.checkPath(running.currentFile), guessed.format,
-                      VideoCheck::Kind::EyesAlike, player.backgroundBytes());
+  if (eyesLook == EyesLook::None && formatToCheck() && player.checkMayRead()) {
+    eyesLook = EyesLook::Running;
+    eyesCheck.start(stream_ ? stream_->load().source.path : player.checkPath(running.currentFile), guessed.format,
+                    VideoCheck::Kind::EyesAlike, player.backgroundBytes());
   }
 }
 

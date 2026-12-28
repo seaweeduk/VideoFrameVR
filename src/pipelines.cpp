@@ -98,7 +98,7 @@ enum SurroundConstant : uint32_t {
   kKeyFirst = 6,
 };
 enum ScreenConstant : uint32_t { kScreenPass = 0, kSingleTap = 2 };
-enum ScreenPass : int32_t { kOrdinary = 0, kRoomCapture = 1, kMounted = 2 };
+enum ScreenPass : int32_t { kOrdinary = 0, kRoomCapture = 1, kMounted = 2, kMountedNoBars = 3 };
 // panel.frag's (shaders/panel.frag): which panel pipeline it is, 0 for kPanel.
 enum PanelConstant : uint32_t { kPanelLook = 0 };
 enum PanelLook : int32_t { kPointed = 1, kFaded = 2, kStars = 3, kOcclusion = 4 };
@@ -288,6 +288,12 @@ constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
     {kDirectEquirectHdrLook, "surround (TP10, HDR, 180 or 360, tone look)",
      {kSurroundVertex, kSpirv_surround_tp10_hdr_frag, kTriangles, kOpaque,
       kHdrEquirect.set(kToneLook, true)}},
+    {kDirectRoomTapHdr, "screen (TP10, HDR, one tap, no bars)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque,
+      kTp10Tap.set(kScreenPass, kMountedNoBars), Target::Room}},
+    {kDirectRoomBandHdr, "screen (TP10, HDR, one tap, one band, no bars)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque,
+      kSingleBandTap.set(kScreenPass, kMountedNoBars), Target::Room}},
 };
 
 // ... for Q08C frames: the ordinary shaders, with their source.
@@ -527,11 +533,11 @@ void Pipelines::addVariants(std::vector<Job>& jobs, const Desc& desc, const char
                             Variants& variants, VkPipelineLayout layout) {
   for (bool depth : {false, true}) {
     if (depth && desc.target == Target::Scene) continue;
-    if (!depth && (desc.target == Target::RoomMesh || desc.target == Target::RoomReadOnly)) continue;
+    if (!depth && desc.target != Target::Scene && desc.target != Target::Both) continue;
     const VkRenderPass main = depth ? roomPass_ : eyePass_;
     const VkRenderPass plain = depth ? plainRoomPass_ : plainEyePass_;
     Desc variant = desc;
-    if (depth && desc.vertex.code == kSpirv_screen_vert)
+    if (depth && desc.vertex.code == kSpirv_screen_vert && desc.target == Target::Both)
       variant.constants = desc.constants.set(kScreenPass, kMounted);
     add(jobs, variant, main, name, &variants.main[depth], layout);
     if (plain != main) add(jobs, variant, plain, name, &variants.plain[depth], layout);

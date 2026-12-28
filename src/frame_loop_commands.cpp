@@ -389,6 +389,7 @@ void FrameLoop::installGestureHost() {
       case V::KeySpill:
       case V::KeyShrink:
         if (!xr.alphaBlendSupported() && !roomKeyed()) return said.noRoom;
+        if (running.format.projection == Projection::Flat) return said.notForFlat;
         if (!running.video.passthrough) return said.needsPassthrough;
         if (packedMask(running.currentFile, running.video) && maskFormat(running.format)) return said.ownMask;
         if (!running.video.greenScreen.on) return strings().gestures.needsRemoveBackground;

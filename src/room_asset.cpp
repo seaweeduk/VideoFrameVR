@@ -38,7 +38,8 @@ EMBED_ROOM(independentCinemaRoom, "independent_cinema.room");
 namespace {
 
 // packaging/rooms/pack.py emits the native vertex and index layouts on both
-// targets. Only these built-in assets are read.
+// targets, and compress.cpp the atlas as the GPU reads it. Only these
+// built-in assets are read.
 struct Header {
   char magic[4];
   uint32_t seats, vertices, indices, width, height;
@@ -110,6 +111,17 @@ RoomAsset auditorium(RoomAsset room) {
   return room;
 }
 
+void layOutAtlas(RoomAsset& room, uint32_t width, uint32_t height) {
+  room.atlasBytes = 0;
+  while (true) {
+    room.levels.push_back({width, height, room.atlasBytes});
+    room.atlasBytes += size_t((width + 3) / 4) * ((height + 3) / 4) * 16;
+    if (width <= 1 && height <= 1) return;
+    width = std::max(1u, width / 2);
+    height = std::max(1u, height / 2);
+  }
+}
+
 RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
   Header h;
   if (size < sizeof(h)) {
@@ -120,17 +132,17 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
   const size_t markerRow = sizeof(Vec3) * h.seats;
   const size_t vertexBytes = sizeof(RoomVertex) * h.vertices;
   const size_t indexBytes = sizeof(uint32_t) * h.indices;
-  const size_t pixels = size_t(h.width) * h.height * 4;
-  if (std::memcmp(h.magic, "VRR4", 4) || !h.seats || !h.vertices || !h.indices ||
+  RoomAsset room;
+  layOutAtlas(room, h.width, h.height);
+  if (std::memcmp(h.magic, "VRR5", 4) || !h.seats || !h.vertices || !h.indices ||
       !h.width || !h.height || h.width > 4096 || h.height > 4096 ||
       h.seats > size / markerRow ||
-      sizeof(h) + h.seats * (sizeof(Seat) + markerRow) + vertexBytes + indexBytes + pixels != size) {
+      sizeof(h) + h.seats * (sizeof(Seat) + markerRow) + vertexBytes + indexBytes + room.atlasBytes != size) {
     std::fprintf(stderr, "Invalid room (%zu bytes, %u seats, %u vertices, %u indices, %ux%u)\n",
                  size, h.seats, h.vertices, h.indices, h.width, h.height);
     return {};
   }
 
-  RoomAsset room;
   room.screen = screen;
   data += sizeof(h);
   room.seats.reserve(h.seats);
@@ -156,10 +168,7 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
     std::fprintf(stderr, "Invalid room triangles\n");
     return {};
   }
-  data += indexBytes;
-  room.width = h.width;
-  room.height = h.height;
-  room.rgba = data;
+  room.atlas = data + indexBytes;
   return room;
 }
 

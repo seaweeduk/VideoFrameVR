@@ -510,7 +510,9 @@ void Menu::Impl::layoutPassthroughGroup(PageLayout& page, int column) {
   const ColourBalanceStrings& cb = t.colourBalance;
   const bool rows = view_.passthrough || view_.opacityApplies;
   const bool own = view_.passthrough && view_.packedAlpha && view_.maskFormat;
-  const bool keyOn = view_.passthrough && !own && view_.greenScreen.on;
+  // Only surround video has a background the key can remove.
+  const bool keyed = view_.passthrough && !own && view_.format.projection != Projection::Flat;
+  const bool keyOn = keyed && view_.greenScreen.on;
   const bool keyShown = keyOn && keyRemoves(view_);
   // Match the room's strengths, under its switch while it is on and applies
   // (the room is shown).
@@ -544,7 +546,7 @@ void Menu::Impl::layoutPassthroughGroup(PageLayout& page, int column) {
     // a time: while either is on, the other's switch is hidden. Removing's
     // comes first, so its switch stays put as the mask's goes. The mask's
     // shows only for its format (side-by-side fisheye).
-    if (!own)
+    if (keyed)
       group.toggle(t.greenScreenOn, view_.greenScreen.on, command(MenuCommand::ToggleGreenScreen))
           .tip(t.greenScreenHint);
     if (view_.maskFormat && (own || !view_.greenScreen.on))
@@ -591,8 +593,8 @@ void Menu::Impl::layoutPassthroughGroup(PageLayout& page, int column) {
 // swatch before its name: the colour keyed, the green keyer's greens, or
 // for Automatic with nothing detected a crossed-out circle (nothing
 // removed); while it looks with nothing found yet, an empty ring. The
-// list: Automatic, Green screen, or (surround video, where it can be
-// pointed at) picking a colour (the app takes over until one is).
+// list: Automatic, Green screen, or picking a colour (the app takes over
+// until one is).
 void Menu::Impl::layoutKeyBackground(GroupLayout& group) {
   const Strings& t = text();
   const GreenScreen& key = view_.greenScreen;
@@ -619,8 +621,7 @@ void Menu::Impl::layoutKeyBackground(GroupLayout& group) {
   const Button below = opener;
   std::vector<Button> entries;
   const KeySource sources[] = {KeySource::Automatic, KeySource::GreenScreen, KeySource::Picked};
-  const int choices = view_.format.projection == Projection::Flat ? 2 : 3;
-  for (int i = 0; i < choices; ++i) {
+  for (int i = 0; i < 3; ++i) {
     entries.push_back(textButton(t.keySources[i], Icon::None, [this, i, sources] {
       openList_.close();
       if (sources[i] == KeySource::Picked) return command(MenuCommand::PickKeyColour)();
@@ -646,9 +647,9 @@ double Menu::Impl::videoSettingsBottom(bool advanced, bool check) {
   // Forgotten, the panel grows to fit the first time the row shows
   // (layoutBrowser()) and stays that tall.
   MenuView& v = view_;
-  v.format.projection = Projection::Flat;
+  v.format.projection = Projection::Equirect180;
   v.format.stereo = StereoLayout::SideBySide;
-  // This video: passthrough on, its opacity, the key removing a colour,
+  // This video: surround, passthrough on, its opacity, the key removing a colour,
   // Match the room on with Read again.
   v.passthrough = v.opacityApplies = true;
   v.packedAlpha = v.maskFormat = false;

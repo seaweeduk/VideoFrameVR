@@ -263,6 +263,16 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   around.now = now;
   around.floor = roomSeats.floor(floorCentre.pose(xr.floor()));
   around.picture = pictureOpen;
+  around.pictureShown = videoImage != nullptr;
+  // Dim while the film opens.
+  const PlaybackStatus status = session.status();
+  using Mode = RoomLights::Mode;
+  const bool opening = pictureOpen && status.video && status.loading && !status.paused;
+  if (status.failure != PlaybackFailure::None || status.ended || (!videoImage && !opening))
+    around.lights = Mode::House;
+  else
+    around.lights = opening || status.playing || stickSeek.pausedForSeek() ? Mode::Playing : Mode::Paused;
+  around.leadInRemaining = player.leadInRemaining();
   if (around.shown && around.chosen == Environment::SteamVr) {  // its theatre look's
     const Mat4 screenTurn = roomSeats.screen().rotation();
     around.screenRight[0] = screenTurn.m[0];
@@ -275,22 +285,12 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     around.screenAhead[0] = -screenTurn.m[8];
     around.screenAhead[1] = -screenTurn.m[10];
     around.capture = renderer.pictureGlowReadback(PictureGlow::kCaptureSize);
-  } else if (roomSeats.active()) {
-    // Dim while the film opens. No light from the previous picture.
-    const PlaybackStatus status = session.status();
-    using Mode = RoomLights::Mode;
-    const bool opening = pictureOpen && status.video && status.loading && !status.paused;
-    if (status.failure != PlaybackFailure::None || status.ended || (!videoImage && !opening))
-      around.room = Mode::House;
-    else
-      around.room = opening || status.playing || stickSeek.pausedForSeek() ? Mode::Playing : Mode::Paused;
-    around.leadInRemaining = player.leadInRemaining();
-    if (around.shown && videoImage && *around.room != Mode::House) {
-      around.capture = renderer.pictureGlowReadback(PictureGlow::kRoomSize);
-      const ScreenPlacement& mount = roomSeats.screen();
-      const ScreenSurface picture = shownSurface(mount, shownPart);
-      around.relativeAspect = (picture.width() * mount.size.height) / (picture.height() * mount.mountWidth);
-    }
+  } else if (around.shown && roomSeats.active() && videoImage && around.lights != Mode::House) {
+    // No light from the previous picture.
+    around.capture = renderer.pictureGlowReadback(PictureGlow::kRoomSize);
+    const ScreenPlacement& mount = roomSeats.screen();
+    const ScreenSurface picture = shownSurface(mount, shownPart);
+    around.relativeAspect = (picture.width() * mount.size.height) / (picture.height() * mount.mountWidth);
   }
   surroundings.update(around);
   surroundings.addTo(scene);

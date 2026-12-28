@@ -53,11 +53,11 @@ void PictureBars::update(const Input& in) {
   if (probe.busy()) takeAnswers(in.now);
   switch (stage) {
     case Stage::Opening:
-      if (in.settled) settle(in.now, in.live);
+      if (in.settled) settle(in.live);
       break;
     case Stage::Waiting:
       // The format check goes first: the video may turn out not flat.
-      if (in.now >= checkAt && !in.formatPending && player.checkMayRead()) startCheck();
+      if (!in.formatPending && player.checkMayRead()) startCheck();
       break;
     case Stage::Checking:
     case Stage::NoAnswer:
@@ -80,7 +80,7 @@ void PictureBars::forget() {
   barsSince.reset();
 }
 
-void PictureBars::settle(double now, bool live) {
+void PictureBars::settle(bool live) {
   const BarsCheck& stored = running.video.barsCheck;
   if (stored.version == VideoCheck::kBarsVersion) {
     fromAnswer(stored);
@@ -90,7 +90,6 @@ void PictureBars::settle(double now, bool live) {
     stage = Stage::NoAnswer;
   } else {
     stage = Stage::Waiting;
-    checkAt = now + 2.0;  // as the format check: the first seconds are playback's
   }
 }
 

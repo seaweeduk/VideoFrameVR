@@ -86,6 +86,10 @@ class RunningVideo {
   // Passthrough on or off as asked, once the frame knows whether it is
   // `available` (the runtime blends, or key green stands in for it).
   void applyPassthroughToggle(bool available, Passthrough& passthrough);
+  // Before the user changes what passthrough shows: passthrough that came on
+  // by itself, with its key, is their choice from now on. Returns the parts
+  // to store with the change.
+  unsigned claimPassthrough();
   // The command, if it changes the running video's settings, Sharpen or
   // the flat screen's size; false for any other.
   bool handle(const MenuCommand& c, Passthrough& passthrough, bool pictureOpen);

@@ -125,9 +125,11 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
       }
       break;
     case Job::RemoveBackground:
-      // Where its switch shows: passthrough on, without the video's own mask.
+      // Where its switch shows: passthrough on, surround video without its own mask.
       if (!passthroughAvailable)
         say(said.noRoom);
+      else if (running.format.projection == Projection::Flat)
+        say(said.notForFlat);
       else if (!running.video.passthrough)
         say(said.needsPassthrough);
       else if (packedMask(running.currentFile, running.video) && maskFormat(running.format))
