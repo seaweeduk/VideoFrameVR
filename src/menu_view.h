@@ -193,7 +193,7 @@ struct MenuViewLayout {
   bool foveationAvailable = false;
   FoveationLevel foveation = FoveationLevel::High;
   bool showFoveation = false;
-  bool eyeTrackingClicks = true;  // Settings::eyeTrackingClicks
+  bool eyeTrackingClicks = false;  // Settings::eyeTrackingClicks
   int sharpBins = kDefaultSharpBins;
   bool foveationRing = kDefaultFoveationRing;
   int foveationOutside = 4;

@@ -63,7 +63,7 @@ SETTING(bool, deinterlace, "deinterlace", true, FalseIfZero{})
 SETTING_LINES(resolutionAndFoveationLines)
 // quick clicks on the menu and looks at it go to SteamVR's eye tracking,
 // which fits its own calibration to them (eye_evidence.h)
-SETTING(bool, eyeTrackingClicks, "eye_tracking_clicks", true, FalseIfZero{})
+SETTING(bool, eyeTrackingClicks, "eye_tracking_clicks", false, TrueIfOne{})
 SETTING_LINES(foveationShapeLines)
 // a frame that would look like the last one drawn is not drawn (frame_reuse.h)
 SETTING(bool, frameReuse, "frame_reuse", true, FalseIfZero{})
