@@ -204,6 +204,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.environments[8] = "汽车影院";
   s.environments[9] = "好莱坞山";
   s.environments[10] = "雪中小屋";
+  s.environments[11] = "空间站";
+  s.environments[12] = "树屋";
   s.recenterIn = "%d 秒后重置视角…";
   s.subtitleSize = "大小";
   s.subtitleRaise = "高度";

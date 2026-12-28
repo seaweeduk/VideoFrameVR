@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Compresses the atlas of a room from pack.py, with all its smaller copies,
-// into BC7 blocks. The same input always gives the same file. README.md has
-// the command.
+// into BC7 blocks, then packs the complete room. README.md has the command.
 
 #include <algorithm>
 #include <climits>
@@ -14,6 +13,8 @@
 #include <fstream>
 #include <iterator>
 #include <vector>
+
+bool packRoom(std::vector<char>& room);
 
 namespace {
 
@@ -346,20 +347,8 @@ Image half(const Image& from) {
 
 }  // namespace
 
-int main(int argc, char** argv) {
-  if (argc != 3) {
-    std::fprintf(stderr, "Usage: compress FROM.room TO.room\n");
-    return 2;
-  }
-  std::ifstream in(argv[1], std::ios::binary);
-  std::vector<char> room((std::istreambuf_iterator<char>(in)), {});
-  uint32_t size[2]{};
-  if (room.size() > 24) std::memcpy(size, &room[16], sizeof(size));
+static void encodeAtlas(std::vector<char>& room, const uint32_t size[2]) {
   const size_t pixels = size_t(size[0]) * size[1] * 4;
-  if (!pixels || room.size() < 24 + pixels || std::memcmp(room.data(), "VRR4", 4)) {
-    std::fprintf(stderr, "%s isn't a room from pack.py\n", argv[1]);
-    return 1;
-  }
   Image image{int(size[0]), int(size[1]), {room.end() - pixels, room.end()}};
   room.resize(room.size() - pixels);
   std::memcpy(room.data(), "VRR5", 4);
@@ -382,9 +371,46 @@ int main(int argc, char** argv) {
     if (image.width == 1 && image.height == 1) break;
     image = half(image);
   }
-  std::ofstream out(argv[2], std::ios::binary);
+}
+
+int main(int argc, char** argv) {
+  const bool check = argc == 4 && !std::strcmp(argv[1], "--check");
+  if (!check && argc != 3) {
+    std::fprintf(stderr, "Usage: compress-room [--check] FROM.room TO.room\n");
+    return 2;
+  }
+  const char* from = argv[argc - 2];
+  const char* to = argv[argc - 1];
+  std::ifstream in(from, std::ios::binary);
+  std::vector<char> room((std::istreambuf_iterator<char>(in)), {});
+  const size_t raw = room.size();
+  if (raw >= 24 && !std::memcmp(room.data(), "VRR4", 4)) {
+    uint32_t size[2];
+    std::memcpy(size, &room[16], sizeof(size));
+    if (!size[0] || !size[1] || size[0] > 4096 || size[1] > 4096 ||
+        raw < 24 + size[0] * size[1] * 4) {
+      std::fprintf(stderr, "Invalid atlas in %s\n", from);
+      return 1;
+    }
+    encodeAtlas(room, size);
+  }
+  const size_t bc7 = room.size();
+  if (!packRoom(room)) {
+    std::fprintf(stderr, "Can't pack and verify %s. Expected a VRR4 or VRR5 room.\n", from);
+    return 1;
+  }
+  std::printf("%s: %zu bytes raw, %zu with BC7, %zu packed\n", to, raw, bc7, room.size());
+  if (check) {
+    std::ifstream packed(to, std::ios::binary);
+    if (!std::equal(room.begin(), room.end(), std::istreambuf_iterator<char>(packed), {})) {
+      std::fprintf(stderr, "%s doesn't match. Repack it from %s.\n", to, from);
+      return 1;
+    }
+    return 0;
+  }
+  std::ofstream out(to, std::ios::binary);
   if (!out.write(room.data(), std::streamsize(room.size())).flush()) {
-    std::fprintf(stderr, "Can't write %s\n", argv[2]);
+    std::fprintf(stderr, "Can't write %s\n", to);
     return 1;
   }
 }

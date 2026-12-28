@@ -32,6 +32,8 @@
 #include "shaders/key_distance.frag.h"
 #include "shaders/key_distance_tp10.frag.h"
 #include "shaders/key_reach.frag.h"
+#include "shaders/treehouse.frag.h"
+#include "shaders/treehouse.vert.h"
 #include "shaders/lodge.frag.h"
 #include "shaders/lodge.vert.h"
 #include "shaders/lodge_night.frag.h"
@@ -47,6 +49,10 @@
 #include "shaders/room.frag.h"
 #include "shaders/room_clear.frag.h"
 #include "shaders/room.vert.h"
+#include "shaders/station.frag.h"
+#include "shaders/station.vert.h"
+#include "shaders/station_sky.vert.h"
+#include "shaders/station_sky.frag.h"
 #include "shaders/screen.frag.h"
 #include "shaders/screen.vert.h"
 #include "shaders/screen_sharpen.frag.h"
@@ -153,6 +159,14 @@ constexpr VkPrimitiveTopology kTriangles = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 constexpr VkPrimitiveTopology kStrip = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
 constexpr bool kOpaque = false, kBlended = true;
 
+// Surface ids in treehouse.glsl.
+enum class Surface { Solid, Deck, Edges, Sky };
+enum class Lighting { Fade, Dark, Lit };
+constexpr Pipelines::Desc treehouse(Surface surface, Lighting light = Lighting::Fade) {
+  return {kSpirv_treehouse_vert, kSpirv_treehouse_frag, kTriangles, surface == Surface::Edges,
+          Constants{}.set(0, static_cast<int>(surface)).set(1, static_cast<int>(light)), Pipelines::Target::RoomMesh};
+}
+
 // The colour key's mask from its distances (keyReach()).
 constexpr Pipelines::Desc kKeyReach{kSpirv_fullscreen_vert, kSpirv_key_reach_frag, kTriangles,
                                     kOpaque};
@@ -230,6 +244,10 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
     {kAfterglowHorizon, "afterglow horizon",
      {kSpirv_background_vert, kSpirv_afterglow_horizon_frag, kTriangles, kOpaque}},
     {kRoom, "room", {kSpirv_room_vert, kSpirv_room_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
+    {kStation, "Space station",
+     {kSpirv_station_vert, kSpirv_station_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
+    {kStationSky, "Space station's sky",
+     {kSpirv_station_sky_vert, kSpirv_station_sky_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
     {kHills, "Hollywood Hills",
      {kSpirv_hills_vert, kSpirv_hills_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
     {kHillsNight, "Hollywood Hills at night",
@@ -242,6 +260,16 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
      {kSpirv_lodge_night_vert, kSpirv_lodge_night_frag, kTriangles, kBlended, {}, Target::RoomMesh}},
     {kSnowfall, "snowfall",
      {kSpirv_snowfall_vert, kSpirv_snowfall_frag, kTriangles, kBlended, {}, Target::RoomReadOnly}},
+    {kTreehouse, "Treehouse", treehouse(Surface::Solid)},
+    {kTreehouseDeck, "Treehouse's deck", treehouse(Surface::Deck)},
+    {kTreehouseEdges, "Treehouse's edges", treehouse(Surface::Edges)},
+    {kTreehouseDark, "Treehouse at night", treehouse(Surface::Solid, Lighting::Dark)},
+    {kTreehouseDarkDeck, "Treehouse's deck at night", treehouse(Surface::Deck, Lighting::Dark)},
+    {kTreehouseDarkEdges, "Treehouse's edges at night", treehouse(Surface::Edges, Lighting::Dark)},
+    {kTreehouseDarkSky, "Treehouse's night sky", treehouse(Surface::Sky, Lighting::Dark)},
+    {kTreehouseLit, "Treehouse in daylight", treehouse(Surface::Solid, Lighting::Lit)},
+    {kTreehouseLitDeck, "Treehouse's deck in daylight", treehouse(Surface::Deck, Lighting::Lit)},
+    {kTreehouseLitEdges, "Treehouse's edges in daylight", treehouse(Surface::Edges, Lighting::Lit)},
 };
 
 // The one-tap HDR pipelines always apply the colour balance, as the
@@ -756,6 +784,7 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   const VkSpecializationInfo specialization{constants.count, entries,
                                             constants.count * sizeof(int32_t), constants.values};
   if (constants.count) stages[1].pSpecializationInfo = &specialization;
+  if (desc.vertex.code == kSpirv_treehouse_vert) stages[0].pSpecializationInfo = &specialization;
 
   // Only a room reads a mesh. All other draws generate their vertices.
   const bool mesh = desc.target == Target::RoomMesh;

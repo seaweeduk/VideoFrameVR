@@ -6,8 +6,11 @@
 #include "environment.h"
 #include "eye_state.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <memory>
 #include <vector>
 
 // JPEG previews in menu order. Reading them never unpacks a room.
@@ -36,7 +39,7 @@ struct RoomVertex {
   uint8_t weights[4];  // house, accents, total spill, finish (0 matte, 1-254 rounded, 255 planar)
   uint8_t zones[2][4];  // share of spill from each screen region, top row first
   uint8_t tint[4];  // diffuse RGB and highlight strength (planar: X bit, 2 finish bits, 5 sqrt strength bits)
-  // Hollywood Hills and Snow Lodge have shaders and a layout of their own.
+  // Rooms with parts have shaders and a layout of their own.
 };
 
 // Centred on the room's -Z axis. Metres from the room origin,
@@ -48,16 +51,50 @@ struct RoomScreen {
 struct RoomAsset {
   RoomScreen screen;
   std::vector<RoomSeat> seats;
-  std::vector<RoomVertex> vertices;
+  std::shared_ptr<RoomVertex[]> vertices;
+  size_t vertexCount = 0;
   std::vector<uint32_t> indices;
+  uint32_t firstIndex = 0;
+  // Treehouse shares the vertices and atlas between two seating positions.
+  std::unique_ptr<RoomAsset> bed;
+  // Drawing only. Clearance and frame reuse always use the full seat mesh.
+  std::unique_ptr<RoomAsset> seated;
+  const RoomAsset& forEye(const RoomSeat* seat, Vec3 eye) const {
+    return seated && seat && length(eye - seat->eye) <= 0.11f ? *seated : *this;
+  }
 
-  // Hollywood Hills and Snow Lodge, in drawing order.
+  std::array<const RoomAsset*, 4> meshes() const {
+    return {this, bed.get(), seated.get(), bed ? bed->seated.get() : nullptr};
+  }
+  size_t indexBytes() const {
+    size_t count = 0;
+    for (const auto* mesh : meshes())
+      if (mesh) count += mesh->indices.size();
+    return count * sizeof(uint32_t);
+  }
+  void copyIndices(uint8_t* dest) const {
+    for (const auto* mesh : meshes()) {
+      if (!mesh) continue;
+      std::memcpy(dest + mesh->firstIndex * sizeof(uint32_t), mesh->indices.data(),
+                  mesh->indices.size() * sizeof(uint32_t));
+    }
+  }
+
+  // Rooms with several materials, in drawing order.
   struct Part {
     uint32_t first, end;
-    enum Kind { kSnow, kSolid, kNight } kind;
+    enum Kind { kDetail, kSolid, kNight } kind;
     bool distant;  // travels with the eye
   };
   std::vector<Part> parts;
+  uint32_t skyIndices = 0;  // unlit sky at the end of Treehouse's solid part
+  // Treehouse outlines open in the vertex shader. Each component moves by
+  // at most 127.5 / 63 * 0.00076 times the distance to the eye.
+  static constexpr float kOutlineOffset = 0.0016f;
+  bool hasOutlines = false;
+  bool outline(size_t first) const {
+    return hasOutlines && vertices[indices[first]].tint[3] == 253;
+  }
 
   // Baked sRGB, linear screen response in alpha. BC7 blocks in the packed
   // file, each smaller copy after the larger one.
@@ -66,20 +103,22 @@ struct RoomAsset {
     size_t offset;
   };
   std::vector<Level> levels;
-  const uint8_t* atlas;
-  size_t atlasBytes;
+  const uint8_t* atlas = nullptr;
+  size_t packedAtlasBytes = 0;
+  size_t atlasBytes = 0;
 
   // Boxes around runs of triangles, in index order.
   struct Bounds {
     Vec3 low, high;
   };
   std::vector<Bounds> batches;
+  Bounds batchBounds(size_t batch, Vec3 eye) const;
   // The next run of indices from `at` that may be in view, up to `end`.
   // Empty once there are none.
   struct Run {
     uint32_t first, count;
   };
-  Run visibleRun(const Mat4& clipFromRoom, uint32_t at, uint32_t end) const;
+  Run visibleRun(const Mat4& clipFromRoom, Vec3 eye, uint32_t at, uint32_t end) const;
 
   // A lower bound on the distance to any surface, including behind the head.
   float clearance(Vec3 eyeInRoom) const;
@@ -88,6 +127,7 @@ struct RoomAsset {
 
 // Every mesh has at least one eye point. Null for environments without a mesh.
 const RoomAsset* roomAsset(Environment environment);
+const RoomAsset* roomMesh(Environment environment, const RoomSeat* seat);
 
 // One eye's bound on parallax in the visible part of the room. Shared by
 // nearby views, never tied to the seat or its nominal eye height.

@@ -116,6 +116,7 @@ bool FrameLoop::runFrame() {
     // frees the video's images, a new file is loading): choose it again.
     choosePicture();
     scene.floor = roomSeats.floor(xr.floor(), xr.floorMoves());
+    scene.seat = roomSeats.seat();
     sound.listen({session.flatVideo(), headValid, headPos, headRot, roomSeats.screen(), shownPart,
                   roomSeats.environment(), roomSeats.seat(), scene.floor.origin.y,
                   scene.environment != Environment::None}, running.video);

@@ -204,6 +204,8 @@ Strings japaneseStrings(const Strings& english) {
   s.environments[8] = "ドライブインシアター";
   s.environments[9] = "ハリウッド・ヒルズ";
   s.environments[10] = "雪のロッジ";
+  s.environments[11] = "宇宙ステーション";
+  s.environments[12] = "ツリーハウス";
   s.recenterIn = "%d秒後に正面を設定…";
   s.subtitleSize = "サイズ";
   s.subtitleRaise = "高さ";

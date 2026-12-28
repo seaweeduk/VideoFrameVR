@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "platform.h"
 #include "room_asset.h"
+#include "room_storage.h"
 
 #include <algorithm>
 #include <array>
@@ -29,6 +31,8 @@
 EMBED_ROOM(driveInRoom, "drive_in.room");
 EMBED_ROOM(hillsRoom, "hills.room");
 EMBED_ROOM(lodgeRoom, "lodge.room");
+EMBED_ROOM(stationRoom, "station.room");
+EMBED_ROOM(treehouseRoom, "treehouse.room");
 EMBED_ROOM(grandCinemaRoom, "grand_cinema.room");
 EMBED_ROOM(screeningRoom, "screening.room");
 EMBED_ROOM(cinemaRoom, "cinema.room");
@@ -43,6 +47,8 @@ EMBED_ROOM(grandCard, "cards/grand.jpg");
 EMBED_ROOM(driveCard, "cards/drive.jpg");
 EMBED_ROOM(hillsCard, "cards/hills.jpg");
 EMBED_ROOM(lodgeCard, "cards/lodge.jpg");
+EMBED_ROOM(stationCard, "cards/station.jpg");
+EMBED_ROOM(treehouseCard, "cards/treehouse.jpg");
 #undef EMBED_ROOM
 
 const EnvironmentCard kEnvironmentCards[] = {
@@ -57,6 +63,8 @@ const EnvironmentCard kEnvironmentCards[] = {
     {Environment::DriveIn, driveCard, driveCardSize},
     {Environment::Hills, hillsCard, hillsCardSize},
     {Environment::SnowLodge, lodgeCard, lodgeCardSize},
+    {Environment::SpaceStation, stationCard, stationCardSize},
+    {Environment::Treehouse, treehouseCard, treehouseCardSize},
 };
 static_assert(std::size(kEnvironmentCards) == kEnvironmentCount);
 
@@ -155,25 +163,31 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
   }
   std::memcpy(&h, data, sizeof(h));
   const size_t markerRow = sizeof(Vec3) * h.seats;
-  const size_t vertexBytes = sizeof(RoomVertex) * h.vertices;
-  const size_t indexBytes = sizeof(uint32_t) * h.indices;
-  RoomAsset room;
-  layOutAtlas(room, h.width, h.height);
-  if (std::memcmp(h.magic, "VRR5", 4) || !h.seats || !h.vertices || !h.indices ||
-      !h.width || !h.height || h.width > 4096 || h.height > 4096 ||
-      h.seats > size / markerRow ||
-      sizeof(h) + h.seats * (sizeof(Seat) + markerRow) + vertexBytes + indexBytes + room.atlasBytes != size) {
+  const size_t headerBytes = sizeof(h) + h.seats * (sizeof(Seat) + markerRow);
+  if (std::memcmp(h.magic, "VRP1", 4) || !h.seats || !h.vertices || !h.indices || h.indices % 3 ||
+      !h.width || !h.height || h.width > 16384 || h.height > 16384 ||
+      h.seats > size / markerRow || headerBytes > size) {
     std::fprintf(stderr, "Invalid room (%zu bytes, %u seats, %u vertices, %u indices, %ux%u)\n",
                  size, h.seats, h.vertices, h.indices, h.width, h.height);
     return {};
   }
 
+  RoomAsset room;
+  if (!readPackedMesh(room, data, size, headerBytes, h.vertices, h.indices)) {
+    std::fprintf(stderr, "Invalid compressed room mesh (%zu bytes)\n", size);
+    return {};
+  }
+  layOutAtlas(room, h.width, h.height);
   room.screen = screen;
   data += sizeof(h);
   room.seats.reserve(h.seats);
   for (uint32_t i = 0; i < h.seats; ++i) {
     Seat seat;
     std::memcpy(&seat, data, sizeof(seat));
+    if (!std::memchr(seat.id, 0, sizeof seat.id)) {
+      std::fprintf(stderr, "Invalid room seat ID\n");
+      return {};
+    }
     room.seats.push_back({reinterpret_cast<const char*>(data), seat.eye, seat.target,
                           seat.halfExtent, seat.radius, seat.forwardRadius, {}});
     data += sizeof(seat);
@@ -184,36 +198,41 @@ RoomAsset unpack(const uint8_t* data, size_t size, RoomScreen screen) {
     std::memcpy(from.markers.data(), data, markerRow);
     data += markerRow;
   }
-  room.vertices.resize(h.vertices);
-  std::memcpy(room.vertices.data(), data, vertexBytes);
-  data += vertexBytes;
-  room.indices.resize(h.indices);
-  std::memcpy(room.indices.data(), data, indexBytes);
-  if (h.indices % 3 || *std::max_element(room.indices.begin(), room.indices.end()) >= h.vertices) {
-    std::fprintf(stderr, "Invalid room triangles\n");
-    return {};
-  }
-  room.atlas = data + indexBytes;
   return room;
 }
 
-// Each kind of triangle must be in one run, in the order of Part::Kind.
-RoomAsset withParts(RoomAsset room, bool lodge) {
+// Treehouse can have solid furniture in front of the boards. After that
+// each kind must be in one run, in the order of Part::Kind.
+RoomAsset withParts(RoomAsset room, Environment environment) {
   using Part = RoomAsset::Part;
+  if (room.bed) {
+    *room.bed = batched(withParts(std::move(*room.bed), environment));
+    if (room.bed->indices.empty()) return {};
+  }
+  room.hasOutlines = environment == Environment::Treehouse;
+  const auto sky = [&](uint32_t index) {
+    const auto& vertex = room.vertices[room.indices[index]];
+    constexpr uint8_t dark[2][4]{};
+    return vertex.tint[3] == 5 && !std::memcmp(vertex.zones, dark, sizeof dark);
+  };
   for (uint32_t i = 0; i < room.indices.size(); i += 3) {
     const RoomVertex& v = room.vertices[room.indices[i]];
     const uint8_t finish = v.tint[3];
-    const bool night = finish > 250, distant = night && v.zones[0][0] > 127;
-    const Part::Kind kind = night                   ? Part::kNight
-                            : lodge && finish == 16 ? Part::kSnow
-                                                    : Part::kSolid;
+    const bool night = finish > 250, distant = night && environment != Environment::Treehouse && v.zones[0][0] > 127;
+    const bool detail = environment == Environment::SpaceStation ? finish < 8
+        : (environment == Environment::SnowLodge || environment == Environment::Treehouse) && finish == 16;
+    const Part::Kind kind = night ? Part::kNight : detail ? Part::kDetail : Part::kSolid;
+    if (environment == Environment::Treehouse && !night)
+      room.skyIndices = !detail && sky(i) && sky(i + 1) && sky(i + 2) ? room.skyIndices + 3 : 0;
     if (!room.parts.empty()) {
       Part& last = room.parts.back();
       if (kind == last.kind && distant == last.distant) {
         last.end = i + 3;
         continue;
       }
-      if (kind < last.kind || (kind == last.kind && distant)) {
+      const bool afterFurniture = environment == Environment::Treehouse && last.first == 0 &&
+                                  last.kind == Part::kSolid && detail;
+      if ((kind < last.kind && !afterFurniture) || (kind == last.kind && distant)) {
         std::fprintf(stderr, "Invalid room triangles\n");
         return {};
       }
@@ -223,17 +242,72 @@ RoomAsset withParts(RoomAsset room, bool lodge) {
   return room;
 }
 
+RoomAsset treehouse(const uint8_t* data, size_t size, RoomScreen screen) {
+  auto room = unpack(data, size, screen);
+  std::vector<uint8_t> masks;
+  if (room.seats.size() != 2 || std::strcmp(room.seats[0].id, "nest") ||
+      std::strcmp(room.seats[1].id, "bed") || !readSeatMesh(room, masks)) {
+    std::fprintf(stderr, "Invalid Treehouse seats or triangle masks\n");
+    return {};
+  }
+  room = batched(withParts(std::move(room), Environment::Treehouse));
+  if (!room.bed || !kStandaloneHeadset) return room;
+
+  const uint8_t* mask = masks.data();
+  size_t offset = room.indices.size() + room.bed->indices.size();
+  for (RoomAsset* seat : {&room, room.bed.get()}) {
+    RoomAsset mesh{};
+    mesh.screen = room.screen;
+    mesh.vertices = room.vertices;
+    mesh.vertexCount = room.vertexCount;
+    mesh.firstIndex = static_cast<uint32_t>(offset);
+    mesh.indices.reserve(seat->indices.size());
+    for (size_t t = 0; t < seat->indices.size() / 3; ++t) {
+      if (mask[t / 8] & (1u << (t % 8))) continue;
+      const auto first = seat->indices.begin() + 3 * t;
+      mesh.indices.insert(mesh.indices.end(), first, first + 3);
+    }
+    if (mesh.indices.empty()) return {};
+    mesh.indices.shrink_to_fit();
+    offset += mesh.indices.size();
+    mask += roomMaskBytes(seat->indices.size());
+    seat->seated = std::make_unique<RoomAsset>(batched(withParts(std::move(mesh), Environment::Treehouse)));
+    if (seat->seated->parts.size() != seat->parts.size()) return {};
+  }
+  return room;
+}
+
 }  // namespace
 
+const RoomAsset* roomMesh(Environment environment, const RoomSeat* seat) {
+  const RoomAsset* room = roomAsset(environment);
+  return room && room->bed && seat == &room->seats[1] ? room->bed.get() : room;
+}
+
 const RoomAsset* roomAsset(Environment environment) {
+  if (environment == Environment::SpaceStation) {
+    constexpr RoomScreen screen{3.9f, 2.19375f, 4.0f, 1.53f, 0.0f};
+    static const RoomAsset room = [] {
+      RoomAsset r = batched(withParts(unpack(stationRoom, stationRoomSize, screen), Environment::SpaceStation));
+      // Smaller copies of the atlas mix neighbours into the window's trim.
+      r.levels.resize(4);
+      return r;
+    }();
+    return room.seats.empty() ? nullptr : &room;
+  }
   if (environment == Environment::Hills) {
     constexpr RoomScreen screen{3.8f, 2.1375f, 3.8f, 1.22f, 0.0f};
-    static const RoomAsset room = batched(withParts(unpack(hillsRoom, hillsRoomSize, screen), false));
+    static const RoomAsset room = batched(withParts(unpack(hillsRoom, hillsRoomSize, screen), environment));
     return room.seats.empty() ? nullptr : &room;
   }
   if (environment == Environment::SnowLodge) {
     constexpr RoomScreen screen{12.0f, 6.75f, 12.5f, 2.26f, 0.0f};
-    static const RoomAsset room = batched(withParts(unpack(lodgeRoom, lodgeRoomSize, screen), true));
+    static const RoomAsset room = batched(withParts(unpack(lodgeRoom, lodgeRoomSize, screen), environment));
+    return room.seats.empty() ? nullptr : &room;
+  }
+  if (environment == Environment::Treehouse) {
+    constexpr RoomScreen screen{10.73f, 6.036f, 11.0f, 0.914f, 0.0f};
+    static const RoomAsset room = treehouse(treehouseRoom, treehouseRoomSize, screen);
     return room.seats.empty() ? nullptr : &room;
   }
   if (environment == Environment::DriveIn) {
@@ -264,7 +338,18 @@ const RoomAsset* roomAsset(Environment environment) {
   return nullptr;
 }
 
-RoomAsset::Run RoomAsset::visibleRun(const Mat4& clip, uint32_t at, uint32_t end) const {
+RoomAsset::Bounds RoomAsset::batchBounds(size_t batch, Vec3 eye) const {
+  const Bounds& box = batches[batch];
+  if (!hasOutlines || (batch + 1) * kBatch <= parts.back().first) return box;
+  const Vec3 a = box.low - eye, b = box.high - eye;
+  const Vec3 far{std::max(std::abs(a.x), std::abs(b.x)), std::max(std::abs(a.y), std::abs(b.y)),
+                 std::max(std::abs(a.z), std::abs(b.z))};
+  const float pad = kOutlineOffset * (length(far) + kEyeTravel);
+  const Vec3 margin{pad, pad, pad};
+  return {box.low - margin, box.high + margin};
+}
+
+RoomAsset::Run RoomAsset::visibleRun(const Mat4& clip, Vec3 eye, uint32_t at, uint32_t end) const {
   // Each side of the frustum is w +/- x or w +/- y in clip space.
   // Reject only if even the most favourable corner is outside one plane.
   const auto plane = [&](int row, float sign) {
@@ -273,8 +358,9 @@ RoomAsset::Run RoomAsset::visibleRun(const Mat4& clip, uint32_t at, uint32_t end
   };
   const auto sides = {plane(0, 1), plane(0, -1), plane(1, 1), plane(1, -1)};
   const auto visible = [&](size_t batch) {
+    const Bounds box = batchBounds(batch, eye);
     return std::none_of(sides.begin(), sides.end(), [&](const auto& p) {
-      const auto& [lo, hi] = batches[batch];
+      const auto& [lo, hi] = box;
       return p[0] * (p[0] < 0 ? lo.x : hi.x) + p[1] * (p[1] < 0 ? lo.y : hi.y) +
                  p[2] * (p[2] < 0 ? lo.z : hi.z) + p[3] < -0.001f;
     });
@@ -361,8 +447,15 @@ void RoomClearance::consider(size_t first) {
   RoomAsset::Bounds box{p[0], p[0]};
   include(box, p[1]);
   include(box, p[2]);
+  const bool outline = room_->outline(first);
+  if (outline) {
+    const float pad = RoomAsset::kOutlineOffset * (std::max(length(p[0]), length(p[1])) + kEyeTravel);
+    const Vec3 margin{pad, pad, pad};
+    box = {box.low - margin, box.high + margin};
+  }
   if (distanceSquared(box, {}) >= searchSquared_) return;
   for (Vec3 side : sides_) {
+    if (outline) break;  // clipping the centreline could discard the visible edge
     float d[3];
     int inside = -1;
     for (int i = 0; i < 3; ++i) {
@@ -400,7 +493,7 @@ void RoomClearance::advance() {
   int budget = 12;
   while (next_ < stop && budget) {
     const size_t first = next_ * kBatch;
-    const auto& box = room.batches[next_++];
+    const auto box = room.batchBounds(next_++, centre_);
     if (distanceSquared(box, centre_) >= searchSquared_) continue;
     const auto outside = [&](Vec3 n) {
       const Vec3 far{n.x < 0 ? box.low.x : box.high.x, n.y < 0 ? box.low.y : box.high.y,

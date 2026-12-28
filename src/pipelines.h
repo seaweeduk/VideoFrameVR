@@ -58,12 +58,24 @@ class Pipelines {
     kAfterglowLight,  // the picture's light over Afterglow (afterglow_light.vert)
     kAfterglowHorizon,  // Afterglow's horizon alone, with a picture open (afterglow_horizon.frag)
     kRoom,            // a baked mesh, with depth
+    kStation,         // the cabin of Space station
+    kStationSky,      // the Earth and the stars outside it
     kHills,           // the house in Hollywood Hills
     kHillsNight,      // everything outside it
     kSnowLodge,       // the porch and the clearing in Snow Lodge
     kSnowLodgeSnow,
     kSnowLodgeNight,  // everything around it
     kSnowfall,        // its falling snow
+    kTreehouse,       // Treehouse
+    kTreehouseDeck,   // its deck, which mirrors the film
+    kTreehouseEdges,  // leaves, ropes and outlines, drawn over the rest
+    kTreehouseDark,
+    kTreehouseDarkDeck,
+    kTreehouseDarkEdges,
+    kTreehouseDarkSky,
+    kTreehouseLit,
+    kTreehouseLitDeck,
+    kTreehouseLitEdges,
     kCount
   };
   // The video's pipeline: the surround or the flat screen, with the mask
@@ -117,7 +129,7 @@ class Pipelines {
     const uint32_t* code;
     size_t bytes;
   };
-  // A fragment shader's specialization constants 0..count-1, 32 bits each.
+  // Shader specialization constants 0..count-1, 32 bits each.
   struct Constants {
     int32_t values[kMaxConstants] = {};
     uint32_t count = 0;
@@ -144,7 +156,7 @@ class Pipelines {
     Shader fragment;
     VkPrimitiveTopology topology;
     bool blend;  // premultiplied alpha, colour and alpha alike
-    Constants constants = {};  // the fragment shader's; none: its defaults, without a map
+    Constants constants = {};  // fragment stage, and Treehouse's vertex stage
     Target target = Target::Scene;
   };
 

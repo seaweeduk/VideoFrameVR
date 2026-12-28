@@ -18,6 +18,7 @@ pkg_check_modules(PANGOCAIRO REQUIRED IMPORTED_TARGET pangocairo)
 pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
 pkg_check_modules(CRYPTO REQUIRED IMPORTED_TARGET libcrypto>=3.0)
 pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
+pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd>=1.4)
 pkg_check_modules(RELAY_TLS REQUIRED IMPORTED_TARGET openssl>=3.0)
 pkg_check_modules(PIXBUF REQUIRED IMPORTED_TARGET gdk-pixbuf-2.0)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
@@ -42,11 +43,20 @@ set(room_dir "${CMAKE_CURRENT_SOURCE_DIR}/packaging/rooms")
 set(room_files
   "${room_dir}/hills.room"
   "${room_dir}/lodge.room"
+  "${room_dir}/station.room"
+  "${room_dir}/treehouse.room"
   "${room_dir}/drive_in.room"
   "${room_dir}/grand_cinema.room"
   "${room_dir}/screening.room"
   "${room_dir}/cinema.room"
   "${room_dir}/independent_cinema.room")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${room_files})
+foreach(room IN LISTS room_files)
+  file(READ "${room}" magic LIMIT 4 HEX)
+  if(NOT magic STREQUAL "56525031") # VRP1
+    message(FATAL_ERROR "Run compress-room on ${room} before building (packaging/rooms/README.md)")
+  endif()
+endforeach()
 file(GLOB room_cards CONFIGURE_DEPENDS "${room_dir}/cards/*.jpg")
 set_source_files_properties(src/room_asset.cpp PROPERTIES
   OBJECT_DEPENDS "${room_files};${room_cards}"
@@ -144,6 +154,7 @@ add_executable(videoframevr
   src/image_readback.cpp
   src/aurora.cpp
   src/room_asset.cpp
+  src/room_storage.cpp
   src/room_colour.cpp
   src/room_lights.cpp
   src/room_occlusion.cpp
@@ -533,6 +544,10 @@ foreach(shader IN ITEMS
     sky.frag
     room_clear.frag
     room.vert
+    station.vert
+    station.frag
+    station_sky.vert
+    station_sky.frag
     room.frag
     hills.vert
     hills.frag
@@ -542,6 +557,8 @@ foreach(shader IN ITEMS
     lodge_night.frag
     hills_night.vert
     hills_night.frag
+    treehouse.vert
+    treehouse.frag
     snowfall.vert
     snowfall.frag
     surround.vert
@@ -717,6 +734,7 @@ target_link_libraries(videoframevr PRIVATE
   PkgConfig::CURL
   PkgConfig::CRYPTO
   PkgConfig::ZLIB
+  PkgConfig::ZSTD
   PkgConfig::PIXBUF
   PkgConfig::GIO
   PkgConfig::FFMPEG

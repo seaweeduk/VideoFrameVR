@@ -204,6 +204,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.environments[8] = "Cine drive-in";
   s.environments[9] = "Hollywood Hills";
   s.environments[10] = "Chalé na neve";
+  s.environments[11] = "Estação espacial";
+  s.environments[12] = "Casa na árvore";
   s.recenterIn = "Centralizando em %d …";
   s.subtitleSize = "Tamanho";
   s.subtitleRaise = "Altura";

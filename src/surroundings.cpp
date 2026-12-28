@@ -19,7 +19,8 @@ void Surroundings::update(const Input& in) {
   aurora_.seconds = in.now;
   // Afterglow's capture is for its horizon.
   lights_.update(in.lights, in.now, shown_ == Environment::Afterglow ? ImageReadback::Pixels{} : in.capture,
-                 in.relativeAspect, in.leadInRemaining, shown_ == Environment::SnowLodge);
+                 in.relativeAspect, in.leadInRemaining,
+                 shown_ == Environment::SnowLodge || shown_ == Environment::Treehouse);
   updateSnow(in.now);
   updateAfterglow(in);
   // SteamVR's theatre: while a picture is open.

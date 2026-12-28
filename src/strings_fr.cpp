@@ -204,6 +204,8 @@ Strings frenchStrings(const Strings& english) {
   s.environments[8] = "Drive-in";
   s.environments[9] = "Hollywood Hills";
   s.environments[10] = "Chalet enneigé";
+  s.environments[11] = "Station spatiale";
+  s.environments[12] = "Cabane dans les arbres";
   s.recenterIn = "Recentrage dans %d …";
   s.subtitleSize = "Taille";
   s.subtitleRaise = "Hauteur";

@@ -24,6 +24,22 @@ Snow Lodge (`lodge.room`) has five seats on and before the porch of a cabin,
 facing a 12 × 6.75 m screen in a snowy clearing. Most of its materials come from
 Poly Haven and ambientCG too, under CC0. It has shaders of its own.
 
+Space station (`station.room`) has three seats in a cabin above the Earth, facing
+a 3.9 m wide screen in front of the window. The cabin is original VideoFrameVR
+artwork. The Earth is made from NASA's public domain imagery: Suomi NPP VIIRS
+corrected reflectance from [GIBS](https://gibs.earthdata.nasa.gov/)
+and [Black Marble 2016](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg)
+by Joshua Stevens, NASA Earth Observatory. It has shaders of its own.
+
+Treehouse (`treehouse.room`) has a seat on the deck (`nest`) and a bed
+in the hut (`bed`), facing a 10.73 × 6.036 m screen. All of it is original
+VideoFrameVR artwork. It has shaders of its own. Both seats share the
+vertices and one atlas with daylight and film views. Its `VRR5` export
+ends with `BED1`, the bed's index count and indices, then a hidden-triangle
+mask per seat (deck first, low bit first), their combined byte count and
+`HID1`. Run `compress-room` on that export. It puts the additional index
+list and both masks in a second mesh frame before the `VRP1` atlas.
+
 ## Export a room
 
 1. Work in metres. Centre the default seat at X = 0. Set each seat's
@@ -104,15 +120,24 @@ Poly Haven and ambientCG too, under CC0. It has shaders of its own.
    ring positions after the seats, one row per viewer in seat order.
    Drive-in uses the cushion for the two rings inside the centre car and
    a higher sightline over the doors when pointing in from outside.
-5. Compress its atlas. This writes the file the app reads:
+5. Compress the atlas and pack the room. This writes the file the app reads:
 
    ```sh
-   g++ -O3 -ffp-contract=off -fopenmp packaging/rooms/compress.cpp -o /tmp/compress-room &&
+   g++ -std=c++17 -O3 -ffp-contract=off -fopenmp packaging/rooms/compress.cpp \
+     packaging/rooms/storage.cpp src/room_storage.cpp -lzstd -lz -o /tmp/compress-room &&
      /tmp/compress-room path/to/name.room packaging/rooms/name.room
    ```
 
-   The same input always gives the same file. Keep the one from step 4: later
-   changes start from it, never from a compressed one.
+   Start later edits from the file from step 4. The compressor also accepts an older
+   `VRR5` file with an existing BC7 atlas and skips encoding in that case.
+   It prints the sizes and checks every vertex, index and BC7 block against
+   the app's reader before writing a `VRP1` file. To verify the result
+   without overwriting it, use the same compiler and zstd version (1.6.0
+   for the current files):
+
+   ```sh
+   /tmp/compress-room --check path/to/name.room packaging/rooms/name.room
+   ```
 6. Add the compressed file to `room_files` in `CMakeLists.txt`, embed it with
    `EMBED_ROOM` in `src/room_asset.cpp` and register it in `roomAsset`.
    Give it a `RoomScreen`: width, height, distance down -Z,

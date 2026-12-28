@@ -75,7 +75,8 @@ void RoomLights::change(Mode mode, double now) {
       break;
     case Mode::Paused:
       // Pausing early in the fade shouldn't turn the lights down further.
-      target_.house = mode_ == Mode::Playing ? std::max(from_, 0.28f) : 0.28f;
+      target_.house = RoomLightPush::kPausedHouse;
+      if (mode_ == Mode::Playing) target_.house = std::max(from_, target_.house);
       duration_ = 1.5;
       break;
   }

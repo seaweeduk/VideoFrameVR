@@ -1,8 +1,11 @@
 # SPDX-FileCopyrightText: VideoFrameVR contributors (https://github.com/seaweeduk/VideoFrameVR)
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Offline acoustic occlusion by furniture in a packed VRR5 room."""
+"""Offline acoustic occlusion by furniture in a packed room."""
 
+from array import array
+import ctypes
+from itertools import accumulate
 from math import cos, dist, floor, hypot, sin, sqrt
 from pathlib import Path
 import struct
@@ -12,17 +15,40 @@ _CELL = .25  # metres
 _MARGIN = .32  # ignore the speaker cabinet or upholstery at either endpoint
 
 
+def _mesh(data, vertices, indices):
+    # The audio bake needs only positions and indices.
+    # Use the SDK's native library, including on Python before 3.14.
+    length, = struct.unpack("<I4x", data.read(8))
+    size = vertices * 32 + indices * 4
+    if max(length, size) > 128 * 1024 * 1024:
+        raise ValueError("Room mesh too large")
+    zstd = ctypes.CDLL("libzstd.so.1")
+    zstd.ZSTD_decompress.restype = ctypes.c_size_t
+    frame = data.read(length)
+    buf = ctypes.create_string_buffer(size)
+    if length != len(frame) or zstd.ZSTD_decompress(buf, ctypes.c_size_t(size), frame, ctypes.c_size_t(length)) != size:
+        raise ValueError("Corrupt room mesh")
+    planes = memoryview(buf).cast("B")
+    xyz = bytearray(12 * vertices)
+    for j in range(12):
+        column = planes[j * vertices:(j + 1) * vertices]
+        xyz[j::12] = bytes(v & 255 for v in accumulate(column))
+    zigzag = bytearray(4 * indices)
+    for j in range(4):
+        offset = vertices * 32 + j * indices
+        zigzag[j::4] = planes[offset:offset + indices]
+    faces = array("I", accumulate((d >> 1) ^ -(d & 1) for d, in struct.iter_unpack("<I", zigzag)))
+    return struct.iter_unpack("<3f", xyz), faces.tobytes()
+
+
 def _triangles(path):
     with path.open("rb") as data:
         magic, count, vertices, indices, _, _ = struct.unpack("<4s5I", data.read(24))
-        if magic != b"VRR5" or not count or indices % 3:
+        if magic != b"VRP1" or not count or indices % 3:
             raise ValueError(f"Unknown room format: {path}")
         eyes = list(struct.iter_unpack("<32x3f32x", data.read(76 * count)))
         data.seek(12 * count * count, 1)  # seat markers
-        points = struct.iter_unpack("<3f20x", data.read(32 * vertices))
-        faces = data.read(4 * indices)
-        if len(faces) != 4 * indices:
-            raise ValueError(f"Incomplete room mesh: {path}")
+        points, faces = _mesh(data, vertices, indices)
 
     # Test the seating area only. The bake handles the shell and rake.
     # Include the car bonnets at the drive-in.

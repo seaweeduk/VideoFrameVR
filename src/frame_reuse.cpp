@@ -470,7 +470,7 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) {
     return Scene;
   if (scene.video && !same(*scene.video, *d.video)) return Scene;
   const bool floor = scene.environment == Environment::SteamVr;
-  const RoomAsset* room = roomAsset(scene.environment);
+  const RoomAsset* room = roomMesh(scene.environment, scene.seat);
   // Moved by a recenter, the app's or the runtime's.
   if (scene.environment != Environment::None &&
       (scene.floor.localToRoom.y != d.floor.localToRoom.y || scene.floor.localToRoom.w != d.floor.localToRoom.w ||
@@ -554,7 +554,7 @@ double FrameReuse::pictureInterval() const {
 
 float FrameReuse::roomLead(const Frame& f, const EyeMatrices* previous, double period, bool drawing) {
   const FrameScene& scene = *f.scene;
-  const RoomAsset* room = roomAsset(scene.environment);
+  const RoomAsset* room = roomMesh(scene.environment, scene.seat);
   if (!room || !scene.overlays.empty() || scene.controllersDrawn()) return 0;
   bool steady = true;
   for (int i = 0; i < f.eyeCount; ++i) {

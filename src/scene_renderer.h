@@ -67,6 +67,7 @@ enum PointerFlag : uint32_t {
   kPointerBeam = 2,
   kPointerRing = 4,
   kPointerStar = 8,
+  kPointerTreehouse = 16,
 };
 struct PointerPush {
   using vec4 = float[4];
@@ -198,10 +199,9 @@ class SceneRenderer {
   VkPipeline surroundPipeline(const VideoDraw& video, Pipelines::SurroundSource source,
                               const EyeData& eye, const SurroundPush& p, float sharpen,
                               bool maskFirst, bool plain, bool hdr) const;
-  // pointer: FrameScene::pointer.
   void drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeData& eye,
                     const EyeMatrices& matrices, const std::vector<OverlayDraw>& items,
-                    const float pointer[4]);
+                    const FrameScene& scene);
   void drawPanel(VkCommandBuffer cmd, const PanelItem& panel);
   // Before the eye passes: the controllers' image (ControllerPass), in the
   // menu's light and the picture's (ViewLight). `video`: the picture, if any.
@@ -235,6 +235,11 @@ class SceneRenderer {
   ViewLight viewLight_;
   ScreenLight screenLight_;
   PictureGlow glow_;
+  // The last reflection in the boards while the house lights come back up.
+  struct {
+    const Texture* light = nullptr;
+    float width = 0, height = 0;
+  } deckReflection_;
   uint64_t unsharedMasks_ = 0;  // masks made of images without a publication to tell apart
   GpuImage skyImage_;
   Texture sky_;

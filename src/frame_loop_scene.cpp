@@ -298,6 +298,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   }
   surroundings.update(around);
   surroundings.addTo(scene);
+  scene.returningToHouse = around.lights == Mode::House;
   pointerLinear(settings.pointer, scene.pointer);
   VideoDraw& video = scene.video.emplace();
   video.texture = videoImage;

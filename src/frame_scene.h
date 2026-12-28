@@ -120,12 +120,16 @@ struct Constellation {
 };
 using OverlayDraw = std::variant<PanelItem, QuadsItem, SeatMarker, LaserItem, PreviewItem, Constellation>;
 
+struct RoomSeat;
+
 // Everything one frame draws, built by main.cpp, recorded by SceneRenderer.
 struct FrameScene {
   ClearMode clear = ClearMode::Dark;
   Environment environment = Environment::None;  // room-fixed, behind a flat screen
   FloorPose floor;  // origin and heading shared by the background draws
+  const RoomSeat* seat = nullptr;
   RoomLightPush roomLight;  // baked rooms only
+  bool returningToHouse = false;  // the film has ended, but its light can linger
   float snow = 0;  // how much of Snow Lodge's snowfall shows
   AuroraScene aurora;  // Environment::SteamVr's
   AfterglowScene afterglow;  // Environment::Afterglow's

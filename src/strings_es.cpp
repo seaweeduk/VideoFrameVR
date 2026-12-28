@@ -204,6 +204,8 @@ Strings spanishStrings(const Strings& english) {
   s.environments[8] = "Autocine";
   s.environments[9] = "Hollywood Hills";
   s.environments[10] = "Cabaña nevada";
+  s.environments[11] = "Estación espacial";
+  s.environments[12] = "Casa del árbol";
   s.recenterIn = "Centrando en %d …";
   s.subtitleSize = "Tamaño";
   s.subtitleRaise = "Altura";

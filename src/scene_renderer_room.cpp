@@ -5,22 +5,42 @@
 
 #include "platform.h"
 #include "room_asset.h"
+#include "room_storage.h"
+#include "thread_priority.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <stdexcept>
 
 namespace {
 
+std::future<const RoomAsset*> readRoom(Environment id) {
+  return std::async(std::launch::async, [id] {
+    runInBackground(Background::Decoding);
+    return roomAsset(id);
+  });
+}
+
+bool fits(const GpuCapabilities& caps, const RoomAsset& asset) {
+  const auto& level = asset.levels.front();
+  if (std::max(level.width, level.height) <= caps.maxImageDimension2D) return true;
+  std::fprintf(stderr, "Room texture %ux%u exceeds the GPU limit of %u\n",
+               level.width, level.height, caps.maxImageDimension2D);
+  return false;
+}
+
 // The atlas goes first for copy alignment. The mesh needs only four bytes.
 void copyRoom(void* mapped, const RoomAsset& asset) {
+  runInBackground(Background::Decoding);
   auto* bytes = static_cast<uint8_t*>(mapped);
-  const size_t vertices = asset.vertices.size() * sizeof(RoomVertex);
-  std::memcpy(bytes, asset.atlas, asset.atlasBytes);
-  std::memcpy(bytes + asset.atlasBytes, asset.vertices.data(), vertices);
-  std::memcpy(bytes + asset.atlasBytes + vertices, asset.indices.data(), asset.indices.size() * sizeof(uint32_t));
+  const size_t vertices = asset.vertexCount * sizeof(RoomVertex);
+  if (!stageRoomAtlas(bytes, asset, kStandaloneHeadset ? 2 : 4))
+    throw std::runtime_error("Invalid compressed room atlas");
+  std::memcpy(bytes + asset.atlasBytes, asset.vertices.get(), vertices);
+  asset.copyIndices(bytes + asset.atlasBytes + vertices);
 }
 
 }  // namespace
@@ -39,8 +59,7 @@ void RoomCache::release(Room& room) {
 }
 
 bool RoomCache::allocateStaging(const RoomAsset& asset) {
-  const VkDeviceSize size = asset.atlasBytes + asset.vertices.size() * sizeof(RoomVertex) +
-                            asset.indices.size() * sizeof(uint32_t);
+  const VkDeviceSize size = asset.atlasBytes + asset.vertexCount * sizeof(RoomVertex) + asset.indexBytes();
   // During a switch, pinning and freeing system pages on NVIDIA can
   // each take longer than a refresh. Only the worker writes this buffer.
   const bool preferLocal = std::holds_alternative<Reading>(job_) &&
@@ -55,16 +74,22 @@ bool RoomCache::init(GpuContext& gpu, Environments initial) {
     update(initial);
     return true;
   }
-  for (Environment id : {initial.browsing, initial.playback}) {
-    Room& room = rooms_[static_cast<int>(id)];
-    if (room.indexCount) continue;
-    if (!hasRoom(id)) continue;
-    const RoomAsset* asset = roomAsset(id);
-    if (!asset || !allocateStaging(*asset)) return false;
-    copyRoom(staging_.mapped, *asset);
-    if (!upload(room, *asset)) return false;
+  try {
+    for (Environment id : {initial.browsing, initial.playback}) {
+      Room& room = rooms_[static_cast<int>(id)];
+      if (room.indexCount || !hasRoom(id)) continue;
+      const RoomAsset* asset = readRoom(id).get();
+      if (!asset) return false;
+      if (!fits(gpu.caps(), *asset)) continue;
+      if (!allocateStaging(*asset)) return false;
+      std::async(std::launch::async, copyRoom, staging_.mapped, std::cref(*asset)).get();
+      if (!upload(room, *asset)) return false;
+    }
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "Preparing room: %s\n", error.what());
+    return false;
   }
-  active_ = initial;
+  useReady(initial);
   return true;
 }
 
@@ -106,7 +131,7 @@ bool RoomCache::advance(Environments wanted) {
     if (read->asset.wait_for(0s) != std::future_status::ready) return true;
     if (wanted.contains(read->id)) {
       const RoomAsset* asset = read->asset.get();
-      if (!asset || !allocateStaging(*asset)) return false;
+      if (!asset || !fits(gpu_->caps(), *asset) || !allocateStaging(*asset)) return false;
       job_ = Copying{read->id, asset, std::async(std::launch::async, copyRoom,
                                                 staging_.mapped, std::cref(*asset))};
       return true;
@@ -127,7 +152,7 @@ bool RoomCache::advance(Environments wanted) {
   for (Environment id : {wanted.browsing, wanted.playback}) {
     if (active_.contains(id)) continue;
     if (!gpu_->caps().blockCompression) return false;
-    job_ = Reading{id, std::async(std::launch::async, roomAsset, id)};
+    job_ = Reading{id, readRoom(id)};
     return true;
   }
   return true;
@@ -136,8 +161,8 @@ bool RoomCache::advance(Environments wanted) {
 bool RoomCache::upload(Room& room, const RoomAsset& asset) {
   GpuContext& gpu = *gpu_;
   GpuBuffer& staging = staging_;
-  const VkDeviceSize vertices = asset.vertices.size() * sizeof(RoomVertex);
-  const VkDeviceSize indices = asset.indices.size() * sizeof(uint32_t);
+  const VkDeviceSize vertices = asset.vertexCount * sizeof(RoomVertex);
+  const VkDeviceSize indices = asset.indexBytes();
   const VkDeviceSize total = asset.atlasBytes + vertices + indices;
   const RoomAsset::Level& whole = asset.levels.front();
   const uint32_t levels = static_cast<uint32_t>(asset.levels.size());
@@ -221,29 +246,49 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     float eye[4];
   };
   static_assert(offsetof(Push, light) == 64 && offsetof(Push, eye) == 240 && sizeof(Push) <= kPushConstantBytes);
-  const RoomAsset& asset = *roomAsset(scene.environment);
+  const RoomAsset& asset = roomMesh(scene.environment, scene.seat)->forEye(scene.seat, position);
   const RoomScreen& mount = asset.screen;
   Push push{correction * eye.projection * view, scene.roomLight, {0, mount.elevation, -mount.distance},
             {position.x, position.y, position.z}};
   const bool lodge = scene.environment == Environment::SnowLodge;
-  const bool atlasLit = lodge || scene.environment == Environment::Hills;
+  const bool station = scene.environment == Environment::SpaceStation;
+  const bool treehouse = scene.environment == Environment::Treehouse;
+  constexpr float paused = RoomLightPush::kPausedHouse;
+  const float house = scene.roomLight.house;
+  // At rest one picture is enough. The fades between need both.
+  const bool lit = treehouse && (house == paused || house == 1);
+  const bool atlasLit = lodge || treehouse || scene.environment == Environment::Hills;
   const Texture* film = nullptr;
   if (atlasLit) {
-    if (!lodge && scene.video && scene.roomLight.house < 1) film = glow_.glow();
+    if (!lodge && scene.video && house < 1) film = glow_.glow();
     float width = mount.width, height = mount.height;
     if (film) {
       const ScreenSurface picture = shownSurface(scene.video->screen, scene.video->shown);
       width = picture.width();
       height = picture.height();
+      if (treehouse) deckReflection_ = {film, width, height};
+    } else if (treehouse && deckReflection_.light) {
+      film = deckReflection_.light;
+      width = deckReflection_.width;
+      height = deckReflection_.height;
     }
     constexpr float part = static_cast<float>(PictureGlow::kRoomSize) / PictureGlow::kCaptureSize;
     const float sampling[2][4] = {
         {part / width, -part / height, 0.5f * part, part * (0.5f + mount.elevation / height)},
         {film ? 0.5f * width : -mount.width, 0.5f * height, mount.elevation, scene.snow}};
     std::memcpy(push.light.shape, sampling, sizeof(sampling));
-    // One phase for both eyes, independent of media time and frame reuse.
-    push.eye[3] = static_cast<float>(std::fmod(time, 128.0) / 128.0);
-  } else {
+    if (treehouse) {
+      // At pause the lamps are up. Above it only the sun gets brighter.
+      constexpr float dark = RoomLightPush::kDarkHouse;
+      const float t = std::clamp((house - dark) / (paused - dark), 0.f, 1.f);
+      push.light.shape[1][3] = t * t * (3 - 2 * t);
+      push.light.house = scene.roomLight.raised();
+      push.eye[3] = std::max(0.f, (house - paused) / (1 - paused));
+    } else {
+      // One phase for both eyes, independent of media time and frame reuse.
+      push.eye[3] = static_cast<float>(std::fmod(time, 128.0) / 128.0);
+    }
+  } else if (!station) {
     push.light.setCircuits(scene.environment == Environment::ScreeningRoom);
     for (auto& patch : push.light.shape) {
       patch[0] *= mount.width;
@@ -255,14 +300,15 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
       for (int c = 0; c < 3; ++c) row[c][3] *= mount.width * mount.height;
   }
   pipelines_.bindTextures(cmd, &room.atlas,
-                          lodge && kStandaloneHeadset ? Pipelines::kSky : Pipelines::kCanvas, film);
+                          station || ((lodge || treehouse) && kStandaloneHeadset) ? Pipelines::kSky : Pipelines::kCanvas, film);
   vkCmdPushConstants(cmd, pipelines_.layout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                      0, sizeof(push), &push);
   const VkDeviceSize start = 0;
   vkCmdBindVertexBuffers(cmd, 0, 1, &room.mesh.buffer, &start);
   const RoomOcclusion::Visible* visible = roomOcclusion_[eyeIndex].visible(*gpu_, asset, position, time);
   if (visible) vkCmdBindIndexBuffer(cmd, visible->indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-  else vkCmdBindIndexBuffer(cmd, room.mesh.buffer, room.indexOffset, VK_INDEX_TYPE_UINT32);
+  else vkCmdBindIndexBuffer(cmd, room.mesh.buffer, room.indexOffset + asset.firstIndex * sizeof(uint32_t),
+                            VK_INDEX_TYPE_UINT32);
   const auto draw = [&](Pipelines::Id pipeline, const Mat4& clip, uint32_t at, uint32_t end) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(pipeline, pass));
     // Runs either side of a gap meet if nothing in it can be seen.
@@ -270,7 +316,7 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     const auto flush = [&] {
       if (stop > first) vkCmdDrawIndexed(cmd, stop - first, 1, first, 0, 0);
     };
-    for (RoomAsset::Run run; (run = asset.visibleRun(clip, at, end)).count; at = run.first + run.count) {
+    for (RoomAsset::Run run; (run = asset.visibleRun(clip, position, at, end)).count; at = run.first + run.count) {
       uint32_t from = run.first, to = run.first + run.count;
       if (visible) {
         from = visible->before[from / 3];
@@ -284,14 +330,27 @@ void SceneRenderer::drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrice
     }
     flush();
   };
-  if (!atlasLit) draw(Pipelines::kRoom, push.clipFromRoom, 0, room.indexCount);
+  if (asset.parts.empty()) draw(Pipelines::kRoom, push.clipFromRoom, 0, room.indexCount);
+  // By RoomAsset::Part::Kind.
+  constexpr Pipelines::Id hillsKinds[] = {Pipelines::kHills, Pipelines::kHills, Pipelines::kHillsNight};
   constexpr Pipelines::Id lodgeKinds[] = {Pipelines::kSnowLodgeSnow, Pipelines::kSnowLodge,
                                           Pipelines::kSnowLodgeNight};
-  for (const RoomAsset::Part& part : asset.parts)
-    draw(lodge                                    ? lodgeKinds[part.kind]
-         : part.kind == RoomAsset::Part::kNight ? Pipelines::kHillsNight
-                                                  : Pipelines::kHills,
-         part.distant ? push.clipFromRoom * translation(position) : push.clipFromRoom, part.first, part.end);
+  constexpr Pipelines::Id stationKinds[] = {Pipelines::kStation, Pipelines::kStationSky, Pipelines::kStationSky};
+  constexpr Pipelines::Id treehouseKinds[] = {Pipelines::kTreehouseDeck, Pipelines::kTreehouse,
+                                              Pipelines::kTreehouseEdges};
+  constexpr Pipelines::Id darkKinds[] = {Pipelines::kTreehouseDarkDeck, Pipelines::kTreehouseDark,
+                                         Pipelines::kTreehouseDarkEdges};
+  constexpr Pipelines::Id litKinds[] = {Pipelines::kTreehouseLitDeck, Pipelines::kTreehouseLit,
+                                        Pipelines::kTreehouseLitEdges};
+  const bool dark = treehouse && house == RoomLightPush::kDarkHouse;
+  const auto* kinds = station ? stationKinds : lodge ? lodgeKinds : hillsKinds;
+  if (treehouse) kinds = dark ? darkKinds : lit ? litKinds : treehouseKinds;
+  for (const RoomAsset::Part& part : asset.parts) {
+    const auto clip = part.distant ? push.clipFromRoom * translation(position) : push.clipFromRoom;
+    const auto sky = dark && part.first && part.kind == RoomAsset::Part::kSolid ? asset.skyIndices : 0;
+    if (part.first < part.end - sky) draw(kinds[part.kind], clip, part.first, part.end - sky);
+    if (sky) draw(Pipelines::kTreehouseDarkSky, clip, part.end - sky, part.end);
+  }
   if (scene.snow > 0) {
     constexpr uint32_t flakes = 6000;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.get(Pipelines::kSnowfall, pass));

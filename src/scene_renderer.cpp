@@ -257,9 +257,9 @@ bool SceneRenderer::record(GpuContext::FrameSlot& slot, const EyeFrame& eyes,
       }
       if (video) drawVideo(cmd, pass, eye, i, *video, scene.clear, video->sharpen);
       if (video && video->texture && !scene.onPicture.empty())
-        drawOverlays(cmd, pass, eye, matrices[i], scene.onPicture, scene.pointer);
+        drawOverlays(cmd, pass, eye, matrices[i], scene.onPicture, scene);
       if (!scene.overlays.empty())
-        drawOverlays(cmd, pass, eye, matrices[i], scene.overlays, scene.pointer);
+        drawOverlays(cmd, pass, eye, matrices[i], scene.overlays, scene);
       drawControllers(cmd, pass, eye, i);
     }
     if (scene.showFoveation) {
@@ -328,6 +328,7 @@ void SceneRenderer::frameAbandoned() {
   viewLight_.abandoned();
   screenLight_.abandoned();
   glow_.abandoned();
+  deckReflection_ = {};
   for (FrameParticipant* p : participants_)
     if (p) p->frameAbandoned();
   keyMask_.frameAbandoned();
@@ -566,7 +567,8 @@ VkPipeline SceneRenderer::surroundPipeline(const VideoDraw& v, Pipelines::Surrou
 
 void SceneRenderer::drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeData& eye,
                                  const EyeMatrices& matrices, const std::vector<OverlayDraw>& items,
-                                 const float pointer[4]) {
+                                 const FrameScene& scene) {
+  const float* pointer = scene.pointer;
   // Pushed once: the pipelines share the layout, so it stays for every draw.
   pushEye(cmd, eye);
   VkPipeline bound = VK_NULL_HANDLE;
@@ -603,6 +605,7 @@ void SceneRenderer::drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeDat
       const float gold[4] = {1.0f, 0.62f, 0.095f, 1.0f};
       uint32_t flags = star ? kPointerStar : kPointerRing;
       if (marker->style == Style::GoldRing) flags |= kPointerStar;
+      if (star && scene.environment == Environment::Treehouse) flags |= kPointerTreehouse;
       drawPointer(cmd, marker->corners, flags, marker->style == Style::Ring ? pointer : gold);
     } else if (const LaserItem* laser = std::get_if<LaserItem>(&item)) {
       bind(Pipelines::kPointer);
