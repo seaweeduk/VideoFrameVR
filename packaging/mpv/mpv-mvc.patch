@@ -38,16 +38,19 @@
      // Proxying nested streams.
      struct nested_stream *nested;
      int num_nested;
-@@ -639,6 +652,41 @@ static void guess_and_set_vobsub_name(st
+@@ -639,6 +652,90 @@ static void guess_and_set_vobsub_name(st
      talloc_free(tmp);
  }
  
 +#define MVC_BASE_PID 0x1011
 +#define MVC_DEPENDENT_PID 0x1012
-+// Packets of one view kept waiting for the other's (about 10 s).
++// Allow a long dependent lead without waiting longer for a missing view.
 +#define MVC_MAX_WAITING 256
++#define MVC_MAX_LEAD 1024
 +// Allow a second for the views to start decoding before the target.
 +#define MVC_SEEK_BACK 1.0
++// The end of the file, read for the last timestamps.
++#define MVC_END_SIZE (1 << 20)
 +
 +static bool is_mvc_ts_stream(lavf_priv_t *priv, AVStream *st, int pid)
 +{
@@ -77,10 +80,56 @@
 +    return false;
 +}
 +
++// libavformat measures a transport stream's length from the streams it saw
++// at the start. An interleaved Blu-ray can have only the dependent view
++// there, and only the other streams at its end. They all share one clock, so
++// take the last timestamp of any. Only before add_new_streams(): it discards
++// the streams that aren't selected.
++static void mvc_find_duration(lavf_priv_t *priv)
++{
++    AVFormatContext *avfc = priv->avfc;
++    if (avfc->duration > 0 || avfc->start_time == AV_NOPTS_VALUE ||
++        !avfc->pb || !avfc->pb->seekable)
++        return;
++    int64_t pos = avio_tell(avfc->pb), size = avio_size(avfc->pb);
++    if (size <= 0)
++        return;
++    AVPacket *pkt = av_packet_alloc();
++    MP_HANDLE_OOM(pkt);
++
++    // The end mustn't become the reference for wrapped timestamps. Parsing
++    // it would also change the stream that libavformat takes that from.
++    avfc->correct_ts_overflow = 0;
++    int flags = avfc->flags;
++    avfc->flags |= AVFMT_FLAG_NOPARSE | AVFMT_FLAG_NOFILLIN;
++    avio_seek(avfc->pb, MPMAX(size - MVC_END_SIZE, pos), SEEK_SET);
++    avformat_flush(avfc);
++    int64_t duration = 0;
++    while (av_read_frame(avfc, pkt) >= 0) {
++        AVStream *st = avfc->streams[pkt->stream_index];
++        if (pkt->pts != AV_NOPTS_VALUE &&
++            (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO ||
++             st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO))
++        {
++            int64_t end = av_rescale_q(pkt->pts + pkt->duration,
++                                       st->time_base, AV_TIME_BASE_Q);
++            duration = MPMAX(duration, end - avfc->start_time);
++        }
++        av_packet_unref(pkt);
++    }
++    av_packet_free(&pkt);
++    avio_seek(avfc->pb, pos, SEEK_SET);
++    avformat_flush(avfc);
++    avfc->flags = flags;
++    avfc->correct_ts_overflow = 1;
++    if (duration > 0)
++        avfc->duration = duration;
++}
++
  static void select_tracks(struct demuxer *demuxer, int start)
  {
      lavf_priv_t *priv = demuxer->priv;
-@@ -655,6 +703,13 @@ static void select_tracks(struct demuxer
+@@ -655,6 +752,13 @@ static void select_tracks(struct demuxer
          }
          st->discard = selected ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
      }
@@ -94,7 +143,7 @@
  }
  
  static inline const uint8_t *mp_av_stream_get_side_data(const AVStream *st,
-@@ -775,6 +830,12 @@ static void handle_new_stream(demuxer_t
+@@ -775,6 +879,12 @@ static void handle_new_stream(demuxer_t
          break;
      }
      case AVMEDIA_TYPE_VIDEO: {
@@ -107,7 +156,7 @@
          sh = demux_alloc_sh_stream(STREAM_VIDEO);
  
          if ((st->disposition & AV_DISPOSITION_ATTACHED_PIC) &&
-@@ -835,6 +896,14 @@ static void handle_new_stream(demuxer_t
+@@ -835,6 +945,14 @@ static void handle_new_stream(demuxer_t
          // AVI uses decode-order indices as DTS and needs the compensation.
          sh->codec->avi_dts = matches_avinputformat_name(priv, "avi");
  
@@ -122,7 +171,7 @@
          break;
      }
      case AVMEDIA_TYPE_SUBTITLE: {
-@@ -1467,6 +1536,8 @@ static int demux_open_lavf(demuxer_t *de
+@@ -1467,6 +1585,8 @@ static int demux_open_lavf(demuxer_t *de
  
      demuxer->priv = priv;
      priv->stream = demuxer->stream;
@@ -131,7 +180,7 @@
  
      priv->opts = mp_get_config_group(priv, demuxer->global, &demux_lavf_conf);
      struct demux_lavf_opts *lavfdopts = priv->opts;
-@@ -1619,6 +1690,21 @@ static int demux_open_lavf(demuxer_t *de
+@@ -1619,6 +1739,21 @@ static int demux_open_lavf(demuxer_t *de
  
      priv->avfc = avfc;
  
@@ -153,9 +202,13 @@
      bool probeinfo = lavfdopts->probeinfo != 0;
      switch (lavfdopts->probeinfo) {
      case -2: probeinfo = priv->avfc->nb_streams == 0; break;
-@@ -1662,6 +1748,17 @@ static int demux_open_lavf(demuxer_t *de
+@@ -1661,7 +1796,21 @@ static int demux_open_lavf(demuxer_t *de
+         mp_tags_move_from_av_dictionary(demuxer->chapters[index].metadata, &c->metadata);
      }
-
+ 
++    if (priv->mvc_ts)
++        mvc_find_duration(priv);
++
      add_new_streams(demuxer);
 +    // An interleaved Blu-ray can expose the base view late. On a cold
 +    // seek libavformat may learn its wrap reference far into the movie,
@@ -171,7 +224,7 @@
      build_editions(demuxer);
  #if LIBAVFORMAT_VERSION_INT >= AV_VERSION_INT(60, 19, 100)
      handle_stream_groups(demuxer);
-@@ -1750,6 +1847,138 @@ fail:
+@@ -1750,6 +1899,138 @@ fail:
      return -1;
  }
  
@@ -294,7 +347,7 @@
 +        if (q == &priv->mvc_dep_q)
 +            priv->mvc_dep_pos = pkt->pos;
 +        if ((q == &priv->mvc_dep_q && pkt->dts == AV_NOPTS_VALUE) ||
-+            *num >= MVC_MAX_WAITING)
++            *num >= (q == &priv->mvc_dep_q ? MVC_MAX_LEAD : MVC_MAX_WAITING))
 +        {
 +            av_packet_unref(pkt);
 +            continue;
@@ -310,7 +363,7 @@
  static bool demux_lavf_read_packet(struct demuxer *demux,
                                     struct demux_packet **mp_pkt)
  {
-@@ -1764,7 +1993,7 @@ static bool demux_lavf_read_packet(struc
+@@ -1764,7 +2045,7 @@ static bool demux_lavf_read_packet(struc
  
      AVPacket *pkt = av_packet_alloc();
      MP_HANDLE_OOM(pkt);
@@ -319,7 +372,7 @@
      update_read_stats(demux);
      if (r < 0) {
          av_packet_free(&pkt);
-@@ -1804,6 +2033,20 @@ static bool demux_lavf_read_packet(struc
+@@ -1804,6 +2085,20 @@ static bool demux_lavf_read_packet(struc
          return true; // don't signal EOF if skipping a packet
      }
  
@@ -340,7 +393,7 @@
      // Never send additional frames for streams that are a single frame.
      if (stream->image && priv->format_hack.first_frame_only && pkt->pos != 0) {
          av_packet_free(&pkt);
-@@ -1824,6 +2067,10 @@ static bool demux_lavf_read_packet(struc
+@@ -1824,6 +2119,10 @@ static bool demux_lavf_read_packet(struc
      dp->duration = pkt->duration * av_q2d(st->time_base);
      dp->pos = pkt->pos;
      dp->keyframe = pkt->flags & AV_PKT_FLAG_KEY;
@@ -351,7 +404,7 @@
      dp->is_wrapped_avframe = st->codecpar->codec_id == AV_CODEC_ID_WRAPPED_AVFRAME;
      if (dp->is_wrapped_avframe) {
          mp_require(dp->buffer);
-@@ -1895,6 +2142,8 @@ static void demux_drop_buffers_lavf(demu
+@@ -1895,6 +2194,8 @@ static void demux_drop_buffers_lavf(demu
      lavf_priv_t *priv = demuxer->priv;
      if (!priv->stream || priv->stream->seekable)
          av_seek_frame(priv->avfc, -1, 0, 1);
@@ -360,7 +413,7 @@
      demux_flush(demuxer);
      if (priv->stream)
          stream_drop_buffers(priv->stream);
-@@ -1980,6 +2229,22 @@ static void demux_seek_lavf(demuxer_t *d
+@@ -1980,6 +2281,22 @@ static void demux_seek_lavf(demuxer_t *d
          }
      }
  
@@ -373,7 +426,7 @@
 +    {
 +        AVStream *st = priv->avfc->streams[priv->mvc_dep];
 +        seek_stream = priv->mvc_dep;
-+        priv->mvc_preroll = MVC_MAX_WAITING;
++        priv->mvc_preroll = MVC_MAX_LEAD;
 +        if (avsflags & AVSEEK_FLAG_BACKWARD)
 +            seek_pts_av -= MVC_SEEK_BACK * AV_TIME_BASE;
 +        seek_pts_av = av_rescale(seek_pts_av, st->time_base.den,
@@ -383,7 +436,7 @@
      int r = av_seek_frame(priv->avfc, seek_stream, seek_pts_av, avsflags);
      if (r < 0 && (avsflags & AVSEEK_FLAG_BACKWARD)) {
          // When seeking before the beginning of the file, and seeking fails,
-@@ -2008,6 +2273,7 @@ static void demux_close_lavf(demuxer_t *
+@@ -2008,6 +2325,7 @@ static void demux_close_lavf(demuxer_t *
  {
      lavf_priv_t *priv = demuxer->priv;
      if (priv) {

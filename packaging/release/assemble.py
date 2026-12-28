@@ -236,7 +236,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
                    "configured with --enable-gpl --enable-version3)"),
         "nv-codec-headers": "MIT (in each header); desktop build only, compiled into FFmpeg's NVIDIA decoding, unmodified",
     }
-    descriptions["mpv"] += ". Both builds also apply mpv-split-audio-seek.patch."
+    descriptions["mpv"] += ". Both builds also apply mpv-split-audio-seek.patch and mpv-segment-start.patch."
     for item in lock["sources"]:
         if item["name"] == "nv-codec-headers" and metadata["architecture"] != "x86_64":
             continue

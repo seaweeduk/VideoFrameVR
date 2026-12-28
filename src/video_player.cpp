@@ -804,6 +804,9 @@ void VideoPlayer::loadMedia(const PlayerLoad& request, double leadIn) {
   startOption += leadIn_ || paused ? "yes" : "no";
   if (!request.tracks) startOption += off ? ",aid=auto,sid=no" : ",aid=auto,sid=auto";
   startOption += discOptions;
+  // A title of several clips opens as a list of them, which the demuxer set
+  // for the Frame (init()) can't read. mpv picks that one for each clip itself.
+  if (bdmv::isDiscImage(path)) startOption += ",demuxer=";
   startOption += repeat_ && !request.part ? ",loop-file=inf" : ",loop-file=no";
   if (request.live) startOption += std::string(",network-timeout=") + kLiveNetworkTimeout;
   startOption += streamOptions(request, curlRequestSize_);

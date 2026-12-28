@@ -256,7 +256,9 @@ int openTitle(void* data, char* uri, mpv_stream_cb_info* info) {
   std::string edl = "# mpv EDL v0\n!no_chapters\n";
   for (const Clip& clip : title.clips) {
     char times[96];
-    std::snprintf(times, sizeof(times), ",start=%.6f,length=%.6f\n", clip.in, clip.out - clip.in);
+    // Half a tick early, so that rounding neither loses the picture at the in
+    // time nor shows the one at the out time.
+    std::snprintf(times, sizeof(times), ",start=%.6f,length=%.6f\n", clip.in - 0.5 / 90000, clip.out - clip.in);
     edl += edlQuoted(clipUrl(path, clipFile(*disc, clip.id, baseView))) + times;
   }
   openText(std::move(edl), *info);
