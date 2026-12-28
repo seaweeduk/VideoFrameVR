@@ -96,8 +96,9 @@ Strings germanStrings(const Strings& english) {
   s.off = "Aus";
   s.on = "An";
   s.track = "Spur";
-  s.subtitles3d = "Bei 2D schwebend";
-  s.subtitles3dHint = "2D: vor oder im Bild. Bei 3D und 180°/360° immer schwebend. Blu-ray- und DVD-Untertitel bleiben, wo die Disc sie zeigt.";
+  s.subtitles3d = "Unter dem Bild (2D)";
+  s.subtitlesCurved = "Mit der Leinwand krümmen";
+  s.subtitlesInPicture = "Diese Untertitel sind Teil des Bildes.";
   s.subtitleFromFile = "Untertitel aus Datei";
   s.subtitleSearch.find = "Untertitel suchen …";
   s.subtitleSearch.server = "Über den Server suchen";
@@ -856,7 +857,6 @@ Strings germanStrings(const Strings& english) {
   s.focus.tuningHints[6] = "Autofokus-Ziel horizontal verschieben.";
 
   s.tipAdvanced = "Zeigt Feineinstellungen auf den Einstellungsseiten.";
-  s.tipSubtitleRaise = "Schwebende Untertitel nach oben oder unten verschieben.";
   s.tipMipmaps = "Verkleinerte Videos mit kleineren Kopien jedes Bildes glätten.";
   s.tipMipmapsFrame = "Verkleinerte Videos glätten. Braucht GPU-Zeit auf dem Frame.";
   s.tipSharpen = "Kanten in allen Videos betonen.";

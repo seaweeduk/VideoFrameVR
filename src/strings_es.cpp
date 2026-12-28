@@ -96,8 +96,9 @@ Strings spanishStrings(const Strings& english) {
   s.off = "No";
   s.on = "Sí";
   s.track = "Pista";
-  s.subtitles3d = "Flotantes en 2D";
-  s.subtitles3dHint = "2D: delante o dentro de la imagen. En 3D y 180°/360° siempre flotan. Los de Blu-ray y DVD quedan donde los pone el disco.";
+  s.subtitles3d = "Debajo de la imagen (2D)";
+  s.subtitlesCurved = "Curvar con la pantalla";
+  s.subtitlesInPicture = "Estos subtítulos forman parte de la imagen.";
   s.subtitleFromFile = "Subtítulos desde archivo";
   s.subtitleSearch.find = "Buscar subtítulos …";
   s.subtitleSearch.server = "Buscar mediante el servidor";
@@ -856,7 +857,6 @@ Strings spanishStrings(const Strings& english) {
   s.focus.tuningHints[6] = "Desplazar horizontalmente el objetivo del enfoque automático.";
 
   s.tipAdvanced = "Muestra los ajustes finos en las páginas de ajustes.";
-  s.tipSubtitleRaise = "Subir o bajar los subtítulos flotantes.";
   s.tipMipmaps = "Suavizar al reducir mediante copias pequeñas de cada fotograma.";
   s.tipMipmapsFrame = "Suavizar vídeos reducidos. Usa GPU del Frame.";
   s.tipSharpen = "Realzar bordes en todos los vídeos.";

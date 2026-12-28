@@ -198,6 +198,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "libssh": ["COPYING", "BSD"],
         "libudfread": ["COPYING"],
         "libbluray": ["COPYING"],
+        "uchardet": ["COPYING", "AUTHORS"],
         "libplacebo": ["LICENSE"],
         "json": ["LICENSE.MIT"],
         "cgltf": ["LICENSE"],
@@ -216,6 +217,9 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "libudfread": "LGPL-2.1-or-later; shared, replaceable; unmodified; examples disabled",
         "libbluray": ("LGPL-2.1-or-later; shared, replaceable; unmodified; used to read disc playlists only; "
                       "BD-J (Java), tools, FreeType, fontconfig and libxml2 disabled; no AACS or BD+ library bundled"),
+        "uchardet": ("MPL-1.1, GPL-2.0-or-later or LGPL-2.1-or-later, used here under LGPL-2.1-or-later; shared, "
+                     "replaceable; unmodified; command-line tool disabled; recognises the encoding of subtitle files "
+                     "in mpv, as changed by mpv-subtitle-encodings.patch"),
         "libplacebo": ("LGPL-2.1-or-later with per-file notices; shared, replaceable; unmodified; colour code only: "
                        "Vulkan, OpenGL, Direct3D 11, shader compilers, libdovi and demos disabled; "
                        "Glumpy (BSD-3-Clause), zlib-licensed and public-domain parts in share/licenses/libplacebo/NOTICE"),
@@ -235,7 +239,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
                    "configured with --enable-gpl --enable-version3)"),
         "nv-codec-headers": "MIT (in each header); desktop build only, compiled into FFmpeg's NVIDIA decoding, unmodified",
     }
-    descriptions["mpv"] += ". Both builds also apply mpv-split-audio-seek.patch, mpv-segment-start.patch, mpv-fewer-wakes.patch, mpv-hdr-first-picture.patch and mpv-avi-shape.patch."
+    descriptions["mpv"] += ". Both builds also apply mpv-subtitle-encodings.patch, mpv-split-audio-seek.patch, mpv-segment-start.patch, mpv-fewer-wakes.patch, mpv-hdr-first-picture.patch and mpv-avi-shape.patch."
     for item in lock["sources"]:
         if item["name"] == "nv-codec-headers" and metadata["architecture"] != "x86_64":
             continue

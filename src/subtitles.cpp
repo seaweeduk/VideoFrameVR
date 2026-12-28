@@ -8,6 +8,7 @@
 #include "menu_command.h"
 #include "playback_state.h"
 #include "settings.h"
+#include "subtitle_look.h"
 #include "video_format.h"
 #include "video_player.h"
 #include "vr_space.h"
@@ -18,6 +19,7 @@ namespace {
 
 constexpr float kSurroundSubtitleDistance = 2.5f;
 constexpr float kSurroundSubtitleWidth = 2.0f;
+constexpr float kSurroundTextWidth = 2.5f;  // SubtitleOverlay's texture
 constexpr float kSurroundSubtitleDrop = 0.55f;
 
 }  // namespace
@@ -41,9 +43,10 @@ bool Subtitles::handle(const MenuCommand& c) {
 
 void Subtitles::update(const VideoFormat& format, const ShownPart& shown) {
   // 3D and surround video always get floating subtitles (mpv's would be cut
-  // in half or end up behind you); for 2D video the setting decides.
-  const bool floating = settings_.floatingSubtitles || format.stereo != StereoLayout::Mono ||
-                        format.projection != Projection::Flat;
+  // in half or end up behind you); for 2D video the setting decides, except
+  // for picture subtitles, which always stay in it.
+  const bool floating = (settings_.floatingSubtitles && !player_.pictureSubtitle()) ||
+                        format.stereo != StereoLayout::Mono || format.projection != Projection::Flat;
   player_.setSubtitlesInFrame(!floating);
   player_.setSubtitleFloor(shown.hiddenY);
   player_.setSubtitleCanvas(eyeDisplayAspect(format, player_.aspect(format)));
@@ -55,8 +58,8 @@ void Subtitles::addTo(FrameScene& scene, const Frame& frame) {
   // Not the line of a video just closed (update() forgets it next frame).
   if (!text_.empty() && frame.headValid && !frame.loading && frame.open && scene.video) {
     PanelItem item;
-    item.model = textPlace(*scene.video, frame.headPos, yawFromQuat(frame.headRot));
     item.texture = text_.texture();
+    placeText(item, *scene.video, frame.headPos, yawFromQuat(frame.headRot));
     overlays.push_back(item);
   }
   // Picture subtitles where the disc puts them: on a flat screen part of
@@ -73,30 +76,45 @@ void Subtitles::addTo(FrameScene& scene, const Frame& frame) {
   }
 }
 
-// Where floating subtitles go: on the bottom edge of the flat screen, or for
+// Where floating subtitles go: below the flat screen's picture, or for
 // surround video below the line of sight, moving with the head's heading.
 // The user's subtitle size, raise (percent of the picture) and distance apply.
-Mat4 Subtitles::textPlace(const VideoDraw& video, Vec3 headPos, float headYaw) const {
+void Subtitles::placeText(PanelItem& item, const VideoDraw& video, Vec3 headPos, float headYaw) const {
   const float scale = settings_.subtitleSize / 100.0f;
-  // 0 is where the user found them best: 30% of the picture lower than the
-  // first placement (on the flat screen: below the picture).
-  const float raise = (settings_.subtitleRaise - 30) / 100.0f;
+  const float raise = settings_.subtitleRaise / 100.0f;
   if (video.format.projection == Projection::Flat) {
     const ScreenSurface screen = shownSurface(video.screen, video.shown);
-    const float screenH = screen.height();
-    const float w = screen.width() * 0.8f * scale, h = w / SubtitleOverlay::kAspect;
-    const Vec3 local = {0.0f, -screenH / 2 + h / 2 + screenH * (0.04f + raise),
-                        -(screen.distance() - 0.05f)};
-    return screen.pose() * translation(local) * scaling(w, h, 1);
+    // As large as in the picture. More lines and larger ones grow downwards,
+    // away from it.
+    const float whole = wholeSurface(video.screen, video.shown).height();
+    const float h = whole * subtitle_look::kSize * scale * SubtitleOverlay::kHeight / SubtitleOverlay::kFontSize;
+    const float w = h * SubtitleOverlay::kAspect;
+    const float top = -screen.height() / 2 + whole * (raise - 0.04f) + h * text_.emptyAbove();
+    const float nearer = 0.05f, r = screen.radius();
+    if (settings_.curvedSubtitles && r > nearer) {
+      CurvedPanel c;
+      c.axis = transformPoint(screen.pose(), {0.0f, 0.0f, r - screen.distance()});
+      c.orientation = video.screen.rotation();
+      c.radius = r - nearer;
+      c.right = w / 2;
+      c.left = -c.right;
+      c.top = top;
+      c.bottom = top - h;
+      item.curved = c;
+    } else {
+      item.model = screen.pose() * translation({0.0f, top - h / 2, nearer - screen.distance()}) * scaling(w, h, 1);
+    }
+    return;
   }
   const float distance = settings_.subtitleDistance / 100.0f;
   const float k = distance / kSurroundSubtitleDistance;  // keep the size as seen
-  const float w = kSurroundSubtitleWidth * scale * k, h = w / SubtitleOverlay::kAspect;
-  const float drop = (kSurroundSubtitleDrop - raise * kSurroundSubtitleDistance) * k;
+  const float w = kSurroundTextWidth * scale * k, h = w / SubtitleOverlay::kAspect;
+  // The setting's 0 is 30% lower than kSurroundSubtitleDrop.
+  const float drop = (kSurroundSubtitleDrop - (raise - 0.3f) * kSurroundSubtitleDistance) * k;
   // Right along with the head's heading, at once.
   Vec3 center = headPos + forwardFromYaw(headYaw) * distance;
   center.y -= drop;
-  return translation(center) * rotationY(headYaw) * scaling(w, h, 1);
+  item.model = translation(center) * rotationY(headYaw) * scaling(w, h, 1);
 }
 
 // Picture subtitles of surround video: the picture they are laid out on

@@ -96,8 +96,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.off = "Desligado";
   s.on = "Ligado";
   s.track = "Faixa";
-  s.subtitles3d = "Flutuar em 2D";
-  s.subtitles3dHint = "2D: flutuar à frente ou ficar na imagem. Em 3D e 180°/360°, sempre flutuam. Os de Blu-ray e DVD ficam onde o disco os coloca.";
+  s.subtitles3d = "Abaixo da imagem (2D)";
+  s.subtitlesCurved = "Curvar com a tela";
+  s.subtitlesInPicture = "Estas legendas fazem parte da imagem.";
   s.subtitleFromFile = "Legenda de arquivo";
   s.subtitleSearch.find = "Buscar legendas …";
   s.subtitleSearch.server = "Buscar pelo servidor";
@@ -856,7 +857,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.focus.tuningHints[6] = "Mover o alvo do foco automático na horizontal.";
 
   s.tipAdvanced = "Mostra os ajustes finos nas páginas de configurações.";
-  s.tipSubtitleRaise = "Mover legendas flutuantes para cima ou para baixo.";
   s.tipMipmaps = "Suavizar vídeos reduzidos com cópias menores de cada quadro.";
   s.tipMipmapsFrame = "Suavizar vídeos reduzidos. Usa GPU no Frame.";
   s.tipSharpen = "Realçar bordas em todos os vídeos.";

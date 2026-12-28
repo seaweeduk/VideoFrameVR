@@ -21,7 +21,7 @@ struct StreamSetting;
 struct MenuCommand {
   enum Type { None, TogglePause, Seek, SeekTo, SkipSegment, ToggleMute, PreviousVideo, NextVideo,
               SetProjection, SetStereo, Recenter, OpenFile, SelectAudio,
-              SelectSubtitle, LoadSubtitle, ToggleFloatingSubtitles,
+              SelectSubtitle, LoadSubtitle, ToggleFloatingSubtitles, ToggleCurvedSubtitles,
               SetVolume,
               StepVolume,  // the volume a step up (value 1) or down (-1), as + and - do
               SetMaxVolume,    // the highest the volume goes: one of kMaxVolumes, percent

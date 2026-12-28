@@ -96,8 +96,9 @@ Strings japaneseStrings(const Strings& english) {
   s.off = "オフ";
   s.on = "オン";
   s.track = "トラック";
-  s.subtitles3d = "2Dでも立体表示";
-  s.subtitles3dHint = "2Dでは手前か画面内に表示。3D・180°・360°では常に立体表示。ブルーレイとDVDの字幕はディスクどおりの位置に表示。";
+  s.subtitles3d = "映像の下に表示 (2D)";
+  s.subtitlesCurved = "画面に合わせて湾曲";
+  s.subtitlesInPicture = "この字幕は映像の一部です。";
   s.subtitleFromFile = "字幕ファイルを開く";
   s.subtitleSearch.find = "字幕を検索 …";
   s.subtitleSearch.server = "サーバー経由で検索";
@@ -856,7 +857,6 @@ Strings japaneseStrings(const Strings& english) {
   s.focus.tuningHints[6] = "自動フォーカスの照準を左右に調整。";
 
   s.tipAdvanced = "設定ページに詳細な調整項目を表示。";
-  s.tipSubtitleRaise = "立体表示する字幕を上下に移動。";
   s.tipMipmaps = "各フレームの縮小コピーを使い、縮小映像を滑らかに。";
   s.tipMipmapsFrame = "縮小映像を滑らかに。FrameのGPU負荷が増加。";
   s.tipSharpen = "全動画の輪郭を強調。";

@@ -109,7 +109,7 @@ SubtitleSearch::Result<std::string> get(const MovieTvServer& server, const Movie
   if (reply.status == 429) return Error::Quota;
   if (reply.status == 404 || reply.status == 410) return read == Read::File ? Error::Expired : Error::Unavailable;
   if (reply.code != CURLE_OK || reply.elsewhere || reply.status != 200 || Clock::now() >= until ||
-      bytes.empty() || bytes.find('\0') != bytes.npos) return Error::Failed;
+      bytes.empty() || (read == Read::Search && bytes.find('\0') != bytes.npos)) return Error::Failed;
   return bytes;
 }
 

@@ -106,8 +106,8 @@ bool isListedPartial(const std::string& location) {
 
 bool subtitleBelongsTo(const std::string& video, const std::string& subtitle) {
   const fs::path name = fs::path(video).filename();
-  const std::string base = foldFileName((isPartialDownload(video) ? name.stem() : name).stem().string());
-  const std::string other = foldFileName(fs::path(subtitle).stem().string());
+  const std::string base = composeAccents(foldFileName((isPartialDownload(video) ? name.stem() : name).stem().string()));
+  const std::string other = composeAccents(foldFileName(fs::path(subtitle).stem().string()));
   return other == base || (other.size() > base.size() + 1 && other[base.size()] == '.' &&
                            other.compare(0, base.size(), base) == 0);
 }
@@ -155,6 +155,13 @@ std::string foldFileName(const std::string& name) {
   for (char& c : folded)
     if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
   return folded;
+}
+
+std::string composeAccents(const std::string& name) {
+  gchar* composed = g_utf8_normalize(name.data(), static_cast<gssize>(name.size()), G_NORMALIZE_NFC);
+  std::string result = composed ? composed : name;
+  g_free(composed);
+  return result;
 }
 
 std::string fileNameSortKey(const std::string& folded) {

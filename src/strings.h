@@ -1951,7 +1951,8 @@ struct Strings {
   const char* on;
   const char* track;
   const char* subtitles3d;
-  const char* subtitles3dHint;
+  const char* subtitlesCurved;
+  const char* subtitlesInPicture;  // why subtitles3d is greyed out
   const char* subtitleFromFile;
   SubtitleSearchStrings subtitleSearch;
   const char* space;
@@ -2221,7 +2222,6 @@ struct Strings {
   StashWriteBackStrings stashWriteBack;
   FocusStrings focus;
   const char* tipAdvanced;
-  const char* tipSubtitleRaise;
   const char* tipMipmaps;
   const char* tipMipmapsFrame;
   const char* tipSharpen;

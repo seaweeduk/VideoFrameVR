@@ -55,6 +55,9 @@ bool binOrLost(const std::string& name);
 bool validUtf8(const std::string& s);
 // Browser names: Stash's case folding, but invalid UTF-8 keeps its bytes.
 std::string foldFileName(const std::string& name);
+// Accents as part of their letters: a Mac can write them as characters of
+// their own. Invalid UTF-8 stays as it is.
+std::string composeAccents(const std::string& name);
 // A collation key for an already folded name, numbers by their value as
 // file managers sort them. Cache it before sorting.
 std::string fileNameSortKey(const std::string& folded);

@@ -1050,7 +1050,7 @@ std::vector<std::string> Offline::Shared::copySubtitles(const Download& d, const
   std::vector<std::string> subtitles, beside;
   if (remote::isRemote(d.source)) beside = remote::subtitlesBeside(d.source);
   else if (!stash) beside = localSubtitles(d.source);
-  const std::string sourceStem = stem(fileName(d.source)), copyStem = stem(fileName(d.path));
+  const std::string sourceStem = composeAccents(stem(fileName(d.source))), copyStem = stem(fileName(d.path));
   auto keep = [&](const std::string& name, const std::string& bytes) {
     const std::string target = (folder / name).string();
     if (fs::path(name).filename() != name || !validUtf8(name)) return;
@@ -1061,7 +1061,7 @@ std::vector<std::string> Offline::Shared::copySubtitles(const Download& d, const
     else ::unlink(target.c_str());
   };
   for (const std::string& sub : beside) {
-    const std::string name = fileName(sub),
+    const std::string name = composeAccents(fileName(sub)),
                       kept = copyStem + name.substr(std::min(sourceStem.size(), name.size()));
     if (!validUtf8(kept)) {  // offline.json holds UTF-8 only
       std::printf("Offline: a subtitle's name isn't UTF-8; not downloaded\n");

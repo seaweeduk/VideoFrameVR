@@ -96,8 +96,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.off = "关闭";
   s.on = "开启";
   s.track = "轨道";
-  s.subtitles3d = "2D 字幕悬浮";
-  s.subtitles3dHint = "2D 字幕可悬浮或嵌入画面。3D 和 180°/360° 字幕始终悬浮。蓝光和 DVD 字幕显示在光盘指定的位置。";
+  s.subtitles3d = "显示在画面下方 (2D)";
+  s.subtitlesCurved = "随屏幕弯曲";
+  s.subtitlesInPicture = "此字幕是画面的一部分。";
   s.subtitleFromFile = "加载字幕文件";
   s.subtitleSearch.find = "搜索字幕…";
   s.subtitleSearch.server = "通过服务器搜索";
@@ -856,7 +857,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.focus.tuningHints[6] = "水平偏移自动对焦目标。";
 
   s.tipAdvanced = "在设置页面显示微调选项。";
-  s.tipSubtitleRaise = "上下移动悬浮字幕。";
   s.tipMipmaps = "用每帧的较小副本平滑缩小后的视频。";
   s.tipMipmapsFrame = "平滑缩小后的视频，在 Frame 上占用 GPU 时间。";
   s.tipSharpen = "强化所有视频的边缘。";

@@ -121,8 +121,9 @@ constexpr Strings englishStrings() {
   s.off = "Off";
   s.on = "On";
   s.track = "Track";
-  s.subtitles3d = "Floating for 2D";
-  s.subtitles3dHint = "2D: float in front, or stay in-picture. 3D and 180°/360° always float. Blu-ray and DVD subtitles stay where the disc puts them.";
+  s.subtitles3d = "Below the picture (2D)";
+  s.subtitlesCurved = "Curve with the screen";
+  s.subtitlesInPicture = "These subtitles are part of the picture.";
   s.subtitleFromFile = "Subtitle from file";
   s.subtitleSearch.find = "Find subtitles …";
   s.subtitleSearch.server = "Search via server";
@@ -885,7 +886,6 @@ constexpr Strings englishStrings() {
   s.focus.tuningHints[5] = "Offset automatic focus aim vertically.";
   s.focus.tuningHints[6] = "Offset automatic focus aim horizontally.";
   s.tipAdvanced = "Show fine-tuning rows on the settings pages.";
-  s.tipSubtitleRaise = "Move floating subtitles up or down.";
   s.tipMipmaps = "Smooth downscaled video using smaller copies of each frame.";
   s.tipMipmapsFrame = "Smooth downscaled video. Costs GPU time on the Frame.";
   s.tipSharpen = "Emphasize edges in all videos.";

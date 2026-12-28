@@ -40,6 +40,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SelectSubtitle: return "SelectSubtitle";
     case C::LoadSubtitle: return "LoadSubtitle";
     case C::ToggleFloatingSubtitles: return "ToggleFloatingSubtitles";
+    case C::ToggleCurvedSubtitles: return "ToggleCurvedSubtitles";
     case C::SetVolume: return "SetVolume";
     case C::StepVolume: return "StepVolume";
     case C::SetMaxVolume: return "SetMaxVolume";
@@ -555,6 +556,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::PreviousVideo: case C::NextVideo: case C::Recenter:
     case C::SelectAudio: case C::SelectSubtitle: case C::LoadSubtitle:
     case C::CancelOpen:
+    case C::ToggleCurvedSubtitles:
     case C::ToggleFloatingSubtitles: case C::RequestDelete: case C::CancelDelete: case C::Quit:
     case C::ResetPicture: case C::Paste: case C::SetAccent: case C::SetAccentHue:
     case C::SetAccentBrightness: case C::SetAccentSaturation: case C::SetPointerColour:

@@ -3,6 +3,8 @@
 
 #include "subtitle_overlay.h"
 
+#include "subtitle_look.h"
+
 #include <cairo.h>
 #include <pango/pangocairo.h>
 
@@ -20,7 +22,7 @@ const Texture* SubtitleOverlay::texture() {
   canvas_.clear();
   PangoLayout* layout = pango_cairo_create_layout(cr);
   PangoFontDescription* font = pango_font_description_from_string("Sans Bold");
-  pango_font_description_set_absolute_size(font, 72 * PANGO_SCALE);
+  pango_font_description_set_absolute_size(font, kFontSize * PANGO_SCALE);
   pango_layout_set_font_description(layout, font);
   pango_layout_set_text(layout, text_.c_str(), -1);
   pango_layout_set_width(layout, (kWidth - 80) * PANGO_SCALE);
@@ -30,11 +32,12 @@ const Texture* SubtitleOverlay::texture() {
   pango_layout_get_pixel_size(layout, &textW, &textH);
 
   // Bottom-aligned, dark outline under white fill for readability on any picture.
+  emptyAbove_ = static_cast<float>(kHeight - 20 - textH) / kHeight;
   cairo_move_to(cr, 40, kHeight - 20 - textH);
   pango_cairo_layout_path(cr, layout);
   cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
-  cairo_set_line_width(cr, 10);
-  cairo_set_source_rgba(cr, 0, 0, 0, 0.85);
+  cairo_set_line_width(cr, 2 * subtitle_look::kOutline * kFontSize);
+  cairo_set_source_rgba(cr, 0, 0, 0, subtitle_look::kOutlineOpacity);
   cairo_stroke_preserve(cr);
   cairo_set_source_rgba(cr, 1, 1, 1, 1);
   cairo_fill(cr);

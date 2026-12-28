@@ -10,6 +10,7 @@
 #include "range_fingerprint.h"
 #include "remote.h"
 #include "stash_stream.h"
+#include "subtitle_look.h"
 
 #include <thread>
 
@@ -486,6 +487,8 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_set_option_string(mpv_, "hdr-compute-peak", "yes");
   // Keep the videos' own metadata (titles, descriptions) out of the log.
   mpv_set_option_string(mpv_, "display-tags", "");
+  // Titles and other tags are too short to guess an encoding from.
+  mpv_set_option_string(mpv_, "metadata-codepage", "UTF-8-BROKEN");
   // FFmpeg's demuxer warns about harmless things (e.g. fonts attached to MKV
   // files, "could not find codec parameters"); only its errors are of use.
   mpv_set_option_string(mpv_, "msg-level", "ffmpeg/demuxer=error");
@@ -499,6 +502,13 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_set_option_string(mpv_, "video-timing-offset", "0");
   if (kStandaloneHeadset)
     mpv_set_option_string(mpv_, "video-sync-max-video-change", std::to_string(kMaxVideoChangePercent).c_str());
+  // Text subtitles in the picture. mpv's sizes are for a picture 720 rows high,
+  // its font size the height of Noto Sans' lines, 1.362 times the font's size.
+  const float letters = 720 * subtitle_look::kSize;
+  mpv_set_option_string(mpv_, "sub-bold", "yes");
+  mpv_set_option_string(mpv_, "sub-font-size", std::to_string(letters * 1.362f).c_str());
+  mpv_set_option_string(mpv_, "sub-outline-size", std::to_string(letters * subtitle_look::kOutline).c_str());
+  mpv_set_option_string(mpv_, "sub-outline-color", ("0/0/0/" + std::to_string(subtitle_look::kOutlineOpacity)).c_str());
   // mpv's OSD would be cut in half on stereo video; the VR menu replaces it.
   mpv_set_option_string(mpv_, "osd-level", "0");
   // Links play as mpv opens them itself, never through yt-dlp.
@@ -750,16 +760,14 @@ void VideoPlayer::loadMedia(const PlayerLoad& request, double leadIn) {
   file_ = request;
   sessionInputSeen_ |= request.refreshOnWake;
   lastPosition_ = request.start.value_or(0);
-  // A partial download here plays through its own reader (partial_stream),
-  // so mpv doesn't find the subtitles beside it itself.
   const bool localPartial = isPartialDownload(path) && !remote::isRemote(path);
-  if (!request.tracks && (remote::isRemote(path) || isStashScene(path) || localPartial)) {
-    std::packaged_task<std::vector<SubtitleFile>()> find([path, localPartial] {
+  if (!request.tracks && (!isStream(path) || isStashScene(path))) {
+    std::packaged_task<std::vector<SubtitleFile>()> find([path] {
       std::vector<SubtitleFile> subtitles;
-      if (localPartial)
-        for (const std::string& sub : localSubtitles(path)) subtitles.push_back({sub});
-      else if (remote::isRemote(path))
+      if (remote::isRemote(path))
         for (const std::string& sub : remote::subtitlesBeside(path)) subtitles.push_back({remote::mpvUrl(sub, true)});
+      else if (!isStream(path))
+        for (const std::string& sub : localSubtitles(normalLocalPath(path))) subtitles.push_back({sub});
       else {
         // Match the title mpv gives the downloaded copy's sidecar: the
         // part after the movie's name. Keep different source formats
@@ -1791,8 +1799,7 @@ void VideoPlayer::setSubtitlesInFrame(bool visible) {
 bool VideoPlayer::exportSubtitles() const {
   if (pictureSubtitle_) return true;
   if (!subtitlesInFrame_ || !directMipmaps() || exportRefused_) return false;
-  return std::any_of(playback_.tracks.begin(), playback_.tracks.end(),
-                     [](const Track& t) { return t.type == "sub" && t.selected; });
+  return subtitleSelected_;
 }
 
 // mpv hands out only the subtitles it considers visible.
@@ -1857,7 +1864,9 @@ void VideoPlayer::updateSubtitlePos() {
   // mpv moves picture subtitles by it too before it hands them out; those
   // the app draws stay where the disc puts them, also in a hidden bar.
   const float hidden = pictureSubtitle_ && takesSubtitles() ? 0.0f : subtitleFloor_;
-  const double pos = std::clamp(100.0 - subtitleRaise_ - 100.0 * hidden, 0.0, 150.0);
+  // Text lower than the usual place would be cut off by the frame.
+  const int raise = pictureSubtitle_ ? subtitleRaise_ : std::max(subtitleRaise_, 0);
+  const double pos = std::clamp(100.0 - raise - 100.0 * hidden, 0.0, 150.0);
   if (pos == subtitlePos_) return;
   subtitlePos_ = pos;
   setProperty(mpv_, "sub-pos", std::to_string(pos));
@@ -2702,9 +2711,14 @@ void VideoPlayer::stopFailedPlayback() {
 }
 
 void VideoPlayer::addSidecarSubtitles() {
-  if (current_ && loaded() && sidecarSubtitles_.valid() &&
+  if (current_ && loaded() && !loaded()->trackListPending && sidecarSubtitles_.valid() &&
       sidecarSubtitles_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     for (const auto& sub : sidecarSubtitles_.get()) {
+      // For a local file, mpv has opened those named as it knows them, and may
+      // have chosen one.
+      if (std::any_of(playback_.tracks.begin(), playback_.tracks.end(),
+                      [&](const Track& t) { return t.externalFile == sub.url; }))
+        continue;
       const char* cmd[] = {"sub-add", sub.url.c_str(), "auto", sub.title.empty() ? nullptr : sub.title.c_str(),
                            sub.lang.c_str(), nullptr};
       if (submitSubtitle(kSidecarReply + loadRequest_, cmd)) ++tracks_.sidecars;

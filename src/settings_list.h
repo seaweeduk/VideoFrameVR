@@ -20,6 +20,8 @@ SETTING(std::string, keyboardLayout, "keyboard_layout", "", Text{})
 SETTING(std::string, keyboardOther, "keyboard_layout_other", "", Text{})
 // 2D video: subtitles float in front (3D/surround always do)
 SETTING(bool, floatingSubtitles, "floating_subtitles_2d", false, TrueIfOne{})
+// Text below a curved flat screen bends with it
+SETTING(bool, curvedSubtitles, "curved_subtitles", false, TrueIfOne{})
 // The browsing environment (environment.h); an older file's
 // "background" switch is read when it has none (settings.cpp)
 FRAME_SETTING(Environment, environment, "environment", Environment::NightSky,

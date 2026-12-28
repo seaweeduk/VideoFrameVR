@@ -138,6 +138,9 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleFloatingSubtitles:
       settings.floatingSubtitles = !settings.floatingSubtitles;
       break;
+    case MenuCommand::ToggleCurvedSubtitles:
+      settings.curvedSubtitles = !settings.curvedSubtitles;
+      break;
     case MenuCommand::SetStashSections:
       readServerSetting("filters", c.path, settings.stash);
       break;
@@ -249,6 +252,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.pointerColour = settings.pointer.preset;
   view.pointerHue = settings.pointer.hue;
   view.floatingSubtitles = settings.floatingSubtitles;
+  view.curvedSubtitles = settings.curvedSubtitles;
   view.eyeTrackingClicks = settings.eyeTrackingClicks;
   view.environment = static_cast<int>(settings.environment);
   view.playbackEnvironment = settings.playbackEnvironment ? static_cast<int>(*settings.playbackEnvironment) : -1;

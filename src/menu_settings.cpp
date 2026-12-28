@@ -8,6 +8,8 @@
 #include "platform.h"
 #include "settings.h"
 #include "skip_mode.h"
+#include "stream_provider.h"
+#include "subtitle_picture.h"
 #include "value_ranges.h"
 
 #include <algorithm>
@@ -28,6 +30,13 @@
 
 namespace {
 
+// Whether the subtitles showing can't float over 2D video: they are pictures,
+// or the media server draws them into the video it converts.
+bool subtitleInPicture(const MenuView& view) {
+  for (const Track& track : view.playback.tracks)
+    if (track.type == "sub" && track.selected) return isPictureSubtitle(track.codec);
+  return view.stream && view.stream->playing && view.stream->selected.subtitle;
+}
 
 // Subtitles' distance: centimetres, said in metres.
 std::string metres(int cm, bool unit = true) {
@@ -399,15 +408,18 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
         .disable(!view_.seekPreview);
   }
 
-  // Subtitles: floating (2D video's), their size, height and distance.
+  // Subtitles: below the picture (2D video's), their size and height, then
+  // their distance or curve.
   {
     if (report) page.tightGap(2);
     GroupLayout subtitles = page.group(2, t.subtitles);
+    const bool inPicture = subtitleInPicture(view_);
     subtitles.labelsFor({t.subtitleSize, t.subtitleRaise, t.subtitleDistance});
     subtitles
-        .toggle(t.subtitles3d, view_.floatingSubtitles,
+        .toggle(t.subtitles3d, view_.floatingSubtitles && !inPicture,
                 command(MenuCommand::ToggleFloatingSubtitles))
-        .tip(t.subtitles3dHint);
+        .tip(inPicture ? t.subtitlesInPicture : "")
+        .disable(inPicture);
     const int size = view_.subtitleSize, raise = view_.subtitleRaise;
     const int distance = view_.subtitleDistance;
     static const Settings defaults;
@@ -420,14 +432,24 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
     subtitles
         .value(t.subtitleRaise, MenuCommand::SetSubtitleRaise, raise,
                value_range::kSubtitleRaise.least, value_range::kSubtitleRaise.most,
-               std::to_string(raise), value_range::kSubtitleRaise.step)
-        .tip(t.tipSubtitleRaise);
-    subtitles
-        .value(t.subtitleDistance, MenuCommand::SetSubtitleDistance, distance,
-               value_range::kSubtitleDistance.least, value_range::kSubtitleDistance.most,
-               metres(distance), value_range::kSubtitleDistance.step)
-        .format([](int v, bool tick) { return metres(v, !tick); })
-        .mark(defaults.subtitleDistance);
+               std::to_string(raise), value_range::kSubtitleRaise.step);
+    // One row for either kind of video: the column has no room for both.
+    if (view_.format.projection != Projection::Flat) {
+      subtitles
+          .value(t.subtitleDistance, MenuCommand::SetSubtitleDistance, distance,
+                 value_range::kSubtitleDistance.least, value_range::kSubtitleDistance.most,
+                 metres(distance), value_range::kSubtitleDistance.step)
+          .format([](int v, bool tick) { return metres(v, !tick); })
+          .mark(defaults.subtitleDistance);
+    } else {
+      // Only for text below the picture, on a curved screen (a room's is flat).
+      const bool curves = view_.screen.curvePercent > 0 && !view_.fixedScreen && !inPicture &&
+                          (view_.floatingSubtitles || view_.format.stereo != StereoLayout::Mono);
+      subtitles
+          .toggle(t.subtitlesCurved, view_.curvedSubtitles && curves,
+                  command(MenuCommand::ToggleCurvedSubtitles))
+          .disable(!curves);
+    }
   }
 
   // Remote control (deo_remote.h): the switch; while on, this device's

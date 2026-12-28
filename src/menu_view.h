@@ -152,6 +152,7 @@ struct MenuViewLayout {
   // says why (PlaybackSession::loadingNotice()).
   std::optional<LoadingNotice> playbackFailed;
   bool floatingSubtitles = false;
+  bool curvedSubtitles = false;
   // The current video is a link or a partial download: no file to delete or
   // find in Stash, and its data arrives as it plays (the strip's buffered band).
   bool streaming = false;
@@ -248,7 +249,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
     const auto& [halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                  fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                  packedAlpha, maskFormat, maskLayers,
-                 secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
+                 secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles, curvedSubtitles,
                  streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
                  playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                  roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
@@ -265,7 +266,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                     packedAlpha, maskFormat, maskLayers,
-                    secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
+                    secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles, curvedSubtitles,
                     streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
                     playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
                     roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,

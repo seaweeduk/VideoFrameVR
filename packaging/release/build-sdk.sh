@@ -74,6 +74,7 @@ smb2_source=/work/source/libsmb2-2bcb014b23a8c8cccf534eea8bda2fe5df453cfd
 ssh_source=/work/source/libssh-0.12.2
 udfread_source=/work/source/libudfread-1.2.0
 bluray_source=/work/source/libbluray-1.5.1
+uchardet_source=/work/source/uchardet-0.0.8
 if [[ ! -f /work/.dependencies-complete ]]; then
   # No compiler, package or source download is permitted in this phase.
   python3 - <<'PY'
@@ -124,6 +125,14 @@ meson install -C /work/libbluray-build
 cp /work/libudfread-build/meson-info/intro-buildoptions.json /work/config/libudfread-options.json
 cp /work/libbluray-build/meson-info/intro-buildoptions.json /work/config/libbluray-options.json
 "$PKG_CONFIG" --modversion libudfread libbluray
+# mpv recognises the encoding of subtitle files with it.
+cmake -S "$uchardet_source" -B /work/uchardet-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+  -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC=OFF -DBUILD_BINARY=OFF "${cmake_cross[@]}"
+cmake --build /work/uchardet-build -j"$jobs"
+cmake --install /work/uchardet-build
+cp /work/uchardet-build/CMakeCache.txt /work/config/uchardet-cmake-cache.txt
+"$PKG_CONFIG" --modversion uchardet
 # mpv needs libplacebo 7.387 or newer. Its OpenGL renderer uses only the
 # colour and tone-mapping code, so no graphics backend or shader compiler.
 meson setup /work/libplacebo-build "$placebo_source" "${cross[@]}" \
@@ -140,6 +149,7 @@ cp /work/libplacebo-build/meson-info/intro-buildoptions.json /work/config/libpla
 mkdir -p "$mpv_source/video/decode/mvc"
 cp /src/packaging/mpv/mvc/*.[ch] "$mpv_source/video/decode/mvc/"
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-mvc.patch
+patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-subtitle-encodings.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-split-audio-seek.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-ambisonic.patch
 # Both: picture subtitles handed to the app (src/subtitle_export.h).
@@ -221,7 +231,7 @@ meson setup /work/mpv-build "$mpv_source" "${cross[@]}" \
   -Dauto_features=disabled -Dgpl=true -Dlibmpv=true -Dcplayer=false -Dbuild-date=false \
   -Dlua=disabled -Dmanpage-build=disabled -Dpdf-build=disabled -Dhtml-build=disabled \
   -Dgl=enabled -Dplain-gl=enabled -Degl=enabled -Ddrm=enabled -Dgbm=enabled \
-  -Dlibavdevice=enabled -Dlcms2=enabled -Dzlib=enabled -Diconv=enabled \
+  -Dlibavdevice=enabled -Dlcms2=enabled -Dzlib=enabled -Diconv=enabled -Duchardet=enabled \
   -Dalsa=enabled -Dpulse=enabled -Dpipewire=enabled "${mpv_desktop[@]}"
 ninja -C /work/mpv-build -j"$jobs"
 meson install -C /work/mpv-build

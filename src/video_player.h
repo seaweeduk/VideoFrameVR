@@ -173,6 +173,7 @@ class VideoPlayer {
   // (Blu-ray, DVD, DVB) never are where mpv hands them out instead
   // (subtitlePicture()): the app draws them, whatever this says.
   void setSubtitlesInFrame(bool visible);
+  bool pictureSubtitle() const { return pictureSubtitle_; }
   // The shape of one eye's picture as shown (width / height), which picture
   // subtitles are laid out on.
   void setSubtitleCanvas(float eyeAspect);
@@ -525,7 +526,7 @@ class VideoPlayer {
     std::variant<std::monostate, int64_t, std::string> subtitle;  // unchanged, id (0: Off), file
   };
   std::optional<BeforeTracks> beforeTracks_;
-  // Subtitles to add once the file is loaded: a remote file's beside it, or a Stash
+  // Subtitles to add once the file is loaded: those beside it, or a Stash
   // scene's captions (in memory, titled by their file's name).
   std::future<std::vector<SubtitleFile>> sidecarSubtitles_;
   // One entry per accepted sub-add, even after cancellation or a new pick.
