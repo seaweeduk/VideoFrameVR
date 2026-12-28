@@ -423,13 +423,11 @@ void Menu::Impl::layoutKeyboard(int panel, double cx, double top, double keyW) {
   const double unit = keyW + gap;
   const double width = 13 * unit - gap;  // twelve and a half keys, Backspace included
   const double x0 = cx - width / 2;
-  // On the page, a well kKeyboardPadY around the keys; on a panel of its
-  // own (setup's), that panel, kit::kSpace around them.
-  const double padX = panel == kBrowser ? kKeyboardPadY : kit::kSpace;
-  keyboard_.rect[0] = x0 - padX;
-  keyboard_.rect[1] = top - padX;
-  keyboard_.rect[2] = width + 2 * padX;
-  keyboard_.rect[3] = 4 * kKeyStep + kKeyH + 2 * padX;
+  // A well kKeyboardPadY around the keys.
+  keyboard_.rect[0] = x0 - kKeyboardPadY;
+  keyboard_.rect[1] = top - kKeyboardPadY;
+  keyboard_.rect[2] = width + 2 * kKeyboardPadY;
+  keyboard_.rect[3] = 4 * kKeyStep + kKeyH + 2 * kKeyboardPadY;
   // Its action redraws what it changes (keyChanged()); `fn`: a key that
   // isn't a letter, its label dim.
   auto key = [&](const std::string& label, double x, int row, double w,

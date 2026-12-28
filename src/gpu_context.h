@@ -208,7 +208,7 @@ class GpuContext {
   // Startup and shutdown only: waits until the queue is idle.
   void drain();
 
-  // Loaded from cacheDir() at init, saved by savePipelineCache().
+  // Loaded from cacheDir() and the release at init, saved by savePipelineCache().
   VkPipelineCache pipelineCache() const { return pipelineCache_; }
   // In bytes: grows with each pipeline it didn't have yet. 0 if unknown.
   size_t pipelineCacheSize() const;

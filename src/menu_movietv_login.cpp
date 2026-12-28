@@ -361,7 +361,9 @@ const Menu::Impl::PageText Menu::Impl::kMovieTvText{
     [](Impl& m) {
       m.editing_ = false;
       const auto step = m.settingsPages_.movieTv.form.step;
-      if (step == Form::Username || step == Form::Password) m.settingsPages_.panel = SettingsPanel::Sections;
+      // In setup the form stays as it is.
+      if (!m.setupShown() && (step == Form::Username || step == Form::Password))
+        m.settingsPages_.panel = SettingsPanel::Sections;
       m.dirty_ = true;
     }};
 

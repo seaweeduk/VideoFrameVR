@@ -183,13 +183,12 @@ CurvedPanel MenuPanels::panel(const Menu& menu, int id) const {
     p.left = -width / 2;
     p.top = stripTop;
   } else if (id == kSetup) {
-    // Its top 38 cm above the eyes; 16 cm higher while the keyboard is up
-    // (under it, shown only then).
+    // Where the browser's central page is.
     width = kSetupWidth / ppm;
-    height = (kSetupHeight + kSetupKeyboardHeight) / ppm;
+    height = kSetupHeight / ppm;
     p.radius = mg::kRadius;
     p.left = -width / 2;
-    p.top = menu.setupKeyboardShown() ? 0.542f : 0.382f;
+    p.top = bodyTop + mg::kPageGap + height;
   } else {
     width = kBrowserWidth / ppm;
     height = kBrowserHeight / ppm;

@@ -6,6 +6,7 @@
 #include "xr_context.h"
 
 #include "platform.h"
+#include "steamvr_app.h"
 #include "strings.h"
 #include "xr_device.h"
 #include "xr_util.h"
@@ -14,6 +15,7 @@
 #include <GLFW/glfw3.h>
 #include <glib.h>
 #include <openxr/openxr_platform.h>
+#include <poll.h>
 
 #include <algorithm>
 #include <chrono>
@@ -21,8 +23,6 @@
 #include <cstdio>
 #include <cstring>
 #include <system_error>
-#include <thread>
-#include <unistd.h>
 
 namespace {
 
@@ -92,7 +92,7 @@ bool XrContext::check(XrResult result, const char* what) const {
   return xrCheck(instance_, result, what);
 }
 
-bool XrContext::init(const GpuRequirements& gpu) {
+bool XrContext::init(const GpuRequirements& gpu, const volatile std::sig_atomic_t& quit) {
   uint32_t extCount = 0;
   if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, 0, &extCount, nullptr))) {
     std::fprintf(stderr,
@@ -173,18 +173,15 @@ bool XrContext::init(const GpuRequirements& gpu) {
       std::fflush(stdout);
       waiting = true;
     }
-    std::this_thread::sleep_for(std::chrono::seconds(3));
+    if (!quit) poll(nullptr, 0, 3000);  // a signal ends it early
+    if (quit) return false;
   }
   if (waiting) std::printf("Headset found.\n");
 
   XrInstanceProperties props{XR_TYPE_INSTANCE_PROPERTIES};
   if (XR_SUCCEEDED(xrGetInstanceProperties(instance_, &props))) {
     std::printf("OpenXR runtime: %s\n", props.runtimeName);
-    const char* appId = g_getenv("SteamAppId");
-    if (kStandaloneHeadset && std::strncmp(props.runtimeName, "SteamVR", 7) == 0 && appId && *appId &&
-        std::strcmp(appId, "0") != 0 &&
-        std::all_of(appId, appId + std::strlen(appId), [](char c) { return c >= '0' && c <= '9'; }) &&
-        access(kVrcmd, X_OK) == 0)
+    if (std::strncmp(props.runtimeName, "SteamVR", 7) == 0 && !steamvr_app::key().empty())
       launchDashboard_ = WaitingForFirstScene{};
   }
   {

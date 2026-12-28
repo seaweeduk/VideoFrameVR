@@ -29,6 +29,11 @@ desktop Relay build, 32 bytes in lowercase hex. The build records the public
 key in `BUILD-INFO.json` and uses the SDK's libcrypto. Without it, Relay works
 through a paired PC only. Changing the environment at runtime has no effect.
 
+To spare Steam Frame users the wait while shaders compile after an install or
+update, set `FRAME_PIPELINE_CACHE` to the `vulkan-pipelines.bin` that a build of
+the same source saved in `~/.cache/videoframevr/` on a headset. It fits that
+headset's graphics driver only. With another one, the app compiles them itself.
+
 Use the tag as `--version`. Downloads, dependency builds and output go under
 `~/.cache/videoframevr-release/` (change it with `VIDEOFRAMEVR_RELEASE_ROOT`, or
 `--cache` and `--output`). The finished files are in `output/artifacts/`:

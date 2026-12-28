@@ -30,7 +30,7 @@ void Menu::Impl::shownRows(int panel, int& first, int& end) const {
     first = drawnTop_;
     end = kBrowserHeight;
   } else if (panel == kSetup) {
-    end = setup_->rowsShown;
+    end = kSetupHeight;
   } else {
     // The strip's body; above it only while a list or tooltip opens there.
     end = kStripBodyY + kStripBodyHeight;
@@ -935,7 +935,7 @@ Vec3 Menu::Impl::panelLight() const {
   float area = 0;
   for (PanelId id : {kMain, kBrowser, kSetup}) {
     if (!panelShown(id)) continue;
-    const CairoCanvas& canvas = id == kSetup ? setup_->canvas : canvases_[id];
+    const CairoCanvas& canvas = id == kSetup ? *setup_->canvas : canvases_[id];
     cairo_surface_t* surface = canvas.surface();
     if (!surface || !canvas.texture()) continue;
     cairo_surface_flush(surface);
@@ -979,10 +979,10 @@ const Texture* Menu::Impl::texture(PanelId panel) {
       if (&canvas == &canvases_[kMain]) stripAboveDrawn_ = true;
     }
   if (panel == kSetup) {
-    if (setup_->canvas.takeLost()) dirty_ = true;
+    if (setup_->canvas->takeLost()) dirty_ = true;
     if (dirty_ || !setup_->damage.empty()) redraw();
     if (setup_->row >= 0) SetupPages::drawBand(*this);
-    return setup_->canvas.texture();
+    return setup_->canvas->texture();
   }
   const bool starting = dirty_;
   if (dirty_ || stripDirty_ || stripParts_ > 0 || strip_.bandTick != Strip::BandTick::None ||

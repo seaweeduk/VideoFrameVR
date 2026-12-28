@@ -95,7 +95,7 @@ void Menu::languageChanged() { impl_->languageChanged(); }
 bool Menu::startSetup(bool holdWrites, const std::vector<std::string>& places) {
   return impl_->startSetup(holdWrites, places);
 }
-void Menu::endSetup(bool finished) { impl_->endSetup(finished); }
+std::unique_ptr<CairoCanvas> Menu::endSetup(bool finished) { return impl_->endSetup(finished); }
 bool Menu::setupRunning() const { return impl_->setupRunning(); }
 bool Menu::pinPageShown() const { return impl_->pinPageShown(); }
 bool Menu::settingsShown() const { return impl_->settingsPageShown(); }
@@ -108,7 +108,6 @@ void Menu::setSetupHeld(uint32_t held) { impl_->setSetupHeld(held); }
 void Menu::setControlsHeld(const uint32_t held[2], uint8_t lost) { impl_->setControlsHeld(held, lost); }
 bool Menu::recordingGesture() const { return impl_->recordingGesture(); }
 void Menu::stopRecordingGesture() { impl_->stopRecordingGesture(); }
-bool Menu::setupKeyboardShown() const { return impl_->setupKeyboardShown(); }
 bool Menu::setupScrolls() const { return impl_->setupScrolls(); }
 void Menu::findStashFolders(bool on, std::vector<std::string> places) {
   impl_->findStashFolders(on, std::move(places));

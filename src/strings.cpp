@@ -87,6 +87,8 @@ constexpr Strings englishStrings() {
   s.playbackFailed = "Can't play this video. Try another file.";
   s.gpuMemoryWarningTitle = "Not enough GPU memory";
   s.gpuMemoryWarningDetail = "There isn't enough GPU memory to play this video.";
+  s.startOtherCard = "VideoFrameVR has to run on the same graphics card as SteamVR. The Steam launch options for this:\ngithub.com/seaweeduk/VideoFrameVR#desktop-pc";
+  s.startDriver = "VideoFrameVR can't run with this graphics card's driver. Updating the driver may help. AMD cards need Mesa 26.1 or newer.";
   s.libraryWarningTitle = "Can't open the library";
   s.libraryWarningDetail = "You can still play videos, but watch positions, ratings and per-video settings won't be saved. Close other copies of VideoFrameVR, check free space and restart the app.";
   s.updateSteamosTitle = "Update SteamOS";

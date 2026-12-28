@@ -140,6 +140,14 @@ but still need a driver with OpenGL 4.5 and Vulkan 1.2.
    **Later**, right-click VideoFrameVR in the application menu and choose
    **Add to Steam library** when you're ready.
 
+If VideoFrameVR closes at startup on a PC with both integrated graphics and a
+graphics card, it may be using the wrong one. Right-click it in Steam, choose
+**Properties** and enter the line for your card in **Launch Options**. Then
+start it from Steam. If that doesn't help, clear the field again.
+
+- NVIDIA: `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%`
+- AMD: `DRI_PRIME=1 %command%`
+
 ### First run
 
 Add folders and servers, or choose **Set up later**. Local files play offline

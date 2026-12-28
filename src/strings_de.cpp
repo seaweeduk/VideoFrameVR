@@ -62,6 +62,8 @@ Strings germanStrings(const Strings& english) {
   s.playbackFailed = "Dieses Video kann nicht abgespielt werden. Versuche eine andere Datei.";
   s.gpuMemoryWarningTitle = "Zu wenig Grafikspeicher";
   s.gpuMemoryWarningDetail = "Der Grafikspeicher reicht nicht aus, um dieses Video abzuspielen.";
+  s.startOtherCard = "VideoFrameVR muss auf derselben Grafikkarte laufen wie SteamVR. Die Startoptionen für Steam:\ngithub.com/seaweeduk/VideoFrameVR#desktop-pc";
+  s.startDriver = "VideoFrameVR läuft mit dem Treiber dieser Grafikkarte nicht. Ein Treiber-Update kann helfen. AMD-Karten brauchen Mesa 26.1 oder neuer.";
   s.libraryWarningTitle = "Bibliothek lässt sich nicht öffnen";
   s.libraryWarningDetail = "Videos lassen sich abspielen, aber Wiedergabepositionen, Bewertungen und Einstellungen pro Video werden nicht gespeichert. Schließe andere Instanzen von VideoFrameVR, prüfe den freien Speicherplatz und starte die App neu.";
   s.updateSteamosTitle = "SteamOS aktualisieren";

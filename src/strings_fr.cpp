@@ -62,6 +62,8 @@ Strings frenchStrings(const Strings& english) {
   s.playbackFailed = "Impossible de lire cette vidéo. Essayez un autre fichier.";
   s.gpuMemoryWarningTitle = "Mémoire graphique insuffisante";
   s.gpuMemoryWarningDetail = "Il n'y a pas assez de mémoire graphique pour lire cette vidéo.";
+  s.startOtherCard = "VideoFrameVR doit utiliser la même carte graphique que SteamVR. Options de lancement pour Steam :\ngithub.com/seaweeduk/VideoFrameVR#desktop-pc";
+  s.startDriver = "VideoFrameVR ne fonctionne pas avec le pilote de cette carte graphique. Une mise à jour du pilote peut aider. Les cartes AMD nécessitent Mesa 26.1 ou une version plus récente.";
   s.libraryWarningTitle = "Impossible d'ouvrir la bibliothèque";
   s.libraryWarningDetail = "Vous pouvez lire des vidéos, mais les positions de lecture, les notes et les réglages de chaque vidéo ne seront pas enregistrés. Fermez les autres instances de VideoFrameVR, vérifiez l'espace libre et relancez l'application.";
   s.updateSteamosTitle = "Mettez SteamOS à jour";

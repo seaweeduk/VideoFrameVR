@@ -267,7 +267,7 @@ def activate(extracted, helper, metadata):
     helper.chmod(0o755)
     os.replace(helper, HELPER)
     # Resolve current once, so an update never mixes two releases in one run.
-    atomic_write(LAUNCHER, ('#!/bin/sh\nrelease=$(readlink -f -- ' + shlex.quote(str(ROOT / "current")) + ')\n'
+    atomic_write(LAUNCHER, ('#!/bin/sh\nrelease=$(LD_PRELOAD= readlink -f -- ' + shlex.quote(str(ROOT / "current")) + ')\n'
                                 'export VIDEOFRAMEVR_UPDATE_HELPER=' + shlex.quote(str(HELPER)) + '\n'
                                 'export VIDEOFRAMEVR_LAUNCHER=' + shlex.quote(str(LAUNCHER)) + '\n'
                                 'exec "$release/launch.sh" "$@"\n').encode(), 0o755)

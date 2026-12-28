@@ -705,7 +705,7 @@ void Menu::Impl::RelayDialog::layout() {
   d.w = width;
   d.h = y + pad;
   d.x = (firstRun ? kSetupWidth / 2 : kPageCenterX) - width / 2;
-  d.y = std::round(((firstRun ? kSetupHeight : kBrowserHeight) - d.h) / 2);
+  d.y = std::round((kBrowserHeight - d.h) / 2);
   for (auto& text : d.texts) {
     text.x += d.x;
     text.y += d.y;

@@ -65,6 +65,8 @@ class GlInterop : public FrameParticipant {
   // After GpuContext::init, with the GL context current: the GL entry points,
   // the GL and Vulkan device and driver match, the timelines.
   bool init(GpuContext& gpu);
+  // init() failed because GL runs on another graphics card than Vulkan.
+  bool otherCard() const { return otherCard_; }
 
   // An image of `levels` mip levels (R8G8B8A8_SRGB, mutable to UNORM),
   // released to GL after a first layout transition on the GPU. nullptr if it
@@ -112,6 +114,7 @@ class GlInterop : public FrameParticipant {
   void destroyGl(SharedImage& image);
 
   GpuContext* gpu_ = nullptr;
+  bool otherCard_ = false;
   VkSemaphore glDone_ = VK_NULL_HANDLE;
   GLuint glDoneGl_ = 0, vkFrameGl_ = 0;
   uint64_t glDoneValue_ = 0;  // signalled last

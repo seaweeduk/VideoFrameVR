@@ -25,8 +25,8 @@ constexpr double kNoteH = 30, kAbove = kBottom - kNoteH - kit::kSpaceTight;
 constexpr int kNoteSize = 22;
 // With the drawings: a column of labels for each controller outside them,
 // one for what either does between them.
-constexpr double kLabelsX[3] = {setup::kTextLeft, 544, 1068}, kLabelsW[3] = {252, 272, 252};
-constexpr double kDrawingX[2] = {302, 828}, kDrawingW = 230, kDrawingTop = kTop + kit::kSpace,
+constexpr double kLabelsX[3] = {setup::kTextLeft, 696, 1475}, kLabelsW[3] = {290, 400, 278};
+constexpr double kDrawingX[2] = {353, 1119}, kDrawingW = 320, kDrawingTop = kTop + kit::kSpace,
                  kDrawingH = kAbove - kit::kSpace - kDrawingTop;
 // Without: the columns side by side, each under its heading.
 constexpr double kListW = 400, kListGap = 40, kRowsTop = kTop + 6 + kit::kGroupTitle + kit::kSpaceTight;
@@ -257,7 +257,7 @@ void SetupPages::layoutControls(Impl& m) {
     }
   }
 
-  cairo_t* cr = m.setup_->canvas.cr();
+  cairo_t* cr = m.setup_->canvas->cr();
   auto height = [&](const PangoLayout* layout) {
     int w = 0, h = 0;
     pango_layout_get_pixel_size(const_cast<PangoLayout*>(layout), &w, &h);

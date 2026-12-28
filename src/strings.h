@@ -1965,6 +1965,9 @@ struct Strings {
   const char* playbackFailed;
   const char* gpuMemoryWarningTitle;
   const char* gpuMemoryWarningDetail;
+  // In a window on a PC when the app can't start.
+  const char* startOtherCard;
+  const char* startDriver;
   const char* libraryWarningTitle;
   const char* libraryWarningDetail;
   const char* updateSteamosTitle;

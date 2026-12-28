@@ -86,6 +86,5 @@ constexpr int kPageWidth = menu_geometry::kPageWidthPx;
 constexpr int kBrowserWidth = kPageX + kPageWidth;
 constexpr int kBrowserHeight = menu_geometry::kPageHeightPx;
 constexpr int kPageCenterX = kPageX + kPageWidth / 2;
-// First-run setup's panel: 1.36 × 0.9 m, and below it the room its
-// keyboard shows in.
-constexpr int kSetupWidth = 1360, kSetupHeight = 900, kSetupKeyboardHeight = 370;
+// First-run setup's panel: the browser's central page, in its place.
+constexpr int kSetupWidth = kPageWidth, kSetupHeight = kBrowserHeight;

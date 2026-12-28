@@ -82,6 +82,7 @@
 #include "sound.h"
 #include "stash.h"
 #include "stash_commands.h"
+#include "steamvr_app.h"
 #include "steamvr_settings.h"
 #include "media_server.h"
 #include "stick_seek.h"
@@ -254,7 +255,19 @@ bool setupAtStart(const Options& opts, SetupChoices& choices) {
   return opts.file.empty() && opts.startMenu == StartMenu::None;
 }
 
-int run(Options opts) {
+// Steam shows no output, so without a terminal also say in a window why the
+// app can't start. The Steam Linux Runtime has no program for that: Steam runs
+// the system's, in place of this process.
+void showStartProblem(const char* text) {
+  endRunLog();  // gives stderr back
+  if (kStandaloneHeadset || isatty(STDERR_FILENO)) return;
+  execlp("steam-runtime-launch-client", "steam-runtime-launch-client", "--alongside-steam",
+         "--host", "--", "zenity", "--error", "--no-markup", "--title", kAppTitle, "--width", "460",
+         "--timeout", "60", "--text", text, static_cast<char*>(nullptr));
+}
+
+// startProblem: set when the viewer can do something about a failed start.
+int run(Options opts, const char*& startProblem) {
   // Before the GPU's default decoder is filled in below; that is never the Frame's.
   const PlatformPolicy platform = platformPolicy(opts);
   WindowPtr mirrorWindow(nullptr, glfwDestroyWindow);
@@ -311,7 +324,8 @@ int run(Options opts) {
   if (refreshRateAvailable && steamVrRate == 0)
     writeAppRefreshRate(Presets(std::vector<int>{}).with(settings.performancePreset, settings).refreshRate);
 
-  if (!xr.init(requirements)) return 1;
+  steamvr_app::registerWithSteamVr();
+  if (!xr.init(requirements, quitSignal)) return 1;
   const bool amd = xr.gpuDevice().caps.vendorId == 0x1002;
   if (opts.hwdec.empty()) opts.hwdec = amd ? "vaapi,vaapi-copy" : "nvdec,nvdec-copy";
   // The Frame's previews decode in software: a second full-size hardware
@@ -326,11 +340,17 @@ int run(Options opts) {
   // OpenXR chooses the GPU before GL is created, so AMD can use EGL without
   // changing NVIDIA's context API or creating a temporary GLX context.
   MpvGlContext glContext;
-  if (!glContext.init(amd || platform.egl, amd && opts.hwdec != "no")) return 1;
+  if (!glContext.init(amd || platform.egl, amd && opts.hwdec != "no")) {
+    startProblem = strings().startDriver;
+    return 1;
+  }
   GpuContext gpu;
   if (!gpu.init(xr.gpuDevice())) return 1;
   GlInterop interop;  // what GL renders, the scene samples
-  if (!interop.init(gpu)) return 1;
+  if (!interop.init(gpu)) {
+    startProblem = interop.otherCard() ? strings().startOtherCard : strings().startDriver;
+    return 1;
+  }
   Uploader uploader;  // what canvases draw goes to the GPU through it
   if (!uploader.init(gpu)) return 1;
   Foveation foveation;
@@ -643,12 +663,14 @@ int main(int argc, char** argv) {
   if (!glfwInit()) return 1;
 
   catchQuitSignals();
-  const int rc = run(opts);
+  const char* startProblem = nullptr;
+  const int rc = run(opts, startProblem);
   disarmQuitWatchdog();
   Stash::finishStopping();  // a sync under way gives up within about a second
   // The writes still waiting, while the static tables they read (gestureValues()) exist.
   drainConfigWork(kQuitLimit);
 
   glfwTerminate();
+  if (startProblem) showStartProblem(startProblem);
   return rc;
 }

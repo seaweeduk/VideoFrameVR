@@ -156,7 +156,7 @@ struct Menu::Impl {
   void showPlayedFrom();
   void languageChanged();
   bool startSetup(bool holdWrites, const std::vector<std::string>& places);
-  void endSetup(bool finished);
+  std::unique_ptr<CairoCanvas> endSetup(bool finished);
   bool setupRunning() const { return setup_ != nullptr; }
   bool pinPageShown() const { return page_ == Page::Pin; }
   bool settingsPageShown() const { return page_ == Page::Settings; }
@@ -173,7 +173,6 @@ struct Menu::Impl {
   bool recordingGesture() const;
   void stopRecordingGesture();
   bool setupTyping() const;
-  bool setupKeyboardShown() const;
   bool setupScrolls() const;
   void findStashFolders(bool on, std::vector<std::string> places = {});
   void stashSetUp(const StashSettings& setup);
@@ -1068,8 +1067,8 @@ struct Menu::Impl {
   // The one way out of a dialog. Its path, error and the rest are left for
   // a dialog that follows (SaveTo's NoRoom) or is opened again.
   void closeDialog();
-  // In its well at the bottom of the browser's page; on another panel
-  // centred on cx, its keys from y, keyW wide (the kit's: 96).
+  // In its well at the bottom of the browser's page or setup's, centred on
+  // cx; or its keys from y, keyW wide (the kit's: 96).
   void layoutKeyboard(int panel = kBrowser, double cx = kPageCenterX, double y = -1,
                       double keyW = 96);
   void drawKeyboard(cairo_t* cr) const;  // its well (its keys are buttons)

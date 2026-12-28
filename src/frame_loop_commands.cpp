@@ -28,6 +28,7 @@
 #include "notices.h"
 #include "offline.h"
 #include "paired_controllers.h"
+#include "panel_fades.h"
 #include "passthrough.h"
 #include "picture_bars.h"
 #include "performance_readout.h"
@@ -80,7 +81,8 @@ void FrameLoop::hideSetupBanner() {
 // Keep the browser open on its sources, unless a launch option chose a page.
 void FrameLoop::finishSetup(bool finished) {
   movieTv.handle({MenuCommand::StopSetupScan});
-  menu.endSetup(finished);
+  std::unique_ptr<CairoCanvas> page = menu.endSetup(finished);
+  if (panel.open) panelFades.endSetup(std::move(page));
   hints.begin(!setupForced);
   hints.takeChanged();
   mirror.setCover(nullptr);

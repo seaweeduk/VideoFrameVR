@@ -351,8 +351,8 @@ void FrameLoop::trackHead() {
     running.recenter(headPos, frame, roomSeats.active() && asked);
     chatTablet.recentred(headPos, frame);
     turnDrag.restart();  // a drag goes on from here, without catching up first
-    // The menu comes along, in front of what is ahead now.
-    if (panel.open) menuDepth.place({headPos, menuAt, now});
+    // The menu comes along, in front of what is ahead now; as setup ends, it stays in setup's place.
+    if (panel.open && (asked || !panelFades.replacingSetup())) menuDepth.place({headPos, menuAt, now});
   }
 }
 

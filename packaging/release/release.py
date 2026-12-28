@@ -274,6 +274,9 @@ def build(args):
                                 for path in sorted((work / "app/packaging" / directory).glob("*.patch"))]
         source_name = f"videoframevr-source-{args.version}-{args.arch}.tar.gz"
         source = assemble(bundle, work / "app", work, root, cache, extras, metadata, source_name)
+        pipelines = os.environ.get("FRAME_PIPELINE_CACHE")
+        if pipelines and args.arch == "aarch64":
+            shutil.copy2(pipelines, bundle / "share/videoframevr/vulkan-pipelines.bin")
         manifest(bundle)
         artifacts = output / "artifacts"
         artifacts.mkdir(exist_ok=True)

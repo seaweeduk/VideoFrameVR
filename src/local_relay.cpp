@@ -45,8 +45,9 @@ struct Pipe {
   }
 };
 
-// Undo only the bundle's launch.sh overrides. Steam's remaining runtime
-// library path and the rest of the environment still belong to this process.
+// Undo only the bundle's launch.sh overrides, and leave Steam's overlay to the
+// app. Steam's remaining runtime library path and the rest of the environment
+// still belong to this process.
 std::vector<char*> environment(std::string& path) {
   std::error_code ec;
   const auto binary = std::filesystem::read_symlink("/proc/self/exe", ec);
@@ -57,6 +58,7 @@ std::vector<char*> environment(std::string& path) {
   std::vector<char*> env;
   for (char** p = environ; *p; ++p) {
     const std::string_view var = *p;
+    if (var.substr(0, 11) == "LD_PRELOAD=") continue;
     if (!ec && (var == fonts || var == library)) continue;
     if (!ec && var.substr(0, library.size() + 1) == library + ":") {
       // Keep the variable's name; use a worker-owned copy of the tail.

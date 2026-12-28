@@ -21,6 +21,32 @@ namespace {
 constexpr uint64_t kWaitTimeoutNs = 10'000'000'000ull;
 constexpr size_t kMaxPipelineCacheBytes = 64u << 20;
 
+// A saved pipeline cache, empty unless it is from this very driver and device.
+std::vector<char> readPipelineCache(const std::filesystem::path& path, const GpuCapabilities& caps) {
+  std::vector<char> data;
+  std::ifstream in(path, std::ios::binary);
+  if (in) {
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    if (size > 0 && static_cast<size_t>(size) <= kMaxPipelineCacheBytes) {
+      data.resize(static_cast<size_t>(size));
+      in.seekg(0);
+      if (!in.read(data.data(), size)) data.clear();
+    }
+  }
+  VkPipelineCacheHeaderVersionOne header{};
+  bool usable = data.size() >= sizeof(header);
+  if (usable) {
+    std::memcpy(&header, data.data(), sizeof(header));
+    usable = header.headerSize >= sizeof(header) &&
+             header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
+             header.vendorID == caps.vendorId && header.deviceID == caps.deviceId &&
+             std::memcmp(header.pipelineCacheUUID, caps.pipelineCacheUuid, VK_UUID_SIZE) == 0;
+  }
+  if (!usable) data.clear();
+  return data;
+}
+
 }  // namespace
 
 GpuContext::~GpuContext() {
@@ -480,31 +506,7 @@ void GpuContext::drain() {
 
 bool GpuContext::createPipelineCache() {
   pipelineCachePath_ = (cacheDir() / "vulkan-pipelines.bin").string();
-  std::vector<char> data;
-  {
-    std::ifstream in(pipelineCachePath_, std::ios::binary);
-    if (in) {
-      in.seekg(0, std::ios::end);
-      const std::streamoff size = in.tellg();
-      if (size > 0 && static_cast<size_t>(size) <= kMaxPipelineCacheBytes) {
-        data.resize(static_cast<size_t>(size));
-        in.seekg(0);
-        if (!in.read(data.data(), size)) data.clear();
-      }
-    }
-  }
-  // Only a cache from this very driver and device is offered to it.
-  VkPipelineCacheHeaderVersionOne header{};
-  bool usable = data.size() >= sizeof(header);
-  if (usable) {
-    std::memcpy(&header, data.data(), sizeof(header));
-    const GpuCapabilities& caps = device_.caps;
-    usable = header.headerSize >= sizeof(header) &&
-             header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
-             header.vendorID == caps.vendorId && header.deviceID == caps.deviceId &&
-             std::memcmp(header.pipelineCacheUUID, caps.pipelineCacheUuid, VK_UUID_SIZE) == 0;
-  }
-  if (!usable) data.clear();
+  std::vector<char> data = readPipelineCache(pipelineCachePath_, device_.caps);
   VkPipelineCacheCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
   info.initialDataSize = data.size();
   info.pInitialData = data.empty() ? nullptr : data.data();
@@ -515,6 +517,19 @@ bool GpuContext::createPipelineCache() {
       return false;
   }
   std::printf("Vulkan pipeline cache: %s\n", data.empty() ? "new" : "loaded");
+  // The release's own, for what a first start or an update hasn't got yet.
+  std::error_code ec;
+  const auto bundle =
+      std::filesystem::read_symlink("/proc/self/exe", ec).parent_path().parent_path();
+  data = readPipelineCache(bundle / "share/videoframevr/vulkan-pipelines.bin", device_.caps);
+  VkPipelineCache shipped = VK_NULL_HANDLE;
+  info.initialDataSize = data.size();
+  info.pInitialData = data.data();
+  if (!data.empty() && vkCreatePipelineCache(device(), &info, nullptr, &shipped) == VK_SUCCESS) {
+    vkMergePipelineCaches(device(), pipelineCache_, 1, &shipped);
+    vkDestroyPipelineCache(device(), shipped, nullptr);
+    std::printf("Vulkan pipeline cache: added the release's\n");
+  }
   return true;
 }
 

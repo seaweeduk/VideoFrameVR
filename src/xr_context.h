@@ -17,6 +17,7 @@
 #include <openxr/openxr.h>
 
 #include <chrono>
+#include <csignal>
 #include <functional>
 #include <future>
 #include <optional>
@@ -66,7 +67,8 @@ class XrContext {
   // Starts OpenXR and makes the Vulkan device with what `gpu` asks for, up to
   // the eye images, which createEyeImages() makes once their size is chosen.
   // Foveation is enabled only if the runtime and the GPU offer all of it.
-  bool init(const GpuRequirements& gpu);
+  // Waits for the headset until `quit` is set, by a signal.
+  bool init(const GpuRequirements& gpu, const volatile std::sig_atomic_t& quit);
   // The Vulkan device and what it was made with.
   const GpuDevice& gpuDevice() const { return gpu_; }
   // The runtime's recommended eye image size (of the first eye).

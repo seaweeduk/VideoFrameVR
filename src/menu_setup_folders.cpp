@@ -324,6 +324,7 @@ void SetupPages::layoutFolders(Impl& m) {
   SetupFolders& f = *s.folders;
   const SetupStrings& t = m.text().setup;
   const DriveStrings& d = m.text().drives;
+  const double paneB = bottom(m);
   f.places.clear();
   // This device: its whole file system, its tree starting at Home (treeRows()).
   f.places.push_back({Kind::Home, "/", kStandaloneHeadset ? t.thisHeadset : t.thisComputer});
@@ -371,7 +372,7 @@ void SetupPages::layoutFolders(Impl& m) {
   for (size_t i = 0; i < f.places.size(); ++i) {
     if (i == computers) network();
     const Place& p = f.places[i];
-    if (y + kNavH > kPaneB - (i >= computers ? kNavStep : 0)) continue;  // no room
+    if (y + kNavH > paneB - (i >= computers ? kNavStep : 0)) continue;  // no room
     const int ticks = static_cast<int>(std::count_if(f.ticks.begin(), f.ticks.end(), [&](const std::string& path) {
       return placeOf(m, path) == p.root;
     }));
@@ -388,7 +389,7 @@ void SetupPages::layoutFolders(Impl& m) {
   });
   adding.placeholder = !adding.on;
 
-  f.top = kPaneY + kit::kGroupTitle, f.bottom = kPaneB - kPad, f.left = kPaneX + kPad, f.right = kPaneR - kPad - kBarX;
+  f.top = kPaneY + kit::kGroupTitle, f.bottom = paneB - kPad, f.left = kPaneX + kPad, f.right = kPaneR - kPad - kBarX;
   switch (pane(m)) {
     case SetupFolders::Pane::AddComputer: layoutAddComputer(m); break;
     case SetupFolders::Pane::SignIn: layoutSignIn(m); break;
@@ -412,16 +413,17 @@ void SetupPages::layoutFolders(Impl& m) {
     savePlaces(m);
     return done();
   }, s.places.empty() && !n, true};
-  addFooter(m, back(m, done), Icon::Arrow, {go});
-  if (m.editing_) m.layoutKeyboard(kSetup, kW / 2, kH + 34, 90);
+  if (m.setupTyping()) m.layoutKeyboard(kSetup, kW / 2);
+  else addFooter(m, back(m, done), Icon::Arrow, {go});
 }
 
 void SetupPages::drawFolders(Impl& m, cairo_t* cr) {
   SetupFolders& f = *m.setup_->folders;
   const SetupStrings& t = m.text().setup;
   const Palette pal = m.palette();
+  const double paneH = bottom(m) - kPaneY;
   drawHead(m, cr, t.videosTitle, t.videosText);
-  m.drawFinish(cr, Finish::Group, kNavX, kPaneY, kNavW, kPaneB - kPaneY, kit::kGroupCorner);
+  m.drawFinish(cr, Finish::Group, kNavX, kPaneY, kNavW, paneH, kit::kGroupCorner);
   const Rgba& dim = pal.textDim;
   if (shows(cr, kNavX, f.networkY, kNavW, 2 * kit::kGroupTitle)) {
     m.drawText(cr, m.text().network.nav, kNavX + kit::kSpace, f.networkY, kNavW - kit::kSpace, kit::kGroupTitle,
@@ -433,7 +435,7 @@ void SetupPages::drawFolders(Impl& m, cairo_t* cr) {
                  kit::kGroupTitle, kit::kWellSize, false, false, dim.r, dim.g, dim.b);
   }
   if (pane(m) == SetupFolders::Pane::Tree) {
-    m.drawFinish(cr, Finish::Group, kPaneX, kPaneY, kPaneR - kPaneX, kPaneB - kPaneY, kit::kGroupCorner);
+    m.drawFinish(cr, Finish::Group, kPaneX, kPaneY, kPaneR - kPaneX, paneH, kit::kGroupCorner);
     const auto count = printed(t.selectedTotal, static_cast<int>(f.ticks.size()));
     const double w = m.textWidth(count, kit::kWellSize, false) + 4;
     m.drawText(cr, count, kPaneR - w - kit::kSpace, kPaneY, w, kit::kGroupTitle, kit::kWellSize,
@@ -446,7 +448,7 @@ void SetupPages::drawFolders(Impl& m, cairo_t* cr) {
   } else if (m.network_.form.kind != Menu::Impl::SmbForm::Kind::None && m.network_.form.sftp) {
     drawSftp(m, cr);
   }
-  drawKeyboardPanel(m, cr);
+  m.drawKeyboard(cr);
 }
 
 // --- The tree ------------------------------------------------------------
@@ -797,7 +799,7 @@ void SetupPages::moveList(Impl& m) {
   } else {
     // From f.left: the rows have no pixels left of it, the box's rounded
     // corners do, and they stay where they are.
-    m.setup_->canvas.shiftUp(static_cast<int>(f.left), static_cast<int>(f.top), static_cast<int>(x1),
+    m.setup_->canvas->shiftUp(static_cast<int>(f.left), static_cast<int>(f.top), static_cast<int>(x1),
                              static_cast<int>(f.bottom), up);
     if (up > 0)
       damaged(m, f.bottom - up, f.bottom, x0, x1);

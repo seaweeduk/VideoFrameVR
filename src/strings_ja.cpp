@@ -62,6 +62,8 @@ Strings japaneseStrings(const Strings& english) {
   s.playbackFailed = "この動画を再生できません。別のファイルをお試しください。";
   s.gpuMemoryWarningTitle = "GPUメモリ不足";
   s.gpuMemoryWarningDetail = "この動画を再生するためのGPUメモリが足りません。";
+  s.startOtherCard = "VideoFrameVRは、SteamVRと同じグラフィックカードで動かす必要があります。Steamの起動オプション：\ngithub.com/seaweeduk/VideoFrameVR#desktop-pc";
+  s.startDriver = "このグラフィックカードのドライバーではVideoFrameVRを実行できません。ドライバーを更新すると解決する場合があります。AMDのカードにはMesa 26.1以降が必要です。";
   s.libraryWarningTitle = "ライブラリを開けません";
   s.libraryWarningDetail = "動画は再生できますが、再生位置、評価、動画ごとの設定は保存されません。他に起動中のVideoFrameVRを閉じ、空き容量を確認してからアプリを再起動してください。";
   s.updateSteamosTitle = "SteamOSを更新してください";

@@ -12,11 +12,16 @@ namespace {
 
 using View = MovieTvView;
 using namespace setup;
-constexpr double kMediaTop = 149, kManual = kBottom - 218;
-constexpr double kWidth = kRight - kLeft, kHalf = (kWidth - kGap) / 2;
-constexpr double kRoom = kManual - kGap - kMediaTop;
-constexpr double kHead = 76;
-enum class Look { Tile, Feature, Wide, Nearby, Saved };
+constexpr double kManual = kBottom - 218;
+constexpr double kWidth = kRight - kLeft;
+constexpr double kRoom = kManual - kGap - kTop;
+// Over the tiles, three columns: folders and Relay, On your network, Added.
+constexpr double kCardsW = 440, kListW = (kWidth - kCardsW - 2 * kGap) / 2;
+constexpr double kHead = 76, kRow = 110;
+constexpr size_t kRows = 4;
+// A form's group, further in from its dialog's edges.
+constexpr double kFormSide = 8, kFormAbove = 20;
+enum class Look { Tile, Card, Nearby, Saved };
 
 const StashSettings* library(const MenuView& view, ServerKind kind) {
   const auto* saved = savedServer(*view.stash, *view.otherServers, kind);
@@ -70,10 +75,11 @@ class SetupPages::Media {
   std::vector<Row> nearby, saved;
   void servers();
   void folders();
-  void cards(bool wide, const std::string& relay);
+  void cards(const std::string& relay);
   void manual();
-  double list(double y, bool found, const std::vector<Row>& rows, size_t& page, size_t limit);
-  void refresh(double y, double right);
+  void list(bool found, const std::vector<Row>& rows, size_t& page);
+  bool searching() const { return m.view_.movieTv->scanning || m.network_.discovery.scanning(); }
+  void refresh(double right);
   void footer();
   Button& item(Look look, const Row& row, double x, double y, double w, double h);
 };
@@ -149,24 +155,21 @@ void SetupPages::Media::folders() {
   }, Lamp::Ok});
 }
 
-void SetupPages::Media::cards(bool wide, const std::string& relay) {
+void SetupPages::Media::cards(const std::string& relay) {
   const bool offer = RelayPages::setupOffered(m);
-  const double w = wide && !offer ? kWidth : kHalf;
-  const double h = wide ? kRoom - kHead - kGap : offer ? (kRoom - kGap) / 2 : kRoom;
-  const auto style = wide ? Look::Wide : Look::Feature;
-  auto card = [&](double x, double y, const Row& row) {
-    m.addGroup(x, y, w, h, "");
-    item(style, row, x, y, w, h);
+  const double h = offer ? (kRoom - kGap) / 2 : kRoom;
+  auto card = [&](double y, const Row& row) {
+    m.addGroup(kLeft, y, kCardsW, h, "");
+    item(Look::Card, row, kLeft, y, kCardsW, h);
   };
-  card(kLeft, kMediaTop, {Icon::Folder, s.places.empty() ? u.pickFolders : u.editFolders,
+  card(kTop, {Icon::Folder, s.places.empty() ? u.pickFolders : u.editFolders,
        kStandaloneHeadset ? u.headsetShares : u.computerShares, {}, [&m = m] {
     editFolders(m);
     return MenuCommand{};
   }});
   if (offer)
-    card(wide ? kRight - w : kLeft, wide ? kMediaTop : kMediaTop + h + kGap,
-         {Icon::Video, relay.empty() ? u.setupRelay : u.manageRelay, u.relayHint, {},
-          [&m = m] { return RelayPages::setUp(m); }});
+    card(kTop + h + kGap, {Icon::Video, relay.empty() ? u.setupRelay : u.manageRelay, u.relayHint, {},
+                           [&m = m] { return RelayPages::setUp(m); }});
 }
 
 void SetupPages::Media::manual() {
@@ -193,30 +196,25 @@ void SetupPages::Media::manual() {
   }
 }
 
-void SetupPages::Media::refresh(double y, double right) {
-  const bool busy = m.view_.movieTv->scanning || m.network_.discovery.scanning();
+void SetupPages::Media::refresh(double right) {
+  const bool busy = searching();
   auto b = m.textButton(busy ? u.looking : t.movieTv.searchAgain, Icon::Refresh, [&m = m] { return search(m); });
   b.part = PartKind::Dialog;
   b.fontSize = kit::kWellSize;
   b.bare = b.on = true;
   b.disabled = busy;
   const double w = m.textWidth(b.label, b.fontSize, false) + 76;
-  add(m, std::move(b), right - w - kit::kSpaceTight, y + 6, w, kHead - 12);
+  add(m, std::move(b), right - w - kit::kSpaceTight, kTop + 6, w, kHead - 12);
 }
 
-double SetupPages::Media::list(double y, bool found, const std::vector<Row>& rows, size_t& page, size_t limit) {
-  const double x = kRight - kHalf;
-  const bool both = !nearby.empty() && !saved.empty();
-  const double head = both ? 60 : kHead;
-  const double rowH = both ? (kRoom - kit::kSpace - 2 * (head + 6)) / 3 : found ? 108 : 94;
-  const size_t pages = (rows.size() + limit - 1) / limit;
+void SetupPages::Media::list(bool found, const std::vector<Row>& rows, size_t& page) {
+  const double end = found ? kRight - kListW - kGap : kRight, x = end - kListW;
+  const size_t pages = std::max<size_t>(1, (rows.size() + kRows - 1) / kRows);
   page = std::min(page, pages - 1);
-  const size_t start = page * limit, count = std::min(limit, rows.size() - start);
-  const double h = head + count * rowH + 6;
-  m.addGroup(x, y, kHalf, h, "");
-  const bool retry = found || nearby.empty();
-  if (retry) refresh(y + (head - kHead) / 2, kRight);
-  double right = retry ? m.buttons_.back().x : kRight - kit::kSpace;
+  const size_t start = page * kRows, count = std::min(kRows, rows.size() - start);
+  m.addGroup(x, kTop, kListW, kRoom, "");
+  if (found) refresh(end);
+  double right = found ? m.buttons_.back().x : end - kit::kSpace;
   if (pages > 1) {
     for (int dir : {-1, 1}) {
       auto b = m.textButton("", dir < 0 ? Icon::ChevronLeft : Icon::Chevron, [&page, pages, dir] {
@@ -224,16 +222,19 @@ double SetupPages::Media::list(double y, bool found, const std::vector<Row>& row
         return MenuCommand{};
       });
       b.bare = true;
-      add(m, std::move(b), right - (dir < 0 ? 112 : 56), y + (head - 56) / 2, 56, 56);
+      add(m, std::move(b), right - (dir < 0 ? 112 : 56), kTop + (kHead - 56) / 2, 56, 56);
     }
     right -= 112;
   }
   const auto title = found ? std::string(u.nearby) : stashPrinted(u.added, int(rows.size()));
-  m.addLabel(x + 24, y, right - x - 24, head, title, kit::kRowSize);
+  m.addLabel(x + 24, kTop, right - x - 24, kHead, title, kit::kRowSize);
+  if (found && rows.empty() && !searching()) {
+    const double w = m.textWidth(t.network.none, kit::kRowSize, false) + 4;
+    m.addLabel(x + (kListW - w) / 2, kTop + kHead, w, kRoom - 2 * kHead, t.network.none, kit::kRowSize);
+  }
   for (size_t i = 0; i < count; ++i)
-    item(found ? Look::Nearby : Look::Saved, rows[start + i], x + 12, y + head + i * rowH,
-         kHalf - 24, rowH).on = i > 0;
-  return y + h + kit::kSpace;
+    item(found ? Look::Nearby : Look::Saved, rows[start + i], x + 12, kTop + kHead + i * kRow,
+         kListW - 24, kRow).on = i > 0;
 }
 
 void SetupPages::Media::footer() {
@@ -265,20 +266,10 @@ void SetupPages::Media::layout() {
   if (!relay.empty())
     saved.push_back({Icon::Video, t.relay.section, relay, t.movieTv.manage,
                      [&m = m] { return RelayPages::setUp(m); }});
-  const bool wide = nearby.empty() && saved.empty();
-  cards(wide, relay);
-  if (wide) {
-    const double top = kMediaTop + kRoom - kHead;
-    m.addGroup(kLeft, top, kWidth, kHead, m.view_.movieTv->scanning || m.network_.discovery.scanning()
-                                           ? u.nearby : t.network.none);
-    m.groups_.back().titleH = kHead;
-    refresh(top, kRight);
-  } else {
-    double y = kMediaTop;
-    const size_t visible = saved.empty() ? 3 : saved.size() == 1 ? 2 : 1;
-    if (!nearby.empty()) y = list(y, true, nearby, s.nearbyPage, visible);
-    if (!saved.empty()) list(y, false, saved, s.addedPage, 3 - std::min(visible, nearby.size()));
-  }
+  cards(relay);
+  list(true, nearby, s.nearbyPage);
+  list(false, saved, s.addedPage);
+  if (m.setupTyping()) return;  // the keyboard is in their place
   manual();
   footer();
 }
@@ -290,7 +281,8 @@ void SetupPages::layoutMedia(Impl& m) {
 }
 
 // Share Settings' group, field callbacks and validation. Only its placement
-// and keyboard belong to the setup panel.
+// and keyboard belong to the setup panel: a dialog over the keyboard's place,
+// where it stays with the keyboard hidden, roomier than the group.
 void SetupPages::layoutEditor(Impl& m) {
   auto& s = *m.setup_;
   s.editorFirst = m.buttons_.size();
@@ -298,14 +290,17 @@ void SetupPages::layoutEditor(Impl& m) {
   else StashPages::layoutServerEditor(m);
   m.pageHead_ = {};
   auto& g = m.groups_.back();
-  const double dx = std::round((kW - g.w) / 2) - g.x, dy = std::round((kH - g.h) / 2) - g.y;
-  g.x += dx;
-  g.y += dy;
+  constexpr double kUnderTitle = 14, kUnder = 8;
+  const double w = g.w + 2 * kFormSide, h = kFormAbove + g.h + kUnderTitle + kUnder;
+  const double x = std::round((kW - w) / 2), y = std::round((kLeft + kTypingBottom - h) / 2);
+  const double dx = x + kFormSide - g.x, dy = y + kFormAbove - g.y, rows = g.y + g.titleH;
   for (size_t i = s.editorFirst; i < m.buttons_.size(); ++i) {
-    m.buttons_[i].x += dx;
-    m.buttons_[i].y += dy;
+    auto& b = m.buttons_[i];
+    b.x += dx;
+    b.y += dy + (b.y >= rows ? kUnderTitle : 0);
   }
-  if (m.setupTyping()) m.layoutKeyboard(kSetup, kW / 2, kH + 34, 90);
+  g.x = x, g.y = y, g.w = w, g.h = h;
+  if (m.setupTyping()) m.layoutKeyboard(kSetup, kW / 2);
 }
 
 void SetupPages::drawEditor(Impl& m, cairo_t* cr) {
@@ -317,10 +312,14 @@ void SetupPages::drawEditor(Impl& m, cairo_t* cr) {
               kH - 2 * kit::kPanelInset, kit::kPanelCorner);
   cairo_set_source_rgba(cr, 0.016, 0.024, 0.04, 0.62);
   cairo_fill(cr);
-  m.drawFinish(cr, Finish::Pop, g.x, g.y, g.w, g.h, kit::kGroupCorner);
+  if (m.dialogOpen()) return;  // a question about it, in its place
+  m.drawFinish(cr, Finish::Pop, g.x, g.y, g.w, g.h, kit::kPanelCorner);
+  const double* k = m.keyboard_.rect;
+  if (m.keyboard_.shown) m.drawFinish(cr, Finish::Pop, k[0], k[1], k[2], k[3], kit::kGroupCorner);
   const auto ink = m.palette().text;
-  Impl::drawIcon(cr, g.icon, g.x + 46, g.y + g.titleH / 2, 40);
-  m.drawText(cr, g.title, g.x + 82, g.y, g.w - 178, g.titleH, 32, true, false, ink.r, ink.g, ink.b);
+  const double x = g.x + kFormSide, y = g.y + kFormAbove;
+  Impl::drawIcon(cr, g.icon, x + 44, y + g.titleH / 2, 40);
+  m.drawText(cr, g.title, x + 80, y, g.w - 184, g.titleH, 32, true, false, ink.r, ink.g, ink.b);
   m.drawButtons(cr, kSetup, false, first);
 }
 
@@ -344,15 +343,10 @@ void Menu::Impl::drawSetupMediaButton(cairo_t* cr, const Button& b) const {
     const double w = textWidth(b.label, 28, true);
     mark(cx - (w + 16) / 2, cy, 54);
     text(b.label, cx + (70 - w) / 2, cy, w + 4, 28, true, pal.text);
-  } else if (look == Look::Wide) {
+  } else if (look == Look::Card) {
     mark(cx, cy - 48, 60);
     text(b.label, b.x, cy + 22, b.w, 30, true, pal.text, true);
     text(b.detail, b.x, cy + 62, b.w, 25, false, pal.textDim, true);
-  } else if (look == Look::Feature) {
-    mark(b.x + 58, cy, 48);
-    text(b.label, b.x + 106, cy - 21, b.w - 170, 30, true, pal.text);
-    text(b.detail, b.x + 106, cy + 21, b.w - 170, 25, false, pal.textDim);
-    drawIcon(cr, Icon::Chevron, b.x + b.w - 44, cy, 24, pal.textDim.r, pal.textDim.g, pal.textDim.b);
   } else {
     const bool found = look == Look::Nearby;
     if (b.on) {

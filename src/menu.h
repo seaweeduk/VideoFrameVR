@@ -29,6 +29,7 @@ struct MenuServices;
 struct PlayOrder;
 struct ReleaseNotes;
 struct Strings;
+class CairoCanvas;
 struct Texture;
 enum class Hint;
 
@@ -172,8 +173,9 @@ class Menu {
   // (MenuCommand::EndSetup), from Welcome, with `places` ticked. holdWrites
   // (--first-run): a login it remembers is saved only when it ends.
   bool startSetup(bool holdWrites, const std::vector<std::string>& places);
-  // Finished: the places ticked are pinned.
-  void endSetup(bool finished);
+  // Finished: the places ticked are pinned. Returns its page as last shown,
+  // for the menu to fade in over (PanelFades::endSetup()).
+  std::unique_ptr<CairoCanvas> endSetup(bool finished);
   bool setupRunning() const;
   // The app lock's PIN page (menu_app_lock.cpp) is shown.
   bool pinPageShown() const;
@@ -199,8 +201,6 @@ class Menu {
   bool recordingGesture() const;
   // The menu closed: that editor closes, as with Cancel.
   void stopRecordingGesture();
-  // The keyboard is up on a setup page in the image shown: the panel is raised.
-  bool setupKeyboardShown() const;
   // A list on its page scrolls (the stick goes to scroll()).
   bool setupScrolls() const;
   // Stash connected in setup (docs/alpha/first-run.md, "Copies of Stash's

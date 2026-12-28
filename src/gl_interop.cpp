@@ -49,6 +49,21 @@ bool hasGlExtension(const char* name) {
   return false;
 }
 
+// Whether GL can name its device and it isn't `vulkanDevice`.
+bool onOtherCard(const uint8_t* vulkanDevice) {
+  if (!hasGlExtension("GL_EXT_memory_object") ||
+      !load(gl.getUnsignedBytei_v, "glGetUnsignedBytei_vEXT"))
+    return false;
+  GLint devices = 0;
+  glGetIntegerv(GL_NUM_DEVICE_UUIDS_EXT, &devices);
+  for (GLint i = 0; i < devices; ++i) {
+    GLubyte uuid[GL_UUID_SIZE_EXT] = {};
+    gl.getUnsignedBytei_v(GL_DEVICE_UUID_EXT, static_cast<GLuint>(i), uuid);
+    if (std::memcmp(uuid, vulkanDevice, VK_UUID_SIZE) == 0) return false;
+  }
+  return true;
+}
+
 void clearGlErrors() {
   while (glGetError() != GL_NO_ERROR) {
   }
@@ -93,33 +108,25 @@ bool GlInterop::loadGl() {
          load(gl.signalSemaphore, "glSignalSemaphoreEXT") &&
          load(gl.semaphoreParameterui64v, "glSemaphoreParameterui64vEXT") &&
          load(gl.getUnsignedBytev, "glGetUnsignedBytevEXT") &&
-         load(gl.getUnsignedBytei_v, "glGetUnsignedBytei_vEXT") &&
          load(gl.createSemaphores, "glCreateSemaphoresNV") &&
          load(gl.semaphoreParameteriv, "glSemaphoreParameterivNV");
 }
 
 bool GlInterop::init(GpuContext& gpu) {
   gpu_ = &gpu;
-  if (!loadGl()) return false;
   const GpuCapabilities& caps = gpu.caps();
 
   // Opaque file descriptors only work between the same device and driver.
-  GLint devices = 0;
-  glGetIntegerv(GL_NUM_DEVICE_UUIDS_EXT, &devices);
-  bool sameDevice = false;
-  for (GLint i = 0; i < devices && !sameDevice; ++i) {
-    GLubyte uuid[GL_UUID_SIZE_EXT] = {};
-    gl.getUnsignedBytei_v(GL_DEVICE_UUID_EXT, static_cast<GLuint>(i), uuid);
-    sameDevice = std::memcmp(uuid, caps.deviceUuid, VK_UUID_SIZE) == 0;
-  }
+  // The device first: another card's driver may lack what loadGl() needs.
+  otherCard_ = onOtherCard(caps.deviceUuid);
+  if (!otherCard_ && !loadGl()) return false;
   GLubyte driver[GL_UUID_SIZE_EXT] = {};
-  gl.getUnsignedBytev(GL_DRIVER_UUID_EXT, driver);
-  const bool sameDriver = std::memcmp(driver, caps.driverUuid, VK_UUID_SIZE) == 0;
-  if (!sameDevice || !sameDriver) {
+  if (!otherCard_) gl.getUnsignedBytev(GL_DRIVER_UUID_EXT, driver);
+  if (otherCard_ || std::memcmp(driver, caps.driverUuid, VK_UUID_SIZE) != 0) {
     std::fprintf(stderr, "OpenGL (%s, %s) does not run on the %s Vulkan uses\n",
                  reinterpret_cast<const char*>(glGetString(GL_RENDERER)),
                  reinterpret_cast<const char*>(glGetString(GL_VERSION)),
-                 sameDevice ? "driver" : "GPU");
+                 otherCard_ ? "GPU" : "driver");
     return false;
   }
 

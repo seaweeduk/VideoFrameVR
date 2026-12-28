@@ -364,6 +364,7 @@ add_executable(videoframevr
   src/preview_pace.cpp
   src/quality.cpp
   src/refresh_rate.cpp
+  src/steamvr_app.cpp
   src/smb_discovery.cpp
   src/mdns.cpp
   src/pixel_path.cpp

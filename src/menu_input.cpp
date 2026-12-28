@@ -99,7 +99,7 @@ void Menu::Impl::setPointer(int panel, float u, float v) {
     pointerY_ = v * kBrowserHeight;
   } else if (panel == kSetup) {
     pointerX_ = u * kSetupWidth;
-    pointerY_ = v * (kSetupHeight + kSetupKeyboardHeight);
+    pointerY_ = v * kSetupHeight;
   }
   steadySeek();
   updateHover();

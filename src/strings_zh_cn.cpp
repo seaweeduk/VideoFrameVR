@@ -62,6 +62,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.playbackFailed = "无法播放此视频，请尝试其他文件。";
   s.gpuMemoryWarningTitle = "显存不足";
   s.gpuMemoryWarningDetail = "显存不足，无法播放此视频。";
+  s.startOtherCard = "VideoFrameVR 需要与 SteamVR 使用同一张显卡。Steam 启动选项：\ngithub.com/seaweeduk/VideoFrameVR#desktop-pc";
+  s.startDriver = "VideoFrameVR 无法在此显卡的当前驱动上运行。更新驱动可能会解决问题。AMD 显卡需要 Mesa 26.1 或更高版本。";
   s.libraryWarningTitle = "无法打开媒体库";
   s.libraryWarningDetail = "仍可播放视频，但不会保存播放进度、评分和每个视频的设置。请关闭其他正在运行的 VideoFrameVR，检查可用空间，然后重新启动应用。";
   s.updateSteamosTitle = "请更新 SteamOS";
