@@ -742,7 +742,7 @@ install(FILES packaging/videoframevr.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/videoframevr.svg
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-foreach(size IN ITEMS 32 256 512)
+foreach(size IN ITEMS 16 24 32 48 64 128 256 512)
   install(FILES packaging/steam/icon-${size}.png
           DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
           RENAME videoframevr.png)

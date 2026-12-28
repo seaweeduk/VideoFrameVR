@@ -134,7 +134,8 @@ AMD hardware. It requires Mesa 26.1+ with radeonsi, RADV and the Mesa VA-API dri
 Supported codecs and resolutions depend on the GPU. Other cards decode on the CPU,
 but still need a driver with OpenGL 4.5 and Vulkan 1.2.
 
-1. Download the installer and open it.
+1. Download the installer and open it. If it opens as text, open a terminal in
+   the same folder and run `gio launch` followed by the installer's file name.
 2. Choose **Install**.
 3. If asked, choose **Add to Steam** or **Restart Steam**. If you choose
    **Later**, right-click VideoFrameVR in the application menu and choose

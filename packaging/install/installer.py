@@ -3,14 +3,14 @@
 
 """Install, update and uninstall VideoFrameVR for one user. Python standard library only.
 
-build_installer.py packs this file, delta.py, steam_client.py, install_steam_shortcut.py
-and config.json into helper.pyz and embeds it, with one release archive, in a
-single .desktop file.
+build_installer.py packs this file, windows.py, delta.py, steam_client.py,
+install_steam_shortcut.py and config.json into helper.pyz and embeds it, with
+one release archive, in a single .desktop file.
 """
 
 import argparse
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
 import errno
 import fcntl
@@ -35,6 +35,7 @@ import uuid
 
 import install_steam_shortcut as steam
 import steam_client
+from windows import NoWindow, ask, message, progress
 
 CONFIG = json.loads(pkgutil.get_data(__name__, "config.json"))
 APP_ID = CONFIG["app_id"]
@@ -78,8 +79,8 @@ FLATPAK_STEAM = HOME / ".var/app/com.valvesoftware.Steam/.local/share/Steam"
 LAUNCHER = ROOT / (APP_ID + ".sh")
 HELPER = ROOT / "helper.pyz"
 ARTWORK = ROOT / "current/share" / APP_ID / "steam"
-# Steam Linux Runtime 4.0, which launch.sh enters.
-RUNTIME_APPS = {"aarch64": "4185400", "x86_64": "4183110"}
+# Steam Linux Runtime 4.0, which launch.sh enters: its app ID and folder.
+RUNTIME = {"aarch64": ("4185400", "SteamLinuxRuntime_4-arm64"), "x86_64": ("4183110", "SteamLinuxRuntime_4")}
 UID = os.getuid()
 # The Frame's Desktop Mode is a nested Plasma session with its own runtime
 # directory and session bus, so reach the user's systemd manager explicitly.
@@ -96,13 +97,15 @@ class NotEnoughSpace(InstallError):
 
 
 def log(*lines):
-    LOG.parent.mkdir(parents=True, exist_ok=True)
-    if LOG.exists() and LOG.stat().st_size > 1024 ** 2:
-        LOG.unlink()
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    with LOG.open("a") as output:
-        for line in lines:
-            output.write(f"{stamp} {line}\n")
+    """Best effort: a disk that can't be written to must not hide what went wrong."""
+    with suppress(OSError):
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        if LOG.exists() and LOG.stat().st_size > 1024 ** 2:
+            LOG.unlink()
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        with LOG.open("a", errors="backslashreplace") as output:
+            for line in lines:
+                output.write(f"{stamp} {line}\n")
 
 
 def machine():
@@ -110,11 +113,26 @@ def machine():
         platform.machine().lower(), platform.machine().lower())
 
 
+def wrong_device(metadata):
+    """What to tell somebody whose computer this installer isn't for, or None."""
+    devices = {"aarch64": "the Steam Frame", "x86_64": "desktop PCs"}
+    made_for, here = metadata["architecture"], machine()
+    if made_for == here:
+        return None
+    text = "This installer is for " + devices.get(made_for, made_for + " computers") + ". "
+    if here not in devices:
+        return text + "It can't install on this computer."
+    return (text + "For " + devices[here].removeprefix("the ") + ", download "
+            + f"Install-{APP_NAME}-{metadata['version']}-{here}.desktop.")
+
+
 def atomic_write(path, content, mode=0o644):
     fd, temporary = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as output:
             output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
         os.chmod(temporary, mode)
         os.replace(temporary, path)
     finally:
@@ -125,9 +143,9 @@ def atomic_write(path, content, mode=0o644):
 #   #@ metadata JSON    #H helper.pyz in base64    #A release archive in base64
 
 def read_metadata(path):
-    with open(path) as source:
+    with open(path, "rb") as source:
         for line in source:
-            if line.startswith("#@"):
+            if line.startswith(b"#@"):
                 return json.loads(line[2:])
     raise InstallError("This file is not a VideoFrameVR installer. Download it again.")
 
@@ -135,10 +153,13 @@ def read_metadata(path):
 def decode(path, prefix, output, digest, progress=None, total=1):
     sha = hashlib.sha256()
     done = 0
-    with open(path) as source:
+    with open(path, "rb") as source:
         for line in source:
             if line.startswith(prefix):
-                block = base64.b64decode(line[2:])
+                try:
+                    block = base64.b64decode(line[2:])
+                except ValueError:
+                    break  # cut off or changed, so the digest won't match
                 sha.update(block)
                 output.write(block)
                 done += len(block)
@@ -159,6 +180,22 @@ def locked():
         yield
 
 
+def flush():
+    """Wait until everything is on the drive with the app. os.sync() would wait for other drives too."""
+    subprocess.run(["sync", "-f", str(ROOT)], check=True)
+
+
+def need_space(size):
+    """Raises NotEnoughSpace unless the files fit and the drive isn't full afterwards."""
+    size += 64 * 1024 ** 2
+    if shutil.disk_usage(ROOT).free < size:
+        flush()  # Btrfs doesn't count deleted files as free before
+        free = shutil.disk_usage(ROOT).free
+        if free < size:
+            raise NotEnoughSpace(f"{APP_NAME} needs {-(-size // 10 ** 6)} MB of free space. "
+                                 f"{free // 10 ** 6} MB is free.")
+
+
 def safe_extract(archive, staging, progress, *, compressed=True):
     """Extract regular files first, then symlinks that stay inside the release. Never extractall."""
     with tarfile.open(archive, "r:gz" if compressed else "r:") as tar:
@@ -174,8 +211,7 @@ def safe_extract(archive, staging, progress, *, compressed=True):
                 target = (staging / member.name).parent / member.linkname
                 if PurePosixPath(member.linkname).is_absolute() or not os.path.normpath(target).startswith(str(staging / top) + "/"):
                     raise InstallError("The installer file is damaged. Download it again.")
-        if shutil.disk_usage(staging).free < total + 64 * 1024 ** 2:
-            raise NotEnoughSpace("There is not enough free space. Free some storage and try again.")
+        need_space(total)
         done = 0
         for member in members:
             destination = staging / member.name
@@ -204,7 +240,7 @@ def release_info(directory, metadata):
 
 
 def in_use(directory):
-    prefix = str(directory) + "/"
+    prefix = str(directory.resolve()) + "/"
     for proc in Path("/proc").glob("[0-9]*"):
         try:
             if os.readlink(proc / "exe").startswith(prefix):
@@ -214,17 +250,50 @@ def in_use(directory):
     return False
 
 
+def own_releases():
+    """The release folders as activate() names them. Whatever else is there belongs to the person."""
+    return [path for path in (ROOT / "releases").glob("*")
+            if re.fullmatch(r".+-[0-9a-f]{16}(-[0-9a-f]{8})?", path.name)]
+
+
+def unfinished():
+    """What an install or update that was cut off left behind, by the names tempfile and activate() give."""
+    return [path for path in ROOT.iterdir() if
+            # tempfile's folders are private. One with such a name that isn't was made by the person.
+            re.fullmatch(r"\.(stage|download)-[a-z0-9_]{8}", path.name) and not path.lstat().st_mode & 0o77
+            or re.fullmatch(r"\.tmp-[a-z0-9_]{8}", path.name) and path.is_file()
+            or re.fullmatch(r"\.current-[0-9a-f]{32}", path.name) and path.is_symlink()]
+
+
+def remove_unused(paths):
+    """Remove all folders but the current and running releases. A failure never stops an update."""
+    current = (ROOT / "current").resolve()
+    for path in paths:
+        if path.resolve() != current and not in_use(path):
+            try:
+                shutil.rmtree(path)  # refuses files and links
+            except OSError as error:
+                log("Could not remove " + str(path) + ": " + str(error))
+
+
+def clean_up():
+    """Make room for an update. Only while holding the install lock."""
+    remove_unused([*own_releases(), *unfinished()])
+
+
 def installed():
     """The installed version and build time, or None."""
     try:
-        return json.loads((ROOT / "install.json").read_text())
-    except (OSError, ValueError):
+        receipt = json.loads((ROOT / "install.json").read_text())
+        return receipt if all(isinstance(receipt[key], str) for key in ("version", "built_at")) else None
+    except (OSError, ValueError, LookupError, TypeError):
         return None
 
 
 def install(path, progress=lambda fraction: None):
     """Install the release inside an installer file and make it current."""
     with locked():
+        clean_up()
         return install_file(path, progress)
 
 
@@ -233,19 +302,18 @@ def install_file(path, progress, *, target=None):
     if (metadata.get("app_id") != APP_ID or metadata.get("schema") != 1
             or (target is not None and metadata.get("version") != target)):
         raise InstallError("This file is not a VideoFrameVR installer. Download it again.")
-    if metadata["architecture"] != machine():
-        kind = {"aarch64": "the Steam Frame", "x86_64": "desktop PCs"}.get(metadata["architecture"],
-                                                                         metadata["architecture"] + " computers")
-        raise InstallError("This installer is for " + kind + ". It can't install on this computer.")
+    if wrong := wrong_device(metadata):
+        raise InstallError(wrong)
+    need_space(metadata["archive_size"] + metadata.get("installed_size", 0))
     log("Installing " + metadata["version"] + " from " + str(path))
     with tempfile.TemporaryDirectory(prefix=".stage-", dir=ROOT) as temporary:
         staging = Path(temporary)
         helper = staging / "helper.pyz"
         with helper.open("wb") as output:
-            decode(path, "#H", output, metadata["helper_sha256"])
+            decode(path, b"#H", output, metadata["helper_sha256"])
         archive = staging / "release.tar.gz"
         with archive.open("wb") as output:
-            decode(path, "#A", output, metadata["archive_sha256"],
+            decode(path, b"#A", output, metadata["archive_sha256"],
                    lambda f: progress(0.3 * f), metadata["archive_size"])
         extracted = safe_extract(archive, staging, lambda f: progress(0.3 + 0.65 * f))
         release_info(extracted, metadata)
@@ -264,6 +332,7 @@ def activate(extracted, helper, metadata):
         # Keep both copies until the launcher has switched to the replacement.
         destination = destination.with_name(destination.name + "-" + uuid.uuid4().hex[:8])
     extracted.rename(destination)
+    flush()  # so that the old version is only replaced by a complete one, even if the power goes
     helper.chmod(0o755)
     os.replace(helper, HELPER)
     # Resolve current once, so an update never mixes two releases in one run.
@@ -276,12 +345,35 @@ def activate(extracted, helper, metadata):
     os.replace(link, ROOT / "current")
     atomic_write(ROOT / "install.json", json.dumps(
         {"version": metadata["version"], "built_at": metadata["built_at"]}).encode())
-    for old in releases.iterdir():
-        if old != destination and not in_use(old):
-            shutil.rmtree(old)
+    remove_unused(own_releases())
     write_menu_entry()
     log("Installed " + metadata["version"])
+    renew_artwork()
     return metadata["version"]
+
+
+# The library pictures of 0.1.0 to 1.0.1, by SHA-256.
+OLD_ARTWORK = {
+    "cover.png": "e3081f7f8ad16116088fc57b09a159308c0395e93893148a1f4cfbb919e29ed9",
+    "wide.png": "b8693b01a4c262b6f1030f4963d474a0b9e396a163f4d375d03fe1c6d524c034",
+    "hero.png": "45ac5b2816726bd1f569b2b25a7df7f377b9a45b0bea2dae36ca0650977be597",
+    "logo.png": "7aa399372ba26b4b3d67c473a6f04dfa1d1333b7c4ed04ec298224ecab6220c5",
+    "icon-256.png": "cb0de7d3d1c249b3489a7f24a324546e0f825de08958f04129e2927cb4724a27",
+}
+
+
+def renew_artwork():
+    """Replace our own earlier pictures in the Steam library. Pictures a person chose stay as they are."""
+    for config in STEAM.glob("userdata/[0-9]*/config"):
+        try:
+            appid = steam.find_shortcut(STEAM, config.parent.name, LAUNCHER)[1]
+            for suffix, name in steam.ARTWORK.items():
+                path = config / "grid" / f"{appid}{suffix}.png"
+                if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == OLD_ARTWORK[name]:
+                    atomic_write(path, (ARTWORK / name).read_bytes())
+                    log("Renewed " + str(path))
+        except Exception as error:  # an update never fails because of a picture
+            log("Could not renew the pictures in Steam: " + str(error))
 
 
 def write_menu_entry():
@@ -298,14 +390,16 @@ def write_menu_entry():
 
 
 def runtime_installed():
-    """Whether Steam has the runtime that launch.sh needs. A missing manifest is enough to ask Steam."""
-    libraries = [STEAM]
-    folders = STEAM / "steamapps/libraryfolders.vdf"
-    if folders.exists():
-        libraries += [Path(line.split('"')[3]) for line in folders.read_text().splitlines()
-                      if line.strip().startswith('"path"')]
-    app = RUNTIME_APPS.get(machine())
-    return any((library / "steamapps" / f"appmanifest_{app}.acf").exists() for library in libraries)
+    """Whether launch.sh would find the runtime. The same search, so that Done is true and nothing that works is refused."""
+    libraries = [HOME / ".steam/root", HOME / ".steam/steam", DATA / "Steam", HOME / ".local/share/Steam"]
+    for place in libraries.copy():
+        for folder in ("steamapps", "config"):
+            with suppress(OSError):
+                text = (place / folder / "libraryfolders.vdf").read_text(errors="surrogateescape")
+                libraries += [Path(re.sub(r"\\(.)", r"\1", path)) for path in
+                              re.findall(r'^\s*"(?:path|\d+)"\s*"(/(?:[^"\\]|\\.)*)"', text, re.MULTILINE)]
+    name = RUNTIME[machine()][1]
+    return any(os.access(library / "steamapps/common" / name / "run", os.X_OK) for library in libraries)
 
 
 # Steam shortcut. When the running Steam offers its client interface (always on
@@ -353,8 +447,8 @@ def through_steam(remove=False):
             steam_client.remove(LAUNCHER)
             log("Removed the Steam shortcut through Steam")
         else:
-            appid, added = steam_client.add(LAUNCHER, APP_NAME, ARTWORK, STEAM)
-            log(("Added" if added else "Completed") + " the Steam shortcut through Steam: appid " + str(appid))
+            appid, added, problems = steam_client.add(LAUNCHER, APP_NAME, ARTWORK, STEAM)
+            log(("Added" if added else "Completed") + " the Steam shortcut through Steam: appid " + str(appid), *problems)
         return True
     except Exception:
         log("Changing the Steam shortcut through Steam failed:", *traceback.format_exc().splitlines())
@@ -396,7 +490,7 @@ def change_steam(remove):
     except (OSError, ValueError) as error:
         log("Steam shortcut check failed: " + str(error))
         if not remove:
-            raise InstallError("Unable to add " + APP_NAME + " to Steam. Details are in " + LOG_NAME + ".") from None
+            raise InstallError(NOT_ADDED) from None
         raise InstallError("Unable to remove " + APP_NAME + " from Steam. Details are in " + LOG_NAME + ".") from None
     command = [sys.executable, str(HELPER), "steam-job", "remove" if remove else "add"]
     kind = steam_restart()
@@ -470,9 +564,11 @@ def uninstall(everything=False):
                 remove_path(relay / "tools")
                 remove_path(relay / "cache")
         MENU_ENTRY.unlink(missing_ok=True)
-        for path in ROOT.iterdir():
-            if path.name not in (".lock", HELPER.name, LAUNCHER.name):
-                remove_path(path)
+        for path in (ROOT / "current", ROOT / "install.json", *own_releases(), *unfinished()):
+            remove_path(path)
+        store = ROOT / "releases"
+        with suppress(OSError):  # stays when it holds anything else
+            store.unlink() if store.is_symlink() else store.rmdir()
     log("Removed the app files")
     # Unless the cache shares a folder with what's kept (odd XDG settings or symlinks).
     cache = CACHE.resolve()
@@ -571,6 +667,7 @@ def update(current, release, url, progress):
     with locked():
         if installed() != current:
             raise InstallError("The installed version changed. Check for updates again.")
+        clean_up()
         if asset:
             with tempfile.TemporaryDirectory(prefix=".stage-", dir=ROOT) as temporary:
                 log("Installing " + name)
@@ -604,6 +701,8 @@ def helper_command(args):
     try:
         if not current:
             raise InstallError(APP_NAME + " is not installed.")
+        if args.command == "check":
+            renew_artwork()  # after an update by an older version, which didn't
         release, url = newest_release()
         # Publication follows the build, so an older release never replaces a newer build.
         newer = release["tag_name"] != version and release["published_at"] > current["built_at"]
@@ -622,79 +721,57 @@ def helper_command(args):
         raise SystemExit(1)
 
 
-# Dialogs use zenity, which SteamOS includes.
-
-def zenity(*arguments, **options):
-    return subprocess.run(["zenity", "--title", APP_NAME, "--width", "460"] + list(arguments),
-                          capture_output=True, text=True, **options)
-
-
-def message(text, error=False):
-    zenity("--error" if error else "--info", "--no-markup", "--text", text)
-
-
-def ask(text, action, cancel, extra=None, default_cancel=False):
-    """Returns 'ok', 'cancel' or 'extra'."""
-    arguments = ["--question", "--no-markup", "--text", text, "--ok-label", action, "--cancel-label", cancel]
-    arguments += (["--extra-button", extra] if extra else []) + (["--default-cancel"] if default_cancel else [])
-    result = zenity(*arguments)
-    if result.returncode == 0:
-        return "ok"
-    return "extra" if extra and result.stdout.strip() == extra else "cancel"
-
-
-@contextmanager
-def progress(text):
-    window = subprocess.Popen(["zenity", "--progress", "--title", APP_NAME, "--width", "460", "--text", text,
-                               "--no-cancel", "--auto-close", "--percentage", "0"],
-                              stdin=subprocess.PIPE, text=True)
-    shown = [0]
-
-    def report(fraction):
-        if int(fraction * 100) != shown[0]:
-            shown[0] = int(fraction * 100)
-            window.stdin.write(f"{shown[0]}\n")
-            window.stdin.flush()
-    try:
-        yield report
-    finally:
-        window.stdin.close()
-        window.wait()
-
-
 def failure(error):
     if isinstance(error, InstallError):
         log("Stopped: " + str(error))
         return str(error)
     log("Failed:", *traceback.format_exc().splitlines())
+    if isinstance(error, NoWindow):
+        return APP_NAME + " can't open a window. Install zenity, then try again."
+    if isinstance(error, OSError) and error.errno in (errno.ENOSPC, errno.EDQUOT):
+        return "There is not enough free space. Free some storage and try again."
+    if isinstance(error, OSError) and error.errno in (errno.EACCES, errno.EPERM, errno.EROFS) and error.filename:
+        return APP_NAME + " can't write to " + str(Path(error.filename).parent) + "."
     return "Something went wrong. Details are in " + LOG_NAME + "."
 
 
 ADD_LATER = ("To add it to Steam later, right-click " + APP_NAME + " in the application menu and choose "
              "Add to Steam library. If Steam is closed then, it doesn't need to restart.")
+NOT_ADDED = "Unable to add " + APP_NAME + " to Steam. Details are in " + LOG_NAME + "."
 
 
-def add_to_steam():
-    if not change_steam(remove=False):
-        raise InstallError("Unable to add " + APP_NAME + " to Steam. Details are in " + LOG_NAME + ".")
-    message("Done. " + APP_NAME + " is in your Steam library.")
+def saved_shortcut():
+    """The shortcut in the file Steam saves whenever one changes, or None."""
+    try:
+        return steam.find_entry(STEAM, None, LAUNCHER)[1]
+    except Exception as error:
+        log("Steam shortcut lookup failed: " + str(error))
+        return None
 
 
-def ask_add_to_steam(text, later):
-    """Added straight away through the running Steam, or with Steam closed. Asks
-    first only when Steam has to restart for it."""
+def add_to_library(question, later):
+    """Says Done only when the library has the shortcut. Asks first only when Steam
+    has to restart to add it, and never restarts for one that was already there."""
     require_steam()
-    if through_steam():
-        return message("Done. " + APP_NAME + " is in your Steam library.")
-    note = restart_note()
-    if note and ask(text + "\n\n" + note, "Restart Steam" if steam_restart() == "desktop" else "Add to Steam",
-                    "Later") != "ok":
-        return message(later)
-    add_to_steam()
+    before = saved_shortcut()
+    if not through_steam():
+        entry, kind = saved_shortcut(), steam_restart()
+        vr = entry and steam.get(entry, "OpenVR", 2) == b"\1\0\0\0"
+        if not vr and not (before and kind == "desktop"):  # a desktop PC doesn't need the VR flag
+            if before and kind:
+                raise InstallError(NOT_ADDED)
+            if kind and ask(question + "\n\n" + restart_note(), "Restart Steam" if kind == "desktop" else "Add to Steam",
+                            "Later") != "ok":
+                return message(later)
+            if not change_steam(remove=False) or not saved_shortcut():
+                raise InstallError(NOT_ADDED)
+    message("Done. " + APP_NAME + " is in your Steam library.")
 
 
 def gui_install(path):
     metadata = read_metadata(path)
+    if wrong := wrong_device(metadata):
+        return message(wrong, error=True)  # not raised, which would write to the log
     current = installed()
     if current and current["version"] == metadata["version"]:
         text = APP_NAME + " " + metadata["version"] + " is already installed. Install it again?"
@@ -710,25 +787,18 @@ def gui_install(path):
         return
     require_steam()
     if not runtime_installed():
-        subprocess.Popen(["steam", "steam://install/" + RUNTIME_APPS[machine()]],
+        subprocess.Popen(["steam", "steam://install/" + RUNTIME[machine()][0]],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return message(APP_NAME + " needs Steam Linux Runtime 4.0, which Steam now offers to download.\n\n"
                        "When the download finishes, open this installer again.")
     with progress("Installing " + APP_NAME + "…") as report:
         version = install(path, report)
-    if in_steam():
-        # Completes a shortcut added some other way: VR flag, icon and artwork.
-        through_steam()
-        return message("Done. " + APP_NAME + " " + version + " is in your Steam library.")
-    ask_add_to_steam(APP_NAME + " " + version + " is installed. Add it to your Steam library?",
-                     "Done. Open " + APP_NAME + " from the application menu.\n\n" + ADD_LATER)
+    add_to_library(APP_NAME + " " + version + " is installed. Add it to your Steam library?",
+                   "Done. Open " + APP_NAME + " from the application menu.\n\n" + ADD_LATER)
 
 
 def gui_add_to_steam():
-    if in_steam():
-        through_steam()
-        return message(APP_NAME + " is already in your Steam library.")
-    ask_add_to_steam("Add " + APP_NAME + " to your Steam library?", ADD_LATER)
+    add_to_library("Add " + APP_NAME + " to your Steam library?", ADD_LATER)
 
 
 def gui_uninstall():
@@ -775,7 +845,10 @@ def gui_uninstall():
 
 def finish_uninstall():
     """Remove the helper and launcher last; the Steam job needs them."""
-    shutil.rmtree(ROOT, ignore_errors=True)
+    with suppress(OSError):
+        for path in (HELPER, LAUNCHER, ROOT / ".lock"):
+            path.unlink(missing_ok=True)
+        ROOT.rmdir()  # stays when it holds anything that isn't the app's
 
 
 def gui_save_diagnostics():
@@ -823,4 +896,5 @@ def main():
             gui_uninstall()
     except Exception as error:
         message(failure(error), error=True)
-        raise SystemExit(1)
+        if args.command != "gui":  # the bootstrap would tell it again
+            raise SystemExit(1)

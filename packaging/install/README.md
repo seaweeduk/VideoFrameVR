@@ -12,8 +12,10 @@ It prints the path of `Install-VideoFrameVR-<version>-<architecture>.desktop`.
 Attach that file to the GitHub release; the in-app updater looks for that name.
 
 The installer is a desktop entry with `installer.py` and the release archive
-embedded in it, so installing needs no network. It shows its dialogs with zenity
-and needs only Python 3 and zenity, which SteamOS includes. It installs to:
+embedded in it, so installing needs no network. It needs only Python 3 and
+zenity, which SteamOS includes. If zenity can't open a window, `windows.py` tries
+kdialog, then a notification. If the installer itself can't start or is stopped,
+the bootstrap in the desktop entry says so. It installs to:
 
 ```
 ~/Applications/VideoFrameVR/
@@ -28,12 +30,13 @@ debugging interface on `127.0.0.1:8080`, as Steam on the Steam Frame always does
 (`steam_client.py`). Steam then adds it to the signed-in account, with its
 artwork and the VR flag, without restarting. A shortcut added some other way
 (such as Desktop Mode's **Add to Steam**) is found by its launcher path and
-completed: VR flag, icon, missing artwork, and the app's name if it still has
-the file's.
+completed: VR flag, icon and artwork if it has none, and the app's name if it
+still has the file's. What a person chose stays.
 
 Otherwise the installer edits `shortcuts.vdf` for the account that signed in
 last. Steam rewrites that file when it exits, so the installer can only change
-it while Steam is stopped; that's why adding to Steam then restarts it.
+it while Steam is stopped; that's why adding to Steam then restarts it. A
+shortcut that is already there is never a reason for a restart.
 Problems go to `~/.local/state/videoframevr-installer.log`.
 
 ## Smaller in-app updates

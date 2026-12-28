@@ -7,14 +7,19 @@ Original VideoFrameVR artwork matching the desktop icon in [`../videoframevr.svg
 | `cover.png` | 600 × 900 | Portrait library tile |
 | `wide.png` | 920 × 430 | Wide recent-game tile |
 | `hero.png` | 1920 × 620 | Library page background, without a title |
-| `logo.png` | 1000 × 240 | Transparent title/logo over the background |
-| `icon-32.png` | 32 × 32 | Small shortcut icon |
+| `logo.png` | 1280 × 247 | Transparent title/logo over the background |
+| `icon-16.png` to `icon-128.png` | 16, 24, 32, 48, 64, 128 px | Menu and small shortcut icons |
 | `icon-256.png` | 256 × 256 | Steam shortcut icon |
 | `icon-512.png` | 512 × 512 | High-resolution app icon |
 
-Normal installs and AppImages include the PNGs in `share/videoframevr/steam/`.
-Raster app icons are also installed in the standard `hicolor` icon directories,
-alongside the scalable SVG. No artwork-generation tools run during a build.
+Normal installs and AppImages include the library pictures and the 32, 256 and
+512 px icons in `share/videoframevr/steam/`. All icon sizes are also installed in
+the standard `hicolor` icon directories, alongside the scalable SVG. No
+artwork-generation tools run during a build.
+
+When these pictures change, add the old ones' SHA-256 to `OLD_ARTWORK` in
+[`installer.py`](../install/installer.py). It replaces only those in people's Steam
+libraries, never pictures they chose.
 
 ## Add to Steam
 
