@@ -22,10 +22,14 @@ cmake -S "$sofa" -B "$build/sofa" "${common[@]}" "$@" \
   -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -fPIC" -DBUILD_TESTS=OFF -DBUILD_SHARED_LIBS=OFF
 cmake --build "$build/sofa" --target mysofa-static -j"$jobs"
 cp "$sofa/src/hrtf/mysofa.h" "$build/sofa/src/"
-"${CC:-gcc}" -O3 -fPIC -c "$fft/pffft.c" -o "$build/fft.o"
+# Without the define it uses plain C on ARM. x86 ignores it.
+"${CC:-gcc}" -O3 -fPIC -DPFFFT_ENABLE_NEON -c "$fft/pffft.c" -o "$build/fft.o"
 "${CC:-gcc}" -O3 -fPIC -c "$fft/pffft_common.c" -o "$build/common.o"
 "${AR:-ar}" rcs "$build/libpffft.a" "$build/fft.o" "$build/common.o"
 
+for change in arm-round unmeasured-directions keep-filter; do
+  patch -d "$core/.." -p1 < "${0%/*}/../steam-audio/$change.patch"
+done
 # FindMySOFA uses this header directory unconditionally. Use the SDK zlib.
 mkdir -p "$core/deps/zlib/include"
 # Use standard string_view on hosts that have Abseil installed.

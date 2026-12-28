@@ -1,0 +1,57 @@
+# Steam Audio 4.8.1: keeps a blended ear filter while the direction is the same.
+# Only right with a full spatial blend and no peak delays, as the app asks for
+# them: then nothing but the direction matters.
+# The change is under the Apache License 2.0, like the files.
+--- a/core/src/core/binaural_effect.cpp
++++ b/core/src/core/binaural_effect.cpp
+@@ -11,6 +11,9 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++//
++// Modified by VideoFrameVR contributors, 2026-12-25: apply() keeps the filter while the direction is the same.
++//
+ 
+ #include "binaural_effect.h"
+ 
+@@ -76,7 +79,11 @@
+     }
+     else if (params.interpolation == HRTFInterpolation::Bilinear)
+     {
+-        _hrtf.interpolatedHRTF(*params.direction, mInterpolatedHRTF.data(), params.spatialBlend, params.phaseType, peakDelayInSamples);
++        if (*params.direction != mFilterDirection)
++        {
++            _hrtf.interpolatedHRTF(*params.direction, mInterpolatedHRTF.data(), params.spatialBlend, params.phaseType, peakDelayInSamples);
++            mFilterDirection = *params.direction;
++        }
+ 
+         hrtfData[0] = mInterpolatedHRTF[0];
+         hrtfData[1] = mInterpolatedHRTF[1];
+@@ -139,6 +146,7 @@
+     mOverlapAddEffect = make_unique<OverlapAddConvolutionEffect>(audioSettings, overlapAddSettings);
+ 
+     mInterpolatedHRTF.resize(2, hrtf.numSpectrumSamples());
++    mFilterDirection = Vector3f::kZero;
+ }
+ 
+ }
+--- a/core/src/core/binaural_effect.h
++++ b/core/src/core/binaural_effect.h
+@@ -11,6 +11,9 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++//
++// Modified by VideoFrameVR contributors, 2026-12-25: mFilterDirection.
++//
+ 
+ #pragma once
+ 
+@@ -62,6 +65,7 @@
+     int mHRIRSize;
+     unique_ptr<OverlapAddConvolutionEffect> mOverlapAddEffect;
+     Array<complex_t, 2> mInterpolatedHRTF;
++    Vector3f mFilterDirection; // What mInterpolatedHRTF was worked out for. Zero for none.
+     AudioBuffer mPartialDownmixed;
+     AudioBuffer mPartialOutput;
+ 

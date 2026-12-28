@@ -1,0 +1,108 @@
+# Both architectures: ambisonic sound, as 360° and VR180 videos have it, plays
+# in stereo. mpv has no name for its channels and dropped it. AAC played its
+# components as if they were speakers.
+--- a/audio/decode/ad_lavc.c
++++ b/audio/decode/ad_lavc.c
+@@ -24,6 +24,7 @@
+ #include <libavutil/opt.h>
+ #include <libavutil/common.h>
+ #include <libavutil/intreadwrite.h>
++#include <libswresample/swresample.h>
+ 
+ #include "config.h"
+ 
+@@ -199,6 +200,59 @@ static int send_packet(struct mp_filter *da, struct demux_packet *mpkt)
+     return ret;
+ }
+ 
++// Mix ambisonic sound to stereo, as in RFC 8486, section 4, with a fixed stereo
++// pair on top. Other sound is left as it is. Returns <0 on failure.
++static int mix_ambisonic(struct priv *priv, AVFrame *in)
++{
++    AVChannelLayout *layout = &in->ch_layout;
++    int w = av_channel_layout_index_from_channel(layout, AV_CHAN_AMBISONIC_BASE);
++    // An AAC decoder names speakers, or none, in the order of the file's label.
++    const AVCodecParameters *par = priv->codec->lav_codecpar;
++    if (w < 0 && par && par->ch_layout.nb_channels == layout->nb_channels) {
++        w = av_channel_layout_index_from_channel(&par->ch_layout, AV_CHAN_AMBISONIC_BASE);
++        if (w >= 0 && av_channel_layout_copy(layout, &par->ch_layout) < 0)
++            return AVERROR(ENOMEM);
++    }
++    if (w < 0)
++        return 0;
++    if (layout->nb_channels > MP_NUM_CHANNELS)
++        return AVERROR(EINVAL);
++    int y = av_channel_layout_index_from_channel(layout, AV_CHAN_AMBISONIC_BASE + 1);
++    int l = av_channel_layout_index_from_channel(layout, AV_CHAN_FRONT_LEFT);
++    int r = av_channel_layout_index_from_channel(layout, AV_CHAN_FRONT_RIGHT);
++    double m[2][MP_NUM_CHANNELS] = {0};
++    m[0][w] = m[1][w] = 0.5;
++    if (y >= 0) {
++        m[0][y] = 0.5;
++        m[1][y] = -0.5;
++    }
++    if (l >= 0 && r >= 0)
++        m[0][l] = m[1][r] = 1;
++
++    SwrContext *swr = swr_alloc();
++    AVFrame *out = av_frame_alloc();
++    MP_HANDLE_OOM(swr);
++    MP_HANDLE_OOM(out);
++    out->format = AV_SAMPLE_FMT_FLTP;
++    out->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO;
++    int ret = av_frame_copy_props(out, in);
++    if (ret >= 0)
++        ret = swr_config_frame(swr, out, in);
++    if (ret >= 0)
++        ret = swr_set_matrix(swr, m[0], MP_NUM_CHANNELS);
++    if (ret >= 0)
++        ret = swr_init(swr);
++    if (ret >= 0)
++        ret = swr_convert_frame(swr, out, in);
++    if (ret >= 0) {
++        av_frame_unref(in);
++        av_frame_move_ref(in, out);
++    }
++    av_frame_free(&out);
++    swr_free(&swr);
++    return ret;
++}
++
+ static int receive_frame(struct mp_filter *da, struct mp_frame *out)
+ {
+     struct priv *priv = da->priv;
+@@ -227,7 +281,8 @@ static int receive_frame(struct mp_filter *da, struct mp_frame *out)
+ 
+     double out_pts = mp_pts_from_av(priv->avframe->pts, &priv->codec_timebase);
+ 
+-    struct mp_aframe *mpframe = mp_aframe_from_avframe(priv->avframe);
++    struct mp_aframe *mpframe = mix_ambisonic(priv, priv->avframe) < 0 ?
++        NULL : mp_aframe_from_avframe(priv->avframe);
+     if (!mpframe) {
+         MP_ERR(da, "Converting libavcodec frame to mpv frame failed.\n");
+         return ret;
+--- a/demux/demux_lavf.c
++++ b/demux/demux_lavf.c
+@@ -1775,9 +1775,21 @@ static int demux_open_lavf(demuxer_t *demuxer, enum demux_check check)
+         for (int i = 0; i < nb_streams; i++)
+             av_dict_set_int(&opts[i], "max_pixels", 2048 * 2048, 0);
+ #endif
++        // Probing AAC replaces an ambisonic layout with ordinary speakers.
++        AVChannelLayout *ambisonic = talloc_zero_array(opts, AVChannelLayout, nb_streams);
++        for (int i = 0; i < nb_streams; i++) {
++            AVChannelLayout *layout = &avfc->streams[i]->codecpar->ch_layout;
++            if (av_channel_layout_index_from_channel(layout, AV_CHAN_AMBISONIC_BASE) >= 0)
++                av_channel_layout_copy(&ambisonic[i], layout);
++        }
+         int r = avformat_find_stream_info(avfc, opts);
+-        for (int i = 0; i < nb_streams; i++)
++        for (int i = 0; i < nb_streams; i++) {
++            if (ambisonic[i].nb_channels) {
++                av_channel_layout_uninit(&avfc->streams[i]->codecpar->ch_layout);
++                avfc->streams[i]->codecpar->ch_layout = ambisonic[i];
++            }
+             av_dict_free(&opts[i]);
++        }
+         talloc_free(opts);
+         if (r < 0) {
+             MP_ERR(demuxer, "av_find_stream_info() failed\n");

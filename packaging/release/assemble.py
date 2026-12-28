@@ -209,7 +209,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "nv-codec-headers": ["README", "include/ffnvcodec/*.h"],
     }
     descriptions = {
-        "steam-audio": "Apache-2.0; binaural rendering with the built-in CIPIC HRTF; see THIRDPARTY.md. No IPP, Embree or GPU backends.",
+        "steam-audio": "Apache-2.0; binaural rendering with the built-in CIPIC HRTF; see THIRDPARTY.md. No IPP, Embree or GPU backends. Modified by arm-round.patch, unmeasured-directions.patch and keep-filter.patch.",
         "flatbuffers": "Apache-2.0; schema compiler and headers for Steam Audio",
         "pffft": "BSD-like FFTPACK licence; compiled into Steam Audio",
         "libmysofa": "BSD-3-Clause; compiled into Steam Audio",
@@ -224,7 +224,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "json": "MIT; compiled-in header library, unmodified",
         "cgltf": "MIT, Copyright (c) 2018-2021 Johannes Kuhlmann; compiled-in header library, unmodified",
         "mpv": ("upstream GPL-2.0-or-later, combined under GPLv3; both builds modified by mpv-mvc.patch and the "
-                "packaging/mpv/mvc sources (3D Blu-ray, GPL-3.0), mpv-subtitle-export.patch, mpv-spatial.patch "
+                "packaging/mpv/mvc sources (3D Blu-ray, GPL-3.0), mpv-ambisonic.patch, mpv-subtitle-export.patch, mpv-spatial.patch "
                 "and mpv-stream-close.patch; Frame build also by mpv-v4l2-reset.patch, "
                 "mpv-v4l2-hardware-only.patch, mpv-v4l2-interrupt.patch, mpv-export-release.patch, mpv-v4l2-av1.patch, "
                 "mpv-read-ahead-marks.patch and dmabuf_ubwc sources"),

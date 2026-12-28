@@ -16,6 +16,7 @@ struct BinauralBank {
   IPLHRTF hrtf = nullptr;
   IPLBinauralEffect effects[sources]{};
   Vec3 directions[sources]{};
+  Vec3 heard[sources]{};  // the direction each effect's filter is for
   float ears[2][kFrames]{};
 
   BinauralBank() = default;
@@ -67,8 +68,12 @@ struct BinauralBank {
     // impulse responses within its overlap window.
     Vec3& d = directions[index];
     if (dot(target, target) > 0.0f) d = normalize(d * 0.4f + target * 0.6f);
+    // Follows in steps too small to hear.
+    constexpr float kStep = 0.1f * 3.14159265f / 180;
+    Vec3& h = heard[index];
+    if (dot(d - h, d - h) > kStep * kStep) h = d;
     IPLBinauralEffectParams params{};
-    params.direction = dot(d, d) > 0.0f ? IPLVector3{d.x, d.y, d.z} : IPLVector3{0, 0, -1};
+    params.direction = dot(h, h) > 0.0f ? IPLVector3{h.x, h.y, h.z} : IPLVector3{0, 0, -1};
     params.interpolation = IPL_HRTFINTERPOLATION_BILINEAR;
     params.spatialBlend = 1.0f;
     params.hrtf = hrtf;

@@ -171,6 +171,7 @@ def dependency_key(app, architecture):
     paths += sorted((app / "packaging/mpv").glob("*.patch"))
     paths += sorted((app / "packaging/mpv/mvc").glob("*.[ch]"))
     paths += sorted((app / "packaging/libsmb2").glob("*.patch"))
+    paths += sorted((app / "packaging/steam-audio").glob("*.patch"))
     paths += sorted((app / "packaging/frame/mpv").glob("dmabuf_ubwc.*"))
     for path in paths:
         digest.update(str(path.relative_to(app)).encode() + b"\0" + path.read_bytes())
@@ -269,7 +270,7 @@ def build(args):
                                                  else "not applicable")}
         metadata["patches"] += [{"path": str(path.relative_to(work / "app")), "sha256": sha256(path),
                                  "applied": True}
-                                for directory in ("libsmb2", "mpv")
+                                for directory in ("libsmb2", "mpv", "steam-audio")
                                 for path in sorted((work / "app/packaging" / directory).glob("*.patch"))]
         source_name = f"videoframevr-source-{args.version}-{args.arch}.tar.gz"
         source = assemble(bundle, work / "app", work, root, cache, extras, metadata, source_name)

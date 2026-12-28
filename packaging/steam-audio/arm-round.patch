@@ -1,0 +1,27 @@
+# Steam Audio 4.8.1, used on ARM only: round() added a half without rounding, so
+# blended ear filters lost the difference in arrival time between the ears.
+# The change is under the Apache License 2.0, like the file.
+--- a/core/src/core/neon_float4.h
++++ b/core/src/core/neon_float4.h
+@@ -13,6 +13,8 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+ //
++// Modified by VideoFrameVR contributors, 2026-12-25: round() returns whole numbers.
++//
+ 
+ #pragma once
+ 
+@@ -163,11 +165,7 @@
+     // Round to nearest integer.
+     inline float4_t round(float4_t a)
+     {
+-        int32x4_t a_sign = vdupq_n_s32(1 << 31);
+-        int32x4_t a_05 = vreinterpretq_s32_f32(vdupq_n_f32(0.5f));
+-        int32x4_t a_addition = vorrq_s32(a_05, vandq_s32(a_sign, vreinterpretq_s32_f32(a)));
+-
+-        return vreinterpretq_f32_s32(vreinterpretq_s32_f32(vaddq_f32(a, vreinterpretq_f32_s32(a_addition))));
++        return vrndnq_f32(a);
+     }
+ 
+     // Aligned load.

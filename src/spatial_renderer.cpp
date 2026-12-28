@@ -28,6 +28,8 @@ using Binaural = BinauralBank<kSpatialPlanes>;
 
 // The subwoofer is not a point source. A 120 Hz Butterworth low-pass also
 // delays the bass by roughly the same 2 ms as the direct binaural path.
+// The ear filters invert deep bass from every direction, so invert it here
+// too. Otherwise it cancels the same bass in the other speakers.
 struct Subwoofer {
   double z1 = 0, z2 = 0;
 
@@ -42,7 +44,7 @@ struct Subwoofer {
       const double y = x + z1;
       z1 = 2 * x - a1 * y + z2;
       z2 = x - a2 * y;
-      const float bass = kSplitGain * static_cast<float>(y);
+      const float bass = -kSplitGain * static_cast<float>(y);
       left[i] += bass;
       right[i] += bass;
     }

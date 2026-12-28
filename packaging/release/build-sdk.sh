@@ -141,6 +141,7 @@ mkdir -p "$mpv_source/video/decode/mvc"
 cp /src/packaging/mpv/mvc/*.[ch] "$mpv_source/video/decode/mvc/"
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-mvc.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-split-audio-seek.patch
+patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-ambisonic.patch
 # Both: picture subtitles handed to the app (src/subtitle_export.h).
 cp /src/src/subtitle_export.h "$mpv_source/video/out/"
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-subtitle-export.patch
