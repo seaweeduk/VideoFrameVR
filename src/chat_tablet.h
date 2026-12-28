@@ -61,6 +61,17 @@ class ChatTablet {
   void handInput(const JobInput& jobs, const ControllerState& raw, ChatGrab::Frame frame,
                  ControlInput& controls, bool (&onMenu)[2]);
 
+  struct Held {
+    int hand;
+    const ChatPlace& place;
+  };
+  std::optional<Held> held() const {
+    const Open* open = std::get_if<Open>(&state_);
+    if (!open || !open->visible || !open->place) return {};
+    if (auto hand = open->grab.hand()) return Held{*hand, *open->place};
+    return {};
+  }
+
   struct Viewer {
     bool headValid;  // else the tablet stays where it is
     Vec3 head;

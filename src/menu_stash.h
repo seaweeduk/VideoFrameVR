@@ -373,7 +373,6 @@ struct Menu::Impl::StashPages {
   static void update(Impl& m);  // each frame
   static NavSource source(Impl& m);
   static void ensurePinIds(Impl& m);
-  static void layoutCard(Impl& m, double x, double w, double bottom);  // "Use Stash?"
   // Settings > Media servers, alongside movie and TV servers.
   static StashSettingsShown settingsShown(Impl& m);
   static Action syncAction(Impl& m, const StashSettingsShown& shown);

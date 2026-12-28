@@ -226,10 +226,7 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
   // Placed after the pointer met the panels: no click where it was.
   if (const std::optional<MenuDepth::Placed> placed = menuDepth.update(focusIn, focusOut)) {
     openedNow = true;
-    if (placed->opened) {
-      menuBroughtBack = placed->button;
-      panelFades.creditOpeningWait(placed->waited);
-    }
+    if (placed->opened) panelFades.creditOpeningWait(placed->waited);
   }
   focusMarker.update(settings.focusPrefs.showTarget,
                      (focusIn.leftEye + focusIn.rightEye) * 0.5f, headRot, focusOut.marker,
@@ -462,7 +459,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   notices.update(menu, noticesFrame);
   if (headValid) {
     notices.addTo(overlays, headPos, headRot, hintTexture && hints.showing());
-    hints.addTo(overlays, hintTexture, hintW, hintH, headPos, headRot, now);
+    hints.addTo(overlays, hintTexture, hintW, hintH, headPos, headRot, now, chatTablet);
   }
   if (menu.setupRunning() && headValid && !setupIntro.playing())
     setupPlacement.addCues(overlays, menu, headPos, headRot, now);

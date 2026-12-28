@@ -48,6 +48,7 @@ class ScreenControl {
   void reset();
 
   bool holding() const { return hold_.has_value(); }
+  bool carrying() const { return hold_ && std::holds_alternative<Carrying>(hold_->how); }
   int hand() const { return hold_ ? hold_->hand : -1; }  // -1 = none
   // The corner handle to draw, empty for none.
   const std::vector<Quad>& handle() const { return handle_; }

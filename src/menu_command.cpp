@@ -178,7 +178,6 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetupPlaces: return "SetupPlaces";
     case C::ScanSetupServers: return "ScanSetupServers";
     case C::StopSetupScan: return "StopSetupScan";
-    case C::StashCard: return "StashCard";
     case C::DismissSetupBanner: return "DismissSetupBanner";
     case C::ToggleShowWhatsNew: return "ToggleShowWhatsNew";
     case C::ToggleHeadsetBattery: return "ToggleHeadsetBattery";
@@ -265,6 +264,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::OpenRelayItem: return "OpenRelayItem";
     case C::BrowseRelay: return "BrowseRelay";
     case C::SearchRelay: return "SearchRelay";
+    case C::ToggleShowHints: return "ToggleShowHints";
     case C::ToggleControllerModels: return "ToggleControllerModels";
     case C::SetOriginUp: return "SetOriginUp";
     case C::SetOriginRight: return "SetOriginRight";
@@ -594,7 +594,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::SaveUserPreset: case C::ApplyUserPreset: case C::RenameUserPreset:
     case C::DeleteUserPreset: case C::MoveUserPreset: case C::TogglePackedMask:
     case C::ToggleSecondLayer: case C::SetKeyboardLayout: case C::EndSetup: case C::SetupPlaces:
-    case C::StashCard: case C::DismissSetupBanner: case C::ToggleShowWhatsNew: case C::ToggleHeadsetBattery:
+    case C::ToggleShowHints: case C::DismissSetupBanner: case C::ToggleShowWhatsNew: case C::ToggleHeadsetBattery:
     case C::ToggleScripts: case C::SetScriptAddress: case C::SetScriptOffset:
     case C::SetScriptRangeLow: case C::SetScriptRangeHigh: case C::ResetButtons:
     case C::SetSkipSeconds: case C::SetBigSkipSeconds: case C::RemoveGesture:

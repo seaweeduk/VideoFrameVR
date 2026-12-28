@@ -90,9 +90,7 @@ std::vector<StashFolderMap> stashFoldersWith(std::vector<StashFolderMap> list,
 // another and back loses nothing of either. Off by default: with it off no
 // server code runs.
 struct StashSettings {
-  // On, and the menu's card: the app's, whichever kind's setup this is
-  // (useServer() takes them along).
-  bool enabled = false;
+  bool enabled = false;  // for the app, whichever kind is in use
   ServerKind kind = ServerKind::Stash;  // whose setup this is
   std::string url;     // the server, without /graphql; empty: not set up
   std::string apiKey;  // empty: the server needs none
@@ -109,7 +107,6 @@ struct StashSettings {
   bool titles = true;           // a Stash title replaces the file name
   bool malePerformers = false;  // men are listed too
   bool writeBack = false;       // ratings and plays are sent to Stash
-  bool card = false;  // the menu's "Use Stash?" card (first-run setup's Not now), until used or dismissed
   StashFormat format = StashFormat::VR;
   // The Scenes rail: its sections in order, and those hidden (bit per
   // section). A hidden section's filter still applies and shows as a chip.
@@ -145,7 +142,7 @@ const StashSettings* savedServer(const StashSettings& inUse, const std::vector<S
 
 // settings.conf's media server lines, read in any order: `stash` (on, with
 // the first kind, as builds from before there were kinds wrote it),
-// `media_server` (the id of another kind in use), `stash_card`, and each
+// `media_server` (the id of another kind in use), and each
 // kind's setup under its id.
 class StashSettingsReader {
  public:

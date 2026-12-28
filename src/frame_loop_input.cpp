@@ -13,6 +13,7 @@
 #include "first_run.h"
 #include "gesture_input.h"
 #include "haptics.h"
+#include "hints.h"
 #include "key_pick.h"
 #include "keyboard_input.h"
 #include "list_scroll.h"
@@ -121,8 +122,6 @@ const JobInput& FrameLoop::readControllers() {
   }
 
   openedNow = false;
-  menuBroughtBack = false;  // by the menu button (the hints)
-  stickScrolled = recentered = volumeTwisted = false;
   if (appLock.locked()) {
     // The PIN's page stays open (over setup too); the menu button brings it in front.
     if (!panel.open || menuPressed || app.toggleMenu) {
@@ -183,7 +182,7 @@ const JobInput& FrameLoop::readControllers() {
           menuDepth.cancel();  // pressed again before it opened
         } else {
           if (!opening()) menu.showMainPage();
-          menuDepth.place({headPos, menuAt, now, headValid, menuPressed});
+          menuDepth.place({headPos, menuAt, now, headValid});
         }
         break;
       case MenuOpening::Leave: break;
@@ -297,7 +296,6 @@ void FrameLoop::runJobs(const JobInput& jobs) {
     chooseRoom();
   if (jobs.wasPressed(Job::Recenter) && !menu.setupRunning()) {
     recentering.askNow();
-    recentered = true;
     haptics.pulse(-1, 0.3f, 0.020);
   }
 }
@@ -349,8 +347,6 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
       g.onMenu[h] = onMenu[h] || menuGrab.hand() == h;
     }
     gestureInput.update(input, settings.gestures, settings.controls, g, controlInput, gestureHost);
-    if (gestureInput.changing() && gestureInput.gesture().value == GestureValue::Volume)
-      volumeTwisted = true;
     stickSeek.followScrub(now);
   }
 
@@ -438,7 +434,11 @@ void FrameLoop::stickInput(const ControllerState& input) {
     valueFrame.typing = typing;
     valueFrame.seeking = stickSeek.active();
     valueFrame.pointed = menu.pointedRow();
-    if (const int steps = valueStick.update(input, valueFrame)) execute(menu.stepValue(steps));
+    if (const int steps = valueStick.update(input, valueFrame)) {
+      const MenuCommand command = menu.stepValue(steps);
+      if (command.type == MenuCommand::SetSeatedEyeHeight) hints.heightSliderChanged();
+      execute(command);
+    }
   }
 
   {
@@ -454,6 +454,7 @@ void FrameLoop::stickInput(const ControllerState& input) {
     for (int h = 0; h < 2; ++h) viewFrame.onMenu[h] = atMenu[h];
     const ViewpointStick::Moves moves = viewpointStick.update(input, viewFrame);
     if (moves.heightSteps) {
+      hints.heightShortcutUsed();
       const int cm = settings.seatedEyeHeight + moves.heightSteps * value_range::kSeatedEyeHeight.step;
       execute({MenuCommand::SetSeatedEyeHeight, static_cast<double>(cm)});
       say(std::string(strings().seatedEyeHeight) + (settings.seatedEyeHeight > 0 ? " +" : " ") +
@@ -496,10 +497,7 @@ void FrameLoop::stickInput(const ControllerState& input) {
     scrollFrame.menuHand = menuGrab.hand();
     scrollFrame.screenHand = screenControl.hand();
     double rows = 0;
-    if (listScroll.update(input, scrollFrame, rows)) {
-      menu.scroll(rows);
-      stickScrolled = true;
-    }
+    if (listScroll.update(input, scrollFrame, rows)) menu.scroll(rows);
   } else {
     listScroll.reset();
   }

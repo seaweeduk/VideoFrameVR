@@ -48,11 +48,6 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleAdvancedSettings:
       settings.advancedSettings = !settings.advancedSettings;
       break;
-    case MenuCommand::StashCard:
-      // The menu's "Use Stash?" card, gone for good: dismissed, or used
-      // (Settings open where a server is chosen).
-      settings.stash.card = false;
-      break;
     case MenuCommand::SetKeyboardLayout: {
       const size_t line = c.path.find('\n');
       settings.keyboardLayout = c.path.substr(0, line);
@@ -281,6 +276,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.thumbnails = settings.thumbnails;
   view.showHiddenItems = settings.showHiddenItems;
   view.vibration = settings.vibration;
+  view.showHints = settings.showHints;
   view.showControllerModels = settings.showControllerModels;
   view.headsetBattery = settings.headsetBattery;
   view.menuDepth = settings.menuDepth;

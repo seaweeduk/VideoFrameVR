@@ -83,8 +83,7 @@ void FrameLoop::finishSetup(bool finished) {
   movieTv.handle({MenuCommand::StopSetupScan});
   std::unique_ptr<CairoCanvas> page = menu.endSetup(finished);
   if (panel.open) panelFades.endSetup(std::move(page));
-  hints.begin(!setupForced);
-  hints.takeChanged();
+  hints.begin();
   mirror.setCover(nullptr);
   setupPlacement = {};
   const std::string& language = setupChoices.language;
@@ -121,7 +120,6 @@ void FrameLoop::finishSetup(bool finished) {
   } else {
     if (!language.empty()) settings.language = language;
     settings.setupBanner = false;
-    settings.hints = hints.line();
     saveSettings(settings);
     endSetup();
   }
@@ -162,7 +160,7 @@ void FrameLoop::execute(const MenuCommand& c) {
   if (passthrough.handle(c) || stashCommands.handle(c) || keyPick.handle(c, running) ||
       decoderRescue.handle(c) || subtitles.handle(c) ||
       seekPreview.handle(c, settings) || pictureBars.handle(c) || roomSeats.handle(c, now) ||
-      diagnostics.handle(c, settings) || chatTablet.handle(c))
+      diagnostics.handle(c, settings) || chatTablet.handle(c) || hints.handle(c))
     return;
   switch (c.type) {
     case MenuCommand::Paste: menu.typeText(clipboardText(input)); break;
@@ -230,13 +228,15 @@ void FrameLoop::execute(const MenuCommand& c) {
     // RoomSeats
     case MenuCommand::UseRecommendedSeat:
     case MenuCommand::SetSeatedEyeHeight:
+    // Hints
+    case MenuCommand::ToggleShowHints:
     // applySettingCommand
     case MenuCommand::SetAccent: case MenuCommand::SetAccentHue:
     case MenuCommand::SetAccentBrightness: case MenuCommand::SetAccentSaturation:
     case MenuCommand::SetPointerColour: case MenuCommand::SetPointerHue:
     case MenuCommand::SetPlaybackEnvironment:
     case MenuCommand::SetEnvironment: case MenuCommand::ToggleAdvancedSettings:
-    case MenuCommand::StashCard: case MenuCommand::SetKeyboardLayout:
+    case MenuCommand::SetKeyboardLayout:
     case MenuCommand::ToggleMotion: case MenuCommand::SetMotionDistance:
     case MenuCommand::ToggleResume: case MenuCommand::ToggleEndTime: case MenuCommand::SetDownloadsTo:
     case MenuCommand::ToggleEyeTrackingClicks:

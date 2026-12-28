@@ -233,10 +233,6 @@ class Menu {
                   double drawn[4]);
   // ... a gesture's value, in the one-line pill.
   void drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& ring, double drawn[4]);
-  // A list longer than its page pointed at (`page`: the page shown); the
-  // pointer on the strip's volume.
-  bool pointingAtLongList(int& page) const;
-  bool pointingAtVolume() const;
   // Welcome's intro (docs/alpha/first-run.md, step 1; setup_intro.h): its
   // layers, drawn on the first call and dropped with dropSetupIntro() once
   // it has played; each the part of its texture it shows, and where on the

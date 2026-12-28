@@ -269,7 +269,7 @@ class FrameLoop : private FrameLoopParts {
   bool opening() const;
   void updateMenu(const ControllerState& input, const HandState& hand,
                   const FocusSettings& focusSettings, const FocusInput& focusIn);
-  void showHints(const ControllerState& input);
+  void showHints(const JobInput& jobs);
   void buildScene(const HandState& hand, const FocusInput& focusIn, const FocusOutput& focusOut);
   bool submitFrame();
   bool drawEyes(const FrameReuse::Frame& frame);
@@ -323,8 +323,7 @@ class FrameLoop : private FrameLoopParts {
   Mat4 frame, menuAt;
   // readControllers, runJobs, handInput, stickInput: what this frame's input did.
   int activeHand = 1;  // the hand whose pointer drives the menu
-  bool openedNow = false, menuBroughtBack = false;
-  bool stickScrolled = false, recentered = false, volumeTwisted = false;
+  bool openedNow = false;
   bool practising = false, listMode = false, keyPicking = false;
   float dt = 0;
   bool atMenu[2] = {false, false};  // each hand's pointer is on a menu panel

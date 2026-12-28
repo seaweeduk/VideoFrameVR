@@ -31,6 +31,7 @@ class RoomSeats {
   // At startup, as setup ends and on Recenter, even outside a room.
   void anchor(Vec3 head, float yaw, bool recentered, unsigned floorMoves);
   bool active() const { return seat_ != nullptr; }
+  bool hasSeatChoice() const { return recommendedSeat() != nullptr; }
   Environment environment() const { return environment_; }
   const RoomSeat* seat() const { return seat_; }
   const ScreenPlacement& screen() const { return active() ? mounted_ : ordinary_; }

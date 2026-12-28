@@ -100,7 +100,6 @@ struct MenuCommand {
               EndSetup,  // first-run setup ended: value 1 finished, 0 Set up later
               SetupPlaces,  // ... the places ticked so far, one per line in path
               ScanSetupServers, StopSetupScan,  // first-run discovery, independent of sign-in
-              StashCard,  // the menu's "Use Stash?" card, used or dismissed
               DismissSetupBanner,  // the Library's "You're all set" after setup
               ToggleShowWhatsNew,  // What's new opens by itself after updates
               ToggleHeadsetBattery,  // the Frame's battery before the strip's Quit
@@ -140,6 +139,7 @@ struct MenuCommand {
               CycleLoop,   // the A-B loop's start, its end, or off, in turn
               StepRating,  // the open video's rating by `value` half stars
               ToggleRemoteControl,  // other apps' remote control (deo_remote.h), on or off
+              ToggleShowHints,  // no payload: turning hints on starts them over
               ToggleControllerModels,  // no payload: show/hide the tracked models in menus
               // The surround viewpoint up (down if negative) and to the
               // right (left), value: tenths of a percent of the sphere's

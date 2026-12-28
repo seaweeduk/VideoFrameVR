@@ -236,12 +236,13 @@ struct Menu::Impl::SetupPages {
   static void loadControls(Impl& m);
   static bool lit(const SetupControls::Label& label, uint32_t held);
   // A one-line hint as a pill centred in w × h: each glyph (SteamVR's
-  // image, else a ring with its letter, else the trigger's icon; nothing
-  // without either), then the line.
+  // image, else a ring with its letter, else the icon) and its label, then
+  // the line.
   struct PillGlyph {
     cairo_surface_t* image = nullptr;
     std::string letter;
-    bool trigger = false;
+    Icon icon = Icon::None;
+    const char* label = nullptr;  // after it
   };
   static void drawPill(Impl& m, cairo_t* cr, double w, double h, const std::vector<PillGlyph>& glyphs,
                        const std::string& line);

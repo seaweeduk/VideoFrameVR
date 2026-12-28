@@ -722,6 +722,30 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
       cairo_stroke(cr);
       cairo_restore(cr);
       break;
+    case Icon::StickUpDown:
+    case Icon::StickSideways:
+      // A stick from above, in Trigger's style, and the two ways to push it.
+      beginIcon24(cr, x, y, s);
+      cairo_set_line_width(cr, 0.96);
+      cairo_arc(cr, 12, 12, 4.2, 0, 2 * M_PI);
+      cairo_set_source_rgba(cr, r, g, b, 0.2);
+      cairo_fill_preserve(cr);
+      cairo_set_source_rgba(cr, r, g, b, 1);
+      cairo_stroke(cr);
+      for (const double side : {-1, 1}) {
+        const auto point = [&](double across, double along) {
+          if (icon == Icon::StickUpDown) cairo_line_to(cr, 12 + across, 12 + side * along);
+          else cairo_line_to(cr, 12 + side * along, 12 + across);
+        };
+        point(-4.2, 6.8);
+        point(0, 11);
+        point(4.2, 6.8);
+        cairo_close_path(cr);
+        cairo_fill_preserve(cr);
+        cairo_stroke(cr);
+      }
+      cairo_restore(cr);
+      break;
     case Icon::Controller:
       // A gamepad: its body, a cross on the left, two buttons on the right.
       beginIcon24(cr, x, y, s);
@@ -1128,6 +1152,8 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Video:
     case Icon::Emby:
     case Icon::Trigger:  // filled lightly under its outline
+    case Icon::StickUpDown:
+    case Icon::StickSideways:
     case Icon::Usb:
       return false;
     case Icon::None:

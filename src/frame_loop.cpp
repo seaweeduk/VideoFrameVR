@@ -120,7 +120,7 @@ bool FrameLoop::runFrame() {
                   roomSeats.environment(), roomSeats.seat(), scene.floor.origin.y,
                   scene.environment != Environment::None}, running.video);
     haptics.send(xr.input(), settings.vibration);
-    showHints(input);
+    showHints(jobs);
     buildScene(hand, focusIn, focusOut);
   }
   if (!submitFrame()) return false;

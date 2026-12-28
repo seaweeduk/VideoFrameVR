@@ -357,10 +357,8 @@ void Menu::Impl::layoutNavigation(const std::vector<NavSource>& sources) {
       nav.lastPage[s.id] = id;
     }
   }
-  nav.stashCardY.reset();
   nav.fullyShown.clear();
-  const bool card = !stash_ && view_.stash->card;
-  const double bottom = kSettingsY - 12 - (card ? 136 : 0);
+  const double bottom = kSettingsY - 12;
   const int capacity = static_cast<int>((bottom - kNavTop - 3 * kChildStep) / kSectionStep);
   const Rows<NavSource> headings(sources, capacity, anchor);
   nav.allHidden = headings.count() == 0;
@@ -371,7 +369,6 @@ void Menu::Impl::layoutNavigation(const std::vector<NavSource>& sources) {
     Sidebar::draw(*this, *headings.visible[i], y, room, anchors);
   Sidebar::pager(*this, headings, bottom - kNavButton, anchor);
   if (view_.appLock.sources) layoutPadlock();
-  if (card) StashPages::layoutCard(*this, kNavLeft, kNavWidth, kSettingsY - 12);
   Button& settings = navRow(text().settings, Icon::Settings, settingsShown(), kSettingsY, false,
                             [this] { showSettings(); });
   settings.w -= kNavRowH + kit::kSpaceTight;

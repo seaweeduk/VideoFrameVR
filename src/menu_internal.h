@@ -183,8 +183,6 @@ struct Menu::Impl {
   void drawNotice(cairo_t* cr, double w, double h, NoticeIcon icon, const std::string& text,
                   double drawn[4]);
   void drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& ring, double drawn[4]);
-  bool pointingAtLongList(int& page) const;
-  bool pointingAtVolume() const;
   IntroPiece setupIntroPiece(IntroLayer layer);
   void dropSetupIntro();
   void drivesChanged(const std::vector<std::string>& removed);
@@ -323,7 +321,8 @@ struct Menu::Impl {
                     StarFilled, Search, Library, Video, Pin, MoveUp, MoveDown,
                     Stash, Xbvr, Plex, Jellyfin, Emby,
                     Download, Check, Card, Storage, Close, Pencil, Plus,
-                    Refresh, Arrow, ArrowRight, Chevron, Caret, Trigger, Controller, Warning,
+                    Refresh, Arrow, ArrowRight, Chevron, Caret, Trigger,
+                    StickUpDown, StickSideways, Controller, Warning,
                     Headset, Computer, YouTube, Twitch,
                     StopAtEnd, Repeat, PlayNext, Shuffle,  // by AfterVideo
                     Home, Usb, ChevronLeft, ArrowUp, ArrowDown,
@@ -856,7 +855,6 @@ struct Menu::Impl {
     std::set<std::string> fullyShown;
     bool showsAllChildren(const std::string& id) const { return fullyShown.count(id); }
     bool allHidden = false;
-    std::optional<double> stashCardY;  // the "Use Stash?" card's top, if shown (StashPages::layoutCard())
   } navigation_;
   void openPlace(const std::string& path);
   void refreshPlaces();

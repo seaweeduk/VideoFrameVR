@@ -196,11 +196,11 @@ bool StashSettings::unverified() const {
 bool StashSettings::operator==(const StashSettings& o) const {
   const auto fields = [](const StashSettings& s) {
     const auto& [enabled, kind, url, apiKey, unverifiedHost, folders, covers, titles, malePerformers,
-                 writeBack, card, format, sections, hiddenSections, subgroups, hiddenSubgroups,
+                 writeBack, format, sections, hiddenSections, subgroups, hiddenSubgroups,
                  scenesSort, performersSort, studiosSort, scenesDescending, performersDescending,
                  studiosDescending] = s;
     return std::tie(enabled, kind, url, apiKey, unverifiedHost, folders, covers, titles, malePerformers,
-                    writeBack, card, format, sections, hiddenSections, subgroups, hiddenSubgroups,
+                    writeBack, format, sections, hiddenSections, subgroups, hiddenSubgroups,
                     scenesSort, performersSort, studiosSort, scenesDescending, performersDescending,
                     studiosDescending);
   };
@@ -218,7 +218,6 @@ void useServer(StashSettings& inUse, std::vector<StashSettings>& others, ServerK
       break;
     }
   next.enabled = std::exchange(inUse.enabled, false);
-  next.card = std::exchange(inUse.card, false);
   others.push_back(std::move(inUse));
   inUse = std::move(next);
 }
@@ -267,7 +266,6 @@ bool readServerSetting(const std::string& key, const std::string& value, StashSe
 bool StashSettingsReader::read(const std::string& key, const std::string& value) {
   if (key == "stash") on_ = value == "1";
   else if (key == "media_server") chosen_ = value;
-  else if (key == "stash_card") inUse_.card = value == "1";
   else {
     for (const MediaServer* server : mediaServers()) {
       const std::string prefix = std::string(server->id()) + "_";
@@ -324,9 +322,7 @@ std::string stashSectionsText(const StashSettings& s) {
 
 namespace {
 
-// `card`: the app's stash_card line, written where builds from before there
-// were kinds have it.
-void setupLines(std::ostringstream& out, const StashSettings& s, const std::string& card = {}) {
+void setupLines(std::ostringstream& out, const StashSettings& s) {
   const MediaServer& server = mediaServer(s.kind);
   const std::string id = server.id();
   // The first mapping as older builds have it, the others after it.
@@ -346,7 +342,6 @@ void setupLines(std::ostringstream& out, const StashSettings& s, const std::stri
       << id << "_titles=" << (s.titles ? 1 : 0) << "\n"
       << id << "_male_performers=" << (s.malePerformers ? 1 : 0) << "\n"
       << id << "_write_back=" << (s.writeBack ? 1 : 0) << "\n"
-      << card
       << id << "_format="
       << (s.format == StashFormat::All ? "all" : s.format == StashFormat::Flat ? "2d" : "vr") << "\n"
       << id << "_scenes_sort=" << kStashSortNames[static_cast<int>(s.scenesSort)] << "\n"
@@ -368,15 +363,11 @@ std::string stashSettingLines(const StashSettings& inUse, const std::vector<Stas
   const bool first = originalKind(inUse.kind);
   out << "stash=" << (inUse.enabled && first ? 1 : 0) << "\n";
   if (inUse.enabled && !first) out << "media_server=" << mediaServer(inUse.kind).id() << "\n";
-  // In the kinds' order, whichever is in use: the first kind's lines are
-  // then where builds from before there were kinds wrote them, the card's
-  // among them.
-  std::string card = std::string("stash_card=") + (inUse.card ? "1" : "0") + "\n";
   for (const MediaServer* server : mediaServers()) {
-    if (server->kind() == inUse.kind) setupLines(out, inUse, std::exchange(card, {}));
+    if (server->kind() == inUse.kind) setupLines(out, inUse);
     for (const StashSettings& other : others)
       if (other.kind == server->kind() && !other.url.empty())
-        setupLines(out, other, std::exchange(card, {}));
+        setupLines(out, other);
   }
   return out.str();
 }

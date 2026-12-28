@@ -7,6 +7,7 @@
 
 #include "menu_setup.h"
 
+#include "hints.h"
 #include "menu_style.h"
 
 #include <cassert>
@@ -57,68 +58,34 @@ const Texture* Menu::Impl::drawHint(Hint hint, int& width, int& height) {
       std::snprintf(line, sizeof(line), t.menuHint, named(sources, "B").c_str());
       break;
     }
-    case Hint::Scroll: {
-      const auto sources = handSources(bound, ControlAction::Stick, 1);
-      glyphs.push_back(glyph(sources, ControlAction::Stick, true, "button_thumbstick_scroll"));
-      std::snprintf(line, sizeof(line), "%s", t.scrollHint);
+    case Hint::Seat:
+      glyphs.push_back(glyph(handSources(bound, ControlAction::Select, 1), ControlAction::Select, false,
+                             "button_trigger"));
+      std::snprintf(line, sizeof(line), "%s", t.seatHint);
       break;
-    }
-    case Hint::Recenter: {
-      // As bound: a button, else a button with grip held (main.cpp shows
-      // none without either).
-      const auto sources = handSources(bound, ControlAction::Recenter, 1);
-      if (sources.empty()) {
-        std::vector<Source> grip;
-        for (const Source& s : bound.gripSources[static_cast<int>(ControlAction::Recenter)])
-          if (grip.empty() || s.hand == 1) grip = {s};
-        glyphs.push_back(glyph(handSources(bound, ControlAction::Grab, 1), ControlAction::Grab, false,
-                               "button_grip"));
-        glyphs.push_back(glyph(grip, ControlAction::Recenter, false, "button_thumbstick_click"));
-        // A control both hands have: which hand's.
-        std::string name = named(grip, "");
-        if (!grip.empty()) {
-          const Source& s = grip[0];
-          const ControllerType type = controllerType(bound.profiles[s.hand]);
-          bool both = false;
-          if (type != ControllerType::Count)
-            for (const LayoutControl& c : controllerLayout(type).controls)
-              both = both || (c.hand != s.hand && c.input == s.input);
-          if (both) {
-            const ControlsPageStrings& cp = text().controlsPage;
-            if (s.input.find("thumbstick/click") != std::string::npos) name = cp.stickClick;
-            char hand[256];
-            std::snprintf(hand, sizeof(hand), s.hand ? cp.rightOne : cp.leftOne, name.c_str());
-            name = hand;
-          }
-        }
-        std::snprintf(line, sizeof(line), t.recenterGripHint, name.c_str());
-        break;
-      }
-      glyphs.push_back(glyph(sources, ControlAction::Recenter, false, "button_thumbstick_click"));
-      if (controlOf(sources[0].input) == "thumbstick")
-        std::snprintf(line, sizeof(line), "%s", sources[0].hand == 0 ? t.recenterLeftHint : t.recenterRightHint);
+    case Hint::SeatHeight:
+      glyphs.push_back(glyph(handSources(bound, ControlAction::Grab, 1), ControlAction::Grab, false,
+                             "button_grip"));
+      glyphs.emplace_back().icon = Icon::StickUpDown;
+      if (glyphs.front().image)
+        std::snprintf(line, sizeof(line), "%s", t.seatHeightHint);
       else
-        std::snprintf(line, sizeof(line), t.recenterHint, named(sources, "").c_str());
+        std::snprintf(line, sizeof(line), "%s · %s", text().controlsPage.withGripHeld, t.seatHeightHint);
       break;
-    }
-    case Hint::Volume:
-    case Hint::Count: {
-      // The gesture that sets it (the right hand's where both have one):
-      // its buttons, then the twist (main.cpp shows none without one).
-      const ControllerBindings::Twist* twist = nullptr;
-      for (const ControllerBindings::Twist& w : bound.twists)
-        if (w.value == static_cast<int>(GestureValue::Volume) && !w.controls.empty() &&
-            (!twist || w.controls[0].hand == 1))
-          twist = &w;
-      if (!twist) {
-        const auto grip = handSources(bound, ControlAction::Grab, 1);
-        const auto trigger = handSources(bound, ControlAction::Select, 1);
-        glyphs.push_back(glyph(grip, ControlAction::Grab, false, "button_grip"));
-        glyphs.push_back(glyph(trigger, ControlAction::Select, false, "button_trigger"));
-        std::snprintf(line, sizeof(line), t.volumeHint, named(grip, t.grip).c_str(),
-                      named(trigger, t.trigger).c_str());
-        break;
+    case Hint::Screen:
+    case Hint::Chat:
+      // Drawn here: SteamVR's sticks barely show their arrows this small.
+      glyphs.emplace_back().icon = Icon::StickUpDown;
+      if (hint == Hint::Chat) {
+        glyphs.back().label = text().screenDistance;
+        glyphs.emplace_back().icon = Icon::StickSideways;
       }
+      std::snprintf(line, sizeof(line), "%s", hint == Hint::Chat ? text().screenSize : text().screenDistance);
+      break;
+    case Hint::Count: return nullptr;
+    case Hint::Volume: {
+      const auto* twist = Hints::volumeTwist(bound);
+      if (!twist) return nullptr;
       const std::vector<Source>& controls = twist->controls;
       for (const Source& s : controls) {
         const bool grip = controlOf(s.input) == "squeeze";
@@ -300,20 +267,4 @@ void Menu::Impl::drawRingNotice(cairo_t* cr, double w, double h, const RingNotic
   drawn[1] = std::max(0.0, y - reach);
   drawn[2] = std::min(w, x + pillW + reach) - drawn[0];
   drawn[3] = std::min(h, y + pillH + reach) - drawn[1];
-}
-
-bool Menu::Impl::pointingAtLongList(int& page) const {
-  page = static_cast<int>(page_);
-  if (setup_ || !listOpen() || !onListContent(hovered_)) return false;
-  if (dialog_ == Dialog::WhatsNew) return true;
-  if (groupedPage()) return pageScrollMax_ > 0;
-  if (overSide()) return side_.max > 0;
-  return list_.count > list_.rows;
-}
-
-bool Menu::Impl::pointingAtVolume() const {
-  if (setup_ || hovered_ < 0 || hovered_ >= static_cast<int>(buttons_.size())) return false;
-  const Button& b = buttons_[hovered_];
-  return b.panel == kMain &&
-         (b.part == PartKind::VolumeSlider || b.icon == Icon::VolumeUp || b.icon == Icon::Mute);
 }

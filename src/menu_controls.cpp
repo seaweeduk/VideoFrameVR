@@ -496,7 +496,7 @@ void Menu::Impl::layoutControls(PageLayout& page) {
   group.room(kAreaH);
   const size_t firstButton = buttons_.size();  // the labels' and rows'
   const double y0 = kAreaTop, areaBottom = kAreaTop + kAreaH;
-  const double bottom = areaBottom - (combos || gestures ? kRow + kit::kSpace : 0);  // the labels'
+  const double bottom = areaBottom - kRow - kit::kSpace;  // the labels'
   c.artTop = y0, c.artBottom = areaBottom;
   const ControllerArt* art = c.art.get();
   c.picture = art && art->hands[0].image && art->hands[1].image && c.view != View::Gestures;
@@ -516,6 +516,10 @@ void Menu::Impl::layoutControls(PageLayout& page) {
 #endif
   layoutControlsNotice(laid, y0, bottom, firstButton);
   if (combos || gestures) layoutControlsWell(combos, gestures, areaBottom);
+
+  const double hints = switchWidth(cp.showHints);
+  addSwitch(kPageR - kit::kGroupPadX - hints, areaBottom - kRow, hints, kRow, cp.showHints,
+            view_.showHints, command(MenuCommand::ToggleShowHints));
 
   const double vibration = switchWidth(t.vibration);
   const double models = switchWidth(t.showControllerModels);

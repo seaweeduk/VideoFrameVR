@@ -843,15 +843,11 @@ struct SetupStrings {
   const char* selectedTotal;  // printf: count
   const char* chooseSource;
   const char* openSettings;
-  const char* connectStash;
   const char* addressText;
   const char* address;
   const char* connecting;
   const char* videosTitle;
   const char* videosText;
-  // The menu's card, after Not now.
-  const char* useStash;
-  const char* dontAsk;
   // Setup out of view: the arrow's label, and the line after 2 s.
   const char* cue;
   const char* bringHere;  // printf: the menu button's name
@@ -954,14 +950,10 @@ struct ControllerStrings {
   const char* comma;
   const char* orLast;
   // The hints after setup, one line each (printf: the button's name).
-  const char* menuHint;           // the menu closed
-  const char* scrollHint;         // a long list pointed at
-  const char* recenterRightHint;  // the video far off to one side: its control is the right stick
-  const char* recenterLeftHint;   // ... the left stick
-  const char* recenterHint;       // ... a button
-  const char* volumeHint;         // pointing at the volume (printf: grip's name, then the trigger's)
-  // ... recenter by a button with grip held (printf: the button's name).
-  const char* recenterGripHint;
+  const char* menuHint;
+  const char* volumeHint;  // printf: grip first, then trigger
+  const char* seatHint;
+  const char* seatHeightHint;
   // Your controllers, under the controllers: where to change what the
   // buttons do (printf: Settings' name, then its Controls section's).
   const char* changeInSettings;
@@ -1162,6 +1154,7 @@ struct ControlsPageStrings {
   // (printf: its name), the chooser's hand line (printf: the hand), the
   // notice's start (printf: the button, lower case), Nothing's tooltip,
   // Reset's line, and why a button that chooses takes no grip job.
+  const char* showHints;
   const char* buttons;
   const char* withGripHeld;
   const char* gripPlus;

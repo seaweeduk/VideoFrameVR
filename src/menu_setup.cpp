@@ -540,8 +540,11 @@ void SetupPages::drawPill(Impl& m, cairo_t* cr, double w, double h,
                           const std::vector<PillGlyph>& glyphs, const std::string& line) {
   constexpr double kStart = 20, kGap = 20, kEnd = 38, kBetween = 10;
   double glyphsW = 0;
-  for (const PillGlyph& g : glyphs)
-    if (g.image || !g.letter.empty() || g.trigger) glyphsW += (glyphsW > 0 ? kBetween : 0) + kGlyph;
+  for (const PillGlyph& g : glyphs) {
+    if (!g.image && g.letter.empty() && g.icon == Icon::None) continue;
+    glyphsW += (glyphsW > 0 ? kBetween : 0) + kGlyph;
+    if (g.label) glyphsW += 3 * kGap + m.textWidth(g.label, kPillSize, false);
+  }
   const double textX = glyphsW > 0 ? kStart + glyphsW + kGap : kEnd;
   // In the kit's pop surface, its shadow inside the canvas.
   const double pillW = std::min(w - 2 * kPillShadow, textX + m.textWidth(line, kPillSize, false) + kEnd);
@@ -563,12 +566,18 @@ void SetupPages::drawPill(Impl& m, cairo_t* cr, double w, double h,
     } else if (!g.letter.empty()) {
       glyphRing(cr, cx, cy);
       m.drawText(cr, g.letter, gx, y, kGlyph, kPillH, 24, true, true, kGlyphInk, kGlyphInk, kGlyphInk);
-    } else if (g.trigger) {
-      Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Trigger, cx, cy, kGlyph, kGlyphInk, kGlyphInk, kGlyphInk);
+    } else if (g.icon != Icon::None) {
+      Menu::Impl::drawIcon(cr, g.icon, cx, cy, kGlyph, kGlyphInk, kGlyphInk, kGlyphInk);
     } else {
       continue;
     }
     gx += kGlyph + kBetween;
+    if (g.label) {
+      const double labelW = m.textWidth(g.label, kPillSize, false);
+      m.drawText(cr, g.label, gx - kBetween + kGap, y, labelW + 4, kPillH, kPillSize, false, false,
+                 ink.r, ink.g, ink.b);
+      gx += 3 * kGap + labelW;
+    }
   }
   m.drawText(cr, line, x + textX, y, pillW - textX - kEnd + 4, kPillH, kPillSize, false, false, ink.r,
              ink.g, ink.b);
@@ -583,8 +592,8 @@ SetupPages::PillGlyph SetupPages::pillGlyph(const ControllerArt* art,
     g.image = art->glyphs.at(name).get();
   } else if (name.size() == 8 && name.rfind("button_", 0) == 0) {
     g.letter = std::string(1, name[7] - 'a' + 'A');
-  } else {
-    g.trigger = name == "button_trigger";
+  } else if (name == "button_trigger") {
+    g.icon = Icon::Trigger;
   }
   return g;
 }

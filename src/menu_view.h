@@ -208,6 +208,7 @@ struct MenuViewLayout {
   bool seekPreview3d = false;   // ... each eye its own of a 3D video
   bool showPerformance = false;  // the performance readout, this run's (--show-performance)
   bool vibration = true;        // controllers buzz on clicks, seeks and grabs
+  bool showHints = true;
   bool showControllerModels = true;
   bool headsetBattery = kStandaloneHeadset;  // Frame: the battery before the strip's Quit
   std::optional<bool> desktopPreview;  // absent without a mirror window
@@ -261,7 +262,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  foveationAvailable, foveation,
                  showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume, showEndTime,
-                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
+                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showHints, showControllerModels,
                  headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
@@ -278,7 +279,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     foveationAvailable, foveation,
                     showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume, showEndTime,
-                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
+                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showHints, showControllerModels,
                     headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,

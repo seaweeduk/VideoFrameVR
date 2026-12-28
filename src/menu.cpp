@@ -28,10 +28,9 @@ bool sameTracks(const std::vector<Track>& a, const std::vector<Track>& b) {
   });
 }
 
-// What Media servers and the "Use Stash?" card show of the media
-// server's setup: a server let go of (Stash off) redraws nothing else.
+// The settings shown on the Media servers page.
 auto stashShown(const StashSettings& s) {
-  return std::tie(s.card, s.enabled, s.kind, s.url, s.apiKey, s.folders, s.covers, s.titles,
+  return std::tie(s.enabled, s.kind, s.url, s.apiKey, s.folders, s.covers, s.titles,
                   s.malePerformers, s.writeBack);
 }
 
@@ -127,8 +126,6 @@ void Menu::drawNotice(cairo_t* cr, double w, double h, NoticeIcon icon, const st
 void Menu::drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& ring, double drawn[4]) {
   impl_->drawRingNotice(cr, w, h, ring, drawn);
 }
-bool Menu::pointingAtLongList(int& page) const { return impl_->pointingAtLongList(page); }
-bool Menu::pointingAtVolume() const { return impl_->pointingAtVolume(); }
 Menu::IntroPiece Menu::setupIntroPiece(IntroLayer layer) { return impl_->setupIntroPiece(layer); }
 void Menu::dropSetupIntro() { impl_->dropSetupIntro(); }
 void Menu::drivesChanged(const std::vector<std::string>& removed) { impl_->drivesChanged(removed); }

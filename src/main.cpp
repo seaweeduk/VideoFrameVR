@@ -551,10 +551,7 @@ int run(Options opts, const char*& startProblem) {
   // head is tracked.
   StartPage startPage{opts.startMenu, opts.file.empty() && !showSetup};
   SetupPlacement setupPlacement;
-  // The hints after setup (hints.h): this profile's, or (--first-run) the
-  // run's once its setup ends.
-  Hints hints;
-  hints.load(setupForced ? std::string() : settings.hints, !setupForced);
+  Hints hints(settings, setupForced);
   // The Library's "You're all set" once setup is finished, until dismissed
   // or a video starts; kept for the next start, but not by --first-run.
   bool setupBanner = settings.setupBanner;

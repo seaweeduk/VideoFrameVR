@@ -105,9 +105,9 @@ SETTING(bool, setupBanner, "setup_banner", false, TrueIfOne{})
 // version seen (empty: none saved, as by 0.1.x).
 SETTING(bool, showWhatsNew, "show_whats_new", true, FalseIfZero{})
 SETTING(std::string, versionSeen, "version_seen", "", Text{})
-// The hints after setup still to show, each with the times shown (hints.h);
-// empty: none (a profile from before setup has none).
-SETTING(std::string, hints, "hints", "", Text{})
+SETTING(bool, showHints, "show_hints", true, FalseIfZero{})
+// The hints still to show (hints.h). Not `hints`, which held older releases'.
+SETTING(std::string, hintsLeft, "hints_left", "chat seat seat_height", Text{})
 // file browser and library: video thumbnails, else a video icon
 SETTING(bool, thumbnails, "thumbnails", true, FalseIfZero{})
 // lists show hidden files and shares too (dotName(), remote::Entry::hidden)

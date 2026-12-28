@@ -333,8 +333,6 @@ size_t Menu::Impl::browserLook(double scroll, double page, double side, double n
   const std::hash<double> number;
   const std::hash<std::string> text;
   for (const double v : {panelTop_, scroll, page, side, notes}) mix(number(v));
-  mix(navigation_.stashCardY.has_value());
-  if (navigation_.stashCardY) mix(number(*navigation_.stashCardY));
   // What the page draws besides its buttons: its heading, the folder, and
   // what a list shows in place of its rows.
   Icon state = Icon::None;
@@ -408,9 +406,6 @@ void Menu::Impl::drawBrowser(cairo_t* cr) {
   const bool hidden = clipCovered(cr, kBrowser, kBrowserWidth, kBrowserHeight);
   paintBrowserFrame(cr);
 
-  if (!pageAlone() && !pinPageShown() && navigation_.stashCardY) {  // the "Use Stash?" card's box
-    groupFrame(cr, kNavLeft, *navigation_.stashCardY, kNavWidth, 124);
-  }
   drawKeyboard(cr);
   // Headings and labels.
   if (const auto heading = pageKind().drawHeading) {

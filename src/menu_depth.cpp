@@ -57,5 +57,5 @@ std::optional<MenuDepth::Placed> MenuDepth::update(const FocusInput& in, const F
   waiting_.reset();
   if (w.ask.move) panel_.placeInFrontOf(w.ask.head, w.ask.orientation);
   panel_.open = true;
-  return Placed{!w.wasOpen, w.ask.button, waited};
+  return Placed{!w.wasOpen, waited};
 }

@@ -111,37 +111,6 @@ Menu::Impl::NavSource StashPages::source(Impl& m) {
   return source;
 }
 
-// After first-run setup's Not now, with no server set up: one "Use Stash?"
-// card above Settings, its box ending at `bottom`. Connect Stash (or its
-// title) opens Settings where a server is chosen; × hides it. Either way
-// it is gone for good.
-void StashPages::layoutCard(Impl& m, double x, double w, double bottom) {
-  const SetupStrings& t = strings().setup;
-  constexpr double h = 124;
-  const double y = bottom - h;
-  m.navigation_.stashCardY = y;
-  auto connect = [&m] {
-    m.showStashSettings();
-    return command(MenuCommand::StashCard)();
-  };
-  // Its title as a section of the navigation, a place's height.
-  Button& title = m.navRow(t.useStash, Icon::Stash, false, y + 6, false, nullptr);
-  title.w = w - kPlaceRowH - 8;
-  title.h = kPlaceRowH;
-  title.action = connect;
-  Button& close = m.addRound(Menu::Impl::Icon::Close, t.dontAsk, command(MenuCommand::StashCard),
-                             x + w - kPlaceRowH - 4, y + 6, kPlaceRowH);
-  close.panel = kBrowser;
-  close.bare = true;
-  Button go = m.textButton(t.connectStash, Menu::Impl::Icon::None, connect, true);
-  go.panel = kBrowser;
-  go.x = x + 20;
-  go.y = y + 6 + kPlaceRowH + 10;
-  go.h = kPlaceRowH;
-  go.fontSize = 24;
-  m.buttons_.push_back(go);
-}
-
 // A saved server's Sign in action can skip the address. Opening the editor
 // leaves the active server and the caller's selection alone.
 void StashPages::editServer(Impl& m, int field, ServerKind kind) {

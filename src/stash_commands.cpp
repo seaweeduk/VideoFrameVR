@@ -47,7 +47,6 @@ bool StashCommands::handle(const MenuCommand& c) {
         if (settings.stash.url.empty()) break;
         StashSettings cleared;
         cleared.kind = kind;
-        cleared.card = settings.stash.card;
         settings.stash = std::move(cleared);
         menu.findStashFolders(false);
         if (stash) restart();
@@ -96,7 +95,6 @@ bool StashCommands::handle(const MenuCommand& c) {
       changed.url = url;
       changed.apiKey = key;
       if (!url.empty()) changed.enabled = true;
-      changed.card = changed.card && url.empty();  // set up: no "Use Stash?" card
       changed.unverifiedHost = std::move(unverifiedHost);
       if (changed != settings.stash) {
         // Another server than this kind had: none of the last one's
