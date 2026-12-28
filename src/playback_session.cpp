@@ -161,7 +161,15 @@ static bool ordinaryTracks(const OpenRequest& request) {
   return !request.movie && !request.tracks;
 }
 
-void PlaybackSession::open(const OpenRequest& request) {
+std::optional<TrackChoices> PlaybackSession::savedTracks() const {
+  auto own = library.trackChoices(running.currentFile);
+  if (!own) return own;
+  TrackChoices tracks = carriedTracks;
+  tracks.merge(*own);
+  return tracks;
+}
+
+void PlaybackSession::open(const OpenRequest& request, bool next) {
   if (request.stream && !request.stream->provider.connected()) return;
   const std::string& requested = request.path;
   // A video downloaded to this device plays from its copy, however it was
@@ -186,6 +194,14 @@ void PlaybackSession::open(const OpenRequest& request) {
   nextPhoto = {};
   running.saveUnsaved();
   keepResume();  // as the outgoing video's own request asked
+  if (next && ordinaryTracks(request) && ordinaryTracks(request_) && !isLink(requested) &&
+      parentFolder(requested) == parentFolder(request_.path)) {
+    carriedTracks = savedTracks().value_or(carriedTracks);
+    for (auto* choice : {&carriedTracks.audio, &carriedTracks.subtitle})
+      if (*choice) (*choice)->fromLastVideo = true, (*choice)->file.clear();
+  } else {
+    carriedTracks = {};
+  }
   if (request.stream) movieTv.noteMarkers(*request.stream);
   if (request.movie) reporter_.open(request.movie->report, request.movie->checkpoint);
   else reporter_.stop();
@@ -277,7 +293,7 @@ void PlaybackSession::open(const OpenRequest& request) {
     else load.timeline = request_.timeline;
     if (load.start.value_or(0) > 0) skip_.resuming();
     player.load(load, inCinema() ? leadIn : 0,
-                !stream_ && ordinaryTracks(request) ? library.trackChoices(path) : TrackChoices{});
+                !stream_ && ordinaryTracks(request) ? savedTracks() : TrackChoices{});
     previewInput(load);
     if (live) std::printf("Live stream\n");
     else if (request.start) std::printf("Starting at %s\n", clockTime(*load.start).c_str());
@@ -498,7 +514,7 @@ void PlaybackSession::step(int step, bool atEnd) {
     return;
   }
   if (!next.empty()) {
-    open({next});
+    open({next}, true);
   } else {
     std::printf("No %s video in this list\n", step > 0 ? "next" : "previous");
     if (atEnd) menuAtEnd = true;
@@ -801,8 +817,10 @@ void PlaybackSession::countPlay(bool opened) {
     }
   }
   if (stream_) stream_->saveTrackChanges(player, library, running.currentFile);
-  else if (auto changes = player.takeTrackChanges(); changes && ordinaryTracks(request_))
+  else if (auto changes = player.takeTrackChanges(); changes && ordinaryTracks(request_)) {
     library.rememberTracks(running.currentFile, *changes);
+    carriedTracks.merge(*changes);  // the library may not have them before the next video
+  }
   // A play counts each time a video file opens (a resumed one too;
   // pausing, looping, seeking, another quality and going on after a failure
   // don't). Photos and links kept by their
@@ -863,7 +881,7 @@ void PlaybackSession::pollRecord(bool libraryChanged) {
   if (libraryChanged && awaitingRecord && !library.awaited(running.currentFile)) {
     awaitingRecord = false;
     if (!stream_ && ordinaryTracks(request_) && !isLink(running.currentFile)) {
-      if (auto choices = library.trackChoices(running.currentFile))
+      if (auto choices = savedTracks())
         player.restoreTracks(std::move(*choices));
     }
     // A link kept by its address after all has nothing to apply.
@@ -901,7 +919,7 @@ void PlaybackSession::pollNeighbor() {
   const int step = neighbor->step;
   neighbor.reset();
   if (auto* next = std::get_if<std::optional<OpenRequest>>(&result); next && *next) {
-    open(**next);
+    open(**next, why != For::Slideshow);
   } else {
     if (auto* error = std::get_if<MovieTvError>(&result))
       say(movieTvErrorText(*error));

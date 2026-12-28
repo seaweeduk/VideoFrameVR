@@ -210,6 +210,10 @@ struct MovieTvTrack {
   bool forced = false;
   std::optional<bool> hearingImpaired, visualImpaired;
   int bitrate = 0;  // this stream in bits/s, zero if unknown
+
+  // From the server's label and its language in words, with the track's own title if the label
+  // lacks it: "English (AAC Stereo) · Commentary". "German (Forced)" says enough by itself.
+  void setName(const std::string& label, const std::string& spoken);
 };
 
 struct MovieTvPart {

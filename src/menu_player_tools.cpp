@@ -4,6 +4,7 @@
 #include "menu_player_tools.h"
 
 #include "menu_parts.h"
+#include "track_names.h"
 
 #include <algorithm>
 #include <cctype>
@@ -15,11 +16,13 @@ std::string stripCodec(std::string s) {
 }
 
 std::string trackName(const Track& track, const Strings& t) {
-  std::string s = !track.title.empty() ? track.title
-                  : !track.lang.empty() ? track.lang
-                                        : std::string(t.track) + " " + std::to_string(track.id);
-  if (!track.title.empty() && !track.lang.empty()) s += " (" + track.lang + ")";
-  return s;
+  // A subtitle file named exactly as the video has only "srt" for a title, and its language is
+  // guessed from the video's last word. An .idx file states its own.
+  const auto& file = track.externalFile;
+  const bool guessed = !track.title.empty() && track.title != "idx" &&
+                       track.title == file.substr(file.rfind('.') + 1);
+  const auto label = trackLabel(track.title, guessed ? "" : track.lang);
+  return label.empty() ? std::string(t.track) + " " + std::to_string(track.id) : label;
 }
 
 std::string Menu::Impl::trackName(const Track& track) const { return ::trackName(track, text()); }
@@ -33,11 +36,8 @@ const Track* streamFileSubtitle(const StreamView& stream, const PlaybackState& p
 }
 
 std::string streamTrackName(const StreamTrack& track, size_t number) {
-  if (track.name.empty())
-    return track.language.empty() ? std::string(strings().track) + " " + std::to_string(number)
-                                  : track.language;
-  if (track.language.empty() || track.language == track.name) return track.name;
-  return track.name + " (" + track.language + ")";
+  if (!track.name.empty()) return track.name;
+  return track.language.empty() ? std::string(strings().track) + " " + std::to_string(number) : track.language;
 }
 
 std::string changingStreamText(const std::string& target) {
@@ -215,7 +215,8 @@ void streamTrackItems(const StreamView& s, bool audio, const Track* file, Add it
     const auto action = audio ? choose({s.generation, StreamChange::Audio{track.id}})
                               : choose({s.generation, StreamChange::Subtitle{track.id}});
     const auto tip = name + (codec.empty() ? "" : " · " + codec);
-    item(name, pending ? t.loading : codec, s.playing && track.id == current, action,
+    const bool named = stripCodec(name).find(codec) != name.npos;  // "English (AAC Stereo)"
+    item(name, pending ? t.loading : named ? "" : codec, s.playing && track.id == current, action,
          pending ? changingStreamText(tip) : tip, !pending);
   }
 }

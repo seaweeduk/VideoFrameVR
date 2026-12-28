@@ -3,11 +3,18 @@
 
 #include "movietv_client.h"
 #include "emby_client.h"
+#include "file_util.h"
 #include "jellyfin_client.h"
 #include "plex_client.h"
 
 #include <set>
 #include <string_view>
+
+void MovieTvTrack::setName(const std::string& label, const std::string& spoken) {
+  if (!label.empty() && label.find(title) != label.npos) name = label;
+  else if (label.empty() || (!spoken.empty() && lowerCase(title).find(lowerCase(spoken)) != title.npos)) name = title;
+  else name = label + " · " + title;
+}
 
 bool MovieTvTitle::validPlayItems() const {
   if (playItems.empty()) return true;

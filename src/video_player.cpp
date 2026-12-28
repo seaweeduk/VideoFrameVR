@@ -1164,7 +1164,7 @@ void VideoPlayer::selectionReply(const mpv_event* ev) {
   if (!verify && (selected ? selected->id : 0) != request.id) return;
   TrackChoice choice;
   if (selected) {
-    choice = TrackChoice::describe(*selected);
+    choice = TrackChoice::describe(*selected, inventory);
     if (!audio && selected->external)
       for (const auto& file : tracks_.files)
         if (remote::mpvUrl(file, true) == selected->externalFile) choice.file = file;
@@ -1245,13 +1245,16 @@ void VideoPlayer::applyTrackChoices() {
   }
   if (!saved.subtitle || tracks_.subtitle.stage != Stage::Initial) return;
   const auto& sub = *saved.subtitle;
-  if (sub.source == TrackChoice::Source::External && (sidecarSubtitles_.valid() || tracks_.sidecars))
+  const auto* match = sub.match(list, "sub");
+  const bool off = sub.source == TrackChoice::Source::Off;
+  if ((sub.source == TrackChoice::Source::External || (sub.fromLastVideo && !off && !match)) &&
+      (sidecarSubtitles_.valid() || tracks_.sidecars))
     return;  // compare against the complete set, not whichever finished first
   tracks_.subtitle.stage = Stage::Done;
-  if (sub.source == TrackChoice::Source::Off) {
+  if (off) {
     setProperty(mpv_, "sid", "no");
-  } else if (const auto* t = sub.match(list, "sub")) {
-    if (!t->selected) setProperty(mpv_, "sid", std::to_string(t->id));
+  } else if (match) {
+    if (!match->selected) setProperty(mpv_, "sid", std::to_string(match->id));
   } else if (!sub.file.empty()) {
     attachSubtitle(sub.file, true);
   }

@@ -32,7 +32,7 @@ struct Strings;
 struct Texture;
 enum class Hint;
 
-// An audio or subtitle track as the menu names it: "English (eng)", "eng" or "Track 2".
+// An audio or subtitle track as the menu names it: "English", "English · SDH" or "Track 2".
 std::string trackName(const Track& track, const Strings& t);
 
 // The VR menu: the playback strip (kMain), always shown while the menu is

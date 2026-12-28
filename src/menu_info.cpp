@@ -88,7 +88,7 @@ PlayingDetails::PlayingDetails(const MenuView& v, const Strings& t) {
     if (track.type == "video") videoRate = bitrate(track.bitrate);
     if (track.type == "audio") {
       audio = audioFormat(p, track, t);
-      audioName = track.title.empty() && !track.lang.empty() ? upper(track.lang) : trackName(track, t);
+      audioName = trackName(track, t);
       audioRate = bitrate(track.bitrate);
     }
     if (track.type == "sub")

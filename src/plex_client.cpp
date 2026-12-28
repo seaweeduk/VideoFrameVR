@@ -70,7 +70,9 @@ server_http::Candidate candidate(const MovieTvOrigin& origin, const std::string&
                                  const std::string& platform, const std::string& accept) {
   return {origin.base, {"Accept: " + accept, "X-Plex-Client-Identifier: " + device,
                         std::string("X-Plex-Product: ") + kAppTitle, "X-Plex-Version: " VIDEOFRAMEVR_VERSION,
-                        "X-Plex-Device: Linux", "X-Plex-Platform: " + platform}, origin.resolveIp};
+                        "X-Plex-Device: Linux", "X-Plex-Platform: " + platform,
+                        "Accept-Language: en"},  // or each track's language is named in that language
+          origin.resolveIp};
 }
 
 // One worker operation, always on one address.

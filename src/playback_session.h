@@ -11,6 +11,7 @@
 #include "movietv_playback.h"
 #include "playback_failure.h"
 #include "segment_skip.h"
+#include "track_choices.h"
 #include "video_check.h"
 #include "video_format.h"
 
@@ -110,7 +111,8 @@ class PlaybackSession {
   void start(const std::string& file) { startFile = file; }
   // Opens a video as asked, with what is remembered about it. A video given
   // a start starts there, and is not resumed where it was left.
-  void open(const OpenRequest& request);
+  // `next`: by going on from the last one, not chosen by hand.
+  void open(const OpenRequest& request, bool next = false);
   // ... chosen in the menu (MenuCommand::OpenFile, OpenFileAt), after open().
   void openedByHand(const MenuCommand& c);
   // Closes the running video or photo and leaves the scene empty, keeping
@@ -235,6 +237,9 @@ class PlaybackSession {
   void startShuffle();
   void applyAfterVideo();
   void saveResume();
+  // The track choices kept for the playing file, over those carriedTracks
+  // gives it. None while its content is still to be checked.
+  std::optional<TrackChoices> savedTracks() const;
   // The playing video's record is known now: what it remembers applies,
   // but for the parts the user is changing (RunningVideo::unsavedParts).
   void recordArrived();
@@ -317,6 +322,11 @@ class PlaybackSession {
   // a copy or Stash's stream took its place: Previous and Next go on from
   // there through a list.
   OpenRequest request_;
+  // The audio and subtitles chosen in the videos before this one in its
+  // folder, gone through with Previous, Next or Play the next video. They
+  // apply where this one has none of its own, and aren't saved for it.
+  // Those chosen in this one since are added, for the next.
+  TrackChoices carriedTracks;
   std::unique_ptr<StreamSwitch> stream_;
   PlaybackReporter reporter_;
   std::shared_ptr<const TitleTimeline> timeline_;  // this watch, with current display and skip preferences

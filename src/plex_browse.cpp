@@ -128,8 +128,7 @@ std::optional<MovieTvTrack> track(const json& row) {
   }
   result.id = id(row, "id");
   result.title = text(row, "title");
-  result.name = text(row, "displayTitle");
-  if (result.name.empty()) result.name = result.title;
+  result.setName(text(row, "displayTitle"), text(row, "language"));
   result.forced = flag(row, "forced");
   if (result.type == MovieTvTrack::Type::Subtitle) result.hearingImpaired = flag(row, "hearingImpaired");
   if (result.type == MovieTvTrack::Type::Audio) result.visualImpaired = flag(row, "visualImpaired");

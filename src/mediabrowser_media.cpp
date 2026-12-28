@@ -90,8 +90,7 @@ bool tracks(const json& source, MovieTvVersion& version) {
     track.bitrate = std::max(0, index(row, "BitRate", 0));
     if (track.codec == "pgssub") track.codec = "pgs";
     track.title = text(row, "Title");
-    track.name = text(row, "DisplayTitle");
-    if (track.name.empty()) track.name = track.title;
+    track.setName(text(row, "DisplayTitle"), text(row, "DisplayLanguage"));
     track.language = text(row, "Language");
     track.forced = flag(row, "IsForced");
     if (const auto hi = row.find("IsHearingImpaired"); hi != row.end() && hi->is_boolean())
