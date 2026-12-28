@@ -412,11 +412,11 @@ std::shared_ptr<const StashCatalog> StashCatalog::build(const StashData& data,
   const auto start = std::chrono::steady_clock::now();
   std::shared_ptr<StashCatalog> c(new StashCatalog);
   StashCatalogStats& stats = c->stats_;
-  c->server_ = data.server;
   c->version_ = data.version;
   c->syncedAt_ = data.syncedAt;
   stats.stashScenes = static_cast<int>(data.scenes.size());
   stats.stashTags = static_cast<int>(data.tags.size());
+  stats.groups = static_cast<int>(data.groups.size());
 
   // Each file's library folder (the longest of Stash's it is in, else the
   // last, ""), and a few files of each, spread across its subfolders.
@@ -490,8 +490,6 @@ std::shared_ptr<const StashCatalog> StashCatalog::build(const StashData& data,
     p.eyeColor = d.eyeColor;
     p.heightCm = d.heightCm;
     p.measurements = d.measurements;
-    p.fakeTits = d.fakeTits;
-    p.tattoos = d.tattoos;
     p.looks.fill(-1);
     const std::string* named[kStashNamedLooks] = {&d.hairColor, &d.ethnicity, &d.country,
                                                   &d.eyeColor};
@@ -513,11 +511,9 @@ std::shared_ptr<const StashCatalog> StashCatalog::build(const StashData& data,
     p.looks[static_cast<size_t>(StashLookKind::Shape)] =
         static_cast<int>(shapes ? shapes : stashBit(StashShape::Unclassified));
     bucket(StashLookKind::Tattoos, tattoos(d.tattoos));
-    p.piercings = d.piercings;
     p.careerStart = d.careerStart;
     p.careerEnd = d.careerEnd;
     p.image = d.image;
-    p.favorite = d.favorite;
     c->performerById_[p.id] = static_cast<int>(c->performers_.size());
     c->performers_.push_back(std::move(p));
   }
@@ -569,16 +565,6 @@ std::shared_ptr<const StashCatalog> StashCatalog::build(const StashData& data,
   const std::string vrTag = stashFold(data.vrTag);
   for (const StashData::Tag& t : data.tags)
     if (!vrTag.empty() && stashFold(t.name) == vrTag) vrTags.insert(t.id);
-
-  // Groups, by name.
-  std::unordered_map<int64_t, int> groupById;
-  for (const size_t i : byName(data.groups, [](const auto& g) { return g.name; })) {
-    const StashData::Group& d = data.groups[i];
-    const auto studio = c->studioById_.find(d.studio);
-    groupById[d.id] = static_cast<int>(c->groups_.size());
-    c->groups_.push_back(
-        {d.id, d.name, d.date, d.image, studio != c->studioById_.end() ? studio->second : -1});
-  }
 
   // Scenes with a file here, by id.
   std::vector<size_t> sceneOrder(data.scenes.size());
@@ -632,9 +618,6 @@ std::shared_ptr<const StashCatalog> StashCatalog::build(const StashData& data,
       std::sort(list->begin(), list->end());
       list->erase(std::unique(list->begin(), list->end()), list->end());
     }
-    for (const auto& [id, number] : d.groups)
-      if (const auto it = groupById.find(id); it != groupById.end()) s.groups.emplace_back(it->second, number);
-    s.urls = d.urls;
     s.cover = d.cover;
     if (!streamed) s.path = local[firstFile[i] + chosen];
     s.stashPath = file.path;
@@ -763,7 +746,7 @@ void StashCatalog::index() {
       ++studios_[s.studio].scenes;
       text += ' ' + studios_[s.studio].name;
     }
-    haystack_[i] = stashFold(text);
+    haystack_[i] = searchFold(text);
 
     if (!s.performers.empty() && !unknown) {
       women_[i] = static_cast<uint8_t>(std::min(women, 3));

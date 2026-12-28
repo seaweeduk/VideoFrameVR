@@ -11,6 +11,12 @@
 
 namespace mg = menu_geometry;
 
+namespace {
+// How far up or down (as the sine of the angle) the room's up starts to give
+// way to the viewer's, and where only theirs counts.
+constexpr float kRoomUpTo = 0.9063f, kViewerUpFrom = 0.9659f;  // 65° and 75°
+}  // namespace
+
 float wrapAngle(float a) {
   while (a > kPi) a -= 2 * kPi;
   while (a < -kPi) a += 2 * kPi;
@@ -25,10 +31,17 @@ Mat4 menuFrame(Quat headOrientation, bool tilt) {
   // The head's heading, pitch and roll: the menu opens level with the eyes.
   if (tilt) return rotation(headOrientation);
   // Keep the head's pitch, take out its roll.
-  const Vec3 back = transformDir(rotation(headOrientation), {0.0f, 0.0f, 1.0f});
+  const Mat4 head = rotation(headOrientation);
+  const Vec3 back = transformDir(head, {0.0f, 0.0f, 1.0f});
   Mat4 frame;
-  if (facingBasis(back, {0.0f, 1.0f, 0.0f}, frame)) return frame;
-  return rotationY(yawFromQuat(headOrientation));  // looking straight up or down
+  if (facingBasis(back, uprightFor(back, transformDir(head, {0.0f, 1.0f, 0.0f})), frame)) return frame;
+  return head;
+}
+
+Vec3 uprightFor(Vec3 direction, Vec3 headUp) {
+  const float steep = std::abs(normalize(direction).y);
+  const float viewers = std::clamp((steep - kRoomUpTo) / (kViewerUpFrom - kRoomUpTo), 0.0f, 1.0f);
+  return Vec3{0.0f, 1.0f, 0.0f} * (1.0f - viewers) + headUp * viewers;
 }
 
 Mat4 poseMatrix(Vec3 position, Quat orientation) {
@@ -170,13 +183,12 @@ CurvedPanel MenuPanels::panel(const Menu& menu, int id) const {
     p.left = -width / 2;
     p.top = stripTop;
   } else if (id == kSetup) {
-    // Its top 38 cm above the eyes; 16 cm higher while the keyboard is up
-    // (under it, shown only then).
+    // Where the browser's central page is.
     width = kSetupWidth / ppm;
-    height = (kSetupHeight + kSetupKeyboardHeight) / ppm;
+    height = kSetupHeight / ppm;
     p.radius = mg::kRadius;
     p.left = -width / 2;
-    p.top = menu.setupKeyboardShown() ? 0.542f : 0.382f;
+    p.top = bodyTop + mg::kPageGap + height;
   } else {
     width = kBrowserWidth / ppm;
     height = kBrowserHeight / ppm;

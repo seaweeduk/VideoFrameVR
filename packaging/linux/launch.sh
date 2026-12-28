@@ -6,19 +6,24 @@
 # This deliberately does not share the experimental Frame launcher's profile.
 set -euo pipefail
 
+# Steam's overlay is for the app, not for each program this script runs. Keep the
+# variable but don't pass it on, until it is exported again below.
+export -n LD_PRELOAD
+
 app_id=videoframevr
 fail() {
   printf '%s\n' "$app_id: $*" >&2 || :
   # Steam shows no output, so without a terminal also say it in a window.
   if [[ ! -t 2 ]] && command -v zenity >/dev/null; then
+    export LD_PRELOAD
     zenity --error --no-markup --title VideoFrameVR --width 460 --timeout 60 --text "$*" 2>/dev/null || true
   fi
   exit 1
 }
 os_value() {
   # Read data, not shell code. os-release values used here contain no escapes.
-  sed -n "s/^$2=//p" "$1" 2>/dev/null | tr -d '\"' | head -n 1
-}
+  [[ $'\n'$(<"$1") =~ $'\n'"$2="\"?([^\"$'\n']*) ]] && printf '%s\n' "${BASH_REMATCH[1]}"
+} 2>/dev/null
 
 launcher=$(readlink -f -- "${BASH_SOURCE[0]}")
 bundle=${launcher%/*}
@@ -26,9 +31,9 @@ bundle=${launcher%/*}
 # identifier fields, never evaluate JSON as shell code. Escaped identifiers are
 # deliberately unsupported. No JSON interpreter is needed in the Platform.
 [[ -r $bundle/RELEASE.json ]] || fail 'Release metadata is missing.'
-metadata=$(tr '\n' ' ' < "$bundle/RELEASE.json")
+metadata=$(<"$bundle/RELEASE.json")
 json_identifier() {
-  printf '%s\n' "$metadata" | sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_.-]+)\".*/\\1/p"
+  [[ ! $metadata =~ \"$1\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_.-]+)\" ]] || printf '%s\n' "${BASH_REMATCH[1]}"
 }
 [[ $metadata =~ \"schema\"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}] ]] || fail 'Unsupported release metadata schema.'
 release_app=$(json_identifier app_id)
@@ -112,10 +117,14 @@ else
       if [[ -x $candidate/run ]]; then runtime=$candidate; break; fi
     done
   fi
-  [[ -n $runtime ]] || fail "\"$runtime_title\" is not installed. Install it from your Steam library (steam://install/$runtime_app), then start again."
+  if [[ -z $runtime ]]; then
+    # Without a terminal, also have Steam offer the download.
+    [[ -t 2 ]] || steam "steam://install/$runtime_app" >/dev/null 2>&1 &
+    fail "\"$runtime_title\" is not installed. Install it from your Steam library (steam://install/$runtime_app), then start again."
+  fi
   # Only the payload gets our library directory. pressure-vessel must start with
   # its own libraries. Keep Steam's process ancestry, overlay and app identity.
-  export VIDEOFRAMEVR_SLR_ENTERED=1
+  export VIDEOFRAMEVR_SLR_ENTERED=1 LD_PRELOAD
   exec "$runtime/run" -- "$launcher" "$@"
 fi
 
@@ -163,4 +172,5 @@ fi
 # The app supplies standard XDG defaults. The release launcher writes no files.
 defaults=()
 [[ $frame == 0 ]] || defaults=(--hwdec=v4l2m2m --preview-hwdec=no --no-mirror)
+export LD_PRELOAD
 exec "$binary" "${defaults[@]}" "$@"

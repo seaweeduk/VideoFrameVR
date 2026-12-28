@@ -4,9 +4,7 @@
 
 """Release metadata, notices, fonts and matching source delivery."""
 import gzip
-import hashlib
 import json
-import os
 from pathlib import Path
 import shutil
 import tarfile
@@ -200,6 +198,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "libssh": ["COPYING", "BSD"],
         "libudfread": ["COPYING"],
         "libbluray": ["COPYING"],
+        "uchardet": ["COPYING", "AUTHORS"],
         "libplacebo": ["LICENSE"],
         "json": ["LICENSE.MIT"],
         "cgltf": ["LICENSE"],
@@ -209,24 +208,28 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "nv-codec-headers": ["README", "include/ffnvcodec/*.h"],
     }
     descriptions = {
-        "steam-audio": "Apache-2.0; binaural rendering with the built-in CIPIC HRTF; see THIRDPARTY.md. No IPP, Embree or GPU backends.",
+        "steam-audio": "Apache-2.0; binaural rendering with the built-in CIPIC HRTF; see THIRDPARTY.md. No IPP, Embree or GPU backends. Modified by arm-round.patch, unmeasured-directions.patch and keep-filter.patch.",
         "flatbuffers": "Apache-2.0; schema compiler and headers for Steam Audio",
         "pffft": "BSD-like FFTPACK licence; compiled into Steam Audio",
         "libmysofa": "BSD-3-Clause; compiled into Steam Audio",
-        "libsmb2": "LGPL-2.1-or-later with per-file public-domain/RSA notices; shared, replaceable; Kerberos/GSSAPI/examples disabled; local patches, if any, recorded in BUILD-INFO.json",
+        "libsmb2": "LGPL-2.1-or-later with per-file public-domain/RSA notices; shared, replaceable; Kerberos/GSSAPI/examples disabled; modified by 0001-hardware-aes.patch and 0002-guest-sessions.patch",
         "libssh": "LGPL-2.1-or-later with BSD-2-Clause parts (BSD); shared, replaceable; unmodified; server, GSSAPI, zlib and examples disabled; OpenSSL from the Steam Linux Runtime",
         "libudfread": "LGPL-2.1-or-later; shared, replaceable; unmodified; examples disabled",
         "libbluray": ("LGPL-2.1-or-later; shared, replaceable; unmodified; used to read disc playlists only; "
                       "BD-J (Java), tools, FreeType, fontconfig and libxml2 disabled; no AACS or BD+ library bundled"),
+        "uchardet": ("MPL-1.1, GPL-2.0-or-later or LGPL-2.1-or-later, used here under LGPL-2.1-or-later; shared, "
+                     "replaceable; unmodified; command-line tool disabled; recognises the encoding of subtitle files "
+                     "in mpv, as changed by mpv-subtitle-encodings.patch"),
         "libplacebo": ("LGPL-2.1-or-later with per-file notices; shared, replaceable; unmodified; colour code only: "
                        "Vulkan, OpenGL, Direct3D 11, shader compilers, libdovi and demos disabled; "
                        "Glumpy (BSD-3-Clause), zlib-licensed and public-domain parts in share/licenses/libplacebo/NOTICE"),
         "json": "MIT; compiled-in header library, unmodified",
         "cgltf": "MIT, Copyright (c) 2018-2021 Johannes Kuhlmann; compiled-in header library, unmodified",
         "mpv": ("upstream GPL-2.0-or-later, combined under GPLv3; both builds modified by mpv-mvc.patch and the "
-                "packaging/mpv/mvc sources (3D Blu-ray, GPL-3.0), mpv-subtitle-export.patch, mpv-spatial.patch "
-                "and mpv-stream-close.patch; Frame build also by mpv-v4l2-reset.patch, "
-                "mpv-v4l2-hardware-only.patch, mpv-v4l2-interrupt.patch, mpv-export-release.patch, mpv-v4l2-av1.patch and dmabuf_ubwc sources"),
+                "packaging/mpv/mvc sources (3D Blu-ray, GPL-3.0), mpv-ambisonic.patch, mpv-subtitle-export.patch, mpv-spatial.patch "
+                "and mpv-stream-close.patch; desktop build also by mpv-mvc-joins.patch; Frame build also by mpv-v4l2-reset.patch, "
+                "mpv-v4l2-hardware-only.patch, mpv-v4l2-interrupt.patch, mpv-export-release.patch, mpv-v4l2-av1.patch, "
+                "mpv-read-ahead-marks.patch, mpv-software-spread.patch and dmabuf_ubwc sources"),
         "ffmpeg": ("upstream LGPL-2.1-or-later. Desktop build: unmodified, LGPL-2.1-or-later. "
                    "Frame build: its V4L2 decoder replaced by the packaging/frame/ffmpeg sources, which are FFmpeg's "
                    "decoder as rewritten by John Cox in rpi-ffmpeg (https://github.com/jc-kynesim/rpi-ffmpeg, commit "
@@ -236,7 +239,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
                    "configured with --enable-gpl --enable-version3)"),
         "nv-codec-headers": "MIT (in each header); desktop build only, compiled into FFmpeg's NVIDIA decoding, unmodified",
     }
-    descriptions["mpv"] += ". Both builds also apply mpv-split-audio-seek.patch."
+    descriptions["mpv"] += ". Both builds also apply mpv-subtitle-encodings.patch, mpv-split-audio-seek.patch, mpv-segment-start.patch, mpv-fewer-wakes.patch, mpv-hdr-first-picture.patch and mpv-avi-shape.patch."
     for item in lock["sources"]:
         if item["name"] == "nv-codec-headers" and metadata["architecture"] != "x86_64":
             continue

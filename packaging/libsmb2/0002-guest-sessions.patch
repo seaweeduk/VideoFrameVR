@@ -1,0 +1,95 @@
+From: VideoFrameVR contributors
+Date: Fri, 25 Dec 2026
+Subject: [PATCH] Leave guest and anonymous sessions unsigned
+
+Base: libsmb2-6.3, 2bcb014b23a8c8cccf534eea8bda2fe5df453cfd, after
+0001-hardware-aes.patch
+
+A guest or anonymous session has no key that the server knows. libsmb2 signed
+its tree connects with SMB 3.1.1, and every request where the server requires
+signing, so servers refused it.
+
+Follow MS-SMB2 3.2.5.3.1, as upstream does since 0ebee03, 4f13aab and 3ac94fa,
+but only for logins without a password: one with a password is still signed and
+checked as before. Drop this patch once the pinned version has a fix, and
+check that logins with a password still can't become guest sessions there.
+
+These changes are LGPL-2.1-or-later, with dated modification notices in each file.
+
+---
+diff --git a/include/libsmb2-private.h b/include/libsmb2-private.h
+index 1aa95cc..dbccfdb 100644
+--- a/include/libsmb2-private.h
++++ b/include/libsmb2-private.h
+@@ -14,6 +14,8 @@
+ 
+    You should have received a copy of the GNU Lesser General Public License
+    along with this program; if not, see <http://www.gnu.org/licenses/>.
++
++   Modified 2026-12-25: no signing in guest sessions without a password.
+ */
+ 
+ #ifndef _LIBSMB2_PRIVATE_H_
+@@ -182,6 +184,8 @@ struct smb2_context {
+ 
+         uint8_t seal:1;
+         uint8_t sign:1;
++        /* a guest or anonymous session: no key to sign with */
++        uint8_t keyless:1;
+         uint8_t signing_key[SMB2_KEY_SIZE];
+         uint8_t serverin_key[SMB2_KEY_SIZE];
+         uint8_t serverout_key[SMB2_KEY_SIZE];
+diff --git a/lib/libsmb2.c b/lib/libsmb2.c
+index bcc6c1c..414b2e1 100644
+--- a/lib/libsmb2.c
++++ b/lib/libsmb2.c
+@@ -16,6 +16,8 @@
+ 
+    You should have received a copy of the GNU Lesser General Public License
+    along with this program; if not, see <http://www.gnu.org/licenses/>.
++
++   Modified 2026-12-25: no signing in guest sessions without a password.
+ */
+ #ifdef HAVE_CONFIG_H
+ #include "config.h"
+@@ -706,6 +708,18 @@ session_setup_cb(struct smb2_context *smb2, int status,
+                 smb2->sign = 0;
+         }
+ 
++        /* MS-SMB2 3.2.5.3.1: a guest or anonymous session isn't signed, even
++         * if the server requires signing. A login with a password is never
++         * let off: something else could have answered it as a guest's.
++         */
++        smb2->keyless = (rep->session_flags & (SMB2_SESSION_FLAG_IS_GUEST |
++                                               SMB2_SESSION_FLAG_IS_NULL)) &&
++                !(smb2->hdr.flags & SMB2_FLAGS_SIGNED) &&
++                (smb2->password == NULL || smb2->password[0] == '\0');
++        if (smb2->keyless) {
++                smb2->sign = 0;
++        }
++
+ #ifdef HAVE_LIBKRB5
+        if (smb2->sec == SMB2_SEC_KRB5) {
+                 /* For NTLM the status will be
+diff --git a/lib/pdu.c b/lib/pdu.c
+index 7144b7f..5e4bda2 100644
+--- a/lib/pdu.c
++++ b/lib/pdu.c
+@@ -14,6 +14,8 @@
+ 
+    You should have received a copy of the GNU Lesser General Public License
+    along with this program; if not, see <http://www.gnu.org/licenses/>.
++
++   Modified 2026-12-25: no signing in guest sessions without a password.
+ */
+ #ifdef HAVE_CONFIG_H
+ #include "config.h"
+@@ -628,7 +630,7 @@ smb2_queue_pdu(struct smb2_context *smb2, struct smb2_pdu *pdu)
+                 }
+                 smb2_encode_header(smb2, &p->out.iov[0], &p->header);
+                 if (smb2->sign ||
+-                    (p->header.command == SMB2_TREE_CONNECT && smb2->dialect == SMB2_VERSION_0311 && !smb2->seal)) {
++                    (p->header.command == SMB2_TREE_CONNECT && smb2->dialect == SMB2_VERSION_0311 && !smb2->seal && !smb2->keyless)) {
+                         if (smb2_pdu_add_signature(smb2, p) < 0) {
+                                 smb2_set_error(smb2, "Failure to add "
+                                                "signature. %s",

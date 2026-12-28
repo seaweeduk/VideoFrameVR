@@ -7,8 +7,6 @@
 #include "menu_stash.h"
 #include "stream_provider.h"
 
-#include <algorithm>
-
 namespace {
 using namespace info;
 constexpr double kLabel = 270;

@@ -28,10 +28,9 @@ bool sameTracks(const std::vector<Track>& a, const std::vector<Track>& b) {
   });
 }
 
-// What Media servers and the "Use Stash?" card show of the media
-// server's setup: a server let go of (Stash off) redraws nothing else.
+// The settings shown on the Media servers page.
 auto stashShown(const StashSettings& s) {
-  return std::tie(s.card, s.enabled, s.kind, s.url, s.apiKey, s.folders, s.covers, s.titles,
+  return std::tie(s.enabled, s.kind, s.url, s.apiKey, s.folders, s.covers, s.titles,
                   s.malePerformers, s.writeBack);
 }
 
@@ -75,27 +74,27 @@ void Menu::seekBarPoint(double fraction, float& u, float& v) const { impl_->seek
 bool Menu::clearRatingAtPointer() { return impl_->clearRatingAtPointer(); }
 void Menu::stepRating(const std::string& file, int halves) { impl_->stepRating(file, halves); }
 void Menu::showFileBrowser() { impl_->showFileBrowser(); }
-void Menu::showLibrary() { impl_->showLibrary(); }
 void Menu::showMainPage() { impl_->showMainPage(); }
 void Menu::showSettings() { impl_->showSettings(); }
 void Menu::showUpdate() { impl_->showUpdate(); }
+bool Menu::askRelayUpdates() { return impl_->askRelayUpdates(); }
 void Menu::showDecoderBusy() { impl_->showDecoderBusy(); }
 void Menu::closeDecoderBusy() { impl_->closeDecoderBusy(); }
 void Menu::showGpuMemoryWarning() { impl_->showGpuMemoryWarning(); }
 void Menu::closeGpuMemoryWarning() { impl_->closeGpuMemoryWarning(); }
 void Menu::showLibraryWarning() { impl_->showLibraryWarning(); }
+void Menu::showUpdateSteamos() { impl_->showUpdateSteamos(); }
 void Menu::showWhatsNew(std::vector<ReleaseNotes> releases, const std::string& from, const std::string& to) {
   impl_->showWhatsNew(std::move(releases), from, to);
 }
 bool Menu::whatsNewOpen() const { return impl_->whatsNewOpen(); }
 bool Menu::dialogOpen() const { return impl_->dialogOpen(); }
-void Menu::showOffline() { impl_->showOffline(); }
 void Menu::showPlayedFrom() { impl_->showPlayedFrom(); }
 void Menu::languageChanged() { impl_->languageChanged(); }
 bool Menu::startSetup(bool holdWrites, const std::vector<std::string>& places) {
   return impl_->startSetup(holdWrites, places);
 }
-void Menu::endSetup(bool finished) { impl_->endSetup(finished); }
+std::unique_ptr<CairoCanvas> Menu::endSetup(bool finished) { return impl_->endSetup(finished); }
 bool Menu::setupRunning() const { return impl_->setupRunning(); }
 bool Menu::pinPageShown() const { return impl_->pinPageShown(); }
 bool Menu::settingsShown() const { return impl_->settingsPageShown(); }
@@ -108,8 +107,6 @@ void Menu::setSetupHeld(uint32_t held) { impl_->setSetupHeld(held); }
 void Menu::setControlsHeld(const uint32_t held[2], uint8_t lost) { impl_->setControlsHeld(held, lost); }
 bool Menu::recordingGesture() const { return impl_->recordingGesture(); }
 void Menu::stopRecordingGesture() { impl_->stopRecordingGesture(); }
-bool Menu::setupTyping() const { return impl_->setupTyping(); }
-bool Menu::setupKeyboardShown() const { return impl_->setupKeyboardShown(); }
 bool Menu::setupScrolls() const { return impl_->setupScrolls(); }
 void Menu::findStashFolders(bool on, std::vector<std::string> places) {
   impl_->findStashFolders(on, std::move(places));
@@ -129,8 +126,6 @@ void Menu::drawNotice(cairo_t* cr, double w, double h, NoticeIcon icon, const st
 void Menu::drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& ring, double drawn[4]) {
   impl_->drawRingNotice(cr, w, h, ring, drawn);
 }
-bool Menu::pointingAtLongList(int& page) const { return impl_->pointingAtLongList(page); }
-bool Menu::pointingAtVolume() const { return impl_->pointingAtVolume(); }
 Menu::IntroPiece Menu::setupIntroPiece(IntroLayer layer) { return impl_->setupIntroPiece(layer); }
 void Menu::dropSetupIntro() { impl_->dropSetupIntro(); }
 void Menu::drivesChanged(const std::vector<std::string>& removed) { impl_->drivesChanged(removed); }
@@ -141,7 +136,6 @@ void Menu::askDelete(const DeleteInfo& info) { impl_->askDelete(info); }
 void Menu::cancelDelete() { impl_->cancelDelete(); }
 void Menu::showDeleteError(const std::string& error) { impl_->showDeleteError(error); }
 void Menu::deleteEnded(const std::string& error, const std::string& note) { impl_->deleteEnded(error, note); }
-void Menu::refreshDirectory() { impl_->refreshDirectory(); }
 bool Menu::listOpen() const { return impl_->listOpen(); }
 bool Menu::textInputActive() const { return impl_->textInputActive(); }
 void Menu::typeText(const std::string& utf8) { impl_->typeText(utf8); }
@@ -162,13 +156,10 @@ const Texture* Menu::texture(PanelId panel) { return impl_->texture(panel); }
 Vec3 Menu::panelLight() const { return impl_->panelLight(); }
 void Menu::draw(PanelId panel, cairo_t* cr) { impl_->draw(panel, cr); }
 bool Menu::working() const { return impl_->working(); }
-bool Menu::hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const {
-  return impl_->hoverRect(panel, rect, radius, danger, clip);
-}
 bool Menu::pointedButton() const { return impl_->pointedButton(); }
 bool Menu::hoverLook(PanelId panel, PanelHover& look) const { return impl_->hoverLook(panel, look); }
 void Menu::easeHover(double now, double at) { impl_->easeHover(now, at); }
-void Menu::resetHover() { impl_->resetHover(); }
+void Menu::menuClosed() { impl_->menuClosed(); }
 double Menu::heldFade() const { return impl_->heldFade(); }
 bool Menu::listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Texture*& texture) {
   return impl_->listFade(edge, on, part, texture);
@@ -263,6 +254,7 @@ Menu::Impl::ViewChanges Menu::Impl::compareView(const MenuView& view) {
   const auto second = [](const std::optional<double>& v) { return v ? static_cast<long>(*v) : -1L; };
   const bool ticked =
       static_cast<int>(a.position) != static_cast<int>(b.position) ||
+      (view.showEndTime && (a.speed != b.speed || a.endReached != b.endReached)) ||
       (view.streaming && static_cast<int>(a.bufferedUntil) != static_cast<int>(b.bufferedUntil)) ||
       (view.live && (second(la.start) != second(lb.start) || second(la.end) != second(lb.end) ||
                      second(la.behind) != second(lb.behind) || la.ended != lb.ended));
@@ -375,8 +367,16 @@ void Menu::Impl::commitView(const MenuView& view, const Accent& accent, bool cha
       settingsPages_.panel == SettingsPanel::Sections && view.stash->enabled && !view.stash->url.empty() &&
       (view.stash->kind != view_.stash->kind || view_.stash->url.empty() || !view_.stash->enabled))
     settingsPages_.servers.manage(view.stash->kind);
+  // Hidden items shown or left out: the item in view stays there.
+  const bool relist = view.showHiddenItems != view_.showHiddenItems;
+  const bool library = page_ == Page::Library, keepPlace = relist && (library || page_ == Page::Files);
+  const int columns = library ? (gallery_ ? kGalleryColumns : 1) : folderColumns();
+  ListPlace place;
+  if (keepPlace) place = listPlace(library ? libraryPaths() : listedPaths(), columns);
   if (&view == &nextView_) std::swap(view_, nextView_);
   else view_ = view;
+  if (relist) libraryPage_.listStale = true;
+  if (keepPlace) scrollToPlace(place, library ? libraryPaths() : listedPaths(), columns);
   viewCopies_.take(view_);
   view_.accent = accent;
   followAppLock(lockWas);
@@ -437,6 +437,8 @@ void Menu::Impl::advanceBackgroundWork() {
   }
 
   if (navigation_.places.poll()) {
+    if (services_.appLock)
+      for (const Places::Place& p : navigation_.places.places()) services_.appLock->alias(p.path, p.target);
     browserChanged();
     pinsChanged();
   }
@@ -445,9 +447,17 @@ void Menu::Impl::advanceBackgroundWork() {
 }
 
 void Menu::Impl::pollFoldersAndLibrary() {
+  if (std::string path; files_.download.take(path) && page_ == Page::Files) {
+    if (path.empty()) refreshDirectory();
+    else queueCommand(openVideo(path));
+  }
   // A folder read in the background: its entries, later their dates and sizes.
   const bool reading = files_.listing.reading();
-  if (files_.listing.poll()) {
+  const bool read = files_.listing.poll();
+  if (read && services_.appLock) services_.appLock->alias(directory(), files_.listing.target());
+  if (read && hides(directory())) {
+    openDirectory(directory());  // a link led into a hidden folder
+  } else if (read) {
     // A folder's videos, once their sizes and dates are known, also go into
     // the library's index (if it is under a pin).
     const auto& entries = files_.listing.entries();
@@ -456,6 +466,7 @@ void Menu::Impl::pollFoldersAndLibrary() {
           return !e.directory && e.modified == 0;
         }))
       index_->listed(directory(), entries);
+    if (thumbnailer_ && remote::isRemote(directory())) thumbnailer_->listed(entries);
     lookUpRecords();
     arrangeByRecords();
     keepFolderOrder();
@@ -473,9 +484,7 @@ void Menu::Impl::pollFoldersAndLibrary() {
     if (page_ == Page::Files) recordsChanged(before);
   }
   // Pinned: files found or gone, progress and changes to their records.
-  // The index uses Stash's catalog to skip generated previews and transcodes.
   std::vector<std::string> found, gone;
-  if (index_) index_->setStash(stashCatalog());
   if (index_ && index_->poll(found, gone)) libraryFilesChanged(found, gone);
   if (page_ == Page::Library) {
     std::string status = libraryStatus();

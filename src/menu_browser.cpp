@@ -53,6 +53,7 @@ void Menu::Impl::RelayPages::layoutImport(Impl& m) {
   }).disabled = dir == "/";
   std::string types;
   for (const auto& ext : input.action().extensions) types += (types.empty() ? "" : "  ") + ext;
+  if (m.anyHidden(files.entries())) m.hiddenItemsButton(right);
   m.contentTitle(input.action().label, dir, right, types);
   m.list_.top = kBrowserToolsY;
   if (!input.action().hint.empty()) {
@@ -62,6 +63,7 @@ void Menu::Impl::RelayPages::layoutImport(Impl& m) {
   }
   std::vector<ListItem> items;
   for (const auto& file : files.entries()) {
+    if (m.leftOut(file)) continue;
     ListItem row{file.name, false, nullptr};
     row.folder = file.directory;
     row.action = [&m, path = file.path, folder = row.folder, page = input.page, index = input.index] {
@@ -107,6 +109,19 @@ void Menu::Impl::openFiles(FileKind kind) {
     scrollIntoView(view_.currentFile);
 }
 
+static constexpr char kPinnedView[] = "pinned:";
+
+void Menu::Impl::setFolderMemory(FolderMemory* folders) {
+  folders_ = folders;
+  FolderView view;
+  if (!folders_ || !folders_->get(kPinnedView, view)) return;
+  for (int field : kLibraryFields) {
+    const auto& orders = kFieldOrders[field];
+    if (view.sort == int(orders.up) || view.sort == int(orders.down))
+      libraryPage_.sort = static_cast<SortMode>(view.sort);
+  }
+}
+
 void Menu::Impl::rememberFolderView() {
   if (folders_ && !directory().empty())
     folders_->set(directory(), {static_cast<int>(files_.sort), gallery_});
@@ -114,7 +129,19 @@ void Menu::Impl::rememberFolderView() {
 
 // Reads the folder and returns to where the browser was in it this session
 // (its search and the item in view), else to its top.
-void Menu::Impl::openDirectory(const std::string& dir, const std::vector<std::string>& fallbacks) {
+void Menu::Impl::openDirectory(const std::string& wanted, const std::vector<std::string>& others) {
+  // Not a folder the app lock hides: the next instead, home at last.
+  std::string dir = wanted;
+  std::vector<std::string> fallbacks = others;
+  if (hides(dir) || std::any_of(others.begin(), others.end(), [this](const auto& f) { return hides(f); })) {
+    fallbacks.insert(fallbacks.begin(), dir);
+    fallbacks.push_back(std::getenv("HOME") ? std::getenv("HOME") : "/");
+    for (const Places::Place& p : navigation_.places.places()) fallbacks.push_back(p.path);
+    fallbacks.erase(std::remove_if(fallbacks.begin(), fallbacks.end(), [this](const auto& f) { return hides(f); }),
+                    fallbacks.end());
+    dir = fallbacks.empty() ? std::string() : fallbacks.front();
+    if (!fallbacks.empty()) fallbacks.erase(fallbacks.begin());
+  }
   if (page_ == Page::Files) saveBrowsing();
   if (dir != directory()) {
     editing_ = false;
@@ -128,7 +155,6 @@ void Menu::Impl::openDirectory(const std::string& dir, const std::vector<std::st
   if (folders_ && folders_->get(dir, view) && view.sort >= 0 &&
       view.sort < static_cast<int>(SortMode::kCount)) {
     files_.sort = static_cast<SortMode>(view.sort);
-    files_.descending = files_.sort == kFieldOrders[fieldOf(files_.sort)].down;
   }
   const bool sameFolder = dir == directory();
   files_.listing.read(dir, files_.kind, files_.sort, fallbacks);
@@ -270,14 +296,15 @@ std::vector<std::string> Menu::Impl::listedPaths() const {
   return paths;
 }
 
-bool Menu::Impl::matchesFilter(const FolderListing::Entry& entry, const std::string& filter) const {
-  return stashCovers_ ? stashCovers_->matches(entry, filter) : FolderListing::matches(entry, filter);
+// Not those the app lock hides: the button would show nothing, and tell.
+bool Menu::Impl::anyHidden(const std::vector<FolderListing::Entry>& entries) const {
+  return std::any_of(entries.begin(), entries.end(),
+                     [this](const FolderListing::Entry& e) { return e.hidden && !hides(e); });
 }
 
-int Menu::Impl::folderMatchCount() const {
-  int n = 0;
-  for (const FolderListing::Entry& entry : files_.listing.entries()) n += matchesFilter(entry, files_.filter);
-  return n;
+bool Menu::Impl::matchesFilter(const FolderListing::Entry& entry, const std::string& filter) const {
+  return !leftOut(entry) &&
+         (stashCovers_ ? stashCovers_->matches(entry, filter) : FolderListing::matches(entry, filter));
 }
 
 // The item to keep in view: the playing file if it is shown whole, else the
@@ -390,7 +417,15 @@ Menu::Impl::ListItem Menu::Impl::fileItem(const std::string& label, const std::s
       played_.list.clear();
       played_.folder = parentFolder(path);
       keepFolderOrder();
-      return openVideo(path);
+      if (!isPartialDownload(path) || remote::isRemote(path)) return openVideo(path);
+      // The browser may have finished or cancelled it since the folder was read.
+      files_.download.start([path] {
+        std::error_code ec;
+        if (fs::exists(path, ec)) return path;
+        const std::string finished = fs::path(path).replace_extension().string();
+        return fs::exists(finished, ec) ? finished : std::string();
+      });
+      return MenuCommand{};
     }
     MenuCommand c;
     c.path = path;
@@ -765,7 +800,7 @@ bool Menu::Impl::wantedAlready(const std::vector<std::string>& wanted, size_t sh
 // with the order's field (its list opens under it) and direction, the
 // library's Show choices, the folder's (or the library's) search, then to
 // the top and to the end; clusters kColumnGap apart.
-void Menu::Impl::layoutFileTools() {
+void Menu::Impl::layoutFileTools(size_t found) {
   const Strings& t = text();
   const double y = kBrowserToolsY + toolsShift();
   const bool library = page_ == Page::Library, videos = library || files_.kind == FileKind::Video;
@@ -835,8 +870,10 @@ void Menu::Impl::layoutFileTools() {
   // keyboard; Clear (in its right end) empties it.
   std::string count;
   if (page_ == Page::Files && !filterText().empty()) {  // how many it finds, before Clear
-    count = stashPrinted(t.matches, stashNumber(folderMatchCount()),
-                         stashNumber(static_cast<long>(files_.listing.entries().size())));
+    const auto& entries = files_.listing.entries();
+    const auto out = std::count_if(entries.begin(), entries.end(), [this](const auto& e) { return leftOut(e); });
+    count = stashPrinted(t.matches, stashNumber(static_cast<long>(found)),
+                         stashNumber(static_cast<long>(entries.size() - out)));
   }
   toolsSearch(
       x, y, right, filterText(), library ? t.tipSearchLibrary : t.tipSearchFolder, editingFilter(),
@@ -898,9 +935,9 @@ void Menu::Impl::layoutListHeader(double x0, double rowW) {
 // library view, from its top.
 void Menu::Impl::sortBy(SortMode mode) {
   const bool library = page_ == Page::Library;
-  (library ? libraryPage_.descending : files_.descending) = mode == kFieldOrders[fieldOf(mode)].down;
   if (library) {
     libraryPage_.sort = mode;
+    if (folders_) folders_->set(kPinnedView, {static_cast<int>(mode)});
     sortLibrary();
     list_.offset = 0;
     list_.fraction = 0;
@@ -916,10 +953,10 @@ void Menu::Impl::sortByField(int field) {
   const bool library = page_ == Page::Library;
   const SortMode mode = library ? libraryPage_.sort : files_.sort;
   const FieldOrders& orders = kFieldOrders[field];
-  if (field == fieldOf(mode))
-    sortBy(mode == orders.up ? orders.down : orders.up);
-  else
-    sortBy((library ? libraryPage_.descending : files_.descending) ? orders.down : orders.up);
+  const int current = fieldOf(mode);
+  bool descending = mode == kFieldOrders[current].down;
+  if (field == current) descending = !descending;
+  sortBy(descending ? orders.down : orders.up);
 }
 
 // The browser's page for the folder (the kit's content page): up, where
@@ -954,8 +991,10 @@ void Menu::Impl::layoutFilesPage() {
       std::any_of(entries.begin(), entries.end(),
                   [this](const FolderListing::Entry& e) { return listedVideo(e); }))
     headerRound(right, Icon::Shuffle, t.tipShuffleVideos, [this] { return openShuffled(listedVideos()); });
+  if (picking) right = layoutStashFolderChoice();
+  if (anyHidden(entries)) hiddenItemsButton(right);
   // Where it is (drawFilesHeading()): pointing shows all of it.
-  const double whereRight = picking ? layoutStashFolderChoice() : right + kit::kSpaceTight - kColumnGap;
+  const double whereRight = right + kit::kSpaceTight - kColumnGap;
   Button where;
   where.panel = kBrowser;
   where.x = kContentLeft + kBrowserRowH + kit::kSpaceTight;
@@ -993,17 +1032,18 @@ void Menu::Impl::layoutFilesPage() {
   // While typing, the keyboard takes the bottom of the page.
   const bool editing = editingFilter();
   list_.bottom = editing ? kKeyboardY - 16 : kListBottom;
-  if (gallery_ && files_.kind == FileKind::Video) {
-    list_.top = kGridTop;
-    addGallery(fileItems(), listX, editing ? kEditingGalleryRows : kGalleryRows);
+  const bool gallery = gallery_ && files_.kind == FileKind::Video;
+  list_.top = gallery ? kGridTop : kListTop;
+  const std::vector<ListItem> items = fileItems();
+  if (gallery) {
+    addGallery(items, listX, editing ? kEditingGalleryRows : kGalleryRows);
   } else {
-    list_.top = kListTop;
     listColumns_ = true;
-    addList(fileItems(), listX, kFileRowH, editing ? kEditingFileRows : kFileRows);
+    addList(items, listX, kFileRowH, editing ? kEditingFileRows : kFileRows);
     if (list_.count > 0) layoutListHeader(listX, list_.right - listX - kScrollbarRoom);
   }
   if (editing) layoutKeyboard();
-  layoutFileTools();
+  layoutFileTools(items.size());
 }
 
 // The parts of the folder's path from the nearest place shown in the
@@ -1119,12 +1159,12 @@ void Menu::Impl::listState(Icon& icon, std::string& heading, std::string& hint) 
     heading = t.network.offline;
   } else if (page_ == Page::Files && files_.listing.unavailable()) {
     heading = t.folderUnavailable;
-  } else if (page_ == Page::Files && files_.listing.entries().empty()) {
+  } else if (page_ == Page::Files && list_.count == 0 && files_.filter.empty()) {
     heading = files_.kind == FileKind::Video ? t.noVideos : t.noSubtitleFiles;
-  } else if (page_ == Page::Files && folderMatchCount() == 0) {
+  } else if (page_ == Page::Files && list_.count == 0) {
     icon = Icon::Search;
     heading = stashPrinted(t.noMatches, files_.filter);
-  } else if (page_ == Page::Library && !libraryPinHelp() && libraryMatchCount() == 0) {
+  } else if (page_ == Page::Library && !libraryPinHelp() && list_.count == 0) {
     icon = Icon::Library;
     if (!libraryPage_.filter.empty()) {
       icon = Icon::Search;
@@ -1135,7 +1175,7 @@ void Menu::Impl::listState(Icon& icon, std::string& heading, std::string& hint) 
       heading = t.libraryEmpty;
       if (stashCatalog()) hint = t.libraryEmptyStash;
     }
-  } else if (page_ == Page::Offline && offline_ && offline_->downloads().empty()) {
+  } else if (page_ == Page::Offline && offline_ && downloads().empty()) {
     icon = Icon::Download;
     heading = t.offline.empty;
     hint = stash_ ? t.offline.emptyHint : t.offline.emptyHintNoStash;

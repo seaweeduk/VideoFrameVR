@@ -226,7 +226,7 @@ StashResult StashCatalog::query(const StashFilter& f, const StashOrder& order,
 
   if (!f.text.empty()) {
     std::vector<std::string> wordsOf;
-    const std::string folded = stashFold(f.text);
+    const std::string folded = searchFold(f.text);
     for (size_t at = 0; at < folded.size();) {
       const size_t space = folded.find_first_of(" \t", at);
       const size_t end = space == std::string::npos ? folded.size() : space;
@@ -376,8 +376,7 @@ StashResult StashCatalog::query(const StashFilter& f, const StashOrder& order,
   {
     std::vector<int> years(lastYear_ - firstYear_ + 1, 0);
     forEach(allBut(Released), [&](size_t i) {
-      if (!year_[i]) ++result.undated;
-      else ++years[year_[i] - firstYear_];
+      if (year_[i]) ++years[year_[i] - firstYear_];
     });
     for (int y = lastYear_; y >= firstYear_ && y > 0; --y)
       if (years[y - firstYear_]) result.years.emplace_back(y, years[y - firstYear_]);

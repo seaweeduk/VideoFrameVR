@@ -1,10 +1,11 @@
 <h1 align="center">
-  <img src=".github/readme/hero.jpg" alt="VideoFrameVR. Video player for Steam Frame and Linux. The app’s logo lights up the screen in Grand cinema.">
+  <img src=".github/readme/hero.jpg" alt="VideoFrameVR. Video player for Steam Frame and Linux. The app's logo lights up the screen in Grand cinema.">
 </h1>
 
 <p align="center">
   <a href="https://github.com/seaweeduk/VideoFrameVR/releases/latest"><b>Download</b></a> ·
   <a href="#install">Install</a> ·
+  <a href="guide/user-guide.md">User guide</a> ·
   <a href="#report-a-problem">Report a problem</a> ·
   <a href="#request-a-feature">Request a feature</a>
 </p>
@@ -15,55 +16,71 @@
   </a>
 </p>
 
-**VideoFrameVR is a native VR video player for Linux and Steam Frame.**
-Watch 8K video on Steam Frame without a PC, or use any SteamVR-compatible
-headset with your Linux PC. Enjoy 2D and 3D films in the virtual environment
-of your choice.
+**VideoFrameVR is a free, native VR video player for Linux and Steam Frame.**
+Use any SteamVR-compatible headset with your Linux PC, or watch 8K video on
+Steam Frame without a PC. Enjoy 2D and 3D films in the virtual environment of
+your choice, and VR videos in 180° and 360°.
 
-On Steam Frame, we optimise playback for a sharp picture and smooth motion,
-even at 8K. We aim to keep power use low so the fan stays quiet and you have
-enough battery life to get through most full-length movies.
+We optimise playback for a sharp picture and smooth motion. On Steam Frame, we
+also aim to keep power use low so the fan stays quiet and you have enough
+battery life for most full-length movies.
 
-- **180°, 360°, fisheye and flat video** in 2D or 3D. Play local files, use
-  microSD or USB, or browse SMB and SFTP shares without mounting them.
-- **3D environments.** Choose a seat facing a 27-metre cinema screen
-  or settle into a sofa overlooking Los Angeles.
-  Press play and the lights dim as colours from the film spill across the room.
-- **Spatial audio** keeps dialogue anchored to the screen as you turn your head.
-  **Room reflections** change with the environment and your seat.
-- **Hardware decoding** on Steam Frame: 8K at 60 fps in HEVC (8-bit and 10-bit)
-  and H.264, tested up to 150 Mbit/s over SMB without dropped frames.
-  AV1 (8-bit and 10-bit) requires SteamOS 0.5.10+.
-- **Eye-tracked foveated rendering** keeps the picture sharp where you look.
-  Steam Frame defaults to 3780 × 3780 pixels per eye at 120 Hz, with resolutions
-  up to 4608 × 4608.
-- **[Plex, Jellyfin and Emby](#films-and-tv)**: resume films and series and skip marked intros.
-  Play the original or let the server adjust the quality to your connection.
-- **[YouTube and Twitch](#videoframevr-relay)** with the optional VideoFrameVR Relay.
-  Search in the headset, browse subscriptions and see who's live.
-  **SponsorBlock** can skip sponsored segments on YouTube automatically.
-- **[Stash](https://stashapp.cc) and [XBVR](https://github.com/xbapps/xbvr) integration** (optional): filter scenes by performer,
-  studio or tag, with covers and moving previews. Browse your library even when
-  the server is off. Ratings and play counts sync back to Stash.
-- **Offline downloads.** Save videos from SMB, SFTP or Stash to the headset,
-  a microSD card or a USB drive.
-- **Stereo focus** makes close-ups in 3D 180° and fisheye videos more comfortable
-  to watch. On Steam Frame it follows your gaze.
-- **Passthrough**: videos with their own alpha mask (DeoVR) or a green screen
-  put the people in them into your room.
-- **Presets and per-video settings.** Choose Low, Balanced or High, or save your own
-  preset. Each video remembers its format, picture, stereo focus and passthrough settings.
-- **Remote control.** Use DeoVR-compatible remote apps to open videos, seek,
-  pause and follow playback.
+- **Local files, drives and network shares.** Open videos from local folders,
+  microSD cards, USB drives, or SMB and SFTP shares without mounting them, or
+  save copies to watch offline. Plays 2D and 3D flat, 180°, 360°, fisheye and
+  unencrypted Blu-ray `.iso` files.
+- **3D environments and spatial audio.** Pick a cinema seat, visit a desert
+  drive-in or relax on a sofa overlooking Los Angeles. Spatial audio keeps
+  dialogue anchored to the screen as you turn your head, with optional room
+  reflections for the room and your seat.
+- **Stereo focus.** Make close-ups in 3D 180° and fisheye videos easier on your
+  eyes. It can follow your gaze with eye tracking on Steam Frame, or the
+  direction of your head on any headset.
+- **Hardware decoding.** Smooth playback up to 8K on Steam Frame and on Linux
+  PCs with a supported graphics card. On Steam Frame, eye-tracked foveated
+  rendering also keeps the picture sharp where you look.
+- **Your media servers.** Stream from
+  [Plex, Jellyfin and Emby](guide/user-guide.md#plex-jellyfin-and-emby),
+  resume where you left off and skip marked intros and credits. Browse
+  [Stash and XBVR](guide/user-guide.md#stash-and-xbvr) with covers, moving
+  previews and offline catalogues.
+- **YouTube and Twitch.** Add the optional
+  [VideoFrameVR Relay](guide/user-guide.md#youtube-and-twitch-with-videoframevr-relay)
+  to search in the headset, skip YouTube sponsors with SponsorBlock and read
+  live Twitch chat on a floating panel. Relay runs on your PC, or directly on
+  Steam Frame.
+- **Passthrough.** Bring VR videos with an alpha mask (DeoVR), a green screen
+  or a solid background straight into your room. Passthrough switches on
+  automatically for videos made for it.
+- **No telemetry.** VideoFrameVR collects no usage data and needs no account.
+  It checks GitHub for updates, talks to the servers and services you set up,
+  and sends a problem report only when you choose **Send to developer**.
 
-Native C++ with Vulkan rendering straight into OpenXR, mpv and FFmpeg for
-decoding (the Steam Frame's hardware decoder, NVDEC on NVIDIA, or VA-API on AMD), and Cairo
-and Pango for the menus.
+<details>
+<summary>Formats, resolutions and more</summary>
+
+- **Steam Frame decoding.** Hardware decoding plays 8-bit H.264 and 8-bit and
+  10-bit HEVC up to 8K at 60 fps, plus 8-bit and 10-bit AV1 on SteamOS 0.5.10
+  or later.
+- **Steam Frame display.** Eye-tracked foveated rendering defaults to
+  3780 × 3780 pixels per eye at 120 Hz and goes up to 4608 × 4608.
+- **Environments, presets and per-video settings.** Choose separate views for
+  **Browsing** and **Playback** in **Settings → General → Around the screen**.
+  Pick **Low** on Steam Frame, **Balanced** or **High**, or save your own
+  preset; each video remembers its format, picture, tracks, stereo focus and
+  passthrough settings.
+- **Custom controls and extras.** Remap controller buttons and wrist-twist
+  gestures in **Settings → Controls**, turn on DeoVR-compatible remote control,
+  or play Funscripts on a device through Intiface.
+- **Built natively.** C++ with Vulkan rendering straight into OpenXR, mpv and
+  FFmpeg for decoding, and Cairo and Pango for the menus.
+
+</details>
 
 <table>
   <tr>
     <td width="50%"><img src=".github/readme/stash.webp" alt="Stash scenes with official covers, and filters by performer, tag and cast down the side"></td>
-    <td width="50%"><img src=".github/readme/video-settings.webp" alt="Video settings with Display, This video and Audio tabs. Display shows the High preset at 3780 pixels per eye and 120 Hz, with controls for screen position, image and foveation."></td>
+    <td width="50%"><img src=".github/readme/video-settings.webp" alt="Video settings. Display shows the High preset at 3780 pixels per eye and 120 Hz, with controls for screen position, image and foveation."></td>
   </tr>
   <tr>
     <td align="center">Stash, filtered by tag, performer or cast</td>
@@ -85,6 +102,14 @@ and Pango for the menus.
     <td align="center">Hollywood Hills</td>
     <td align="center">Cinema</td>
   </tr>
+  <tr>
+    <td><img src=".github/readme/treehouse.webp" alt="A canvas screen above a wooden deck in the jungle on a sunny morning, with a waterfall in the distance"></td>
+    <td><img src=".github/readme/space-station.webp" alt="Snowfields on a screen in the window of a space station, with the Earth below"></td>
+  </tr>
+  <tr>
+    <td align="center">Treehouse</td>
+    <td align="center">Space station</td>
+  </tr>
 </table>
 
 ## AI disclosure
@@ -94,115 +119,149 @@ Anthropic and OpenAI, using [OpenCode](https://github.com/anomalyco/opencode).
 
 ## Install
 
-Get the installer from [Releases](https://github.com/seaweeduk/VideoFrameVR/releases).
-There's one file for each device:
+Download the latest installer from
+[Releases](https://github.com/seaweeduk/VideoFrameVR/releases/latest).
+Pick the file for your device:
 
 | Device      | File                                             |
 | ----------- | ------------------------------------------------ |
 | Steam Frame | `Install-VideoFrameVR-<version>-aarch64.desktop` |
 | Desktop PC  | `Install-VideoFrameVR-<version>-x86_64.desktop`  |
 
-If Steam asks to download Steam Linux Runtime 4.0, let it finish, then open the
-installer again.
+During installation, if Steam asks to download Steam Linux Runtime 4.0, choose
+**Install**. You can close the installer's waiting window and open VideoFrameVR
+once the download finishes.
 
 ### Steam Frame
 
-1. Switch to Desktop Mode and download the installer.
-2. Open it from your Downloads folder. If asked, choose **Launch**, then **Continue**.
-3. Choose **Install**. VideoFrameVR is added to your Steam library.
+1. In the dashboard, choose **+**, then **Desktop**.
+2. Open a browser and download the `aarch64` installer. If the browser asks,
+   choose **Keep**. Firefox leaves `.download` at the end of the finished
+   file's name. It opens fine without renaming.
+3. When the download finishes, open the file from the **Downloads** folder,
+   not from the browser.
+4. If asked, choose **Launch**, then **Continue**. Never choose **Open**, which
+   doesn't install anything.
+5. In the installer window, choose **Install**. If asked, choose **Add to
+   Steam** to put VideoFrameVR in your Steam library.
+
+Keep SteamOS up to date. AV1 hardware decoding needs SteamOS 0.5.10 or later.
 
 ### Desktop PC
 
-You need Steam (not the Flatpak version), SteamVR and zenity. Video decoding uses
-NVDEC on NVIDIA cards. AMD support is experimental and has not been verified on
-AMD hardware. It requires Mesa 26.1+ with radeonsi, RADV and the Mesa VA-API driver.
-Supported codecs and resolutions depend on the GPU. Other cards decode on the CPU.
+You need the regular Steam package for Linux, SteamVR, Python 3 and Zenity.
+Flatpak and Snap versions of Steam aren't supported. Sign in to Steam before
+you install.
 
-1. Download the installer and open it.
+1. Download the `x86_64` installer and open it. If it opens as text, open a
+   terminal in the same folder and run `gio launch` followed by the installer's
+   file name.
 2. Choose **Install**.
 3. If asked, choose **Add to Steam** or **Restart Steam**. If you choose
    **Later**, right-click VideoFrameVR in the application menu and choose
    **Add to Steam library** when you're ready.
 
-### First run
+**PC with two graphics cards.** If VideoFrameVR asks you to use the same
+graphics card as SteamVR, or closes at startup, right-click VideoFrameVR in
+Steam and choose **Properties**. Enter the line for SteamVR's card in **Launch
+Options**, then start the app from Steam. Clear the field again if that
+doesn't help.
 
-Add folders and servers, or choose **Set up later**. Local files play offline
-without an account. **Pinned** replaces **Library** and lists videos in folders
-you pin in **File explorer**. For Stash and XBVR, open **Scenes**.
+- NVIDIA: `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%`
+- AMD: `DRI_PRIME=1 %command%`
 
-### Films and TV
+<details>
+<summary>Graphics card and driver details</summary>
 
-Add your server in **Settings → Media servers**. The minimum versions are
-Plex Media Server 1.43.6.11212, Jellyfin 12.4.0 and Emby Server 4.10.3.0.
+- **NVIDIA.** Hardware video decoding uses NVDEC.
+- **AMD.** Experimental and has not been verified on AMD hardware. Requires
+  Mesa 26.1 or newer with radeonsi, RADV and the Mesa VA-API driver.
+- **Other cards.** Video decodes on the CPU. The driver still needs OpenGL 4.5
+  and Vulkan 1.2.
+- Supported codecs and resolutions depend on your GPU. If VideoFrameVR reports
+  a driver problem, update your graphics driver.
+- Zenity handles prompts, progress and startup errors. The installer can also
+  use KDialog for prompts.
 
-Choose **Download** on a film or episode to watch it in **Offline**.
-Your progress syncs when you reconnect. Downloads need permission from
-the server and a direct connection. Plex downloads also require your own Plex Pass.
+</details>
 
-Plex away from home needs Remote Access and a Plex Pass or Remote Watch
-Pass. The server owner's Plex Pass can cover shared viewers.
+## Guide and common tasks
 
-Your server sees searches and playback. With HTTP, others on the network
-can see your sign-in too. See [Media servers and privacy](packaging/release/media-servers.txt).
+On first run, VideoFrameVR walks you through adding folders and servers, or you
+can choose **Set up later**. Local files play offline without an account.
 
-### VideoFrameVR Relay
+Read the **[User guide](guide/user-guide.md)** for setup steps and tips:
 
-On Steam Frame, you can watch YouTube and Twitch by setting up Relay directly
-within VideoFrameVR, without a PC. VideoFrameVR downloads and installs Relay
-for you.
-
-[VideoFrameVR Relay](https://github.com/seaweeduk/VideoFrameVR-Relay) can also
-run on your PC, letting you send links and files to your headset.
-
-In **Settings → Relay**, turn on **Use Relay**.
-
-- **Steam Frame:** Choose **Set up** beside **This Frame**, then **Install**
-  and **Use this Frame**.
-- **PC VR or Steam Frame with a PC:** [Download Relay for Windows or Linux](https://github.com/seaweeduk/VideoFrameVR-Relay/releases/latest).
-  In the headset, choose **Add PC**, then **Pair**
-  beside your PC. Enter the six digits shown on the PC. Choose **Pair** in
-  the headset, then **Pair** on the PC.
-
-The connection to your PC is encrypted. A paired PC can see and control
-what's playing.
+- [Plex, Jellyfin and Emby](guide/user-guide.md#plex-jellyfin-and-emby): minimum
+  versions, offline downloads, remote access and
+  [privacy](packaging/release/media-servers.txt).
+- [Stash and XBVR](guide/user-guide.md#stash-and-xbvr): setup and offline
+  browsing.
+- [YouTube and Twitch with Relay](guide/user-guide.md#youtube-and-twitch-with-videoframevr-relay):
+  standalone Steam Frame setup, PC pairing, live Twitch chat panel and VR
+  search.
+- [Tips and tricks](guide/user-guide.md#tips-and-tricks): recentering,
+  changing cinema seats, customising the sidebar, SponsorBlock categories,
+  media server options and more.
+- [App lock and forgotten PIN](guide/user-guide.md#app-lock): hiding sources
+  with a PIN and resetting it if forgotten.
+- [Other settings](guide/user-guide.md#other-settings): DeoVR-compatible remote
+  control, Funscripts, controller hints and PC edge smoothing.
 
 ### Updating and uninstalling
 
-When a new version is out, the app tells you. Choose **Update now**.
+**Update VideoFrameVR.** Choose **Update available → Update now** in the app.
+On Steam Frame, this also updates Relay when it's listed, and the new Relay
+starts on your next session. To skip the prompt for Relay, turn on **Update
+Relay automatically** in **Settings → Relay**. If you use Relay on Steam Frame
+and are updating from 1.0.1, open **Settings → Relay** after the restart,
+choose **Manage** beside **This Frame**, and choose **Check for updates** or
+**Update**.
 
-To uninstall, right-click VideoFrameVR in the application menu, or open the
-installer again, and choose **Uninstall**. Your settings and history are kept.
-To delete them too, choose **Remove everything**. Offline videos are always kept.
+**Update Relay on a PC.** Relay checks for updates when it starts. Choose
+**Update** to download it. It installs when you quit, or you can choose
+**Install now** in Relay's **Settings** once the download finishes. If you
+installed Relay from a Linux archive, update it manually.
 
-### Forgotten PIN
-
-If you forget the PIN of **Settings → App lock**, close the app and delete the
-line that starts with `app_lock_pin=` from `~/.config/videoframevr/settings.conf`.
+**Uninstall VideoFrameVR.** Right-click VideoFrameVR in the application menu,
+or open the installer again, and choose **Uninstall**. Your settings and
+history are kept. To delete them too, choose **Remove everything**. Offline
+videos are always kept.
 
 ## Report a problem
 
-1. Open **Settings → Help → Share logs → Send to developer**.
+1. Open **Settings → General → Help → Share logs → Send to developer**.
 2. [Open a bug report](https://github.com/seaweeduk/VideoFrameVR/issues/new?template=bug_report.yml)
-   and enter the six-character code. No file to attach.
+   and enter the six-character code. There is no file to attach.
 
-The app hides credentials, paths, filenames and server names. Only the developer
-can read the report, which includes recent logs and selected playback settings.
-It expires after 7 days.
+The app hides the credentials, paths, file names and server names it
+recognises. Only the developer can read the report, and it expires after
+7 days.
 
-**Save ZIP locally** saves a copy in Downloads without sending anything.
-Review it before sharing. GitHub issue attachments are public.
-
-If Relay is installed on your Steam Frame, both options include the Relay
-logs stored on that headset when available. They may include YouTube and
-Twitch titles, IDs and channel names, even for failed playback attempts.
-If the Relay logs make the report too large to send, the app sends just the
-player report.
-
-If the app won't start, you can save the ZIP from a terminal:
+**If the app won't start**, right-click VideoFrameVR in the application menu
+and choose **Save diagnostics**, or run this in a terminal:
 
 ```sh
 ~/Applications/VideoFrameVR/videoframevr.sh --save-diagnostics
 ```
+
+Both save a ZIP in **Downloads**. Check the ZIP before sharing it publicly,
+because GitHub attachments are public and it includes available Relay logs even
+when Relay is hidden with **App lock**.
+
+<details>
+<summary>What's in a report, Relay logs and saving a ZIP locally</summary>
+
+- **Send to developer** sends recent logs and selected playback settings.
+- **Save ZIP locally** (in **Share logs**) saves logs and settings in
+  **Downloads** without sending anything. Review the ZIP before uploading it to
+  a public issue.
+- On Steam Frame, **Share logs** includes available Relay logs unless you hid
+  Relay with **App lock** (and leaves them out if the report would be too
+  large). Relay logs may contain YouTube and Twitch titles, IDs and channel
+  names, even for failed playback attempts.
+
+</details>
 
 ## Request a feature
 
@@ -213,6 +272,11 @@ and say what you'd like to do and why the app doesn't let you today.
 
 [Join the Discord](https://seaweeduk.github.io/VideoFrameVR/discord/) to get
 help, share ideas or chat about the app.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). To build the app yourself, see
+[BUILDING.md](BUILDING.md).
 
 ## License
 
@@ -271,8 +335,3 @@ The data and these adaptations are licensed under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
 [Screenshot credits](.github/readme/CREDITS.md).
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). To build the app yourself, see
-[BUILDING.md](BUILDING.md).

@@ -128,7 +128,7 @@ void MenuServices::signInStash(const std::shared_ptr<std::promise<StashSignIn>>&
     r.kind = kind;
     r.ok = !moved;
     if (moved) {
-      const FoundServer found = findServer(url, unverified, kind, true);
+      const FoundServer found = findServer(url, unverified, kind);
       r.kind = found.kind;
       if (const auto* answered = std::get_if<FoundServer::Answered>(&found.result)) {
         r.ok = true;

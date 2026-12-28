@@ -3,6 +3,7 @@
 
 #include "playback_session.h"
 
+#include "app_lock.h"
 #include "bluray.h"
 #include "controls.h"
 #include "deletion.h"
@@ -42,6 +43,19 @@
 #include <filesystem>
 #include <utility>
 
+namespace {
+
+// The time to ask for so that a video resumes at the keyframe before `point`.
+double keyframeStart(const std::string& path, double point) {
+  if (!isTransportStream(path) || isStream(path)) return point;
+  // A title that plays both views goes back far enough by itself, which is
+  // only known once its image has been read.
+  const auto disc = bdmv::known(path);
+  return disc && bdmv::playsStereo(*disc) ? point : point - kTransportStreamLead;
+}
+
+}  // namespace
+
 PlaybackSession::PlaybackSession(VideoPlayer& player, Settings& settings, Library& library,
                                  VideoMemory& memory, Offline& offline,
                                  const std::unique_ptr<Stash>& stash, ScriptPlayer& scripts,
@@ -49,12 +63,13 @@ PlaybackSession::PlaybackSession(VideoPlayer& player, Settings& settings, Librar
                                  PhotoPreloader& photoPreloader, SeekPreview& seekPreview,
                                  Deletion& deletion, Passthrough& passthrough, StickSeek& stickSeek,
                                  GestureInput& gestureInput, GestureInput::Host& gestureHost,
-                                 ControlInput& controlInput, MovieTvServers& movieTv)
+                                 ControlInput& controlInput, MovieTvServers& movieTv,
+                                 const AppLock& appLock)
     : player(player), settings(settings), library(library), memory(memory), offline(offline),
       stash(stash), scripts(scripts), running(running), menu(menu), notices(notices),
       photoPreloader(photoPreloader), seekPreview(seekPreview), deletion(deletion),
       passthrough(passthrough), stickSeek(stickSeek), gestureInput(gestureInput),
-      gestureHost(gestureHost), controlInput(controlInput), movieTv(movieTv),
+      gestureHost(gestureHost), controlInput(controlInput), movieTv(movieTv), appLock(appLock),
       skip_([this](TitleSegment::Kind kind) {
         if (kind == TitleSegment::Kind::Muted) return this->settings.twitchMuted;
         return stream_ ? this->movieTv.skipMode(stream_->server(), kind) : SkipMode::Floating;
@@ -105,7 +120,7 @@ void PlaybackSession::videoChanged() {
 void PlaybackSession::startShuffle() {
   shuffleSeed = (static_cast<uint64_t>(seedSource()) << 32 | seedSource()) | 1;
   playStart = request_.path;
-  playStartFile = running.currentFile;
+  playStartFile = folderFile();
   movieOrder = request_.movie ? request_.movie->occurrence : MovieTvOrder{};
   if (afterVideo() == AfterVideo::Shuffle) movieOrder.seed = shuffleSeed;
 }
@@ -120,13 +135,22 @@ void PlaybackSession::applyAfterVideo() {
 // Keeps where the running video is (none near either end), once mpv has
 // said where it is: leaving it sooner keeps the position it had.
 void PlaybackSession::saveResume() {
-  if (!videoOpened || !request_.resume || !player.positionKnown()) return;
+  // mpv forgets the position of a video that fails; the player keeps it.
+  const bool failed = player.failed();
+  if (!videoOpened || !request_.resume || (!failed && !player.positionKnown())) return;
   const PlaybackState& p = player.playback();
-  const double point = resumePoint(player.resumePosition(), p.duration);
+  const double point = resumePoint(failed ? player.restartPosition() : player.resumePosition(), p.duration);
   resumeSaveAt = glfwGetTime() + 60;
-  if (resumeSaved == point) return;
+  // Its content is still to be checked, and may be a video left elsewhere:
+  // its first seconds are no place to keep then.
+  if (awaitingRecord && resumeAt < 0 && point < 0) return;
+  // One that failed right after it opened doesn't lose its older place.
+  if (resumeSaved == point || (failed && point < 0)) return;
   resumeSaved = point;
-  library.setResume(running.currentFile, point);
+  // ... and a place that comes from the start guessed is only the video's
+  // that was left there.
+  const bool guessed = resumeWait == ResumeWait::AwaitingRecord && resumeAt >= 0;
+  library.setResume(running.currentFile, point, guessed ? openingRecord : 0);
 }
 
 void PlaybackSession::keepResume() {
@@ -135,11 +159,19 @@ void PlaybackSession::keepResume() {
   videoOpened = false;
 }
 
-static bool ordinaryTracks(const OpenRequest& request) {
-  return !request.movie && !request.tracks;
+std::optional<TrackChoices> PlaybackSession::savedTracks() const {
+  auto own = library.trackChoices(running.currentFile);
+  if (!own) return own;
+  TrackChoices tracks = carriedTracks;
+  tracks.merge(*own);
+  return tracks;
 }
 
-void PlaybackSession::open(const OpenRequest& request) {
+void PlaybackSession::open(const OpenRequest& request, bool next) {
+  if (appLock.hides(request)) {
+    std::printf("Not opened: hidden by the app lock\n");
+    return;
+  }
   if (request.stream && !request.stream->provider.connected()) return;
   const std::string& requested = request.path;
   // A video downloaded to this device plays from its copy, however it was
@@ -157,13 +189,22 @@ void PlaybackSession::open(const OpenRequest& request) {
     }
     library.locate(requested, oshash);
   }
-  const std::string copy = request.movie ? std::string() : offline.copyOf(requested, oshash);
+  std::string copy = request.movie ? std::string() : offline.copyOf(requested, oshash);
+  if (appLock.hides(copy)) copy.clear();  // the same video from a hidden source
   const std::string path = copy.empty() ? requested : copy;
   const double leadIn = roomLeadIn();
   neighbor.reset();
   nextPhoto = {};
   running.saveUnsaved();
   keepResume();  // as the outgoing video's own request asked
+  if (next && !request.movie && !request_.movie && !isLink(requested) &&
+      parentFolder(requested) == parentFolder(request_.path)) {
+    carriedTracks = savedTracks().value_or(carriedTracks);
+    for (auto* choice : {&carriedTracks.audio, &carriedTracks.subtitle})
+      if (*choice) (*choice)->fromLastVideo = true, (*choice)->file.clear();
+  } else {
+    carriedTracks = {};
+  }
   if (request.stream) movieTv.noteMarkers(*request.stream);
   if (request.movie) reporter_.open(request.movie->report, request.movie->checkpoint);
   else reporter_.stop();
@@ -182,7 +223,8 @@ void PlaybackSession::open(const OpenRequest& request) {
   // which the library takes over. A file the library doesn't know yet may
   // be a moved one with settings of its own: they apply once it is found.
   running.video = VideoSettings{};
-  openingRecord = library.record(path).id;
+  const VideoRecord last = library.lastRecord(path);
+  openingRecord = last.id;
   // A link's content is found as a file's is, after it starts playing. It
   // is its address until then, and without it: what is kept for that
   // applies now. Not a live stream's: what it shows changes as it plays,
@@ -206,6 +248,7 @@ void PlaybackSession::open(const OpenRequest& request) {
                        !isPhotoFile(path)
                    ? ResumeWait::AwaitingRecord
                    : ResumeWait::None;
+  resumeAt = -1;
   passthrough.videoChanged(isLink(path) || isPartialDownload(path));
   videoChanged();
   running.applyVideoSettings();
@@ -225,9 +268,10 @@ void PlaybackSession::open(const OpenRequest& request) {
     player.stop();
     seekPreview.close();
     photoPreloader.show(path);
-    nextPhoto = mediaNeighbor(path, 1, true);
+    nextPhoto = mediaNeighbor(path, 1, true, {0, "", false, settings.showHiddenItems});
     photoSized = request.format.has_value();  // given one, its size changes nothing
   } else {
+    photoPreloader.close();
     // A newly chosen video always plays, even if the last one was paused,
     // from where it was asked to start, else where it was left if the
     // library knows (streams start over), else where the player starts it.
@@ -237,17 +281,21 @@ void PlaybackSession::open(const OpenRequest& request) {
     // A live stream starts at its newest part (OpenRequest::live).
     if (live) load.start.reset();
     if (!load.start && settings.resume && keepsPosition()) {
-      const VideoRecord r = library.record(path);
-      if (const double point = resumePoint(r.resumeSeconds, r.durationSeconds); point >= 0) load.start = point;
+      // A file whose content is still to be checked starts where the path's
+      // last one was left (pollRecord() puts it right if it is another).
+      const VideoRecord r = awaitingRecord ? last : library.record(path);
+      resumeAt = resumePoint(r.resumeSeconds, r.durationSeconds);
+      if (resumeAt >= 0) {
+        load.start = awaitingRecord ? keyframeStart(path, resumeAt) : resumeAt;
+        load.fromKeyframe = awaitingRecord;  // as pollRecord()'s seek
+      }
     }
     player.setPaused(false);
     applyAfterVideo();
-    load.tracks = request.tracks;
     if (stream_) load = stream_->load();
     else load.timeline = request_.timeline;
     if (load.start.value_or(0) > 0) skip_.resuming();
-    player.load(load, inCinema() ? leadIn : 0,
-                !stream_ && ordinaryTracks(request) ? library.trackChoices(path) : TrackChoices{});
+    player.load(load, inCinema() ? leadIn : 0, !stream_ && !request.movie ? savedTracks() : TrackChoices{});
     previewInput(load);
     if (live) std::printf("Live stream\n");
     else if (request.start) std::printf("Starting at %s\n", clockTime(*load.start).c_str());
@@ -259,7 +307,7 @@ void PlaybackSession::open(const OpenRequest& request) {
 
 void PlaybackSession::previewInput(const PlayerLoad& load) {
   const bool stream = isStream(request_.movie ? load.source.path : running.currentFile);
-  const auto& preview = load.preview.empty() ? load.source.path : load.preview;
+  const auto& preview = load.preview.path.empty() ? load.source.path : load.preview.path;
   seekPreview.videoChanged(load.live ? std::string() : preview, stream,
                            load.part, load.refreshOnWake, request_.movie ? request_.movie->preview : nullptr, load.backgroundBytes());
 }
@@ -396,6 +444,7 @@ void PlaybackSession::close() {
   stream_.reset();
   stickSeek.cancel(StickSeek::Resume::No);
   seekPreview.close();
+  photoPreloader.close();
   running.currentFile.clear();
   request_ = {};
   running.video.take(VideoSettings{}, VideoSettings::kAudio);
@@ -416,6 +465,13 @@ void PlaybackSession::close() {
   resumeWait = ResumeWait::None;
 }
 
+void PlaybackSession::closeHidden() {
+  cancelPendingOpen();
+  OpenRequest playing = request_;  // its copy, if it plays from one
+  playing.path = running.currentFile;
+  if (appLock.hides(request_) || appLock.hides(playing)) close();
+}
+
 void PlaybackSession::rememberFormat() {
   // Not a VR video's VR picture: a choice made there would apply to the VR
   // picture too.
@@ -433,8 +489,24 @@ bool PlaybackSession::NeighborLookup::take(MovieTvPlayback::Neighbor& result) {
   return true;
 }
 
+const std::string& PlaybackSession::folderFile() const {
+  // A file keeps its place in the chosen folder even when its download plays.
+  if (!isStream(request_.path)) return request_.path;
+  // A title from Offline plays under its server's name for it.
+  if (stream_ && request_.movie && request_.movie->about->offlineOnly) return stream_->load().source.path;
+  return running.currentFile;
+}
+
+bool PlaybackSession::canStep() const {
+  return (request_.movie && request_.movie->neighbor) || !isLink(folderFile());
+}
+
 void PlaybackSession::step(int step, bool atEnd) {
   using For = NeighborLookup::For;
+  if (!canStep()) {
+    say(strings().jobs.notForStreams);
+    return;
+  }
   if (stream_) stream_->leave(player);
   // Previous or Next pressed while an end's step is under way: it is theirs.
   const bool replaced = neighbor && neighbor->why == For::End;
@@ -453,22 +525,19 @@ void PlaybackSession::step(int step, bool atEnd) {
     neighbor = NeighborLookup{atEnd ? For::End : For::Step, std::move(lookup), steps, player.counts().restarts, showAt};
     return;
   }
-  if (isLink(running.currentFile)) {
-    say(strings().jobs.notForStreams);
-    return;
-  }
   const bool shuffle = afterVideo() == AfterVideo::Shuffle && !isPhotoFile(running.currentFile);
-  // Opened from a list in the menu (Pinned or Stash): through that list.
+  // Opened from a list in the menu: through that list.
   std::string next;
-  if (!menu.listNeighbor(request_.path, step, next, {shuffle ? shuffleSeed : 0, playStart, atEnd})) {
+  if (!menu.listNeighbor(request_.path, step, next,
+                         {shuffle ? shuffleSeed : 0, playStart, atEnd, settings.showHiddenItems})) {
     neighbor = NeighborLookup{atEnd ? For::End : For::Step,
-                              mediaNeighbor(running.currentFile, steps, false,
-                                            {shuffle ? shuffleSeed : 0, playStartFile, atEnd}),
+                              mediaNeighbor(folderFile(), steps, false,
+                                            {shuffle ? shuffleSeed : 0, playStartFile, atEnd, settings.showHiddenItems}),
                               steps, player.counts().restarts, showAt};
     return;
   }
   if (!next.empty()) {
-    open({next});
+    open({next}, true);
   } else {
     std::printf("No %s video in this list\n", step > 0 ? "next" : "previous");
     if (atEnd) menuAtEnd = true;
@@ -487,6 +556,8 @@ void PlaybackSession::openedByHand(const MenuCommand& c) {
 
 void PlaybackSession::chooseAfterVideo(const MenuCommand& c) {
   afterChosen = static_cast<AfterVideo>(std::clamp(static_cast<int>(c.value), 0, 3));
+  // With no next video, Stop only ends Repeat: folders and lists play on as before.
+  if (afterChosen == AfterVideo::Stop && !canStep()) afterChosen = settings.afterVideo;
   if (afterChosen == AfterVideo::Stop || afterChosen == AfterVideo::Next) {
     settings.afterVideo = afterChosen;
     saveSettings(settings);
@@ -556,10 +627,21 @@ void PlaybackSession::cycleLoop() {
   }
 }
 
+bool PlaybackSession::playAgain() {
+  if (!player.playAgain()) return false;
+  userSeeked();
+  player.setPaused(false);
+  return true;
+}
+
 bool PlaybackSession::handle(const MenuCommand& c) {
   switch (c.type) {
-    case MenuCommand::TogglePause: player.togglePause(); break;
-    case MenuCommand::SetPaused: player.setPaused(c.value != 0); break;
+    case MenuCommand::TogglePause:
+      if (!stickSeek.togglePause() && !playAgain()) player.togglePause();
+      break;
+    case MenuCommand::SetPaused:
+      if (c.value != 0 || !playAgain()) player.setPaused(c.value != 0);
+      break;
     case MenuCommand::FrameStep:
       // Not while the stick seeks (its release may play on).
       if (!stickSeek.held() && player.frameStep(c.value < 0)) userSeeked();
@@ -607,6 +689,7 @@ bool PlaybackSession::handle(const MenuCommand& c) {
     case MenuCommand::SetProjection:
       running.format.projection = static_cast<Projection>(static_cast<int>(c.value));
       rememberFormat();
+      passthrough.resettle();
       printFormat(running.format, "manual");
       break;
     case MenuCommand::SetStereo:
@@ -705,7 +788,7 @@ void PlaybackSession::pollFailure(bool locked, RelayLink& relay) {
   // Pinned plays only files and their downloads, even if the share went
   // away after listing. Leave the failure visible in that case.
   if (player.failed() && !fromPinned && !player.decoderRefused() && !player.gpuMemoryFailed() &&
-      remote::isRemote(running.currentFile) && stash && stash->catalog())
+      remote::isRemote(running.currentFile) && stash && stash->catalog() && !appLock.hides("stash"))
     if (const int i = stash->catalog()->sceneByPath(running.currentFile); i >= 0) {
       const StashScene& scene = stash->catalog()->scenes()[i];
       if (const std::string stream = stashStreamOf(scene, scene.oshash); !stream.empty()) {
@@ -713,7 +796,10 @@ void PlaybackSession::pollFailure(bool locked, RelayLink& relay) {
         const std::string listed = request_.path;
         OpenRequest fallback = request_;
         fallback.path = stream;
+        const bool continuing = videoOpened && library.oshashOf(running.currentFile) == scene.oshash;
+        if (continuing) fallback.start = player.restartPosition();
         open(fallback);
+        videoOpened = continuing;
         request_.path = listed;
       }
     }
@@ -757,16 +843,19 @@ void PlaybackSession::countPlay(bool opened) {
     }
   }
   if (stream_) stream_->saveTrackChanges(player, library, running.currentFile);
-  else if (auto changes = player.takeTrackChanges(); changes && ordinaryTracks(request_))
+  else if (auto changes = player.takeTrackChanges(); changes && !request_.movie) {
     library.rememberTracks(running.currentFile, *changes);
+    carriedTracks.merge(*changes);  // the library may not have them before the next video
+  }
   // A play counts each time a video file opens (a resumed one too;
-  // pausing, looping and seeking don't). Photos and links kept by their
+  // pausing, looping, seeking, another quality and going on after a failure
+  // don't). Photos and links kept by their
   // address don't; a link whose content is still to be found counts, and
   // its play goes to that content, or nowhere. A link with a key keeps where
   // it is left, not its plays (Library::open()). A live stream neither:
   // it keeps settings and track choices, and opening it again to go to
   // its newest part is no new play.
-  if (opened && !((request_.qualities || stream_) && videoOpened) && !live() &&
+  if (opened && !videoOpened && !live() &&
       !running.currentFile.empty() && !isPhotoFile(running.currentFile) &&
       (recognised() || library.awaited(running.currentFile) || keepsPosition())) {
     library.recordPlay(running.currentFile);
@@ -786,8 +875,10 @@ void PlaybackSession::countPlay(bool opened) {
 void PlaybackSession::recordArrived() {
   if (resumeWait == ResumeWait::AwaitingRecord) {
     const VideoRecord r = library.record(running.currentFile);
-    resumeAt = resumePoint(r.resumeSeconds, r.durationSeconds);
-    resumeWait = ResumeWait::Due;
+    const double point = resumePoint(r.resumeSeconds, r.durationSeconds);
+    const bool guessedRight = resumeAt >= 0 && (!openingRecord || r.id == openingRecord);
+    resumeWait = guessedRight || point == resumeAt ? ResumeWait::None : ResumeWait::Due;
+    resumeAt = point;
   }
   VideoSettings kept;
   bool hasSettings = library.settings(running.currentFile, kept);
@@ -815,28 +906,35 @@ void PlaybackSession::recordArrived() {
 void PlaybackSession::pollRecord(bool libraryChanged) {
   if (libraryChanged && awaitingRecord && !library.awaited(running.currentFile)) {
     awaitingRecord = false;
-    if (!stream_ && ordinaryTracks(request_) && !isLink(running.currentFile)) {
-      if (auto choices = library.trackChoices(running.currentFile))
+    if (!stream_ && !request_.movie && !isLink(running.currentFile)) {
+      if (auto choices = savedTracks())
         player.restoreTracks(std::move(*choices));
     }
     // A link kept by its address after all has nothing to apply.
     if (recognised()) recordArrived();
     else resumeWait = ResumeWait::None;
   }
-  // Identity can arrive before mpv opens, or shortly after playback starts.
-  // A user seek or more than three seconds of playback ends this open's resume.
+  if (!videoOpened) return;
+  // Identity can arrive before mpv opens, or later. A user seek ends this
+  // open's resume, and so do three seconds of playback from the beginning,
+  // but not from another video's place.
+  if (resumeWait == ResumeWait::AwaitingRecord && resumeAt < 0 && glfwGetTime() - videoOpenedAt >= 3)
+    resumeWait = ResumeWait::None;
+  // A start at the end was another video's place, whatever the record says.
+  const bool atItsEnd = resumeWait == ResumeWait::AwaitingRecord && resumeAt >= 0 &&
+                        resumePoint(resumeAt, player.playback().duration) < 0;
+  if (atItsEnd) resumeAt = -1;
+  else if (resumeWait == ResumeWait::Due) resumeWait = ResumeWait::None;
+  else return;
+  if (!settings.resume) return;
   // It goes to the keyframe before the point: an exact seek would decode
   // from there to the point first, seconds on the Frame at 8K.
-  if (resumeWait != ResumeWait::None && videoOpened && glfwGetTime() - videoOpenedAt >= 3)
-    resumeWait = ResumeWait::None;
-  if (resumeWait == ResumeWait::Due && videoOpened) {
-    resumeWait = ResumeWait::None;
-    if (settings.resume && resumeAt > 0 && player.playback().position < 3) {
-      skip_.resuming();
-      player.seekTo(resumeAt, false);
-      std::printf("Resuming at %s\n", clockTime(resumeAt).c_str());
-    }
-  }
+  const double from = std::max(0.0, keyframeStart(running.currentFile, resumeAt));
+  const bool paused = player.playback().paused && !player.playback().endReached;
+  skip_.resuming();
+  player.seekTo(from, false);
+  if (!paused) player.setPaused(false);  // mpv pauses at the end
+  std::printf("Resuming at %s\n", clockTime(from).c_str());
 }
 
 void PlaybackSession::pollNeighbor() {
@@ -845,9 +943,28 @@ void PlaybackSession::pollNeighbor() {
   if (!neighbor->take(result)) return;
   const auto why = neighbor->why;
   const int step = neighbor->step;
+  auto* next = std::get_if<std::optional<OpenRequest>>(&result);
+  // Past those the app lock hides (a folder of downloads can have some), once
+  // around at most.
+  if (next && *next && appLock.hiding()) {
+    if (appLock.hides(**next)) {
+      const bool shuffle = afterVideo() == AfterVideo::Shuffle && !isPhotoFile(running.currentFile);
+      neighbor->found = mediaNeighbor((*next)->path, step < 0 ? -1 : 1, why == For::Slideshow,
+                                      {shuffle ? shuffleSeed : 0, playStartFile, why == For::End, settings.showHiddenItems});
+      return;
+    }
+    if ((*next)->path == folderFile()) next->reset();
+  }
+  if (next && *next && !(*next)->movie) {
+    // A downloaded title opens with its own place, tracks and settings.
+    if (const auto* copy = offline.movieAt((*next)->path)) {
+      neighbor->found = movieTv.openCopy(copy->play());
+      return;
+    }
+  }
   neighbor.reset();
-  if (auto* next = std::get_if<std::optional<OpenRequest>>(&result); next && *next) {
-    open(**next);
+  if (next && *next) {
+    open(**next, why != For::Slideshow);
   } else {
     if (auto* error = std::get_if<MovieTvError>(&result))
       say(movieTvErrorText(*error));
@@ -868,7 +985,7 @@ void PlaybackSession::poll(bool locked) {
   // The detected projection or an environment change can unmount the screen.
   if (player.leadInRemaining() > 0 && !inCinema()) player.skipLeadIn();
   const double now = glfwGetTime();
-  pollFormatCheck(now);
+  pollFormatCheck();
   if (nextPhoto.valid() &&
       nextPhoto.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     photoPreloader.preload(nextPhoto.get());
@@ -895,13 +1012,14 @@ void PlaybackSession::poll(bool locked) {
   // mpv keeps a video that reached its end paused on its last frame. Play
   // the next video and Shuffle go on from there; with no next one, as for
   // Stop, the menu opens.
-  const bool atEnd = player.playback().endReached && !running.currentFile.empty() &&
+  // Not a video that is leaving its end, or that a guessed start put there
+  // (pollRecord()).
+  const bool atEnd = player.playback().endReached && !player.seeking() &&
+                     (videoOpened || resumeWait == ResumeWait::None) && !running.currentFile.empty() &&
                      !isPhotoFile(running.currentFile);
   if (atEnd != wasAtEnd) {
-    const AfterVideo after = afterVideo();
     // Not at the end of a partial download's data: the rest may still come.
-    if (atEnd && !movieTv.opening() && !neighbor && (after == AfterVideo::Next || after == AfterVideo::Shuffle) &&
-        (!isLink(running.currentFile) || (request_.movie && request_.movie->neighbor)) &&
+    if (atEnd && !movieTv.opening() && !neighbor && playsAnother(afterVideo()) &&
         !isPartialDownload(running.currentFile))
       step(1, true);
     else
@@ -911,11 +1029,13 @@ void PlaybackSession::poll(bool locked) {
   // Slideshow: the next photo in the folder, after the last one the first.
   if (slideshowSeconds > 0 && isPhotoFile(running.currentFile) &&
       glfwGetTime() >= nextSlideAt && !neighbor) {
-    neighbor = NeighborLookup{For::Slideshow, mediaNeighbor(running.currentFile, 1, true), 1, 0};
+    neighbor = NeighborLookup{For::Slideshow,
+                              mediaNeighbor(running.currentFile, 1, true, {0, "", false, settings.showHiddenItems}),
+                              1, 0};
   }
 }
 
-void PlaybackSession::pollFormatCheck(double now) {
+void PlaybackSession::pollFormatCheck() {
   // Collected first: a check started below would drop it.
   if (VideoCheck::Result checked; eyesCheck.result(checked)) {
     const bool current = checked.path == (stream_ ? stream_->load().source.path : player.checkPath(running.currentFile));
@@ -937,16 +1057,10 @@ void PlaybackSession::pollFormatCheck(double now) {
   }
   // None of a live stream: the check would open it a second time.
   if (eyesLook == EyesLook::None && live()) eyesLook = EyesLook::Over;
-  if (eyesLook == EyesLook::None && formatToCheck()) {
-    eyesLook = EyesLook::Waiting;
-    eyesLookAt = now + 2.0;  // as the green screen check: the first seconds are playback's
-  }
-  if (eyesLook == EyesLook::Waiting && now >= eyesLookAt) {
-    if (player.renewable() && !player.playback().bufferedForPreview()) return;
-    eyesLook = formatToCheck() ? EyesLook::Running : EyesLook::Over;
-    if (eyesLook == EyesLook::Running)
-      eyesCheck.start(stream_ ? stream_->load().source.path : player.checkPath(running.currentFile), guessed.format,
-                      VideoCheck::Kind::EyesAlike, player.backgroundBytes());
+  if (eyesLook == EyesLook::None && formatToCheck() && player.checkMayRead()) {
+    eyesLook = EyesLook::Running;
+    eyesCheck.start(stream_ ? stream_->load().source.path : player.checkPath(running.currentFile), guessed.format,
+                    VideoCheck::Kind::EyesAlike, player.backgroundBytes());
   }
 }
 
@@ -1008,12 +1122,12 @@ bool PlaybackSession::formatPending() const {
   return eyesLook != EyesLook::Over && formatToCheck();
 }
 
-void PlaybackSession::photoShown(int photoWidth, int photoHeight) {
-  if (!photoSized) {  // the size is known now: guess the format
+void PlaybackSession::photoShown(int photoWidth, int photoHeight, const VideoFormat& detected) {
+  if (!photoSized) {
     photoSized = true;
     std::printf("Photo size: %dx%d\n", photoWidth, photoHeight);
     if (!running.video.hasFormat) {
-      running.format = guessVideoFormat(running.currentFile, photoWidth, photoHeight);
+      running.format = detected;
       printFormat(running.format, "detected");
     }
   }
@@ -1040,11 +1154,13 @@ PlaybackStatus PlaybackSession::status() const {
   }
   static const std::string none;
   const bool live = video && this->live();
+  const bool interrupted = video && stream_ && failure == PlaybackFailure::Unreachable;
   const std::string& asked = request_.path.empty() ? running.currentFile : request_.path;
   return {running.currentFile, request_.path, request_.reportPath.empty() ? asked : request_.reportPath,
           open && request_.key ? request_.key->id : none, open && request_.key ? request_.key->issuer : none,
           open ? request_.tag : none, open, photo,
-          video, known ? p.position : 0, known ? p.duration : 0, p.paused, ended, loading, failure,
+          video, interrupted ? player.restartPosition() : known ? p.position : 0,
+          interrupted ? stream_->load().titleDuration : known ? p.duration : 0, p.paused, ended, loading, failure,
           player.seeking(), playing, playing && !player.seeking(), video && !loading && player.waiting(),
           live, live && player.live().atLive(),
           live && known ? player.live().behind() : std::nullopt};
@@ -1077,7 +1193,7 @@ LoadingNotice PlaybackSession::loadingNotice(decoder_holders::Busy decoder) cons
   switch (player.failure()) {
     case PlaybackFailure::Unreachable: return N::Unreachable;
     case PlaybackFailure::Refused: return N::Refused;
-    case PlaybackFailure::NotVideo: return N::NotVideo;
+    case PlaybackFailure::NotVideo: return live() ? N::StreamEnded : N::NotVideo;
     default: return N::PlaybackFailed;
   }
 }
@@ -1090,7 +1206,8 @@ bool loadingNoticeWarns(LoadingNotice notice) {
     case LoadingNotice::PhotoFailed: case LoadingNotice::NoGpuMemory:
     case LoadingNotice::DiscEncrypted: case LoadingNotice::DecoderBusy:
     case LoadingNotice::PartialDownloadFailed: case LoadingNotice::Unreachable:
-    case LoadingNotice::Refused: case LoadingNotice::NotVideo: case LoadingNotice::PlaybackFailed:
+    case LoadingNotice::Refused: case LoadingNotice::NotVideo: case LoadingNotice::StreamEnded:
+    case LoadingNotice::PlaybackFailed:
       return true;
   }
   return true;
@@ -1111,6 +1228,7 @@ const char* loadingNoticeText(LoadingNotice notice) {
     case LoadingNotice::Unreachable: return t.serverUnreachable;
     case LoadingNotice::Refused: return t.serverRefused;
     case LoadingNotice::NotVideo: return t.notVideo;
+    case LoadingNotice::StreamEnded: return t.liveEnded;
     case LoadingNotice::PlaybackFailed: return t.playbackFailed;
   }
   return t.playbackFailed;
@@ -1128,6 +1246,11 @@ void PlaybackSession::fill(MenuView& view) const {
   view.streamHeight = player.source().lines;
   view.streamBest = !settings.streamHeight;
   view.relayAbout = relayAbout();
+  // The player forgets both when a server stays away.
+  if (const PlaybackStatus now = status(); now.failure == PlaybackFailure::Unreachable) {
+    view.playback.position = now.position;
+    view.playback.duration = now.duration;
+  }
   view.liveBand = {};
   if (view.live) {
     // A bar over a few seconds isn't one to aim along.
@@ -1160,5 +1283,6 @@ void PlaybackSession::fill(MenuView& view) const {
                    : offline.stashDown()                    ? MenuView::Deletable::StashDown
                                                             : MenuView::Deletable::Yes;
   view.slideshowSeconds = slideshowSeconds;
+  view.canStep = canStep();
   view.afterVideo = afterVideo();
 }

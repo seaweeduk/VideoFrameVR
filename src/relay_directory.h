@@ -65,13 +65,18 @@ struct Card {
   double length = 0;
   bool live = false, setup = false, exact = false;
 };
+// What a listing can be ordered and filtered by.
+struct Menus {
+  std::vector<Choice> orders, languages;
+  std::vector<Axis> options;
+};
 struct Page {
   enum class State { Ready, Loading, Needs, Failed };
   enum class Failure { Other, Partial, Expired };
   State state = State::Failed;
   Failure failure = Failure::Other;
   std::string message, empty, next;
-  std::vector<Choice> languages, orders;
+  std::shared_ptr<const Menus> menus;  // none: nothing to choose
   std::vector<Card> items;
 };
 
@@ -79,7 +84,8 @@ constexpr size_t kRecentLimit = 28;
 constexpr size_t kPageBytes = 1 << 20;
 std::optional<Directory> readDirectory(std::string_view body);
 std::string browseRequest(const Source& source, const Section& section, const Destination& to,
-                          const std::string& cursor, const std::vector<std::string>& recent);
+                          const std::string& cursor, const std::vector<std::string>& recent,
+                          const std::map<std::string, std::string>& chosen);
 Page readPage(std::string_view body);
 
 }  // namespace relay

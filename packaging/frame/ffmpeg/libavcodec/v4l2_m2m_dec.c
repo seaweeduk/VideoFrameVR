@@ -43,6 +43,8 @@
 #include "libavutil/time.h"
 #include "libavcodec/avcodec.h"
 #include "av1_parse.h"
+#include "cbs.h"
+#include "cbs_av1.h"
 #include "libavcodec/bytestream.h"
 #include "codec_internal.h"
 #include "libavcodec/decode.h"
@@ -371,9 +373,6 @@ static int check_output_streamon(AVCodecContext *const avctx, V4L2m2mContext *co
         return ret;
     }
 
-    if (s->iris_startup)
-        return 0;
-
     // STREAMON should do implicit START so this just for those that don't.
     // It is optional so don't worry if it fails
     if (ioctl(s->fd, VIDIOC_DECODER_CMD, &cmd) < 0) {
@@ -550,110 +549,6 @@ static inline int stream_started(const V4L2m2mContext * const s) {
 // NQ_DRAINING     At EOS, dQ dest until EOS there too
 // NQ_DEAD         Not running (do not retry, do not attempt capture dQ)
 
-#if CONFIG_HEVC_DECODER
-// Whether every SPS fits the staged start's pool, raising *reorder_size to
-// their deepest reference count, and their one coded size. Main 10 allows
-// 8-bit pictures, and the level doesn't size the pool. The context has the
-// coded size, or the size an SPS's right and bottom conformance window crop
-// leaves: decoded frames can't carry a left or top crop. Otherwise *refusal
-// says why not.
-static int iris_staged_sps_fit(const AVCodecContext * const avctx, const HEVCParamSets * const ps,
-                               const enum AVPixelFormat pix_fmt, int * const reorder_size,
-                               int * const coded_width, int * const coded_height,
-                               const char ** const refusal)
-{
-    int found = 0;
-
-    *coded_width = *coded_height = 0;
-    *refusal = NULL;
-    for (unsigned int i = 0; i != HEVC_MAX_SPS_COUNT; ++i) {
-        const HEVCSPS *p = ps->sps_list[i];
-        const HEVCWindow *crop;
-        if (!p)
-            continue;
-        crop = &p->output_window;
-        found = 1;
-        if (!*coded_width) {
-            *coded_width = p->width;
-            *coded_height = p->height;
-        }
-        if (p->width != *coded_width || p->height != *coded_height) {
-            *refusal = "SPS sizes differ";
-            continue;
-        }
-        if (crop->left_offset || crop->top_offset) {
-            *refusal = "SPS crops left or top";
-            continue;
-        }
-        if ((p->width != avctx->coded_width || p->height != avctx->coded_height) &&
-            (p->width - (int)crop->right_offset != avctx->width ||
-             p->height - (int)crop->bottom_offset != avctx->height)) {
-            *refusal = "SPS size or crop doesn't match the stream";
-            continue;
-        }
-        if (((p->width + 15) >> 4) * ((p->height + 15) >> 4) > (8192 / 16) * (4320 / 16)) {
-            *refusal = "SPS size above the session limit";
-            continue;
-        }
-        if (ff_v4l2_iris_layout(p->pix_fmt) != ff_v4l2_iris_layout(pix_fmt) ||
-            p->chroma_format_idc != 1 ||
-            (p->bit_depth != 8 && p->bit_depth != 10) ||
-            p->bit_depth_chroma != p->bit_depth ||
-            (p->ptl.general_ptl.profile_idc != 2 &&
-             (p->ptl.general_ptl.profile_idc != 1 || p->bit_depth != 8)) ||
-            p->max_sub_layers < 1 || p->max_sub_layers > 7) {
-            *refusal = "SPS format, profile or sub-layers";
-            continue;
-        }
-        for (unsigned int j = 0; j < p->max_sub_layers; ++j) {
-            const int dpb = p->temporal_layer[j].max_dec_pic_buffering;
-            if (dpb < 1 || dpb > 6)
-                *refusal = "SPS DPB outside 1-6";
-            *reorder_size = FFMAX(*reorder_size, dpb);
-        }
-    }
-    if (!found)
-        *refusal = "no SPS";
-    return !*refusal;
-}
-
-// For a codec header without a usable SPS (hev1, or an hvcC missing its
-// VPS): the first packet's parameter sets. That packet is a keyframe, after
-// a start or a seek alike.
-static int iris_staged_packet_fits(AVCodecContext * const avctx, V4L2m2mContext * const s,
-                                   const AVPacket * const pkt, const char ** const refusal)
-{
-    HEVCParamSets ps = {0};
-    H2645Packet h = {0};
-    int ret = ff_h2645_packet_split(&h, pkt->data, pkt->size, avctx, 0, AV_CODEC_ID_HEVC,
-                                    H2645_FLAG_SMALL_PADDING);
-    int fit = 0;
-
-    *refusal = "unreadable parameter sets";
-
-    // VPSs first: an SPS needs its VPS, which may follow it. Any set that
-    // can't be read fails the packet, so no SPS goes unchecked.
-    for (int sps = 0; ret >= 0 && sps < 2; ++sps) {
-        for (int i = 0; ret >= 0 && i < h.nb_nals; ++i) {
-            H2645NAL *nal = &h.nals[i];
-            if (nal->nuh_layer_id > 0 || nal->type != (sps ? HEVC_NAL_SPS : HEVC_NAL_VPS))
-                continue;
-            ret = sps ? ff_hevc_decode_nal_sps(&nal->gb, avctx, &ps, nal->nuh_layer_id, 0) :
-                        ff_hevc_decode_nal_vps(&nal->gb, avctx, &ps);
-        }
-    }
-    if (ret >= 0) {
-        s->reorder_size = 0;
-        fit = iris_staged_sps_fit(avctx, &ps, ((V4L2m2mPriv *)avctx->priv_data)->source_pix_fmt,
-                                  &s->reorder_size, &s->iris_coded_width, &s->iris_coded_height,
-                                  refusal);
-    }
-    ff_h2645_packet_uninit(&h);
-    ff_hevc_ps_uninit(&ps);
-    return fit;
-}
-#endif
-
 // After STOP/LAST/START Iris treats an open GOP as continuous playback. Its
 // RASL pictures can then reach the display without their pre-seek references.
 // Suppress only the RASLs belonging to the first CRA, not later open GOPs.
@@ -735,16 +630,29 @@ static int iris_filter_seek_packet(V4L2m2mContext *s, AVPacket *pkt)
     return 0;
 }
 
+// Whether the caller skips such pictures and no later picture needs anything in
+// this packet. HEVC's _N types only promise that for their own temporal sub-layer.
+static int iris_skip_packet(const AVCodecContext *avctx, const V4L2m2mContext *s, const AVPacket *pkt)
+{
+    const int h264 = avctx->codec_id == AV_CODEC_ID_H264;
+    if (avctx->skip_frame < AVDISCARD_NONREF || (!h264 && avctx->codec_id != AV_CODEC_ID_HEVC))
+        return 0;
+    for (int i = iris_next_nal(pkt, 0); i < pkt->size; i = iris_next_nal(pkt, i + 1)) {
+        const uint8_t *nal = pkt->data + i;
+        const int type = nal[0] >> 1;
+        if (h264 ? nal[0] & 0x60 : // nal_ref_idc, never zero for parameter sets
+            type <= HEVC_NAL_PPS ? type > HEVC_NAL_RASL_N || (type & 1) || nal[1] != s->tags.sub_layers :
+            type == HEVC_NAL_EOS_NUT || type == HEVC_NAL_EOB_NUT)
+            return 0;
+    }
+    return 1;
+}
+
+static void note_headers(AVCodecContext *avctx, V4L2m2mContext *s, const AVPacket *pkt);
+
 static int try_enqueue_src(AVCodecContext * const avctx, V4L2m2mContext * const s, const int do_not_get)
 {
     int ret;
-
-    if (ff_v4l2_iris_deadline(s)) {
-        if (av_gettime_relative() >= ff_v4l2_iris_deadline(s))
-            return AVERROR(ETIMEDOUT);
-        if (s->iris_startup == IRIS_START_SOURCE_CHANGE)
-            return NQ_NONE;
-    }
 
     // If we don't already have a coded packet - get a new one
     // We will already have a coded pkt if the output Q was full last time we
@@ -768,8 +676,13 @@ static int try_enqueue_src(AVCodecContext * const avctx, V4L2m2mContext * const 
                     av_log(avctx, AV_LOG_WARNING, "Failed to copy new extra data: %s\n", av_err2str(ret));
                 s->extdata_sent = 0;
             }
+            note_headers(avctx, s, &s->buf_pkt);
 
             if (s->buf_pkt.size != 0) {
+                if (iris_skip_packet(avctx, s, &s->buf_pkt)) {
+                    av_packet_unref(&s->buf_pkt);
+                    continue;
+                }
                 // Only here, on a new packet: one kept after a full queue
                 // must not move the seek state again.
                 if (avctx->codec_id == AV_CODEC_ID_H264 &&
@@ -863,29 +776,6 @@ static int try_enqueue_src(AVCodecContext * const avctx, V4L2m2mContext * const 
     if ((ret = check_output_streamon(avctx, s)) != 0)
         return ret;
 
-    if (s->iris_startup == IRIS_START_FIRST_PACKET) {
-#if CONFIG_HEVC_DECODER
-        if (s->iris_sps_in_band) {
-            const char *refusal;
-            if (!iris_staged_packet_fits(avctx, s, &s->buf_pkt, &refusal)) {
-                av_log(avctx, AV_LOG_ERROR, "Iris staged startup: the stream's SPS doesn't fit (%s)\n",
-                       refusal);
-                return AVERROR(ENOSYS);
-            }
-            s->iris_sps_in_band = 0;
-        }
-#endif
-        if (!s->output_drm || ff_v4l2_iris_staged_dpb(s) < 1 || ff_v4l2_iris_staged_dpb(s) > 6) {
-            av_log(avctx, AV_LOG_ERROR, "Iris staged startup: needs DRM PRIME output and a DPB of 1-6\n");
-            return AVERROR(ENOSYS);
-        }
-        // Both queues stream before the stream's headers arrive.
-        if (!s->capture.streamon) {
-            ret = ff_v4l2_context_set_status(&s->capture, VIDIOC_STREAMON);
-            if (ret < 0)
-                return ret;
-        }
-    }
     {
         const void *prefix = s->extdata_sent ? NULL : s->extdata_data;
         size_t prefix_size = s->extdata_sent ? 0 : s->extdata_size;
@@ -919,10 +809,6 @@ static int try_enqueue_src(AVCodecContext * const avctx, V4L2m2mContext * const 
             av_log(avctx, AV_LOG_ERROR, "Packet enqueue failure: err=%d\n", ret);
             return ret;
         }
-        if (s->iris_startup == IRIS_START_FIRST_PACKET) {
-            s->iris_startup = IRIS_START_SOURCE_CHANGE;
-            s->iris_startup_deadline = av_gettime_relative() + 2000000;
-        }
     }
 
     // Start if we haven't
@@ -946,30 +832,14 @@ static int qbuf_wait(AVCodecContext * const avctx, V4L2Context * const ctx)
 
     while (atomic_load(&ctx->q_count) == 0 && ctx->streamon) {
         int err;
-        const int64_t deadline = ff_v4l2_iris_deadline(s);
-        if (deadline) {
-            const int64_t remaining = deadline - av_gettime_relative();
-            struct timespec until;
-            if (remaining <= 0) {
-                rv = AVERROR(ETIMEDOUT);
-                break;
-            }
-            clock_gettime(CLOCK_REALTIME, &until);
-            until.tv_sec += remaining / 1000000;
-            until.tv_nsec += (remaining % 1000000) * 1000;
-            until.tv_sec += until.tv_nsec / 1000000000;
-            until.tv_nsec %= 1000000000;
-            err = pthread_cond_timedwait(&ctx->cond, &ctx->lock, &until);
-        } else {
-            // Only the caller returning a frame frees a buffer here, so a
-            // caller that needs this thread first (to flush) interrupts it.
-            // Checked under the lock its broadcast takes: never missed.
-            if (atomic_load(&s->interrupted)) {
-                rv = AVERROR(EINTR);
-                break;
-            }
-            err = pthread_cond_wait(&ctx->cond, &ctx->lock);
+        // Only the caller returning a frame frees a buffer here, so a
+        // caller that needs this thread first (to flush) interrupts it.
+        // Checked under the lock its broadcast takes: never missed.
+        if (atomic_load(&s->interrupted)) {
+            rv = AVERROR(EINTR);
+            break;
         }
+        err = pthread_cond_wait(&ctx->cond, &ctx->lock);
         if (err != 0) {
             rv = AVERROR(err);
             av_log(avctx, AV_LOG_ERROR, "Cond wait failure: %s\n", av_err2str(rv));
@@ -1048,8 +918,7 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
             // hint that we want a frame but not good enough to require it in
             // all cases; however if it has got > 31 that exceeds its margin of
             // error so require a frame to prevent ridiculous levels of latency
-            const int t = ff_v4l2_iris_deadline(s) ? 20 :
-                src_rv == NQ_Q_FULL ? -1 :
+            const int t = src_rv == NQ_Q_FULL ? -1 :
                 src_rv == NQ_DRAINING ? 300 :
                 prefer_dq ? (s->running && pending > 31 ? 100 : 5) : 0;
 
@@ -1074,8 +943,6 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
             }
 
             if (dst_rv == 0) {
-                if (s->iris_startup == IRIS_START_FIRST_FRAME)
-                    s->iris_startup = IRIS_START_READY;
                 set_best_effort_pts(avctx, &s->pts_stat, frame);
                 if (!s->running) {
                     s->running = 1;
@@ -1083,8 +950,7 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
                 }
             }
 
-            if (dst_rv == AVERROR(EAGAIN) && src_rv == NQ_DRAINING &&
-                !(s->iris_startup && s->iris_startup != IRIS_START_READY)) {
+            if (dst_rv == AVERROR(EAGAIN) && src_rv == NQ_DRAINING) {
                 av_log(avctx, AV_LOG_WARNING, "Timeout in drain - assume EOF");
                 dst_rv = AVERROR_EOF;
                 s->capture.done = 1;
@@ -1102,12 +968,8 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
                        s->draining, s->capture.done, dst_rv);
             // Preserve a failed capture allocation instead of consuming more
             // packets and replacing ENOMEM with the stopped queue's EOF.
-            if (dst_rv == AVERROR(ENOMEM) ||
-                (s->iris_startup && dst_rv < 0 && dst_rv != AVERROR(EAGAIN) &&
-                 dst_rv != AVERROR(ENOSPC) && dst_rv != AVERROR_INVALIDDATA)) {
+            if (dst_rv == AVERROR(ENOMEM)) {
                 av_frame_unref(frame);
-                if (dst_rv == AVERROR_EOF && !s->draining)
-                    return AVERROR(EIO);
                 return dst_rv;
             }
         }
@@ -1131,45 +993,11 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
     // If we got a frame this time ask for a pkt next time
     s->req_pkt = (dst_rv == 0) ? s->req_pkt + 1 : 0;
 
-#if 0
-    if (dst_rv == 0)
-    {
-        static int z = 0;
-        if (++z > 50) {
-            av_log(avctx, AV_LOG_ERROR, "Streamoff and die?\n");
-            ff_v4l2_context_set_status(&s->capture, VIDIOC_STREAMOFF);
-            return -1;
-        }
-    }
-#endif
-
     return dst_rv == 0 ? 0 :
         src_rv < 0 ? src_rv :
         dst_rv < 0 ? dst_rv :
             AVERROR(EAGAIN);
 }
-
-#if 0
-#include <time.h>
-static int64_t us_time(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
-}
-
-static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
-{
-    int ret;
-    const int64_t now = us_time();
-    int64_t done;
-    av_log(avctx, AV_LOG_TRACE, "<<< %s\n", __func__);
-    ret = v4l2_receive_frame2(avctx, frame);
-    done = us_time();
-    av_log(avctx, AV_LOG_TRACE, ">>> %s: rx time=%" PRId64 ", rv=%d\n", __func__, done - now, ret);
-    return ret;
-}
-#endif
 
 static uint32_t
 avprofile_to_v4l2(const enum AVCodecID codec_id, const int avprofile)
@@ -1392,7 +1220,8 @@ get_quirks(AVCodecContext * const avctx, V4L2m2mContext * const s)
     // A fresh Iris session can miss the first H.264 keyframe after a seek
     // and return no picture until the next one. Keep the running queues.
     if (strcmp(cap.driver, "iris_driver") == 0 &&
-        (avctx->codec_id == AV_CODEC_ID_HEVC || avctx->codec_id == AV_CODEC_ID_H264))
+        (avctx->codec_id == AV_CODEC_ID_HEVC || avctx->codec_id == AV_CODEC_ID_H264 ||
+         avctx->codec_id == AV_CODEC_ID_AV1))
         s->quirks |= FF_V4L2_QUIRK_IRIS_DRAIN_SEEK;
 
     av_log(avctx, AV_LOG_DEBUG, "Driver '%s': Quirks=%#x\n", cap.driver, s->quirks);
@@ -1416,46 +1245,6 @@ static uint32_t max_coded_size(const AVCodecContext * const avctx)
     // with small WxH
     return size + (1 << 16);
 }
-
-#if CONFIG_H264_DECODER
-// Whether every SPS fits the staged start's pool, and the deepest DPB they
-// need: the stream's own, else its level's at this size (FFmpeg's level
-// table stops at 5.2), never fewer than its reference frames. Otherwise
-// *refusal says why not.
-static int iris_staged_h264_fit(const AVCodecContext * const avctx, const H264ParamSets * const ps,
-                                int * const dpb_max, const char ** const refusal)
-{
-    *dpb_max = 0;
-    *refusal = "no SPS";
-    for (unsigned int i = 0; i != MAX_SPS_COUNT; ++i) {
-        const SPS *p = ps->sps_list[i];
-        int dpb;
-        if (!p)
-            continue;
-        if (p->mb_width * 16 != avctx->coded_width || p->mb_height * 16 != avctx->coded_height ||
-            p->crop || !p->frame_mbs_only_flag) {
-            *refusal = "SPS cropped, interlaced or not the stream's size";
-            return 0;
-        }
-        if (p->chroma_format_idc != 1 || p->bit_depth_luma != 8 || p->bit_depth_chroma != 8 ||
-            (p->profile_idc != 77 && p->profile_idc != 100 &&
-             (p->profile_idc != 66 || !(p->constraint_set_flags & 2)))) {
-            *refusal = "SPS format or profile";
-            return 0;
-        }
-        dpb = p->bitstream_restriction_flag ? p->max_dec_frame_buffering :
-              p->level_idc >= 60 && p->level_idc <= 62 ? 696320 / (p->mb_width * p->mb_height) : 16;
-        dpb = FFMAX(dpb, p->ref_frame_count);
-        if (dpb < 1 || dpb > 6) {
-            *refusal = "SPS DPB outside 1-6";
-            return 0;
-        }
-        *dpb_max = FFMAX(*dpb_max, dpb);
-        *refusal = NULL;
-    }
-    return !*refusal;
-}
-#endif
 
 // Whether Q08C frames laid out for this coded size, as the capture format
 // has them, differ from frames of the visible size, from which importers
@@ -1487,7 +1276,7 @@ static void q08c_crop_note(V4L2m2mContext * const s, const int coded_width, cons
 // FFmpeg's ff_hevc_decode_extradata() (hevc/parse.c), reading the base layer
 // only, as it did up to 7.0. Later versions also read a multilayer stream's
 // other layers (MV-HEVC's second view, an alpha layer): their SPSs would
-// count in the size, crop and buffer checks here, and one can replace a base
+// count in the crop and reorder checks here, and one can replace a base
 // layer's SPS of the same id. Iris decodes the base layer.
 static int hevc_base_nal_units(const uint8_t *buf, int buf_size, HEVCParamSets *ps,
                                HEVCSEI *sei, int is_nalff, int nal_length_size,
@@ -1565,17 +1354,141 @@ static int hevc_base_extradata(const uint8_t *data, int size, HEVCParamSets *ps,
 }
 #endif
 
+static const V4L2m2mTags unspecified_tags = {
+    .primaries = AVCOL_PRI_UNSPECIFIED,
+    .trc = AVCOL_TRC_UNSPECIFIED,
+    .matrix = AVCOL_SPC_UNSPECIFIED,
+    .range = AVCOL_RANGE_UNSPECIFIED,
+    .sar = {0, 1},
+};
+
+static void note_vui(V4L2m2mTags *tags, const H2645VUI *vui)
+{
+    *tags = unspecified_tags;
+    // Square when the SPS doesn't say: the context can still have the shape of
+    // an earlier SPS. The player puts a container's own shape above this one.
+    tags->sar = vui->sar.num ? vui->sar : (AVRational){1, 1};
+    if (vui->video_signal_type_present_flag)
+        tags->range = vui->video_full_range_flag ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
+    if (vui->colour_description_present_flag) {
+        tags->primaries = vui->colour_primaries;
+        tags->trc = vui->transfer_characteristics;
+        tags->matrix = vui->matrix_coeffs;
+    }
+}
+
+#if CONFIG_HEVC_DECODER
+static void note_hevc(V4L2m2mTags *tags, const HEVCSPS *sps, const HEVCSEI *sei)
+{
+    const H2645SEIAlternativeTransfer *transfer = &sei->common.alternative_transfer;
+    note_vui(tags, &sps->vui.common);
+    tags->sub_layers = sps->max_sub_layers;
+    // A broadcast can put a curve that older TVs know in the SPS and announce HLG in an SEI.
+    if (transfer->present && av_color_transfer_name(transfer->preferred_transfer_characteristics) &&
+        transfer->preferred_transfer_characteristics != AVCOL_TRC_UNSPECIFIED)
+        tags->trc = transfer->preferred_transfer_characteristics;
+}
+#endif
+
+#if CONFIG_AV1_PARSER
+// From the packet, or the codec header without one.
+static void note_av1(AVCodecContext *avctx, V4L2m2mTags *tags, const AVPacket *pkt)
+{
+    static const CodedBitstreamUnitType types[] = { AV1_OBU_SEQUENCE_HEADER };
+    CodedBitstreamContext *cbc;
+    CodedBitstreamFragment obus = { 0 };
+    if (ff_cbs_init(&cbc, AV_CODEC_ID_AV1, avctx) < 0)
+        return;
+    cbc->decompose_unit_types = types;
+    cbc->nb_decompose_unit_types = FF_ARRAY_ELEMS(types);
+    if ((pkt ? ff_cbs_read_packet(cbc, &obus, pkt) :
+               ff_cbs_read_extradata_from_codec(cbc, &obus, avctx)) >= 0) {
+        const CodedBitstreamAV1Context *av1 = cbc->priv_data;
+        if (av1->sequence_header) {
+            const AV1RawColorConfig *color = &av1->sequence_header->color_config;
+            *tags = unspecified_tags;
+            tags->primaries = color->color_primaries;
+            tags->trc = color->transfer_characteristics;
+            tags->matrix = color->matrix_coefficients;
+            tags->range = color->color_range ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
+        }
+    }
+    ff_cbs_fragment_free(&obus);
+    ff_cbs_close(&cbc);
+}
+#endif
+
+// A stream can change its shape, its colours or the order its pictures leave in
+// at any keyframe, as broadcasts do between programmes. H.264 and HEVC come as
+// Annex B here; only the headers before the first slice are read.
+static void note_headers(AVCodecContext *avctx, V4L2m2mContext *s, const AVPacket *pkt)
+{
+    const int h264 = avctx->codec_id == AV_CODEC_ID_H264;
+    int from = 0, end = 0, sps = 0;
+
+#if CONFIG_AV1_PARSER
+    if (avctx->codec_id == AV_CODEC_ID_AV1 && pkt->size && (pkt->flags & AV_PKT_FLAG_KEY))
+        note_av1(avctx, &s->tags, pkt);
+#endif
+    if (!h264 && avctx->codec_id != AV_CODEC_ID_HEVC)
+        return;
+
+    for (int nal = iris_next_nal(pkt, 0), next; nal < pkt->size; nal = next) {
+        const int type = h264 ? pkt->data[nal] & 31 : (pkt->data[nal] >> 1) & 63;
+        if (h264 ? type <= H264_NAL_IDR_SLICE : type < HEVC_NAL_VPS)
+            break;
+        next = iris_next_nal(pkt, nal + 1);
+        end = next < pkt->size ? next - 3 : next;
+        if (type != (h264 ? H264_NAL_SPS : HEVC_NAL_SPS))
+            continue;
+        sps = 1;
+        // HEVC's needs the VPS before it, and an SEI after it counts too.
+        if (h264) {
+            from = nal - 3;
+            break;
+        }
+    }
+    if (!sps)
+        return;
+
+#if CONFIG_H264_DECODER
+    if (h264) {
+        H264ParamSets ps = {0};
+        int is_avc, nal_length_size;
+        ff_h264_decode_extradata(pkt->data + from, end - from, &ps, &is_avc, &nal_length_size,
+                                 avctx->err_recognition, avctx);
+        for (int i = 0; i != MAX_SPS_COUNT; ++i)
+            if (ps.sps_list[i]) {
+                note_vui(&s->tags, &ps.sps_list[i]->vui);
+                s->iris_h264_decode_order = ps.sps_list[i]->poc_type == 2;
+                break;
+            }
+        ff_h264_ps_uninit(&ps);
+    }
+#endif
+#if CONFIG_HEVC_DECODER
+    if (!h264) {
+        HEVCParamSets ps = {0};
+        HEVCSEI sei = {0};
+        hevc_base_nal_units(pkt->data, end, &ps, &sei, 0, 0, avctx->err_recognition, avctx);
+        for (int i = 0; i != HEVC_MAX_SPS_COUNT; ++i)
+            if (ps.sps_list[i]) {
+                note_hevc(&s->tags, ps.sps_list[i], &sei);
+                break;
+            }
+        ff_hevc_ps_uninit(&ps);
+        ff_hevc_reset_sei(&sei);
+    }
+#endif
+}
+
 static void
 parse_extradata(AVCodecContext * const avctx, V4L2m2mContext * const s)
 {
+    s->tags = unspecified_tags;
     s->reorder_size = 0;
-    s->iris_h264_dpb = 0;
-    s->iris_staged_eligible = 0;
-    s->iris_staged_refusal = "no readable SPS";
-    s->iris_coded_width = s->iris_coded_height = 0;
     s->q08c_crop_coded_width = s->q08c_crop_coded_height = 0;
     s->q08c_crop_width = s->q08c_crop_height = 0;
-    s->iris_sps_in_band = avctx->codec_id == AV_CODEC_ID_HEVC;
 
     if (!avctx->extradata || !avctx->extradata_size)
         return;
@@ -1612,15 +1525,11 @@ parse_extradata(AVCodecContext * const avctx, V4L2m2mContext * const s)
                                        p->mb_height * 16 - (int)(p->crop_top + p->crop_bottom));
                 }
                 if (sps) {
+                    note_vui(&s->tags, &sps->vui);
                     avctx->profile = ff_h264_get_profile(sps);
                     avctx->level = sps->level_idc;
                     s->reorder_size = sps->num_reorder_frames;
-                    s->iris_staged_eligible = iris_staged_h264_fit(avctx, &ps, &s->iris_h264_dpb,
-                                                                   &s->iris_staged_refusal);
-                    if (s->iris_staged_eligible) {
-                        s->iris_coded_width = avctx->coded_width;
-                        s->iris_coded_height = avctx->coded_height;
-                    }
+                    s->iris_h264_decode_order = sps->poc_type == 2;
                 }
             }
             ff_h264_ps_uninit(&ps);
@@ -1658,21 +1567,22 @@ parse_extradata(AVCodecContext * const avctx, V4L2m2mContext * const s)
                                                          p->output_window.bottom_offset));
                 }
                 if (sps) {
+                    note_hevc(&s->tags, sps, &sei);
                     avctx->profile = sps->ptl.general_ptl.profile_idc;
                     ((V4L2m2mPriv *)avctx->priv_data)->source_pix_fmt = sps->pix_fmt;
                     avctx->level   = sps->ptl.general_ptl.level_idc;
                     s->reorder_size = sps->temporal_layer[sps->max_sub_layers - 1].max_dec_pic_buffering;
-                    s->iris_staged_eligible = iris_staged_sps_fit(avctx, &ps, sps->pix_fmt, &s->reorder_size,
-                                                                  &s->iris_coded_width,
-                                                                  &s->iris_coded_height,
-                                                                  &s->iris_staged_refusal);
-                    s->iris_sps_in_band = 0;
                 }
             }
             ff_hevc_ps_uninit(&ps);
             ff_hevc_reset_sei(&sei);
             break;
         }
+#endif
+#if CONFIG_AV1_PARSER
+        case AV_CODEC_ID_AV1:
+            note_av1(avctx, &s->tags, NULL);
+            break;
 #endif
         default:
             break;
@@ -1764,23 +1674,6 @@ choose_capture_format(AVCodecContext * const avctx, V4L2m2mContext * const s)
     // Get format converts capture.av_pix_fmt back into a V4L2 format in the context
     if ((rv = ff_v4l2_context_get_format(&s->capture, 0)) != 0)
         goto error;
-    if (s->iris_startup) {
-        // OUTPUT already has buffers. Reapplying full-size CAPTURE S_FMT
-        // here would change the admission rectangle after the final input
-        // S_FMT. The full-size compressed format is already programmed.
-        rv = ioctl(s->fd, VIDIOC_G_FMT, &s->capture.format) < 0 ? AVERROR(errno) : 0;
-        if (!rv) {
-            const struct v4l2_pix_format_mplane *p = &s->capture.format.fmt.pix_mp;
-            const struct v4l2_pix_format_mplane *pool = &s->iris_capture_format.fmt.pix_mp;
-            if (!s->output_drm || p->pixelformat != pool->pixelformat ||
-                p->num_planes != 1 || pool->num_planes != 1 ||
-                p->field != pool->field || p->width != pool->width || p->height != pool->height ||
-                p->plane_fmt[0].bytesperline != pool->plane_fmt[0].bytesperline ||
-                p->plane_fmt[0].sizeimage != pool->plane_fmt[0].sizeimage)
-                rv = AVERROR(EINVAL);
-        }
-        goto error;
-    }
     rv = ff_v4l2_context_set_format(&s->capture);
 
 error:
@@ -1942,17 +1835,29 @@ static int iris_drain_seek(AVCodecContext *avctx, V4L2m2mContext *s)
     int ret = 0;
 
     av_packet_unref(&s->buf_pkt);
-    if (!s->output.streamon && !s->capture.streamon && !s->running &&
-        (s->iris_startup == IRIS_START_OFF || s->iris_startup == IRIS_START_FIRST_PACKET)) {
+    if (!s->output.streamon && !s->capture.streamon && !s->running) {
         xlat_flush(&s->xlat);
         pts_stats_init(&s->pts_stat, avctx, "decoder");
         s->extdata_sent = s->req_pkt = 0;
         return 0;
     }
-    if (s->iris_startup && s->iris_startup != IRIS_START_READY)
-        return AVERROR(EAGAIN);
     if (!s->output.streamon || !s->capture.streamon)
         return AVERROR(EAGAIN);
+
+    // Never drain such a stream, or AV1: the decoder may not recover from it. The
+    // pictures aren't reordered, so nothing needs it either. The old ones come
+    // out ahead of the new keyframe, as at any other, and their tracking
+    // discards them.
+    if (s->iris_h264_decode_order || avctx->codec_id == AV_CODEC_ID_AV1) {
+        if (s->draining || s->capture.done)
+            return AVERROR(EAGAIN);
+        xlat_flush(&s->xlat);
+        pts_stats_init(&s->pts_stat, avctx, "decoder");
+        s->extdata_sent = s->req_pkt = 0;
+        s->iris_seek_pictures = IRIS_SEEK_FIRST_PICTURE;
+        av_log(avctx, AV_LOG_VERBOSE, "Iris seek kept the decoder session, nothing to drain\n");
+        return 0;
+    }
 
     frame = av_frame_alloc();
     if (!frame)
@@ -1983,8 +1888,8 @@ static int iris_drain_seek(AVCodecContext *avctx, V4L2m2mContext *s)
         goto done;
     }
 
-    // Consume the EOS notification before resuming. Iris may have only LAST,
-    // with no EOS event. No queued source-change event is discarded here.
+    // Consume the EOS event before resuming. No queued source-change event is
+    // discarded here.
     if (!s->capture.done) {
         ret = ff_v4l2_context_dequeue_frame(&s->capture, frame, 0);
         av_frame_unref(frame);

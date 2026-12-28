@@ -493,7 +493,7 @@ void Menu::Impl::RelayDialog::frame() {
   const auto& s = m.view_.relayStatus;
   const auto& r = s.install;
   const bool busy = r.phase == Phase::Checking || r.phase == Phase::Downloading || r.phase == Phase::Verifying;
-  const bool offer = r.phase == Phase::Offer;
+  const bool offer = r.phase == Phase::Offer && !r.active();
   const auto cancel = go(View::List, {MenuCommand::CancelRelayInstall});
   const bool setup = m.setupShown();
   const bool cancelOnClose = offer || r.phase == Phase::Checking || (!setup && busy);
@@ -529,10 +529,14 @@ void Menu::Impl::RelayDialog::frame() {
       break;
     case Phase::Checking: paragraph(t.checkingLocal); break;
     case Phase::Offer:
-      if (!r.active()) paragraph(setup ? t.downloadHint : t.localHint);
       std::snprintf(line, sizeof line, t.available, r.version.c_str(), r.mib);
+      if (r.active()) {
+        service(Icon::Headset, t.section, line, t.update, [] { return MenuCommand{MenuCommand::InstallRelay}; });
+        break;
+      }
+      paragraph(setup ? t.downloadHint : t.localHint);
       paragraph(line);
-      button(r.active() ? t.update : t.install, setup ? accept({MenuCommand::InstallRelay}) :
+      button(t.install, setup ? accept({MenuCommand::InstallRelay}) :
              Click{[] { return MenuCommand{MenuCommand::InstallRelay}; }}).primary = true;
       break;
     case Phase::Downloading:
@@ -701,7 +705,7 @@ void Menu::Impl::RelayDialog::layout() {
   d.w = width;
   d.h = y + pad;
   d.x = (firstRun ? kSetupWidth / 2 : kPageCenterX) - width / 2;
-  d.y = std::round(((firstRun ? kSetupHeight : kBrowserHeight) - d.h) / 2);
+  d.y = std::round((kBrowserHeight - d.h) / 2);
   for (auto& text : d.texts) {
     text.x += d.x;
     text.y += d.y;

@@ -17,6 +17,13 @@ namespace {
 // Khronos headers. SteamVR offers it on the Frame and on the desktop.
 const char* const kFrameControllerExtension = "XR_VALVE_frame_controller_interaction";
 
+// Gaze samples no further apart than this (seconds) are up to date: the first
+// ones after a pause aren't.
+constexpr double kFullRate = 1.0 / 30;
+// Eyes that aren't found by now (closed, tracking off) are not waited for:
+// the runtime says where to take them to be (XrContext::foveationCentres()).
+constexpr XrTime kLongestStart = 1'000'000'000;
+
 }  // namespace
 
 bool XrInput::check(XrResult result, const char* what) const {
@@ -197,7 +204,7 @@ void XrInput::sync(XrTime time) {
                 focused ? "on" : "off", static_cast<int>(sessionState_), sync);
   }
   updateControllers(focused, time);
-  updateGaze(time);
+  follow(std::exchange(gazeAsked_, false), time);
 }
 
 void XrInput::updateControllers(bool focused, XrTime time) {
@@ -205,11 +212,10 @@ void XrInput::updateControllers(bool focused, XrTime time) {
     const uint32_t losses = controllers_.focusLosses + (controllers_.focused ? 1 : 0);
     controllers_ = {};
     controllers_.focusLosses = losses;
-    inputHeld_ = true;
+    held_[0] = held_[1] = Held::Buttons;
     for (PointerFilter& f : pointFilters_) f.reset();
     return;
   }
-  bool held = false;
   for (int h = 0; h < 2; ++h) {
     HandState& hand = controllers_.hands[h];
     hand.controls = hand.pressed = 0;
@@ -253,24 +259,26 @@ void XrInput::updateControllers(bool focused, XrTime time) {
     if (hand.poseValid) {
       hand.aimPosition = toVec3(location.pose.position);
       hand.aimOrientation = toQuat(location.pose.orientation);
-      hand.pointDir = pointFilters_[h].update(aimDirection(hand), time * 1e-9);
+      const PointerFilter::Aim steady =
+          pointFilters_[h].update({hand.aimPosition, hand.aimOrientation}, time * 1e-9);
+      hand.steadyPosition = steady.position;
+      hand.steadyOrientation = steady.orientation;
+      hand.pointDir = aimDirection(steady.orientation);
     } else {
       pointFilters_[h].reset();
     }
-    held = held || hand.controls || std::abs(hand.stickX) > 0.15f || std::abs(hand.stickY) > 0.15f;
-  }
-  controllers_.focused = true;
-
-  // Back from the dashboard: what was held over it presses nothing here
-  // until all of it is let go, and no gesture starts from it.
-  if (!inputHeld_) return;
-  inputHeld_ = held;
-  if (!held) return;
-  for (HandState& hand : controllers_.hands) {
+    // Back from the dashboard: what the hand held over it presses nothing
+    // here until all of it is let go, and no gesture starts from it.
+    // A stick that never rests in the middle keeps only itself waiting.
+    if (held_[h] == Held::Buttons && !hand.controls) held_[h] = Held::Stick;
+    if (held_[h] == Held::Stick && std::abs(hand.stickX) <= 0.15f && std::abs(hand.stickY) <= 0.15f)
+      held_[h] = Held::No;
+    if (held_[h] != Held::No) hand.stickX = hand.stickY = 0;
+    if (held_[h] != Held::Buttons) continue;
     hand.select = hand.selectPressed = hand.grip = hand.gripPressed = false;
     hand.controls = hand.pressed = 0;
-    hand.stickX = hand.stickY = 0;
   }
+  controllers_.focused = true;
 }
 
 void XrInput::vibrate(int hand, float amplitude, double seconds, float frequency) {
@@ -320,6 +328,29 @@ void XrInput::pairedProfiles(std::string out[2]) const {
     pair = controllerLayout(frameControllerExtension_ ? ControllerType::Frame : ControllerType::Touch)
                .profile;
   for (int h = 0; h < 2; ++h) out[h] = handProfileNames_[h].empty() ? pair : handProfileNames_[h];
+}
+
+void XrInput::follow(bool asked, XrTime time) {
+  if (!asked) {
+    following_ = Following::No;
+    gaze_.valid = gaze_.tracked = false;
+    return;
+  }
+  const double before = gaze_.sampleSeconds;
+  updateGaze(time);
+  switch (following_) {
+    case Following::No:
+      following_ = Following::Starting;
+      followingSince_ = time;
+      break;
+    case Following::Starting: {
+      const double step = gaze_.sampleSeconds - before;
+      if ((step > 0 && step <= kFullRate) || time - followingSince_ > kLongestStart)
+        following_ = Following::Yes;
+      break;
+    }
+    case Following::Yes: break;
+  }
 }
 
 void XrInput::updateGaze(XrTime time) {

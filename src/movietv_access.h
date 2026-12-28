@@ -12,6 +12,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <set>
 
 // One saved account, across reconnects. Only workers take a title's
 // write lock. The frame thread can always stage the next checkpoint.
@@ -97,14 +98,17 @@ class MovieTvAccess : public std::enable_shared_from_this<MovieTvAccess> {
                                              std::shared_ptr<MovieTvAbout> about,
                                              std::weak_ptr<MovieTvAccess> source, MovieTvBrowse::Cancel cancel);
 
+  struct ReconnectHome {};
   struct Refresh {
     std::string item;
-    std::variant<std::monostate, MovieTvChange, MovieTvPlay, MovieTvReview> action;
+    std::variant<std::monostate, MovieTvChange, MovieTvPlay, MovieTvReview, ReconnectHome> action;
   };
   struct Fresh {
-    MovieTvUpdate update;
+    std::vector<MovieTvUpdate> updates;
     std::shared_ptr<const MovieTvHome> home;
+    std::optional<MovieTvError> error;
   };
+  std::set<std::string> reconnectShows_;  // only the serial refresh jobs use this
   std::mutex mutex_;
   MovieTvError failure_{MovieTvError::Reason::Unreachable};
   std::atomic<bool> failed_{false};
@@ -116,6 +120,7 @@ class MovieTvAccess : public std::enable_shared_from_this<MovieTvAccess> {
   std::unique_ptr<MovieTvJob<Reply>> refreshing_;
   void queue(Refresh refresh);
   Reply refresh(const Refresh& task, MovieTvBrowse::Cancel cancel);
+  Fresh reconnectHome(MovieTvBrowse::Cancel cancel);
   MovieTvResult<MovieTvDeletePlan> prepareDelete(const MovieTvDeleteTarget&, MovieTvBrowse::Cancel);
   Deleted erase(const MovieTvDeleteReview&, MovieTvBrowse::Cancel);
   void reload(MovieTvView::Connected& view, const Deleted& result);

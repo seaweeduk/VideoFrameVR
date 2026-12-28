@@ -11,11 +11,14 @@
 #include "viewpoint.h"
 #include "xmath.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
 
 class Menu;
+struct FocusInput;
+struct FocusOutput;
 
 // Where the messages in front of the eyes show, the hints' (hints.h) too:
 // this far in front of them, sized as at 1.5 m, about 16° down, out of the
@@ -82,7 +85,8 @@ class Notices {
     const char* passthrough = nullptr;  // why passthrough switched itself on (Passthrough::notice())
     const GestureInput* gestures = nullptr;
     const GestureInput::Host* gestureHost = nullptr;
-    // The flat screen's value the stick last changed, and when (ScreenControl::shown()).
+    // The movable screen being drawn and its last adjustment (ScreenControl::shown()).
+    const VideoDraw* movableScreen = nullptr;
     GestureValue screenShown = GestureValue::Count;
     double screenShownAt = -1e9;
     const PlaybackState* playback = nullptr;  // the video's length and chapters, for Scrub's ring
@@ -99,6 +103,12 @@ class Notices {
   // Drives put in or failing to mount say so (not one put in during setup,
   // which shows it as a card).
   void drivesChanged(const RemovableDrives::Change& change, bool setupRunning, double now);
+  // Each frame, before and after Autofocus::update: over a 3D picture that
+  // can be measured, messages that appear where none showed wait a few frames
+  // for what is behind them, then stay a little in front of it, no
+  // nearer than `nearest` meters, until all are gone. The menu goes first.
+  void measure(FocusInput& in, bool measurable);
+  void place(const FocusInput& in, const FocusOutput& out, float nearest);
   // Each frame, before addTo(): the messages that show.
   void update(Menu& menu, const Frame& frame);
   // Those shown this frame, the first lowest, from the messages' place up
@@ -114,6 +124,10 @@ class Notices {
   NoticeCanvas slots_[kSlots] = {NoticeCanvas(1), NoticeCanvas(1), NoticeCanvas(2), NoticeCanvas(2)};
   bool shown_[kSlots] = {};
   bool any_ = false;
+  bool showed_ = false;         // last frame, or waited to
+  std::optional<float> scale_;  // of the messages' place about the eyes; none: to be measured
+  double since_ = 0;            // since when they show
+  uint64_t depthId_ = 0;        // FocusInput::opening
   std::string driveText;
   NoticeIcon driveIcon = NoticeIcon::Drive;
   double driveShownUntil = 0;

@@ -3,7 +3,6 @@
 
 #include "movietv_subtitles.h"
 
-#include "file_util.h"
 #include "movietv_stream.h"
 
 extern "C" {
@@ -76,8 +75,7 @@ std::shared_ptr<MovieTvSubtitle> MovieTvSubtitle::create() {
 std::shared_ptr<const MovieTvSubtitle> MovieTvSubtitle::fromText(const std::string& text, const std::string& codec,
                                                                  const std::atomic<bool>& cancel) {
   const auto expected = format(codec);
-  if (cancel || expected.empty() || expected == "sup" || text.empty() || text.size() > textLimit ||
-      !validUtf8(text)) return {};
+  if (cancel || expected.empty() || expected == "sup" || text.empty() || text.size() > textLimit) return {};
   auto track = create();
   if (!track) return {};
   Body body{track->fd_, textLimit};
@@ -95,7 +93,7 @@ std::shared_ptr<const MovieTvSubtitle> MovieTvSubtitle::open(const MovieTvFile& 
   auto track = create();
   if (!track) return {};
   Body body{track->fd_, std::min<size_t>(budget.bytes, expected == "sup" ? 64u << 20 : textLimit)};
-  std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), curl_easy_cleanup);
+  const auto curl = server_http::handle();
   if (!curl) return {};
   curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, append);
   curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &body);

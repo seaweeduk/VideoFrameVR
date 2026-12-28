@@ -75,6 +75,7 @@ void RelayLink::start(const Frame& frame) {
   shared->refuse = frame.refuse;
   shared->setup = frame.setup;
   shared->sponsorBlock = frame.sponsorBlock;
+  shared->streamHeight = frame.streamHeight;
   std::thread worker([shared] {
     relay::runWorker(*shared);
     shared->finished = true;
@@ -169,6 +170,7 @@ void RelayLink::resetPeer() {
   told_ = {};
   seeking_ = false;
   opened_.reset();
+  chat_.clear();
   pending_.reset();
   issuer_.clear();
   line_.reset();
@@ -345,6 +347,12 @@ bool RelayLink::handle(const MenuCommand& c, const PlaybackSession& session) {
         }
       }
       break;
+    case MenuCommand::LockSources:
+      if (running) {
+        std::lock_guard lock(running->shared->mutex);
+        running->shared->forgetSearches = true;
+      }
+      break;
     case MenuCommand::PreferRelay:
       if (running) {
         std::lock_guard lock(running->shared->mutex);
@@ -449,6 +457,42 @@ std::optional<std::future<std::shared_ptr<const StreamQualities>>> RelayLink::re
   return request.reply.get_future();
 }
 
+void RelayLink::startChat() {
+  Running* running = std::get_if<Running>(&run_);
+  if (!running) return;
+  std::lock_guard lock(running->shared->mutex);
+  running->shared->chat = std::make_shared<Shared::Chat>(Shared::Chat{chat_, {}, {}});
+  running->shared->wakeWorker();
+}
+
+void RelayLink::stopChat() {
+  Running* running = std::get_if<Running>(&run_);
+  if (!running) return;
+  std::lock_guard lock(running->shared->mutex);
+  running->shared->chat.reset();
+  running->shared->wakeWorker();
+}
+
+void RelayLink::askPicture(const ChatPictureAsk& ask) {
+  Running* running = std::get_if<Running>(&run_);
+  if (!running) return;
+  std::lock_guard lock(running->shared->mutex);
+  if (!running->shared->chat) return;
+  auto& pictures = running->shared->chat->pictures;
+  const auto free = std::find(pictures.begin(), pictures.end(), std::nullopt);
+  if (free == pictures.end()) return;
+  *free = ask;
+  running->shared->wakeWorker();
+}
+
+RelayLink::ChatNews RelayLink::takeChat() {
+  Running* running = std::get_if<Running>(&run_);
+  if (!running) return {};
+  std::lock_guard lock(running->shared->mutex);
+  const auto& chat = running->shared->chat;
+  return chat ? std::exchange(chat->news, {}) : ChatNews{};
+}
+
 bool RelayLink::tell(const Frame& frame) {
   const PlaybackStatus& s = frame.status;
   static const std::string none;
@@ -459,10 +503,12 @@ bool RelayLink::tell(const Frame& frame) {
   const bool open = s.open && !foreign;
   // A refusal is told until another video opens; with nothing open, of the
   // video refused.
-  const bool echo = open && opened_ && s.tag == opened_->request && s.asked == opened_->path;
+  const bool ours = s.open && opened_ && s.tag == opened_->request && s.asked == opened_->path;
+  const bool echo = open && ours;
   bool changed = copy(r.path, open ? s.reportPath : none);
   changed |= copy(r.id, open && !issuer_.empty() && s.keyIssuer == issuer_ ? s.key : none);
   changed |= copy(r.title, open ? frame.title : refusal_ ? refusal_->title : none);
+  copy(chat_, ours && opened_->chat ? s.key : none);  // through a reconnect too
   changed |= copy(r.request, echo ? opened_->request : refusal_ && !open ? refusal_->request : none);
   const char* reason = refusal_ ? refusal_->reason.c_str()
                        : open && s.failure != PlaybackFailure::None ? failureCode(s.failure)
@@ -529,10 +575,13 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
       shared.settingsShown = frame.settingsShown;
       wake = true;
     }
-    wake |= shared.refuse != frame.refuse || shared.setup != frame.setup;
+    const auto updates = relay::RelayInstall::policy(frame, shared.updates);
+    wake |= shared.refuse != frame.refuse || shared.setup != frame.setup || shared.updates != updates;
+    shared.updates = updates;
     shared.refuse = frame.refuse;
     shared.setup = frame.setup;
     shared.sponsorBlock = frame.sponsorBlock;
+    shared.streamHeight = frame.streamHeight;
     if (shared.sources && (frame.refuse || (!frame.listsShown && !frame.settingsShown) || shared.switching)) {
       shared.sources.reset();
       wake = true;
@@ -616,6 +665,7 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
     } else {
       nextOpen_ = now + kOpenGap;
       opened_ = Asked{pending_->tag, pending_->path};
+      opened_->chat = pending_->chat;
       pending_->hardwareOnly = true;
       if (const auto& about = pending_->relayAbout) {
         opened_->source = about->source;

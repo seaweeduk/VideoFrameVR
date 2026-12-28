@@ -40,8 +40,7 @@ struct DiscFile {
 struct Track {
   enum Kind { Video, Audio, Subtitle } kind = Video;
   uint16_t pid = 0;
-  uint8_t coding = 0;  // the stream coding type (bd_stream_type_e)
-  std::string lang;    // ISO 639-2, e.g. "eng"; empty if not given
+  std::string lang;  // ISO 639-2, e.g. "eng"; empty if not given
 };
 
 // One play item of a playlist: a span of one clip.

@@ -68,12 +68,11 @@ MovieTvResult<std::vector<MovieTvShelf>> Client::search(
     auto reply = api.request(server, origin, path + params, cancel);
     if (auto* error = std::get_if<MovieTvError>(&reply)) return *error;
     const auto& data = std::get<server_json::json>(reply);
-    // Person search can report a zero total even with matching rows.
-    // This shelf is a single bounded result, never a paged list.
+    // People, and on Emby a short word, can report a zero total even with
+    // matching rows. This shelf is a single bounded result, never a paged list.
     const auto rows = data.find("Items");
     if (rows == data.end() || !rows->is_array() || rows->size() > size_t(limit))
       return MovieTvError{Reason::InvalidReply};
-    if (path != paths.people && !window(api, data, 0, limit)) return MovieTvError{Reason::InvalidReply};
     for (const auto& row : *rows) {
       auto parsed = api.item(row);
       if (auto* card = std::get_if<MovieTvItem>(&parsed)) {

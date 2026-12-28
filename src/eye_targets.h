@@ -18,6 +18,7 @@ struct EyeFrame;
 struct EyePass {
   bool plain;  // without a density map
   bool depth = false;
+  bool smooth = false;  // a room alone, with kRoomSamples
 };
 
 // The eye render passes (render pass 2, one subpass) and a framebuffer for every eye swapchain
@@ -48,7 +49,17 @@ class EyeTargets {
     return foveated_ ? sets_[depth].plain : sets_[depth].main;
   }
 
-  enum class Background { Clear, Mesh, Surround };
+  // On a PC a room can be drawn with four samples per pixel, in a pass of its
+  // own (Background::Smooth) before the eye's, which averages them.
+  static constexpr VkSampleCountFlagBits kRoomSamples = VK_SAMPLE_COUNT_4_BIT;
+  VkRenderPass smoothPass() const { return smoothPass_; }  // none on the Frame
+  // Before beginEye(). Makes that pass's images, or retires them once they
+  // aren't wanted. False: draw the room as usual.
+  bool prepareSmooth(bool wanted);
+  const GpuImage& smoothColour() const { return smoothColour_; }
+  const GpuImage& smoothDepth() const { return smoothDepth_; }
+
+  enum class Background { Clear, Mesh, Surround, Smooth };
   // Begins the pass with viewport and scissor on the image's render area.
   // Surround must overwrite that whole area: the pass can skip the clear.
   // If depth allocation failed the caller gets a colour-only pass and
@@ -65,6 +76,7 @@ class EyeTargets {
   bool prepareDepth();
   bool makeFramebuffers(bool depth);
   void retireFramebuffers();
+  void retireSmooth();
   bool prepareRates(const Foveation& foveation);
 
   struct RateImage {
@@ -88,6 +100,10 @@ class EyeTargets {
   } sets_[2];  // without and with depth
   VkRenderPass surround_ = VK_NULL_HANDLE;  // compatible with the foveated colour-only pass
   GpuImage depth_;  // transient, shared by both eyes and all frame slots
-  enum class Depth { Unused, Ready, Failed };
-  Depth depthState_ = Depth::Unused;
+  enum class Images { Unused, Ready, Failed };
+  Images depthState_ = Images::Unused;
+  VkRenderPass smoothPass_ = VK_NULL_HANDLE;
+  GpuImage smoothColour_, smoothDepth_;  // shared like depth_
+  VkFramebuffer smoothFramebuffer_ = VK_NULL_HANDLE;
+  Images smoothState_ = Images::Unused;
 };

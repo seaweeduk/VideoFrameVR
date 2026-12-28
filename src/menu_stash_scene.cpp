@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "menu_list_parts.h"
-#include "menu_parts.h"
 #include "menu_style.h"
 
 #include "menu_stash.h"
@@ -475,11 +474,11 @@ void StashPages::SceneDetails::addTags() {
   if (d.found.madeFor != foundFor) {
     d.found.madeFor = foundFor;
     d.found.tags.clear();
-    const std::string words = stashFold(edit.search);
+    const std::string words = searchFold(edit.search);
     for (int i = 0; i < static_cast<int>(allTags.size()); ++i) {
       bool match = words.empty();
       for (size_t n = 0; !match && n < allTags[i].names.size(); ++n)
-        match = stashFold(allTags[i].names[n]).find(words) != std::string::npos;
+        match = searchFold(allTags[i].names[n]).find(words) != std::string::npos;
       if (match) d.found.tags.push_back(i);
     }
     std::stable_sort(d.found.tags.begin(), d.found.tags.end(),
@@ -895,6 +894,7 @@ void StashPages::SceneDetails::similar() {
     b.byline = d.similar.scenes[k].second;  // why it is similar, in place of her name
     b.action = [&m, paths, path = location] {
       m.played_.list = paths;
+      m.dropHiddenPlayed();
       m.played_.at = path;
       MenuCommand cmd;
       cmd.type = MenuCommand::OpenFile;

@@ -72,7 +72,8 @@ static inline unsigned int pts_to_track(AVCodecContext *avctx, const int64_t pts
 // buffer of all the things we want preserved (including the original PTS)
 // indexed by the tracking no.
 static int64_t
-xlat_pts_pkt_in(AVCodecContext *const avctx, xlat_track_t *const x, const AVPacket *const avpkt)
+xlat_pts_pkt_in(AVCodecContext *const avctx, xlat_track_t *const x, const AVPacket *const avpkt,
+                const V4L2m2mTags *const tags)
 {
     int64_t track_pts;
 
@@ -89,34 +90,11 @@ xlat_pts_pkt_in(AVCodecContext *const avctx, xlat_track_t *const x, const AVPack
         .pts              = avpkt->pts,
         .dts              = avpkt->dts,
         .duration         = avpkt->duration,
-        .track_pts        = track_pts
+        .track_pts        = track_pts,
+        .tags             = *tags
     };
     return track_pts;
 }
-
-static int64_t
-xlat_pts_frame_in(AVCodecContext *const avctx, xlat_track_t *const x, const AVFrame *const frame)
-{
-    int64_t track_pts;
-
-    // Avoid 0
-    if (++x->track_no == 0)
-        x->track_no = 1;
-
-    track_pts = track_to_pts(avctx, x->track_no);
-
-    av_log(avctx, AV_LOG_TRACE, "In frame PTS=%" PRId64 ", track=%" PRId64 ", n=%u\n", frame->pts, track_pts, x->track_no);
-    x->track_els[x->track_no  % FF_V4L2_M2M_TRACK_SIZE] = (V4L2m2mTrackEl){
-        .discard          = 0,
-        .pending          = 1,
-        .pts              = frame->pts,
-        .dts              = AV_NOPTS_VALUE,
-        .duration         = frame->duration,
-        .track_pts        = track_pts
-    };
-    return track_pts;
-}
-
 
 // Returns -1 if we should discard the frame
 static int
@@ -139,6 +117,11 @@ xlat_pts_frame_out(AVCodecContext *const avctx,
         frame->pts              = t->pending ? t->pts : AV_NOPTS_VALUE;
         frame->pkt_dts          = t->dts;
         frame->duration         = t->duration;
+        frame->color_primaries  = t->tags.primaries;
+        frame->color_trc        = t->tags.trc;
+        frame->colorspace       = t->tags.matrix;
+        frame->color_range      = t->tags.range;
+        frame->sample_aspect_ratio = t->tags.sar;
 
         if (frame->pts != AV_NOPTS_VALUE)
             x->last_pts = frame->pts;
@@ -155,42 +138,6 @@ xlat_pts_frame_out(AVCodecContext *const avctx,
     return 0;
 }
 
-// Returns -1 if we should discard the frame
-static int
-xlat_pts_pkt_out(AVCodecContext *const avctx,
-             xlat_track_t * const x,
-             AVPacket *const pkt)
-{
-    unsigned int n = pts_to_track(avctx, pkt->pts) % FF_V4L2_M2M_TRACK_SIZE;
-    V4L2m2mTrackEl *const t = x->track_els + n;
-    if (pkt->pts == AV_NOPTS_VALUE || pkt->pts != t->track_pts)
-    {
-        av_log(avctx, pkt->pts == AV_NOPTS_VALUE ? AV_LOG_DEBUG : AV_LOG_WARNING,
-               "Pkt tracking failure: pts=%" PRId64 ", track[%d]=%" PRId64 "\n", pkt->pts, n, t->track_pts);
-        pkt->pts                = AV_NOPTS_VALUE;
-    }
-    else if (!t->discard)
-    {
-        pkt->pts                = t->pending ? t->pts : AV_NOPTS_VALUE;
-
-        if (pkt->pts != AV_NOPTS_VALUE)
-            x->last_pts = pkt->pts;
-        t->pending = 0;
-    }
-    else
-    {
-        av_log(avctx, AV_LOG_DEBUG, "Discard packet (flushed): pts=%" PRId64 ", track[%d]=%" PRId64 "\n", pkt->pts, n, t->track_pts);
-        return -1;
-    }
-
-    // * Would like something much better than this...xlat(offset + out_count)?
-    pkt->dts = pkt->pts;
-    av_log(avctx, AV_LOG_TRACE, "Out pkt PTS=%" PRId64 ", track=%"PRId64", n=%d\n",
-           pkt->pts, t->track_pts, n);
-    return 0;
-}
-
-
 static inline V4L2m2mContext *ctx_to_m2mctx(const V4L2Context *ctx)
 {
     return V4L2_TYPE_IS_OUTPUT(ctx->type) ?
@@ -201,24 +148,6 @@ static inline V4L2m2mContext *ctx_to_m2mctx(const V4L2Context *ctx)
 static inline AVCodecContext *logger(const V4L2Context *ctx)
 {
     return ctx_to_m2mctx(ctx)->avctx;
-}
-
-static AVRational v4l2_get_sar(V4L2Context *ctx)
-{
-    struct AVRational sar = { 0, 1 };
-    struct v4l2_cropcap cropcap;
-    int ret;
-
-    memset(&cropcap, 0, sizeof(cropcap));
-    cropcap.type = ctx->type;
-
-    ret = ioctl(ctx_to_m2mctx(ctx)->fd, VIDIOC_CROPCAP, &cropcap);
-    if (ret)
-        return sar;
-
-    sar.num = cropcap.pixelaspect.numerator;
-    sar.den = cropcap.pixelaspect.denominator;
-    return sar;
 }
 
 static inline int ctx_buffers_alloced(const V4L2Context * const ctx)
@@ -343,77 +272,6 @@ static int do_source_change(V4L2m2mContext * const s)
         return AVERROR(EINVAL);
     }
 
-    if (s->iris_startup) {
-        const struct v4l2_pix_format_mplane *p = &cap_fmt.fmt.pix_mp;
-        const struct v4l2_pix_format_mplane *pool = &s->iris_capture_format.fmt.pix_mp;
-        struct v4l2_format output = {.type = s->output.type};
-        struct v4l2_decoder_cmd cmd = {.cmd = V4L2_DEC_CMD_START};
-        struct v4l2_rect selection = {0};
-        if (!s->capture.streamon || !s->capture.actual_last ||
-            (s->iris_startup != IRIS_START_SOURCE_CHANGE &&
-             s->iris_startup != IRIS_START_FIRST_FRAME &&
-             s->iris_startup != IRIS_START_READY))
-            return AVERROR(EINVAL);
-        if (ioctl(s->fd, VIDIOC_G_FMT, &output) < 0)
-            return AVERROR(errno);
-        // The source change must describe the stream the capture buffers
-        // were sized and programmed for: the SPS's coded size, not the
-        // context's, which a conformance window crop makes smaller.
-        if (!s->iris_coded_width || output.fmt.pix_mp.width != s->iris_coded_width ||
-            output.fmt.pix_mp.height != s->iris_coded_height ||
-            (pool->pixelformat != v4l2_fourcc('Q','0','8','C') &&
-             pool->pixelformat != v4l2_fourcc('Q','1','0','C')) ||
-            p->pixelformat != pool->pixelformat || p->num_planes != 1 ||
-            pool->num_planes != 1 || p->width != pool->width ||
-            p->height != pool->height ||
-            p->plane_fmt[0].bytesperline != pool->plane_fmt[0].bytesperline ||
-            p->plane_fmt[0].sizeimage != pool->plane_fmt[0].sizeimage) {
-            av_log(avctx, AV_LOG_ERROR, "Iris staged startup: source change to %ux%u, capture %ux%u "
-                   "(%u bytes), doesn't match the expected %dx%d, capture %ux%u (%u bytes)\n",
-                   output.fmt.pix_mp.width, output.fmt.pix_mp.height, p->width, p->height,
-                   p->plane_fmt[0].sizeimage, s->iris_coded_width, s->iris_coded_height,
-                   pool->width, pool->height, pool->plane_fmt[0].sizeimage);
-            return AVERROR(EINVAL);
-        }
-        for (unsigned int i = 0; i < s->capture.num_buffers; ++i) {
-            const V4L2Buffer *buf = (V4L2Buffer *)s->capture.bufrefs[i]->data;
-            if (buf->num_planes != 1 ||
-                buf->plane_info[0].length < pool->plane_fmt[0].sizeimage) {
-                av_log(avctx, AV_LOG_ERROR, "Iris staged startup: a capture buffer is too small\n");
-                return AVERROR(EINVAL);
-            }
-        }
-        ret = get_default_selection(&s->capture, &selection);
-        if (ret < 0 || selection.left < 0 || selection.top < 0 ||
-            selection.width <= 0 || selection.height <= 0 ||
-            (uint64_t)selection.left + selection.width > pool->width ||
-            (uint64_t)selection.top + selection.height > pool->height) {
-            av_log(avctx, AV_LOG_ERROR, "Iris staged startup: crop %ux%u at %d,%d is outside capture %ux%u\n",
-                   selection.width, selection.height, selection.left, selection.top,
-                   pool->width, pool->height);
-            return AVERROR(EINVAL);
-        }
-        if (ioctl(s->fd, VIDIOC_DECODER_CMD, &cmd) < 0) {
-            const int err = AVERROR(errno);
-            av_log(avctx, AV_LOG_ERROR, "Iris source-change START failed with %u capture buffers: %s\n",
-                   s->capture.num_buffers, av_err2str(err));
-            return err;
-        }
-        s->capture.flag_last = s->capture.actual_last = s->capture.done = s->draining = 0;
-        s->capture.format = cap_fmt;
-        s->capture.selection = selection;
-        s->capture.sample_aspect_ratio = v4l2_get_sar(&s->capture);
-        ret = ff_set_dimensions(avctx, selection.width, selection.height);
-        if (ret < 0)
-            return ret;
-        if (s->iris_startup == IRIS_START_SOURCE_CHANGE) {
-            s->iris_startup = IRIS_START_FIRST_FRAME;
-            s->iris_startup_deadline = av_gettime_relative() + 2000000;
-            av_log(avctx, AV_LOG_WARNING, "Iris staged hardware startup kept %u full-size compressed capture buffers\n", s->capture.num_buffers);
-        }
-        return 1;
-    }
-
     get_default_selection(&s->capture, &s->capture.selection);
 
     reinit = ctx_resolution_changed(&s->capture, &cap_fmt);
@@ -432,11 +290,8 @@ static int do_source_change(V4L2m2mContext * const s)
         s->capture.selection = (struct v4l2_rect){.width = 1920, .height = 1080};
     }
 
-    s->capture.sample_aspect_ratio = v4l2_get_sar(&s->capture);
-
-    av_log(avctx, AV_LOG_DEBUG, "Source change: Fmt: %s, SAR: %d/%d, wxh %dx%d crop %dx%d @ %d,%d, reinit=%d\n",
+    av_log(avctx, AV_LOG_DEBUG, "Source change: Fmt: %s, wxh %dx%d crop %dx%d @ %d,%d, reinit=%d\n",
            av_fourcc2str(ff_v4l2_get_format_pixelformat(&cap_fmt)),
-           s->capture.sample_aspect_ratio.num, s->capture.sample_aspect_ratio.den,
            s->capture.width, s->capture.height,
            s->capture.selection.width, s->capture.selection.height,
            s->capture.selection.left, s->capture.selection.top, reinit);
@@ -499,26 +354,6 @@ static int v4l2_stop_decode(V4L2Context *ctx)
     return 0;
 }
 
-static int v4l2_stop_encode(V4L2Context *ctx)
-{
-    struct v4l2_encoder_cmd cmd = {
-        .cmd = V4L2_ENC_CMD_STOP,
-        .flags = 0,
-    };
-    int ret;
-
-    ret = ioctl(ctx_to_m2mctx(ctx)->fd, VIDIOC_ENCODER_CMD, &cmd);
-    if (ret) {
-        /* ENCODER_CMD is optional */
-        if (errno == ENOTTY)
-            return ff_v4l2_context_set_status(ctx, VIDIOC_STREAMOFF);
-        else
-            return AVERROR(errno);
-    }
-
-    return 0;
-}
-
 // DQ a buffer
 // Amalgamates all the various ways there are of signalling EOS/Event to
 // generate a consistant EPIPE.
@@ -558,7 +393,7 @@ dq_buf(V4L2Context * const ctx, V4L2Buffer ** const ppavbuf)
 
     while (ioctl(m->fd, VIDIOC_DQBUF, &buf) != 0) {
         const int err = errno;
-        if (ff_v4l2_iris_deadline(m) && av_gettime_relative() >= ff_v4l2_iris_deadline(m))
+        if (m->iris_seek_deadline && av_gettime_relative() >= m->iris_seek_deadline)
             return AVERROR(ETIMEDOUT);
         av_assert0(AVERROR(err) < 0);
         if (err != EINTR) {
@@ -635,14 +470,15 @@ get_event(V4L2m2mContext * const m)
 
     while (ioctl(m->fd, VIDIOC_DQEVENT, &evt) != 0) {
         const int rv = AVERROR(errno);
-        if (ff_v4l2_iris_deadline(m) && av_gettime_relative() >= ff_v4l2_iris_deadline(m))
+        if (m->iris_seek_deadline && av_gettime_relative() >= m->iris_seek_deadline)
             return AVERROR(ETIMEDOUT);
         if (rv == AVERROR(EINTR))
             continue;
-        // Iris reports ENOENT when no EOS event accompanies the drained
-        // capture queue's LAST buffer. It has already finished decoding.
+        // Iris before SteamOS 0.5.10 sends no EOS event: once the drained
+        // capture queue's LAST buffer is out, its ENOENT is the end.
         if (rv == AVERROR(EAGAIN) ||
-            (rv == AVERROR(ENOENT) && m->draining && m->capture.flag_last)) {
+            (rv == AVERROR(ENOENT) && !m->iris_reports_minimum &&
+             m->draining && m->capture.flag_last)) {
             av_log(avctx, AV_LOG_WARNING, "V4L2 failed to get expected event - assume EOS\n");
             return AVERROR_EOF;
         }
@@ -697,9 +533,8 @@ get_qbuf(V4L2Context * const ctx, V4L2Buffer ** const ppavbuf, const int timeout
         };
         int ret;
         int wait_ms = ff_v4l2_ctx_eos(ctx) ? 10 : timeout == -1 ? 3000 : timeout;
-        const int64_t deadline = ff_v4l2_iris_deadline(m);
-        if (deadline) {
-            const int64_t remaining = deadline - av_gettime_relative();
+        if (m->iris_seek_deadline) {
+            const int64_t remaining = m->iris_seek_deadline - av_gettime_relative();
             if (remaining <= 0)
                 return AVERROR(ETIMEDOUT);
             wait_ms = FFMIN(wait_ms, (remaining + 999) / 1000);
@@ -707,7 +542,7 @@ get_qbuf(V4L2Context * const ctx, V4L2Buffer ** const ppavbuf, const int timeout
 
         if (ctx->done) {
             av_log(avctx, AV_LOG_TRACE, "V4L2 %s already done\n", ctx->name);
-            return AVERROR_EOF;
+            return ctx->done < 0 ? ctx->done : AVERROR_EOF;
         }
 
         // If capture && timeout == -1 then also wait for rx buffer free
@@ -748,7 +583,7 @@ get_qbuf(V4L2Context * const ctx, V4L2Buffer ** const ppavbuf, const int timeout
                 av_log(avctx, AV_LOG_WARNING, "V4L2 %s poll event timeout\n", ctx->name);
                 ret = get_event(m);
                 if (ret < 0) {
-                    ctx->done = 1;
+                    ctx->done = ret;
                     return ret;
                 }
             }
@@ -763,7 +598,7 @@ get_qbuf(V4L2Context * const ctx, V4L2Buffer ** const ppavbuf, const int timeout
         if ((pfd.revents & poll_event) != 0) {
             ret = get_event(m);
             if (ret < 0) {
-                ctx->done = 1;
+                ctx->done = ret;
                 return ret;
             }
             continue;
@@ -1134,10 +969,6 @@ static int set_streamoff(AVCodecContext * const avctx, V4L2Context*const ctx)
     // Avoid doing anything if there is nothing we can do
     if (!has_bufs && !ctx->streamon)
         return 0;
-    // Nor for a queue that never streamed and holds no buffer (a decoder
-    // closed before its first packet): Iris refuses that with EBUSY.
-    if (!ctx->streamon && !atomic_load(&ctx->q_count))
-        return 0;
 
     if (has_bufs)
         ff_mutex_lock(&ctx->lock);
@@ -1178,35 +1009,6 @@ int ff_v4l2_context_set_status(V4L2Context* ctx, uint32_t cmd)
     return AVERROR_BUG;
 }
 
-int ff_v4l2_context_enqueue_frame(V4L2Context* ctx, const AVFrame* frame)
-{
-    V4L2m2mContext *const s = ctx_to_m2mctx(ctx);
-    AVCodecContext *const avctx = s->avctx;
-    int64_t track_ts;
-    V4L2Buffer* avbuf;
-    int ret;
-
-    if (!frame) {
-        ret = v4l2_stop_encode(ctx);
-        if (ret)
-            av_log(avctx, AV_LOG_ERROR, "%s stop_encode\n", ctx->name);
-        s->draining= 1;
-        return 0;
-    }
-
-    avbuf = v4l2_getfree_v4l2buf(ctx);
-    if (!avbuf)
-        return AVERROR(EAGAIN);
-
-    track_ts = xlat_pts_frame_in(avctx, &s->xlat, frame);
-
-    ret = ff_v4l2_buffer_avframe_to_buf(frame, avbuf, track_ts);
-    if (ret)
-        return ret;
-
-    return ff_v4l2_buffer_enqueue(avbuf);
-}
-
 int ff_v4l2_context_enqueue_packet(V4L2Context* ctx, const AVPacket* pkt,
                                    const void * extdata, size_t extlen)
 {
@@ -1229,7 +1031,7 @@ int ff_v4l2_context_enqueue_packet(V4L2Context* ctx, const AVPacket* pkt,
     if (!avbuf)
         return AVERROR(EAGAIN);
 
-    track_ts = xlat_pts_pkt_in(avctx, &s->xlat, pkt);
+    track_ts = xlat_pts_pkt_in(avctx, &s->xlat, pkt, &s->tags);
 
     ret = ff_v4l2_buffer_avpkt_to_buf_ext(pkt, avbuf, extdata, extlen, track_ts);
     if (ret == AVERROR(ENOMEM)) {
@@ -1268,23 +1070,6 @@ int ff_v4l2_context_dequeue_frame(V4L2Context* ctx, AVFrame* frame, int timeout)
     } while (1);
 
    return 0;
-}
-
-int ff_v4l2_context_dequeue_packet(V4L2Context* ctx, AVPacket* pkt, int timeout)
-{
-    V4L2m2mContext *s = ctx_to_m2mctx(ctx);
-    AVCodecContext *const avctx = s->avctx;
-    V4L2Buffer *avbuf;
-    int rv;
-
-    do {
-        if ((rv = get_qbuf(ctx, &avbuf, timeout)) != 0)
-            return rv == AVERROR(ENOSPC) ? AVERROR(EAGAIN) : rv;  // Caller not currently expecting ENOSPC
-        if ((rv = ff_v4l2_buffer_buf_to_avpkt(pkt, avbuf)) != 0)
-            return rv;
-    } while (xlat_pts_pkt_out(avctx, &s->xlat, pkt) != 0);
-
-    return 0;
 }
 
 // Return 0 terminated list of drm fourcc video formats for this context
@@ -1427,15 +1212,6 @@ static int create_buffers(V4L2Context* const ctx, const unsigned int req_buffers
     int spare = !V4L2_TYPE_IS_OUTPUT(ctx->type) && s->avctx &&
                       av_codec_is_decoder(s->avctx->codec) ?
                       ((const V4L2m2mPriv *)s->priv)->capture_spare : -1;
-    // A fixed count the staged start must still give, as it would unstaged.
-    unsigned int at_least = 0;
-    if (s->iris_startup && !V4L2_TYPE_IS_OUTPUT(ctx->type)) {
-        // The caller's spare already includes display/transfer retention.
-        // Cover the real SPS reference depth plus one working picture too.
-        if (spare < 0)
-            at_least = req_buffers;
-        spare = FFMAX(FFMAX(spare, 0), ff_v4l2_iris_staged_dpb(s) + 1);
-    }
 
     memset(&req, 0, sizeof(req));
     req.count = spare >= 0 ? 1 : req_buffers;
@@ -1448,7 +1224,7 @@ static int create_buffers(V4L2Context* const ctx, const unsigned int req_buffers
     // room (8K HEVC Main 10 with a minimum of 8 had none even at 8), so start
     // with one buffer and add the rest once streaming (VIDIOC_CREATE_BUFS
     // takes an exact count, VIDIOC_REQBUFS the driver's minimum).
-    if (spare >= 0 && s->iris_reports_minimum && !s->iris_startup) {
+    if (spare >= 0 && s->iris_reports_minimum) {
         struct v4l2_control minimum = {.id = V4L2_CID_MIN_BUFFERS_FOR_CAPTURE};
         struct v4l2_create_buffers create = {.count = 1, .memory = mem, .format = ctx->format};
         if (ioctl(s->fd, VIDIOC_G_CTRL, &minimum) < 0 || minimum.value < 1) {
@@ -1483,7 +1259,7 @@ static int create_buffers(V4L2Context* const ctx, const unsigned int req_buffers
         // Requested again at the full size: Iris raises VIDIOC_CREATE_BUFS
         // counts to its minimum too, and its stream then fails.
         const unsigned int needed = req.count;
-        const unsigned int required = FFMAX(needed + spare, at_least);
+        const unsigned int required = needed + spare;
         req.count = required;
         while ((ret = ioctl(s->fd, VIDIOC_REQBUFS, &req)) == -1) {
             if (errno != EINTR) {
@@ -1519,14 +1295,6 @@ static int create_buffers(V4L2Context* const ctx, const unsigned int req_buffers
         if (ret) {
             av_log(logger(ctx), AV_LOG_ERROR, "%s buffer[%d] initialization (%s)\n", ctx->name, i, av_err2str(ret));
             goto fail_release;
-        }
-        if (s->iris_startup && !V4L2_TYPE_IS_OUTPUT(ctx->type)) {
-            const V4L2Buffer *buf = (V4L2Buffer *)ctx->bufrefs[i]->data;
-            if (buf->num_planes != 1 ||
-                buf->plane_info[0].length < s->iris_capture_format.fmt.pix_mp.plane_fmt[0].sizeimage) {
-                ret = AVERROR(EINVAL);
-                goto fail_release;
-            }
         }
     }
 
@@ -1605,19 +1373,6 @@ int ff_v4l2_context_init(V4L2Context* ctx)
         ret = AVERROR(errno);
         av_log(logger(ctx), AV_LOG_ERROR, "%s VIDIOC_G_FMT failed: %s\n", ctx->name, av_err2str(ret));
         goto fail_unlock;
-    }
-
-    if (s->iris_startup && !V4L2_TYPE_IS_OUTPUT(ctx->type)) {
-        const struct v4l2_pix_format_mplane *p = &ctx->format.fmt.pix_mp;
-        const struct v4l2_pix_format_mplane *pool = &s->iris_capture_format.fmt.pix_mp;
-        if (p->pixelformat != pool->pixelformat || p->num_planes != 1 ||
-            pool->num_planes != 1 || p->field != pool->field ||
-            p->width != pool->width || p->height != pool->height ||
-            p->plane_fmt[0].bytesperline != pool->plane_fmt[0].bytesperline ||
-            p->plane_fmt[0].sizeimage != pool->plane_fmt[0].sizeimage) {
-            ret = AVERROR(EINVAL);
-            goto fail_unlock;
-        }
     }
 
     memset(&qctrl, 0, sizeof(qctrl));

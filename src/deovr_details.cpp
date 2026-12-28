@@ -159,7 +159,7 @@ std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const s
   if (r.path.empty()) return Unplayable{"failed", {}, title};
   if (auto preview = text(own, "preview"); link(preview)) {
     if (!choices) choices = std::make_shared<StreamQualities>(StreamQualities{{StreamSource{r.path}}});
-    choices->preview = std::move(preview);
+    choices->preview = {std::move(preview), std::chrono::steady_clock::now() + std::chrono::seconds(positive(own, "previewIn", 60))};
   }
   r.qualities = std::move(choices);
   r.title = title;
@@ -171,6 +171,7 @@ std::variant<OpenRequest, Unplayable> readDetails(std::string_view body, const s
   }
   if (const auto resume = own.find("resume"); resume != own.end() && resume->is_boolean()) r.resume = resume->get<bool>();
   r.live = live(details);
+  if (const auto chat = own.find("chat"); chat != own.end()) r.chat = *chat == 1;
   if (const auto fallback = own.find("audioFallback"); fallback != own.end())
     r.audioFallback = *fallback == true;
   if (!r.live) r.timeline = markers(own, sponsorBlock);

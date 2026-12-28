@@ -24,9 +24,9 @@
 // while what is over the picture (subtitles, messages, a menu at rest, the
 // controllers) is drawn as it was, and frame reuse could show the frame
 // before. The view and parallax use the eyes the runtime predicts for the
-// next frame, with one more step of the focus glide and the previous
-// overlays. That frame shows them as it would show any frame again
-// (FrameReuse::compare), or
+// next frame, or in a room a little further along (FrameReuse::roomLead),
+// with one more step of the focus glide and the previous overlays. That
+// frame shows them as it would show any frame again (FrameReuse::compare), or
 // draws its own if the head or the gaze moved too far meanwhile, or anything
 // else changed. Also for a frame the head's predicted turn or move, or the
 // gaze as it is now, would draw anyway, unless the picture's stereo
@@ -49,11 +49,11 @@ class DrawAhead {
   // Drawn ahead and submitted.
   void drawn(Cause cause);
   // Each frame's choice: Same if it showed the last drawn frame again, else
-  // why it drew its own (FrameReuse::Off if it drew none). Returns it, but
+  // why it drew its own (null frame if it cannot repeat). Returns it, but
   // Same for Gaze if `deferGaze` and the frame before didn't wait already: it
   // shows the last drawn frame once more, and the next frame is drawn ahead
   // with the gaze as it is then.
-  FrameReuse::Reason judged(FrameReuse::Reason reason, bool deferGaze);
+  FrameReuse::Reason judged(FrameReuse& reuse, const FrameReuse::Frame* frame, bool deferGaze);
   // --timing: frames drawn ahead and shown, and drawn ahead but drawn again,
   // since the last report, or in all.
   std::string report();
@@ -65,8 +65,9 @@ class DrawAhead {
   // preview, a loading photo, Show foveation), or drew its own as the hands or the
   // menu changed (Moving too); or else (Quiet); or a frame was drawn ahead
   // for the next one to show, for its picture or as the head or the gaze moved
-  // (Drawn...), or it waited for the gaze (Deferred).
-  enum class State { Moving, Quiet, DrawnForPicture, DrawnMoved, Deferred };
+  // (Drawn...), it waited for the gaze (Deferred), or the head is still
+  // moving after a predicted pose was rejected (Rejected).
+  enum class State { Moving, Quiet, DrawnForPicture, DrawnMoved, Deferred, Rejected };
   struct Counts {
     unsigned long long shown = 0, redrawn = 0;
     unsigned long long movedShown = 0, movedRedrawn = 0;

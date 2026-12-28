@@ -31,7 +31,6 @@ using Reason = MovieTvError::Reason;
 using Hls = MovieTvDelivery::Hls;
 constexpr size_t kMaxSegment = 32 * 1024 * 1024;
 constexpr unsigned kMissLimit = 4;
-constexpr auto kRetryFor = 25s;
 constexpr auto kRetryGap = 500ms;
 constexpr int kSocket = SOCK_NONBLOCK | SOCK_CLOEXEC;
 
@@ -160,7 +159,7 @@ struct Response {
   static size_t write(char* data, size_t size, size_t count, void* to) {
     auto& r = *static_cast<Response*>(to);
     if (r.state != State::Serving) return 0;
-    const auto n = stashAppend<kMaxSegment>(data, size, count, &r.body);
+    const auto n = server_http::append<kMaxSegment>(data, size, count, &r.body);
     // Both workers can download at once. mpv sees only the later burst
     // when a complete segment has passed validation.
     if (r.received) r.received->fetch_add(n, std::memory_order_relaxed);
@@ -195,6 +194,7 @@ class Bridge {
   server_http::Candidate at;
   std::string unverifiedHost;
   Vod vod;
+  const std::shared_ptr<PlayerLoad::SegmentRetry> retry = std::make_shared<PlayerLoad::SegmentRetry>();
 
   ~Bridge() {
     if (listener_ >= 0) close(listener_);
@@ -249,7 +249,7 @@ class Bridge {
     std::string discard;
     curl_easy_setopt(curl.get(), CURLOPT_CUSTOMREQUEST, "DELETE");
     curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT_MS, timeout);
-    curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, stashAppend<4096>);
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, server_http::append<4096>);
     curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &discard);
     server_http::perform(curl.get(), {at}, {stop, {}, [&] { return cancel.load(); }, unverifiedHost, false});
   }
@@ -348,7 +348,7 @@ class Bridge {
   // The demuxer skips a segment that fails. Wait out a short outage, then
   // end this input: playback fails where it is instead of jumping ahead.
   void segment(int fd, const std::string& path, const Range& requested) {
-    const auto until = Clock::now() + kRetryFor;
+    const auto until = Clock::now() + std::chrono::seconds(retry->seconds);
     for (;;) {
       Response r{state_, received_.get()};
       const auto code = transfer(path, requested, r);
@@ -357,6 +357,7 @@ class Bridge {
       wait(fd, POLLIN, again);
       if (Clock::now() < again) return;  // released, or the player hung up (it can have moved on)
       if (again > until) {
+        retry->expiredAt = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
         expire();
         return reply(fd, "502 Bad Gateway");
       }
@@ -460,7 +461,7 @@ MovieTvResult<MovieTvDelivery::Hls> prepareBridge(
   return Hls{std::move(path), std::get<StreamOutput>(output), std::move(lease), Hls::Scope::Part, 0,
              [weak = std::weak_ptr<Bridge>(bridge)](auto refused, auto received) {
                if (auto active = weak.lock()) active->activate(std::move(refused), std::move(received));
-             }};
+             }, bridge->retry};
 }
 
 }  // namespace mediabrowser

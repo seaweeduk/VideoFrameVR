@@ -111,9 +111,11 @@ class Smb : public Backend {
       for (uint32_t i = 0; status == Status::Ok && i < info.EntriesRead; ++i) {
         auto& share = info.Buffer->share_info_1[i];
         const std::string name = share.netname.utf8;
-        if ((share.type & 3) == SHARE_TYPE_DISKTREE && !name.empty() && name.back() != '$') {
+        const std::string folded = lowerCase(name);
+        if ((share.type & 3) == SHARE_TYPE_DISKTREE && !name.empty() && folded != "print$" && folded != "admin$") {
           hideInRunLog(name, "<smb-share>");
           entries.push_back({name, true});
+          entries.back().hidden = name.back() == '$';
         }
       }
       smb2_free_data(ctx_, reply);
@@ -564,7 +566,7 @@ class Smb : public Backend {
       s.broke(connectionLost(status, smb2_get_nterror(ctx)));
       return;
     } else {
-      s.retryUntil.reset();
+      s.lostSince.reset();
       b.filled += status;
       b.done = b.filled == b.bytes.size();
       // A server that answers with less than a block is never waited on for

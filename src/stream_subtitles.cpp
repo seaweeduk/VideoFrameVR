@@ -236,6 +236,7 @@ void StreamSwitch::searchResult(Search::Reply reply) {
       if (hit.hearingImpaired) title << "SDH · ";
       if (hit.fps > 0 && hit.fps <= 240) title << hit.fps << " fps · ";
       title << hit.name;
+      if (!hit.language.empty()) title << " (" << hit.language << ")";
       v.rows.push_back({std::to_string(++s.nextId), title.str(), hit.language, hit.codec, {}});
     }
     v.phase = Phase::Results;

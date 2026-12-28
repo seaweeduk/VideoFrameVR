@@ -15,6 +15,8 @@
 #include <thread>
 #include <variant>
 
+struct AVFrame;
+
 // Looks at a few keyframes of a video, once, on a worker thread with its own
 // demuxer, for one of four things. Never on the render loop. Main thread only.
 //
@@ -122,3 +124,8 @@ class VideoCheck {
   std::atomic<uint64_t> generation_{0};  // of the latest start(); a newer one cancels
   std::optional<Result> result_;  // finished, not taken yet
 };
+
+// A photo's format, unless one was chosen by hand: the guess from its name
+// and its upright size, but flat where that rests on the size alone and the
+// eyes in the decoded `frame` aren't alike.
+VideoFormat photoFormat(const std::string& path, const AVFrame* frame, int width, int height);

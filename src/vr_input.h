@@ -8,11 +8,9 @@
 #include <algorithm>
 #include <cmath>
 
-// Where a hand points as tracked, a unit vector. Pointing at things uses
-// HandState::pointDir, the same steadied.
-inline Vec3 aimDirection(const HandState& hand) {
-  return normalize(transformDir(rotation(hand.aimOrientation), {0.0f, 0.0f, -1.0f}));
-}
+// Where a hand's aim points, a unit vector. Pointing at things uses
+// HandState::pointDir, the steadied aim's.
+inline Vec3 aimDirection(Quat aim) { return normalize(transformDir(rotation(aim), {0.0f, 0.0f, -1.0f})); }
 
 // Fires once when an input goes down, then repeatedly while it stays down.
 class HoldRepeat {
@@ -66,7 +64,7 @@ inline float wristTwist(const Quat& from, const HandState& hand) {
   // The turn about the pointer (away from the user: positive about it is
   // clockwise as seen from behind).
   const Quat turn = hand.aimOrientation * conjugate(from);
-  const Vec3 pointer = aimDirection(hand);
+  const Vec3 pointer = aimDirection(hand.aimOrientation);
   const float along = turn.x * pointer.x + turn.y * pointer.y + turn.z * pointer.z;
   float degrees = 2.0f * std::atan2(along, turn.w) * 180.0f / 3.14159265f;
   if (degrees > 180.0f) degrees -= 360.0f;  // the short way round
@@ -103,7 +101,6 @@ class HeldSeek {
   };
 
   void setTap(double seconds) { tap_ = seconds; }
-  double tap() const { return tap_; }
 
   // back and forward: how far the input is pushed each way (0..1; a key 1).
   // least and most: how far the video goes back and on from where it is;

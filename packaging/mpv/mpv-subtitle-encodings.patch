@@ -1,0 +1,122 @@
+# Both architectures: reads subtitle files in old encodings. After mpv-mvc.patch.
+--- a/demux/demux_lavf.c
++++ b/demux/demux_lavf.c
+@@ -214,7 +214,7 @@
+     TEXTSUB("sami"), TEXTSUB("srt"), TEXTSUB("stl"), TEXTSUB("subviewer"),
+     TEXTSUB("subviewer1"), TEXTSUB("vplayer"), TEXTSUB("ass"),
+ 
+-    TEXTSUB_UTF8("webvtt"),
++    TEXTSUB("webvtt"),
+ 
+     // Useless non-sense, sometimes breaks MLP2 subreader.c fallback
+     BLACKLIST("tty"),
+--- a/misc/charset_conv.c
++++ b/misc/charset_conv.c
+@@ -37,6 +37,7 @@
+ #endif
+ 
+ #include "charset_conv.h"
++#include "ctype.h"
+ 
+ bool mp_charset_is_utf8(const char *user_cp)
+ {
+@@ -90,6 +91,77 @@
+     uchardet_delete(det);
+     return res;
+ }
++
++// What uchardet's answers stand for in subtitles, which are made on Windows.
++static const char *const subtitle_charsets[][2] = {
++    // Given for Western text, or for lack of anything better.
++    {"ISO-8859-1", "CP1252"},
++    {"ISO-8859-3", "CP1252"},
++    {"ISO-8859-4", "CP1252"},
++    {"ISO-8859-10", "CP1252"},
++    {"ISO-8859-15", "CP1252"},
++    {"IBM852", "CP1252"},
++    {"IBM865", "CP1252"},
++    {"MAC-CENTRALEUROPE", "CP1252"},
++    {"VISCII", "CP1252"},
++    {"UTF-8", "UTF-8-BROKEN"},
++    // Windows has these with more characters.
++    {"ISO-8859-6", "CP1256"},
++    {"ISO-8859-8", "CP1255"},
++    {"ISO-8859-9", "CP1254"},
++    {"ISO-8859-13", "CP1257"},
++    {"ISO-8859-16", "CP1250"},
++    {"MAC-CYRILLIC", "CP1251"},
++    {"TIS-620", "CP874"},
++    {"SHIFT_JIS", "CP932"},
++};
++
++static const char *subtitle_charset(void *talloc_ctx, struct mp_log *log, bstr buf)
++{
++    size_t ascii = 0, other = 0, utf8 = 0, broken = 0;
++    bool low = false; // has bytes 0x80-0x9F
++    for (size_t n = 0; n < buf.len; n++) {
++        unsigned char c = buf.start[n];
++        // Quotes, dashes and the like, the same in all Windows pages.
++        bool mark = c == 0x84 || c == 0x85 || (c >= 0x91 && c <= 0x97) ||
++                    c == 0xA0 || c == 0xAB || c == 0xBB;
++        ascii += mp_isalpha(c);
++        other += c >= 0x80 && !mark;
++        low |= c >= 0x80 && c < 0xA0;
++    }
++    for (bstr rest = buf; rest.len;) {
++        int r = bstr_decode_utf8(rest, &rest);
++        utf8 += r >= 0x80;
++        if (r < 0) {
++            broken++;
++            rest = bstr_cut(rest, 1);
++        }
++    }
++    // Nearly all letters are ASCII in English and Dutch, unknown to uchardet.
++    bool plain = other * 100 < ascii;
++    // By chance, text in another charset has few valid UTF-8 sequences.
++    if (utf8 && (plain || utf8 >= broken))
++        return "UTF-8-BROKEN";
++    if (plain)
++        return "CP1252";
++
++    const char *res = mp_uchardet(talloc_ctx, log, buf);
++    if (!res)
++        return NULL;
++    for (int n = 0; n < MP_ARRAY_SIZE(subtitle_charsets); n++) {
++        if (strcmp(res, subtitle_charsets[n][0]) == 0)
++            return subtitle_charsets[n][1];
++    }
++    // Neither has a use for bytes 0x80-0x9F.
++    if (low && strcmp(res, "ISO-8859-2") == 0)
++        return "CP1250";
++    if (low && strcmp(res, "BIG5") == 0)
++        return "BIG5-HKSCS";
++    // The accented capital alpha, 0xB6, is elsewhere on Windows.
++    if (strcmp(res, "ISO-8859-7") == 0 && !memchr(buf.start, 0xB6, buf.len))
++        return "CP1253";
++    return res;
++}
+ #endif
+ 
+ // Runs charset auto-detection on the input buffer, and returns the result.
+@@ -122,7 +194,7 @@
+     const char *res = NULL;
+     if (strcasecmp(user_cp, "auto") == 0) {
+ #if HAVE_UCHARDET
+-        res = mp_uchardet(talloc_ctx, log, buf);
++        res = subtitle_charset(talloc_ctx, log, buf);
+ #endif
+         if (!res) {
+             mp_verbose(log, "Charset auto-detection failed.\n");
+@@ -208,6 +280,12 @@
+                     if (ileft <= 10)
+                         break;
+                 }
++                // Leave out a broken character rather than give up the text.
++                if (errno == EILSEQ || errno == EINVAL) {
++                    ip++;
++                    ileft--;
++                    continue;
++                }
+                 if (flags & MP_ICONV_VERBOSE) {
+                     mp_err(log, "Error recoding text with codepage '%s'\n", cp);
+                 }

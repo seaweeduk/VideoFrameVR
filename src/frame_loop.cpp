@@ -6,6 +6,7 @@
 #include "app_lock.h"
 #include "autofocus.h"
 #include "button_jobs.h"
+#include "chat_tablet.h"
 #include "command_inbox.h"
 #include "control_socket.h"
 #include "controller_pass.h"
@@ -21,7 +22,6 @@
 #include "direct_video.h"
 #include "eye_targets.h"
 #include "file_util.h"
-#include "floor_centre.h"
 #include "focus_settings.h"
 #include "foveation.h"
 #include "frame_reuse.h"
@@ -38,6 +38,7 @@
 #include "notices.h"
 #include "offline.h"
 #include "options.h"
+#include "paired_controllers.h"
 #include "panel_fades.h"
 #include "passthrough.h"
 #include "picture_bars.h"
@@ -114,11 +115,13 @@ bool FrameLoop::runFrame() {
     // A command may have closed or replaced the picture chosen above (Stop
     // frees the video's images, a new file is loading): choose it again.
     choosePicture();
+    scene.floor = roomSeats.floor(xr.floor(), xr.floorMoves());
+    scene.seat = roomSeats.seat();
     sound.listen({session.flatVideo(), headValid, headPos, headRot, roomSeats.screen(), shownPart,
-                  roomSeats.environment(), roomSeats.seat(), xr.floor().origin.y,
+                  roomSeats.environment(), roomSeats.seat(), scene.floor.origin.y,
                   scene.environment != Environment::None}, running.video);
     haptics.send(xr.input(), settings.vibration);
-    showHints(input);
+    showHints(jobs);
     buildScene(hand, focusIn, focusOut);
   }
   if (!submitFrame()) return false;
@@ -171,12 +174,19 @@ bool FrameLoop::poll() {
   // What the remotes are told, before their commands run.
   const PlaybackStatus told = session.status();
   const bool refuse = menu.setupRunning() || appLock.locked();
-  deoRemote.update({settings.remoteControl, told, refuse, stash ? stash->catalog().get() : nullptr}, inbox);
-  relay.update({settings.relay, told, session.title(), refuse, player.decodes(),
+  deoRemote.update({settings.remoteControl, told, refuse,
+                    stash && !appLock.hides("stash") ? stash->catalog().get() : nullptr}, inbox);
+  // Hidden by the app lock, Relay is as if it were off.
+  relay.update({settings.relay && !appLock.hides("relay"), told, session.title(), refuse, player.decodes(),
                 panel.open && menu.relaySettingsShown(), panel.open && menu.relayShown(),
-                menu.setupRunning() && !appLock.locked(), settings.sponsorBlock.enabled}, inbox);
+                menu.setupRunning() && !appLock.locked(), settings.sponsorBlock.enabled, settings.streamHeight,
+                panel.open && !told.loading, settings.relayUpdates == RelayUpdates::Automatic}, inbox);
+  chatTablet.update({glfwGetTime(), told.position, player.positionKnown(), told.moving && !told.buffering,
+                     settings.controls.gives(paired.shownType(settings), Job::ChatPeek), chatPeeking,
+                     !refuse && xr.isVisible() && !player.asleep() && xr.userPresence() != Presence::TakenOff});
   // Pairing needed again: said once, unless Settings shows it.
-  if (std::string said = relay.takeSaid(); !said.empty() && !refuse && !(panel.open && menu.settingsShown()))
+  if (std::string said = relay.takeSaid(); !said.empty() && !refuse && !appLock.hides("relay") &&
+      !(panel.open && menu.settingsShown()))
     say(std::move(said));
   control.update(inbox, {session, player, panel.open, appLock.locked()});
   for (MenuCommand c; inbox.take(c);) execute(c);
@@ -187,7 +197,9 @@ bool FrameLoop::poll() {
   // among them.
   session.pollRecord(library.poll());
   movieTv.update();
-  if (auto error = movieTv.takeError()) say(movieTvErrorText(*error));
+  // A detail can be the address of a server that is hidden.
+  if (auto error = movieTv.takeError(); error && (error->detail.empty() || !appLock.hiding()))
+    say(movieTvErrorText(*error));
   if (auto result = movieTv.takeOpen(appLock.locked() || menu.setupRunning())) {
     if (const auto* error = std::get_if<MovieTvError>(&*result)) {
       say(movieTvErrorText(*error));
@@ -198,6 +210,9 @@ bool FrameLoop::poll() {
     }
   }
   if (stash) stash->poll();
+  // Stash's generated previews and transcodes are no videos of the pinned
+  // folders, also while the menu has no Stash (the app lock).
+  libraryIndex.setStash(stash ? stash->catalog() : nullptr);
   session.poll(appLock.locked());
 
   deletion.poll();
@@ -215,6 +230,9 @@ bool FrameLoop::poll() {
   if (RemovableDrives::Change change; drives.poll(change)) {
     menu.drivesChanged(change.removed);
     offline.drivesChanged();
+    change.added.erase(std::remove_if(change.added.begin(), change.added.end(),
+                                      [this](const auto& drive) { return appLock.hides(drive.mountPoint); }),
+                       change.added.end());
     notices.drivesChanged(change, menu.setupRunning(), glfwGetTime());
   }
   const PlaybackStatus status = session.status();
@@ -222,19 +240,16 @@ bool FrameLoop::poll() {
   libraryIndex.setVideoOpen(status.video);
   // ... and so does looking for Stash's folders.
   if (stash) stash->setVideoOpen(status.video);
-  // Downloads and new thumbnails wait while a video plays.
-  const bool videoPlaying = status.video && !status.paused;
-  // A paused seek needs bandwidth until its picture arrives. A sleeping
-  // player can hold a seek until wake without reading anything.
-  offline.setPlaying(videoPlaying || (status.video && status.seeking && !player.asleep()));
-  thumbnailer.setPlaying(videoPlaying);
+  // Opening and seeking need bandwidth even when paused, unless asleep.
+  offline.setPlaying(status.playing || (status.video && (status.loading || status.seeking) && !player.asleep()));
+  thumbnailer.setPlaying(status.video && !status.paused);
   std::vector<Offline::Download> downloaded;
-  offline.poll(downloaded);
+  if (offline.poll(downloaded)) appLock.hideDownloads();
   // Stash is asked whether it answers while a scene may play from its stream.
   offline.watchStash(stash && stash->catalog() &&
                      (stash->catalog()->stats().streamed > 0 || !offline.downServers().empty()));
   for (const Offline::Download& d : downloaded) library.addCopy(d.path, d.oshash, d.size, d.mtime);
-  passthrough.poll(autoPassthroughOn);
+  passthrough.poll(autoPassthroughOn, player.checkMayRead());
 
   subtitles.update(running.format, shownPart);  // the last iteration's: choosePicture is to come
   running.applyPassthroughToggle(passthroughAvailable, passthrough);
@@ -273,6 +288,7 @@ bool FrameLoop::startFrame() {
   // iteration is shown from this headset frame on.
   player.showRendered();
   drawFrameAhead();
+  chatTablet.showPage();
   // Frame's Q10C conversion is asynchronous GPU work, independent of the
   // head pose. Submit it before the runtime wait so it can finish while
   // SteamVR paces the frame, rather than consuming the eye-render deadline.
@@ -294,6 +310,7 @@ bool FrameLoop::startFrame() {
     pipelinePeriod = xr.displayPeriod();
     player.setPipelined(true, pipelinePeriod);
   }
+  if (!kStandaloneHeadset) player.trackDisplay(xr.displayTime(), xr.displayPeriod());
   // Emptied, keeping its overlay list's storage: no allocation per frame.
   scene.clear = ClearMode::Dark;
   scene.environment = Environment::None;
@@ -324,18 +341,11 @@ void FrameLoop::trackHead() {
   frame = headFrame(headRot);
   menuAt = menuFrame(headRot, settings.menuTilt);
   if (recentering.update(now)) haptics.pulse(-1, 0.3f, 0.020);  // the menu's countdown is over
-  floorCentre.update(xr.floorMoves());
   if (!headValid) return;
-  // Locked, a recenter only turns the view and brings the PIN's page: the
-  // paused video's viewpoint stays as it is saved.
-  std::optional<Recentering::Due> due = recentering.take(menu.setupRunning());
-  // Asked for, not the anchor set at start or as setup ends: the floor
-  // stays the runtime's until then.
-  const bool asked = due == Recentering::Due::Recenter;
-  if (due && appLock.locked()) due = Recentering::Due::Anchor;
-  if (asked) floorCentre.recentred(headPos, yawFromQuat(headRot));
-  if (due) {
-    if (*due == Recentering::Due::Recenter) {
+  if (const auto due = recentering.take(menu.setupRunning())) {
+    const bool asked = *due == Recentering::Due::Recenter;
+    // Bring the PIN page without changing the paused video's saved viewpoint.
+    if (asked && !appLock.locked()) {
       if (!running.video.viewpoint.centered())
         notices.viewpointChanged(now);  // "Centered": it did go back
       running.video.viewpoint = {};
@@ -343,15 +353,12 @@ void FrameLoop::trackHead() {
       // bring back a remembered origin after an explicit recenter.
       running.storeVideoSoon(VideoSettings::kViewpoint);
     }
-    roomSeats.anchor(headPos, yawFromQuat(headRot));
-    if (!roomSeats.active() || !asked) {
-      running.screen.anchorPosition = headPos;
-      running.screen.anchorRotation = frame;
-      running.screen.turn = 0.0f;
-    }
+    roomSeats.anchor(headPos, yawFromQuat(headRot), asked, xr.floorMoves());
+    running.recenter(headPos, frame, roomSeats.active() && asked);
+    chatTablet.recentred(headPos, frame);
     turnDrag.restart();  // a drag goes on from here, without catching up first
-    // The menu comes along, in front of what is ahead now.
-    if (panel.open) menuDepth.place({headPos, menuAt, now});
+    // The menu comes along, in front of what is ahead now; as setup ends, it stays in setup's place.
+    if (panel.open && (asked || !panelFades.replacingSetup())) menuDepth.place({headPos, menuAt, now});
   }
 }
 
@@ -413,22 +420,21 @@ bool FrameLoop::submitFrame() {
     shown.eyes = shown.eyeCount > 0 ? &xr.eye(0) : nullptr;
     shown.targets = xr.eyeTargetsVersion();
     shown.mapsKnown = !foveation.active() || xr.appDensityMaps();
-    shown.maps = foveation.mapsVersion();
+    shown.maps = foveation.drawn() ? foveation.mapsVersion() : 0;
     for (int i = 0; i < 2; ++i) {
       shown.mapOffset[i] = foveation.offset(i);
       shown.sharp[i] = foveation.sharpSize(i);
     }
     shown.uploads = uploader.needsFrame();
     shownCanvases = uploader.canvasesGone();
-    const FrameReuse::Reason reason =
-        ahead.judged(roomBlank || opts.xrTest || !xr.canShowAgain() ? FrameReuse::Off : frameReuse.compare(shown),
-                     pipelineVideo && headFree());
+    const bool canRepeat = !roomBlank && !opts.xrTest && xr.canShowAgain();
+    const auto reason = ahead.judged(frameReuse, canRepeat ? &shown : nullptr, pipelineVideo && headFree());
     shownAgain = reason == FrameReuse::Same;
     ++framesBy[reason];
     if (shownAgain) timer.lap(FrameTimer::Fence);
     else drawn = drawEyes(shown);
   } else {
-    ahead.judged(FrameReuse::Off, false);
+    ahead.judged(frameReuse, nullptr, false);
   }
   gpu.collect();
   if (drawn && roomBlank) passthrough.blankSubmitted();
@@ -466,7 +472,8 @@ bool FrameLoop::submitFrame() {
 // A frame slot, the eye images, recorded and submitted with the mirror's
 // copy; true if submitted. `frame` is what they show, for frame reuse.
 bool FrameLoop::drawEyes(const FrameReuse::Frame& frame) {
-  GpuContext::FrameSlot* slot = gpu.beginFrame();
+  const bool fewLayers = !hasRoom(scene.environment);
+  GpuContext::FrameSlot* slot = gpu.beginFrame(fewLayers);
   timer.lap(FrameTimer::Fence);
   if (!slot) return false;
   SceneRenderer::GpuTimes gpuTimes;
@@ -541,6 +548,7 @@ void FrameLoop::drawFrameAhead() {
   if (!scene.onPicture.empty() && scene.video->screen.mountWidth > 0 && !(scene.video->shown == next))
     return;
   updateFoveation();  // the gaze as it is now, with the eyes it was corrected for
+  const EyeMatrices previous[] = {xr.eye(0), xr.eye(1)};
   const std::optional<double> displayTime = xr.locateAhead();
   if (!displayTime) return;
   FrameReuse::Frame frame = shown;
@@ -553,10 +561,12 @@ void FrameLoop::drawFrameAhead() {
   }
   const std::optional<DrawAhead::Cause> cause =
       DrawAhead::cause(in, in.due ? FrameReuse::Picture : frameReuse.compare(frame));
+  const float lead = in.headFree ? frameReuse.roomLead(frame, previous, xr.displayPeriod(), cause.has_value()) : 0;
   if (!cause) {
     xr.cancelAhead();
     return;
   }
+  if (lead > 0) xr.advanceViews(previous, lead);
   predictCorrection(*scene.video);
   scene.video->texture = picture;
   scene.video->shown = next;

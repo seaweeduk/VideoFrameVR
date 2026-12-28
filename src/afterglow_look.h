@@ -13,8 +13,6 @@ class AfterglowLook {
   // Each frame; `picture`: a picture is open on the flat screen. `now`:
   // seconds.
   void update(bool picture, double now);
-  // Straight to the room with nothing open (Afterglow not shown).
-  void reset();
 
   float room() const { return room_; }  // 1 with nothing open, 0 with a picture
 

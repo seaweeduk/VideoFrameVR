@@ -39,8 +39,8 @@
                               ctx->hwdec.pix_fmt == AV_PIX_FMT_DRM_PRIME;
          if (((high_depth || main10) && !direct_main10) || non_420) {
 @@ -876,7 +879,8 @@ static void init_avctx(struct mp_filter
-         if (direct_main10)
-             ctx->prefer_v4l2_ubwc = true;
+             return;
+         }
          q08c = ctx->hwdec_opts->v4l2_q08c &&
 -               (lavc_codec->id == AV_CODEC_ID_HEVC || lavc_codec->id == AV_CODEC_ID_H264) &&
 +               (lavc_codec->id == AV_CODEC_ID_HEVC || lavc_codec->id == AV_CODEC_ID_H264 ||

@@ -67,6 +67,7 @@ enum PointerFlag : uint32_t {
   kPointerBeam = 2,
   kPointerRing = 4,
   kPointerStar = 8,
+  kPointerTreehouse = 16,
 };
 struct PointerPush {
   using vec4 = float[4];
@@ -145,7 +146,7 @@ class SceneRenderer {
   void frameAbandoned();
   // The screen light's latest copy of the blurred picture the GPU has
   // finished, for RoomColour (each loop, drawn or not).
-  const ScreenLight::Readback& screenLightReadback() {
+  const ImageReadback::Pixels& screenLightReadback() {
     screenLight_.collect();
     return screenLight_.readback();
   }
@@ -165,6 +166,7 @@ class SceneRenderer {
   bool createAuroraNoise();
   void drawRoom(VkCommandBuffer cmd, EyePass pass, const EyeMatrices& eye, int eyeIndex,
                 const FrameScene& scene, const VkRect2D& hole, double time);
+  void averageRoom(VkCommandBuffer cmd);  // of EyeTargets::Background::Smooth, into the eye
   // The draws' `plain`: recording a pass without a density map (EyeTargets),
   // which takes the pipelines made for it (Pipelines::get).
   // Both in `area` except `hole` (drawn over by an opaque screen).
@@ -196,12 +198,11 @@ class SceneRenderer {
   // A surround draw's own pipeline (a common mode's or the colour key's), if
   // it has one, and all HDR draws. Null selects a general SDR pipeline.
   VkPipeline surroundPipeline(const VideoDraw& video, Pipelines::SurroundSource source,
-                              const SurroundPush& p, float sharpen, bool maskFirst,
-                              bool plain, bool hdr) const;
-  // pointer: FrameScene::pointer.
+                              const EyeData& eye, const SurroundPush& p, float sharpen,
+                              bool maskFirst, bool plain, bool hdr) const;
   void drawOverlays(VkCommandBuffer cmd, EyePass pass, const EyeData& eye,
                     const EyeMatrices& matrices, const std::vector<OverlayDraw>& items,
-                    const float pointer[4]);
+                    const FrameScene& scene);
   void drawPanel(VkCommandBuffer cmd, const PanelItem& panel);
   // Before the eye passes: the controllers' image (ControllerPass), in the
   // menu's light and the picture's (ViewLight). `video`: the picture, if any.
@@ -235,6 +236,11 @@ class SceneRenderer {
   ViewLight viewLight_;
   ScreenLight screenLight_;
   PictureGlow glow_;
+  // The last reflection in the boards while the house lights come back up.
+  struct {
+    const Texture* light = nullptr;
+    float width = 0, height = 0;
+  } deckReflection_;
   uint64_t unsharedMasks_ = 0;  // masks made of images without a publication to tell apart
   GpuImage skyImage_;
   Texture sky_;

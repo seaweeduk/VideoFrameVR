@@ -25,6 +25,7 @@ class ScreenSurface;
 // What one frame shows of it (Surroundings fills it in).
 struct AfterglowScene {
   double seconds = 0;  // the drift's clock, and the glow's (PictureGlow)
+  double pictureSince = 0;  // when the open picture first showed, wherever that was
   float room = 1;  // the room's own light: 1 with nothing open, 0 with a picture
   // With a picture open the light lies behind the screen: its bearing from
   // the person, x and z.

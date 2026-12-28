@@ -36,10 +36,11 @@ constexpr double kLeft = kit::kPanelInset + kit::kSpace, kRight = kW - kLeft;
 constexpr double kTextLeft = kit::kPanelInset + kit::kSpaceWide;
 constexpr double kTitleY = kTextLeft, kTitleH = 52, kLineY = kTitleY + kTitleH + kit::kSpaceTight;
 constexpr int kTitleSize = 40, kLineSize = kit::kRowSize;
-constexpr double kTop = 184;  // under the head's two lines
+constexpr double kTop = 160;  // under the head's two lines
 constexpr double kFooterH = kit::kDialogButtonH;
 constexpr double kFooterY = kH - kLeft - kFooterH;
 constexpr double kBottom = kFooterY - kit::kSpaceEdge;  // the step's parts end over the footer
+constexpr double kTypingBottom = kKeyboardY - kit::kSpace;  // ... or, typing, over the keyboard
 constexpr double kButtonPad = 24;                       // a footer button's text from its ends
 }  // namespace setup
 
@@ -55,6 +56,7 @@ struct SetupFolders {
   };
   std::vector<Place> places;  // as laid out
   std::string shown;          // the place shown (its root); empty: Add a computer
+  std::string tree;           // the folder shown within it, or the place itself
   double networkY = 0;        // "Network" over the computers, as laid out
   // What the box beside them shows (SetupPages::pane()): Add a computer's
   // form, a computer's sign-in, "Connecting …" to it, or its tree.
@@ -76,7 +78,7 @@ struct SetupFolders {
   };
   struct Listed {
     std::vector<setup_places::Folder::Sub> folders;
-    int videos = 0;
+    int videos = 0, hiddenVideos = 0;
   };
   struct Failed {
     remote::Status status;
@@ -103,6 +105,8 @@ struct SetupFolders {
   };
   std::vector<Row> rows;
   double height = 0;  // all of them
+  bool hidden = false;  // the folders open hold hidden items, shown or left out
+  double titleRight = 0;  // where the place's name ends, before the button for them and the count
   // Tree scrolling by the stick or dragging, in layout pixels; its box.
   double scroll = 0, scrollMax = 0;
   double drawnScroll = -1;     // ... as the texture has it, -1 not yet drawn
@@ -147,6 +151,8 @@ struct SetupControls {
 };
 
 struct SetupMenu {
+  // The panel. Its page outlives setup, for the menu to fade in over (Menu::endSetup()).
+  std::unique_ptr<CairoCanvas> canvas = std::make_unique<CairoCanvas>();
   enum class Step { Welcome, Controls, Media, Folders };
   Step step = Step::Welcome;
   bool controller = false;  // one is tracked
@@ -158,7 +164,6 @@ struct SetupMenu {
   bool searched = false;
   size_t nearbyPage = 0, addedPage = 0;
   size_t editorFirst = 0;  // buttons below this index are behind the server editor
-  CairoCanvas canvas;       // the panel, and its keyboard under it
   // Parts to draw again (the keyboard's keys, a field typed into), in
   // layout pixels; the whole of it with Menu::dirty_.
   struct Box {
@@ -167,10 +172,8 @@ struct SetupMenu {
   std::vector<Box> damage;
   // A whole page is drawn into the canvas's spare image a band of rows a
   // frame, the one before shown until it is done: the next band's first row
-  // (-1 when none), and the rows it draws. The rows the image shown has (the
-  // keyboard's too while typing).
-  int row = -1, rowsEnd = 0;
-  int rowsShown = kSetupHeight;
+  // (-1 when none).
+  int row = -1;
   CairoCanvas arrow, label, hint, mirror;  // Menu::SetupCue
   bool cuesDrawn = false;   // ... in the language shown
   // Welcome's intro's layers (Menu::setupIntroPiece()), drawn once before
@@ -198,7 +201,7 @@ struct Menu::Impl::SetupPages {
   // clicks), or draws the parts damaged.
   static void redraw(Impl& m);
   // The next band of a whole page, every frame until it is shown: 128 rows,
-  // 2–6 ms on the Steam Frame, where all of it took 25.
+  // as the browser's (Menu::drawBand()).
   static void drawBand(Impl& m, int rows = 128);
   static void drawCues(Impl& m);
   // Every frame: Add folders' drives and listings, server sign-in.
@@ -233,12 +236,13 @@ struct Menu::Impl::SetupPages {
   static void loadControls(Impl& m);
   static bool lit(const SetupControls::Label& label, uint32_t held);
   // A one-line hint as a pill centred in w × h: each glyph (SteamVR's
-  // image, else a ring with its letter, else the trigger's icon; nothing
-  // without either), then the line.
+  // image, else a ring with its letter, else the icon) and its label, then
+  // the line.
   struct PillGlyph {
     cairo_surface_t* image = nullptr;
     std::string letter;
-    bool trigger = false;
+    Icon icon = Icon::None;
+    const char* label = nullptr;  // after it
   };
   static void drawPill(Impl& m, cairo_t* cr, double w, double h, const std::vector<PillGlyph>& glyphs,
                        const std::string& line);
@@ -253,8 +257,7 @@ struct Menu::Impl::SetupPages {
   static void layoutStep(Impl& m);
   static void setStep(Impl& m, SetupMenu::Step step);
   // The step's title and what to do.
-  static void drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line,
-                       double width = 1100);
+  static void drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line);
   class Media;
   static void layoutMedia(Impl& m);
   static void drawEditor(Impl& m, cairo_t* cr);
@@ -276,7 +279,6 @@ struct Menu::Impl::SetupPages {
   // SteamVR's glyph `name` centred at cx, cy (kGlyph units); false if it
   // has none.
   static bool drawGlyph(Impl& m, cairo_t* cr, const std::string& name, double cx, double cy);
-  static void drawKeyboardPanel(Impl& m, cairo_t* cr);
   // Add folders (menu_setup_folders.cpp; its pane's forms, menu_setup_network.cpp).
   static void startFolders(Impl& m);
   static void layoutFolders(Impl& m);
@@ -317,15 +319,14 @@ struct Menu::Impl::SetupPages {
   // Shared by the pages.
   static Menu::Impl::Button& add(Impl& m, Menu::Impl::Button b, double x, double y, double w, double h);
   // The footer (a dialog's buttons, on the panel's bottom edge): at its left
-  // `left`, bare (Back, Set up later) unless `raised` (Add more folders); the
-  // step's actions from the right, the last rightmost, filled if it is the
-  // one to take (Action::primary).
+  // `left`, bare (Back, Set up later); the step's actions from the right, the
+  // last rightmost, filled if it is the one to take (Action::primary).
   static void addFooter(Impl& m, const Menu::Impl::Action& left, Menu::Impl::Icon icon,
-                        const std::vector<Menu::Impl::Action>& actions, bool raised = false);
+                        const std::vector<Menu::Impl::Action>& actions);
   // Back, for the footer's left.
   static Menu::Impl::Action back(Impl& m, std::function<MenuCommand()> action);
   static void addLater(Impl& m);
-  // A footer button's width.
-  static double footerWidth(Impl& m, const std::string& label, bool icon = false);
+  // Where the step's parts end: over the footer, or the keyboard in its place.
+  static double bottom(const Impl& m) { return m.setupTyping() ? setup::kTypingBottom : setup::kBottom; }
 };
 using SetupPages = Menu::Impl::SetupPages;  // as its own files name it

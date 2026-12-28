@@ -119,6 +119,21 @@ inline Mat4 rotation(Quat q) {
   return r;
 }
 
+inline Quat quatFromRotation(const Mat4& r) {
+  const auto m = [&](int row, int column) { return r.m[column * 4 + row]; };
+  const float trace = m(0, 0) + m(1, 1) + m(2, 2);
+  if (trace > 0) return normalize(Quat{m(2, 1) - m(1, 2), m(0, 2) - m(2, 0), m(1, 0) - m(0, 1), 1 + trace});
+  // Near half a turn, from the largest part.
+  int i = m(1, 1) > m(0, 0) ? 1 : 0;
+  if (m(2, 2) > m(i, i)) i = 2;
+  const int j = (i + 1) % 3, k = (i + 2) % 3;
+  float q[3];
+  q[i] = 1 + m(i, i) - m(j, j) - m(k, k);
+  q[j] = m(j, i) + m(i, j);
+  q[k] = m(k, i) + m(i, k);
+  return normalize(Quat{q[0], q[1], q[2], m(k, j) - m(j, k)});
+}
+
 // Inverse of a pure rotation matrix.
 inline Mat4 transposedRotation(const Mat4& r) {
   Mat4 t;

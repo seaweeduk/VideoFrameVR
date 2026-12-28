@@ -18,6 +18,11 @@ LaunchDialogs::Steps LaunchDialogs::update(const Frame& f) {
     steps.showLibraryWarning = true;
     return steps;
   }
+  if (steamosNotice_ && free) {
+    steamosNotice_ = false;
+    steps.showUpdateSteamos = true;
+    return steps;
+  }
   // Never over playback: offered as the menu opens.
   if (offer_ == Offer::NotOffered && f.menuOpened && free && f.updateAvailable) {
     offer_ = Offer::Offered;

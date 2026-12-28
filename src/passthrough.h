@@ -48,14 +48,16 @@ class Passthrough {
   // A video opens (`stream`: a link): it settles again, without the last
   // one's checks and notice.
   void videoChanged(bool stream);
-  // Automatic passthrough or Key green switched: for the video playing too.
+  // Automatic passthrough or Key green switched, or the projection corrected:
+  // for the video playing too.
   void resettle() { passthroughSettled = false; }
   // Each frame. Once the video's size (so its format) and its settings are
   // known (`ready`): passthrough for a video made for it, and the checks it
   // needs. `autoPassthroughOn`: the setting, where the room can show.
   void settle(bool autoPassthroughOn, bool ready);
-  // Each frame: a check that is due starts, and one that finished is kept.
-  void poll(bool autoPassthroughOn);
+  // Each frame: a check that is due starts once it may read the file
+  // (VideoPlayer::checkMayRead()), and one that finished is kept.
+  void poll(bool autoPassthroughOn, bool checkMayRead);
   // Passthrough switched by hand (it is already switched).
   void switchedByHand();
   // MaskProbe found the playing video's second layer.
@@ -96,10 +98,10 @@ class Passthrough {
  private:
   void passthroughByItself(AutoPassthrough why);
   void readRoom();
-  // The video's checks, started at `at`: the green screen check (once per
-  // video), or the mask layer check, which replaces one due or running.
-  void askGreenCheck(double at);
-  void askLayerCheck(double at);
+  // The video's checks: the green screen check (once per video), or the mask
+  // layer check, which replaces one due or running.
+  void askGreenCheck();
+  void askLayerCheck();
 
   Settings& settings;
   Library& library;
@@ -120,12 +122,7 @@ class Passthrough {
   // replaced by the mask layer check). It is asked for once per video.
   enum class GreenCheck { NotAsked, Waiting, Over };
   GreenCheck greenCheck = GreenCheck::NotAsked;
-  // The check to start, a moment after the video opens; none once started.
-  struct DueCheck {
-    VideoCheck::Kind kind;
-    double at;  // glfwGetTime()
-  };
-  std::optional<DueCheck> dueCheck;
+  std::optional<VideoCheck::Kind> dueCheck;  // the check to start; none once started
   std::set<std::string> layersSeen;  // videos whose mask's second layer MaskProbe found
   const char* passthroughWhy = nullptr;  // the notice's first line
   double passthroughShownUntil = 0;

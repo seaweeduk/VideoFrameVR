@@ -148,6 +148,8 @@ void Menu::Impl::RelaySettingsLayout::list(Group& group) {
         working || stopping ? Lamp::Busy : s.onDevice ? Lamp::Ok : Lamp::None, actions);
     if ((working || failed) && !s.progress.empty() && m.shortened(s.progress, 23, 380, 1))
       group.note(s.progress, true);
+    if (r.active() && !r.bundled)
+      group.toggle(t.autoUpdate, m.view_.relayAutoUpdate, command(MenuCommand::ToggleRelayUpdates));
   }
   const auto& pcs = s.saved;
   devices.saved = std::min(devices.saved, pcs.empty() ? 0 : (pcs.size() - 1) / kPage);
@@ -250,7 +252,7 @@ void Menu::Impl::RelaySettingsLayout::sources(Group& group) {
 void Menu::Impl::RelaySettingsLayout::layout(M::PageLayout& page) {
   state.marks.clear();
   state.rules.clear();
-  page.pageSwitch(t.enable, m.view_.relay, command(MenuCommand::ToggleRelay), named(t.hint, t.name));
+  page.pageSwitch(t.enable, m.view_.relay, command(MenuCommand::ToggleRelay), t.hint);
   if (m.settingsPages_.panel == SettingsPanel::SponsorBlock) {
     if (m.view_.relay && !s.confirmStop) return m.layoutSponsorBlock(page);
     m.settingsPages_.panel = SettingsPanel::Sections;
@@ -262,7 +264,7 @@ void Menu::Impl::RelaySettingsLayout::layout(M::PageLayout& page) {
   group.room(28);
   m.groups_.back().titleH = 84;
   if (!m.view_.relay) {
-    group.note(named(t.hint, t.name));
+    group.note(t.hint);
     return;
   }
   if (s.confirmStop) {

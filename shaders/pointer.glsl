@@ -9,6 +9,7 @@ const uint kPointerDot = 1u;
 const uint kPointerBeam = 2u;
 const uint kPointerRing = 4u;
 const uint kPointerStar = 8u;
+const uint kPointerTreehouse = 16u;  // depth as in treehouse.vert
 
 struct PointerDraw {
 #include "abi/pointer_draw.inc"

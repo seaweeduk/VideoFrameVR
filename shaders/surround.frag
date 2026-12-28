@@ -35,13 +35,13 @@
 // otherwise a common mode, which samples the full-size level with one tap.
 // 0: 180 or 360, 1: fisheye, 2: either cubemap; 3 (the COLOUR_KEY build): 180,
 // 360 or fisheye. 4: opaque 180 alone, one tap from a Q08C or TP10 frame.
-// 5: as 4, at least 1000 texels per eye along both axes, stereo correction on.
-// 6: as 5 for fisheye.
+// 5: as 4, at least 1000 texels per eye along both axes, stereo correction on
+// with the eye inside the focus sphere. 6: as 5 for fisheye.
 layout(constant_id = 0) const int kProjection = -1;
-const bool kCorrectedFront = kProjection == 5;
+const bool kFront = kProjection == 4;
 const bool kCorrectedFish = kProjection == 6;
-const bool kFront = kProjection == 4 || kCorrectedFront;
-#define TP10_FRONT (kFront || kCorrectedFish)
+const bool kCorrected = kProjection == 5 || kCorrectedFish;
+#define TP10_FRONT (kFront || kCorrected)
 #include "surround.glsl"
 #include "projection.glsl"
 
@@ -256,6 +256,38 @@ vec2 surroundUv(vec3 dir, int projection, out bool inside) {
   return pictureUv(dir, projection, pc.draw.params.x, inside);
 }
 
+// Angles from their cosines, divided by their sines: angle = sine *
+// angleOverSine(cosine). Good for angles up to 110 degrees.
+vec2 angleOverSine(vec2 c) {
+  vec2 a = 0.239213139 - 0.05909881 * c;
+  a = -0.450652838 + a * c;
+  a = 0.583921552 + a * c;
+  a = -0.670106173 + a * c;
+  a = 0.785865426 + a * c;
+  a = -0.999967277 + a * c;
+  return 1.57079399 + a * c;
+}
+
+// The corrected modes' direction as the picture maps it, right and up from its
+// middle in radians, and whether there is a picture there.
+vec2 correctedAngles(EyeData e, out bool visible) {
+  // As main()'s stereo correction, in units of the sphere's radius: from
+  // inside it the ray meets the sphere at a unit vector.
+  vec3 eye = (e.viewer.xyz - e.camera.xyz) / e.viewer.w;
+  float a = dot(vRay, vRay), b = dot(eye, vRay);
+  vec3 dir = eye + vRay * ((sqrt(b * b + a * (1.0 - dot(eye, eye))) - b) / a);
+  if (kCorrectedFish) {
+    visible = -dir.z >= cos(0.5 * pc.draw.params.x);
+    return dir.xy * angleOverSine(vec2(-dir.z));
+  }
+  // Latitude's cosine is the distance from the axis through the poles.
+  // Longitude's sine and cosine are x and -z over it. 1e-30: for the poles.
+  visible = dir.z <= 0.0;
+  float square = dir.x * dir.x + (dir.z * dir.z + 1e-30);
+  float inverse = inversesqrt(square);
+  return vec2(dir.x * inverse, dir.y) * angleOverSine(vec2(abs(dir.z), square) * inverse);
+}
+
 void main() {
   EyeData e = currentEye();
   uint flags = pc.draw.mode.y;
@@ -274,7 +306,7 @@ void main() {
   // distance's radius around this eye's source camera. Both the ray origin
   // and the resulting lookup direction are relative to that camera. A
   // common mode computes it always and selects it rather than branching.
-  bool correct = kCorrectedFront || kCorrectedFish || ((flags & kCorrect) != 0u && e.viewer.w > 0.0);
+  bool correct = (flags & kCorrect) != 0u && e.viewer.w > 0.0;
   if (kCommon || correct) {
     vec3 viewer = e.viewer.xyz - e.camera.xyz;
     float along = dot(viewer, dir);
@@ -282,11 +314,16 @@ void main() {
     vec3 corrected = normalize(viewer + dir * (sqrt(max(reach, 0.0)) - along));
     dir = correct ? corrected : dir;
   }
-  if (kFront || kCorrectedFish) {
+  if (kFront || kCorrected) {
     bool visible;
     vec2 uv;
-    if (kCorrectedFish) {
-      uv = fisheyeUv(dir, pc.draw.params.x, visible);
+    if (kCorrected) {
+      // 0..1 across what the margin leaves of the picture.
+      const float margin = 0.0005, inner = 1.0 - 2.0 * margin;
+      vec2 span = vec2(inner, -inner) * (kCorrectedFish ? pc.draw.params.x : PI);
+      uv = clamp(0.5 + correctedAngles(e, visible) / span, 0.0, 1.0);
+      eyeOffset += margin * eyeScale;
+      eyeScale *= inner;
     } else {
       // Only the front hemisphere has a picture. There the longitude
       // needs no quadrant correction. Keep the horizon itself (z = 0).
@@ -300,9 +337,11 @@ void main() {
       return;
     }
 #endif
-    vec2 margin = vec2(0.0005);
-    if (kProjection == 4) margin = max(margin, 0.5 / (videoSize(tex, chromaTex) * eyeScale));
-    vec3 color = tap(eyeOffset + clamp(uv, margin, 1.0 - margin) * eyeScale);
+    if (kFront) {
+      vec2 margin = max(vec2(0.0005), 0.5 / (videoSize(tex, chromaTex) * eyeScale));
+      uv = clamp(uv, margin, 1.0 - margin);
+    }
+    vec3 color = tap(eyeOffset + uv * eyeScale);
 #ifdef TP10
     // The early return above slows the banded lookup on the Frame.
     color = visible ? color : vec3(0.0);

@@ -25,13 +25,12 @@ class MenuDepth {
 
   // Where the menu is asked for: in front of `head` along `orientation`
   // (menuFrame) as `now` saw them; `move` false: where it last was (the head
-  // not tracked). `button`: by the menu button (the hints).
+  // not tracked).
   struct Ask {
     Vec3 head;
     Mat4 orientation;
     double now = 0;
     bool move = true;
-    bool button = false;
   };
   // Opens the menu there, or moves it there if it is open: from update(),
   // once the picture behind it is measured (a frame or two) or at once if
@@ -46,13 +45,14 @@ class MenuDepth {
   // menu waiting to be placed, if the picture can be (`estimator`:
   // Autofocus::available()). Forgotten if the menu opened or closed meanwhile.
   void request(FocusInput& in, bool estimator);
+  // Whether the picture can be, and is to be (Settings::menuDepth).
+  bool measurable(const FocusInput& in, bool estimator) const;
 
   // After it: the settings and the focus's distances for this frame's
   // placings, and the menu waiting placed once measured or waited for long
   // enough. What was placed this frame, if anything.
   struct Placed {
     bool opened = false;  // the menu was closed
-    bool button = false;  // Ask::button
     double waited = 0;    // seconds since it was asked for
   };
   std::optional<Placed> update(const FocusInput& in, const FocusOutput& out);

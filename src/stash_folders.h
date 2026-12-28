@@ -59,13 +59,11 @@ class StashFolderFinder {
     int jobs = 0, done = 0;
   };
   std::optional<Progress> progress() const;
-  // The last search's results, one per job in order.
-  const std::vector<Result>& found() const { return found_; }
-  // ... for one of Stash's folders; none found (or not looked for): empty.
+  // The last search's results for one of Stash's folders; none found (or not looked for): empty.
   const std::vector<Mapping>& foundFor(const std::string& folder) const;
 
  private:
   struct State;
-  std::vector<Result> found_;
+  std::vector<Result> found_;  // one per job, in order
   StashWorker<State> state_;  // last: stopped and waited for first
 };

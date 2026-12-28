@@ -11,16 +11,12 @@
 // in the same time, eased where it is read.
 class TheatreLook {
  public:
-  // Each frame; `wanted`: a flat picture shows in SteamVR's look. `now`:
-  // seconds.
+  // Each frame; `wanted`: a picture is open. `now`: seconds.
   void update(bool wanted, double now);
-  // Straight to the ordinary look (SteamVR's look not shown).
-  void reset();
 
   float brightness() const { return brightness_; }  // B: 1 ordinary, 0 theatre
   // The picture's share of the room's colours, 0 to 1, eased.
   float content() const;
-  bool off() const { return phase_ == Phase::Off; }
 
  private:
   // Ordinary; turning to the theatre look; in it; turning back.

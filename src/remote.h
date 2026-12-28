@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <atomic>
 #include <cstdint>
 #include <future>
 #include <memory>
@@ -13,6 +12,7 @@
 
 struct mpv_handle;
 struct mpv_stream_cb_info;
+struct StreamHealth;
 
 // Files on other computers, browsed and read in the app without an OS
 // mount, on the desktop and the Steam Frame: SMB2/3 shares (smb.cpp,
@@ -88,13 +88,14 @@ struct Entry {
   uint64_t size = 0;
   int64_t modified = 0;  // seconds since 1970
   bool link = false;     // SFTP: a link to it, as what it points to
+  bool hidden = false;   // SMB: a share whose name ends in "$"
   DirectoryStamp stamp;  // SMB directories; unknown on other backends
 };
 struct Listing {
   Status status = Status::Offline;
   std::vector<Entry> entries;
 };
-// smb://host: its shares (as folders; hidden "$" shares left out).
+// smb://host: its shares (as folders; print$ and ADMIN$ left out).
 // Any other locator: that folder's entries.
 Status list(const std::string& folder, std::vector<Entry>& entries);
 // A background listing on the same connection. Its future never blocks when
@@ -128,13 +129,12 @@ class File {
 };
 
 // A file read from `offset` to its end (an offline download): two 1 MiB
-// blocks in flight, as playback's, but only while no video plays from the
-// server. Reconnects as playback does.
+// blocks in flight, as playback's, but only while playback has none on the
+// way from the server. Reconnects as playback does.
 class Reader {
  public:
   static std::unique_ptr<Reader> open(const std::string& locator, uint64_t offset, Status& status);
   ~Reader();
-  uint64_t size() const;
   // The next bytes, up to `count`; 0 at the end, -1 on error or once cancelled.
   int64_t read(void* out, uint64_t count);
   void cancel();  // any thread: a read waiting returns -1
@@ -181,12 +181,12 @@ void setName(const std::string& root, const std::string& name);
 // mpv: registers the stream protocols for locators on this instance (call
 // once after mpv_initialize), and the URL to load a locator with.
 // background: seek previews share the single background-request budget.
-// failed: optional read-error flag, kept alive until mpv is destroyed.
-void addTo(mpv_handle* mpv, bool background = false, std::atomic<bool>* failed = nullptr);
+// health: optional, kept alive until mpv is destroyed.
+void addTo(mpv_handle* mpv, bool background = false, StreamHealth* health = nullptr);
 std::string mpvUrl(const std::string& locator, bool background = false);
 // Opens `locator` as those protocols do, for a protocol of mpv's that
 // serves parts of it (disc images, bluray.h). False if it can't be opened.
-bool openMpvStream(const std::string& locator, bool background, std::atomic<bool>* failed,
+bool openMpvStream(const std::string& locator, bool background, StreamHealth* health,
                    mpv_stream_cb_info* info);
 
 }  // namespace remote

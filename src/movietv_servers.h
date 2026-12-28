@@ -5,6 +5,8 @@
 
 #include "library.h"
 #include "movietv.h"
+#include "movietv_job.h"
+#include "movietv_playback.h"
 #include "open_request.h"
 
 #include <memory>
@@ -23,6 +25,9 @@ class MovieTvServers {
   ~MovieTvServers();
   void update();
   bool opening() const;
+  // A downloaded title reached by stepping through its folder. An episode
+  // too goes on through the folder, not its season.
+  std::unique_ptr<MovieTvJob<MovieTvPlayback::Neighbor>> openCopy(const MovieTvPlay& play);
   void shutdown();
   std::shared_ptr<const StreamPreferences> preferences(const std::string& id) const;
   SkipMode skipMode(const std::string& server, TitleSegment::Kind kind) const;

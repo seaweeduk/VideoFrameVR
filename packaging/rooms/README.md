@@ -24,6 +24,22 @@ Snow Lodge (`lodge.room`) has five seats on and before the porch of a cabin,
 facing a 12 × 6.75 m screen in a snowy clearing. Most of its materials come from
 Poly Haven and ambientCG too, under CC0. It has shaders of its own.
 
+Space station (`station.room`) has three seats in a cabin above the Earth, facing
+a 3.9 m wide screen in front of the window. The cabin is original VideoFrameVR
+artwork. The Earth is made from NASA's public domain imagery: Suomi NPP VIIRS
+corrected reflectance from [GIBS](https://gibs.earthdata.nasa.gov/)
+and [Black Marble 2016](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg)
+by Joshua Stevens, NASA Earth Observatory. It has shaders of its own.
+
+Treehouse (`treehouse.room`) has a seat on the deck (`nest`) and a bed
+in the hut (`bed`), facing a 10.73 × 6.036 m screen. All of it is original
+VideoFrameVR artwork. It has shaders of its own. Both seats share the
+vertices and one atlas with daylight and film views. Its `VRR5` export
+ends with `BED1`, the bed's index count and indices, then a hidden-triangle
+mask per seat (deck first, low bit first), their combined byte count and
+`HID1`. Run `compress-room` on that export. It puts the additional index
+list and both masks in a second mesh frame before the `VRP1` atlas.
+
 ## Export a room
 
 1. Work in metres. Centre the default seat at X = 0. Set each seat's
@@ -90,7 +106,7 @@ Poly Haven and ambientCG too, under CC0. It has shaders of its own.
    ]
    ```
 
-4. Run `python3 packaging/rooms/pack.py path/to/name` to make `name.room`.
+4. Run `python3 packaging/rooms/pack.py path/to/name` to make `path/to/name.room`.
    The packer joins position and UV indices, sets the image origin to the
    top left and bounds the space around each seat for frame reuse. Split
    large diagonal faces if their bounding boxes reach the eyes.
@@ -100,14 +116,35 @@ Poly Haven and ambientCG too, under CC0. It has shaders of its own.
    or a full cushion depth away is too far from its chair, so the pointer
    skips that destination. Check that every seat can be reached and left,
    including via intermediate seats, and repack after moving furniture or
-   changing the seat list. The `VRR4` file stores these
+   changing the seat list. The file stores these
    ring positions after the seats, one row per viewer in seat order.
    Drive-in uses the cushion for the two rings inside the centre car and
    a higher sightline over the doors when pointing in from outside.
-5. Add the packed file to `room_files` in `CMakeLists.txt`, embed it with
+5. Compress the atlas and pack the room. This writes the file the app reads:
+
+   ```sh
+   g++ -std=c++17 -O3 -ffp-contract=off -fopenmp packaging/rooms/compress.cpp \
+     packaging/rooms/storage.cpp src/room_storage.cpp -lzstd -lz -o /tmp/compress-room &&
+     /tmp/compress-room path/to/name.room packaging/rooms/name.room
+   ```
+
+   Start later edits from the file from step 4. The compressor also accepts an older
+   `VRR5` file with an existing BC7 atlas and skips encoding in that case.
+   It prints the sizes and checks every vertex, index and BC7 block against
+   the app's reader before writing a `VRP1` file. To verify the result
+   without overwriting it, use the same compiler and zstd version (1.6.0
+   for the current files):
+
+   ```sh
+   /tmp/compress-room --check path/to/name.room packaging/rooms/name.room
+   ```
+6. Add the compressed file to `room_files` in `CMakeLists.txt`, embed it with
    `EMBED_ROOM` in `src/room_asset.cpp` and register it in `roomAsset`.
    Give it a `RoomScreen`: width, height, distance down -Z,
    elevation and curve. The screen is centred on X = 0. Size the backing
    to cover the full mount and check both bottom corners from every seat.
    Append its stable name to `environment.h` and its display
-   name to the environment strings. The build needs only the packed asset.
+   name to the environment strings. The build needs only the compressed file.
+   Add its 804 × 452 JPEG to `cards/` and its entry to `src/room_asset.cpp`.
+   The previews and their screen illustrations are original VideoFrameVR
+   artwork, GPL-3.0-only.

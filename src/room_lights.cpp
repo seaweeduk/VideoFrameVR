@@ -23,13 +23,15 @@ const std::array<uint16_t, 256> kLinear = [] {
 }();
 }
 
+float RoomLightPush::raised() const { return std::clamp((house - kDarkHouse) / (1 - kDarkHouse), 0.f, 1.f); }
+
 // The unused fourth components of the end zones drive two light circuits.
 // By default the second one is always on. In a staged room, spots go
 // down first and the low lights linger, leaving a little path light.
 void RoomLightPush::setCircuits(bool staged) {
   float spots = house, accents = 1;
   if (staged) {
-    const float t = std::clamp((house - kDarkHouse) / (1 - kDarkHouse), 0.f, 1.f);
+    const float t = raised();
     spots = kDarkHouse + (1 - kDarkHouse) * t * t;
     constexpr float path = 0.0275f;
     accents = path + (1 - path) * t * (2 - t);
@@ -67,13 +69,14 @@ void RoomLights::change(Mode mode, double now) {
       break;
     case Mode::Playing:
       target_.house = RoomLightPush::kDarkHouse;
-      // Entering a room mid-film has no opening cue. Resume keeps its
+      // Without an opening cue the film already shows. Resume keeps its
       // gentler transition, with the film already moving.
       duration_ = mode_ == Mode::House ? 0 : 1.0 + 3.0 * from_;
       break;
     case Mode::Paused:
       // Pausing early in the fade shouldn't turn the lights down further.
-      target_.house = mode_ == Mode::Playing ? std::max(from_, 0.28f) : 0.28f;
+      target_.house = RoomLightPush::kPausedHouse;
+      if (mode_ == Mode::Playing) target_.house = std::max(from_, target_.house);
       duration_ = 1.5;
       break;
   }

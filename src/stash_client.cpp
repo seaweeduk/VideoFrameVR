@@ -10,7 +10,6 @@
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdarg>
@@ -560,7 +559,7 @@ bool StashClient::signIn(const std::string& user, const std::string& password, s
   std::string body;
   char message[CURL_ERROR_SIZE] = "";
   curl_easy_setopt(curl, CURLOPT_COOKIEFILE, "");  // the session cookie, for the requests after
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<>);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<>);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
   curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, kConnectSeconds);

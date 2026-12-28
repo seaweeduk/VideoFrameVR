@@ -77,7 +77,6 @@ class GestureInput {
   }
 
   bool active() const { return held_.has_value(); }
-  int hand() const { return held_ ? held_->hand : -1; }  // -1 = none
   bool changing() const { return held_ && std::holds_alternative<Changing>(held_->phase); }
   // The one under way (a default one while none is).
   const Gesture& gesture() const;

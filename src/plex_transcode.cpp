@@ -132,12 +132,11 @@ const DecodeLimits::Video* encodeRoute(const DecodeLimits& limits, std::string_v
 }
 
 std::optional<Error> prepareHls(Attempt& attempt, const StreamRequest& request) {
-  const auto& part = attempt.version.parts[attempt.part];
   auto& plan = attempt.plan;
   if (plan.subtitle && plan.subtitle->external && plan.subtitle->reference.empty())
     return Error{Reason::TrackUnavailable};
   if (attempt.burn()) {
-    if (selected(part, Type::Subtitle) != plan.subtitle) return Error{Reason::TrackUnavailable};
+    if (!plan.subtitle->selected && !request.subtitleChosen) return Error{Reason::TrackUnavailable};
     plan.route = Route::Encode;
   }
   // MPEG-TS video copy is a different constraint from local file support.
@@ -314,8 +313,8 @@ MovieTvResult<HlsDecision> checkVideo(const json& row, const Attempt& attempt, c
   }
   const auto& v = attempt.version;
   const int width = integer(row, "width"), height = integer(row, "height");
-  if (!width || !height || (v.width && width > v.width) || (v.height && height > v.height) ||
-      (attempt.limits && !canPlayVideo(*attempt.limits, video, width, height))) return Error{attempt.failure()};
+  if (!width || !height || (attempt.limits && !canPlayVideo(*attempt.limits, video, width, height)))
+    return Error{attempt.failure()};
   if (!attempt.encode()) {
     if ((!attempt.codec().empty() && attempt.codec() != "unknown" && video.codec != attempt.codec()) ||
         (v.width && width != v.width) || (v.height && height != v.height) ||
@@ -406,12 +405,15 @@ MovieTvResult<MovieTvDelivery> negotiate(const MovieTvServer& server, const Movi
   Attempt attempt{version, media, index, std::get<StreamPlan>(std::move(planned)), decodes.limits.get()};
   auto& plan = attempt.plan;
   MovieTvDelivery result{std::get<MovieTvFile>(std::move(file)), {}, std::move(plan.qualities)};
+  // The same item and version for every part and quality: Plex keeps one position for the title.
+  PlaybackReporter::Input watched{title.item.id, version.id, {}, streamPartSpan(version, index)};
   if (plan.route == Route::Original) {
     if (auto error = direct(server, origin, result.file, media, index, part.id, cancel)) {
       if ((request.originalOnly || version.mvc) && error->reason == Reason::NoDirectPlay)
         return Error{Reason::OriginalRequired};
       return *error;
     }
+    result.target = std::make_shared<const PlaybackReporter::Input>(std::move(watched));
     return result;
   }
   if (!cleanup) return Error{Reason::Unreachable};
@@ -423,11 +425,12 @@ MovieTvResult<MovieTvDelivery> negotiate(const MovieTvServer& server, const Movi
     if (!input.tunnel) return Error{Reason::RouteUnsupported};
   }
   if (cancel) return Error{Reason::Unreachable};
-  if (plan.audio && !plan.audio->selected) {
-    // PMS ignores the requested audio id on a conversion unless the part
-    // selection also changes. Only this case needs a viewer-wide PUT.
-    if (auto error = selectAudio(server, origin, part.id, plan.audio->id, cancel)) return *error;
-  }
+  // PMS ignores a requested track id on a conversion unless the part
+  // selection also changes. Only this case needs a viewer-wide PUT.
+  const auto* audio = plan.audio && !plan.audio->selected ? plan.audio : nullptr;
+  const auto* subtitle = attempt.burn() && !plan.subtitle->selected ? plan.subtitle : nullptr;
+  if (audio || subtitle)
+    if (auto error = selectTracks(server, origin, part.id, audio, subtitle, cancel)) return *error;
   if (cancel) return Error{Reason::Unreachable};
   auto reply = plex::request(server, origin, kUniversal + std::string("decision") + input.query,
                              cancel, "Generic", input.headers);
@@ -437,6 +440,8 @@ MovieTvResult<MovieTvDelivery> negotiate(const MovieTvServer& server, const Movi
   auto hls = startHls(server, origin, input, std::get<HlsDecision>(output), version, index, cleanup, cancel);
   if (auto* error = std::get_if<Error>(&hls)) return *error;
   result.hls = std::get<MovieTvDelivery::Hls>(std::move(hls));
+  watched.session = input.session;
+  result.target = std::make_shared<const PlaybackReporter::Input>(std::move(watched));
   return result;
 }
 

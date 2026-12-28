@@ -38,6 +38,8 @@ struct BrowseView {
   Tail tail = Tail::None;
   Page::State state = Page::State::Loading;
   std::string message;
+  std::shared_ptr<const Menus> menus;  // the last ones while a list loads or after it failed
+  std::map<std::string, std::string> chosen;  // of the menus' options; without one: the first
   std::shared_ptr<const Grid> grid;
   std::string anchor;
   double offset = 0;
@@ -45,7 +47,7 @@ struct BrowseView {
 using BrowseSnapshot = std::shared_ptr<const BrowseView>;
 
 struct BrowseAction {
-  enum class Type { Source, Section, Search, Enter, Creator, PlayingCreator, Category, Back, Order, Language, Visible, Retry, More };
+  enum class Type { Source, Section, Search, Enter, Creator, PlayingCreator, Category, Back, Order, Language, Option, Visible, Retry, More };
   Type type;
   uint64_t visit;
   std::string id;
@@ -56,6 +58,7 @@ struct BrowseAction {
   std::optional<Search> search;
   // PlayingCreator takes its destination from the playing request, with id empty.
   std::shared_ptr<const RelayAbout> playing;
+  std::string option;  // Option: the one that id is a choice of
 };
 
 // Worker only. One visit per tab, including its own trail. Navigation
@@ -67,6 +70,7 @@ class RelayBrowse {
   void connect(const std::string& id, std::shared_ptr<const Directory> directory);
   void disconnect();
   void forget(const std::string& id);
+  void forgetSearches();  // back to where each was begun
   void shown(bool visible);
   void act(const BrowseAction& action);
   void played(const std::string& source, const std::string& category);
@@ -84,11 +88,13 @@ class RelayBrowse {
     double offset = 0;
     size_t index = 0;
     std::weak_ptr<const Grid> cached;
+    std::shared_ptr<const Menus> menus;
     std::vector<std::string> recent;  // cursors are tied to the exact first request
   };
   struct Tabs {
     std::string selected;
-    std::map<std::string, std::string> remembered;
+    std::map<std::string, std::string> remembered;  // search filters
+    std::map<std::string, std::string> chosen;  // options of the other listings
     std::map<std::string, std::vector<Location>> trails;
     std::vector<std::string> recent;
   };
@@ -106,6 +112,7 @@ class RelayBrowse {
   void search(Search next);
   void retry();
   void unwind();
+  void choose(std::map<std::string, std::string> chosen);
   void restore();
   void enter(Location location);
   void load();

@@ -26,8 +26,8 @@ class Pipelines;
 //    (shaders/glow_down.frag). Its last step goes all the way. The eye
 //    passes read the glow (shaders/afterglow_light.frag), at the light's
 //    strength: 0 until the first capture of a picture, then coming in over
-//    1 s from it, so a file slow to show its first picture is not lit
-//    before it;
+//    1 s from when it first showed, so a file slow to show its first
+//    picture is not lit before it;
 //  - when the glow or the screen's place has changed, the screen's light on
 //    the floor, the same for both eyes (shaders/afterglow_pool.frag).
 // That is five passes for each new picture, and none once it has settled.
@@ -58,8 +58,9 @@ class PictureGlow {
   // pass has begun; draw the picture over all of it as
   // ScreenLight::captureEye() sees it, then endCapture().
   bool beginCapture(const GpuContext::FrameSlot& slot, const void* look, size_t bytes, uint32_t size);
-  // `now`: seconds.
-  void endCapture(const GpuContext::FrameSlot& slot, double now);
+  // `now`: seconds. `shownSince`: when the picture first showed, from which
+  // its light comes in.
+  void endCapture(const GpuContext::FrameSlot& slot, double now, double shownSince);
   // Reads the newest copy of the capture the GPU has finished (each loop).
   void collect() { readback_.collect(); }
   ImageReadback::Pixels readback(uint32_t size) const {
@@ -95,8 +96,7 @@ class PictureGlow {
   // the glow yet; stepping toward the capture; there.
   enum class Glow { Dark, Captured, Easing, Settled };
   // Where the glow is, as of the frame being recorded; `current`: which
-  // image holds it; `size`: the last capture's; `litAt`: when it left Dark,
-  // the light's start.
+  // image holds it; `size`: the last capture's; `litAt`: the light's start.
   struct Progress {
     Glow glow = Glow::Dark;
     int current = 0;

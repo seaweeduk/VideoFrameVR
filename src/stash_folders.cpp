@@ -112,7 +112,7 @@ struct Search {
       const size_t limit = remote::parent(folder).empty() ? kRoots : kSubfolders;
       for (const auto& entry : entries) {
         if (stopped()) break;
-        if (entry.name == "." || entry.name == "..") continue;
+        if (entry.name == "." || entry.name == ".." || entry.hidden) continue;
         out.names.insert(entry.name);
         if (entry.folder && out.folders.size() < limit)
           out.folders.push_back(join(folder, entry.name));
@@ -149,7 +149,7 @@ struct Search {
       }
       for (const auto& share : list(server.root).folders) {
         if (roots.size() >= kRoots) break;
-        if (share.back() != '$') roots.push_back(share);
+        roots.push_back(share);
       }
     }
     FILE* mounts = ::setmntent("/proc/mounts", "r");

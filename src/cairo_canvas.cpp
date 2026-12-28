@@ -110,19 +110,6 @@ void CairoCanvas::upload(int firstRow, int endRow, int firstColumn, int endColum
   if (op.y1 <= op.y0 || op.x1 <= op.x0) return;
   op.show = show;
   cairo_surface_flush(surface_);
-  const int stride = cairo_image_surface_get_stride(surface_);
-  const size_t rowBytes = static_cast<size_t>(op.x1 - op.x0) * 4;
-  // Copied in without zeroing the bytes first: a scrolled strip can be
-  // megabytes in every frame.
-  const unsigned char* src = cairo_image_surface_get_data(surface_) +
-                             static_cast<size_t>(op.y0) * stride + static_cast<size_t>(op.x0) * 4;
-  op.pixels.reserve(static_cast<size_t>(op.y1 - op.y0) * rowBytes);
-  if (rowBytes == static_cast<size_t>(stride)) {
-    op.pixels.assign(src, src + static_cast<size_t>(op.y1 - op.y0) * rowBytes);
-  } else {
-    for (int y = op.y0; y < op.y1; ++y, src += stride)
-      op.pixels.insert(op.pixels.end(), src, src + rowBytes);
-  }
   if (step_ == Step::Empty) step_ = Step::Shown;
   push(std::move(op));
 }
@@ -184,6 +171,15 @@ void CairoCanvas::shiftUp(int x0, int y0, int x1, int y1, double dy) {
   op.y1 = std::min(pixelHeight_, static_cast<int>(std::lround(y1 * scale_)));
   op.dy = static_cast<int>(std::lround(dy * scale_));
   if (op.x1 <= op.x0 || op.y1 - op.y0 - std::abs(op.dy) <= 0 || op.dy == 0) return;
+  // The uploads before it move too: they keep what the surface has now.
+  const int stride = cairo_image_surface_get_stride(surface_);
+  for (Op& old : ops_) {
+    if (old.shift || !old.pixels.empty()) continue;
+    old.pixels.reserve(old.bytes());
+    const uint8_t* row = cairo_image_surface_get_data(surface_) + static_cast<size_t>(old.y0) * stride + old.x0 * 4;
+    for (int y = old.y0; y < old.y1; ++y, row += stride)
+      old.pixels.insert(old.pixels.end(), row, row + (old.x1 - old.x0) * 4);
+  }
   push(std::move(op));
 }
 
@@ -202,11 +198,11 @@ void CairoCanvas::push(Op op) {
       const Op& old = ops_[i];
       if (old.x0 >= op.x0 && old.y0 >= op.y0 && old.x1 <= op.x1 && old.y1 <= op.y1) {
         if (old.show == Show::Now) op.show = Show::Now;  // what it showed, this one shows
-        pendingPixelBytes_ -= old.pixels.size();
+        pendingPixelBytes_ -= old.bytes();
         ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(i));
       }
     }
-    pendingPixelBytes_ += op.pixels.size();
+    pendingPixelBytes_ += op.bytes();
   }
   ops_.push_back(std::move(op));
   if (pendingPixelBytes_ > kMaxPendingCanvases * static_cast<VkDeviceSize>(pixelWidth_) *
@@ -227,8 +223,7 @@ bool CairoCanvas::takeLost() {
 
 VkDeviceSize CairoCanvas::pendingBytes(VkDeviceSize alignment) const {
   VkDeviceSize bytes = 0;
-  for (const Op& op : ops_)
-    if (!op.shift) bytes += (op.pixels.size() + alignment - 1) / alignment * alignment;
+  for (const Op& op : ops_) bytes += (op.bytes() + alignment - 1) / alignment * alignment;
   return bytes;
 }
 
@@ -266,8 +261,15 @@ void CairoCanvas::record(VkCommandBuffer cmd, Uploader& uploader) {
     const uint32_t w = static_cast<uint32_t>(op.x1 - op.x0);
     if (!op.shift) {
       Uploader::Space space;
-      if (!uploader.reserve(op.pixels.size(), space)) continue;
-      std::memcpy(space.data, op.pixels.data(), op.pixels.size());
+      if (!uploader.reserve(op.bytes(), space)) continue;
+      if (op.pixels.empty()) {
+        const int stride = cairo_image_surface_get_stride(surface_);
+        const uint8_t* row = cairo_image_surface_get_data(surface_) + static_cast<size_t>(op.y0) * stride + op.x0 * 4;
+        for (uint8_t* to = space.data; to < space.data + op.bytes(); to += w * 4, row += stride)
+          std::memcpy(to, row, w * 4);
+      } else {
+        std::memcpy(space.data, op.pixels.data(), op.pixels.size());
+      }
       for (const VkRect2D& r : written)
         if (overlaps(r, op.x0, op.y0, op.x1, op.y1)) {
           writeBarrier();

@@ -5,7 +5,6 @@
 
 #include "folder_listing.h"
 
-#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -45,9 +44,8 @@ class LibraryIndex {
   };
 
   // One folder as a look lists it: its subfolders and videos, hidden ones
-  // left out, with sizes and dates (one stat per video; no file opened).
-  // May block on the network: workers only. Also first-run setup's count,
-  // which may `stop` it between entries (cut short: Offline).
+  // too, with sizes and dates (one stat per video; no file opened).
+  // May block on the network: workers only.
   struct Listing {
     struct Directory {
       std::string path;
@@ -56,14 +54,16 @@ class LibraryIndex {
     std::vector<Directory> folders;
     std::vector<std::pair<std::string, File>> videos;
   };
-  static remote::Status list(const std::string& dir, Listing& out,
-                          const std::atomic<bool>* stop = nullptr);
+  static remote::Status list(const std::string& dir, Listing& out);
 
   LibraryIndex();
   ~LibraryIndex();  // without waiting for the worker
   void start();
-  // The pinned folders; a full look of those new to it follows.
-  void setPins(const std::vector<std::string>& pins);
+  // The pinned folders, and those of them not there now, which keep what is
+  // known of them. A full look of those new or back follows. False if nothing changed.
+  bool setPins(const std::vector<std::string>& pins, const std::vector<std::string>& absent);
+  // Whether it is in one of the absent pins.
+  bool unavailable(const std::string& path) const;
   void setVideoOpen(bool open);
   bool videoOpen() const { return videoOpen_; }
   // A full look now, or as soon as no video is open.
@@ -85,6 +85,7 @@ class LibraryIndex {
  private:
   struct Shared;
   std::shared_ptr<Shared> shared_;
+  std::vector<std::string> absent_;
   std::unordered_map<std::string, File> files_;
   bool videoOpen_ = false;
   const StashCatalog* stash_ = nullptr;  // the last handed over (the worker holds it)

@@ -42,6 +42,7 @@ constexpr FeelKey kFeelKeys[] = {
     {"scroll_settle", &MenuFeel::scrollSettle},
     {"open_in", &MenuFeel::openIn},
     {"close_out", &MenuFeel::closeOut},
+    {"setup_out", &MenuFeel::setupOut},
     {"dot_ease", &MenuFeel::dotEase},
     {"dot_pressed", &MenuFeel::dotPressed},
     {"point_min_cutoff", &MenuFeel::pointMinCutoff},
@@ -115,10 +116,9 @@ float Ease::update(double at) {
   return value_;
 }
 
-float ShownFade::update(bool shown, double now, double at) {
+float ShownFade::update(bool shown, double now, double at, double in) {
   if (!shown && ease_.value() <= 0) return 0;
-  const MenuFeel& feel = menuFeel();
-  ease_.to(shown ? 1.0f : 0.0f, shown ? feel.openIn : feel.closeOut, now);
+  ease_.to(shown ? 1.0f : 0.0f, shown ? in : menuFeel().closeOut, now);
   return ease_.update(at);
 }
 

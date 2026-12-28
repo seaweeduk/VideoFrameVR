@@ -98,10 +98,9 @@ struct VideoSettings {
   // stored here.
   ColourBalance balance;
   float zoom = 1.0f;  // 180°/360° video: magnification
-  // Its range, and the menu's step, in percent.
+  // Its range in percent.
   static constexpr int kMinZoomPercent = value_range::kMinZoomPercent,
-                       kMaxZoomPercent = value_range::kMaxZoomPercent,
-                       kZoomStepPercent = value_range::kZoomStepPercent;
+                       kMaxZoomPercent = value_range::kMaxZoomPercent;
   Viewpoint viewpoint;  // 180°/360° video: where the eyes are in its sphere
   int opacity = 100;  // percent, over the room (where the runtime blends)
   bool passthrough = false;
@@ -317,7 +316,15 @@ class FolderMemory {
   bool get(const std::string& folder, FolderView& view) const;
   void set(const std::string& folder, const FolderView& view);
 
+  struct LibraryOrder {
+    std::string field;
+    bool descending = false;
+  };
+  LibraryOrder libraryOrder(const std::string& server, const std::string& library) const;
+  void setLibraryOrder(const std::string& server, const std::string& library, LibraryOrder order);
+
  private:
   void save() const;
   std::map<std::string, FolderView> entries_;  // by hash
+  std::map<std::string, LibraryOrder> orders_;
 };

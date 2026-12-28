@@ -45,7 +45,6 @@ class Intiface {
   // nothing there answers as Intiface within `timeoutMs`.
   bool connect(const std::string& address, int timeoutMs);
   void close();
-  Phase phase() const { return session_.phase; }
   bool connected() const { return session_.phase != Phase::Closed; }
   // The socket, to wait on for what the server sends (-1: not connected).
   int fd() const { return session_.fd; }

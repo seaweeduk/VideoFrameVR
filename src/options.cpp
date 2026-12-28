@@ -55,9 +55,9 @@ void printUsage(const char* argv0) {
               "--decoder-queue=off disables the Frame's two-frame V4L2 decoder queue for this run.\n"
               "--frame-reuse=on shows the last drawn frame again, reprojected by the runtime, while\n"
               "a new one would look the same (no new video frame, nothing else drawn, the head\n"
-              "nearly still); off draws every frame. Without it, the Steam Frame follows the setting\n"
-              "Skip repeated frames (on by default) and other devices draw every frame. The option\n"
-              "is never saved; changing the setting in the menu replaces it for the rest of the run.\n",
+              "nearly still); off draws every frame. Without it, the setting Skip repeated frames\n"
+              "decides (on by default). The option is never saved; changing the setting in the menu\n"
+              "replaces it for the rest of the run.\n",
               argv0);
   std::printf("%s\n", strings().refreshRateHelp);
 }
@@ -243,6 +243,7 @@ std::optional<int> parseOptions(int argc, char** argv, Options& opts) {
     } else if (arg == "--eye-server-evidence") {
       return sendEyeEvidence();
     } else if (arg == "--version") {
+      // The installer runs this before it replaces an older version: 0 says that this one starts.
       std::printf("%s %s\n", kAppTitle, VIDEOFRAMEVR_VERSION);
       return 0;
     } else if (arg.rfind("--", 0) == 0) {

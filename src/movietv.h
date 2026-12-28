@@ -210,6 +210,10 @@ struct MovieTvTrack {
   bool forced = false;
   std::optional<bool> hearingImpaired, visualImpaired;
   int bitrate = 0;  // this stream in bits/s, zero if unknown
+
+  // From the server's label and its language in words, with the track's own title if the label
+  // lacks it: "English (AAC Stereo) · Commentary". "German (Forced)" says enough by itself.
+  void setName(const std::string& label, const std::string& spoken);
 };
 
 struct MovieTvPart {
@@ -219,7 +223,6 @@ struct MovieTvPart {
   std::vector<MovieTvTrack> tracks;
   std::string previewIndex;  // client reference, empty if no supported index
   std::string downloadRef;  // transient client reference for the original, never a credential
-  bool selectedBurnOnly = false;  // only the server-selected subtitle can be burned without a write
   std::string sourceId;  // when a file's source is distinct from the part's item id
   std::string container;
   int width = 0, height = 0, kbps = 0;  // this file's picture and total rate, zero if unknown
@@ -239,10 +242,11 @@ struct MovieTvVersion {
 
 struct MovieTvTitle {
   MovieTvItem item;
-  std::string imdb, tmdb, tvdb, ageRating, studio;
+  std::string imdb, tmdb, ageRating, studio;
   std::vector<std::string> genres;
   std::optional<double> critics, audience;  // out of ten
   std::vector<MovieTvVersion> versions;
+  bool noDetails = false;  // no versions, because the server couldn't describe the files it has
   std::optional<MovieTvItem> nextEpisode;
   std::vector<MovieTvItem> people, tags;
   TitleTimeline timeline;
@@ -250,8 +254,9 @@ struct MovieTvTitle {
   // verified item. The navigation row above stays the one originally opened.
   std::map<std::string, MovieTvItem> playItems;
   [[nodiscard]] bool validPlayItems() const;
-  // An empty id selects the requested item in a mapped title. A stale
-  // selection or incomplete mapping returns nullptr, never a different cut.
+  // An empty id selects the requested item in a mapped title, or the first
+  // cut if the server couldn't describe that item's file. A stale selection
+  // returns nullptr, never a different cut.
   [[nodiscard]] const MovieTvVersion* version(const std::string& id) const;
   [[nodiscard]] const MovieTvItem* playItem(const MovieTvVersion& version) const;
 };
@@ -321,10 +326,10 @@ struct MovieTvUpdate {
 // The client classifies failures. Only the menu puts them into words.
 struct MovieTvError {
   enum class Reason { Unreachable, Refused, Certificate, TooOld, WrongServer, InvalidAddress,
-                      UseLink, NoServers, Expired, InvalidReply, SaveFailed, NoDirectPlay, NoVersions,
+                      UseLink, NoServers, Expired, InvalidReply, SaveFailed, NoDirectPlay, NoVersions, NoDetails,
                       MultipleParts, PlaybackDenied, NoTranscode, VideoCopyFailed, OriginalRequired,
                       TrackUnavailable, ModeBlocked, RouteLimit, RouteUnsupported,
-                      DeleteDenied, DeleteChanged, DeleteUnknown, WrongAccount, AccessDenied };
+                      DeleteDenied, DeleteChanged, DeleteUnknown, WrongAccount, AccessDenied, DownloadDenied };
   Reason reason;
   std::string detail;  // required version or certificate host, never the response body
   bool connectFailed = false;  // setup could not establish a connection
@@ -364,7 +369,7 @@ struct MovieTvView {
     // For the image workers. The client supplies the origin and headers.
     MovieTvPictures picture;
     MovieTvBrowse browse;
-    std::shared_ptr<const MovieTvUpdate> update;
+    std::shared_ptr<std::vector<MovieTvUpdate>> update;
     std::vector<std::string> downloadSections;
     MovieTvRoute route = MovieTvRoute::Lan;
     bool noSegmentProviders = false;
@@ -421,7 +426,6 @@ struct MovieTvView {
     MovieTvMode minimum = MovieTvMode::Local;  // informs the choice, never changes it
     bool unreachable = false;  // the last attempt with this choice could not reach the server
     MovieTvMode mode = MovieTvMode::Local;  // selected first: the saved choice for a server linked again
-    const std::string& displayName() const { return name; }
   };
   struct Choose {
     std::vector<Choice> servers;

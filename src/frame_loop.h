@@ -21,6 +21,7 @@ struct GLFWwindow;
 class AppLock;
 class Autofocus;
 class ButtonJobs;
+class ChatTablet;
 class CommandInbox;
 class ControlInput;
 class ControlSocket;
@@ -75,7 +76,6 @@ class PanelFades;
 class Passthrough;
 class PerformanceReadout;
 class PhotoPreloader;
-class FloorCentre;
 class PictureBars;
 class PictureDrag;
 struct PlatformPolicy;
@@ -174,6 +174,7 @@ struct FrameLoopParts {
   ControlSocket& control;
   DeoRemote& deoRemote;
   RelayLink& relay;
+  ChatTablet& chatTablet;
   MovieTvServers& movieTv;
   AppLock& appLock;
   KeyboardInput& keys;
@@ -186,7 +187,6 @@ struct FrameLoopParts {
   PictureDrag& turnDrag;
   ViewpointStick& viewpointStick;
   Recentering& recentering;
-  FloorCentre& floorCentre;
   RoomSeats& roomSeats;
   double& lastFrameTime;
   SettledLine& samplingLog;
@@ -269,7 +269,7 @@ class FrameLoop : private FrameLoopParts {
   bool opening() const;
   void updateMenu(const ControllerState& input, const HandState& hand,
                   const FocusSettings& focusSettings, const FocusInput& focusIn);
-  void showHints(const ControllerState& input);
+  void showHints(const JobInput& jobs);
   void buildScene(const HandState& hand, const FocusInput& focusIn, const FocusOutput& focusOut);
   bool submitFrame();
   bool drawEyes(const FrameReuse::Frame& frame);
@@ -279,13 +279,14 @@ class FrameLoop : private FrameLoopParts {
   bool headFree() const;  // no stereo correction follows the head
 
   bool peeking = false;  // Peek at the room is held: the room shows instead of the video
+  bool chatPeeking = false;  // Peek at chat is held: chat shows, also when it is off
   std::optional<double> softwareSince;  // the video has played in software decoding since
   double pipelinePeriod = 0;
   App app;
   uint64_t hintBindingsSeen = 0;  // paired.version() the menu's hints have
   const Texture* hintTexture = nullptr;
   int hintW = 0, hintH = 0;
-  int activeHand = 1;  // the hand whose pointer drives the menu
+  int chosenHand = 1;  // the hand that last pulled its trigger or opened the menu
   bool xrQuit = false;
   FrameTimer timer;
   double resolutionCycleAt;
@@ -321,11 +322,12 @@ class FrameLoop : private FrameLoopParts {
   bool headValid = false;
   Mat4 frame, menuAt;
   // readControllers, runJobs, handInput, stickInput: what this frame's input did.
-  bool openedNow = false, menuBroughtBack = false;
-  bool stickScrolled = false, recentered = false, volumeTwisted = false;
+  int activeHand = 1;  // the hand whose pointer drives the menu
+  bool openedNow = false;
   bool practising = false, listMode = false, keyPicking = false;
   float dt = 0;
-  bool onMenu[2] = {false, false};  // each hand's pointer is on a menu panel
+  bool atMenu[2] = {false, false};  // each hand's pointer is on a menu panel
+  bool onMenu[2] = {false, false};  // ... or on chat, with the menu open
   // pointAtMenu: the pointer ray against the menu panels.
   Vec3 rayOrigin, rayDir, hitPoint;
   float hitU = 0, hitV = 0;

@@ -16,6 +16,7 @@ struct MenuFeel {
   double scrollSettle = 0.100;  // after a list moved, its pointed rows switch at once for this long
   double openIn = 0.120;        // the menu, and each of its panels, fades in as it is shown (ease-out)
   double closeOut = 0.100;      // ... and out as it is taken away, then is not drawn at all
+  double setupOut = 0.250;      // the menu fades in over first-run setup's page as that ends
   double dotEase = 0.080;       // the pointer's dot tightens while the trigger is held, and back
   double dotPressed = 0.7;      // the dot's radius while the trigger is held, of its own
   // Steadying where a hand points (PointerFilter): SteamVR's overlay filter
@@ -67,12 +68,13 @@ class Ease {
 class ShownFade {
  public:
   // This frame's opacity, shown or not (Ease's `now` and `at`). Gone, it
-  // only compares.
-  float update(bool shown, double now, double at);
+  // only compares. `in`: how long it takes to fade in.
+  float update(bool shown, double now, double at, double in = menuFeel().openIn);
   // Gone at once.
   void hide() { ease_.set(0); }
   // Whether anything of it is still drawn.
   bool drawn() const { return ease_.value() > 0; }
+  float value() const { return ease_.value(); }
 
  private:
   Ease ease_;

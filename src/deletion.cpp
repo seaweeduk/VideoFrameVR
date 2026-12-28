@@ -3,6 +3,7 @@
 
 #include "deletion.h"
 
+#include "app_lock.h"
 #include "file_util.h"
 #include "library.h"
 #include "library_index.h"
@@ -99,7 +100,8 @@ bool Deletion::request(const MenuCommand& c, const std::string& currentFile,
   stashPath_.clear();
   oshash_.clear();
   throughStash_ = false;
-  if (const auto catalog = stash_ ? stash_->catalog() : nullptr; catalog && !target_.empty())
+  // Hidden by the app lock, as without a Stash.
+  if (const auto catalog = stash_ && !appLock_.hides("stash") ? stash_->catalog() : nullptr; catalog && !target_.empty())
     if (const int i = stashSceneAt(*catalog, target_); i >= 0) {
       const StashScene& s = catalog->scenes()[i];
       scene_ = s.id;

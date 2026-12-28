@@ -21,7 +21,7 @@ struct StreamSetting;
 struct MenuCommand {
   enum Type { None, TogglePause, Seek, SeekTo, SkipSegment, ToggleMute, PreviousVideo, NextVideo,
               SetProjection, SetStereo, Recenter, OpenFile, SelectAudio,
-              SelectSubtitle, LoadSubtitle, ToggleFloatingSubtitles,
+              SelectSubtitle, LoadSubtitle, ToggleFloatingSubtitles, ToggleCurvedSubtitles,
               SetVolume,
               StepVolume,  // the volume a step up (value 1) or down (-1), as + and - do
               SetMaxVolume,    // the highest the volume goes: one of kMaxVolumes, percent
@@ -55,8 +55,9 @@ struct MenuCommand {
               SetAntiShimmer, SetSharpen, SetVideoResolution,
               SetFoveation, ToggleShowFoveation, ToggleEyeTrackingClicks, SetSharpBins, ToggleFoveationRing,
               SetFoveationOutside, ToggleAdvancedSettings, SetRefreshRate, SetFocus,
-              ToggleMotion, SetMotionDistance, ToggleResume, ToggleToneLook, ToggleFrameReuse, Stop,
-              ToggleTvGamma, ToggleSeekPreview, ToggleSeekPreview3d, ToggleThumbnails, ToggleShowPerformance, SetScreenDistance,
+              ToggleMotion, SetMotionDistance, ToggleResume, ToggleEndTime, ToggleToneLook, ToggleFrameReuse, Stop,
+              ToggleTvGamma, ToggleDeinterlace, ToggleSeekPreview, ToggleSeekPreview3d, ToggleThumbnails, ToggleHiddenItems,
+              ToggleShowPerformance, SetScreenDistance,
               SetScreenHeight, SetScreenCurve, ResetScreen, SetOriginForward, SetOpacity,
               SetWarmth, SetTint, SetExposure, ToggleMatchRoom, ReadRoomAgain,
               SetMatchColour, SetMatchBrightness,
@@ -99,7 +100,6 @@ struct MenuCommand {
               EndSetup,  // first-run setup ended: value 1 finished, 0 Set up later
               SetupPlaces,  // ... the places ticked so far, one per line in path
               ScanSetupServers, StopSetupScan,  // first-run discovery, independent of sign-in
-              StashCard,  // the menu's "Use Stash?" card, used or dismissed
               DismissSetupBanner,  // the Library's "You're all set" after setup
               ToggleShowWhatsNew,  // What's new opens by itself after updates
               ToggleHeadsetBattery,  // the Frame's battery before the strip's Quit
@@ -124,16 +124,22 @@ struct MenuCommand {
               // ControllerType, path: GestureMap::listLine()).
               AddGesture, ChangeGesture, RemoveGesture, RestoreGestures,
               ToggleMenu,  // open or close the menu
-              // The app lock (app_lock.h): Settings' steps to set, change or
-              // remove the PIN, begun, or left; the digits typed on the
-              // PIN's page (path, as typed: leading zeros count).
+              // The app lock (app_lock.h): Settings' steps to set or change
+              // the PIN, begun, or left; the PIN removed; the digits typed on
+              // the PIN's page (path, as typed: leading zeros count).
               SetPin, ChangePin, RemovePin, CancelPin, EnterPin,
+              // ... the PIN asked for to open the App lock page; sources
+              // chosen there (value 1) or not any more (0), as settings.conf
+              // keeps them, one per line in path (empty: the whole app); the
+              // PIN asked for to show them, and hidden again.
+              ManageLock, ChooseSources, UnlockSources, LockSources,
               SetPaused,   // value 1 paused, 0 playing
               OpenFileAt,  // OpenFile, starting at `value` seconds
               FrameStep,   // the paused video a frame back (value -1) or forward (1)
               CycleLoop,   // the A-B loop's start, its end, or off, in turn
               StepRating,  // the open video's rating by `value` half stars
               ToggleRemoteControl,  // other apps' remote control (deo_remote.h), on or off
+              ToggleShowHints,  // no payload: turning hints on starts them over
               ToggleControllerModels,  // no payload: show/hide the tracked models in menus
               // The surround viewpoint up (down if negative) and to the
               // right (left), value: tenths of a percent of the sphere's
@@ -142,6 +148,7 @@ struct MenuCommand {
               ToggleHideBars,  // no payload: Hide black bars (picture_bars.h), on or off
               SetScreenElevation,  // the flat screen's elevation, value: centimetres
               ToggleDesktopPreview,  // no payload: headset view or black in the PC window
+              ToggleSmoothRooms,  // no payload: Smooth edges in 3D environments, on or off
               Open,  // a video, as `open` asks
               CancelOpen,  // no payload: cancel the menu's pending playback request
               GoToLive,  // no payload: the open live stream to its newest part
@@ -149,7 +156,11 @@ struct MenuCommand {
               // path (empty: selected PC); ChooseRelay takes the id of
               // a saved or newly discovered PC (empty: cancel the attempt).
               ToggleRelay,  // option 1: confirmed stop of a dependent video, 2: cancel
+              ToggleRelayUpdates,
               SetTwitchMuted,
+              ToggleChat,  // no payload: the open video's chat, shown or hidden
+              BringChat,   // no payload: shown, back at its first place
+              SetChatTextSize,  // percent (value_range::kChatTextSize)
               ToggleSponsorBlock, ResetSponsorBlock, SetSponsorBlock,
               ForgetRelay, PairRelayAgain, ChooseRelay,
               EnterRelayCode,  // menu only: path holds six digits for this prompt

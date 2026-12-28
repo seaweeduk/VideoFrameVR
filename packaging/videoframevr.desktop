@@ -8,4 +8,4 @@ Exec=videoframevr %f
 Icon=videoframevr
 Terminal=false
 Categories=AudioVideo;Video;Player;
-MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;image/jpeg;image/png;
+MimeType=video/mp4;video/x-matroska;video/x-matroska-3d;video/webm;video/quicktime;image/jpeg;image/png;

@@ -152,6 +152,7 @@ struct MenuViewLayout {
   // says why (PlaybackSession::loadingNotice()).
   std::optional<LoadingNotice> playbackFailed;
   bool floatingSubtitles = false;
+  bool curvedSubtitles = false;
   // The current video is a link or a partial download: no file to delete or
   // find in Stash, and its data arrives as it plays (the strip's buffered band).
   bool streaming = false;
@@ -171,10 +172,12 @@ struct MenuViewLayout {
   bool passthroughAvailable = false;  // the runtime blends, or keyGreen is on in its place
   bool photo = false;        // the current file is a photo
   int slideshowSeconds = 0;  // 0 = no slideshow
+  bool canStep = true;  // Previous and Next through a folder or list
   AfterVideo afterVideo = AfterVideo::Next;  // what happens when a video ends
   RoomMatch roomMatch = RoomMatch::Hidden;
   bool roomMatched = false;  // Match the room is on (applied only while the room is shown)
   bool tvGamma = false;  // SDR video converted for a TV's gamma (darker shadows)
+  bool deinterlace = true;  // global: no comb lines on interlaced video
   VideoMipmaps videoMipmaps = VideoMipmaps::All;  // global: which videos are sampled through mipmaps
   bool toneLook = false;     // global: tone curve and vignette
   bool hideBars = true;      // global: Hide black bars (picture_bars.h)
@@ -190,30 +193,35 @@ struct MenuViewLayout {
   bool foveationAvailable = false;
   FoveationLevel foveation = FoveationLevel::High;
   bool showFoveation = false;
-  bool eyeTrackingClicks = true;  // Settings::eyeTrackingClicks
+  bool eyeTrackingClicks = false;  // Settings::eyeTrackingClicks
   int sharpBins = kDefaultSharpBins;
   bool foveationRing = kDefaultFoveationRing;
   int foveationOutside = 4;
-  bool frameReuse = true;  // Frame: repeated frames not drawn, this run's (frame_reuse.h)
+  bool smoothRooms = false;  // PC (Settings::smoothRooms)
+  bool frameReuse = true;  // repeated frames not drawn, this run's (frame_reuse.h)
   bool advancedSettings = false;
   int refreshRate = 0;  // Frame: Hz, SteamVR's for this app (refresh_rate.h); 0: not changeable
   std::array<int, 9> foveationMaps{{0, 1, 2, 3, 4, 5, 6, 7, 8}};
   std::array<int, 3> sharpDegrees{};
   bool resume = true;           // videos start where they were left
+  bool showEndTime = true;
   bool freeDecoder = false;     // Frame: the decoder is freed from Steam without asking
   bool seekPreview = true;      // the seek bar shows the frame where the pointer is
   bool seekPreview3d = false;   // ... each eye its own of a 3D video
   bool showPerformance = false;  // the performance readout, this run's (--show-performance)
   bool vibration = true;        // controllers buzz on clicks, seeks and grabs
+  bool showHints = true;
   bool showControllerModels = true;
   bool headsetBattery = kStandaloneHeadset;  // Frame: the battery before the strip's Quit
   std::optional<bool> desktopPreview;  // absent without a mirror window
   bool menuDepth = true;        // the menu over 3D video in front of what's behind it (Settings::menuDepth)
   bool menuTilt = false;        // Settings::menuTilt
   bool thumbnails = true;       // file browser and library: thumbnails, else a video icon
+  bool showHiddenItems = false;  // lists show hidden files and shares too
   bool setupBanner = false;     // the Library's "You're all set" after setup (DismissSetupBanner)
   bool showWhatsNew = true;     // What's new opens after updates (Settings::showWhatsNew)
   ReleaseUpdate::State releaseUpdate = ReleaseUpdate::State::Disabled;
+  bool appUpdateShown() const { return !releaseVersion.empty() && releaseUpdate != ReleaseUpdate::State::Current; }
   std::string releaseVersion;
   uint64_t updateTotal = 0;  // its download's bytes, once known: the dialog's progress bar shows
   DiagnosticsExport::State diagnostics = DiagnosticsExport::State::Idle;
@@ -225,7 +233,10 @@ struct MenuViewLayout {
   RemoteControlStatus remoteControlStatus;  // ... and how it is doing
   bool relay = false;          // VideoFrameVR Relay (Settings::relay) ...
   RelayStatus relayStatus;  // ... and where the link stands
+  bool relayAutoUpdate = false;
   SkipMode twitchMuted = SkipMode::Floating;
+  std::optional<bool> chat;  // shown or hidden; absent unless Relay has chat for what is open
+  int chatTextSize = 100;    // percent
   SponsorSettings sponsorBlock;
   AppLockView appLock;          // the app lock: a PIN set, what its page asks for (app_lock.h)
   std::string downloadsTo;      // Settings::downloadsTo
@@ -245,36 +256,36 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
     const auto& [halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                  fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                  packedAlpha, maskFormat, maskLayers,
-                 secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
+                 secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles, curvedSubtitles,
                  streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
-                 playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                 roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
+                 playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, canStep, afterVideo,
+                 roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                  spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                  foveationAvailable, foveation,
-                 showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
-                 frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
-                 headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
+                 showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside, smoothRooms,
+                 frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume, showEndTime,
+                 freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showHints, showControllerModels,
+                 headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                 relayStatus, twitchMuted, sponsorBlock, appLock,
+                 relayStatus, relayAutoUpdate, twitchMuted, chat, chatTextSize, sponsorBlock, appLock,
                  downloadsTo, deletable, skip, timeline, otherServers] = v;
     return std::tie(halfPacked, fixedScreen, inRecommendedSeat, passthrough, colourKey, keyColour,
                     fillChecked, fillChecking, greenScreenFound, keyPicking, keyPickNote,
                     packedAlpha, maskFormat, maskLayers,
-                    secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
+                    secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles, curvedSubtitles,
                     streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
-                    playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                    roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
+                    playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, canStep, afterVideo,
+                    roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                     spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                     foveationAvailable, foveation,
-                    showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
-                    frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
-                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
-                    headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
+                    showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside, smoothRooms,
+                    frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume, showEndTime,
+                    freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showHints, showControllerModels,
+                    headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
-                    relayStatus, twitchMuted, sponsorBlock, appLock,
+                    relayStatus, relayAutoUpdate, twitchMuted, chat, chatTextSize, sponsorBlock, appLock,
                     downloadsTo, deletable, skip, timeline, *otherServers);
   };
   return fields(a) == fields(b);

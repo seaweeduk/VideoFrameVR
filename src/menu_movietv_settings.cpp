@@ -157,11 +157,13 @@ std::string movieTvErrorText(const MovieTvError& error) {
     case Reason::SaveFailed: return t.saveFailed;
     case Reason::NoDirectPlay: return t.noDirectPlay;
     case Reason::NoVersions: return t.noVersions;
+    case Reason::NoDetails: return t.noDetails;
     case Reason::DeleteDenied: return t.deleteDenied;
     case Reason::DeleteChanged: return t.deleteChanged;
     case Reason::DeleteUnknown: return t.deleteUnknown;
     case Reason::MultipleParts: return t.multipleParts;
     case Reason::PlaybackDenied: return t.playbackDenied;
+    case Reason::DownloadDenied: return strings().offline.failedDenied;
     case Reason::NoTranscode: return t.noTranscode;
     case Reason::VideoCopyFailed: return t.videoCopyFailed;
     case Reason::OriginalRequired: return t.originalRequired;

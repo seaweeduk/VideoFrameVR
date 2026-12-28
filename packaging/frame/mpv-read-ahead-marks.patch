@@ -1,0 +1,29 @@
+# With both hysteresis marks set, read ahead again once both are reached, not at
+# the first. A stream that has run out still starts it at once.
+--- a/demux/demux.c
++++ b/demux/demux.c
+@@ -2335,8 +2335,13 @@ static bool read_packet(struct demux_int
+     uint64_t total_fw_bytes = 0;
+     for (int n = 0; n < in->num_streams; n++)
+         total_fw_bytes += get_forward_buffered_bytes(in->streams[n]->ds);
+-    if (in->hyst_bytes > 0 && total_fw_bytes <= in->hyst_bytes)
+-        in->hyst_active = false;
++    double hyst_secs = in->hyst_secs;
++    if (in->hyst_bytes > 0) {
++        if (total_fw_bytes > in->hyst_bytes)
++            hyst_secs = 0;
++        else if (!hyst_secs)
++            in->hyst_active = false;
++    }
+     for (int n = 0; n < in->num_streams; n++) {
+         struct demux_stream *ds = in->streams[n]->ds;
+         if (ds->eager) {
+@@ -2356,7 +2361,7 @@ static bool read_packet(struct demux_int
+             ds->queue->last_ts >= ds->base_ts &&
+             !in->back_demuxing)
+         {
+-            if (ds->queue->last_ts - ds->base_ts <= in->hyst_secs)
++            if (ds->queue->last_ts - ds->base_ts <= hyst_secs)
+                 in->hyst_active = false;
+             if (!in->hyst_active)
+                 prefetch_more |= ds->queue->last_ts - ds->base_ts < in->min_secs;

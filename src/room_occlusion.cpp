@@ -49,7 +49,7 @@ uint32_t opaqueIndices(const RoomAsset& room) {
 Links links(const RoomAsset& room) {
   const auto& v = room.vertices;
   const size_t count = opaqueIndices(room);
-  std::vector<uint32_t> order(v.size()), corner(v.size());
+  std::vector<uint32_t> order(room.vertexCount), corner(room.vertexCount);
   std::iota(order.begin(), order.end(), 0u);
   const auto before = [&](uint32_t a, uint32_t b) {
     const Vec3 p = v[a].position, q = v[b].position;
@@ -211,7 +211,7 @@ float segmentDistance(Vec3 a, Vec3 b) {
   return length(a + d * t);
 }
 
-enum class Side : uint8_t { Front, Unsure, Back };
+enum class Side : uint8_t { Front, Unsure, Back, Outline };
 
 }  // namespace
 
@@ -236,6 +236,12 @@ std::vector<bool> RoomOcclusion::hidden(const RoomAsset& room, Vec3 centre, floa
     return t;
   };
   for (uint32_t t = 0; t < count; ++t) {
+    if (room.outline(3 * t)) {
+      // Two coincident corners until the shader opens the ribbon. Even
+      // their cross product can have a sign after a fused multiply-add.
+      side[t] = Side::Outline;
+      continue;
+    }
     const Vec3 a = corner(t, 0), n = cross(corner(t, 1) - a, corner(t, 2) - a);
     const float d = -dot(n, a), slack = (t >= opaque && t < distant ? 0 : travel + 1e-4f) * length(n);
     side[t] = d > slack ? Side::Front : d < -slack ? Side::Back : Side::Unsure;
@@ -343,6 +349,22 @@ std::vector<bool> RoomOcclusion::hidden(const RoomAsset& room, Vec3 centre, floa
     bool all = true;
     const Vec3 p[3] = {corner(t, 0), corner(t, 1), corner(t, 2)};
     const Faces faces = side[t] == Side::Back ? Faces{0, 0} : facesOf(p);
+    if (side[t] == Side::Outline) {
+      // Both halves start with the same two endpoints. Only discard when
+      // one cube face covers the entire expanded strip, including eye travel.
+      if (faces.end != faces.first + 1) continue;
+      const int face = faces.first;
+      const Vec3 a = onFace(face, p[0]), b = onFace(face, p[1]);
+      const float pad = RoomAsset::kOutlineOffset * (std::max(length(a), length(b)) + travel);
+      const float near = std::min(a.z, b.z) - pad;
+      const float extent = std::max({std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)});
+      if (near <= 2 * travel || extent + pad >= near) continue;
+      // In x/z and y/z, numerator and denominator can each move by pad.
+      hidden[t] = touch(Shape{{a, b}, 2}, 2 * pad / near, [&](int row, int column) {
+        return 1 / beyond[(face * kCells + row) * kCells + column] > 1 / near + kDepthSteps;
+      });
+      continue;
+    }
     for (int face = faces.first; all && face < faces.end; ++face) {
       const Vec3 q[3] = {onFace(face, p[0]), onFace(face, p[1]), onFace(face, p[2])};
       if (behind(q)) continue;

@@ -45,9 +45,8 @@ struct ControllerBindings {
   bool operator==(const ControllerBindings& o) const;
 };
 
-// The one-line hints after setup (hints.h), each about a control: the menu
-// button, the stick for scrolling, recenter, and the volume gesture.
-enum class Hint { Menu, Scroll, Recenter, Volume, Count };
+// The one-line hints after setup (hints.h).
+enum class Hint { Menu, Volume, Screen, Chat, Seat, SeatHeight, Count };
 constexpr int kHints = static_cast<int>(Hint::Count);
 
 // What the hands hold: a bit per hand and ControlAction (Stick: pushed

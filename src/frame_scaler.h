@@ -8,6 +8,8 @@
 #include <vector>
 
 struct SwsContext;
+struct AVCodecContext;
+struct AVFormatContext;
 struct AVFrame;
 
 // The first picture of an image file in memory, by FFmpeg's decoder `codec`
@@ -29,9 +31,34 @@ SwsContext* frameScaler(SwsContext* cached, const AVFrame* frame, int srcWidth, 
 bool scaleInto(SwsContext* sws, const AVFrame* frame, int width, int height,
                std::vector<uint32_t>& pixels);
 
-// How far clockwise a decoded frame is to be turned to stand upright (its
-// display matrix: a camera's orientation): 0, 90, 180 or 270 degrees.
-int frameRotation(const AVFrame* frame);
+// Puts a decoded photo's transparent parts on white, for the photo and its
+// thumbnail. One without any keeps its pixels as they are, and so does a TIFF
+// (`codec`): its fourth channel can be a saved selection. False on failure.
+bool fillTransparent(const AVCodecContext* codec, AVFrame* frame);
 
-// Turns a picture of 32-bit pixels clockwise by 90, 180 or 270 degrees.
-void rotatePixels(std::vector<uint32_t>& pixels, int& width, int& height, int degrees);
+// How a decoded frame is to be turned to stand upright (its display matrix:
+// a camera's orientation).
+struct FrameTurn {
+  bool flipped = false;  // first upside down (with the turn: mirrored)
+  int degrees = 0;       // then clockwise: 0, 90, 180 or 270
+  bool sideways() const { return degrees % 180 != 0; }
+};
+FrameTurn frameRotation(const AVFrame* frame);
+
+// Turns a picture of 32-bit pixels upright.
+void rotatePixels(std::vector<uint32_t>& pixels, int& width, int& height, FrameTurn turn);
+
+// Gives a frame of `format`'s video `stream` the pixel shape and colours the
+// player takes it to have: the file's shape before the frame's own, the
+// frame's colours before the file's, and without a matrix in either BT.709
+// for HD and BT.601 below. Before any cropping, which would hide its size.
+void labelAsPlayed(AVFormatContext* format, int stream, AVFrame* frame);
+
+// A pixel's width over its height.
+double pixelAspect(const AVFrame* frame);
+
+// Scales a video's frame to the picture the player shows of it, upright and
+// `width` x `height`: opaque, in cairo's byte order, HDR tone-mapped. `sws` is
+// reused when it fits, as frameScaler()'s `cached`, and the caller's to free.
+bool scaleAsPlayed(SwsContext*& sws, const AVFrame* frame, int width, int height, int flags,
+                   std::vector<uint32_t>& pixels);

@@ -3,11 +3,14 @@
 
 #include "relay_media.h"
 #include "relay_transport.h"
+#include "stream_health.h"
 
 #include <mpv/client.h>
 #include <mpv/stream_cb.h>
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -35,17 +38,17 @@ std::shared_ptr<Access> lookup(const std::string& url) {
 
 // mpv pulls from one authenticated response. Keep only the current chunk
 // and pause libcurl when the demuxer stops reading. A seek reopens at a
-// byte offset. A feed without a length has no seek callback.
+// byte offset. A live feed has no seek callback.
 class Stream {
  public:
-  Stream(std::string url, std::shared_ptr<Access> access)
-      : url_(std::move(url)), access_(std::move(access)) {}
+  Stream(std::string url, std::shared_ptr<Access> access, std::function<bool()> interrupted)
+      : url_(std::move(url)), access_(std::move(access)), interrupted_(std::move(interrupted)) {}
   ~Stream() {
     close();
     if (multi_) curl_multi_cleanup(multi_);
   }
-  // A live feed can start in the middle of a long ad break. Let mpv
-  // install its cancellation callback before waiting for the first byte.
+  StreamHealth* health = nullptr;
+
   bool live() const {
     const auto name = url_.rfind('/');
     return name != std::string::npos && url_.compare(name, url_.find('?') - name, "/live") == 0 &&
@@ -53,6 +56,7 @@ class Stream {
   }
   bool start(int64_t offset) {
     close();
+    refused_ = false;
     {
       std::lock_guard lock(mutex);
       if (!multi_ || access_->forgotten || cancelled_) return false;
@@ -73,24 +77,27 @@ class Stream {
     if (curl_multi_add_handle(multi_, curl_) != CURLM_OK) return false;
     position_ = offset;
     state_ = Reading;
-    if (!fill()) return false;
-    long status = 0;
+    if (!fill(offset ? 206 : 200)) return false;
     curl_off_t length = -1;
-    curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &status);
     curl_easy_getinfo(curl_, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &length);
-    if (status != (offset ? 206 : 200)) return false;
     if (size_ < 0) size_ = length;
-    return length == size_ - offset;
+    refused_ = length != size_ - offset;
+    return !refused_;
   }
 
-  int64_t size() const { return size_; }
+  int64_t size() {
+    if (state_ == Unopened && !ready()) return -1;
+    return size_;
+  }
   int64_t seek(int64_t offset) {
-    if (offset < 0 || offset > size_) return -1;
+    // mpv tests seekability before installing its cancellation callback.
+    if (!offset && state_ == Unopened) return stopped() ? -1 : 0;
+    if (offset < 0 || stopped() || offset > size()) return -1;
     if (offset == size_) {
       close();
       state_ = End;
       position_ = offset;
-    } else if (offset != position_ && !start(offset)) {
+    } else if (offset != position_ && !start(offset) && !reconnect(offset)) {
       close();
       return -1;
     }
@@ -98,12 +105,13 @@ class Stream {
   }
 
   int64_t read(char* data, size_t count) {
-    if (cancelled_ || access_->forgotten) return -1;
-    if (state_ == Unopened && !start(0)) {
-      close();
-      return -1;
+    if (!ready()) return -1;
+    while (!fill()) {
+      if (state_ == End) return 0;
+      // A live feed goes on from now. Only a transport stream can.
+      if ((live() && !transportStream_) || !reconnect(live() ? 0 : position_)) return -1;
     }
-    if (!fill()) return state_ == End ? 0 : -1;
+    if (!position_) transportStream_ = buffer_[at_] == 0x47;
     const auto n = std::min(count, buffer_.size() - at_);
     std::memcpy(data, buffer_.data() + at_, n);
     at_ += n;
@@ -119,13 +127,47 @@ class Stream {
   std::string url_, buffer_;
   std::shared_ptr<Access> access_;
   std::shared_ptr<const Peer> peer_;
+  std::function<bool()> interrupted_;
   CURLM* multi_ = curl_multi_init();
   CURL* curl_ = nullptr;
   enum State { Unopened, Reading, Paused, End, Failed } state_ = Unopened;
   size_t at_ = 0;
   int64_t position_ = 0, size_ = -1;
+  bool refused_ = false;  // the server answered, but not with what was asked for
+  bool transportStream_ = false;
   std::atomic<bool> cancelled_{false};
 
+  bool stopped() const { return cancelled_ || access_->forgotten || (interrupted_ && interrupted_()); }
+  bool ready() {
+    if (stopped()) return false;
+    if (state_ == Unopened && !start(0)) {
+      long status = 0;
+      if (curl_) curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &status);
+      if (live() && status == 404) {  // off air: a stream with nothing in it
+        close();
+        state_ = End;
+        return true;
+      }
+      close();
+      if (health && !stopped()) health->failed = true;
+    }
+    return state_ != Failed;
+  }
+  // The player says when to give up (StreamHealth), by closing the stream.
+  bool reconnect(int64_t offset) {
+    using Clock = std::chrono::steady_clock;
+    if (!health) return false;
+    const auto lost = Clock::now();
+    bool back = false;
+    while (!back && !refused_ && !stopped()) {
+      health->reconnecting = true;
+      const auto gone = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - lost);
+      curl_multi_poll(multi_, nullptr, 0, static_cast<int>(std::clamp<int64_t>(gone.count() / 8, 250, 2000)), nullptr);
+      back = start(offset);
+    }
+    health->reconnecting = false;
+    return back;
+  }
   void close() {
     if (curl_) {
       curl_multi_remove_handle(multi_, curl_);
@@ -145,7 +187,7 @@ class Stream {
     s.buffer_.append(bytes, n * size);
     return n * size;
   }
-  bool fill() {
+  bool fill(long expected = 0) {
     if (at_ < buffer_.size()) return true;
     buffer_.clear();
     at_ = 0;
@@ -153,16 +195,26 @@ class Stream {
       state_ = Reading;
       if (curl_easy_pause(curl_, CURLPAUSE_CONT) != CURLE_OK) return false;
     }
-    while (buffer_.empty() && state_ == Reading && !cancelled_ && !access_->forgotten) {
+    while (buffer_.empty() && state_ == Reading && !stopped()) {
       int active = 0;
       if (curl_multi_perform(multi_, &active) != CURLM_OK) return false;
+      if (expected) {
+        long status = 0;
+        curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &status);
+        if (status != expected && (status >= 200 || !buffer_.empty())) {
+          refused_ = true;
+          return false;
+        }
+      }
       if (!active) {
         int left = 0;
         CURLMsg* result = curl_multi_info_read(multi_, &left);
         state_ = result && result->msg == CURLMSG_DONE && result->data.result == CURLE_OK ? End : Failed;
-      } else if (buffer_.empty() && curl_multi_poll(multi_, nullptr, 0, 250, nullptr) != CURLM_OK) return false;
+      } else if (buffer_.empty()) {
+        if (curl_multi_poll(multi_, nullptr, 0, interrupted_ ? 25 : 250, nullptr) != CURLM_OK) return false;
+      }
     }
-    return !buffer_.empty() && state_ != Failed;
+    return !buffer_.empty() && state_ != Failed && !stopped();
   }
 };
 }  // namespace
@@ -198,12 +250,11 @@ void forgetMedia(const std::string& id) {
   }
 }
 
-bool openMedia(const std::string& url, mpv_stream_cb_info& info) {
+bool openMedia(const std::string& url, mpv_stream_cb_info& info, std::function<bool()> interrupted) {
   auto access = lookup(url);
   if (!access) return false;
-  auto stream = std::make_unique<Stream>(url, std::move(access));
-  if (!stream->live() && !stream->start(0)) return false;
-  if (stream->size() >= 0) {
+  auto stream = std::make_unique<Stream>(url, std::move(access), std::move(interrupted));
+  if (!stream->live()) {
     info.seek_fn = [](void* p, int64_t offset) { return static_cast<Stream*>(p)->seek(offset); };
     info.size_fn = [](void* p) { return static_cast<Stream*>(p)->size(); };
   }
@@ -214,9 +265,11 @@ bool openMedia(const std::string& url, mpv_stream_cb_info& info) {
   return true;
 }
 
-void addMedia(mpv_handle* mpv) {
-  mpv_stream_cb_add_ro(mpv, "relaymedia", nullptr, [](void*, char* uri, mpv_stream_cb_info* info) {
-    return openMedia("https" + std::string(uri + 10), *info) ? 0 : MPV_ERROR_LOADING_FAILED;
+void addMedia(mpv_handle* mpv, StreamHealth* health) {
+  mpv_stream_cb_add_ro(mpv, "relaymedia", health, [](void* data, char* uri, mpv_stream_cb_info* info) -> int {
+    if (!openMedia("https" + std::string(uri + 10), *info)) return MPV_ERROR_LOADING_FAILED;
+    static_cast<Stream*>(info->cookie)->health = static_cast<StreamHealth*>(data);
+    return 0;
   });
 }
 }  // namespace relay

@@ -17,6 +17,7 @@ namespace plex {
 namespace {
 
 using server_json::array;
+using server_json::count;
 using server_json::json;
 using server_json::member;
 using server_json::text;
@@ -199,13 +200,6 @@ std::vector<MovieTvChoice> fixedChoices(Library library, const std::string& key)
       result.push_back({std::to_string(score), std::to_string(score)});
   }
   return result;
-}
-
-int count(const json& row, const char* key, int missing = -1) {
-  const auto it = row.find(key);
-  if (it == row.end()) return missing;
-  if (!it->is_number_integer() || it->get<uint64_t>() > INT_MAX) return -1;
-  return it->get<int>();
 }
 
 std::string choiceId(const json& row, const std::string& filter) {

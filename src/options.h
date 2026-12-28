@@ -40,8 +40,7 @@ struct Options {
   // --video-pipeline: -1 = on with V4L2 decoding (the Frame), else 0/1.
   int videoPipeline = -1;
   bool decoderQueue = true;  // Frame V4L2 only; --decoder-queue=off for comparison
-  // --frame-reuse at start, never saved: -1 = the setting's on the Steam
-  // Frame, off elsewhere, else 0/1.
+  // --frame-reuse at start, never saved: -1 = the setting's, else 0/1.
   int frameReuse = -1;
   // --anti-shimmer for this run, never saved.
   bool antiShimmerSet = false;

@@ -136,22 +136,17 @@ bool KeyframeReader::seekToKey(int64_t at) {
   return false;
 }
 
-// The decoded frame at the size and the way round it is displayed, never
-// enlarged.
+// The decoded frame as it is displayed, never enlarged.
 bool KeyframeReader::shrink(int maxWidth, int maxHeight, Picture& out) {
   if (frame_->width < 2 || frame_->height < 2) return false;
-  double sar = av_q2d(frame_->sample_aspect_ratio);
-  if (!(sar > 0)) sar = 1;
-  const double w = frame_->width * sar, h = frame_->height;
-  const int turn = frameRotation(frame_);
-  if (turn % 180 == 90) std::swap(maxWidth, maxHeight);
+  labelAsPlayed(input_->format(), stream_, frame_);
+  double w = frame_->width * pixelAspect(frame_), h = frame_->height;
+  if (frameRotation(frame_).sideways()) std::swap(w, h);
   const double scale = std::min({1.0, maxWidth / w, maxHeight / h});
-  int width = std::max(2, static_cast<int>(w * scale));
-  int height = std::max(2, static_cast<int>(h * scale));
-  sws_ = frameScaler(sws_, frame_, frame_->width, width, height, AV_PIX_FMT_BGRA, SWS_BILINEAR);
+  const int width = std::max(2, static_cast<int>(w * scale));
+  const int height = std::max(2, static_cast<int>(h * scale));
   std::vector<uint32_t> pixels;
-  if (!sws_ || !scaleInto(sws_, frame_, width, height, pixels)) return false;
-  rotatePixels(pixels, width, height, turn);
+  if (!scaleAsPlayed(sws_, frame_, width, height, SWS_BILINEAR, pixels)) return false;
   out.pixels.swap(pixels);
   out.width = width;
   out.height = height;

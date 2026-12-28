@@ -1,0 +1,50 @@
+# Both architectures: the sound queue is filled in larger steps, unless spatial
+# sound keeps it short, and video-params is told only when the format changes.
+# After mpv-spatial.patch.
+--- a/filters/f_async_queue.h
++++ b/filters/f_async_queue.h
+@@ -121,6 +121,10 @@
+     // at least 2 samples. Behavior is unclear on timestamp resets (even if EOF
+     // frames are between them). A value of 0 disables this completely.
+     double max_duration;
++
++    // Taking a frame wakes the producer only once this few samples are left, so
++    // that it fills the queue in larger steps. 0: with every frame taken.
++    int64_t refill_samples;
+ };
+ 
+ // Configure the queue size. By default, the queue size is 1 frame.
+--- a/filters/f_async_queue.c
++++ b/filters/f_async_queue.c
+@@ -298,7 +298,8 @@
+         mp_assert(q->samples_size >= 0);
+         mp_pin_in_write(f->ppins[0], frame);
+         // Notify writer that we need new frames.
+-        if (q->conn[0])
++        if (q->conn[0] && (!q->cfg.refill_samples ||
++                           q->samples_size <= q->cfg.refill_samples))
+             mp_filter_wakeup(q->conn[0]);
+     }
+     mp_mutex_unlock(&q->lock);
+--- a/audio/out/buffer.c
++++ b/audio/out/buffer.c
+@@ -135,6 +135,8 @@
+         .sample_unit = AQUEUE_UNIT_SAMPLES,
+         .max_samples = samples,
+         .max_bytes = INT64_MAX,
++        // A shortened queue has nothing to spare.
++        .refill_samples = samples == ao->buffer ? samples * 3LL / 4 : 0,
+     });
+ }
+ 
+--- a/player/command.c
++++ b/player/command.c
+@@ -4970,7 +4970,7 @@
+       "decoder-frame-drop-count", "frame-drop-count", "video-frame-info",
+       "vf-metadata", "af-metadata", "sub-start", "sub-end", "secondary-sub-start",
+       "secondary-sub-end", "sub-lines", "secondary-sub-lines", "video-out-params",
+-      "video-dec-params", "video-params", "deinterlace-active", "video-target-params"),
++      "video-dec-params", "deinterlace-active", "video-target-params"),
+     E(MP_EVENT_DURATION_UPDATE, "duration"),
+     E(MPV_EVENT_VIDEO_RECONFIG, "video-out-params", "video-params",
+       "video-format", "video-codec", "video-bitrate", "dwidth", "dheight",

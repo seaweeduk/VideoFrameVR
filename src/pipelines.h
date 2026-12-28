@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <vector>
 
 // The scene's pipelines, made once at startup against the eye render pass,
@@ -58,12 +59,24 @@ class Pipelines {
     kAfterglowLight,  // the picture's light over Afterglow (afterglow_light.vert)
     kAfterglowHorizon,  // Afterglow's horizon alone, with a picture open (afterglow_horizon.frag)
     kRoom,            // a baked mesh, with depth
+    kStation,         // the cabin of Space station
+    kStationSky,      // the Earth and the stars outside it
     kHills,           // the house in Hollywood Hills
     kHillsNight,      // everything outside it
     kSnowLodge,       // the porch and the clearing in Snow Lodge
     kSnowLodgeSnow,
     kSnowLodgeNight,  // everything around it
     kSnowfall,        // its falling snow
+    kTreehouse,       // Treehouse
+    kTreehouseDeck,   // its deck, which mirrors the film
+    kTreehouseEdges,  // leaves, ropes and outlines, drawn over the rest
+    kTreehouseDark,
+    kTreehouseDarkDeck,
+    kTreehouseDarkEdges,
+    kTreehouseDarkSky,
+    kTreehouseLit,
+    kTreehouseLitDeck,
+    kTreehouseLitEdges,
     kCount
   };
   // The video's pipeline: the surround or the flat screen, with the mask
@@ -82,7 +95,7 @@ class Pipelines {
     kVideoTrilinear,  // 16x anisotropy
     kVideoBase,       // the full-size level alone, bilinear (the shaders take several taps)
     kCanvas,          // 8x anisotropy
-    kSky,             // the background's cubemap, Afterglow's glow, Snow Lodge: trilinear, clamped
+    kSky,             // trilinear, clamped: the background, Afterglow's glow, Snow Lodge on the Frame
     kChroma,          // the second texture (a video's chroma): linear, clamped
     kRepeat,          // trilinear, repeating across (the aurora's noise strip)
     kSamplerCount
@@ -117,7 +130,7 @@ class Pipelines {
     const uint32_t* code;
     size_t bytes;
   };
-  // A fragment shader's specialization constants 0..count-1, 32 bits each.
+  // Shader specialization constants 0..count-1, 32 bits each.
   struct Constants {
     int32_t values[kMaxConstants] = {};
     uint32_t count = 0;
@@ -136,15 +149,15 @@ class Pipelines {
     static void gap() { assert(false && "set every lower constant id first"); }
   };
   // The room mesh writes depth. The recommended seat star and falling snow
-  // only test it.
-  enum class Target { Scene, Both, RoomMesh, RoomReadOnly };
+  // only test it. Room: in a room alone, without either.
+  enum class Target { Scene, Both, Room, RoomMesh, RoomReadOnly };
   // A pipeline's shaders and fixed state.
   struct Desc {
     Shader vertex;
     Shader fragment;
     VkPrimitiveTopology topology;
     bool blend;  // premultiplied alpha, colour and alpha alike
-    Constants constants = {};  // the fragment shader's; none: its defaults, without a map
+    Constants constants = {};  // fragment stage, and Treehouse's vertex stage
     Target target = Target::Scene;
   };
 
@@ -197,9 +210,12 @@ class Pipelines {
   VkPipeline screenMip(SurroundSource source, bool hdr, bool sharpen, EyePass pass) const {
     return mip_[source][hdr][sharpen].get(pass);
   }
-  // A Q08C or Q10C frame with anti-shimmer off. Only Q10C can be HDR.
-  VkPipeline screenTap(int q08c, bool hdr, bool singleBand, EyePass pass) const {
+  // A Q08C or Q10C frame with anti-shimmer off. Only Q10C can be HDR. bars:
+  // whether the shader has a letterbox edge to filter (ScreenPush::mode[0]).
+  VkPipeline screenTap(int q08c, bool hdr, bool singleBand, bool bars, EyePass pass) const {
     if (q08c >= 0) return q08c_[q08c][kDirectScreenTap].get(pass);
+    if (hdr && pass.depth && !bars)
+      return tp10_[singleBand ? kDirectRoomBandHdr : kDirectRoomTapHdr].get(pass);
     if (singleBand) return tp10_[hdr ? kDirectScreenBandHdr : kDirectScreenBand].get(pass);
     return tp10_[hdr ? kDirectScreenTapHdr : kDirectScreenTap].get(pass);
   }
@@ -255,11 +271,14 @@ class Pipelines {
   VkPipeline keyDistance(SurroundSource source) const { return keyDistance_[source]; }
   VkPipeline keyReach() const { return keyReach_; }
   VkDescriptorSetLayout keyMaskSetLayout() const { return keyMaskSetLayout_; }
-  // A pipeline of the scene's layout (or another one) for another render
-  // pass (the sky); the caller retires it.
-  VkPipeline create(const Desc& desc, VkRenderPass pass, const char* what,
-                    VkPipelineLayout layout = VK_NULL_HANDLE);
+  // A pipeline of the scene's layout for another render pass (the sky); the
+  // caller retires it.
+  VkPipeline create(const Desc& desc, VkRenderPass pass, const char* what);
 
+  // A room's pipelines for EyeTargets::smoothPass(), and what averages it.
+  // Made the first time; false if they couldn't be.
+  bool initSmooth();
+  VkPipeline roomAverage() const { return roomAverage_; }
   VkPipeline get(Id id, EyePass pass) const { return pipelines_[id].get(pass); }
   VkPipeline foveation(EyePass pass) const { return foveation_.get(pass); }
   VkPipeline screenDepth() const { return screenDepth_; }
@@ -316,6 +335,8 @@ class Pipelines {
     kDirectSurroundHdr,
     kDirectEquirectHdr,
     kDirectEquirectHdrLook,
+    kDirectRoomTapHdr,  // a room's screen without bars inside the video
+    kDirectRoomBandHdr,
     kDirectCount,
     kQ08cCount = kDirectScreenTapHdr
   };
@@ -346,7 +367,9 @@ class Pipelines {
   static const Recipe kHdrRecipes[kHdrCount];
   struct Variants {
     VkPipeline main[2] = {}, plain[2] = {};  // indexed by EyePass::depth
+    VkPipeline smooth = VK_NULL_HANDLE;
     VkPipeline get(EyePass pass) const {
+      if (pass.smooth) return smooth;
       return pass.plain && plain[pass.depth] ? plain[pass.depth] : main[pass.depth];
     }
   };
@@ -386,7 +409,9 @@ class Pipelines {
   Variants foveation_;
   VkPipeline screenDepth_ = VK_NULL_HANDLE;
   VkRenderPass eyePass_ = VK_NULL_HANDLE, plainEyePass_ = VK_NULL_HANDLE;
-  VkRenderPass roomPass_ = VK_NULL_HANDLE, plainRoomPass_ = VK_NULL_HANDLE;
+  VkRenderPass roomPass_ = VK_NULL_HANDLE, plainRoomPass_ = VK_NULL_HANDLE, smoothPass_ = VK_NULL_HANDLE;
+  VkPipeline roomAverage_ = VK_NULL_HANDLE;
+  std::optional<bool> smoothReady_;  // initSmooth()'s result
   VkRenderPass distancePass_ = VK_NULL_HANDLE;
   VkPipelineLayout tp10Layout_ = VK_NULL_HANDLE, tp10KeyLayout_ = VK_NULL_HANDLE;
   Variants tp10_[kDirectCount];

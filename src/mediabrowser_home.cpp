@@ -23,11 +23,9 @@ std::optional<Library> libraryType(const json& row, bool folderViews) {
   if (kind == "movies") return Library::Movies;
   if (kind == "tvshows") return Library::Shows;
   if (kind == "homevideos") return Library::Videos;
-  if (!folderViews) return {};
-  if (kind == "folders") return Library::Folders;
-  // Mixed libraries have a null collection type, usually omitted on the wire.
-  const auto type = row.find("CollectionType");
-  if (text(row, "Type") == "CollectionFolder" && (type == row.end() || type->is_null())) return Library::Mixed;
+  if (folderViews && kind == "folders") return Library::Folders;
+  // Mixed libraries have no collection type: omitted, null or empty.
+  if (kind.empty() && text(row, "Type") == "CollectionFolder") return Library::Mixed;
   return {};
 }
 

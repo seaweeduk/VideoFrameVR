@@ -6,6 +6,7 @@
 #include "accent.h"
 #include "app_lock.h"
 #include "autofocus.h"
+#include "chat_tablet.h"
 #include "relay_link.h"
 #include "controller_state.h"
 #include "controller_view.h"
@@ -15,12 +16,10 @@
 #include "direct_video.h"
 #include "file_util.h"
 #include "flat_screen.h"
-#include "floor_centre.h"
 #include "focus_marker.h"
 #include "focus_settings.h"
 #include "focus_target.h"
 #include "foveation.h"
-#include "gesture_input.h"
 #include "gl_interop.h"
 #include "hints.h"
 #include "key_pick.h"
@@ -92,7 +91,10 @@ void FrameLoop::chooseRoom() {
                                  : ClearMode::Dark;
   const PlaybackStatus status = session.status();
   pictureOpen = !appLock.locked() && status.open;
-  Environment chosen = running.environment(pictureOpen);
+  const bool surround = pictureOpen && running.format.projection != Projection::Flat;
+  running.selectScreen(surround);
+  Environment chosen = surround ? Environment::None
+                       : pictureOpen ? running.environments.playback : running.environments.browsing;
   // A flat guess can turn into surround when the size or saved format arrives.
   // Keep an existing room, but don't enter a new one on that guess. The first
   // picture needs its screen even if the library is still looking up the file.
@@ -100,6 +102,7 @@ void FrameLoop::chooseRoom() {
     chosen = Environment::None;
   const bool visible = scene.clear == ClearMode::Dark;
   scene.environment = visible ? chosen : Environment::None;
+  scene.smoothRoom = settings.smoothRooms;
   const bool wasMounted = roomSeats.active();
   roomSeats.show(chosen, visible);
   if (!wasMounted && roomSeats.active()) screenControl.reset();
@@ -107,12 +110,13 @@ void FrameLoop::chooseRoom() {
 
 void FrameLoop::findPicture() {
   if (photo) {
-    photoImage = photoPreloader.image(running.currentFile, photoWidth, photoHeight);
+    VideoFormat detected;
+    photoImage = photoPreloader.image(running.currentFile, photoWidth, photoHeight, detected);
     if (photoImage) {
       videoImage = &photoImage->texture();
       videoTexture = photoImage->glTexture();
       frameAspect = static_cast<float>(photoWidth) / photoHeight;
-      session.photoShown(photoWidth, photoHeight);
+      session.photoShown(photoWidth, photoHeight, detected);
     }
   } else if (!loading && !running.currentFile.empty()) {
     videoImage = player.texture();
@@ -154,7 +158,6 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
   if (!photo && !videoTexture) focusIn.drawer = directDepth.source(player.directCurrent());
   focusIn.flip = running.flipVideo;
   focusIn.position = photo ? 0.0 : player.playback().position;
-  focusIn.paused = photo || player.playback().paused;
   focusIn.headValid = headValid && xr.eyeCount() == 2;
   if (focusIn.headValid) {
     focusIn.leftEye = xr.eye(0).position;
@@ -210,19 +213,21 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
   keyPick.takeResult(running);
   focusIn.now = now;
   menuDepth.request(focusIn, autofocus.available());
+  notices.measure(focusIn, scene.clear == ClearMode::Dark && menuDepth.measurable(focusIn, autofocus.available()));
+  if (settings.focusPrefs.eyeTracking && focusIn.settings.mode != FocusMode::Off &&
+      stereoCorrectionSupported(focusIn.format))
+    xr.input().followGaze();
   focusIn.target = focusTargets.update(
       settings.focusPrefs.eyeTracking, xr.input().gaze(), headRot, now);
   FocusOutput focusOut = autofocus.update(focusIn);
+  notices.place(focusIn, focusOut, settings.menuNearest / 100.0f);
   distanceAhead = pipelineVideo && focusOut.automatic
                       ? autofocus.distanceAhead(focusIn, xr.displayPeriod())
                       : focusOut.correction.eyes[0].distance;
   // Placed after the pointer met the panels: no click where it was.
   if (const std::optional<MenuDepth::Placed> placed = menuDepth.update(focusIn, focusOut)) {
     openedNow = true;
-    if (placed->opened) {
-      menuBroughtBack = placed->button;
-      panelFades.creditOpeningWait(placed->waited);
-    }
+    if (placed->opened) panelFades.creditOpeningWait(placed->waited);
   }
   focusMarker.update(settings.focusPrefs.showTarget,
                      (focusIn.leftEye + focusIn.rightEye) * 0.5f, headRot, focusOut.marker,
@@ -261,8 +266,18 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   around.chosen = scene.environment;
   around.shown = scene.environment != Environment::None;
   around.now = now;
-  around.floor = roomSeats.floor(floorCentre.pose(xr.floor()));
+  around.floor = scene.floor;
   around.picture = pictureOpen;
+  around.pictureShown = videoImage != nullptr;
+  // Dim while the film opens.
+  const PlaybackStatus status = session.status();
+  using Mode = RoomLights::Mode;
+  const bool opening = pictureOpen && status.video && status.loading && !status.paused;
+  if (status.failure != PlaybackFailure::None || status.ended || (!videoImage && !opening))
+    around.lights = Mode::House;
+  else
+    around.lights = opening || status.playing || stickSeek.pausedForSeek() ? Mode::Playing : Mode::Paused;
+  around.leadInRemaining = player.leadInRemaining();
   if (around.shown && around.chosen == Environment::SteamVr) {  // its theatre look's
     const Mat4 screenTurn = roomSeats.screen().rotation();
     around.screenRight[0] = screenTurn.m[0];
@@ -275,25 +290,16 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
     around.screenAhead[0] = -screenTurn.m[8];
     around.screenAhead[1] = -screenTurn.m[10];
     around.capture = renderer.pictureGlowReadback(PictureGlow::kCaptureSize);
-  } else if (roomSeats.active()) {
-    // Dim while the film opens. No light from the previous picture.
-    const PlaybackStatus status = session.status();
-    using Mode = RoomLights::Mode;
-    const bool opening = pictureOpen && status.video && status.loading && !status.paused;
-    if (status.failure != PlaybackFailure::None || status.ended || (!videoImage && !opening))
-      around.room = Mode::House;
-    else
-      around.room = opening || status.playing || stickSeek.pausedForSeek() ? Mode::Playing : Mode::Paused;
-    around.leadInRemaining = player.leadInRemaining();
-    if (around.shown && videoImage && *around.room != Mode::House) {
-      around.capture = renderer.pictureGlowReadback(PictureGlow::kRoomSize);
-      const ScreenPlacement& mount = roomSeats.screen();
-      const ScreenSurface picture = shownSurface(mount, shownPart);
-      around.relativeAspect = (picture.width() * mount.size.height) / (picture.height() * mount.mountWidth);
-    }
+  } else if (around.shown && roomSeats.active() && videoImage && around.lights != Mode::House) {
+    // No light from the previous picture.
+    around.capture = renderer.pictureGlowReadback(PictureGlow::kRoomSize);
+    const ScreenPlacement& mount = roomSeats.screen();
+    const ScreenSurface picture = shownSurface(mount, shownPart);
+    around.relativeAspect = (picture.width() * mount.size.height) / (picture.height() * mount.mountWidth);
   }
   surroundings.update(around);
   surroundings.addTo(scene);
+  scene.returningToHouse = around.lights == Mode::House;
   pointerLinear(settings.pointer, scene.pointer);
   VideoDraw& video = scene.video.emplace();
   video.texture = videoImage;
@@ -356,6 +362,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   subtitlesFrame.loading = loading;
   subtitlesFrame.picture = videoImage && !photo;
   subtitles.addTo(scene, subtitlesFrame);
+  if (pictureOpen) chatTablet.addTo(scene, {headValid, headPos, headRot, &xr.eye(0), xr.eyeCount()});
   // Why a video Relay opened can't be played, in its words, as a
   // failed open's reason shows.
   const std::string& unplayable = relay.unplayable();
@@ -446,13 +453,15 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   noticesFrame.passthrough = passthrough.notice(now);
   noticesFrame.gestures = &gestureInput;
   noticesFrame.gestureHost = &gestureHost;
+  if (videoImage && !roomSeats.active() && running.format.projection == Projection::Flat)
+    noticesFrame.movableScreen = &video;
   noticesFrame.screenShown = screenControl.shown();
   noticesFrame.screenShownAt = screenControl.shownAt();
   noticesFrame.playback = &player.playback();
   notices.update(menu, noticesFrame);
   if (headValid) {
     notices.addTo(overlays, headPos, headRot, hintTexture && hints.showing());
-    hints.addTo(overlays, hintTexture, hintW, hintH, headPos, headRot, now);
+    hints.addTo(overlays, hintTexture, hintW, hintH, headPos, headRot, now, chatTablet);
   }
   if (menu.setupRunning() && headValid && !setupIntro.playing())
     setupPlacement.addCues(overlays, menu, headPos, headRot, now);

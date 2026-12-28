@@ -348,6 +348,9 @@ void SceneRenderer::recordPictureGlow(const GpuContext::FrameSlot& slot, const F
                                       const VideoDraw* video) {
   if (testPattern_) return;
   const std::optional<VideoDraw>& open = scene.video;
+  if (scene.environment != Environment::Treehouse || !open || scene.roomLight.house >= RoomLightPush::kPausedHouse ||
+      !scene.returningToHouse)
+    deckReflection_ = {};
   const bool captureOnly = roomAsset(scene.environment) != nullptr;
   if ((!captureOnly && scene.environment != Environment::Afterglow) || !open || !open->texture ||
       open->format.projection != Projection::Flat) {
@@ -366,9 +369,10 @@ void SceneRenderer::recordPictureGlow(const GpuContext::FrameSlot& slot, const F
     const VkRect2D area{{0, 0}, {size, size}};
     const EyePass plain{true};
     drawVideo(slot.cmd, plain, eyeData(flat.eye, area, 0), 0, flat.draw, ClearMode::Dark, 0.0f, captureOnly);
-    glow_.endCapture(slot, scene.afterglow.seconds);
+    glow_.endCapture(slot, scene.afterglow.seconds, scene.afterglow.pictureSince);
   }
-  if (!captureOnly || scene.environment == Environment::Hills) glow_.ease(slot.cmd, scene.afterglow.seconds);
+  if (!captureOnly || scene.environment == Environment::Hills || scene.environment == Environment::Treehouse)
+    glow_.ease(slot.cmd, scene.afterglow.seconds);
   if (captureOnly) return;
   // The screen's light on the floor, at full strength: the eyes' draws
   // scale it (drawAfterglowLight).

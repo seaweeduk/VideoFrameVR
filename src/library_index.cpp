@@ -74,17 +74,25 @@ bool under(const std::string& path, const std::string& root) {
          (path.size() == root.size() || path[root.size()] == '/' || root.back() == '/');
 }
 
-// Hidden folders are looked into, bins and lost+found aren't; hidden files
-// stay out, as the file browser leaves them out (macOS's ._ files and
-// .DS_Store with them).
+// Whether a pin takes in a path under it. A computer's hidden shares only
+// count when pinned themselves: C$ is all of a Windows drive.
+bool covers(const std::string& pin, const std::string& path) {
+  if (!under(path, pin)) return false;
+  if (pin.compare(0, 6, "smb://") != 0 || pin.find('/', 6) != std::string::npos || path == pin) return true;
+  const size_t end = std::min(path.find('/', pin.size() + 1), path.size());
+  return path[end - 1] != '$';
+}
+
+// Hidden folders are looked into, bins and lost+found aren't. Hidden files
+// are kept, for the view to show or leave out.
 bool skipped(const std::string& name, bool folder) {
-  return name.empty() || name == "." || name == ".." || (folder ? binOrLost(name) : name[0] == '.');
+  return name.empty() || name == "." || name == ".." || (folder ? binOrLost(name) : macSidecar(name));
 }
 
 void readEntries(const std::string& dir, const std::vector<remote::Entry>& entries,
                  LibraryIndex::Listing& out) {
   for (const auto& e : entries) {
-    if (skipped(e.name, e.folder)) continue;
+    if (skipped(e.name, e.folder) || (e.folder && e.hidden)) continue;
     if (e.folder) {
       if (!e.link) out.folders.push_back({dir + "/" + e.name, e.stamp});
     } else if (isVideoFile(e.name)) {
@@ -119,8 +127,7 @@ bool stashGenerated(const std::vector<LibraryIndex::Listing::Directory>& folders
 
 // Names, sizes and dates only: one stat per video, none for other files.
 // Links to folders are not followed (one could lead back up).
-remote::Status LibraryIndex::list(const std::string& dir, Listing& out,
-                               const std::atomic<bool>* stop) {
+remote::Status LibraryIndex::list(const std::string& dir, Listing& out) {
   if (remote::isRemote(dir)) {
     std::vector<remote::Entry> entries;
     const remote::Status status = remote::list(dir, entries);
@@ -131,12 +138,7 @@ remote::Status LibraryIndex::list(const std::string& dir, Listing& out,
   if (!d) return errno == ENOENT || errno == ENOTDIR ? remote::Status::Missing : remote::Status::Offline;
   const std::string prefix = dir.back() == '/' ? dir : dir + "/";
   errno = 0;
-  bool stopped = false;
   while (const dirent* e = readdir(d)) {
-    if (stop && *stop) {
-      stopped = true;
-      break;
-    }
     const std::string path = prefix + e->d_name;
     struct stat st;
     unsigned char type = e->d_type;
@@ -149,7 +151,7 @@ remote::Status LibraryIndex::list(const std::string& dir, Listing& out,
       out.videos.push_back({path, {static_cast<uint64_t>(st.st_size), st.st_mtime}});
     errno = 0;
   }
-  const bool failed = stopped || errno != 0;  // cut short: not a whole listing
+  const bool failed = errno != 0;  // cut short: not a whole listing
   closedir(d);
   return failed ? remote::Status::Offline : remote::Status::Ok;
 }
@@ -159,7 +161,7 @@ remote::Status LibraryIndex::list(const std::string& dir, Listing& out,
 struct LibraryIndex::Shared {
   std::mutex mutex;
   std::condition_variable wake;
-  std::vector<std::string> pins;
+  std::vector<std::string> pins, returned;
   bool pinsChanged = false, videoOpen = false, again = false, quit = false;
   std::vector<std::pair<std::string, std::vector<FolderListing::Entry>>> listings;
   std::vector<std::string> deleted;
@@ -229,7 +231,7 @@ struct LibraryIndex::Shared {
   }
   const std::pair<const std::string, int64_t>* rootOf(const std::string& path) const {
     for (const auto& root : roots)
-      if (under(path, root.first)) return &root;
+      if (covers(root.first, path)) return &root;
     return nullptr;
   }
   bool videoIsOpen() {
@@ -245,7 +247,7 @@ void LibraryIndex::Shared::run() {
   handOver();
   auto last = std::chrono::steady_clock::now();
   for (;;) {
-    std::vector<std::string> newPins;
+    std::vector<std::string> newPins, back;
     bool pinsNew, lookAgain;
     std::vector<std::pair<std::string, std::vector<FolderListing::Entry>>> listed;
     std::vector<std::string> gone;
@@ -263,6 +265,7 @@ void LibraryIndex::Shared::run() {
       pinsNew = std::exchange(pinsChanged, false);
       lookAgain = std::exchange(again, false);
       newPins = pins;
+      back.swap(returned);
       listed.swap(listings);
       gone.swap(deleted);
       catalogs.swap(stashes);
@@ -273,6 +276,8 @@ void LibraryIndex::Shared::run() {
       dropStashCopies();
     }
     if (pinsNew) setPins(std::move(newPins));
+    for (const std::string& pin : back)
+      if (const auto root = rootOf(pin)) startLook({root->first});
     if (lookAgain && !looking()) {
       std::vector<std::string> all;
       for (const auto& root : roots) all.push_back(root.first);
@@ -554,7 +559,7 @@ void LibraryIndex::Shared::setPins(std::vector<std::string> pins) {
   std::sort(pins.begin(), pins.end());
   std::vector<std::string> kept;
   for (const std::string& pin : pins)
-    if (std::none_of(kept.begin(), kept.end(), [&](const std::string& k) { return under(pin, k); }))
+    if (std::none_of(kept.begin(), kept.end(), [&](const std::string& k) { return covers(k, pin); }))
       kept.push_back(pin);
   std::vector<std::string> gone, added;
   for (const auto& root : roots)
@@ -700,8 +705,9 @@ void LibraryIndex::Shared::received(const Visit& visit, remote::Status status,
       if (skip(child)) ++done;
       else todo.push_back({child.path, child.stamp});
     }
-  } else if (status == remote::Status::Missing && !root) {
-    dropFolder(dir);
+  } else if (std::error_code ec; status == remote::Status::Missing && !root &&
+             (remote::isRemote(dir) || fs::exists(owner->first, ec))) {
+    dropFolder(dir);  // it alone is gone, not the card it was on
   } else {
     failed.insert(owner->first);  // partial/offline/denied trees are never marked up to date
   }
@@ -772,7 +778,7 @@ void LibraryIndex::Shared::feed(const std::string& dir,
   if (!rootOf(dir)) return;
   Listing listing;
   for (const FolderListing::Entry& e : entries) {
-    if (skipped(e.name, e.directory)) continue;
+    if (skipped(e.name, e.directory) || (e.directory && e.hidden)) continue;
     if (e.directory)
       listing.folders.push_back({e.path, {}});
     else if (isVideoFile(e.name))
@@ -881,11 +887,20 @@ void LibraryIndex::start() {
   std::thread([shared = shared_] { shared->run(); }).detach();
 }
 
-void LibraryIndex::setPins(const std::vector<std::string>& pins) {
+bool LibraryIndex::setPins(const std::vector<std::string>& pins, const std::vector<std::string>& absent) {
   std::lock_guard<std::mutex> lock(shared_->mutex);
+  if (pins == shared_->pins && absent == absent_) return false;
+  for (const auto& path : absent_)
+    if (std::find(absent.begin(), absent.end(), path) == absent.end()) shared_->returned.push_back(path);
+  absent_ = absent;
   shared_->pins = pins;
   shared_->pinsChanged = true;
   shared_->wake.notify_one();
+  return true;
+}
+
+bool LibraryIndex::unavailable(const std::string& path) const {
+  return std::any_of(absent_.begin(), absent_.end(), [&](const auto& pin) { return under(path, pin); });
 }
 
 void LibraryIndex::setVideoOpen(bool open) {

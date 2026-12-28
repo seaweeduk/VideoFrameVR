@@ -574,7 +574,7 @@ void DirectVideo::enableHdr() {
   if (!hdrPipelines_) std::printf("Video: no HDR peak measurement; HDR video stays with mpv\n");
 }
 
-void DirectVideo::resetTone(bool newVideo) { peak_.reset(newVideo); }
+void DirectVideo::resetTone(bool newVideo) { peak_.reset(newVideo, serials_); }
 
 bool DirectVideo::updateTone(bool paused) {
   const uint64_t serial = peak_.update({paused});
@@ -936,6 +936,7 @@ DirectFrame* DirectVideo::accept(video_export& e) {
     t.yuv = f.get();
   }
   computeColor(*f);
+  if (f->hdr_) peak_.measureFirst(*f);
   frames_.push_back(std::move(f));
   return frames_.back().get();
 }
@@ -1014,20 +1015,14 @@ bool DirectVideo::sessionReleased(uint32_t session) const {
       [session](const auto& b) { return b->session != session; });
 }
 
-DirectFrame* DirectVideo::stillSource() const {
-  const Copying* copying = std::get_if<Copying>(&stillCopy_);
-  return copying ? copying->source : nullptr;
-}
-
 void DirectVideo::cancelPendingStill() {
-  DirectFrame* source = stillSource();
-  if (!source || source->inFrame_) return;
-  unpin(*source, source->lastUse_);
-  stillCopy_ = NoStill{};
+  if (!stillSource_ || stillSource_->inFrame_) return;
+  unpin(*stillSource_, stillSource_->lastUse_);
+  stillSource_ = nullptr;
 }
 
 DirectFrame* DirectVideo::still(DirectFrame& frame) {
-  if (!gpu_ || !frame.buffer_ || (frame.tp10_ && !stillPipeline_[1]) || stillSource()) return nullptr;
+  if (!gpu_ || !frame.buffer_ || (frame.tp10_ && !stillPipeline_[1]) || stillSource_) return nullptr;
   const DirectBuffer& b = *frame.buffer_;
   const bool p010 = b.format == kFourccP010;  // Q10C ones too
   for (int i = 0; i < 2; ++i) {
@@ -1038,7 +1033,6 @@ DirectFrame* DirectVideo::still(DirectFrame& frame) {
     GpuImage& plane = stillPlanes_[i];
     if (plane.image && plane.format == format && plane.width == w && plane.height == h) continue;
     if (still_ && still_->pinned_) return nullptr;  // sampled outside the frames (DirectDepth)
-    stillCopy_ = NoStill{};
     gpu_->retire(plane);
     retireStillFramebuffers();
     if (!gpu_->createImage(w, h, 1, format,
@@ -1055,14 +1049,10 @@ DirectFrame* DirectVideo::still(DirectFrame& frame) {
   }
   if (!still_) still_ = std::make_unique<DirectFrame>();
   DirectFrame& s = *still_;
-  s.matrix_ = frame.matrix_;
-  s.fullRange_ = frame.fullRange_;
   s.siting_ = frame.siting_;
   s.hdr_ = frame.hdr_;
-  s.tone_ = frame.tone_;
   s.color_ = frame.color_;
   s.serial_ = ++serials_;
-  s.held_ = false;
   for (int i = 0; i < 2; ++i) {
     Texture& t = i == 0 ? s.luma_ : s.chroma_;
     t.image = stillPlanes_[i].image;
@@ -1072,17 +1062,16 @@ DirectFrame* DirectVideo::still(DirectFrame& frame) {
     t.yuv = &s;
   }
   placeChroma(s);  // two planes, whatever the source
-  stillCopy_ = Copying{&frame};
+  stillSource_ = &frame;
   pin(frame);
   return &s;
 }
 
 // The planes go after a cancelled copy as well: they hold nothing shown.
 void DirectVideo::dropStill() {
-  if (stillSource() || (still_ && still_->pinned_)) return;
+  if (stillSource_ || (still_ && still_->pinned_)) return;
   for (GpuImage& plane : stillPlanes_) gpu_->retire(plane);
   retireStillFramebuffers();
-  stillCopy_ = NoStill{};
 }
 
 // A Q10C source's planes drawn into the still's, which the passes leave
@@ -1112,7 +1101,7 @@ void DirectVideo::recordStillDraw(VkCommandBuffer cmd, const DirectFrame& source
 // eye passes and the release barriers expect them. A Q08C source is one
 // image, copied from plane by plane in the general layout it stays in.
 void DirectVideo::recordStillCopy(VkCommandBuffer cmd) {
-  const DirectFrame* source = stillSource();
+  const DirectFrame* source = stillSource_;
   if (!source || !source->inFrame_) return;
   if (source->tp10_) return recordStillDraw(cmd, *source);
   DirectBuffer& b = *source->buffer_;
@@ -1263,9 +1252,9 @@ VkSemaphore DirectVideo::takeSemaphore() {
 bool DirectVideo::frameWaits(std::vector<SemaphoreWait>& waits) {
   // A still to copy: its source is taken over and given back like a frame
   // the eyes sample.
-  if (DirectFrame* source = stillSource(); source && !source->inFrame_) {
-    source->inFrame_ = true;
-    inFrame_.push_back(source);
+  if (stillSource_ && !stillSource_->inFrame_) {
+    stillSource_->inFrame_ = true;
+    inFrame_.push_back(stillSource_);
   }
   uint64_t lastUse = 0;
   for (DirectFrame* f : inFrame_) {
@@ -1309,9 +1298,9 @@ void DirectVideo::frameSubmitted(uint64_t value) {
     f->inFrame_ = false;
     f->lastUse_ = value;
     if (f->hdr_) peak_.measure(*f);
-    if (f == stillSource()) {  // copied: it can go back once the GPU is done
+    if (f == stillSource_) {  // copied: it can go back once the GPU is done
       unpin(*f, value);
-      stillCopy_ = Ready{};
+      stillSource_ = nullptr;
     }
   }
   inFrame_.clear();

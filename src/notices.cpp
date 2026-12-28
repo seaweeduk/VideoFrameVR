@@ -3,6 +3,7 @@
 
 #include "notices.h"
 
+#include "autofocus.h"
 #include "menu.h"
 #include "menu_geometry.h"
 #include "strings.h"
@@ -20,6 +21,16 @@ namespace {
 constexpr double kValueShown = 1.5;
 // A microSD card or USB drive put in says so this long.
 constexpr double kDriveNoticeShown = 5.0;
+// The longest messages wait for what is behind them: three frames at 72 or 90 Hz.
+constexpr double kDepthWait = 0.032;
+// Apart from MenuDepth's openings.
+constexpr uint64_t kDepthId = uint64_t(1) << 62;
+
+// The visible diagonal follows the surface around the bend.
+std::string screenDiagonal(const VideoDraw& video) {
+  const ScreenSurface screen = shownSurface(video.screen, video.shown);
+  return std::to_string(std::lround(std::hypot(screen.width(), screen.height()) / 0.0254)) + "″";
+}
 
 }  // namespace
 
@@ -126,6 +137,33 @@ void Notices::drivesChanged(const RemovableDrives::Change& change, bool setupRun
   }
 }
 
+void Notices::measure(FocusInput& in, bool measurable) {
+  if (!std::exchange(showed_, false)) {
+    since_ = in.now;
+    ++depthId_;
+    scale_ = measurable ? std::nullopt : std::optional<float>(1.0f);
+  } else if (!scale_ && measurable && !in.opening) {
+    using namespace notice_place;
+    static const std::array<Vec3, 3> rays{
+        {{-0.04f, kLow, -kNear}, {0.0f, kLow, -kNear}, {0.04f, kLow, -kNear}}};
+    in.opening = kDepthId | depthId_;
+    in.noticeRays = &rays;
+  }
+}
+
+void Notices::place(const FocusInput& in, const FocusOutput& out, float nearest) {
+  if (scale_) return;
+  if (in.noticeRays && out.behindMenu) {
+    using namespace notice_place;
+    const float most = std::hypot(kNear, kLow);
+    // As far as it looks along the messages' ray: zoom brings it nearer.
+    const float behind = out.behindMenu->nearest.value_or(INFINITY) * most / std::hypot(kNear * in.zoom, kLow);
+    scale_ = std::clamp(behind * menu_geometry::kInFrontOfLooked, std::min(nearest, most), most) / most;
+  } else if (in.now - since_ >= kDepthWait) {
+    scale_ = 1.0f;
+  }
+}
+
 void Notices::update(Menu& menu, const Frame& f) {
   const double now = f.now;
   const bool headValid = f.headValid;
@@ -135,8 +173,7 @@ void Notices::update(Menu& menu, const Frame& f) {
                   static_cast<int>(std::ceil(*f.recenterAt - now)));
     show(menu, Countdown, NoticeIcon::Recenter, text);
   }
-  // One at a time, the newest: a gesture's value shows on the flat
-  // screen too, as does the screen's distance or height the stick sets.
+  // One at a time, the newest gesture or screen adjustment.
   // The flat screen has no viewpoint, but See-through's opacity.
   const bool flat = f.projection == Projection::Flat;
   const double valueUntil =
@@ -144,8 +181,9 @@ void Notices::update(Menu& menu, const Frame& f) {
   const bool screenNewer =
       f.screenShown != GestureValue::Count && f.screenShownAt > f.gestures->shownAt();
   const GestureValue gestureShown = screenNewer ? f.screenShown : f.gestures->shown();
+  const bool sizing = gestureShown == GestureValue::ScreenHeight;
   const double gestureUntil =
-      gestureShown != GestureValue::Count
+      gestureShown != GestureValue::Count && (!sizing || f.movableScreen)
           ? (screenNewer ? f.screenShownAt : f.gestures->shownAt()) + kValueShown
           : 0;
   if (now < gestureUntil && gestureUntil >= std::max(valueUntil, jobSaid.until) && headValid) {
@@ -156,6 +194,12 @@ void Notices::update(Menu& menu, const Frame& f) {
     f.gestureHost->range(gestureShown, least, most);
     const PlaybackState& p = *f.playback;
     if (info.format == GestureFormat::Clock) most = std::max(0.0, p.duration);
+    if (sizing) {
+      // The diagonal grows in proportion to height until the bend limits both.
+      ScreenPlacement largest = f.movableScreen->screen;
+      largest.size.height = ScreenSize::kMaxHeight;
+      most = wholeSurface(largest, f.movableScreen->shown).height() * 100.0;
+    }
     const auto along = [&](double x) { return most > least ? std::clamp((x - least) / (most - least), 0.0, 1.0) : 0.0; };
     RingNotice ring;
     if (info.format == GestureFormat::Stars) {
@@ -176,8 +220,8 @@ void Notices::update(Menu& menu, const Frame& f) {
       // Within float rounding of an end (the screen's 0.1 m is 10.0000001 cm).
       const double near = (most - least) * 1e-6;
       ring.limit = value <= least + near || value >= most - near;
-      ring.name = gestureValueLabel(gestureShown, strings());
-      ring.number = gestureValueText(gestureShown, value);
+      ring.name = sizing ? strings().screenSize : gestureValueLabel(gestureShown, strings());
+      ring.number = sizing ? screenDiagonal(*f.movableScreen) : gestureValueText(gestureShown, value);
     }
     show(menu, Value, ring);
   } else if (now < jobSaid.until && jobSaid.until > valueUntil && headValid) {
@@ -213,7 +257,9 @@ void Notices::show(Menu& menu, Slot slot, const RingNotice& ring) {
 void Notices::addTo(std::vector<OverlayDraw>& overlays, Vec3 headPos, Quat headRot, bool overHint) {
   if (!any_) return;
   any_ = false;
+  showed_ = true;
   using namespace notice_place;
+  const float scale = scale_.value_or(0);
   const Mat4 gaze = rotation(headRot);
   PanelItem items[kSlots];
   int count = 0;
@@ -226,8 +272,10 @@ void Notices::addTo(std::vector<OverlayDraw>& overlays, Vec3 headPos, Quat headR
     const float centre = bottom + half;
     bottom = centre + half + kGap;
     items[count++] =
-        slots_[i].item(translation(headPos + transformDir(gaze, {0.0f, centre, -kNear})) * gaze, kScale);
+        slots_[i].item(translation(headPos + transformDir(gaze, {0.0f, centre, -kNear}) * scale) * gaze,
+                       kScale * scale);
   }
+  if (!scale_) return;
   // The highest first: each pill drawn over the shadow of the one above it.
   for (int i = count; i-- > 0;) overlays.push_back(items[i]);
 }

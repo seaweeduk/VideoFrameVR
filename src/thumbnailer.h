@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "folder_listing.h"
+
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -52,6 +54,9 @@ class Thumbnailer {
   // list's size up to its width, else the gallery's. Replaces earlier
   // wishes. These are also kept when the memory runs full.
   void want(const std::vector<std::string>& paths, int width);
+  // A network folder just read. For a second, thumbnails on disk are looked
+  // up by the sizes and dates it brought, without asking for each file again.
+  void listed(const std::vector<FolderListing::Entry>& entries);
   // While a video plays (open and not paused), none are made and one being
   // made stops; those on disk are still read.
   void setPlaying(bool playing);

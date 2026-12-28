@@ -26,12 +26,7 @@ class MovieTvSubtitle {
   // Worker only. Null on cancellation, failure or an unsupported format.
   static std::shared_ptr<const MovieTvSubtitle> open(const MovieTvFile& file, const std::string& codec,
                                                     const std::atomic<bool>& cancel, Budget& budget);
-  static std::shared_ptr<const MovieTvSubtitle> open(const MovieTvFile& file, const std::string& codec,
-                                                    const std::atomic<bool>& cancel) {
-    Budget one;
-    return open(file, codec, cancel, one);
-  }
-  // For an independent provider's bounded UTF-8 download. No server
+  // For an independent provider's bounded download. No server
   // credentials or provider filename enter the player.
   static constexpr size_t textLimit = 4u << 20;
   static std::shared_ptr<const MovieTvSubtitle> fromText(const std::string& text, const std::string& codec,

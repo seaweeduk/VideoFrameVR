@@ -8,6 +8,7 @@
 #include "value_ranges.h"
 #include "viewpoint.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -142,6 +143,15 @@ const JobInfo kJobTable[] = {
      L::None, command(M::ResetPicture)},
     {"skip_section", S::Playback, [](const Strings& t) { return t.jobs.skipSection; }, N::Video,
      L::None, {}},
+    {"chat", S::Chat, [](const Strings& t) { return t.jobs.chat; }, N::Video, L::None,
+     command(M::ToggleChat)},
+    {"chat_peek", S::Chat, [](const Strings& t) { return t.jobs.chatPeek; }, N::Video, L::None, {}, kHeld},
+    {"chat_hold", S::Chat, [](const Strings& t) { return t.jobs.chatHold; }, N::Video, L::None, {}, kHeld},
+    {"chat_carry", S::Chat, [](const Strings& t) { return t.jobs.chatCarry; }, N::Video, L::None, {}},
+    {"chat_bring", S::Chat, [](const Strings& t) { return t.jobs.chatBring; }, N::Video, L::None,
+     command(M::BringChat)},
+    {"chat_larger", S::Chat, [](const Strings& t) { return t.jobs.chatLarger; }, N::Video, L::None, {}, kHeld},
+    {"chat_smaller", S::Chat, [](const Strings& t) { return t.jobs.chatSmaller; }, N::Video, L::None, {}, kHeld},
 };
 static_assert(sizeof(kJobTable) / sizeof(kJobTable[0]) == kJobs, "a JobInfo per Job");
 
@@ -429,6 +439,9 @@ const char* jobTip(Job job, const Strings& t) {
     case Job::PeekRoom: return j.peekRoomTip;
     case Job::Motion: return j.motionTip;
     case Job::ResetPicture: return t.colourBalance.tipReset;
+    case Job::ChatPeek: return j.chatPeekTip;
+    case Job::ChatHold: return j.chatHoldTip;
+    case Job::ChatBring: return j.chatBringTip;
     default: return nullptr;
   }
 }
@@ -440,7 +453,9 @@ const char* jobSectionTitle(JobSection section, const Strings& t) {
     case JobSection::Videos: return t.jobs.videos;
     case JobSection::Sound: return t.jobs.sound;
     case JobSection::Picture: return t.picture;
-    case JobSection::None: break;
+    case JobSection::Chat: return t.jobs.chatSection;
+    case JobSection::None:
+    case JobSection::Count: break;
   }
   return "";
 }
@@ -504,6 +519,14 @@ int ControlMap::count(ControllerType type, Job job) const {
     for (const LayoutControl& c : controllerLayout(type).controls)
       n += this->job(type, c.hand, c.control) == job;
   return n;
+}
+
+bool ControlMap::gives(ControllerType type, Job job) const {
+  if (type == ControllerType::Count) return false;
+  const std::vector<LayoutControl>& controls = controllerLayout(type).controls;
+  return std::any_of(controls.begin(), controls.end(), [&](const LayoutControl& c) {
+    return pressJob(type, c.hand, c.control, false) == job || pressJob(type, c.hand, c.control, true) == job;
+  });
 }
 
 bool ControlMap::allowed(ControllerType type, int hand, Control control, Job job) const {
@@ -660,6 +683,8 @@ void logControls(const ControllerBindings& bindings) {
   }
 }
 
+constexpr float kStickMiddle = 0.25f;  // a stick no farther out is let go
+
 ControlInput::ControlInput() { std::memset(active_, kFree, sizeof(active_)); }
 
 void ControlInput::cancelTap(int hand, Control control) {
@@ -694,13 +719,31 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
         tap_[h][c] = Tap::None;
         jobs_.lost |= 1 << h;
       }
-    // The grip first: a consumed one isn't held, for the other buttons either.
     const uint32_t gripBit = controlBit(Control::Grip);
+    if (taken_[h] == Taken::Hand && !(hand.controls & gripBit)) taken_[h] = Taken::Stick;
+    if (taken_[h] == Taken::Stick && std::max(std::abs(hand.stickX), std::abs(hand.stickY)) < kStickMiddle)
+      taken_[h] = Taken::No;
+    if (taken_[h] == Taken::Hand) {
+      consume_[h] |= hand.pressed;
+      for (int c = 0; c < kControls; ++c)
+        if (hand.controls & 1u << c) active_[h][c] = kConsumed;
+    }
+    if (taken_[h] != Taken::No) hand.stickX = hand.stickY = 0;
+    // The grip first: a consumed one isn't held, for the other buttons either.
     const int grip = static_cast<int>(Control::Grip);
     if (hand.pressed & consume_[h] & gripBit) active_[h][grip] = kConsumed;
-    if (((hand.controls | hand.pressed) & gripBit) && active_[h][grip] == kConsumed)
-      hand.grip = hand.gripPressed = false;
+    if (active_[h][grip] == kConsumed) hand.grip = hand.gripPressed = false;
     const uint32_t held = (hand.controls & ~gripBit) | (hand.grip ? gripBit : 0u);
+    // A Vive wand comes as an Index controller, its menu button as both A
+    // and B: of the two going down at once only one does its job, Menu's
+    // or else B's.
+    uint32_t doubled = 0;
+    const uint32_t ab = controlBit(Control::A) | controlBit(Control::B);
+    if (types[h] == ControllerType::Index && (hand.pressed & ab) == ab) {
+      const Job a = map.pressJob(types[h], h, Control::A, hand.grip);
+      const Job b = map.pressJob(types[h], h, Control::B, hand.grip);
+      doubled = controlBit(a == Job::Menu || b == Job::None ? Control::B : Control::A);
+    }
     bool select = false, choosePressed = false;
     for (int c = 0; c < kControls; ++c) {
       const uint32_t bit = 1u << c;
@@ -711,7 +754,8 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
         if (pressed) jobs_.pressed[static_cast<int>(job)] |= 1 << h;
         jobs_.held[static_cast<int>(job)] |= 1 << h;
       };
-      if (!((hand.controls | hand.pressed) & bit)) {
+      // XrInput reports a press only for a button still down at sync.
+      if (!(hand.controls & bit)) {
         // Let go: a press that waited does its job now, as a tap.
         if (tap == Tap::Waiting && active != kFree && active != kConsumed &&
             static_cast<Job>(active) != Job::None && static_cast<Job>(active) != Job::Choose)
@@ -724,7 +768,8 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
       // type, its own.
       if (hand.pressed & bit) {
         active = consume_[h] & bit ? kConsumed
-                                   : static_cast<uint8_t>(map.pressJob(types[h], h, control, hand.grip));
+                 : static_cast<uint8_t>(doubled & bit ? Job::None
+                                                      : map.pressJob(types[h], h, control, hand.grip));
         tap = Tap::None;
         if (active != kConsumed && gestures && types[h] != ControllerType::Count &&
             gestures->tapOnRelease(types[h], h, control, held)) {
@@ -734,36 +779,29 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
       } else if (active == kFree) {
         active = static_cast<uint8_t>(map.job(types[h], h, control));
       }
-      if (active == kConsumed) continue;
+      if (active == kConsumed) {
+        // It isn't held for what reads the state either (gestures).
+        hand.controls &= ~bit;
+        hand.pressed &= ~bit;
+        continue;
+      }
       const Job job = static_cast<Job>(active);
       if (job == Job::Choose) {
-        select = select || (hand.controls & bit);
+        select = true;
         choosePressed = choosePressed || (hand.pressed & bit);
         continue;
       }
       if (job == Job::None) continue;
-      if (tap != Tap::None) {
-        if (tap == Tap::Waiting && !(hand.controls & bit)) {  // down and up within a frame
-          fire(job, true);
-          tap = Tap::Done;
-        } else if (tap == Tap::Waiting && jobInfo(job).hold.held && now - pressedAt_[h][c] >= kHoldStart) {
-          fire(job, true);
-          tap = Tap::Holding;
-        } else if (tap == Tap::Holding) {
-          fire(job, false);
-        }
-        continue;
+      if (tap == Tap::None) {
+        fire(job, hand.pressed & bit);
+      } else if (tap == Tap::Waiting && jobInfo(job).hold.held && now - pressedAt_[h][c] >= kHoldStart) {
+        fire(job, true);
+        tap = Tap::Holding;
+      } else if (tap == Tap::Holding) {
+        fire(job, false);
       }
-      if (hand.controls & bit) jobs_.held[static_cast<int>(job)] |= 1 << h;
-      if (hand.pressed & bit) jobs_.pressed[static_cast<int>(job)] |= 1 << h;
     }
     consume_[h] = 0;
-    // A consumed press isn't held for what reads the state either (gestures).
-    uint32_t consumed = 0;
-    for (int c = 0; c < kControls; ++c)
-      if (active_[h][c] == kConsumed) consumed |= 1u << c;
-    hand.controls &= ~consumed;
-    hand.pressed &= ~consumed;
     // Several buttons that choose act as one: pressed when the first goes
     // down, and only by a press.
     hand.select = select;
@@ -842,11 +880,6 @@ GestureMap::GestureMap() {
 const std::vector<Gesture>& GestureMap::list(ControllerType type) const {
   static const std::vector<Gesture> none;
   return type == ControllerType::Count ? none : *lists_[static_cast<int>(type)];
-}
-
-const std::vector<Gesture>& GestureMap::defaults(ControllerType type) {
-  static const std::vector<Gesture> none;
-  return type == ControllerType::Count ? none : *defaultList(type);
 }
 
 namespace {
@@ -996,11 +1029,10 @@ void GestureMap::reset(ControllerType type) {
   if (type != ControllerType::Count) lists_[static_cast<int>(type)] = defaultList(type);
 }
 
-const Gesture* GestureMap::find(ControllerType type, int hand, Control a, Control b,
-                                Movement movement) const {
-  const uint32_t bits = controlBit(a) | (b == Control::Count ? 0u : controlBit(b));
+const Gesture* GestureMap::find(ControllerType type, int hand, Control a, Control b) const {
+  const uint32_t bits = controlBit(a) | controlBit(b);
   for (const Gesture& g : list(type))
-    if ((g.hands >> hand & 1) && g.bits() == bits && g.movement == movement) return &g;
+    if ((g.hands >> hand & 1) && g.bits() == bits && g.movement == Movement::Twist) return &g;
   return nullptr;
 }
 

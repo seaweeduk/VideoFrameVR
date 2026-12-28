@@ -45,7 +45,7 @@ struct Stream : ReadAhead {
   // Where the stream is. Open: read ahead. Lost: a read found the
   // connection broken, and the worker ends it (Connection::destroy()).
   // Reconnecting: the connection ended, and the file is opened again by its
-  // name until retryUntil. Failed: for good. A failed or cancelled stream's
+  // name (ReadAhead::lostSince). Failed: for good. A failed or cancelled stream's
   // file is closed once its reads end (Closing); then, or when the
   // connection ends under one that doesn't reconnect, it is Closed and the
   // connection drops it.
@@ -61,7 +61,6 @@ struct Stream : ReadAhead {
     const Link l = link;
     return l == Link::Failed || l == Link::Closing || l == Link::Closed;
   }
-  bool background = false;  // a download's: reads only while no playback stream is open
   // A partial download's (isPartialDownload()), played as it grows: at its
   // end the reading thread asks for its length again (Asked), the worker
   // sends the question (Asking, until the answer: Backend::refresh()), and
@@ -73,9 +72,6 @@ struct Stream : ReadAhead {
   LengthQuery lengthQuery = LengthQuery::Idle;
   uint64_t lengthSeen = 0;
   Clock::time_point grewAt = Clock::now();
-  // The worker's: set when the connection first ends under the stream,
-  // until a read succeeds again. Reconnecting gives up then.
-  std::optional<Clock::time_point> retryUntil;
 
   // With `mutex` held: a read failed. lost: the connection broke, so the
   // stream reconnects and reads on.
@@ -141,9 +137,9 @@ class Backend {
   // After the poll: handles what arrived (revents: fd's); false if the
   // connection broke.
   virtual bool service(short revents) = 0;
-  // Whether it awaits replies with no stream open: the worker then doesn't
-  // sleep, as they have deadlines.
-  virtual bool busy() const { return false; }
+  // Whether it awaits replies: the worker then doesn't sleep, as they have
+  // deadlines.
+  virtual bool busy() const = 0;
   // A job just ran.
   virtual void jobDone() {}
 
@@ -175,18 +171,17 @@ class Connection {
 
   // The worker thread's.
   Backend& backend() { return *backend_; }
-  // Polls for up to `timeout` ms (-1: until something happens), keeping
-  // streams filled; false if the connection broke.
+  // Polls for up to `timeout` ms (-1: until something happens, or 20 while
+  // something is awaited), keeping streams filled; false if the connection broke.
   bool pump(int timeout = 20);
-  // Ends the connection. retry: its streams reconnect (for up to 10 s), else
-  // they fail.
+  // Ends the connection. retry: its streams reconnect, else they fail.
   void destroy(bool retry = false);
   uint64_t epoch = 0;
   std::vector<std::shared_ptr<Stream>> streams;
   std::optional<Clock::time_point> deadline;  // reconnecting a stream: requests give up by then
 
  private:
-  void reconnect();
+  bool reconnect();  // whether it tried
   void fill();
   void run();
 

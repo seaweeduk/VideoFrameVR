@@ -188,14 +188,23 @@ const MovieTvTrack* byId(const MovieTvPart& part, Type type, const std::string& 
   return found;
 }
 
-const MovieTvTrack* matching(const MovieTvPart& part, Type type, const TrackChoice& choice) {
-  const MovieTvTrack* found = nullptr;
-  for (const auto& t : part.tracks) {
-    if (t.type != type || t.id.empty() || !choice.matches(describe(t))) continue;
-    if (found) return nullptr;
-    found = &t;
-  }
+std::vector<const MovieTvTrack*> matching(const MovieTvPart& part, Type type, const TrackChoice& choice) {
+  std::vector<const MovieTvTrack*> found;
+  for (const auto& t : part.tracks)
+    if (t.type == type && !t.id.empty() && choice.matches(describe(t))) found.push_back(&t);
+  return found;
+}
+
+const MovieTvTrack* match(const MovieTvPart& part, Type type, const TrackChoice& choice) {
+  const auto* found = choice.among(matching(part, type, choice));
   return found ? byId(part, type, found->id) : nullptr;
+}
+
+// One of the part's tracks.
+TrackChoice describe(const MovieTvTrack& track, const MovieTvPart& part) {
+  TrackChoice choice = describe(track);
+  choice.keepPlace(track, matching(part, track.type, choice));
+  return choice;
 }
 
 // A current pick is strict. A saved preference can miss on one part
@@ -217,7 +226,7 @@ bool bindTrack(const MovieTvPart& from, const MovieTvPart& to, Type type,
           same->hearingImpaired == old->hearingImpaired && same->visualImpaired == old->visualImpaired)
         return true;
     }
-    const auto* fresh = matching(to, type, describe(*old));
+    const auto* fresh = match(to, type, describe(*old, from));
     if (!fresh) return false;
     id = fresh->id;
     return true;
@@ -226,7 +235,7 @@ bool bindTrack(const MovieTvPart& from, const MovieTvPart& to, Type type,
   if (saved) {
     chosen = true;
     if (saved->source == TrackChoice::Source::Off || !saved->file.empty()) return true;
-    if (const auto* t = matching(to, type, *saved)) {
+    if (const auto* t = match(to, type, *saved)) {
       id = t->id;
       return true;
     }
@@ -247,7 +256,7 @@ std::optional<TrackChoice> streamTrackChoice(const StreamRequest& request, Type 
   if (!request.sources) return {};
   for (const auto& part : request.sources->parts) {
     if (part.id != request.part) continue;
-    if (const auto* track = byId(part, type, id)) return describe(*track);
+    if (const auto* track = byId(part, type, id)) return describe(*track, part);
   }
   return {};
 }

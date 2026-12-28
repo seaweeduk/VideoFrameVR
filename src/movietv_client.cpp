@@ -3,11 +3,18 @@
 
 #include "movietv_client.h"
 #include "emby_client.h"
+#include "file_util.h"
 #include "jellyfin_client.h"
 #include "plex_client.h"
 
 #include <set>
 #include <string_view>
+
+void MovieTvTrack::setName(const std::string& label, const std::string& spoken) {
+  if (!label.empty() && label.find(title) != label.npos) name = label;
+  else if (label.empty() || (!spoken.empty() && lowerCase(title).find(lowerCase(spoken)) != title.npos)) name = title;
+  else name = label + " · " + title;
+}
 
 bool MovieTvTitle::validPlayItems() const {
   if (playItems.empty()) return true;
@@ -19,7 +26,7 @@ bool MovieTvTitle::validPlayItems() const {
     if (it == playItems.end() || it->second.type != item.type || it->second.id.empty() ||
         !items.insert(it->second.id).second) return false;
   }
-  return items.count(item.id) != 0;
+  return true;
 }
 
 const MovieTvVersion* MovieTvTitle::version(const std::string& id) const {
@@ -30,7 +37,7 @@ const MovieTvVersion* MovieTvTitle::version(const std::string& id) const {
     const auto it = playItems.find(v.id);
     if (it != playItems.end() && it->second.id == item.id) return &v;
   }
-  return nullptr;
+  return id.empty() && !versions.empty() ? &versions.front() : nullptr;
 }
 
 const MovieTvItem* MovieTvTitle::playItem(const MovieTvVersion& selected) const {
@@ -68,6 +75,14 @@ bool movieTvPermits(const MovieTvAbilities& abilities, MovieTvMode mode, MovieTv
       return abilities.connectionModes && abilities.relayKbps > 0 && mode == MovieTvMode::Relay;
   }
   return false;
+}
+
+std::string withoutWebClient(std::string address) {
+  address = address.substr(0, address.find_first_of("?#"));
+  const auto scheme = address.find("://");
+  const auto path = address.find('/', scheme == address.npos ? 0 : scheme + 3);
+  if (path == address.npos) return address;
+  return address.substr(0, (address + "/").find("/web/", path));
 }
 
 const std::vector<const MovieTvClient*>& movieTvClients() {

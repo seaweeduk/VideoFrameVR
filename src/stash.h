@@ -65,7 +65,7 @@ class Stash {
   static StashImages::Request coverRequest(const StashScene& scene, int width);
   static StashImages::Request portraitRequest(const StashPerformer& performer, int width);
   static StashImages::Request logoRequest(const StashStudio& studio, int width);
-  // Fills the cache in the background with every scene's cover at these
+  // Fills spare cache space in the background with covers at these
   // widths (a grid's and a list's), newest in Stash first, now and with
   // each new catalog, while covers are on; only when nothing is wanted.
   void prefetchCovers(const std::vector<int>& widths);
@@ -171,12 +171,11 @@ class Stash {
   bool foldersLookedThrough_ = false;
   int64_t deliveredAfter_ = 0;                 // the sync write-back last sent after
   bool syncAfterTags_ = false;                 // a sync follows the tag save under way
-  void ratedOrPlayed(const std::string& oshash, bool rated, float rating, int plays,
-                     int64_t playedAt);
-  std::vector<StashLibraryEntry> libraryEntries() const;
   bool imagesArrived_ = false;
   std::vector<int> prefetchWidths_;
-  void prefetch();
+  size_t nextCover_ = 0;
+  void restartPrefetch();
+  void prefetchBatch();
   const StashCatalog* polledCatalog_ = nullptr;  // the catalog generation_ counts
   uint64_t generation_ = 1;
   std::unordered_set<int64_t> hidden_;

@@ -56,7 +56,7 @@ struct Menu::Impl::SidebarEditor {
     const auto it = std::find(ids.begin(), ids.end(), id);
     if (it == ids.end() || (by < 0 ? it == ids.begin() : it + 1 == ids.end())) return {};
     if (detail == Detail::Shortcuts) StashPages::ensurePinIds(m);
-    if (detail == Detail::Places) m.navigation_.places.move(id, by);
+    if (detail == Detail::Places) m.navigation_.places.move(id, by, [this](const auto& path) { return m.hides(path); });
     else m.navigation_.preferences.move(scope, ids, id, by);
     reveal(id);
     return {};

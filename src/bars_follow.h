@@ -26,9 +26,6 @@ struct BarsStrips {
 };
 // For a video frame of width x height with these bars (none for nothing).
 BarsStrips barsStrips(const BarDepths& depths, int width, int height);
-// Where tap `i` of a strip goes on probe number `n`: the strip's area at
-// the R2 sequence's point n * kTaps + i, as the probe's shaders place it.
-void barsTap(const BarsStrip& strip, uint64_t n, int i, float& x, float& y);
 // The R2 sequence's offset for probe `n`, which the shaders take.
 void barsSeed(uint64_t n, float seed[2]);
 

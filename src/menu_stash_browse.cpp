@@ -299,47 +299,19 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
   const StashResult& r = st.result;
   const StashStrings& t = strings().stash;
   const int total = static_cast<int>(r.scenes.size());
-  std::vector<StashRailLine>& rail = st.rail;
   rail.clear();
   auto change = [this](std::function<void(StashList&)> f) {
     return [this, f] { host.changeList(f); };
   };
-  auto heading = [&](const char* label) {
-    StashRailLine l;
-    l.kind = StashRailLine::Heading;
-    l.label = label;
-    rail.push_back(std::move(l));
-  };
-  auto sub = [&](const std::string& label) {
-    StashRailLine l;
-    l.kind = StashRailLine::Sub;
-    l.label = label;
-    rail.push_back(std::move(l));
-  };
-  auto row = [&](const std::string& label, int count, int state, std::function<void()> include,
-                 std::function<void()> exclude = nullptr) {
-    StashRailLine l;
-    l.label = label;
-    l.count = count > 0 ? stashNumber(count) : "";
-    l.state = state;
-    l.include = std::move(include);
-    l.exclude = std::move(exclude);
-    rail.push_back(std::move(l));
-  };
-  auto gap = [&] {
-    StashRailLine l;
-    l.kind = StashRailLine::Gap;
-    rail.push_back(std::move(l));
-  };
   // A section's heading goes in only if it gets a row; take it out otherwise.
   auto section = [&](const char* label, const std::function<void()>& rows) {
     const size_t at = rail.size();
-    heading(label);
+    rail.emplace_back(StashRailLine::Heading, label);
     rows();
     if (rail.size() == at + 1)
       rail.pop_back();
     else
-      gap();
+      rail.emplace_back(StashRailLine::Gap);
   };
 
   // Performers, tags and studios: chosen first, then the most common. On a
@@ -359,14 +331,14 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
           });
         };
       }
+      auto row = [&](int index, int count, int state) {
+        const int64_t id = idOf(c, kind, index);
+        rail.emplace_back(nameOf(c, kind, index), count, state, change(includeIn(host, kind, id)),
+                          change(excludeIn(host, kind, id)));
+      };
       for (const int index : pick.include)
-        if (index != skip)
-          row(nameOf(c, kind, index), countIn(facet, index), 1,
-              change(includeIn(host, kind, idOf(c, kind, index))),
-              change(excludeIn(host, kind, idOf(c, kind, index))));
-      for (const int index : pick.exclude)
-        row(nameOf(c, kind, index), 0, 2, change(includeIn(host, kind, idOf(c, kind, index))),
-            change(excludeIn(host, kind, idOf(c, kind, index))));
+        if (index != skip) row(index, countIn(facet, index), 1);
+      for (const int index : pick.exclude) row(index, 0, 2);
       int shown = 0, more = 0;
       for (const StashFacet& f : facet) {
         if (std::find(pick.include.begin(), pick.include.end(), f.index) != pick.include.end() ||
@@ -376,20 +348,15 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
           ++more;
           break;
         }
-        row(nameOf(c, kind, f.index), f.count, 0,
-            change(includeIn(host, kind, idOf(c, kind, f.index))),
-            change(excludeIn(host, kind, idOf(c, kind, f.index))));
+        row(f.index, f.count, 0);
         ++shown;
       }
       if (more) {
-        StashRailLine l;
-        l.kind = StashRailLine::Link;
-        l.label = t.more[kind];
         const StashFull full = kind == kPerformers ? StashFull::Performers
                                : kind == kTags     ? StashFull::Tags
                                                    : StashFull::Studios;
-        l.include = [this, full] { host.showFull(full, StashLookKind::Hair); };
-        rail.push_back(std::move(l));
+        rail.emplace_back(StashRailLine::Link, t.more[kind]).include =
+            [this, full] { host.showFull(full, StashLookKind::Hair); };
       }
     });
   };
@@ -399,7 +366,7 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
                     int count) {
     const bool on = chosen & (1u << i);
     if (on || (count > 0 && count < total) || (count > 0 && chosen))
-      row(label, count, on ? 1 : 0, change(toggleBit(mask, static_cast<unsigned>(i))));
+      rail.emplace_back(label, count, on ? 1 : 0, change(toggleBit(mask, static_cast<unsigned>(i))));
   };
   // A section's subgroups in the order chosen (stash_filters), without
   // those hidden; one that gets no row goes out.
@@ -414,12 +381,12 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
   };
   auto cast = [&] { section(t.sections[3], [&] { subgroups(kSectionCast, [&](int g) {
     if (g == kSubWomen) {
-      sub(t.women);
+      rail.emplace_back(StashRailLine::Sub, t.women);
       for (int i = 0; i < 3; ++i)
         bucket(&StashList::women, st.list.women, i, t.womenCounts[i], r.women[i]);
       return;
     }
-    sub(t.men);
+    rail.emplace_back(StashRailLine::Sub, t.men);
     for (int i = 0; i < 4; ++i) bucket(&StashList::men, st.list.men, i, t.menCounts[i], r.men[i]);
   }); }); };
   auto looks = [&] { section(t.sections[4], [&] {
@@ -435,37 +402,34 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
   // stays to switch to.
   auto released = [&] { section(t.sections[5], [&] { subgroups(kSectionReleased, [&](int g) {
     if (g == kSubAdded) {
-      sub(t.added);
+      rail.emplace_back(StashRailLine::Sub, t.added);
       for (int i = 0; i < 4 && i < static_cast<int>(r.addedSince.size()); ++i) {
         const int days = kAddedDays[i], count = r.addedSince[i];
         const bool on = st.list.addedDays == days;
         if (on || (count > 0 && (count < total || st.list.addedDays)))
-          row(t.addedSpans[i], count, on ? 1 : 0,
-              change([days](StashList& l) { l.addedDays = l.addedDays == days ? 0 : days; }));
+          rail.emplace_back(t.addedSpans[i], count, on ? 1 : 0,
+                            change([days](StashList& l) { l.addedDays = l.addedDays == days ? 0 : days; }));
       }
       return;
     }
-    sub(t.released);
+    rail.emplace_back(StashRailLine::Sub, t.released);
     int shown = 0;
     for (const auto& [year, count] : r.years) {
       const bool on = st.list.year == year;
       if (!on && ((count >= total && !st.list.year) || shown >= kRailYears)) continue;
-      row(std::to_string(year), count, on ? 1 : 0,
-          change([year = year](StashList& l) { l.year = l.year == year ? 0 : year; }));
+      rail.emplace_back(std::to_string(year), count, on ? 1 : 0,
+                        change([year = year](StashList& l) { l.year = l.year == year ? 0 : year; }));
       shown += !on;
     }
     if (r.years.size() > static_cast<size_t>(kRailYears)) {
-      StashRailLine l;
-      l.kind = StashRailLine::Link;
-      l.label = t.more[3];
-      l.include = [this] { host.showFull(StashFull::Years, StashLookKind::Hair); };
-      rail.push_back(std::move(l));
+      rail.emplace_back(StashRailLine::Link, t.more[3]).include =
+          [this] { host.showFull(StashFull::Years, StashLookKind::Hair); };
     }
   }); }); };
   auto format = [&] { section(t.sections[6], [&] { subgroups(kSectionFormat, [&](int g) {
     switch (g) {
       case kSubResolution:
-        sub(t.resolution);
+        rail.emplace_back(StashRailLine::Sub, t.resolution);
         for (const StashResolution res : kResolutionOrder) {
           const int i = static_cast<int>(res);
           bucket(&StashList::resolutions, st.list.resolutions, i,
@@ -476,22 +440,22 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
         }
         break;
       case kSubDuration:
-        sub(t.duration);
+        rail.emplace_back(StashRailLine::Sub, t.duration);
         for (int i = 0; i < 4; ++i)
           bucket(&StashList::durations, st.list.durations, i, t.durations[i], r.durations[i]);
         break;
       case kSubFrameRate:
-        sub(t.frameRate);
+        rail.emplace_back(StashRailLine::Sub, t.frameRate);
         for (int i = 0; i < 3; ++i)
           bucket(&StashList::frameRates, st.list.frameRates, i, t.frameRates[i], r.frameRates[i]);
         break;
       case kSubCodec:
-        sub(t.codec);
+        rail.emplace_back(StashRailLine::Sub, t.codec);
         for (int i = 0; i < 3; ++i)
           bucket(&StashList::codecs, st.list.codecs, i, t.codecs[i], r.codecs[i]);
         break;
       case kSubFileSize:
-        sub(t.fileSize);
+        rail.emplace_back(StashRailLine::Sub, t.fileSize);
         for (int i = 0; i < 4; ++i)
           bucket(&StashList::sizes, st.list.sizes, i, t.fileSizes[i], r.sizes[i]);
         break;
@@ -521,17 +485,8 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
       case kSectionHistory: history(); break;
     }
   }
-  if (rail.empty()) {
-    StashRailLine l;
-    l.kind = StashRailLine::Note;
-    l.label = t.nothingToNarrow;
-    rail.push_back(std::move(l));
-  }
-  StashRailLine edit;
-  edit.kind = StashRailLine::Link;
-  edit.label = t.editFilters;
-  edit.include = [this] { host.editSections(true); };
-  rail.push_back(std::move(edit));
+  if (rail.empty()) rail.emplace_back(StashRailLine::Note, t.nothingToNarrow);
+  rail.emplace_back(StashRailLine::Link, t.editFilters).include = [this] { host.editSections(true); };
 
   st.railHeight = railHeights(rail);
 }
@@ -540,10 +495,8 @@ void StashBrowse::buildRail(const StashCatalog& c, const Page& page) {
 // its subgroups under it with theirs (moving within it), then back to the
 // defaults, and Done.
 void StashBrowse::editSectionsRail(const Page& page) {
-  StashBrowse& st = *this;
   const StashStrings& t = strings().stash;
   const StashSettings& s = page.settings;
-  std::vector<StashRailLine>& rail = st.rail;
   auto set = [](const StashSettings& changed) {
     return [text = stashSectionsText(changed)] {
       MenuCommand c;
@@ -552,18 +505,11 @@ void StashBrowse::editSectionsRail(const Page& page) {
       return c;
     };
   };
-  auto lines = [this](const std::string& label, double indent) {
-    return host.switchLines(label, indent);
-  };
-  StashRailLine heading;
-  heading.kind = StashRailLine::Heading;
-  heading.label = t.filtersShown;
-  rail.push_back(std::move(heading));
+  rail.emplace_back(StashRailLine::Heading, t.filtersShown);
   for (int i = 0; i < kStashSections; ++i) {
     const int section = s.sections[i];
-    StashRailLine l;
-    l.label = t.sections[section];
-    l.lines = lines(l.label, 0);
+    StashRailLine& l = rail.emplace_back(StashRailLine::Row, t.sections[section]);
+    l.lines = host.switchLines(l.label, 0);
     l.state = s.hiddenSections >> section & 1 ? 0 : 1;
     StashSettings changed = s;
     changed.hiddenSections ^= 1u << section;
@@ -574,13 +520,11 @@ void StashBrowse::editSectionsRail(const Page& page) {
       std::swap(changed.sections[i], changed.sections[to]);
       (to < i ? l.up : l.down) = set(changed);
     }
-    rail.push_back(std::move(l));
     for (int k = 0; k < kStashSubgroups; ++k) {
       const int g = s.subgroups[k];
       if (stashSectionOf(g) != section) continue;
-      StashRailLine sub;
-      sub.label = subgroupLabel(g);
-      sub.lines = lines(sub.label, 12);
+      StashRailLine& sub = rail.emplace_back(StashRailLine::Row, subgroupLabel(g));
+      sub.lines = host.switchLines(sub.label, 12);
       sub.state = s.hiddenSubgroups >> g & 1 ? 0 : 1;
       sub.subgroup = true;
       sub.inactive = s.hiddenSections >> section & 1;
@@ -593,23 +537,12 @@ void StashBrowse::editSectionsRail(const Page& page) {
         std::swap(changed.subgroups[k], changed.subgroups[to]);
         (to < k ? sub.up : sub.down) = set(changed);
       }
-      rail.push_back(std::move(sub));
     }
   }
-  StashRailLine gap;
-  gap.kind = StashRailLine::Gap;
-  rail.push_back(std::move(gap));
-  StashRailLine reset;
-  reset.kind = StashRailLine::Link;
-  reset.label = t.resetFilters;
-  reset.command = set(StashSettings{});
-  rail.push_back(std::move(reset));
-  StashRailLine done;
-  done.kind = StashRailLine::Link;
-  done.label = t.doneFilters;
-  done.include = [this] { host.editSections(false); };
-  rail.push_back(std::move(done));
-  st.railHeight = railHeights(rail);
+  rail.emplace_back(StashRailLine::Gap);
+  rail.emplace_back(StashRailLine::Link, t.resetFilters).command = set(StashSettings{});
+  rail.emplace_back(StashRailLine::Link, t.doneFilters).include = [this] { host.editSections(false); };
+  railHeight = railHeights(rail);
 }
 
 void StashBrowse::lookRail(std::vector<StashRailLine>& rail, const StashCatalog& c,
@@ -620,28 +553,12 @@ void StashBrowse::lookRail(std::vector<StashRailLine>& rail, const StashCatalog&
                               std::function<void(StashLooks&)>)>& change,
                           const std::function<void(StashLookKind)>& more) {
   constexpr int kTop = 6;  // a named kind's values listed besides those chosen
-  auto line = [&](StashRailLine::Kind kind, const std::string& label) {
-    StashRailLine l;
-    l.kind = kind;
-    l.label = label;
-    rail.push_back(std::move(l));
-  };
-  auto row = [&](const std::string& label, int count, int state, std::function<void()> include,
-                 std::function<void()> exclude = nullptr) {
-    StashRailLine l;
-    l.label = label;
-    l.count = count > 0 ? stashNumber(count) : "";
-    l.state = state;
-    l.include = std::move(include);
-    l.exclude = std::move(exclude);
-    rail.push_back(std::move(l));
-  };
   for (const StashLookKind look : kinds) {
     const int k = static_cast<int>(look);
     const size_t at = rail.size();
-    line(headings ? StashRailLine::Heading : StashRailLine::Sub,
-         headings && look == StashLookKind::Age ? strings().stash.ageInScenes
-                                                : stashLookHeading(k));
+    rail.emplace_back(headings ? StashRailLine::Heading : StashRailLine::Sub,
+                      headings && look == StashLookKind::Age ? strings().stash.ageInScenes
+                                                             : stashLookHeading(k));
     const std::vector<StashFacet>& facet = counts[k];
     if (k < kStashNamedLooks) {
       const std::vector<std::string>& names = c.lookNames(look);
@@ -650,9 +567,9 @@ void StashBrowse::lookRail(std::vector<StashRailLine>& rail, const StashCatalog&
         return found == names.end() ? 0 : countIn(facet, static_cast<int>(found - names.begin()));
       };
       auto rowFor = [&](const std::string& name, int count, int state) {
-        row(stashLookRow(k, name), count, state,
-            change([k, name](StashLooks& l) { l.include(k, name); }),
-            change([k, name](StashLooks& l) { l.exclude(k, name); }));
+        rail.emplace_back(stashLookRow(k, name), count, state,
+                          change([k, name](StashLooks& l) { l.include(k, name); }),
+                          change([k, name](StashLooks& l) { l.exclude(k, name); }));
       };
       for (const std::string& name : looks.in[k]) rowFor(name, countOf(name), 1);
       for (const std::string& name : looks.out[k]) rowFor(name, 0, 2);
@@ -664,11 +581,8 @@ void StashBrowse::lookRail(std::vector<StashRailLine>& rail, const StashCatalog&
             (!chosen && f.count >= total))
           continue;
         if (shown++ == kTop) {
-          StashRailLine l;
-          l.kind = StashRailLine::Link;
-          l.label = strings().stash.moreLooks[k];
-          l.include = [more, look] { more(look); };
-          rail.push_back(std::move(l));
+          rail.emplace_back(StashRailLine::Link, strings().stash.moreLooks[k]).include =
+              [more, look] { more(look); };
           break;
         }
         rowFor(name, f.count, 0);
@@ -679,14 +593,14 @@ void StashBrowse::lookRail(std::vector<StashRailLine>& rail, const StashCatalog&
         const bool on = mask >> b & 1;
         const int count = countIn(facet, b);
         if (on || (count > 0 && (count < total || mask)))
-          row(stashLookRow(k, "", b), count, on ? 1 : 0,
-              change([look, b](StashLooks& l) { l.mask(look) ^= 1u << b; }));
+          rail.emplace_back(stashLookRow(k, "", b), count, on ? 1 : 0,
+                            change([look, b](StashLooks& l) { l.mask(look) ^= 1u << b; }));
       }
     }
     if (rail.size() == at + 1)
       rail.pop_back();
     else if (headings)
-      line(StashRailLine::Gap, "");
+      rail.emplace_back(StashRailLine::Gap);
   }
 }
 
@@ -727,7 +641,7 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
   const Full& full = *st.full;
   const StashResult& r = st.result;
   const int total = static_cast<int>(r.scenes.size());
-  const std::string search = stashFold(full.search);
+  const std::string search = searchFold(full.search);
   auto change = [this](std::function<void(StashList&)> f) {
     return [this, f] { host.changeList(f); };
   };
@@ -802,7 +716,7 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
       const std::string& name = names[f.index];
       if (std::find(looks.in[k].begin(), looks.in[k].end(), name) != looks.in[k].end() ||
           (!any && f.count >= all) ||
-          (!search.empty() && stashFold(name).find(search) == std::string::npos))
+          (!search.empty() && searchFold(name).find(search) == std::string::npos))
         continue;
       add(name, f.count, 0);
     }
@@ -818,10 +732,10 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
   const int skip = kind == kPerformers ? c->performerById(page.performer) : -1;
   auto matches = [&](int index) {
     if (search.empty()) return true;
-    if (stashFold(nameOf(*c, kind, index)).find(search) != std::string::npos) return true;
+    if (searchFold(nameOf(*c, kind, index)).find(search) != std::string::npos) return true;
     if (kind == kTags)
       for (const std::string& name : c->tags()[index].names)
-        if (stashFold(name).find(search) != std::string::npos) return true;
+        if (searchFold(name).find(search) != std::string::npos) return true;
     return false;
   };
   for (const int index : pick.include)
@@ -950,7 +864,7 @@ void StashBrowse::buildPerformers(StashPerformersBrowse& ps, const Sources& src,
   constexpr int kAge = static_cast<int>(StashLookKind::Age);
   std::vector<std::string> words;  // all of them in her name or an alias
   {
-    const std::string folded = stashFold(ps.text);
+    const std::string folded = searchFold(ps.text);
     size_t at = 0;
     while (at < folded.size()) {
       const size_t end = std::min(folded.find(' ', at), folded.size());
@@ -995,8 +909,8 @@ void StashBrowse::buildPerformers(StashPerformersBrowse& ps, const Sources& src,
     const bool listed = stats[i][format].scenes > 0;
     ps.all += listed;
     if (!words.empty()) {
-      std::string haystack = stashFold(p.name);
-      for (const std::string& a : p.aliases) haystack += "\n" + stashFold(a);
+      std::string haystack = searchFold(p.name);
+      for (const std::string& a : p.aliases) haystack += "\n" + searchFold(a);
       if (!std::all_of(words.begin(), words.end(), [&](const std::string& w) {
             return haystack.find(w) != std::string::npos;
           }))
@@ -1061,34 +975,22 @@ void StashBrowse::buildPerformers(StashPerformersBrowse& ps, const Sources& src,
   // The rail: what is chosen first, then what occurs, most first; never a
   // choice in every one listed (it narrows nothing) or in none.
   const int total = static_cast<int>(ps.shown.size());
-  auto change = [this](std::function<void(StashPerformerChoice&)> f) {
-    return changePerformers(std::move(f));
-  };
-  auto changeLooks = [&change](std::function<void(StashLooks&)> f) {
-    return change([f](StashPerformerChoice& s) { f(s.looks); });
-  };
-  auto line = [&](StashRailLine::Kind kind, const std::string& label) {
-    StashRailLine l;
-    l.kind = kind;
-    l.label = label;
-    ps.rail.push_back(std::move(l));
+  auto changeLooks = [this](std::function<void(StashLooks&)> f) {
+    return changePerformers([f](StashPerformerChoice& s) { f(s.looks); });
   };
   if (ch.active()) {
-    StashRailLine l;
-    l.kind = StashRailLine::Link;
-    l.label = t.clearAll;
-    l.include = change([](StashPerformerChoice& s) { s = StashPerformerChoice{}; });
-    ps.rail.push_back(std::move(l));
-    line(StashRailLine::Gap, "");
+    ps.rail.emplace_back(StashRailLine::Link, t.clearAll).include =
+        changePerformers([](StashPerformerChoice& s) { s = StashPerformerChoice{}; });
+    ps.rail.emplace_back(StashRailLine::Gap);
   }
-  std::array<std::vector<StashFacet>, kStashLookKinds> facets;
+  auto& facets = ps.looks;
   for (int k = 0; k < kStashLookKinds; ++k) {
+    facets[k].clear();
     for (size_t v = 0; v < counts[k].size(); ++v)
       if (counts[k][v] > 0) facets[k].push_back({static_cast<int>(v), counts[k][v]});
     std::stable_sort(facets[k].begin(), facets[k].end(),
                      [](const StashFacet& a, const StashFacet& b) { return a.count > b.count; });
   }
-  ps.looks = facets;
   st.fullStale = true;  // a look's full list, from these
   auto more = [this](StashLookKind look) { host.showFull(StashFull::Look, look); };
   using K = StashLookKind;
@@ -1096,27 +998,23 @@ void StashBrowse::buildPerformers(StashPerformersBrowse& ps, const Sources& src,
            more);
   {
     const size_t at = ps.rail.size();
-    line(StashRailLine::Heading, t.sections[7]);
+    ps.rail.emplace_back(StashRailLine::Heading, t.sections[7]);
     for (int i = 0; i < 3; ++i) {
       const bool on = ch.history >> i & 1;
       if (on || (history[i] > 0 && (history[i] < total || ch.history))) {
-        StashRailLine l;
-        l.label = t.performerHistory[i];
-        l.count = history[i] > 0 ? stashNumber(history[i]) : "";
-        l.state = on ? 1 : 0;
-        l.include = change([i](StashPerformerChoice& s) { s.history ^= 1u << i; });
-        ps.rail.push_back(std::move(l));
+        ps.rail.emplace_back(t.performerHistory[i], history[i], on ? 1 : 0,
+                             changePerformers([i](StashPerformerChoice& s) { s.history ^= 1u << i; }));
       }
     }
     if (ps.rail.size() == at + 1)
       ps.rail.pop_back();
     else
-      line(StashRailLine::Gap, "");
+      ps.rail.emplace_back(StashRailLine::Gap);
   }
   lookRail(ps.rail, *c, ch.looks, facets, total,
            {K::Age, K::Ethnicity, K::Country, K::Height, K::Eyes, K::Shape, K::Tattoos}, true,
            changeLooks, more);
-  if (ps.rail.empty()) line(StashRailLine::Note, t.nothingToNarrow);
+  if (ps.rail.empty()) ps.rail.emplace_back(StashRailLine::Note, t.nothingToNarrow);
   ps.railHeight = railHeights(ps.rail);
 }
 

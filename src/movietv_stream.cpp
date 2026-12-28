@@ -26,7 +26,7 @@ MovieTvResult<uint64_t> probe(CURL* curl, const MovieTvFile& file, MovieTvBrowse
   curl_easy_setopt(curl, CURLOPT_RANGE, "0-0");
   curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, HttpRange::header);
   curl_easy_setopt(curl, CURLOPT_HEADERDATA, &range);
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<16384>);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<16384>);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &bytes);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 3000L);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 10000L);
@@ -76,7 +76,7 @@ MovieTvResult<MovieTvStream::Handle> MovieTvStream::open(MovieTvFile file, Movie
   auto source = std::make_shared<MovieTvSource>();
   source->request = server_http::FileRequest::make(file.at, file.path, file.unverifiedHost);
   if (!source->request) return MovieTvError{Reason::InvalidReply};
-  std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), curl_easy_cleanup);
+  const auto curl = server_http::handle();
   if (!curl) return MovieTvError{Reason::Unreachable};
   auto length = probe(curl.get(), file, cancel);
   if (auto* error = std::get_if<MovieTvError>(&length)) return *error;

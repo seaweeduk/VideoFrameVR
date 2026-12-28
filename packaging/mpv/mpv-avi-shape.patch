@@ -1,0 +1,15 @@
+# Both architectures: an AVI header's shape that would stand a wide picture upright
+# is wrong. The video's own shape counts then.
+--- a/demux/demux_lavf.c
++++ b/demux/demux_lavf.c
+@@ -872,6 +872,10 @@
+         }
+         sh->codec->par_w = st->sample_aspect_ratio.num;
+         sh->codec->par_h = st->sample_aspect_ratio.den;
++        if (matches_avinputformat_name(priv, "avi") && codec->width > codec->height &&
++            codec->width * (int64_t)sh->codec->par_w <
++            codec->height * (int64_t)sh->codec->par_h)
++            sh->codec->par_w = sh->codec->par_h = 0;
+ 
+         const uint8_t *sd = mp_av_stream_get_side_data(st, AV_PKT_DATA_DISPLAYMATRIX);
+         if (sd) {

@@ -108,6 +108,7 @@ std::vector<Menu::Impl::NavSource> Menu::Impl::navSources() {
   auto& files = sources.front();
   files.detail = NavSource::Detail::Places;
   for (const auto& p : nav.places.places()) {
+    if (hides(p.path)) continue;
     files.children.push_back({p.path, p.label, placeIcon(p.kind), owner.place == &p,
                               [this, path = p.path] { openPlace(path); }, {}, p.hidden});
     if (!p.available) files.children.back().open = {};
@@ -119,6 +120,7 @@ std::vector<Menu::Impl::NavSource> Menu::Impl::navSources() {
   if (view_.relay) sources.push_back(RelayPages::source(*this));
   if (stash_) sources.push_back(StashPages::source(*this));
   MovieTvPages::sources(*this, sources);
+  if (view_.appLock.hiding && nav.places.ready() && sources.front().children.empty()) sources.erase(sources.begin());
   arrange(sources, nav.preferences, kSections);
   for (auto& s : sources)
     if (s.detail != NavSource::Detail::Places) arrange(s.children, nav.preferences, s.id);
@@ -138,8 +140,8 @@ bool Menu::Impl::sectionHidden(Page page) const {
   if (page == Page::Network) return hidden(kNetwork);
   if (page == Page::Library) return hidden(kPinned);
   if (page == Page::Offline) return !offline_ || hidden(kOffline);
-  if (page == Page::Relay) return hidden("relay");
-  if (page == Page::MovieTv) return !movieTv_ || hidden(movieTv_->serverId);
+  if (page == Page::Relay) return hides("relay") || hidden("relay");
+  if (page == Page::MovieTv) return !movieTv_ || hides(movieTv_->serverId) || hidden(movieTv_->serverId);
   if (kPages[static_cast<int>(page)].is & PageKind::kStash)
     return !stash_ || !stashMenu_ || hidden(mediaServer(stashMenu_->kind).id());
   return false;
@@ -312,12 +314,14 @@ void Menu::Impl::Sidebar::draw(Impl& m, const NavSource& s, double& y, int room,
   const Rows<NavSource::Row> rows(s.children, room, anchor);
   const auto& target = room ? s.home : s.folded(m.navigation_);
   Button& heading = m.navRow(s.title, s.icon, selected && !rows.shows(selected), y, false, open(target));
+  if (y == kNavTop && m.view_.appLock.sources) heading.w -= kNavRowH + kit::kSpaceTight;  // beside the padlock
   if (s.id == kOffline && m.offline_) {
-    const int toGo = m.offline_->toGo();
+    const auto shown = m.downloads();
+    const auto toGo = std::count_if(shown.begin(), shown.end(), [](const auto* d) { return !d->done(); });
     if (toGo > 0) heading.badge = stashNumber(toGo);
   }
   if (m.textWidth(s.title, heading.fontSize, false) > m.navLabelWidth(heading)) heading.tooltip = s.title;
-  if (s.id == kNetwork && m.offline_ && m.offline_->allServersDown()) {
+  if (s.id == kNetwork && m.offline_ && m.offline_->allServersDown() && !m.networkServers().empty()) {
     heading.crossed = true;
     heading.tooltip = m.text().offline.serverDown;
   }
@@ -353,10 +357,8 @@ void Menu::Impl::layoutNavigation(const std::vector<NavSource>& sources) {
       nav.lastPage[s.id] = id;
     }
   }
-  nav.stashCardY.reset();
   nav.fullyShown.clear();
-  const bool card = !stash_ && view_.stash->card;
-  const double bottom = kSettingsY - 12 - (card ? 136 : 0);
+  const double bottom = kSettingsY - 12;
   const int capacity = static_cast<int>((bottom - kNavTop - 3 * kChildStep) / kSectionStep);
   const Rows<NavSource> headings(sources, capacity, anchor);
   nav.allHidden = headings.count() == 0;
@@ -366,7 +368,7 @@ void Menu::Impl::layoutNavigation(const std::vector<NavSource>& sources) {
   for (int i = headings.first; i < headings.end(); ++i)
     Sidebar::draw(*this, *headings.visible[i], y, room, anchors);
   Sidebar::pager(*this, headings, bottom - kNavButton, anchor);
-  if (card) StashPages::layoutCard(*this, kNavLeft, kNavWidth, kSettingsY - 12);
+  if (view_.appLock.sources) layoutPadlock();
   Button& settings = navRow(text().settings, Icon::Settings, settingsShown(), kSettingsY, false,
                             [this] { showSettings(); });
   settings.w -= kNavRowH + kit::kSpaceTight;

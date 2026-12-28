@@ -11,6 +11,7 @@
 #include "xmath.h"
 
 #include <array>
+#include <memory>
 #include <vector>
 
 class Menu;
@@ -81,6 +82,9 @@ class PanelFades {
   // app just locked, app_lock.h); the browser fades in again once its page
   // is drawn.
   void cut();
+  // Setup ended with this page: it stays where it is until the menu has faded in over it.
+  void endSetup(std::unique_ptr<CairoCanvas> page) { setupPage_ = std::move(page); }
+  bool replacingSetup() const { return setupPage_ != nullptr; }
   // Drawn over the video, after the readout and before the focus markers.
   void addTo(std::vector<OverlayDraw>& overlays, const Frame& frame);
   // The view's black while the menu moves or the viewer changes seat.
@@ -108,6 +112,7 @@ class PanelFades {
   double openingCredit_ = 0;
   ShownFade menuFade;  // the laser's, as the menu opens and closes
   PanelFade panelFades[2];  // the strip's and the browser's (kMain, kBrowser)
+  std::unique_ptr<CairoCanvas> setupPage_;  // see endSetup()
   Ease dotTight;  // how far the pointer's dot has tightened
   enum class DepthReturn { Idle, Hiding, Showing };
   DepthReturn depthReturn = DepthReturn::Idle;

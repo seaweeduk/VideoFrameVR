@@ -100,6 +100,11 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
     case Icon::Film:
     case Icon::People:
     case Icon::Building:
+    case Icon::Chat:
+    case Icon::TextSize:
+    case Icon::Lock:
+    case Icon::LockOpen:
+    case Icon::Backspace:
       beginIcon24(cr, x, y, s);
       iconPath24(cr, icon);
       cairo_stroke(cr);
@@ -313,6 +318,16 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
       cairo_new_sub_path(cr);
       cairo_arc(cr, 12, 12, 2.4, 0, 2 * M_PI);
       cairo_stroke(cr);
+      cairo_restore(cr);
+      break;
+    case Icon::Fisheye220:
+      beginIcon24(cr, x, y, s);
+      cairo_arc(cr, 12, 12, 9.5, 0, 2 * M_PI);
+      cairo_new_sub_path(cr);
+      cairo_arc(cr, 12, 12, 6.2, 0, 2 * M_PI);
+      cairo_stroke(cr);
+      cairo_arc(cr, 12, 12, 2.6, 0, 2 * M_PI);
+      cairo_fill(cr);
       cairo_restore(cr);
       break;
     case Icon::Cube:
@@ -705,6 +720,30 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
       cairo_fill_preserve(cr);
       cairo_set_source_rgba(cr, r, g, b, 1);
       cairo_stroke(cr);
+      cairo_restore(cr);
+      break;
+    case Icon::StickUpDown:
+    case Icon::StickSideways:
+      // A stick from above, in Trigger's style, and the two ways to push it.
+      beginIcon24(cr, x, y, s);
+      cairo_set_line_width(cr, 0.96);
+      cairo_arc(cr, 12, 12, 4.2, 0, 2 * M_PI);
+      cairo_set_source_rgba(cr, r, g, b, 0.2);
+      cairo_fill_preserve(cr);
+      cairo_set_source_rgba(cr, r, g, b, 1);
+      cairo_stroke(cr);
+      for (const double side : {-1, 1}) {
+        const auto point = [&](double across, double along) {
+          if (icon == Icon::StickUpDown) cairo_line_to(cr, 12 + across, 12 + side * along);
+          else cairo_line_to(cr, 12 + side * along, 12 + across);
+        };
+        point(-4.2, 6.8);
+        point(0, 11);
+        point(4.2, 6.8);
+        cairo_close_path(cr);
+        cairo_fill_preserve(cr);
+        cairo_stroke(cr);
+      }
       cairo_restore(cr);
       break;
     case Icon::Controller:
@@ -1113,6 +1152,8 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Video:
     case Icon::Emby:
     case Icon::Trigger:  // filled lightly under its outline
+    case Icon::StickUpDown:
+    case Icon::StickSideways:
     case Icon::Usb:
       return false;
     case Icon::None:
@@ -1137,6 +1178,7 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Proj360:
     case Icon::Fisheye180:
     case Icon::Fisheye200:
+    case Icon::Fisheye220:
     case Icon::Cube:
     case Icon::StereoMono:
     case Icon::StereoSbs:
@@ -1192,6 +1234,11 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Film:
     case Icon::People:
     case Icon::Building:
+    case Icon::Chat:
+    case Icon::TextSize:
+    case Icon::Lock:
+    case Icon::LockOpen:
+    case Icon::Backspace:
       return true;
   }
   return false;
@@ -1283,6 +1330,49 @@ void Menu::Impl::iconPath24(cairo_t* cr, Icon icon) {
       cairo_line_to(cr, 10, 16);
       cairo_line_to(cr, 14, 16);
       cairo_line_to(cr, 14, 21);
+      break;
+    case Icon::Chat:  // a speech bubble with two lines
+      cairo_move_to(cr, 5, 4);
+      for (auto [u, v] : {std::pair{19, 4}, {21, 6}, {21, 15}, {19, 17}, {12, 17}, {7, 21}, {7, 17}, {5, 17},
+                          {3, 15}, {3, 6}})
+        cairo_line_to(cr, u, v);
+      cairo_close_path(cr);
+      cairo_move_to(cr, 8, 9);
+      cairo_line_to(cr, 16, 9);
+      cairo_move_to(cr, 8, 13);
+      cairo_line_to(cr, 13, 13);
+      break;
+    case Icon::TextSize:  // a large A and a small one
+      cairo_move_to(cr, 2, 19);
+      cairo_line_to(cr, 7.5, 5);
+      cairo_line_to(cr, 13, 19);
+      cairo_move_to(cr, 4, 14);
+      cairo_line_to(cr, 11, 14);
+      cairo_move_to(cr, 15.5, 19);
+      cairo_line_to(cr, 18.75, 10.5);
+      cairo_line_to(cr, 22, 19);
+      cairo_move_to(cr, 16.7, 16);
+      cairo_line_to(cr, 20.8, 16);
+      break;
+    case Icon::Lock:
+    case Icon::LockOpen:  // its shackle turned aside
+      roundedRect(cr, 5, 10.8, 14, 10, 2);
+      cairo_new_sub_path(cr);
+      cairo_move_to(cr, 8, 10.8);
+      cairo_line_to(cr, 8, 7);
+      cairo_arc(cr, 12, 7, 4, M_PI, (icon == Icon::Lock ? 2 : 1.9) * M_PI);
+      if (icon == Icon::Lock) cairo_line_to(cr, 16, 10.8);
+      cairo_new_sub_path(cr);
+      cairo_arc(cr, 12, 15.8, 1, 0, 2 * M_PI);
+      break;
+    case Icon::Backspace:  // a key pointing left, a cross on it
+      cairo_move_to(cr, 8, 5);
+      for (auto [u, v] : {std::pair{21, 5}, {21, 19}, {8, 19}, {2, 12}}) cairo_line_to(cr, u, v);
+      cairo_close_path(cr);
+      cairo_move_to(cr, 11, 9);
+      cairo_line_to(cr, 17, 15);
+      cairo_move_to(cr, 17, 9);
+      cairo_line_to(cr, 11, 15);
       break;
     default:
       break;

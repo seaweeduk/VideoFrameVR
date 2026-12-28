@@ -32,6 +32,7 @@ struct GpuRequirements {
 struct GpuCapabilities {
   bool samplerAnisotropy = false;
   float maxAnisotropy = 1.0f;  // 1 without the feature
+  bool blockCompression = false;  // BC7 images, for the rooms
   bool memoryBudget = false;   // VK_EXT_memory_budget
   bool mirror = false;         // requested and enabled
   bool presentFences = false;  // ... with VK_EXT_swapchain_maintenance1's present fences
@@ -138,10 +139,9 @@ class GpuContext {
   bool check(VkResult result, const char* what);
   bool lost() const { return lost_; }
 
-  // Memory: the first type allowed by `bits` with all of `want`, preferring
-  // one without `avoid`; UINT32_MAX if none.
-  uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags want,
-                      VkMemoryPropertyFlags avoid = 0) const;
+  // Memory: the first type allowed by `bits` with all of `want`; UINT32_MAX
+  // if none.
+  uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags want) const;
   // A 2D image in device-local memory with a view of all its levels (none
   // for an image only copied to and from). A transient attachment's memory
   // is allocated lazily where the GPU can; D16_UNORM gets a depth view.
@@ -168,15 +168,15 @@ class GpuContext {
   void countAllocation(VkDeviceSize bytes) { liveBytes_ += bytes; }
 
   VkSemaphore frameTimeline() const { return frameTimeline_; }
-  uint64_t submitted() const { return submitted_; }
   // The frame timeline's value now (the latest submission the GPU finished).
   uint64_t completed();
 
   // The slot for the next submission, its command buffer reset and begun,
   // once the GPU has finished the slot's last submission (a wait, measured
   // by the caller). Its timestamps are those of that submission, unread.
-  // nullptr on failure.
-  FrameSlot* beginFrame();
+  // nullptr on failure. fewLayers: little is drawn over anything else, a hint
+  // to the driver.
+  FrameSlot* beginFrame(bool fewLayers);
   // Ends the slot's command buffer and submits it, waiting for slot.waits and
   // signalling the frame timeline (and slot.signals, binary semaphores). The
   // new submission's value, 0 on failure (nothing was submitted).
@@ -208,8 +208,10 @@ class GpuContext {
   // Startup and shutdown only: waits until the queue is idle.
   void drain();
 
-  // Loaded from cacheDir() at init, saved by savePipelineCache().
+  // Loaded from cacheDir() and the release at init, saved by savePipelineCache().
   VkPipelineCache pipelineCache() const { return pipelineCache_; }
+  // In bytes: grows with each pipeline it didn't have yet. 0 if unknown.
+  size_t pipelineCacheSize() const;
   void savePipelineCache();
 
   // Extension entry points.

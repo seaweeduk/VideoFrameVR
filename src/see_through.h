@@ -14,6 +14,9 @@ bool packedMask(const std::string& path, const VideoSettings& video);
 // The one layout a packed mask comes in: side-by-side fisheye.
 bool maskFormat(const VideoFormat& format);
 
+// Whether the background key can cut this video: surround, without a mask of its own.
+bool keyApplies(const std::string& path, const VideoFormat& format, const VideoSettings& video);
+
 // The colours a packed mask is read in: red and blue where its second layer
 // was found and not hidden, else red.
 MaskColours maskColours(const VideoSettings& video);
@@ -31,9 +34,10 @@ SeeThrough seeThrough(bool passthrough, bool alphaPacked, const VideoFormat& for
 // Why passthrough switches itself on for a video made for it (Settings →
 // Automatic passthrough), if its passthrough was never set by hand: it
 // brings its own mask (packedMask(), and in the one layout a mask comes in: a
-// name alone also matches titles such as "…-alpha-turbo"), or the fill
-// check found a flat background, or the green screen check a green screen
-// (video_check.h). A green fill is found by both: the fill's colour key wins.
+// name alone also matches titles such as "…-alpha-turbo"), or, where the key
+// applies, the fill check found a flat background or the green screen check a
+// green screen (video_check.h). A green fill is found by both: the fill's
+// colour key wins.
 enum class AutoPassthrough { None, Mask, Fill, GreenScreen };
 AutoPassthrough autoPassthrough(const std::string& path, const VideoFormat& format,
                                 const VideoSettings& video);

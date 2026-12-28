@@ -40,6 +40,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::SelectSubtitle: return "SelectSubtitle";
     case C::LoadSubtitle: return "LoadSubtitle";
     case C::ToggleFloatingSubtitles: return "ToggleFloatingSubtitles";
+    case C::ToggleCurvedSubtitles: return "ToggleCurvedSubtitles";
     case C::SetVolume: return "SetVolume";
     case C::StepVolume: return "StepVolume";
     case C::SetMaxVolume: return "SetMaxVolume";
@@ -111,13 +112,16 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleMotion: return "ToggleMotion";
     case C::SetMotionDistance: return "SetMotionDistance";
     case C::ToggleResume: return "ToggleResume";
+    case C::ToggleEndTime: return "ToggleEndTime";
     case C::ToggleToneLook: return "ToggleToneLook";
     case C::ToggleFrameReuse: return "ToggleFrameReuse";
     case C::Stop: return "Stop";
     case C::ToggleTvGamma: return "ToggleTvGamma";
+    case C::ToggleDeinterlace: return "ToggleDeinterlace";
     case C::ToggleSeekPreview: return "ToggleSeekPreview";
     case C::ToggleSeekPreview3d: return "ToggleSeekPreview3d";
     case C::ToggleThumbnails: return "ToggleThumbnails";
+    case C::ToggleHiddenItems: return "ToggleHiddenItems";
     case C::ToggleShowPerformance: return "ToggleShowPerformance";
     case C::SetScreenDistance: return "SetScreenDistance";
     case C::SetScreenHeight: return "SetScreenHeight";
@@ -174,7 +178,6 @@ const char* commandName(MenuCommand::Type type) {
     case C::SetupPlaces: return "SetupPlaces";
     case C::ScanSetupServers: return "ScanSetupServers";
     case C::StopSetupScan: return "StopSetupScan";
-    case C::StashCard: return "StashCard";
     case C::DismissSetupBanner: return "DismissSetupBanner";
     case C::ToggleShowWhatsNew: return "ToggleShowWhatsNew";
     case C::ToggleHeadsetBattery: return "ToggleHeadsetBattery";
@@ -220,6 +223,10 @@ const char* commandName(MenuCommand::Type type) {
     case C::RemovePin: return "RemovePin";
     case C::CancelPin: return "CancelPin";
     case C::EnterPin: return "EnterPin";
+    case C::ManageLock: return "ManageLock";
+    case C::ChooseSources: return "ChooseSources";
+    case C::UnlockSources: return "UnlockSources";
+    case C::LockSources: return "LockSources";
     case C::SetPaused: return "SetPaused";
     case C::OpenFileAt: return "OpenFileAt";
     case C::FrameStep: return "FrameStep";
@@ -227,7 +234,11 @@ const char* commandName(MenuCommand::Type type) {
     case C::StepRating: return "StepRating";
     case C::ToggleRemoteControl: return "ToggleRemoteControl";
     case C::ToggleRelay: return "ToggleRelay";
+    case C::ToggleRelayUpdates: return "ToggleRelayUpdates";
     case C::SetTwitchMuted: return "SetTwitchMuted";
+    case C::ToggleChat: return "ToggleChat";
+    case C::BringChat: return "BringChat";
+    case C::SetChatTextSize: return "SetChatTextSize";
     case C::ToggleSponsorBlock: return "ToggleSponsorBlock";
     case C::ResetSponsorBlock: return "ResetSponsorBlock";
     case C::SetSponsorBlock: return "SetSponsorBlock";
@@ -253,12 +264,14 @@ const char* commandName(MenuCommand::Type type) {
     case C::OpenRelayItem: return "OpenRelayItem";
     case C::BrowseRelay: return "BrowseRelay";
     case C::SearchRelay: return "SearchRelay";
+    case C::ToggleShowHints: return "ToggleShowHints";
     case C::ToggleControllerModels: return "ToggleControllerModels";
     case C::SetOriginUp: return "SetOriginUp";
     case C::SetOriginRight: return "SetOriginRight";
     case C::ToggleHideBars: return "ToggleHideBars";
     case C::SetScreenElevation: return "SetScreenElevation";
     case C::ToggleDesktopPreview: return "ToggleDesktopPreview";
+    case C::ToggleSmoothRooms: return "ToggleSmoothRooms";
     case C::Open: return "Open";
     case C::CancelOpen: return "CancelOpen";
     case C::GoToLive: return "GoToLive";
@@ -397,7 +410,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::CheckRelayRelease: case C::InstallRelay: case C::CancelRelayInstall:
     case C::VisitRelay: case C::ChooseLocalRelay: case C::RetryRelayTools:
     case C::RetryLocalSync: case C::RecoverRelayItem: return false;
-    case C::RetryRelaySave: case C::SetRelaySharing: return false;  // consent only in Settings
+    case C::ToggleRelayUpdates: case C::RetryRelaySave: case C::SetRelaySharing: return false;
     case C::OpenRelaySources: case C::SubmitRelaySource: case C::CloseRelaySources: return false;
     case C::SetProjection:
       return indexBelow(v, static_cast<int>(Projection::kCount));
@@ -442,6 +455,8 @@ bool commandInRange(const MenuCommand& c) {
       return within(v, value_range::kSubtitleRaise);
     case C::SetSubtitleDistance:
       return within(v, value_range::kSubtitleDistance);
+    case C::SetChatTextSize:
+      return within(v, value_range::kChatTextSize);
     case C::SendDiagnostics:
       return false;  // only the confirmation dialog can authorise an upload
     case C::SaveDiagnostics:
@@ -549,6 +564,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::PreviousVideo: case C::NextVideo: case C::Recenter:
     case C::SelectAudio: case C::SelectSubtitle: case C::LoadSubtitle:
     case C::CancelOpen:
+    case C::ToggleCurvedSubtitles:
     case C::ToggleFloatingSubtitles: case C::RequestDelete: case C::CancelDelete: case C::Quit:
     case C::ResetPicture: case C::Paste: case C::SetAccent: case C::SetAccentHue:
     case C::SetAccentBrightness: case C::SetAccentSaturation: case C::SetPointerColour:
@@ -561,8 +577,10 @@ bool commandInRange(const MenuCommand& c) {
     case C::ToggleShowFoveation: case C::ToggleEyeTrackingClicks: case C::SetSharpBins:
     case C::ToggleFoveationRing: case C::SetFoveationOutside: case C::ToggleAdvancedSettings:
     case C::ToggleMotion: case C::SetMotionDistance: case C::ToggleResume: case C::ToggleToneLook:
-    case C::ToggleFrameReuse: case C::Stop: case C::ToggleTvGamma: case C::ToggleSeekPreview:
-    case C::ToggleSeekPreview3d: case C::ToggleThumbnails: case C::ToggleShowPerformance: case C::ResetScreen:
+    case C::ToggleEndTime:
+    case C::ToggleFrameReuse: case C::Stop: case C::ToggleTvGamma: case C::ToggleDeinterlace: case C::ToggleSeekPreview:
+    case C::ToggleSeekPreview3d: case C::ToggleThumbnails: case C::ToggleHiddenItems:
+    case C::ToggleShowPerformance: case C::ResetScreen:
     case C::SetOriginForward: case C::SetWarmth: case C::SetTint: case C::SetExposure:
     case C::ToggleMatchRoom: case C::ReadRoomAgain: case C::SetMatchColour:
     case C::SetMatchBrightness: case C::ToggleAutoPassthrough: case C::ToggleKeyGreen:
@@ -577,15 +595,17 @@ bool commandInRange(const MenuCommand& c) {
     case C::SaveUserPreset: case C::ApplyUserPreset: case C::RenameUserPreset:
     case C::DeleteUserPreset: case C::MoveUserPreset: case C::TogglePackedMask:
     case C::ToggleSecondLayer: case C::SetKeyboardLayout: case C::EndSetup: case C::SetupPlaces:
-    case C::StashCard: case C::DismissSetupBanner: case C::ToggleShowWhatsNew: case C::ToggleHeadsetBattery:
+    case C::ToggleShowHints: case C::DismissSetupBanner: case C::ToggleShowWhatsNew: case C::ToggleHeadsetBattery:
     case C::ToggleScripts: case C::SetScriptAddress: case C::SetScriptOffset:
     case C::SetScriptRangeLow: case C::SetScriptRangeHigh: case C::ResetButtons:
     case C::SetSkipSeconds: case C::SetBigSkipSeconds: case C::RemoveGesture:
     case C::RestoreGestures: case C::ToggleMenu: case C::SetPaused: case C::OpenFileAt:
     case C::SetPin: case C::ChangePin: case C::RemovePin: case C::CancelPin: case C::EnterPin:
+    case C::ManageLock: case C::ChooseSources: case C::UnlockSources: case C::LockSources:
     case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl: case C::ToggleControllerModels:
     case C::SetOriginUp: case C::SetOriginRight: case C::ToggleHideBars: case C::GoToLive:
-    case C::ToggleDesktopPreview:
+    case C::ToggleDesktopPreview: case C::ToggleChat: case C::BringChat:
+    case C::ToggleSmoothRooms:
     case C::ForgetRelay: case C::PairRelayAgain: case C::ChooseRelay: case C::PreferRelay:
     case C::OpenRelayItem: case C::SearchRelay:
       return true;

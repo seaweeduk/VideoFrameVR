@@ -13,7 +13,6 @@
 
 #include <cstdint>
 #include <memory>
-#include <variant>
 #include <vector>
 
 struct DirectBuffer;
@@ -160,7 +159,7 @@ class DirectVideo : public FrameParticipant {
   // conversion sits on the queue ahead of the eyes. A still has no fence:
   // it is done once the eye submission that copies into it was submitted.
   bool conversionDone(DirectFrame& frame) {
-    return (&frame != still_.get() || !stillSource()) && fenceDone(frame);
+    return (&frame != still_.get() || !stillSource_) && fenceDone(frame);
   }
   // Whether this frame's colour is one the shaders reproduce as mpv would
   // draw it: an SDR transfer with BT.709 primaries and a known matrix, or PQ
@@ -234,8 +233,6 @@ class DirectVideo : public FrameParticipant {
   void destroyBuffer(std::unique_ptr<DirectBuffer>& b);
   void computeColor(DirectFrame& f) const;
   static void placeChroma(DirectFrame& f);
-  // The frame a still is being copied from, or nullptr.
-  DirectFrame* stillSource() const;
   void recordStillCopy(VkCommandBuffer cmd);
   void recordStillDraw(VkCommandBuffer cmd, const DirectFrame& source);
   void barriers(VkCommandBuffer cmd, bool acquire);
@@ -286,16 +283,10 @@ class DirectVideo : public FrameParticipant {
   std::vector<Semaphore> semaphores_;   // idle once the GPU passed freeAfter
   std::vector<size_t> frameSemaphores_;  // waited on by the frame being recorded
   // still(): its planes and the frame shown from them (never mpv's), kept
-  // for the next still. A copy into them waits for the next frame's
-  // submission, its source pinned until then; Ready once submitted.
+  // for the next still.
   GpuImage stillPlanes_[2];
   std::unique_ptr<DirectFrame> still_;
-  struct NoStill {};
-  struct Copying {
-    DirectFrame* source = nullptr;
-  };
-  struct Ready {};
-  std::variant<NoStill, Copying, Ready> stillCopy_;
+  DirectFrame* stillSource_ = nullptr;  // pinned until submission or cancellation
   // A Q10C frame's still: a pass, pipeline and framebuffer for each plane.
   VkRenderPass stillPass_[2] = {};
   VkPipelineLayout stillLayout_ = VK_NULL_HANDLE;

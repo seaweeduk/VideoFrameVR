@@ -24,6 +24,7 @@ using namespace std::chrono_literals;
 using Tools = RelayStatus::Tools;
 constexpr auto kIdle = 60s;
 constexpr auto kStartup = 10s;
+constexpr auto kFetch = 10s;
 constexpr auto kGrace = 1500ms;
 
 struct Pipe {
@@ -44,8 +45,9 @@ struct Pipe {
   }
 };
 
-// Undo only the bundle's launch.sh overrides. Steam's remaining runtime
-// library path and the rest of the environment still belong to this process.
+// Undo only the bundle's launch.sh overrides, and leave Steam's overlay to the
+// app. Steam's remaining runtime library path and the rest of the environment
+// still belong to this process.
 std::vector<char*> environment(std::string& path) {
   std::error_code ec;
   const auto binary = std::filesystem::read_symlink("/proc/self/exe", ec);
@@ -56,6 +58,7 @@ std::vector<char*> environment(std::string& path) {
   std::vector<char*> env;
   for (char** p = environ; *p; ++p) {
     const std::string_view var = *p;
+    if (var.substr(0, 11) == "LD_PRELOAD=") continue;
     if (!ec && (var == fonts || var == library)) continue;
     if (!ec && var.substr(0, library.size() + 1) == library + ":") {
       // Keep the variable's name; use a worker-owned copy of the tail.
@@ -167,7 +170,13 @@ bool LocalRelay::spawn() {
 
 void LocalRelay::start() {
   if (state_ != State::Stopped && state_ != State::Failed) return;
-  state_ = spawn() ? State::Starting : State::Failed;
+  state_ = State::Starting;
+  deadline_ = Clock::now() + kFetch;
+  if (!install_.fetching()) launchChild();
+}
+
+void LocalRelay::launchChild() {
+  if (!spawn()) state_ = State::Failed;
   deadline_ = Clock::now() + kStartup;
 }
 
@@ -280,13 +289,13 @@ LocalRelay::Clock::time_point LocalRelay::nextWake() const {
 }
 
 void LocalRelay::update(Clock::time_point now, bool inUse) {
-  install_.update();
   if (state_ == State::Stopping) {
     if (reaped()) state_ = result_;
     else if (now >= deadline_) kill(pid_, SIGKILL);
     if (state_ == State::Stopping) return;
   }
   if (state_ == State::Stopped) install_.finishRemoval();
+  if (state_ == State::Starting && pid_ < 0 && (!install_.fetching() || now >= deadline_)) launchChild();
   if (pid_ < 0) return;
   if (reaped() || (state_ == State::Starting && now >= deadline_) || !drain()) {
     fail();

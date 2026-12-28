@@ -81,8 +81,12 @@ std::string lowerCase(std::string s) {
 }
 
 bool isVideoFile(const fs::path& p) {
-  return hasExtension(p.native(), {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".ts", ".m2ts",
-                                   ".wmv", ".flv", ".mpg", ".mpeg", ".iso"});
+  return hasExtension(p.native(), {".mp4", ".mkv", ".mk3d", ".webm", ".mov", ".avi", ".m4v", ".ts", ".m2ts",
+                                   ".mts", ".wmv", ".asf", ".flv", ".mpg", ".mpeg", ".3gp", ".ogv", ".iso"});
+}
+
+bool isTransportStream(const std::string& location) {
+  return hasExtension(location, {".ts", ".m2ts", ".mts", ".iso"});
 }
 
 bool isPartialDownload(const std::string& location) {
@@ -102,8 +106,8 @@ bool isListedPartial(const std::string& location) {
 
 bool subtitleBelongsTo(const std::string& video, const std::string& subtitle) {
   const fs::path name = fs::path(video).filename();
-  const std::string base = foldFileName((isPartialDownload(video) ? name.stem() : name).stem().string());
-  const std::string other = foldFileName(fs::path(subtitle).stem().string());
+  const std::string base = composeAccents(foldFileName((isPartialDownload(video) ? name.stem() : name).stem().string()));
+  const std::string other = composeAccents(foldFileName(fs::path(subtitle).stem().string()));
   return other == base || (other.size() > base.size() + 1 && other[base.size()] == '.' &&
                            other.compare(0, base.size(), base) == 0);
 }
@@ -122,8 +126,8 @@ std::vector<std::string> localSubtitles(const std::string& video) {
 bool isPhotoFile(const fs::path& p) { return isPhotoFile(p.native()); }
 
 bool isPhotoFile(const std::string& p) {
-  return hasExtension(p, {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff",
-                          ".avif", ".heic", ".jxl"});
+  return hasExtension(p, {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff",
+                          ".avif", ".heic", ".heif", ".hif"});
 }
 
 bool isSubtitleFile(const fs::path& p) {
@@ -141,6 +145,17 @@ bool binOrLost(const std::string& name) {
          lower == ".recycle" || lower == "#recycle" || lower == "@recycle";
 }
 
+bool dotName(std::string_view name) { return !name.empty() && name[0] == '.'; }
+
+bool macSidecar(const std::string& name) { return name.compare(0, 2, "._") == 0; }
+
+std::string withoutLinks(const std::string& folder) {
+  std::error_code ec;
+  if (folder.empty() || folder[0] != '/') return {};
+  std::string real = fs::canonical(folder, ec).string();
+  return ec || real == folder ? std::string() : real;
+}
+
 bool validUtf8(const std::string& s) {
   return g_utf8_validate(s.data(), static_cast<gssize>(s.size()), nullptr);
 }
@@ -151,6 +166,13 @@ std::string foldFileName(const std::string& name) {
   for (char& c : folded)
     if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
   return folded;
+}
+
+std::string composeAccents(const std::string& name) {
+  gchar* composed = g_utf8_normalize(name.data(), static_cast<gssize>(name.size()), G_NORMALIZE_NFC);
+  std::string result = composed ? composed : name;
+  g_free(composed);
+  return result;
 }
 
 std::string fileNameSortKey(const std::string& folded) {
@@ -187,7 +209,8 @@ struct ListingCache {
 };
 const auto mediaCache = std::make_shared<ListingCache>();
 
-// The videos (or photos) in the folder of `current`, in file browser order.
+// The videos (or photos) in the folder of `current`, hidden ones too, in
+// file browser order.
 std::vector<std::string> sameKindNames(const std::string& current, ListingCache& shared) {
   const bool photos = isPhotoFile(current);
   const std::string folder = parentFolder(current);
@@ -207,7 +230,7 @@ std::vector<std::string> sameKindNames(const std::string& current, ListingCache&
     std::vector<remote::Entry> entries;
     if (remote::list(folder, entries) != remote::Status::Ok) return {};
     for (const auto& item : entries)
-      if (!item.folder && !item.name.empty() && item.name[0] != '.' &&
+      if (!item.folder && !item.name.empty() && !macSidecar(item.name) &&
           (photos ? isPhotoFile(item.name)
                   : isVideoFile(item.name) || isListedPartial(folder + "/" + item.name)))
         names.push_back(item.name);
@@ -216,7 +239,7 @@ std::vector<std::string> sameKindNames(const std::string& current, ListingCache&
     const auto& item = *it;
     std::error_code typeError;
     const std::string name = item.path().filename().string();
-    if (!name.empty() && name[0] != '.' && item.is_regular_file(typeError) &&
+    if (!name.empty() && !macSidecar(name) && item.is_regular_file(typeError) &&
         (photos ? isPhotoFile(item.path()) : isVideoFile(item.path()) || isListedPartial(item.path())))
       names.push_back(name);
   }
@@ -250,16 +273,14 @@ void showFolderOrder(const std::string& folder, std::vector<std::string> names) 
   mediaCache->shown = std::move(names);
 }
 
+bool PlayOrder::includes(const std::string& entry, const std::string& current, bool fileList) const {
+  if (entry == current) return true;
+  if (byItself && isPartialDownload(entry)) return false;
+  return hidden || !fileList || !dotName(std::string_view(entry).substr(entry.rfind('/') + 1));
+}
+
 std::string neighborIn(const std::vector<std::string>& list, const std::string& current, int step,
                        const PlayOrder& order) {
-  if (order.byItself) {
-    std::vector<std::string> finished;
-    for (const std::string& entry : list)
-      if (entry == current || !isPartialDownload(entry)) finished.push_back(entry);
-    PlayOrder rest = order;
-    rest.byItself = false;
-    return neighborIn(finished, current, step, rest);
-  }
   if (!order.shuffle) {
     const long count = static_cast<long>(list.size());
     long i = std::find(list.begin(), list.end(), current) - list.begin();
@@ -354,6 +375,9 @@ std::future<std::string> mediaNeighbor(const std::string& current, int step, boo
       // A partial download that finished meanwhile: from its finished file.
       if (isPartialDownload(current) && std::find(names.begin(), names.end(), from) == names.end())
         from = path.stem().string();
+      names.erase(std::remove_if(names.begin(), names.end(),
+                                 [&](const std::string& name) { return !order.includes(name, from); }),
+                  names.end());
       const std::string name = neighborIn(names, from, step, order);
       if (!name.empty()) return prefix + name;
       return wrap && !names.empty() ? prefix + names.front() : std::string();

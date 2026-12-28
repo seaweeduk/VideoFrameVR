@@ -197,8 +197,13 @@ void Foveation::update() {
   // On an error or a malformed centre the sharp area stays ahead.
   float centres[2][2] = {};
   bool valid = false;
-  if (applied_ != FoveationLevel::Off) {
+  drawn_ = applied_ != FoveationLevel::Off;
+  if (drawn_) {
     if (gaze_.mode == FoveationGaze::Tracked) {
+      // At full detail until the runtime has the eyes again after a pause:
+      // its centre stays where they were until then.
+      xr_->input().followGaze();
+      drawn_ = xr_->input().gazeFollowed();
       // Asking for the latest pattern right before reading the centre
       // (XR_META_foveation_eye_tracked).
       bool ok = xr_->refreshFoveation();
@@ -221,8 +226,8 @@ void Foveation::update() {
       }
     }
   }
-  // Off: drawn without a density map, at full rate everywhere.
-  xr_->useDensityMaps(applied_ != FoveationLevel::Off);
+  // Else without a density map, at full rate everywhere.
+  xr_->useDensityMaps(drawn_);
   for (int i = 0; i < xr_->eyeCount() && i < 2; ++i) {
     offset_[i] = offsetFor(centres[i], xr_->eyeWidth(i), xr_->eyeHeight(i), anchor_[i], granularity_);
     xr_->setDensityOffset(i, offset_[i]);

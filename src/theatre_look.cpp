@@ -43,12 +43,6 @@ void TheatreLook::update(bool wanted, double now) {
   if (f >= 1.0) phase_ = entering ? Phase::On : Phase::Off;
 }
 
-void TheatreLook::reset() {
-  phase_ = Phase::Off;
-  brightness_ = 1.0f;
-  share_ = 0.0f;
-}
-
 float TheatreLook::content() const {
   const float c = std::clamp(share_, 0.0f, 1.0f);
   return c * c * (3.0f - 2.0f * c);

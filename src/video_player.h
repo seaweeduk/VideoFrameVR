@@ -12,6 +12,7 @@
 #include "live_edge.h"
 #include "seek_queue.h"
 #include "spatial_output.h"
+#include "stream_health.h"
 #include "subtitle_picture.h"
 #include "track_choices.h"
 #include "video_format.h"
@@ -67,7 +68,7 @@ class VideoPlayer {
   uint64_t retryToken() const { return postponed() || sleep_.deferred() ? 0 : file_.retryToken; }
   bool retryPending(uint64_t token) const;
   // Another source for the same video, keeping its place and pause.
-  void switchSource(const StreamSource& next, const std::string& preview);
+  void switchSource(const StreamSource& next, const StreamPreview& preview);
   struct Refresh {
     enum class Reason { Wake, AfterUnload, AfterFree, MissedSeek, Part };
     uint64_t token;
@@ -90,14 +91,20 @@ class VideoPlayer {
   const StreamSource& source() const { return file_.source; }
   bool renewable() const { return file_.renewable; }
   int backgroundBytes() const { return file_.backgroundBytes(); }
-  bool flatPreview() const { return !file_.preview.empty(); }
+  bool flatPreview() const { return !file_.preview.path.empty(); }
   // Without a separate preview, only read a known direct file, never a playlist.
   bool canCheckPicture() const {
     return !renewable() || flatPreview() || !source().sound.empty() || source().requestBytes > 0;
   }
+  // Whether a check of the picture may read the file now, beside playback:
+  // the first picture and a seek go first.
+  bool checkMayRead() const {
+    if (firstFrame_ != FirstFrame::Shown || seeking()) return false;
+    return renewable() ? playback_.bufferedForPreview() : playback_.buffered(3);
+  }
   const std::string& checkPath(const std::string& file) const {
     if (!renewable()) return file;
-    return flatPreview() ? file_.preview : path();
+    return flatPreview() ? file_.preview.path : path();
   }
   const std::string& path() const { return file_.source.path; }
   void roomShown();
@@ -139,12 +146,18 @@ class VideoPlayer {
   // keyframe before the time, or exactly to it (decoding up to it).
   void seekBy(double seconds);
   void seekTo(double seconds, bool exact);
+  // At the end of the data, well before the video's: a partial download, or
+  // a link that lost its connection. There can be more by now.
+  bool endedEarly() const;
+  // Play after an end or an interruption, before the ordinary pause toggle.
+  bool canPlayAgain() const { return replay() != Replay::None; }
+  bool playAgain();
   // A live stream's (OpenRequest::live) place in its cache: where seeks may
   // go, where its newest part is and how far behind it the picture is. Off
   // for anything else.
   const LiveEdge& live() const { return live_; }
-  // A live stream to its newest part (LiveEdge::livePoint()), else opened
-  // again, which starts there. False if no live stream is open, or its
+  // A live stream to its newest part (LiveEdge::livePoint()), else, or once
+  // it ended or failed, opened again, which starts there. False if no live stream is open, or its
   // load is on its way (it joins at the newest part, or is postponed).
   bool goToLive();
   // One frame on or back, then paused. Back decodes again from the keyframe
@@ -162,6 +175,7 @@ class VideoPlayer {
   // (Blu-ray, DVD, DVB) never are where mpv hands them out instead
   // (subtitlePicture()): the app draws them, whatever this says.
   void setSubtitlesInFrame(bool visible);
+  bool pictureSubtitle() const { return pictureSubtitle_; }
   // The shape of one eye's picture as shown (width / height), which picture
   // subtitles are laid out on.
   void setSubtitleCanvas(float eyeAspect);
@@ -189,6 +203,9 @@ class VideoPlayer {
   void setTvGamma(bool tvGamma);
   // Whether mpv's image is BT.1886 video converted to sRGB for TV gamma.
   bool tvGammaImage() const;
+  // Interlaced video (TV recordings, many DVDs) without comb lines on what
+  // moves: a picture for each field. Frames not marked interlaced stay as they are.
+  void setDeinterlace(bool on);
   // What mpv applies to the image it draws (not to frames it hands out):
   // brightness and contrast (none while plain), and the transfer: kept,
   // BT.1886 drawn as sRGB (TV gamma), or another conversion.
@@ -235,6 +252,8 @@ class VideoPlayer {
   // its decoding, conversion and mpv render on the GPU. The sound is delayed
   // by frameSeconds (one headset frame) to match.
   void setPipelined(bool enabled, double frameSeconds);
+  // On a PC, each headset frame's predicted display time and period, in seconds.
+  void trackDisplay(double time, double period);
   // The sound plays this much earlier than the picture (later if negative),
   // on top of what pipelining delays it by.
   void setAudioOffset(int milliseconds);
@@ -298,6 +317,8 @@ class VideoPlayer {
   uint64_t loadCount() const { return loadRequest_; }
   // The headset's decoder takes AV1 (SteamOS 0.5.10 and later).
   bool hardwareAv1() const { return hardwareAv1_; }
+  // The headset's decoder has the driver before SteamOS 0.5.10.
+  bool outdatedDriver() const { return outdatedDriver_; }
   // What plays smoothly for ordinary streams (as Relay is told):
   // the Frame's decoder's codecs only; elsewhere all four.
   const Decodes& decodes() const { return decodes_; }
@@ -310,10 +331,8 @@ class VideoPlayer {
   // The latest picture render() made (with setPipelined(), shown from the
   // next showRendered() on): the frame mpv handed out, else the shared
   // image mpv drew it into, acquired for GL (GL's until GlInterop::publish()).
-  // Neither when the frame handed out is no longer held. `frame` numbers the video frames rendered, a redraw or repeat of one
-  // keeping its number; 0 before the first.
+  // Neither when the frame handed out is no longer held.
   struct NewestPicture {
-    uint64_t frame = 0;
     DirectFrame* direct = nullptr;
     GLuint texture = 0;
   };
@@ -322,9 +341,10 @@ class VideoPlayer {
   // wanted (PictureBars, following). Turned on, the newest picture gets a
   // number of its own; off, nothing is counted.
   void setNumberingFrames(bool on);
-  // Its number alone, without acquiring the shared image for GL.
+  // Its number: the video frames rendered are counted, a redraw or repeat of
+  // one keeping its number; 0 before the first.
   uint64_t newestFrame() const { return newestFrame_; }
-  // The number of the video frame in texture() (as NewestPicture's).
+  // The number of the video frame in texture() (as newestFrame()'s).
   uint64_t shownFrame() const { return shownFrame_; }
   // Seeks sent so far.
   uint64_t seekCount() const { return seeks_.count(); }
@@ -412,10 +432,6 @@ class VideoPlayer {
   bool takesSubtitles() const { return exportSubtitles() && subtitles_.handled(); }
   void updateSubtitleVisibility();
   void updateSubtitlePos();
-  // The parameter for a render call that draws, or nullptr: mpv is asked
-  // only while the app draws the subtitles, and once after it so
-  // that mpv draws subtitles itself again.
-  subtitle_export* subtitleParam();
   // Paused, mpv draws only when asked: one more call for a new track or canvas.
   void redrawForSubtitles();
   // After that call: copies what changed.
@@ -440,6 +456,9 @@ class VideoPlayer {
   void failVideoResume(const char* reason);
   void closeVideoForSleep(bool snapshot);
   void seekAfterSleep();
+  enum class Replay { None, Start, Resume, Live };
+  Replay replay() const;
+  bool canGoToLive() const;
   // The live stream loaded again, which starts at its newest part.
   void reopenLive();
   void finishVideoResume();
@@ -463,7 +482,7 @@ class VideoPlayer {
   DirectFrame* directCurrent_ = nullptr;
   DirectFrame* directPending_ = nullptr;
   uint64_t pictureVersion_ = 0;
-  // Video frames rendered (NewestPicture::frame): the newest's, and the
+  // Video frames rendered (newestFrame()): the newest's, and the
   // number of the one shown.
   uint64_t framesRendered_ = 0, newestFrame_ = 0, shownFrame_ = 0;
   DecodedSize decoded_;
@@ -507,7 +526,7 @@ class VideoPlayer {
     std::variant<std::monostate, int64_t, std::string> subtitle;  // unchanged, id (0: Off), file
   };
   std::optional<BeforeTracks> beforeTracks_;
-  // Subtitles to add once the file is loaded: a remote file's beside it, or a Stash
+  // Subtitles to add once the file is loaded: those beside it, or a Stash
   // scene's captions (in memory, titled by their file's name).
   std::future<std::vector<SubtitleFile>> sidecarSubtitles_;
   // One entry per accepted sub-add, even after cancellation or a new pick.
@@ -535,8 +554,11 @@ class VideoPlayer {
   } tracks_;
   uint64_t trackRequest_ = 0;
   bool hardwareAv1_ = false;  // hwdec-codecs includes AV1
+  bool outdatedDriver_ = false;
   Decodes decodes_;
-  std::atomic<bool> remoteFailed_{false};  // a remote file's read, or Stash's stream
+  StreamHealth remote_;  // a remote file's, or a media server's stream
+  // Since when a dropped connection leaves nothing to watch (outOfReach()).
+  std::optional<double> outOfReachSince_;  // seconds, steady clock
   // Why playback failed (a close timed out is withdrawn by onStartFile()).
   using Failure = PlaybackFailure;
   Failure failure_ = Failure::None;
@@ -572,8 +594,6 @@ class VideoPlayer {
   bool subtitlesVisible_ = true;  // mpv's sub-visibility, as last set
   bool subtitleSelected_ = false;  // includes a search result hidden from the ordinary track list
   bool pictureSubtitle_ = false;  // the selected subtitle track draws pictures
-  bool subtitlesOut_ = false;     // mpv was last asked to take them out of the video
-  bool subtitlesPassed_ = false;  // this render call passes subtitles_' parameter
   bool subtitlesTaken_ = false;   // takesSubtitles(), as last logged and given to sub-pos
   bool subtitlesUnhandledLogged_ = false;
   float subtitleCanvas_ = 16.0f / 9.0f;
@@ -582,6 +602,7 @@ class VideoPlayer {
   double subtitlePos_ = -1;     // mpv's sub-pos, as last set
   SubtitleExport subtitles_;
   std::optional<double> cacheWaitSince_;  // seconds, steady clock: mpv paused for its cache
+  std::optional<double> seekingSince_;    // the same: mpv seeks, asked to or by itself
   std::optional<double> downloadKbps_;
   // How far the file of the last load() got: nothing asked (stop()); the
   // load postponed while the slept decoder lets go (PlayerSleep) or the
@@ -671,6 +692,8 @@ class VideoPlayer {
   bool current_ = false;  // the file of the last load() has opened
   bool framePending_ = false;
   bool pipelined_ = false;
+  double refreshTime_ = 0, refreshPeriod_ = 0;  // trackDisplay()'s last
+  int steadyRefreshes_ = 0;                     // even ones in a row
   bool displaySync_ = false;  // asked mpv to count headset refreshes per picture
   double pipelineDelay_ = 0, audioOffset_ = 0;  // seconds: mpv's audio-delay is the first less the second
   bool mipmaps_ = true;
@@ -724,6 +747,10 @@ class VideoPlayer {
   void missedLanding();
   PlayerSleep sleep_{export_};
   SeekQueue seeks_;
+  bool seekTimedOut() const;
+  // The reader of the video tries again meanwhile: a seek can take that long.
+  bool readerRetries() const { return file_.segmentRetry || remote_.reconnecting; }
+  bool outOfReach();
   DownloadEdge edge_;
   LiveEdge live_;  // mpv's demuxer-cache-state is observed while it is on
   bool timing_ = false;
@@ -739,7 +766,6 @@ class VideoPlayer {
     int64_t lastVoDrops = -1, lastDecoderDrops = -1;
     double avSync = std::numeric_limits<double>::quiet_NaN();
     double cacheSeconds = std::numeric_limits<double>::quiet_NaN();
-    double speed = 1;
     int buffering = -1, seeking = -1;
   } timingState_;
 };

@@ -229,6 +229,19 @@ bool MovieTvList::update() {
   MovieTvResult<MovieTvPage> reply;
   if (!loading || !loading->job->take(reply)) return indexed;
   const int offset = loading->offset;
+  // The first page tells us which orders the library still offers.
+  // Some servers reject a retired field instead of returning that page.
+  if (!offset && query_.source == MovieTvQuery::Source::Library && sorts_.empty() && !query_.sort.empty()) {
+    const auto* page = std::get_if<MovieTvPage>(&reply);
+    if (!page || std::none_of(page->sorts.begin(), page->sorts.end(),
+                              [&](const auto& field) { return field.id == query_.sort; })) {
+      query_.sort.clear();
+      query_.descending = false;
+      reset(query_);
+      schedule();
+      return true;
+    }
+  }
   if (auto* failure = std::get_if<MovieTvError>(&reply)) {
     state_ = Failed{offset, std::move(*failure)};
     return true;

@@ -5,14 +5,15 @@
 
 #include "async.h"
 
+#include <functional>
 #include <future>
 #include <map>
 #include <string>
 #include <vector>
 
 // The places the browser's navigation lists under its file explorer, as a
-// Linux file manager would: pinned folders, home, videos, the media library, the file
-// system and mounted drives (in /mnt and /media/$USER, and microSD cards and
+// Linux file manager would: pinned folders, home, videos, the file system
+// and mounted drives (in /mnt and /media/$USER, and microSD cards and
 // USB drives as udisks mounts them, removable_drives.h).
 // Looked for on a worker thread: a mount point of a dead network share can
 // block whoever looks at it.
@@ -30,14 +31,14 @@ class Places {
     bool hidden = false;   // not in the navigation
     std::string ownName;   // the folder's or the drive's
     Kind kind = Kind::Folder;
+    std::string target;  // its path without links, where it has another
   };
   // What home, videos and the file system are called, and drives without a label.
   struct Names {
     std::string home, videos, fileSystem, card, usbDrive, drive;
   };
-  // Starts looking (a newer look replaces an unfinished one). `library`:
-  // the default media folder.
-  void refresh(const std::string& library, const Names& names);
+  // Starts looking (a newer look replaces an unfinished one).
+  void refresh(const Names& names);
   // Takes a finished look; true if places() changed.
   bool poll();
   // In the user's order, hidden ones too.
@@ -53,7 +54,8 @@ class Places {
   // Edit places: moved by one among those shown in the editor (-1 up, 1 down),
   // hidden or shown, named ("" for its own name); back to the order found,
   // all shown, names kept.
-  void move(const std::string& path, int by);
+  // Past those `passed` says yes to.
+  void move(const std::string& path, int by, const std::function<bool(const std::string&)>& passed);
   void setHidden(const std::string& path, bool hidden);
   void rename(const std::string& path, const std::string& name);
   void resetOrder();
@@ -74,7 +76,11 @@ class Places {
   void save();
   std::vector<Entry> entries_;
   std::vector<Place> found_;               // the last look's places other than pins, in its order
-  std::map<std::string, bool> available_;  // the last look's pins
+  struct Pin {
+    bool available = true;
+    std::string target;
+  };
+  std::map<std::string, Pin> pins_;  // the last look's
   std::vector<Place> places_;
   Async<Look> look_;
   std::shared_future<void> saved_;

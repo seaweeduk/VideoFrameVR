@@ -260,6 +260,9 @@ void Menu::Impl::drawListPart(cairo_t* cr, const Button& b, const double ink[4])
                  pal.textDim.r, pal.textDim.g, pal.textDim.b);
       return;
     }
+    case ListLook::LockSource:
+      drawLockSource(cr, b);
+      return;
     case ListLook::Opening:
       drawOpening(cr, b);
       return;
@@ -340,6 +343,12 @@ Menu::Impl::Button& Menu::Impl::headerButton(double& right, const std::string& l
   buttons_.push_back(b);
   right = b.x - kit::kSpaceTight;
   return buttons_.back();
+}
+
+Menu::Impl::Button& Menu::Impl::hiddenItemsButton(double& right) {
+  Button& b = headerButton(right, text().showHiddenItems, command(MenuCommand::ToggleHiddenItems));
+  b.latched = view_.showHiddenItems;
+  return b;
 }
 
 // Bare text, as a page's title (kit::kSpace in from the boxes' edge, 32

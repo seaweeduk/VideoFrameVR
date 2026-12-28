@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 // How the video maps onto the viewer's field of view.
@@ -11,13 +12,13 @@
 // The values are stored by number (the library's per-video settings): new
 // ones go at the end.
 enum class Projection { Flat, Equirect180, Equirect360, Fisheye190, Fisheye200, EquiAngularCubemap,
-                        Fisheye180, kCount };
+                        Fisheye180, Fisheye220, kCount };
 
 // The projections in the order the P key and the menu's tiles go through them.
 constexpr Projection kProjectionOrder[] = {
     Projection::Flat,       Projection::Equirect180, Projection::Equirect360,
     Projection::Fisheye180, Projection::Fisheye190,  Projection::Fisheye200,
-    Projection::EquiAngularCubemap};
+    Projection::Fisheye220, Projection::EquiAngularCubemap};
 
 // A fisheye projection's field of view in degrees; 0 for the others.
 constexpr float fisheyeDegrees(Projection p) {
@@ -25,6 +26,7 @@ constexpr float fisheyeDegrees(Projection p) {
     case Projection::Fisheye180: return 180;
     case Projection::Fisheye190: return 190;
     case Projection::Fisheye200: return 200;
+    case Projection::Fisheye220: return 220;
     default: return 0;
   }
 }
@@ -62,8 +64,7 @@ enum class TwoViews { No, Both, BaseOnly };
 // Guesses the format from common tags in the file name (e.g. "_180_SBS",
 // "_360_TB", "FISHEYE180", "MKX200"), falling back to typical VR frame sizes.
 // Two-view video is flat: full side by side, or 2D.
-VideoFormat guessVideoFormat(const std::string& path, int width, int height,
-                             TwoViews views = TwoViews::No);
+VideoFormat guessVideoFormat(const std::string& path, int width, int height);
 
 // ... and whether it rests on the frame's size alone: an untagged video's
 // 2:1 frame taken as 180° side by side, or its 1:1 frame as 360° top-bottom
@@ -87,6 +88,11 @@ bool hasVrNameTag(const std::string& path);
 
 // Whether a flat 3D video's eyes are squeezed to half size (chosen by hand).
 bool isHalfPacked(const VideoFormat& format);
+
+// The full stereo layout a doubled display axis would distort, if any: for a
+// decoded frame of w x h with a display size of dw x dh, whose file names
+// `tagged` as its layout (Mono: none).
+StereoLayout fullStereoLayout(int64_t w, int64_t h, int64_t dw, int64_t dh, StereoLayout tagged);
 
 // The width/height one eye's picture is shown at on the flat screen.
 float eyeDisplayAspect(const VideoFormat& format, float frameAspect);

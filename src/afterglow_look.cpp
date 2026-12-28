@@ -45,8 +45,3 @@ void AfterglowLook::update(bool picture, double now) {
     if (elapsed >= kRoomIn) phase_ = Phase::Lit;
   }
 }
-
-void AfterglowLook::reset() {
-  phase_ = Phase::Lit;
-  room_ = 1.0f;
-}

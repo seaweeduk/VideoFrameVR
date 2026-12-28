@@ -33,6 +33,7 @@ enum class Job : uint8_t {
   ViewpointUp, ViewpointDown, ViewpointLeft, ViewpointRight,
   StereoFocus, ShowFocusTarget, ScreenUp, ScreenDown, ResetScreen, ResetPicture,
   SkipSection,
+  Chat, ChatPeek, ChatHold, ChatCarry, ChatBring, ChatLarger, ChatSmaller,
   Count
 };
 constexpr int kJobs = static_cast<int>(Job::Count);
@@ -76,6 +77,8 @@ class ControlMap {
   bool set(ControllerType type, int hand, Control control, Job job);
   // How many of the type's controls do it.
   int count(ControllerType type, Job job) const;
+  // Whether one does, alone or with grip held.
+  bool gives(ControllerType type, Job job) const;
   // A change Menu allows: it always keeps a button (one of them fixed, or
   // the last one left).
   bool allowed(ControllerType type, int hand, Control control, Job job) const;
@@ -195,7 +198,6 @@ class GestureMap {
  public:
   GestureMap();
   const std::vector<Gesture>& list(ControllerType type) const;
-  static const std::vector<Gesture>& defaults(ControllerType type);
   // Whether the type can have it: a known value and movement, its buttons
   // on each of its hands and changeable or the grip, the trigger only
   // second, not one button twice.
@@ -214,10 +216,8 @@ class GestureMap {
   // A list put back (Undo); those not valid are left out.
   void restore(ControllerType type, const std::vector<Gesture>& gestures);
   void reset(ControllerType type);  // the defaults again
-  bool full(ControllerType type) const { return list(type).size() >= kMaxGestures; }
-  // The gesture of exactly these buttons on that hand (b: Count for one), or null.
-  const Gesture* find(ControllerType type, int hand, Control a, Control b = Control::Count,
-                      Movement movement = Movement::Twist) const;
+  // The turning gesture of exactly these two buttons on that hand, or null.
+  const Gesture* find(ControllerType type, int hand, Control a, Control b) const;
   // A press of `control` on that hand waits to do its job until it is let go
   // (and does it only if no gesture got under way meanwhile): it is a
   // gesture's button, with the grip only while that is held (`held`:

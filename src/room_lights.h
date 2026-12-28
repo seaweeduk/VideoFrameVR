@@ -10,6 +10,7 @@
 // Linear light from the picture, top row first, and the house dimmer.
 struct RoomLightPush {
   static constexpr float kDarkHouse = 0.008f;
+  static constexpr float kPausedHouse = 0.28f;
   float zones[2][4][4] = {};
   // Two soft reflections. Their RGB fits in the spare fourth components
   // of the first three zones of each row. Shape is centre and variance
@@ -17,6 +18,8 @@ struct RoomLightPush {
   float shape[2][4] = {};
   float house = 1;
 
+  // How far the house lights are up: exactly 0 while a film plays.
+  float raised() const;
   void boostBrightScenes(float most = 3.5f);
   void setCircuits(bool staged);
 };

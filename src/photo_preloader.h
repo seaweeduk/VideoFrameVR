@@ -4,6 +4,7 @@
 #pragma once
 
 #include "gl_interop.h"
+#include "video_format.h"
 
 #include <cstdint>
 #include <memory>
@@ -41,19 +42,24 @@ class PhotoPreloader {
   // The photo to have ready next, after the one on screen. Neither is
   // decoded again if it failed.
   void preload(const std::string& next);
+  // No photo is open: the next update() lets both go. One still being
+  // decoded is dropped when it is done.
+  void close() { show({}); }
   // GL thread, every frame inside GL's access window (gl_interop.h): uploads
   // a decoded photo a part at a time. A photo still uploading stays with GL.
   void update();
   // The photo `path` once it is all uploaded and handed to Vulkan, or
-  // nullptr. It stays valid until the next update(). GL reads it after
+  // nullptr, with its size and the format it is taken for (photoFormat()).
+  // It stays valid until the next update(). GL reads it after
   // GlInterop::acquireForGl().
-  SharedImage* image(const std::string& path, int& width, int& height);
+  SharedImage* image(const std::string& path, int& width, int& height, VideoFormat& format);
   State state() const;
 
  private:
   struct Decoded {
     std::string path;
     int width = 0, height = 0;
+    VideoFormat format;
     std::vector<uint32_t> pixels;  // RGBA, until uploaded
   };
   struct Slot : Decoded {

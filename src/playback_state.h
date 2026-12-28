@@ -6,6 +6,7 @@
 #include "title_timeline.h"
 #include "video_format.h"
 
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -35,13 +36,19 @@ struct MediaInfo {
 };
 
 struct PlaybackState {
+  // This many seconds are in hand, or as much as it keeps.
+  bool buffered(double seconds) const {
+    return readAhead || bufferedUntil - position >= seconds || (duration > 0 && bufferedUntil >= duration - 0.25);
+  }
   // Keep background requests off a connection that's struggling to fill the buffer.
   bool bufferedForPreview() const {
-    return readAhead || bufferedUntil - position >= 8 || (duration > 0 && bufferedUntil >= duration - 0.25);
+    return buffered(8) && std::chrono::steady_clock::now() >= previewFrom;
   }
 
+  std::chrono::steady_clock::time_point previewFrom{};  // StreamPreview::from
   double position = 0;  // seconds
   double duration = 0;  // seconds, 0 if unknown
+  double speed = 1;
   double bufferedUntil = 0;  // seconds: how far ahead the stream is already downloaded
   bool readAhead = false;  // it has read as far ahead as it keeps, and waits (mpv's demuxer-cache-idle)
   bool paused = false;

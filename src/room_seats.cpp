@@ -85,7 +85,7 @@ void RoomSeats::show(Environment environment, bool visible) {
   environment_ = environment;
   room_ = roomAsset(environment);
   seat_ = nullptr;
-  if (room_ && !room_->seats.empty()) {
+  if (room_ && room_->screen.width > 0) {
     const auto& saved = settings_.roomSeat[static_cast<int>(environment)];
     seat_ = &room_->seats.front();
     for (const RoomSeat& seat : room_->seats)
@@ -97,20 +97,29 @@ void RoomSeats::show(Environment environment, bool visible) {
   place();
 }
 
-void RoomSeats::anchor(Vec3 head, float yaw) {
+void RoomSeats::anchor(Vec3 head, float yaw, bool recentered, unsigned floorMoves) {
   head_ = head;
   pose_.setHeading(yaw);
+  if (recentered) recenteredAt_ = floorMoves;
   place();
 }
 
+FloorPose RoomSeats::floor(const FloorPose& runtime, unsigned floorMoves) const {
+  // SteamVR's own look follows its play area until Recenter, and again
+  // after the runtime moves the play area.
+  if (environment_ == Environment::SteamVr && recenteredAt_ != floorMoves) return runtime;
+  if (room_) return pose_;
+  return {{head_.x, runtime.origin.y, head_.z}, pose_.localToRoom};
+}
+
 void RoomSeats::place() {
-  if (!seat_) return;
-  // Map the recentered head to the seat's eyes. The wall and its screen
-  // share the inverse transform, independent of the movable screen.
+  if (!room_) return;
+  // Without a mount the first eye point places the room under the viewer.
   mounted_.anchorRotation = rotation(conjugate(pose_.localToRoom));
-  Vec3 eye = seat_->eye;
-  eye.y += settings_.seatedEyeHeight * 0.01f;
+  Vec3 eye = seat_ ? seat_->eye : room_->seats.front().eye;
+  if (seat_) eye.y += settings_.seatedEyeHeight * 0.01f;
   pose_.origin = head_ - transformDir(mounted_.anchorRotation, eye);
+  if (!seat_) return;
   mounted_.anchorPosition = pose_.origin;
   const RoomScreen& s = room_->screen;
   mounted_.size = {s.distance, s.height, s.elevation, s.curve};

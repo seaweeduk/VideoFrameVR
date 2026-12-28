@@ -5,7 +5,7 @@ network. When you link a Plex account, VideoFrameVR sends Plex.tv a device
 identifier, app and platform details and a request for the servers available
 to your account. It can contact Plex.tv again to refresh connection details.
 When you connect to a shared Plex server or download from it, VideoFrameVR
-may also contact Plex.tv to check your Plex Pass and download permissions.
+may also contact Plex.tv to verify your account and download permissions.
 If you use Plex Relay, your stream passes through Plex. See Plex's privacy
 policy at https://www.plex.tv/about/privacy-legal/.
 

@@ -33,7 +33,7 @@ struct ControlInfo {
 const ControlInfo& controlInfo(Control control);
 
 // The chooser's sections (Nothing is in none).
-enum class JobSection : uint8_t { None, General, Playback, Videos, Sound, Picture };
+enum class JobSection : uint8_t { None, General, Playback, Videos, Sound, Picture, Chat, Count };
 // What a job needs to do anything: nothing, a file open (a video or a
 // photo), or a video.
 enum class JobNeeds : uint8_t { Nothing, File, Video };
@@ -200,6 +200,14 @@ class ControlInput {
   // intro). It does nothing, now or while held, and isn't held in the
   // state update() gives (no gesture starts with it).
   void consume(int hand, Control control) { consume_[hand] |= controlBit(control); }
+  // The hand, its grip held, has something in it from the next update() on
+  // (chat's tablet): in the state that gives, nothing it holds or presses
+  // counts until the grip is let go, nor its stick until that is back in
+  // the middle.
+  void take(int hand) { taken_[hand] = Taken::Hand; }
+  bool taken(int hand) const { return taken_[hand] == Taken::Hand; }
+  // Only its stick, from the next update() on until it is back in the middle.
+  void takeStick(int hand) { taken_[hand] = Taken::Stick; }
   // A gesture got under way with this button held: its press does no job.
   void cancelTap(int hand, Control control);
   // Another video or none: the presses waiting to do a job that needs one
@@ -219,6 +227,7 @@ class ControlInput {
   Tap tap_[2][kControls] = {};
   double pressedAt_[2][kControls] = {};
   uint32_t consume_[2] = {0, 0};
+  enum class Taken : uint8_t { No, Hand, Stick } taken_[2] = {};  // take(): what of the hand still is
   ControllerType types_[2] = {ControllerType::Count, ControllerType::Count};
   uint32_t focusLosses_ = 0;
 };

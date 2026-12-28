@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "chat_log.h"
+#include "chat_pictures.h"
 #include "decodes.h"
 #include "deovr_details.h"
 #include "relay_browse.h"
@@ -38,12 +40,19 @@ struct RelayInstallStatus {
   std::string installed, version;
   unsigned mib = 0, percent = 0;
   bool bundled = false;
+  bool updated = false;  // staged an update, not a first install
   bool active() const {
     return !installed.empty() && phase != Phase::Removed && phase != Phase::Removing && phase != Phase::RemovalFailed;
   }
+  // A newer `version` can be downloaded, or the last attempt failed.
+  bool updateOffered() const {
+    return active() && !version.empty() && version != installed &&
+           (phase == Phase::Offer || phase == Phase::NoRelease || phase == Phase::Network ||
+            phase == Phase::Invalid || phase == Phase::Storage);
+  }
   bool operator==(const RelayInstallStatus& o) const {
     return phase == o.phase && installed == o.installed && version == o.version &&
-           mib == o.mib && percent == o.percent && bundled == o.bundled;
+           mib == o.mib && percent == o.percent && bundled == o.bundled && updated == o.updated;
   }
 };
 
@@ -151,6 +160,9 @@ class RelayLink {
     bool listsShown;  // the menu's Relay page shows: its lists are read again when they changed
     bool setup = false;  // unlocked first-run setup; playback still refused
     bool sponsorBlock;  // consent for new opens
+    int streamHeight;
+    bool menuOpen;
+    bool automaticUpdates;
   };
   // Each frame, in poll: starts or stops the worker with `enabled`, hands
   // it the status, and posts what Relay asked for to the inbox.
@@ -169,6 +181,7 @@ class RelayLink {
   // a search. Sees playback choices before the session consumes them so a
   // late card answer can't undo a newer choice.
   bool handle(const MenuCommand& c, const PlaybackSession& session);
+  bool updated() const { return shown_.install.updated; }
   bool allowToggle(const MenuCommand& c, PlaybackSession& session);
   void closeExpired(PlaybackSession& session);  // before a sleeping video can reopen
 
@@ -178,6 +191,20 @@ class RelayLink {
   // Why the video Relay opened can't be played, while it shows
   // (nothing else open); empty if none.
   const std::string& unplayable() const { return unplayableShown_; }
+  // The key of the open video if Relay has chat for it; empty if not.
+  const std::string& chat() const { return chat_; }
+  // Asks for that chat, from now or anew, until stopChat(); again by itself
+  // after a reconnect.
+  void startChat();
+  void stopChat();
+  // Asks for a picture in it. At most kPictures at a time.
+  static constexpr size_t kPictures = 3;
+  void askPicture(const ChatPictureAsk& ask);
+  struct ChatNews {
+    std::vector<ChatAnswer> answers;
+    std::vector<ChatPictureAnswer> pictures;
+  };
+  ChatNews takeChat();  // what came since the last call
   // A quiet notice to show once (pairing is needed again); empty if none.
   std::string takeSaid() { return std::exchange(said_, {}); }
 
@@ -261,8 +288,10 @@ class RelayLink {
   struct Asked {
     std::string request, path;
     std::string source, category;
+    bool chat = false;
   };
   std::optional<Asked> opened_;
+  std::string chat_;
   // The last open or control refused: told Relay until another
   // video opens (a lock's, until the lock ends). Its sentence shows until
   // then, or for a while with nothing open.

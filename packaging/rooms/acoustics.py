@@ -17,6 +17,8 @@ from visibility import Visibility
 HALLS = {
     "hills": (4.1, 4.1, -3.9, 2.96, 1.22, 2.31),
     "lodge": (4.3, 2.7, -12.5, 3, 2.26, 6.76),
+    "treehouse": (4.7, 9.46, -11.2, 4.4, .914, 5.85),
+    "station": (2.65, 3, -1.83, 3.22, 1.53, 2.211),
     "screening": (4, 3.5, -5.26, 2.32, .4, 3.18),
     "cinema": (9.4, 8.4, -13.46, 7.532, 1.94, 6.6),
     "independent_cinema": (6.15, 5.05, -11.268, 4.47, 1.2225, 4.15),
@@ -37,11 +39,20 @@ def outdoor(angle):
 
 # Side, rear and overhead cabinets on one side, in metres.
 def arrays(name):
+    if name == "station":
+        return [(2.54, 1.93, .936)], [(1.6, 1.75, 2.89)], (1.12, 3.12, [-.82, 1.98])
     if name == "hills":
         return [(3.0, 1.7, .9)], [(1.7, 1.8, 3.6)], (2.1, 2.81, [-.22, 2.4])
     if name == "lodge":
         # Two in the rear corners of the porch roof and two on the cabin wall.
         return [(3.9, 2.5, 2.2)], [(1.7, 2.4, 2.55)], (2.5, 2.85, [-1.8, 1.8])
+    if name == "treehouse":
+        # Sling the sides from the deck stays and hut posts, the backs from
+        # the woven wall and the heights from the rigging and rafters.
+        sides = [(4.45, .55, 1.1), (2.25, 1.55, 6.8)]
+        # Both seating areas have their own front, middle and rear heights.
+        front, middle, rear = [-3, 5.2], [0, 6.25], [2.7, 8.1]
+        return sides, [(1.65, 1.55, 8.8)], (1.5, 2.4, front + middle + rear)
     if name == "screening":
         return [(3.965, .762, 1.746)], [(1.68, .762, 3.465)], (1.63, 2.309, [-1.07, 2.722])
     if name == "cinema":
@@ -67,6 +78,9 @@ def sources(name):
     sides, rears, (width, height, zs) = arrays(name)
     tower = (spacing, elevation, front + .2)
     centre = (0, elevation, front + .2)
+    if name == "station":
+        tower = (spacing, elevation, -4)
+        centre = (0, elevation, -4)
     if name == "screening":
         tower = (spacing, -.14, -4.646)
         centre = (0, elevation, -5)
@@ -94,6 +108,8 @@ def sources(name):
     if name == "drive_in":
         wide = outdoor(60)
         surrounds = pair([outdoor(110)])
+    elif name == "treehouse":
+        wide = (4.3, .55, -2.5)
     return (pair([tower]) + [[centre], [centre]] + side + rear + [[(0, *rears[0][1:])]]
             + pair([inner]) + pair([wide]) + [middle[1]] + overhead(zs[:split])
             + overhead(zs[-split:]) + [middle[0], middle[2]]
@@ -149,10 +165,14 @@ def pressure(absorption, specular):
 
 
 def decks(name, layout):
+    if name == "station":
+        return [(-1.04, 0)]
     if name == "hills":
         return [(-3.9, 0)]
     if name == "lodge":
         return [(-2.7, 0)]
+    if name == "treehouse":
+        return [(-3.25, -1.18), (4.42, -.13)]
     # Front edge and height of each carpeted platform. The apron extends
     # from the first platform to the screen wall.
     if name == "screening":
@@ -169,7 +189,7 @@ def decks(name, layout):
 
 def room(name, floor, layout):
     # Diffuse mean flight time 4V/(c S), integrating the stepped section.
-    if name in ("drive_in", "lodge"):
+    if name in ("drive_in", "lodge", "treehouse"):
         return 0, 0, 0, 0
     half, back, front, top, *_ = HALLS[name]
     end = back
@@ -188,6 +208,9 @@ def room(name, floor, layout):
     seating = blend(CARPET, SEATS, min(1, len(layout)*.65/plan))
     finishes = [(plan, seating), (plan, blend(HARD, TILE, coverage)),
                 (2*area, blend(HARD, PANEL, coverage)), (ends, blend(HARD, BACKING, coverage))]
+    if name == "station":
+        finishes = [(plan, blend(HARD, CARPET, .54)), (plan, blend(HARD, TILE, .5)),
+                    (2*area, blend(HARD, PANEL, .35)), (ends, blend(HARD, PANEL, .22))]
     if name == "hills":
         # Open pool side, rug and deep sofas on stone, lined cedar, glass, slate and books.
         finishes = [(plan, blend(blend(HARD, CARPET, .65), SEATS, .25)), (plan, blend(HARD, TILE, .60)),
@@ -202,6 +225,19 @@ def room(name, floor, layout):
 
 
 def surfaces(name, floor):
+    if name == "treehouse":
+        for _, y in floor:
+            yield 1, y, (.48, .21)
+        return
+    if name == "station":
+        half, back, front, top, *_ = HALLS[name]
+        for side in (-half, half):
+            yield 0, side, (.53, .39)
+        yield 1, 0, (.47, .29)
+        yield 1, top, (.45, .27)
+        yield 2, front, (.72, .62)
+        yield 2, back, (.49, .33)
+        return
     if name == "hills":
         # Open to the pool on the right. A rug on stone, plaster and glass to
         # the left, cedar, slate and bookshelves.
@@ -273,11 +309,29 @@ def coverage(name, channel, source, hit, ref, layout):
     return .5**(.35*offset), .5**offset
 
 
+def treehouse_scatter(eye, source, visibility):
+    # Rough bark, the thatched eave and the weave scatter from small areas.
+    # The open sides and the valley give no return.
+    direct = dist(source, eye)
+    for point, low, high in [((5.36, .45, -6.16), .16, .055),
+                             ((0, 2.03, 4.06), .43, .07),
+                             ((0, 1.46, 9.46), .22, .075)]:
+        r, s = dist(eye, point), dist(source, point)
+        delay = (r+s-direct)/343
+        if delay < .0005 or visibility.blocked(source, point) or visibility.blocked(point, eye):
+            continue
+        gain = .32 * direct/(r+s) * min(1, 3/r)
+        direction = [(x-y)/r for x, y in zip(point, eye)]
+        yield (*direction, delay, gain*low, gain*high)
+
+
 def arrivals(name, eye, source, channel, floor, patches, ref, layout, decay, visibility):
     direct = dist(source, eye)
     front = channel in SCREEN_CHANNELS
     _, _, screen, top, *_ = HALLS[name]
     at_ear = sqrt(sum(x*x for x in coverage(name, channel, source, eye, ref, layout))/2)
+    if name == "treehouse":
+        yield from treehouse_scatter(eye, source, visibility)
     for axis, plane, (bass, treble) in surfaces(name, floor):
         if front and axis == 2 and plane == screen:
             continue  # Baffled screen array.
@@ -289,6 +343,22 @@ def arrivals(name, eye, source, channel, floor, patches, ref, layout, decay, vis
         image[axis] = 2*plane - source[axis]
         t = (plane-eye[axis]) / (image[axis]-eye[axis])
         hit = tuple(a + t*(b-a) for a, b in zip(eye, image))
+        if name == "treehouse" and plane == floor[1][1] and hypot(hit[0], hit[2]-7.07) > 2.65:
+            continue
+        if name == "treehouse" and plane == floor[0][1]:
+            # A grazing ray from the sail misses the boards. Only the rim
+            # scatters it back, from the edge of the oval deck.
+            radius = hypot(hit[0]/4.7, (hit[2]-.1)/3.35)
+            if radius > 1.5:
+                continue
+            if radius > 1:
+                hit = (hit[0]/radius, plane, .1+(hit[2]-.1)/radius)
+                scale = 1 + dist(hit, source)/dist(eye, hit)
+                image = [a+scale*(b-a) for a, b in zip(eye, hit)]
+                bass /= radius**2
+                treble /= radius**3
+        if name == "station" and hit[2] < (floor[0][0] if axis == 1 and plane == 0 else screen) - 1e-6:
+            continue
         if name == "hills" and axis == 2 and plane == screen and abs(hit[0]) > 2.75:
             continue
         # The snow around the porch swallows sound.
@@ -336,13 +406,16 @@ def arrivals(name, eye, source, channel, floor, patches, ref, layout, decay, vis
         length = hypot(x, y, z)
         if length > 0:
             gain = .32 * sqrt(energy * (1-SEATS[0]))
+            if name == "treehouse" and eye[2] >= floor[1][0]:
+                # The mattress and loose bedding absorb more than a chair.
+                gain *= .5
             yield (x/length, y/length, z/length, delay, gain, gain*.6)
 
 
 def seats(path):
     with path.open("rb") as data:
         magic, count, *_ = struct.unpack("<4s5I", data.read(24))
-        if magic != b"VRR4":
+        if magic != b"VRP1":
             raise ValueError(f"Unknown seat format: {path}")
         for _ in range(count):
             tag, x, y, z, *_ = struct.unpack("<32s11f", data.read(76))

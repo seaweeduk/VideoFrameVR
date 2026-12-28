@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Post the release and its pull requests
+      - name: Post the release and its notes
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         shell: python3 {0}
@@ -29,10 +29,8 @@ jobs:
           def escape_markdown(text):
               return re.sub(r"([\\`*_~|\[\]<>])", r"\\\1", text)
 
-          def pull_requests(body, repository):
-              url = re.escape(f"https://github.com/{repository}/pull/")
-              entry = re.compile(rf"[*-] (.+?)(?: by @\S+)? in ({url}(\d+))")
-              lines = dropwhile(lambda line: line != "## What's Changed", body.splitlines())
+          def release_notes(body):
+              lines = dropwhile(lambda line: line != "## What's new", body.splitlines())
               next(lines, None)
               category = ""
               for line in lines:
@@ -40,10 +38,8 @@ jobs:
                       break
                   if line.startswith("### "):
                       category = escape_markdown(line[4:])
-                  match = entry.fullmatch(line)
-                  if match:
-                      title, link, number = match.groups()
-                      yield category, f"{escape_markdown(title)} ([#{number}]({link}))"
+                  elif line.startswith("- "):
+                      yield category, escape_markdown(line[2:])
 
           def format_messages(heading, changes):
               messages = [heading]
@@ -53,7 +49,7 @@ jobs:
                   for _, change in entries:
                       line = f"\n- {change}"
                       combined = messages[-1] + prefix + line
-                      # Count the links and astral Unicode characters too.
+                      # Discord counts UTF-16 units.
                       if len(combined.encode("utf-16-le")) // 2 > 2000:
                           # Discord shows the next message as a continuation.
                           messages.append((prefix + line).lstrip("\n"))
@@ -87,7 +83,7 @@ jobs:
           repository = event["repository"]["full_name"]
           tag = escape_markdown(release["tag_name"])
           heading = f"## [VideoFrameVR {tag}]({release['html_url']})"
-          changes = list(pull_requests(release["body"] or "", repository))
+          changes = list(release_notes(release["body"] or ""))
 
           messages = format_messages(heading, changes)
           for index, message in enumerate(messages, start=1):

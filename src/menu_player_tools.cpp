@@ -4,6 +4,7 @@
 #include "menu_player_tools.h"
 
 #include "menu_parts.h"
+#include "track_names.h"
 
 #include <algorithm>
 #include <cctype>
@@ -15,11 +16,13 @@ std::string stripCodec(std::string s) {
 }
 
 std::string trackName(const Track& track, const Strings& t) {
-  std::string s = !track.title.empty() ? track.title
-                  : !track.lang.empty() ? track.lang
-                                        : std::string(t.track) + " " + std::to_string(track.id);
-  if (!track.title.empty() && !track.lang.empty()) s += " (" + track.lang + ")";
-  return s;
+  // A subtitle file named exactly as the video has only "srt" for a title, and its language is
+  // guessed from the video's last word. An .idx file states its own.
+  const auto& file = track.externalFile;
+  const bool guessed = !track.title.empty() && track.title != "idx" &&
+                       track.title == file.substr(file.rfind('.') + 1);
+  const auto label = trackLabel(track.title, guessed ? "" : track.lang);
+  return label.empty() ? std::string(t.track) + " " + std::to_string(track.id) : label;
 }
 
 std::string Menu::Impl::trackName(const Track& track) const { return ::trackName(track, text()); }
@@ -33,11 +36,8 @@ const Track* streamFileSubtitle(const StreamView& stream, const PlaybackState& p
 }
 
 std::string streamTrackName(const StreamTrack& track, size_t number) {
-  if (track.name.empty())
-    return track.language.empty() ? std::string(strings().track) + " " + std::to_string(number)
-                                  : track.language;
-  if (track.language.empty() || track.language == track.name) return track.name;
-  return track.name + " (" + track.language + ")";
+  if (!track.name.empty()) return track.name;
+  return track.language.empty() ? std::string(strings().track) + " " + std::to_string(number) : track.language;
 }
 
 std::string changingStreamText(const std::string& target) {
@@ -215,7 +215,8 @@ void streamTrackItems(const StreamView& s, bool audio, const Track* file, Add it
     const auto action = audio ? choose({s.generation, StreamChange::Audio{track.id}})
                               : choose({s.generation, StreamChange::Subtitle{track.id}});
     const auto tip = name + (codec.empty() ? "" : " · " + codec);
-    item(name, pending ? t.loading : codec, s.playing && track.id == current, action,
+    const bool named = stripCodec(name).find(codec) != name.npos;  // "English (AAC Stereo)"
+    item(name, pending ? t.loading : named ? "" : codec, s.playing && track.id == current, action,
          pending ? changingStreamText(tip) : tip, !pending);
   }
 }
@@ -437,8 +438,11 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
   const bool loop = !view_.photo && !view_.live && p.duration > 0;
   const bool stars = !view_.currentFile.empty() && !view_.recordless && !view_.photo && library_ &&
                      library_->available() && (!view_.streaming || current_.id);
-  // All six tools and the stars need the smaller gap to clear Previous.
-  const bool full = stars && !quality.empty() && !tracks.audio.empty() && !tracks.subtitle.empty() && chapters && loop;
+  const bool chat = view_.chat.has_value(), chatShown = view_.chat.value_or(false);
+  // With the stars, all that can be there need the smaller gap to clear
+  // Previous: a video with chat is live, without chapters and a loop.
+  const int tools = !quality.empty() + !tracks.audio.empty() + !tracks.subtitle.empty() + chapters + loop + chat + chatShown;
+  const bool full = stars && tools >= 5;
   const double gap = full ? kit::kSpacePiece : strip::kButtonGap;
   double x = strip::kLeft;
   std::optional<Button> opener;
@@ -463,6 +467,9 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
   listTool(Icon::StreamQuality, quality, Dropdown::StreamQuality);
   listTool(Icon::Audio, tracks.audio, Dropdown::Audio);
   listTool(Icon::Subtitles, tracks.subtitle, Dropdown::Subtitles);
+  if (chat)
+    x += strip.round(x, Icon::Chat, chatShown ? t.chat.hide : t.chat.show, command(MenuCommand::ToggleChat), chatShown).w + gap;
+  if (chatShown) listTool(Icon::TextSize, t.chat.textSize, Dropdown::ChatTextSize);
   if (chapters)
     listTool(Icon::Chapters,
              std::string(t.chapter) + " " + std::to_string(std::max(0, p.chapter) + 1) + "/" +
@@ -504,6 +511,11 @@ void Menu::Impl::layoutTools(StripLayout& strip) {
       item(std::to_string(i + 1) + "." + (c.title.empty() ? "" : "  " + c.title),
            formatTime(c.time), i == p.chapter, command(MenuCommand::SeekTo, c.time));
     }
+  } else if (openList_.is(Dropdown::ChatTextSize)) {
+    // It stays open, to compare them on the tablet.
+    for (const int size : kChatTextSizes)
+      items.push_back({Icon::None, std::to_string(size) + " %", "", "", size == view_.chatTextSize,
+                       command(MenuCommand::SetChatTextSize, size)});
   } else if (openList_.is(Dropdown::Subtitles)) {
     Strip::SubtitleList{strip_.subtitles, items}.layout(*this, strip, *opener, tracks, item);
     return;

@@ -34,9 +34,9 @@ void MovieTvFilters::search(const MovieTvFilter& filter, const std::string& text
   choiceRow = 0;
   matches_.clear();
   if (search_.empty()) return;
-  const auto words = stashFold(text);
+  const auto words = searchFold(text);
   for (const auto& option : choices(filter))
-    if (stashFold(option.label ? labels.*option.label : option.title).find(words) != std::string::npos)
+    if (searchFold(option.label ? labels.*option.label : option.title).find(words) != std::string::npos)
       matches_.push_back(option);
 }
 

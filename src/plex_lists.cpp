@@ -17,6 +17,7 @@ namespace plex {
 namespace {
 
 using server_json::array;
+using server_json::count;
 using server_json::json;
 using server_json::member;
 using server_json::text;
@@ -142,12 +143,6 @@ std::optional<MovieTvItem> listCard(const json& row, Type type, const std::strin
   if (item.poster.empty()) item.poster = picture(row, "composite");
   item.landscape = picture(row, "art");
   return item;
-}
-
-int count(const json& row, const char* key) {
-  const auto it = row.find(key);
-  if (it == row.end() || !it->is_number_integer() || *it < 0 || *it > INT_MAX) return -1;
-  return it->get<int>();
 }
 
 struct Lists {

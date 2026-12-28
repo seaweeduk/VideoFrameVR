@@ -166,22 +166,34 @@ def runs(entry, executable):
     return (exe[1:-1] if len(exe) > 1 and exe[0] == exe[-1] == '"' else exe) == str(executable)
 
 
-def find_shortcut(steam, account, executable):
-    """The account's config folder and the appid of this launcher's shortcut, or None."""
+def find_entry(steam, account, executable):
+    """The account's config folder and this launcher's shortcut, or None."""
     config = user_config(Path(steam), account)
     _, tree = read_shortcuts(config / "shortcuts.vdf")
     executable = Path(executable).absolute()
-    for kind, _, value in get(tree, "shortcuts", 0):
-        if kind == 0 and runs(value, executable):
-            appid = get(value, "appid", 2)
-            return config, struct.unpack("<I", appid)[0] if appid else None
-    return config, None
+    return config, next((value for kind, _, value in get(tree, "shortcuts", 0)
+                         if kind == 0 and runs(value, executable)), None)
+
+
+def find_shortcut(steam, account, executable):
+    """The same with the shortcut's appid."""
+    config, entry = find_entry(steam, account, executable)
+    appid = entry and get(entry, "appid", 2)
+    return config, struct.unpack("<I", appid)[0] if appid else None
+
+
+def missing_artwork(grid, appid):
+    """The suffixes that have no picture in any format. A .json there is a logo's position."""
+    return [suffix for suffix in ARTWORK
+            if all(path.suffix == ".json" for path in grid.glob(f"{appid}{suffix}.*"))]
 
 
 def change_shortcut(executable, artwork, name, steam, account=None, remove=False, dry_run=False):
-    """Add or update this launcher's shortcut and artwork, or remove both.
+    """Add or complete this launcher's shortcut and artwork, or remove both.
 
-    Other shortcuts are kept as they are. Returns the account config folder and appid.
+    Other shortcuts are kept as they are, and so is what a person changed in
+    this one: its name, icon, pictures and whether it's hidden. Returns the
+    account config folder and appid.
     """
     executable = Path(executable).absolute()
     exe = f'"{executable}"'
@@ -212,19 +224,20 @@ def change_shortcut(executable, artwork, name, steam, account=None, remove=False
         appid_bytes = get(entry, "appid", 2)
         appid = struct.unpack("<I", appid_bytes)[0] if appid_bytes else (
             zlib.crc32((exe + name).encode()) | 0x80000000)
+        icon = str(grid / f"{appid}_icon.png")
         for key, value in {"appid": appid, "IsHidden": 0, "AllowDesktopConfig": 1,
-                           "AllowOverlay": 1, "OpenVR": 1}.items():
-            put(entry, key, 2, struct.pack("<I", value))
-        for key, value in {"AppName": name, "Exe": exe,
-                           "StartDir": f'"{executable.parent}"',
-                           "icon": str(grid / f"{appid}_icon.png")}.items():
-            put(entry, key, 1, value)
-        if get(entry, "LaunchOptions", 1) is None:
-            put(entry, "LaunchOptions", 1, "")
-        if get(entry, "tags", 0) is None:
-            put(entry, "tags", 0, [(1, "0", "VR")])
-        images = {grid / f"{appid}{suffix}.png": (Path(artwork) / filename).read_bytes()
-                  for suffix, filename in ARTWORK.items()}
+                           "AllowOverlay": 1, "OpenVR": 1, "AppName": name, "Exe": exe,
+                           "StartDir": f'"{executable.parent}"', "icon": icon,
+                           "LaunchOptions": "", "tags": [(1, "0", "VR")]}.items():
+            kind = {list: 0, str: 1, int: 2}[type(value)]
+            # Steam names a shortcut added by hand after its file.
+            if key in ("OpenVR", "Exe") or get(entry, key, kind) in (None, "", executable.name):
+                put(entry, key, kind, struct.pack("<I", value) if kind == 2 else value)
+        suffixes = missing_artwork(grid, appid) if ours else list(ARTWORK)
+        if get(entry, "icon", 1) != icon and "_icon" in suffixes:
+            suffixes.remove("_icon")
+        images = {grid / f"{appid}{suffix}.png": (Path(artwork) / ARTWORK[suffix]).read_bytes()
+                  for suffix in suffixes}
     updated = write_vdf(tree)
     if dry_run:
         return config, appid

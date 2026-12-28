@@ -45,12 +45,13 @@ class Offline {
     bool card = false;  // a microSD card, else a USB or other drive
     uint64_t total = 0, free = 0;
     uint64_t used = 0;  // by the copies on it
+    uint64_t largestFile = UINT64_MAX;  // a FAT drive's limit
   };
   // Why a download waits (tried again by itself) or failed (until Try
   // again). Unreadable: a local source there but not readable. Broken: its
   // copy didn't match its source, and is made again from the start.
   enum class Wait { Server, Drive, Broken, Unreadable, SignIn };
-  enum class Failure { Gone, NoRoom, Denied, TrackUnavailable, Incompatible };
+  enum class Failure { Gone, NoRoom, TooLarge, Denied, TrackUnavailable, Incompatible };
   // A download's state, as its worker leaves it. Held: copied part way, then
   // held back as a video played or Pause all was on; it shows as paused while
   // downloads still are (paused()), else as queued, and goes on when it is
@@ -96,6 +97,9 @@ class Offline {
     // Metadata of the completed copy even when its drive is disconnected.
     std::shared_ptr<const MovieTvCopy> recorded(const MovieTvPlay& play) const;
     bool present(int64_t id) const;  // recheck the same download without copying it
+    // The episode `steps` on in the same season, by its number. None past a
+    // gap, or where there is more than one version of an episode.
+    std::optional<MovieTvPlay> neighbor(const std::string& server, const MovieTvItem& episode, int steps) const;
     std::optional<MovieTvProgress> progress(const MovieTvPlay& play) const;
     std::vector<MovieTvPlay> pending(const std::string& server) const;
     // Replace only at next.revision. Success advances the revision.
@@ -106,6 +110,9 @@ class Offline {
     std::weak_ptr<Shared> shared_;
   };
   Movies movies() const;
+  // The downloads the app lock hides (their ids): Movies offers none of them to play, so that
+  // an open or the next episode comes from the server instead.
+  void hide(std::set<int64_t> ids);
 
   Offline();
   ~Offline();
@@ -123,7 +130,6 @@ class Offline {
   const std::vector<Download>& downloads() const { return downloads_; }
   const std::vector<Drive>& drives() const { return drives_; }
   const Drive* drive(const std::string& root) const;
-  int toGo() const;
   // Bytes still to copy to the drive.
   uint64_t pending(const std::string& root) const;
 
@@ -144,6 +150,9 @@ class Offline {
   void setMovieTv(const std::string& id, MovieSource source);
   void addMovie(const MovieTvPlay& play, const MovieTvTitle& title, const std::string& root);
   const Download* findMovie(const MovieTvPlay& play) const;  // exact version, including queued
+  // The title whose copy is this file. None if it is another download's too:
+  // the file can't say which account is watching.
+  const MovieTvCopy* movieAt(const std::string& path) const;
   void forgetMovies(const std::string& server, bool removeCopies);
   void cancel(int64_t id);  // one to go: stops it and deletes its .part
   bool remove(int64_t id);  // true when the last association released the file

@@ -47,7 +47,7 @@ using server_json::json;
 using server_json::member;
 using server_json::text;
 
-constexpr char kMinimum[] = "1.43.6.11212";
+constexpr char kMinimum[] = "1.43.3.10861";
 constexpr char kResources[] = "/api/v2/resources?includeHttps=1&includeRelay=1&includeIPv6=1";
 
 bool serverVersion(const std::string& version) {
@@ -58,19 +58,13 @@ bool serverVersion(const std::string& version) {
          std::count(build.begin(), build.end(), '.') == 3;
 }
 
-size_t append(char* data, size_t size, size_t count, void* to) {
-  auto& body = *static_cast<std::string*>(to);
-  const size_t bytes = size * count;
-  if (bytes > 8 * 1024 * 1024 - body.size()) return 0;
-  body.append(data, bytes);
-  return bytes;
-}
-
 server_http::Candidate candidate(const MovieTvOrigin& origin, const std::string& device,
                                  const std::string& platform, const std::string& accept) {
   return {origin.base, {"Accept: " + accept, "X-Plex-Client-Identifier: " + device,
                         std::string("X-Plex-Product: ") + kAppTitle, "X-Plex-Version: " VIDEOFRAMEVR_VERSION,
-                        "X-Plex-Device: Linux", "X-Plex-Platform: " + platform}, origin.resolveIp};
+                        "X-Plex-Device: Linux", "X-Plex-Platform: " + platform,
+                        "Accept-Language: en"},  // or each track's language is named in that language
+          origin.resolveIp};
 }
 
 // One worker operation, always on one address.
@@ -104,7 +98,10 @@ class Requests {
 
   MovieTvResult<std::string> fetch(const std::string& path, Method method = Method::Get,
                                    long timeoutMs = kTimeoutMs) {
-    if (!curl_) curl_.reset(curl_easy_init());
+    // An operation that starts with anything but a plain read doesn't share
+    // the job's connection.
+    if (!curl_) curl_ = method == Method::Get || method == Method::Title
+        ? server_http::handle() : server_http::Handle(curl_easy_init(), curl_easy_cleanup);
     return fetchOn(curl_.get(), path, method, timeoutMs);
   }
 
@@ -129,7 +126,7 @@ class Requests {
                      curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1)) != CURLE_OK ||
                      curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE") != CURLE_OK))
       return Error{Reason::DeleteDenied};
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, append);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<8u << 20>);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, path == "/identity" ? 1500L : 3500L);
@@ -195,7 +192,7 @@ class Requests {
   bool typed_ = false;  // Only a manual entry may show the host for a certificate exception.
   bool cloud_ = false;  // The account credential never follows a redirect, even within plex.tv.
   std::vector<server_http::Candidate> at_;
-  std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl_{nullptr, curl_easy_cleanup};
+  server_http::Handle curl_{nullptr, curl_easy_cleanup};
 };
 
 bool fullViewer(const json& viewer) {
@@ -264,12 +261,7 @@ MovieTvResult<Candidates> link(const std::string& device, const MovieTvClient::S
 // The server permits only its owner's own token on /myplex/account.
 // This works for a typed token without sending it to plex.tv. Keep the
 // same identity on a new token or address, without storing the email.
-struct Owner {
-  std::string user;
-  bool subscribed;
-};
-
-MovieTvResult<Owner> account(Requests& requests, Requests::Method method = Requests::Method::Get) {
+MovieTvResult<std::string> ownerId(Requests& requests, Requests::Method method = Requests::Method::Get) {
   auto reply = requests.read("/myplex/account", method);
   if (auto* error = std::get_if<Error>(&reply)) return *error;
   const auto& owner = member(std::get<json>(reply), "MyPlex");
@@ -278,23 +270,11 @@ MovieTvResult<Owner> account(Requests& requests, Requests::Method method = Reque
   // The server's own sign-in state is not a refusal of this user's grant.
   if (text(owner, "signInState") != "ok") return Error{Reason::InvalidReply};
   for (auto& c : name) c = g_ascii_tolower(c);
-  return Owner{plex::digest(name), flag(owner, "subscriptionActive")};
+  return plex::digest(name);
 }
 
 bool claimed(const json& info) {
   return flag(info, "claimed") || plex::id(info, "claimed") == "1";
-}
-
-// Shared downloads require the viewer's Plex Pass in addition to the library
-// permission. Never infer it from a streaming subscription or an owner's
-// features. The older free-account exception needs facts we don't have.
-bool viewerPass(const json& viewer) {
-  if (!fullViewer(viewer)) return false;
-  const auto& subscription = member(viewer, "subscription");
-  if (!flag(subscription, "active") || text(subscription, "status") != "Active") return false;
-  const auto& roles = server_json::array(viewer, "roles");
-  return std::all_of(roles.begin(), roles.end(), [](const auto& role) { return role.is_string(); }) &&
-         std::count(roles.begin(), roles.end(), "plexpass") == 1;
 }
 
 // A rejected cloud credential retires only that credential. A failed
@@ -318,7 +298,7 @@ std::optional<Error> sharedPermission(const MovieTvServer& server, const MovieTv
   if (auto* error = std::get_if<Error>(&user)) return cloudFailure(*error);
   const auto& viewer = std::get<json>(user);
   if (plex::viewerId(token, viewer) != grant.userId) return Error{Reason::WrongAccount};
-  if (!viewerPass(viewer) || !plex::permitsDownload(viewer)) return Error{Reason::PlaybackDenied};
+  if (!fullViewer(viewer) || !plex::permitsDownload(viewer)) return Error{Reason::PlaybackDenied};
 
   auto reply = cloud.read(kResources);
   if (auto* error = std::get_if<Error>(&reply)) return cloudFailure(*error);
@@ -566,12 +546,12 @@ class PlexClient final : public MovieTvClient {
     // The account endpoint is owner-only, even on a local connection.
     if (!server.shared) {
       const bool firstTyped = !server.typed.empty() && credentials.userId.empty();
-      auto user = account(requests, firstTyped ? Requests::Method::TypedOwner : Requests::Method::Get);
+      auto user = ownerId(requests, firstTyped ? Requests::Method::TypedOwner : Requests::Method::Get);
       if (auto* error = std::get_if<Error>(&user)) return *error;
-      const auto& owner = std::get<Owner>(user);
-      if (!credentials.userId.empty() && credentials.userId != owner.user) return Error{Reason::Refused};
-      credentials.userId = owner.user;
-      canDownload = owner.subscribed && origin.route != MovieTvRoute::Relay;
+      const auto& owner = std::get<std::string>(user);
+      if (!credentials.userId.empty() && credentials.userId != owner) return Error{Reason::Refused};
+      credentials.userId = owner;
+      canDownload = origin.route != MovieTvRoute::Relay;
     }
     server.machineId = text(info, "machineIdentifier");
     if (auto name = text(info, "friendlyName"); !name.empty()) server.name = std::move(name);
@@ -621,9 +601,9 @@ class PlexClient final : public MovieTvClient {
     auto anonymous = requests.fetch("/library/sections", Requests::Method::AnonymousSections);
     if (std::holds_alternative<Error>(anonymous)) return Error{Reason::DeleteDenied};
     requests.authorize(server.credentials.token);
-    auto owner = account(requests, check);
+    auto owner = ownerId(requests, check);
     if (auto* error = std::get_if<Error>(&owner)) return *error;
-    if (std::get<Owner>(owner).user != server.credentials.userId) return Error{Reason::DeleteDenied};
+    if (std::get<std::string>(owner) != server.credentials.userId) return Error{Reason::DeleteDenied};
     auto root = requests.read("/", check);
     if (auto* error = std::get_if<Error>(&root)) return *error;
     const auto& pms = member(std::get<json>(root), "MediaContainer");
@@ -685,7 +665,14 @@ class PlexClient final : public MovieTvClient {
     const auto path = "/:/timeline?key=%2Flibrary%2Fmetadata%2F" + play.item + "&ratingKey=" + play.item +
                       "&state=" + state + "&time=" + ms(event.finished ? *event.duration : *event.position) +
                       "&duration=" + ms(*event.duration);
-    return write(server, origin, path, Requests::Method::Post, cancel);
+    if (auto error = write(server, origin, path, Requests::Method::Post, cancel)) return error;
+    // Plex removes a conversion that isn't read for three minutes, as in a pause
+    // with the buffer full. Naming it in the report keeps it too, but Plex then
+    // still lists it as playing after a change of quality.
+    if (event.paused && !stop && event.target && !event.target->session.empty())
+      write(server, origin, "/video/:/transcode/universal/ping?session=" + event.target->session,
+            Requests::Method::Get, cancel);
+    return {};
   }
 
   std::optional<Error> saveProgress(const MovieTvServer& server, const MovieTvOrigin& origin,
@@ -719,11 +706,9 @@ class PlexClient final : public MovieTvClient {
     }
     requests.authorize(server.credentials.token);
     if (!server.shared) {
-      auto user = account(requests);
+      auto user = ownerId(requests);
       if (auto* error = std::get_if<Error>(&user)) return *error;
-      const auto& owner = std::get<Owner>(user);
-      if (owner.user != server.credentials.userId) return Error{Reason::Refused};
-      if (!owner.subscribed) return Error{Reason::PlaybackDenied};
+      if (std::get<std::string>(user) != server.credentials.userId) return Error{Reason::Refused};
     }
     auto sections = requests.read("/library/sections");
     if (auto* error = std::get_if<Error>(&sections)) return *error;
@@ -898,15 +883,19 @@ MovieTvResult<server_json::json> plex::metadata(const MovieTvServer& server, con
                        Requests::Method::Title);
 }
 
-std::optional<MovieTvError> plex::selectAudio(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                              const std::string& part, const std::string& audio, Cancel cancel) {
-  if (!validId(part) || !validId(audio)) return Error{Reason::TrackUnavailable};
+std::optional<MovieTvError> plex::selectTracks(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                               const std::string& part, const MovieTvTrack* audio,
+                                               const MovieTvTrack* subtitle, Cancel cancel) {
+  if (!validId(part) || (audio && !validId(audio->id)) || (subtitle && !validId(subtitle->id)))
+    return Error{Reason::TrackUnavailable};
   if (cancel) return Error{Reason::Unreachable};
   // Once issued, wait for the bounded PUT to settle under the account gate.
   // Aborting its socket doesn't cancel a write already in the server's queue.
   const std::atomic<bool> finish{false};
-  return write(server, origin, "/library/parts/" + part + "?allParts=0&audioStreamID=" + audio,
-               Requests::Method::Put, finish);
+  auto path = "/library/parts/" + part + "?allParts=0";
+  if (audio) path += "&audioStreamID=" + audio->id;
+  if (subtitle) path += "&subtitleStreamID=" + subtitle->id;
+  return write(server, origin, path, Requests::Method::Put, finish);
 }
 
 MovieTvResult<std::string> plex::master(const MovieTvServer& server, const MovieTvOrigin& origin,

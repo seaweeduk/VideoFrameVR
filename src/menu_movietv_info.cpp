@@ -60,10 +60,12 @@ void Menu::Impl::MovieTvPages::advanceInfo(Impl& m, const MenuView& view) {
   const auto* before = infoServer(m.view_);
   if (!server || !before) return;
   const auto& update = std::get<View::Connected>(server->connection).update;
-  if (!update || update == std::get<View::Connected>(before->connection).update || update->item.id != item.id)
-    return;
-  m.info_->rating = update->item.userRating;
-  m.info_->plays = update->item.playCount;
+  if (!update || update == std::get<View::Connected>(before->connection).update) return;
+  for (const auto& row : *update) {
+    if (row.item.id != item.id) continue;
+    m.info_->rating = row.item.userRating;
+    m.info_->plays = row.item.playCount;
+  }
 }
 
 bool Menu::Impl::MovieTvPages::infoConnected(Impl& m) {

@@ -56,11 +56,13 @@ SubtitleExport::SubtitleExport() {
 }
 
 bool SubtitleExport::changes(bool take, float aspect, int textHeight) const {
+  if (!take) return export_.take;
   const auto c = canvas(aspect, textHeight);
-  return export_.take != (take ? 1 : 0) || export_.canvas_w != c.w || export_.canvas_h != c.h;
+  return !export_.take || export_.canvas_w != c.w || export_.canvas_h != c.h;
 }
 
 subtitle_export* SubtitleExport::param(bool take, float canvasAspect, int textHeight) {
+  if (!take && !export_.take) return nullptr;
   const auto c = canvas(canvasAspect, textHeight);
   export_.take = take ? 1 : 0;
   export_.canvas_h = c.h;

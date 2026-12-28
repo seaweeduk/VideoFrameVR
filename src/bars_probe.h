@@ -31,7 +31,7 @@ class BarsProbe {
   // A look at one frame, and what the caller wants back with its answer.
   struct Look {
     uint64_t generation = 0;  // the caller's: answers of another are stale
-    uint64_t frame = 0;       // VideoPlayer::NewestPicture::frame
+    uint64_t frame = 0;       // VideoPlayer::newestFrame()
     uint64_t iteration = 0;   // the caller's loop iteration
     bool shown = false;       // the frame was shown already
     BarsStrips strips;

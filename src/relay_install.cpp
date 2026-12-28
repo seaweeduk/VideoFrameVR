@@ -7,6 +7,8 @@
 #include "deovr_json.h"
 #include "file_util.h"
 #include "platform.h"
+#include "playback_session.h"
+#include "thread_priority.h"
 
 #include <fcntl.h>
 #include <sys/file.h>
@@ -60,6 +62,7 @@ void RelayInstall::initialize() {
 bool RelayInstall::beginRemoval() {
   if (!kStandaloneHeadset || busy() || status_.phase == Phase::Removing ||
       (!status_.active() && status_.phase != Phase::RemovalFailed && status_.phase != Phase::Storage)) return false;
+  discovery_ = Discovery::Done;
   status_.phase = Phase::Removing;
   return true;
 }
@@ -83,6 +86,7 @@ void RelayInstall::finishRemoval() {
   }
   current_.clear();
   next_.clear();
+  failed_.clear();
   launch_ = Launch::Normal;
   offer_ = {};
   if (status_.bundled) status_.phase = Phase::Removed;
@@ -156,12 +160,14 @@ void RelayInstall::load() {
   }
   current_ = current;
   next_ = next;
+  failed_ = deovr::text(j, "failed");
   status_.installed = next_.empty() ? current_ : next_;
+  status_.updated = !current_.empty() && !next_.empty();
   status_.phase = next.empty() ? Phase::Idle : Phase::Staged;
 }
 
 bool RelayInstall::select(const std::string& current, const std::string& next) {
-  const nlohmann::json j{{"current", current}, {"next", next}};
+  const nlohmann::json j{{"current", current}, {"next", next}, {"failed", failed_}};
   if (!replaceFile(directory_ / "selection.json", j.dump(), true)) {
     status_.phase = Phase::Storage;
     return false;
@@ -179,23 +185,28 @@ void RelayInstall::discard(const std::string& version) {
 }
 
 bool RelayInstall::busy() const {
-  return status_.phase == Phase::Checking || status_.phase == Phase::Downloading ||
-         status_.phase == Phase::Verifying;
+  return status_.phase == Phase::Checking || fetching();
 }
 
 void RelayInstall::request(Request request) {
   if (directory_.empty() || status_.bundled || status_.phase == Phase::Removing ||
       status_.phase == Phase::RemovalFailed) return;
   if (request == Request::Cancel) {
+    discovery_ = Discovery::Done;
     if (busy()) transfer_.cancel = true;
     else if (status_.phase == Phase::Offer) status_.phase = Phase::Idle;
     return;
   }
   if (busy()) return;
+  discovery_ = Discovery::Done;
   if (!next_.empty()) {
     if (status_.phase == Phase::Storage && launch_ == Launch::Trial) connected();
     return;
   }
+  begin(request);
+}
+
+void RelayInstall::begin(Request request) {
   transfer_.cancel = false;
   transfer_.percent = 0;
   try {
@@ -207,9 +218,13 @@ void RelayInstall::request(Request request) {
         if (status_.phase != Phase::Idle) return;
       }
       offer_ = {};
-      job_ = std::async(std::launch::async, [this, current = current_] { return offer_.check(current, transfer_); });
+      status_.version.clear();
+      job_ = std::async(std::launch::async, [this, current = current_] {
+        runInBackground(Background::CpuAndIo);
+        return offer_.check(current, transfer_);
+      });
       status_.phase = Phase::Checking;
-    } else if (status_.phase == Phase::Offer) {
+    } else if (status_.phase == Phase::Offer || status_.updateOffered()) {
       discard(offer_.version);  // including a partial slot after an interrupted write
       const auto slot = directory_ / offer_.version;
       std::error_code ec;
@@ -219,7 +234,10 @@ void RelayInstall::request(Request request) {
         status_.phase = Phase::Storage;
         return;
       }
-      job_ = std::async(std::launch::async, [this, slot] { return offer_.stage(slot, transfer_); });
+      job_ = std::async(std::launch::async, [this, slot] {
+        runInBackground(Background::CpuAndIo);
+        return offer_.stage(slot, transfer_);
+      });
       status_.phase = Phase::Downloading;
       status_.percent = 0;
     }
@@ -228,8 +246,37 @@ void RelayInstall::request(Request request) {
   }
 }
 
-void RelayInstall::update() {
-  if (!busy()) return;
+RelayInstall::Policy RelayInstall::policy(const RelayLink::Frame& frame, Policy previous) {
+  if (!kStandaloneHeadset || frame.refuse) return Policy::Wait;
+  if (frame.automaticUpdates) return frame.status.open ? Policy::Wait : Policy::Automatic;
+  return frame.menuOpen || previous == Policy::Offer ? Policy::Offer : Policy::Wait;
+}
+
+// One quiet check per run. Only an interruption gives it another turn.
+void RelayInstall::update(Policy policy) {
+  if (busy()) {
+    if (discovery_ == Discovery::Active &&
+        (policy == Policy::Wait || (fetching() && policy != Policy::Automatic)))
+      transfer_.cancel = true;
+    poll();
+    if (busy() || discovery_ == Discovery::Done) return;
+    if (transfer_.cancel) discovery_ = Discovery::Pending;
+  }
+  if (discovery_ == Discovery::Pending && policy != Policy::Wait &&
+      status_.active() && !status_.bundled && status_.phase == Phase::Idle) {
+    discovery_ = Discovery::Active;
+    begin(Request::Check);
+  } else if (discovery_ == Discovery::Active && status_.phase == Phase::Offer) {
+    if (policy != Policy::Automatic) return;
+    if (offer_.version != failed_) begin(Request::Install);
+  }
+  if (discovery_ == Discovery::Active && !busy()) {
+    discovery_ = Discovery::Done;
+    if (status_.phase != Phase::Staged) status_.phase = Phase::Idle;
+  }
+}
+
+void RelayInstall::poll() {
   if (job_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     Phase result = Phase::Storage;
     try {
@@ -251,7 +298,10 @@ void RelayInstall::finish(Phase result) {
     status_.version = offer_.version;
     status_.mib = (offer_.bytes + kMiB - 1) / kMiB;
   } else if (writing) {
-    if (result == Phase::Staged && select(current_, offer_.version)) return;
+    if (result == Phase::Staged && select(current_, offer_.version)) {
+      status_.updated = !current_.empty();
+      return;
+    }
     discard(offer_.version);
   }
 }
@@ -277,15 +327,16 @@ void RelayInstall::connected() {
 bool RelayInstall::rollback() {
   if (launch_ != Launch::Trial) return false;
   launch_ = Launch::Normal;
-  const auto failed = next_;
+  failed_ = next_;
+  status_.updated = false;
   if (!select(current_, {})) {
     // Keep the good slot usable even if the disk filled up during startup.
     next_.clear();
     status_.installed = current_;
-    discard(failed);
+    discard(failed_);
     if (!select(current_, {})) return !current_.empty();
   }
-  discard(failed);
+  discard(failed_);
   status_.phase = current_.empty() ? Phase::Invalid : Phase::Restored;
   return !current_.empty();
 }

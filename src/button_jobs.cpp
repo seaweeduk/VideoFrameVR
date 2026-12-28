@@ -72,8 +72,9 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
     case Job::PreviousChapter:
     case Job::NextChapter: chapterJob(job, p, action); break;
     case Job::AfterVideo:
-      // As the strip's list, the next choice.
-      c = {MenuCommand::SetAfterVideo, static_cast<double>((static_cast<int>(context.afterVideo) + 1) % 4)};
+      // As the strip's list, the next choice. Stop and Repeat come first.
+      c = {MenuCommand::SetAfterVideo,
+           static_cast<double>((static_cast<int>(context.afterVideo) + 1) % (context.canStep ? 4 : 2))};
       break;
     case Job::VolumeUp:
     case Job::VolumeDown: {
@@ -125,9 +126,11 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
       }
       break;
     case Job::RemoveBackground:
-      // Where its switch shows: passthrough on, without the video's own mask.
+      // Where its switch shows: passthrough on, surround video without its own mask.
       if (!passthroughAvailable)
         say(said.noRoom);
+      else if (running.format.projection == Projection::Flat)
+        say(said.notForFlat);
       else if (!running.video.passthrough)
         say(said.needsPassthrough);
       else if (packedMask(running.currentFile, running.video) && maskFormat(running.format))

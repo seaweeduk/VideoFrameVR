@@ -4,12 +4,11 @@
 #include "relay_directory.h"
 
 #include "deovr_json.h"
+#include "png_image.h"
 
-#include <cairo.h>
 #include <glib.h>
 
 #include <algorithm>
-#include <cstring>
 #include <functional>
 #include <set>
 #include <type_traits>
@@ -31,30 +30,12 @@ void readIcon(Source& source, const json& entry) {
   if (encoded.empty() || encoded.size() % 4) return;
   gsize size = 0;
   g_autofree auto* bytes = g_base64_decode(encoded.c_str(), &size);
-  if (size < 33 || size > maxBytes || std::memcmp(bytes, "\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16)) return;
+  if (size > maxBytes) return;
   // GLib skips non-alphabet bytes. Accept only canonical standard base64.
   g_autofree auto* canonical = g_base64_encode(bytes, size);
   if (encoded != canonical) return;
-
-  // Bound the image before Cairo allocates pixels. IHDR dimensions are big endian.
-  auto dimension = [&](size_t offset) {
-    uint32_t value;
-    std::memcpy(&value, bytes + offset, sizeof(value));
-    return GUINT32_FROM_BE(value);
-  };
-  const auto width = dimension(16), height = dimension(20);
-  if (!width || width > 256 || !height || height > 256) return;
-  std::string_view png(reinterpret_cast<const char*>(bytes), size);
-  auto read = [](void* data, unsigned char* out, unsigned int count) {
-    auto& input = *static_cast<std::string_view*>(data);
-    if (count > input.size()) return CAIRO_STATUS_READ_ERROR;
-    std::memcpy(out, input.data(), count);
-    input.remove_prefix(count);
-    return CAIRO_STATUS_SUCCESS;
-  };
-  std::shared_ptr<cairo_surface_t> image(cairo_image_surface_create_from_png_stream(read, &png),
-                                         cairo_surface_destroy);
-  if (cairo_surface_status(image.get()) != CAIRO_STATUS_SUCCESS || !png.empty()) return;
+  auto image = readPng({reinterpret_cast<const char*>(bytes), size}, 256, 256);
+  if (!image) return;
   source.icon = std::move(image);
   source.iconKey = kIconPrefix + std::to_string(std::hash<std::string>{}(encoded));
 }
@@ -88,7 +69,7 @@ std::vector<T> choices(const json& object, const char* key, size_t limit) {
       if (item.id.empty()) continue;
       item.options = choices<Axis>(entry, "options", 8);
     } else if constexpr (std::is_same_v<T, Axis>) {
-      item.choices = choices<Choice>(entry, "choices", 32);
+      item.choices = choices<Choice>(entry, "choices", 64);
       if (item.id.empty() || item.choices.empty()) continue;
       item.remembered = entry.contains("remembered") && entry["remembered"] == true;
     } else if constexpr (std::is_same_v<T, Section>) {
@@ -146,6 +127,17 @@ std::optional<Card> card(const json& j) {
   return c;
 }
 
+std::shared_ptr<const Menus> readMenus(const json& page) {
+  Menus menus;
+  menus.orders = choices<Choice>(page, "orders", 32);
+  menus.options = choices<Axis>(page, "options", 8);
+  // Relay repeats a language option there for players that don't know options.
+  if (std::none_of(menus.options.begin(), menus.options.end(), [](const Axis& a) { return a.id == "language"; }))
+    menus.languages = choices<Choice>(page, "languages", 64);
+  if (menus.orders.empty() && menus.languages.empty() && menus.options.empty()) return {};
+  return std::make_shared<const Menus>(std::move(menus));
+}
+
 }  // namespace
 
 const Scope* searchScope(const Source& source, const Search& search) {
@@ -184,7 +176,8 @@ std::optional<Directory> readDirectory(std::string_view body) {
 }
 
 std::string browseRequest(const Source& source, const Section& section, const Destination& to,
-                          const std::string& cursor, const std::vector<std::string>& recent) {
+                          const std::string& cursor, const std::vector<std::string>& recent,
+                          const std::map<std::string, std::string>& chosen) {
   using Kind = Destination::Kind;
   const char* kind = to.kind == Kind::Channel ? "channel" : to.kind == Kind::Category ? "category"
                      : to.kind == Kind::Collection ? "collection" : to.kind == Kind::Search ? "search" : "root";
@@ -202,6 +195,8 @@ std::string browseRequest(const Source& source, const Section& section, const De
         if (it != to.search.options.end()) j["options"][axis.id] = it->second;
       }
     }
+  } else if (!chosen.empty()) {
+    j["options"] = chosen;
   }
   if (to.kind == Kind::Channel && to.archive) j["scope"] = "archive";
   if (section.categories && to.kind == Kind::Root) j["recent"] = recent;
@@ -223,8 +218,7 @@ Page readPage(std::string_view body) {
   page.message = field(j, "message");
   page.empty = field(j, "empty");
   page.next = field(j, "next", 16384);
-  page.languages = choices<Choice>(j, "languages", 64);
-  page.orders = choices<Choice>(j, "orders", 32);
+  page.menus = readMenus(j);
   for (const auto& item : *items)
     if (auto c = card(item)) page.items.push_back(std::move(*c));
   if (!items->empty() && page.items.empty()) return {};

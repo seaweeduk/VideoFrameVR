@@ -4,6 +4,7 @@
 #include "media_client.h"
 
 #include "run_log.h"
+#include "server_http.h"
 #include "strings.h"
 
 #include <curl/curl.h>
@@ -75,7 +76,8 @@ bool MediaClient::send(const Call& call, long& status, std::string& body, std::s
   reached_ = false;
   status = 0;
   problem = StashProblem::Other;
-  CURL* curl = curl_easy_init();
+  auto handle = server_http::handle();
+  CURL* curl = handle.get();
   if (!curl) {
     error = std::string(kind_.name()) + ": no HTTP client";
     return false;
@@ -89,7 +91,7 @@ bool MediaClient::send(const Call& call, long& status, std::string& body, std::s
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, call.body.c_str());
     curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(call.body.size()));
   }
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<>);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<>);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
   curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");  // compressed if the server can
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, quick_ ? kQuickConnectSeconds : kConnectSeconds);
@@ -111,7 +113,6 @@ bool MediaClient::send(const Call& call, long& status, std::string& body, std::s
     message[0] = '\0';
   });
   curl_slist_free_all(headers);
-  curl_easy_cleanup(curl);
   reached_ = reply.code == CURLE_OK;
   if (reply.code != CURLE_OK) {
     if (reply.code == CURLE_ABORTED_BY_CALLBACK) {
@@ -169,7 +170,7 @@ MediaClient::Answer MediaClient::check() {
   std::string error;
   StashProblem problem = StashProblem::Other;
   const bool unverified = address_.unverified;
-  for (const std::string& url : stashTries(typed_)) {
+  for (const std::string& url : stashTries(typed_, kind_.kind())) {
     address_ = StashAddress(url, unverified);
     error_.clear();
     const Answer answer = identify();
@@ -195,20 +196,7 @@ MediaClient::Answer MediaClient::check() {
   return best > 0 ? Answer::Failed : Answer::Unreached;
 }
 
-void ServerSearch::cancel() {
-  std::lock_guard<std::mutex> lock(mutex_);
-  cancelled_ = true;
-  if (asking_) asking_->cancel();
-}
-
-bool ServerSearch::asking(MediaClient* client) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  asking_ = cancelled_ ? nullptr : client;
-  return !cancelled_;
-}
-
-FoundServer findServer(const std::string& url, bool unverified, ServerKind first, bool ownNames,
-                       ServerSearch* search) {
+FoundServer findServer(const std::string& url, bool unverified, ServerKind first) {
   FoundServer found;
   found.kind = first;
   FoundServer::Missed missed;
@@ -217,10 +205,8 @@ FoundServer findServer(const std::string& url, bool unverified, ServerKind first
     if (kind->kind() != first) kinds.push_back(kind);
   for (const MediaServer* kind : kinds) {
     const std::unique_ptr<MediaClient> client = kind->client(url, std::string(), unverified);
-    if (ownNames) client->nameOwnKind();
-    if (search && !search->asking(client.get())) break;
+    client->nameOwnKind();
     const MediaClient::Answer answer = client->check();
-    if (search && !search->asking(nullptr)) break;
     if (answer == MediaClient::Answer::Open || answer == MediaClient::Answer::NeedsSignIn) {
       found.kind = kind->kind();
       found.result = FoundServer::Answered{answer, client->server()};
@@ -230,7 +216,6 @@ FoundServer findServer(const std::string& url, bool unverified, ServerKind first
     // can't be used (too old).
     const bool own = answer == MediaClient::Answer::Failed && !client->foreign();
     if (kind == kinds.front() || own) {
-      missed.answer = answer;
       missed.untrusted = answer == MediaClient::Answer::Failed &&
                          client->problem() == StashProblem::Certificate;
       missed.error = client->error();

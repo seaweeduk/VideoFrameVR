@@ -77,7 +77,11 @@ Menu::Impl::Icon Menu::Impl::serviceIcon(const std::string& id) {
 }
 
 void Menu::Impl::MovieTvPages::sources(Impl& m, std::vector<NavSource>& out) {
-  const auto& view = *m.view_.movieTv;
+  // Without the hidden ones, also where names tell accounts apart.
+  View view;
+  view.services = m.view_.movieTv->services;
+  for (const auto& s : m.view_.movieTv->servers)
+    if (!m.hides(s.id)) view.servers.push_back(s);
   for (const auto& s : view.servers) {
     if (!available(&s)) continue;
     const auto service = std::find_if(view.services.begin(), view.services.end(),
@@ -156,7 +160,8 @@ void Menu::Impl::MovieTvPages::changed(Impl& m) {
 void Menu::Impl::MovieTvPages::openLibrary(Impl& m, const MovieTvLibrary& lib) {
   auto& stack = state(m).stack;
   stack.leave(m.list_.offset + m.list_.fraction);
-  stack.open(lib);
+  const auto order = m.folders_ ? m.folders_->libraryOrder(state(m).serverId, lib.id) : FolderMemory::LibraryOrder{};
+  stack.open(lib, order.field, order.descending);
   changed(m);
 }
 
@@ -223,7 +228,7 @@ bool Menu::Impl::MovieTvPages::downloadable(const Impl& m, const MovieTvPlay& pl
         return service.id == source->service && service.abilities.downloads;
       })) return false;
   const auto& grants = active->downloadSections;
-  return std::find(grants.begin(), grants.end(), item->section) != grants.end();
+  return std::find(grants.begin(), grants.end(), item->section) != grants.end() && m.hasDownloadDrive();
 }
 
 MenuCommand Menu::Impl::MovieTvPages::closeReview(Impl& m, const MovieTvReview& confirmed) {
@@ -376,7 +381,7 @@ void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
         }
       } else if (active && previous && active->update && active->update != previous->update) {
         auto& st = *m.movieTv_;
-        st.stack.refresh(*active->update);
+        for (const auto& row : *active->update) st.stack.refresh(row);
         if (m.page_ == Page::MovieTv) {
           m.browserChanged();
           m.dirty_ = true;

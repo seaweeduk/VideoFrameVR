@@ -22,7 +22,7 @@ const mediabrowser::Http request{[](const MovieTvCredentials& c) {
 }};
 
 std::optional<MovieTvError> identify(MovieTvServer& server, MovieTvBrowse::Cancel cancel) {
-  return mediabrowser::identify(request, server, cancel, "12.4.0", [](const json& info) {
+  return mediabrowser::identify(request, server, cancel, "12.0.0", [](const json& info) {
     return server_json::flag(info, "StartupWizardCompleted");
   });
 }

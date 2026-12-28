@@ -4,6 +4,7 @@
 #include "frame_reuse.h"
 
 #include "controller_bounds.h"
+#include "platform.h"
 #include "texture.h"
 
 #include <algorithm>
@@ -21,10 +22,14 @@ constexpr float kMaxTurn = 0.15f * 3.14159265f / 180.0f;
 // How far anything in the picture may be from where a drawn frame would
 // show it, for what reprojection does not follow (the eyes' places, the
 // stereo correction, a zoomed view): 0.02° is under a pixel of a 3780 pixel
-// eye image, and half an 8K video's.
-constexpr float kMaxShift = 0.02f * 3.14159265f / 180.0f;
+// eye image, and half an 8K video's. On a PC less, for sharper headsets.
+constexpr float kMaxShift = (kStandaloneHeadset ? 0.02f : 0.015f) * 3.14159265f / 180.0f;
 // The gaze may have moved by this fraction of the sharp area's size.
 constexpr int kGazeFraction = 8;
+// An eye moves steadily if its last step and the one predicted next each
+// differ from the step before by no more than this (meters a refresh). A
+// sudden stop or turn or an unsteady track is not followed further.
+constexpr float kSteadyStep = 0.00006f;
 
 bool same(Vec3 a, Vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 bool same(const float* a, const float* b, int count) { return std::equal(a, a + count, b); }
@@ -274,6 +279,7 @@ FrameReuse::Reason comparePreview(const Eyes& eyes, const PreviewItem& a, const 
 
 // `image`: the drawn panel's canvas's, as it was then.
 FrameReuse::Reason comparePanel(const Eyes& eyes, const PanelItem& a, const PanelItem& d, VkImage image) {
+  if (a.withNextFrame && d.withNextFrame) return FrameReuse::Same;
   if (a.texture != d.texture || (a.texture ? a.texture->image : VK_NULL_HANDLE) != image ||
       a.opacity != d.opacity || !same(a.uv, d.uv, 4) || a.hover.has_value() != d.hover.has_value() ||
       (a.hover && !same(*a.hover, *d.hover)) || a.curved.has_value() != d.curved.has_value())
@@ -301,7 +307,7 @@ FrameReuse::Reason compareQuad(const Eyes& eyes, const Quad& a, const Quad& d) {
 }
 
 FrameReuse::Reason compareQuads(const Eyes& eyes, const QuadsItem& a, const QuadsItem& d) {
-  if (a.quads.size() != d.quads.size()) return FrameReuse::Menu;
+  if (a.quads.size() != d.quads.size() || a.opacity != d.opacity) return FrameReuse::Menu;
   for (size_t i = 0; i < a.quads.size(); ++i) {
     const FrameReuse::Reason reason = compareQuad(eyes, a.quads[i], d.quads[i]);
     if (reason != FrameReuse::Same) return reason;
@@ -464,12 +470,11 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) {
     return Scene;
   if (scene.video && !same(*scene.video, *d.video)) return Scene;
   const bool floor = scene.environment == Environment::SteamVr;
-  const RoomAsset* room = roomAsset(scene.environment);
+  const RoomAsset* room = roomMesh(scene.environment, scene.seat);
   // Moved by a recenter, the app's or the runtime's.
   if (scene.environment != Environment::None &&
-      (scene.floor.localToRoom.y != d.floor.localToRoom.y || scene.floor.localToRoom.w != d.floor.localToRoom.w))
-    return Scene;
-  if ((floor || room) && !same(scene.floor.origin, d.floor.origin))
+      (scene.floor.localToRoom.y != d.floor.localToRoom.y || scene.floor.localToRoom.w != d.floor.localToRoom.w ||
+       !same(scene.floor.origin, d.floor.origin)))
     return Scene;
   if (const Reason over = compareOverlays(f); over != Same) return over;
   // What reprojection does not follow has kMaxShift between it, per eye: the
@@ -508,6 +513,9 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) {
            moved > kMaxShift * room->clearance(d.floor, d.eyes[i])))
         return Move;
     }
+  }
+  // A gaze change can wait one refresh (DrawAhead::judged). Neither eye's motion can.
+  for (int i = 0; i < d.eyeCount; ++i) {
     if (std::abs(f.mapOffset[i].x - d.mapOffset[i].x) * kGazeFraction > static_cast<int>(f.sharp[i].width) ||
         std::abs(f.mapOffset[i].y - d.mapOffset[i].y) * kGazeFraction > static_cast<int>(f.sharp[i].height))
       return Gaze;
@@ -517,7 +525,20 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) {
   return f.displayTime > d.displayTime - kAheadSlack && f.displayTime <= d.until ? Same : Age;
 }
 
-double FrameReuse::filmDue() const {
+bool FrameReuse::movingFast(const Frame& f) const {
+  if (!last_ || f.eyeCount != last_->eyeCount) return false;
+  // Judge the step at a fixed distance, independent of nearby scenery.
+  constexpr float referenceDistance = 1.0f;
+  for (int i = 0; i < f.eyeCount; ++i) {
+    const EyeMatrices& previous = last_->eyes[i];
+    if (turn(f.eyes[i], previous) > kMaxTurn ||
+        length(f.eyes[i].position - previous.position) > kMaxShift * referenceDistance)
+      return true;
+  }
+  return false;
+}
+
+double FrameReuse::pictureInterval() const {
   const double* t = pictureTimes_;
   const double interval = (t[kSteadyPictures] - t[0]) / kSteadyPictures;
   if (!(interval > 0) || interval > kFilmInterval) return 0;
@@ -528,7 +549,40 @@ double FrameReuse::filmDue() const {
   const double tolerance = std::min(kFilmInterval / 4, interval / 3);
   for (int i = 1; i <= kSteadyPictures; ++i)
     if (std::abs(t[i] - t[i - 1] - interval) > tolerance) return 0;
-  return t[kSteadyPictures] + interval * kFilmMargin;
+  return interval;
+}
+
+float FrameReuse::roomLead(const Frame& f, const EyeMatrices* previous, double period, bool drawing) {
+  const FrameScene& scene = *f.scene;
+  const RoomAsset* room = roomMesh(scene.environment, scene.seat);
+  if (!room || !scene.overlays.empty() || scene.controllersDrawn()) return 0;
+  bool steady = true;
+  for (int i = 0; i < f.eyeCount; ++i) {
+    const Vec3 step = previous[i].position - tracked_[i];
+    const Vec3 next = f.eyes[i].position - previous[i].position;
+    steady = steady && length(step - step_[i]) <= kSteadyStep && length(next - step) <= kSteadyStep;
+    tracked_[i] = previous[i].position;
+    step_[i] = step;
+  }
+  if (!drawing) return 0;
+
+  // Halfway through the refreshes this frame can be shown for after its
+  // first, at most one ahead.
+  const double shown = f.picture == picture_ ? f.displayTime - pictureTimes_[kSteadyPictures] : 0;
+  double remaining = pictureInterval() - shown - period;
+  if (scene.snow > 0) remaining = std::min(remaining, kSnowAge);
+  if (remaining <= 0) return 0;
+  float lead = std::min(1.0f, static_cast<float>(0.5 * remaining / period));
+  for (int i = 0; i < f.eyeCount; ++i) {
+    const EyeMatrices& eye = f.eyes[i];
+    const float moved = length(eye.position - previous[i].position);
+    const float visible = clearance_[i].parallaxDistance(*room, scene.floor, eye, previous[i]);
+    if (visible <= 0) return 0;
+    // Half of what compare() allows: the first refresh needs the rest if
+    // the runtime revises its prediction.
+    lead = std::min({lead, 0.5f * kMaxShift * visible / moved, 0.5f * kMaxTurn / turn(eye, previous[i])});
+  }
+  return steady ? lead : 0;
 }
 
 void FrameReuse::drawn(const Frame& f) {
@@ -550,7 +604,8 @@ void FrameReuse::drawn(const Frame& f) {
     std::copy(pictureTimes_ + 1, pictureTimes_ + kSteadyPictures + 1, pictureTimes_);
     pictureTimes_[kSteadyPictures] = f.displayTime;
   }
-  d.until = f.scene->snow > 0 ? f.displayTime + kSnowAge : std::max(f.displayTime + kMaxAge, filmDue());
+  const double filmDue = pictureTimes_[kSteadyPictures] + pictureInterval() * kFilmMargin;
+  d.until = f.scene->snow > 0 ? f.displayTime + kSnowAge : std::max(f.displayTime + kMaxAge, filmDue);
   d.eyeCount = f.eyeCount;
   for (int i = 0; i < d.eyeCount; ++i) {
     d.eyes[i] = f.eyes[i];

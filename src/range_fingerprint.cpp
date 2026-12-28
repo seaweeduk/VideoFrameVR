@@ -143,7 +143,7 @@ RangeAnswer fingerprint(CURL* curl, const DownloadPerform& perform, Source sourc
   curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, DownloadRange::header);
   curl_easy_setopt(curl, CURLOPT_HEADERDATA, &h);
   // A range was asked for.
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<kEnd>);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<kEnd>);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &bytes);
   curl_easy_setopt(curl, CURLOPT_FILETIME, 1L);
   curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);

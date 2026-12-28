@@ -7,7 +7,6 @@
 #include "menu_command.h"
 #include "running_video.h"
 #include "see_through.h"
-#include "vr_input.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,8 +17,7 @@ bool KeyPick::handle(const MenuCommand& c, const RunningVideo& running) {
     case MenuCommand::PickKeyColour:
       // Where the key is used: passthrough on a surround video, without its own mask.
       if (running.video.passthrough && running.video.greenScreen.on && !running.currentFile.empty() &&
-          running.format.projection != Projection::Flat &&
-          !(packedMask(running.currentFile, running.video) && maskFormat(running.format))) {
+          keyApplies(running.currentFile, running.format, running.video)) {
         if (!picking_ || picking_->video != running.currentFile) {
           picker_.cancel();
           picking_ = Picking{running.currentFile, Aiming{}};
@@ -49,8 +47,8 @@ void KeyPick::update(const ControllerState& input, const Frame& frame, const Run
   // draws it.
   if (picking_ &&
       (picking_->video != running.currentFile || !frame.menuOpen || !running.video.passthrough ||
-       !running.video.greenScreen.on || running.format.projection == Projection::Flat ||
-       (packedMask(running.currentFile, running.video) && maskFormat(running.format))))
+       !running.video.greenScreen.on ||
+       !keyApplies(running.currentFile, running.format, running.video)))
     end();
   const bool aiming = picking_ && std::holds_alternative<Aiming>(picking_->step) && !picker_.busy();
   // Not while the room is peeked at: the video isn't seen.
@@ -107,7 +105,7 @@ void KeyPick::takeResult(RunningVideo& running) {
     case KeyPicker::Result::Picked:
       running.video.greenScreen.source = KeySource::Picked;
       running.video.greenScreen.picked = picked;
-      running.storeVideoSoon(VideoSettings::kGreenScreen);
+      running.storeVideoSoon(VideoSettings::kGreenScreen | running.claimPassthrough());
       end();
       std::printf("Background key: picked %d, %d, %d\n", picked.r, picked.g, picked.b);
       break;

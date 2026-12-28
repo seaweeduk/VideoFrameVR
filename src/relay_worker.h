@@ -7,6 +7,7 @@
 #include "relay_install.h"
 #include "relay_sources.h"
 
+#include <array>
 #include <atomic>
 #include <deque>
 #include <mutex>
@@ -32,7 +33,9 @@ struct RelayLink::Shared {
 
   // From the frame loop.
   bool refuse = false;  // opens are refused (setup, the app lock)
+  relay::RelayInstall::Policy updates = relay::RelayInstall::Policy::Wait;
   bool sponsorBlock = false;
+  int streamHeight = 0;
   bool setup = false;   // the unlocked setup can still configure devices
   bool commitSetup = false;
   Report report;
@@ -58,6 +61,7 @@ struct RelayLink::Shared {
   };
   std::optional<Sharing> sharing;
   bool retrySave = false;
+  bool forgetSearches = false;
   bool switching = false;  // hold events until the worker has applied a picker action
   bool listsShown = false;  // the Relay page shows (Frame::listsShown)
   relay::RelaySources::Visit sources;
@@ -80,6 +84,15 @@ struct RelayLink::Shared {
     std::string source, category;
   };
   std::optional<Played> played;
+
+  // One asking for a video's chat, and what came for it. Asking again makes
+  // another, so that the worker sees it.
+  struct Chat {
+    std::string id;
+    ChatNews news;
+    std::array<std::optional<ChatPictureAsk>, kPictures> pictures;  // asked for and haven't come
+  };
+  std::shared_ptr<Chat> chat;
 
   // From the worker. Events past kMaxEvents drop the oldest.
   static constexpr size_t kMaxEvents = 32;

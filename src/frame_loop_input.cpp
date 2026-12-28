@@ -5,6 +5,7 @@
 
 #include "app_lock.h"
 #include "button_jobs.h"
+#include "chat_tablet.h"
 #include "control_map.h"
 #include "controller_state.h"
 #include "controls.h"
@@ -12,6 +13,7 @@
 #include "first_run.h"
 #include "gesture_input.h"
 #include "haptics.h"
+#include "hints.h"
 #include "key_pick.h"
 #include "keyboard_input.h"
 #include "list_scroll.h"
@@ -54,7 +56,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <utility>
 
@@ -89,9 +90,11 @@ const JobInput& FrameLoop::readControllers() {
   paired.update(settings);
   const ControllerState& raw = xr.input().controllers();
   // Grip held and a stick's click on the stars clears the rating.
-  if (panel.open && !menu.setupRunning() && (raw.hands[0].grip || raw.hands[1].grip))
+  const auto grips = [&](int h) { return raw.hands[h].grip && !controlInput.taken(h); };
+  if (panel.open && !menu.setupRunning() && (grips(0) || grips(1)))
     for (int h = 0; h < 2; ++h)
-      if ((raw.hands[h].pressed & controlBit(Control::StickClick)) && menu.clearRatingAtPointer())
+      if ((raw.hands[h].pressed & controlBit(Control::StickClick)) && !controlInput.taken(h) &&
+          menu.clearRatingAtPointer())
         controlInput.consume(h, Control::StickClick);
   if (menu.setupRunning() && !appLock.locked()) setupInput.takeIntroPresses(raw);
   takeGestureRecordingPresses(raw, panel, menu, controlInput);
@@ -105,15 +108,19 @@ const JobInput& FrameLoop::readControllers() {
     menu.setControlsHeld(held, jobs.lost);
   }
   const bool menuPressed = jobs.wasPressed(Job::Menu);
+  if (menuPressed && !panel.open) chosenHand = jobs.pressedBy(Job::Menu);
   for (int h = 0; h < 2; ++h)
-    if (input.hands[h].selectPressed && activeHand != h) {
-      activeHand = h;
-      panelFades.pointerMoved();
-    }
+    if (input.hands[h].selectPressed) chosenHand = h;
+  // While that hand has no position, the other one points. A drag ends where it was.
+  const int otherHand = 1 - chosenHand;
+  const bool stays = input.hands[chosenHand].poseValid || !input.hands[otherHand].poseValid || menu.dragging();
+  const int pointer = stays ? chosenHand : otherHand;
+  if (activeHand != pointer) {
+    activeHand = pointer;
+    panelFades.pointerMoved();
+  }
 
   openedNow = false;
-  menuBroughtBack = false;  // by the menu button (the hints)
-  stickScrolled = recentered = volumeTwisted = false;
   if (appLock.locked()) {
     // The PIN's page stays open (over setup too); the menu button brings it in front.
     if (!panel.open || menuPressed || app.toggleMenu) {
@@ -174,7 +181,7 @@ const JobInput& FrameLoop::readControllers() {
           menuDepth.cancel();  // pressed again before it opened
         } else {
           if (!opening()) menu.showMainPage();
-          menuDepth.place({headPos, menuAt, now, headValid, menuPressed});
+          menuDepth.place({headPos, menuAt, now, headValid});
         }
         break;
       case MenuOpening::Leave: break;
@@ -191,13 +198,14 @@ void FrameLoop::runJobs(const JobInput& jobs) {
   // Recenter, as its command (the R key's): it brings the PIN's page.
   if (appLock.locked()) {
     if (jobs.wasPressed(Job::Recenter)) execute({MenuCommand::Recenter, 1});
-    peeking = false;
+    peeking = chatPeeking = false;
     return;
   }
   // The buttons' other jobs, as the menu's or the strip's controls do
   // them. Menu and Recenter are above and below, Choose is the trigger's.
   // Not while setup's Your controllers shows what each does.
   practising = menu.setupShowsControls();
+  chatPeeking = !practising && jobs.held[static_cast<int>(Job::ChatPeek)] != 0;
   for (int j = 0; j < kJobs && !practising; ++j) {
     const Job job = static_cast<Job>(j);
     const int hand = jobs.pressedBy(job);
@@ -210,6 +218,10 @@ void FrameLoop::runJobs(const JobInput& jobs) {
     }
     const JobInfo& info = jobInfo(job);
     const JobStrings& said = strings().jobs;
+    if (job == Job::AfterVideo && session.live()) {
+      say(said.notForLive);
+      continue;
+    }
     if ((info.needs == JobNeeds::File || info.needs == JobNeeds::Video) && !session.status().open) {
       say(said.nothingOpen);
       continue;
@@ -228,11 +240,16 @@ void FrameLoop::runJobs(const JobInput& jobs) {
     context.roomShown = passthrough.roomShown();
     context.roomMatched = passthrough.matched();
     context.afterVideo = session.afterVideo();
+    context.canStep = session.canStep();
     context.stream = session.streamView();
     JobAction action = buttonJobs.press(job, hand, context);
     MenuCommand& c = action.command;
     // This needs the menu: done here.
     switch (job) {
+      case Job::Stop:
+        if (!panel.open && !menuDepth.waiting() && !menu.setupRunning())
+          menuDepth.place({headPos, menuAt, now, headValid});
+        break;
       case Job::DeleteVideo:
         // The file the strip shows (not one opened this frame); the
         // dialog is the menu's, its page shown first (showing a page
@@ -259,6 +276,16 @@ void FrameLoop::runJobs(const JobInput& jobs) {
         if (keyPick.picking()) keyPick.end();
         c = menu.requestDelete();
         break;
+      case Job::Chat: case Job::ChatPeek: case Job::ChatBring:
+        if (!relay.chat().empty()) break;
+        say(strings().chat.none);
+        c = {};
+        break;
+      // ChatGrab does these.
+      case Job::ChatHold: case Job::ChatCarry: case Job::ChatLarger: case Job::ChatSmaller:
+        if (relay.chat().empty()) say(strings().chat.none);
+        else if (!settings.chat && !chatPeeking) say(strings().chat.needed);
+        break;
       default: break;
     }
     if (!action.said.empty()) say(std::move(action.said));
@@ -277,7 +304,6 @@ void FrameLoop::runJobs(const JobInput& jobs) {
     chooseRoom();
   if (jobs.wasPressed(Job::Recenter) && !menu.setupRunning()) {
     recentering.askNow();
-    recentered = true;
     haptics.pulse(-1, 0.3f, 0.020);
   }
 }
@@ -285,14 +311,14 @@ void FrameLoop::runJobs(const JobInput& jobs) {
 void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
   dt = static_cast<float>(std::min(0.1, now - lastFrameTime));
   lastFrameTime = now;
-  const Vec3 up = transformDir(frame, {0.0f, 1.0f, 0.0f});
+  const Vec3 headUp = transformDir(rotation(headRot), {0.0f, 1.0f, 0.0f});
   listMode =
       panel.open && (menu.setupRunning() ? menu.setupScrolls() : menu.listOpen());
   for (int h = 0; h < 2; ++h) {
     const HandState& g = input.hands[h];
     float u, v, d;
-    onMenu[h] = g.poseValid && menuHitTest(panel, menu, g.aimPosition, g.pointDir, u, v,
-                                           d) >= 0;
+    atMenu[h] = onMenu[h] =
+        g.poseValid && menuHitTest(panel, menu, g.aimPosition, g.pointDir, u, v, d) >= 0;
   }
 
   {
@@ -302,7 +328,7 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     grabFrame.screenHeld = screenControl.holding() || roomSeats.moving();
     grabFrame.headValid = headValid;
     grabFrame.headPos = headPos;
-    grabFrame.up = up;
+    grabFrame.headUp = headUp;
     grabFrame.tilt = settings.menuTilt;
     menuGrab.update(input, grabFrame, panel);
   }
@@ -313,6 +339,10 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     screenControl.reset();
     return;
   }
+
+  chatTablet.handInput(jobs, xr.input().controllers(),
+                       {now, dt, headValid, headPos, headRot, {onMenu[0], onMenu[1]}, false, panel.open},
+                       controlInput, onMenu);
 
   // The gestures: buttons held and a twist of that wrist change a value.
   {
@@ -325,8 +355,6 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
       g.onMenu[h] = onMenu[h] || menuGrab.hand() == h;
     }
     gestureInput.update(input, settings.gestures, settings.controls, g, controlInput, gestureHost);
-    if (gestureInput.changing() && gestureInput.gesture().value == GestureValue::Volume)
-      volumeTwisted = true;
     stickSeek.followScrub(now);
   }
 
@@ -343,7 +371,7 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
   } else if (pictureOpen && running.format.projection == Projection::Flat && videoImage && headValid) {
     // The trigger off the menu, a corner's handle (menu open) and stick up/down.
     ScreenControl::Frame screenFrame;
-    screenFrame.up = up;
+    screenFrame.headUp = headUp;
     screenFrame.shown = shownPart;
     screenFrame.dt = dt;
     screenFrame.now = now;
@@ -414,7 +442,11 @@ void FrameLoop::stickInput(const ControllerState& input) {
     valueFrame.typing = typing;
     valueFrame.seeking = stickSeek.active();
     valueFrame.pointed = menu.pointedRow();
-    if (const int steps = valueStick.update(input, valueFrame)) execute(menu.stepValue(steps));
+    if (const int steps = valueStick.update(input, valueFrame)) {
+      const MenuCommand command = menu.stepValue(steps);
+      if (command.type == MenuCommand::SetSeatedEyeHeight) hints.heightSliderChanged();
+      execute(command);
+    }
   }
 
   {
@@ -427,9 +459,10 @@ void FrameLoop::stickInput(const ControllerState& input) {
                        !practising && !menu.setupRunning() && !menu.dragging() && !menu.dialogOpen();
     viewFrame.sticksFree = !listMode && !typing && !valueStick.held();
     viewFrame.menuHeld = menuGrab.hand() >= 0;
-    for (int h = 0; h < 2; ++h) viewFrame.onMenu[h] = onMenu[h];
+    for (int h = 0; h < 2; ++h) viewFrame.onMenu[h] = atMenu[h];
     const ViewpointStick::Moves moves = viewpointStick.update(input, viewFrame);
     if (moves.heightSteps) {
+      hints.heightShortcutUsed();
       const int cm = settings.seatedEyeHeight + moves.heightSteps * value_range::kSeatedEyeHeight.step;
       execute({MenuCommand::SetSeatedEyeHeight, static_cast<double>(cm)});
       say(std::string(strings().seatedEyeHeight) + (settings.seatedEyeHeight > 0 ? " +" : " ") +
@@ -472,10 +505,7 @@ void FrameLoop::stickInput(const ControllerState& input) {
     scrollFrame.menuHand = menuGrab.hand();
     scrollFrame.screenHand = screenControl.hand();
     double rows = 0;
-    if (listScroll.update(input, scrollFrame, rows)) {
-      menu.scroll(rows);
-      stickScrolled = true;
-    }
+    if (listScroll.update(input, scrollFrame, rows)) menu.scroll(rows);
   } else {
     listScroll.reset();
   }

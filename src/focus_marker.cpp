@@ -9,7 +9,6 @@
 #include <pango/pangocairo.h>
 
 #include <algorithm>
-#include <cmath>
 
 namespace {
 

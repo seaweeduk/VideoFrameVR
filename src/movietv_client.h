@@ -79,6 +79,7 @@ struct MovieTvDelivery {
     uint16_t tunnelPort = 0;  // loopback only, lifetime held by lease
     // Install the 401 handler and optional byte counter before the first player read.
     std::function<void(std::function<void()>, std::shared_ptr<std::atomic<uint64_t>>)> activateBridge = {};
+    std::shared_ptr<const PlayerLoad::SegmentRetry> segmentRetry = {};
   };
   std::optional<Hls> hls;  // absent: open file through the original reader
   std::vector<StreamQuality> qualities;  // choices for this version
@@ -219,6 +220,10 @@ class MovieTvClient {
       const MovieTvServer&, const MovieTvOrigin&, const std::string&, int, int, MovieTvBrowse::Cancel)>;
   virtual PictureWorker pictureWorker() const { return {}; }
 };
+
+// A typed address without the page its web client opened there. Keeps a
+// server's own sub-path.
+std::string withoutWebClient(std::string address);
 
 const std::vector<const MovieTvClient*>& movieTvClients();
 const MovieTvClient* movieTvClient(const std::string& service);

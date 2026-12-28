@@ -4,6 +4,7 @@
 #include "frame_loop.h"
 
 #include "app_lock.h"
+#include "chat_tablet.h"
 #include "colour_balance.h"
 #include "relay_link.h"
 #include "movietv_servers.h"
@@ -27,6 +28,7 @@
 #include "notices.h"
 #include "offline.h"
 #include "paired_controllers.h"
+#include "panel_fades.h"
 #include "passthrough.h"
 #include "picture_bars.h"
 #include "performance_readout.h"
@@ -36,6 +38,7 @@
 #include "release_update.h"
 #include "room_seats.h"
 #include "running_video.h"
+#include "screen_control.h"
 #include "script_player.h"
 #include "see_through.h"
 #include "seek_preview.h"
@@ -78,9 +81,9 @@ void FrameLoop::hideSetupBanner() {
 // Keep the browser open on its sources, unless a launch option chose a page.
 void FrameLoop::finishSetup(bool finished) {
   movieTv.handle({MenuCommand::StopSetupScan});
-  menu.endSetup(finished);
-  hints.begin(!setupForced);
-  hints.takeChanged();
+  std::unique_ptr<CairoCanvas> page = menu.endSetup(finished);
+  if (panel.open) panelFades.endSetup(std::move(page));
+  hints.begin();
   mirror.setCover(nullptr);
   setupPlacement = {};
   const std::string& language = setupChoices.language;
@@ -93,6 +96,7 @@ void FrameLoop::finishSetup(bool finished) {
       // On a new profile --first-run held the initial appearance save too.
       saved.pointer = settings.pointer;
       saved.environment = settings.environment;
+      saved.showHiddenItems = settings.showHiddenItems;
     }
     if (!finished) {
       settings.stash = saved.stash;
@@ -116,7 +120,6 @@ void FrameLoop::finishSetup(bool finished) {
   } else {
     if (!language.empty()) settings.language = language;
     settings.setupBanner = false;
-    settings.hints = hints.line();
     saveSettings(settings);
     endSetup();
   }
@@ -132,7 +135,14 @@ void FrameLoop::finishSetup(bool finished) {
 }
 
 void FrameLoop::execute(const MenuCommand& c) {
-  if (appLock.handle(c)) return;  // its own, and while locked all but a few
+  if (appLock.handle(c)) {  // its own, and while locked all but a few
+    if (c.type == MenuCommand::LockSources) {  // what plays goes too, and what was about to
+      relay.handle(c, session);
+      movieTv.handle(MenuCommand{MenuCommand::CancelOpen});
+      session.closeHidden();
+    }
+    return;
+  }
   // A newer play press cancels the other source's pending lookup too.
   if (c.type == MenuCommand::PlayMovieTv || c.type == MenuCommand::OpenRelayItem || c.type == MenuCommand::Quit)
     session.cancelPendingOpen();
@@ -140,11 +150,17 @@ void FrameLoop::execute(const MenuCommand& c) {
   if (c.type == MenuCommand::None) return;
   if (c.type == MenuCommand::ToggleRelay && !relay.allowToggle(c, session)) return;
   if (relay.handle(c, session) || applySettingCommand(c, settings) || paired.handle(c, settings) ||
-      handled || quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
-      running.handle(c, passthrough, session.status().open) || passthrough.handle(c) ||
-      stashCommands.handle(c) || keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
+      handled || quality.handle(c, player) || sound.handle(c) || session.handle(c))
+    return;
+  const float height = running.screen.size.height;
+  if (running.handle(c, passthrough, session.status().open)) {
+    if (running.screen.size.height != height) screenControl.showSize(now);
+    return;
+  }
+  if (passthrough.handle(c) || stashCommands.handle(c) || keyPick.handle(c, running) ||
+      decoderRescue.handle(c) || subtitles.handle(c) ||
       seekPreview.handle(c, settings) || pictureBars.handle(c) || roomSeats.handle(c, now) ||
-      diagnostics.handle(c, settings))
+      diagnostics.handle(c, settings) || chatTablet.handle(c) || hints.handle(c))
     return;
   switch (c.type) {
     case MenuCommand::Paste: menu.typeText(clipboardText(input)); break;
@@ -212,35 +228,43 @@ void FrameLoop::execute(const MenuCommand& c) {
     // RoomSeats
     case MenuCommand::UseRecommendedSeat:
     case MenuCommand::SetSeatedEyeHeight:
+    // Hints
+    case MenuCommand::ToggleShowHints:
     // applySettingCommand
     case MenuCommand::SetAccent: case MenuCommand::SetAccentHue:
     case MenuCommand::SetAccentBrightness: case MenuCommand::SetAccentSaturation:
     case MenuCommand::SetPointerColour: case MenuCommand::SetPointerHue:
     case MenuCommand::SetPlaybackEnvironment:
     case MenuCommand::SetEnvironment: case MenuCommand::ToggleAdvancedSettings:
-    case MenuCommand::StashCard: case MenuCommand::SetKeyboardLayout:
+    case MenuCommand::SetKeyboardLayout:
     case MenuCommand::ToggleMotion: case MenuCommand::SetMotionDistance:
-    case MenuCommand::ToggleResume: case MenuCommand::SetDownloadsTo:
+    case MenuCommand::ToggleResume: case MenuCommand::ToggleEndTime: case MenuCommand::SetDownloadsTo:
     case MenuCommand::ToggleEyeTrackingClicks:
-    case MenuCommand::ToggleThumbnails: case MenuCommand::SetSkipSeconds:
+    case MenuCommand::ToggleThumbnails: case MenuCommand::ToggleHiddenItems:
+    case MenuCommand::SetSkipSeconds:
     case MenuCommand::SetBigSkipSeconds: case MenuCommand::ToggleVibration:
     case MenuCommand::ToggleControllerModels: case MenuCommand::ToggleMenuDepth:
     case MenuCommand::SetMenuNearest: case MenuCommand::ToggleMenuTilt:
     case MenuCommand::SetMenuDistance:
     case MenuCommand::ToggleShowWhatsNew: case MenuCommand::ToggleHeadsetBattery:
     case MenuCommand::ToggleFloatingSubtitles: case MenuCommand::ToggleDesktopPreview:
+    case MenuCommand::ToggleSmoothRooms:
+    case MenuCommand::ToggleCurvedSubtitles:
     case MenuCommand::SetStashSections: case MenuCommand::SetStashFormat:
     case MenuCommand::SetStashScenesSort: case MenuCommand::SetStashPerformersSort:
     case MenuCommand::SetStashStudiosSort: case MenuCommand::ToggleFreeDecoder:
     case MenuCommand::ToggleRemoteControl: case MenuCommand::ToggleSeekPreview3d:
-    case MenuCommand::ToggleRelay: case MenuCommand::SetTwitchMuted:
+    case MenuCommand::ToggleRelay: case MenuCommand::ToggleRelayUpdates: case MenuCommand::SetTwitchMuted:
+    case MenuCommand::ToggleChat: case MenuCommand::SetChatTextSize:
+    // ChatTablet
+    case MenuCommand::BringChat:
     // PairedControllers
     case MenuCommand::SetButtonJob: case MenuCommand::RestoreButton:
     case MenuCommand::ResetButtons: case MenuCommand::AddGesture:
     case MenuCommand::ChangeGesture: case MenuCommand::RemoveGesture:
     case MenuCommand::RestoreGestures:
     // Quality
-    case MenuCommand::ToggleTvGamma: case MenuCommand::ToggleVideoMipmaps:
+    case MenuCommand::ToggleTvGamma: case MenuCommand::ToggleDeinterlace: case MenuCommand::ToggleVideoMipmaps:
     case MenuCommand::SetVideoMipmaps:
     case MenuCommand::SetAntiShimmer: case MenuCommand::SetVideoResolution:
     case MenuCommand::SetFoveation: case MenuCommand::SetRefreshRate:
@@ -298,7 +322,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SyncStash: case MenuCommand::ToggleStashWriteBack:
     // AppLock
     case MenuCommand::SetPin: case MenuCommand::ChangePin: case MenuCommand::RemovePin:
-    case MenuCommand::CancelPin: case MenuCommand::EnterPin:
+    case MenuCommand::CancelPin: case MenuCommand::EnterPin: case MenuCommand::ManageLock:
+    case MenuCommand::ChooseSources: case MenuCommand::UnlockSources: case MenuCommand::LockSources:
     // KeyPick
     case MenuCommand::PickKeyColour: case MenuCommand::CancelKeyPick:
     // DecoderRescue
@@ -382,6 +407,7 @@ void FrameLoop::installGestureHost() {
       case V::KeySpill:
       case V::KeyShrink:
         if (!xr.alphaBlendSupported() && !roomKeyed()) return said.noRoom;
+        if (running.format.projection == Projection::Flat) return said.notForFlat;
         if (!running.video.passthrough) return said.needsPassthrough;
         if (packedMask(running.currentFile, running.video) && maskFormat(running.format)) return said.ownMask;
         if (!running.video.greenScreen.on) return strings().gestures.needsRemoveBackground;

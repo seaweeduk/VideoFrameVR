@@ -67,22 +67,4 @@ inline bool live(const nlohmann::json& row) {
   return it != ours(row).end() && it->is_boolean() && it->get<bool>();
 }
 
-// The highest-resolution HTTP source in one DeoVR encoding.
-inline std::string bestVideoSource(const nlohmann::json& encoding) {
-  const auto sources = encoding.find("videoSources");
-  if (sources == encoding.end() || !sources->is_array()) return {};
-  std::string best;
-  double most = -1;
-  for (const auto& source : *sources) {
-    const std::string url = text(source, "url");
-    const auto lines = source.find("resolution");
-    const double height = lines != source.end() && lines->is_number() ? lines->get<double>() : 0;
-    if (link(url) && height > most) {
-      best = url;
-      most = height;
-    }
-  }
-  return best;
-}
-
 }  // namespace deovr

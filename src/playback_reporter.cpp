@@ -110,7 +110,8 @@ void PlaybackReporter::update(const Frame& frame) {
   if (start && !frame.opened) return;
   if (start) watch_ = Watch::Watching;
 
-  bool changed = current_.paused != s.paused;
+  const bool paused = !s.playing;
+  bool changed = current_.paused != paused;
   if (frame.opened && frame.presented) {
     const auto& old = current_.target;
     const auto& next = frame.presented;
@@ -121,7 +122,7 @@ void PlaybackReporter::update(const Frame& frame) {
     changed |= current_.departing.has_value() || (old && old->session != next->session);
     current_.target = next;
   }
-  current_.paused = s.paused;
+  current_.paused = paused;
   if (s.duration > 0 && std::isfinite(s.duration)) current_.duration = s.duration;
   if (s.seeking) {
     watch_ = Watch::Seeking;

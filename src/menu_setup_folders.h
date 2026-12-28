@@ -15,9 +15,8 @@ namespace setup_folders {
 
 // The places, as the browser's navigation rows, and the box the tree (or a
 // sign-in) shows in, kit::kSpace right of them.
-constexpr double kNavX = setup::kLeft, kNavW = 340, kNavH = kit::kNavRowH, kNavStep = kNavH + kit::kSpacePiece;
-constexpr double kPaneX = kNavX + kNavW + kit::kSpace, kPaneY = setup::kTop, kPaneR = setup::kRight,
-                 kPaneB = setup::kBottom;
+constexpr double kNavX = setup::kLeft, kNavW = 364, kNavH = kit::kNavRowH, kNavStep = kNavH + kit::kSpacePiece;
+constexpr double kPaneX = kNavX + kNavW + kit::kSpace, kPaneY = setup::kTop, kPaneR = setup::kRight;
 
 std::string printed(const char* format, const std::string& value);
 

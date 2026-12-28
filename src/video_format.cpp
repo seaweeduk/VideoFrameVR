@@ -80,6 +80,7 @@ const char* projectionName(Projection p) {
     case Projection::Fisheye180: return "fisheye 180";
     case Projection::Fisheye190: return "fisheye 190";
     case Projection::Fisheye200: return "fisheye 200";
+    case Projection::Fisheye220: return "fisheye 220";
     case Projection::EquiAngularCubemap: return "360 cubemap (EAC)";
     default: return "?";
   }
@@ -115,8 +116,8 @@ StereoLayout nextStereo(StereoLayout s) {
                                    static_cast<int>(StereoLayout::kCount));
 }
 
-VideoFormat guessVideoFormat(const std::string& path, int width, int height, TwoViews views) {
-  return guessFormat(path, width, height, views).format;
+VideoFormat guessVideoFormat(const std::string& path, int width, int height) {
+  return guessFormat(path, width, height).format;
 }
 
 FormatGuess guessFormat(const std::string& path, int width, int height, TwoViews views) {
@@ -250,6 +251,26 @@ bool hasVrNameTag(const std::string& path) {
 bool isHalfPacked(const VideoFormat& format) {
   return format.projection == Projection::Flat && format.stereo != StereoLayout::Mono &&
          format.packing == Packing::Half;
+}
+
+// Matroska's display size describes one view, but some files give both.
+// Depending on the reader, either convention can double one output axis.
+// Only undo an exact doubling when the stored eyes have a film aspect
+// (4:3 to less than twice that). Then the other interpretation lies outside
+// that range. In particular, keep the stretch for squeezed half-width eyes.
+StereoLayout fullStereoLayout(int64_t w, int64_t h, int64_t dw, int64_t dh, StereoLayout tagged) {
+  const bool wider = dw == 2 * w && dh == h, higher = dw == w && dh == 2 * h;
+  if (!(wider || higher) || w <= 0 || h <= 0) return StereoLayout::Mono;
+  const auto film = [](int64_t width, int64_t height) {
+    return 3 * width >= 4 * height && 3 * width < 8 * height;
+  };
+  // Without the file's tag, only the display size of one eye tells: each eye
+  // shown at half its width or height.
+  if (w % 2 == 0 && film(w / 2, h))
+    return tagged == StereoLayout::SideBySide || higher ? StereoLayout::SideBySide : StereoLayout::Mono;
+  if (h % 2 == 0 && film(w, h / 2))
+    return tagged == StereoLayout::TopBottom || wider ? StereoLayout::TopBottom : StereoLayout::Mono;
+  return StereoLayout::Mono;
 }
 
 float eyeDisplayAspect(const VideoFormat& format, float frameAspect) {

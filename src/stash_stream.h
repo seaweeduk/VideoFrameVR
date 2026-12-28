@@ -17,6 +17,7 @@
 
 struct mpv_handle;
 struct mpv_stream_cb_info;
+struct StreamHealth;
 struct MovieTvFile;
 struct MovieTvFingerprint;
 
@@ -52,12 +53,12 @@ FileFingerprint stashSceneFile(std::string_view location);
 // mpv: registers stashscene:// and movietvitem:// (once, after mpv_initialize).
 // Playback reads ahead as SMB's does (read_ahead.h) and reconnects at where
 // it was; background (seek previews) reads one request at a time, none
-// started while a playback stream opens. failed: as remote::addTo's.
+// started while a playback stream opens. health: as remote::addTo's.
 void addServerStreams(mpv_handle* mpv, bool background = false,
-                      std::atomic<bool>* failed = nullptr);
+                      StreamHealth* health = nullptr);
 // A server file read for FFmpeg (remote_avio.h) through mpv's stream
-// callbacks, as the seek previews read it but in larger requests; false
-// if it doesn't open.
+// callbacks, as the seek previews read it but in larger requests. The
+// first read, size query or nonzero seek checks the server.
 bool openServerStream(const std::string& locator, mpv_stream_cb_info& info,
                       std::function<bool()> interrupted = {});
 

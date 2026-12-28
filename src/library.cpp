@@ -178,6 +178,7 @@ void LibraryChange::merge(const LibraryChange& later) {
   if (later.resume) {
     resume = true;
     resumeSeconds = later.resumeSeconds;
+    resumeRecord = later.resumeRecord;
   }
   if (later.duration) {
     duration = true;
@@ -389,9 +390,11 @@ struct Library::Writer {
   }
 };
 
-// The thread that reads files: stats and fingerprints. Detached, so that
-// quitting never waits for a share that stopped answering; it only touches
-// this, which it shares.
+// Reads files: stats and fingerprints. Those being played or rated each have
+// a thread of their own, as a share that is away holds one up for seconds;
+// the rest are read in turn on one. All detached, so that quitting never
+// waits for a share that stopped answering; they only touch this, which they
+// share.
 struct Library::Checker {
   struct Job {
     enum Kind { Resolve, Verify, Move, Prune } kind;
@@ -423,14 +426,18 @@ struct Library::Checker {
 
   std::mutex mutex;
   std::condition_variable wake;
-  std::deque<Job> urgent, background;  // urgent: files being played or rated
+  std::deque<Job> jobs;
   std::vector<Result> results;
   bool stop = false;
 
-  void push(Job job, bool now) {
+  void push(Job job) {
     std::lock_guard<std::mutex> lock(mutex);
-    (now ? urgent : background).push_back(std::move(job));
+    jobs.push_back(std::move(job));
     wake.notify_one();
+  }
+
+  static void runNow(std::shared_ptr<Checker> self, Job job) {
+    std::thread([self = std::move(self), job = std::move(job)]() mutable { self->check(std::move(job)); }).detach();
   }
 
   static void run(std::shared_ptr<Checker> self) {
@@ -438,65 +445,66 @@ struct Library::Checker {
       Job job;
       {
         std::unique_lock<std::mutex> lock(self->mutex);
-        self->wake.wait(lock, [&] {
-          return self->stop || !self->urgent.empty() || !self->background.empty();
-        });
+        self->wake.wait(lock, [&] { return self->stop || !self->jobs.empty(); });
         if (self->stop) return;
-        std::deque<Job>& from = self->urgent.empty() ? self->background : self->urgent;
-        job = std::move(from.front());
-        from.pop_front();
+        job = std::move(self->jobs.front());
+        self->jobs.pop_front();
       }
-      Result result;
-      auto metadata = [](const std::string& path, remote::Entry& entry) {
-        if (remote::isRemote(path)) return remote::stat(path, entry);
-        struct stat st;
-        if (::stat(path.c_str(), &st) == 0) {
-          entry.size = st.st_size;
-          entry.modified = st.st_mtime;
-          return remote::Status::Ok;
-        }
-        return errno == ENOENT || errno == ENOTDIR ? remote::Status::Missing : remote::Status::Offline;
-      };
-      remote::Entry st;
-      switch (job.kind) {
-        case Job::Resolve:
-          if (!job.oshash.empty() && metadata(job.path, st) == remote::Status::Ok &&
-              st.size == job.size && st.modified == job.mtime)
-            result.print = {job.oshash, job.size, job.mtime};
-          else
-            result.print = fingerprintFile(job.path);
-          // Those of the file it opened, else of what is at the path.
-          if (result.print.oshash.empty() && job.recorded) {
-            if (result.print.size > 0) {
-              result.unread.emplace();
-              result.unread->size = result.print.size;
-              result.unread->modified = result.print.mtime;
-            } else if (metadata(job.path, st) == remote::Status::Ok)
-              result.unread = st;
-          }
-          break;
-        case Job::Verify:
-          if (metadata(job.path, st) != remote::Status::Ok) break;
-          if (st.size != job.size || st.modified != job.mtime)
-            result.print = fingerprintFile(job.path);
-          else
-            result.decided = true;  // as recorded after all
-          break;
-        case Job::Move:
-        case Job::Prune:
-          for (const std::string& path : job.candidates)
-            if (metadata(path, st) == remote::Status::Missing)
-              result.gone.push_back(path);
-          // A moved file, or a copy of a recorded one: the size alone can't
-          // tell, the fingerprint does.
-          if (job.kind == Job::Move) result.print = fingerprintFile(job.path);
-          break;
-      }
-      if (!result.print.oshash.empty()) result.decided = true;
-      result.job = std::move(job);
-      std::lock_guard<std::mutex> lock(self->mutex);
-      self->results.push_back(std::move(result));
+      self->check(std::move(job));
     }
+  }
+
+  void check(Job job) {
+    Result result;
+    auto metadata = [](const std::string& path, remote::Entry& entry) {
+      if (remote::isRemote(path)) return remote::stat(path, entry);
+      struct stat st;
+      if (::stat(path.c_str(), &st) == 0) {
+        entry.size = st.st_size;
+        entry.modified = st.st_mtime;
+        return remote::Status::Ok;
+      }
+      return errno == ENOENT || errno == ENOTDIR ? remote::Status::Missing : remote::Status::Offline;
+    };
+    remote::Entry st;
+    switch (job.kind) {
+      case Job::Resolve:
+        if (!job.oshash.empty() && metadata(job.path, st) == remote::Status::Ok &&
+            st.size == job.size && st.modified == job.mtime)
+          result.print = {job.oshash, job.size, job.mtime};
+        else
+          result.print = fingerprintFile(job.path);
+        // Those of the file it opened, else of what is at the path.
+        if (result.print.oshash.empty() && job.recorded) {
+          if (result.print.size > 0) {
+            result.unread.emplace();
+            result.unread->size = result.print.size;
+            result.unread->modified = result.print.mtime;
+          } else if (metadata(job.path, st) == remote::Status::Ok)
+            result.unread = st;
+        }
+        break;
+      case Job::Verify:
+        if (metadata(job.path, st) != remote::Status::Ok) break;
+        if (st.size != job.size || st.modified != job.mtime)
+          result.print = fingerprintFile(job.path);
+        else
+          result.decided = true;  // as recorded after all
+        break;
+      case Job::Move:
+      case Job::Prune:
+        for (const std::string& path : job.candidates)
+          if (metadata(path, st) == remote::Status::Missing)
+            result.gone.push_back(path);
+        // A moved file, or a copy of a recorded one: the size alone can't
+        // tell, the fingerprint does.
+        if (job.kind == Job::Move) result.print = fingerprintFile(job.path);
+        break;
+    }
+    if (!result.print.oshash.empty()) result.decided = true;
+    result.job = std::move(job);
+    std::lock_guard<std::mutex> lock(mutex);
+    results.push_back(std::move(result));
   }
 };
 
@@ -784,16 +792,18 @@ void Library::resolve(const std::string& path, const Change& c) {
     job.size = known->second.size;
     job.mtime = known->second.mtime;
   }
-  checker_->push(std::move(job), true);
+  Checker::runNow(checker_, std::move(job));
 }
 
 // The file (in files_) has its record: what waited for it applies.
 void Library::settle(const std::string& path) {
   const auto it = unresolved_.find(path);
   if (it == unresolved_.end()) return;
-  const Change c = it->second.waiting;
+  Change c = it->second.waiting;
   unresolved_.erase(it);
-  apply(files_.at(path).videoId, c);
+  const int64_t id = files_.at(path).videoId;
+  if (c.resumeRecord && c.resumeRecord != id) c.resume = false;
+  apply(id, c);
 }
 
 bool Library::reading(const std::string& path) const {
@@ -836,7 +846,7 @@ void Library::handleResolved(const std::string& path, const FileFingerprint& pri
     Checker::Job job{Checker::Job::Prune, path, 0, 0, {}};
     for (const auto& [other, file] : files_)
       if (file.videoId == id) job.candidates.push_back(other);
-    checker_->push(std::move(job), false);
+    checker_->push(std::move(job));
   } else {
     id = addVideo(print.oshash, "");
   }
@@ -926,7 +936,7 @@ std::vector<VideoRecord> Library::lookup(const std::vector<FolderListing::Entry>
         job.listed = true;
         job.listedSize = e.size;
         job.listedMtime = e.modified;
-        checker_->push(std::move(job), false);
+        checker_->push(std::move(job));
       } else if (time - f.seenAt > kDay) {
         f.seenAt = time;
         writeFile(path);
@@ -948,7 +958,7 @@ std::vector<VideoRecord> Library::lookup(const std::vector<FolderListing::Entry>
     job.listed = true;
     job.listedSize = e.size;
     job.listedMtime = e.modified;
-    checker_->push(std::move(job), false);
+    checker_->push(std::move(job));
   }
   return records;
 }
@@ -971,7 +981,7 @@ bool Library::takeKnownFingerprint(const std::string& path, const FolderListing:
   for (const auto& [other, file] : files_)
     if (file.videoId == same->second) job.candidates.push_back(other);
   link(path, {same->second, e.size, e.modified, now()});
-  checker_->push(std::move(job), false);
+  checker_->push(std::move(job));
   std::printf("Library: a moved or copied video found by its known fingerprint\n");
   ++generation_;
   return true;
@@ -1036,6 +1046,15 @@ VideoRecord Library::record(const std::string& location) const {
   const std::string key = keyOf(location);
   if (const Video* v = videoAt(key, byAddress(location))) return v->record;
   if (const Change* waiting = waitingFor(key, byAddress(location))) overlay(r, *waiting);
+  return r;
+}
+
+VideoRecord Library::lastRecord(const std::string& location) const {
+  if (!available_ || byAddress(location)) return record(location);
+  const std::string path = normalPath(location);
+  VideoRecord r;
+  if (const auto it = files_.find(path); it != files_.end()) r = videos_.at(it->second.videoId).record;
+  if (const Change* waiting = waitingFor(path, false)) overlay(r, *waiting);
   return r;
 }
 
@@ -1216,12 +1235,12 @@ void Library::locate(const std::string& location, const std::string& oshash) {
   if (available_ && !location.empty() && !oshash.empty()) located_[location] = oshash;
 }
 
-std::vector<std::pair<std::string, VideoRecord>> Library::ratedOrPlayed() const {
-  std::vector<std::pair<std::string, VideoRecord>> list;
+std::vector<VideoActivity> Library::ratedOrPlayed() const {
+  std::vector<VideoActivity> list;
   if (!available_) return list;
   for (const auto& [id, v] : videos_)
     if (!v.oshash.empty() && (v.record.rating > 0 || v.record.playCount > 0))
-      list.emplace_back(v.oshash, v.record);
+      list.push_back({v.oshash, v.record.rating, v.record.playCount, v.record.lastPlayedAt});
   return list;
 }
 
@@ -1303,17 +1322,18 @@ void Library::setRating(int64_t id, float rating) {
   if (available_ && videos_.count(id)) apply(id, ratingChange(rating));
 }
 
-void Library::recordPlay(const std::string& location, int64_t when) {
+void Library::recordPlay(const std::string& location) {
   Change c;
   c.plays = 1;
-  c.playedAt = when > 0 ? when : now();
+  c.playedAt = now();
   change(location, c);
 }
 
-void Library::setResume(const std::string& location, double seconds) {
+void Library::setResume(const std::string& location, double seconds, int64_t record) {
   Change c;
   c.resume = true;
   c.resumeSeconds = seconds >= 0 ? seconds : -1;
+  c.resumeRecord = record;
   change(location, c);
 }
 

@@ -59,10 +59,12 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
 
   const Resizing* resizing = hold_ ? std::get_if<Resizing>(&hold_->how) : nullptr;
   if (hold_ && input.hands[hold_->hand].poseValid) {
-    if (resizing)
+    if (resizing) {
       resize(*resizing, input.hands[hold_->hand], frame.shown, screen);
-    else
-      carry(std::get<Carrying>(hold_->how), input.hands[hold_->hand], frame.up, screen);
+      showSize(frame.now);
+    } else {
+      carry(std::get<Carrying>(hold_->how), input.hands[hold_->hand], frame.headUp, screen);
+    }
   }
 
   // A corner held takes the stick's job of sizing the screen.
@@ -79,6 +81,8 @@ bool ScreenControl::update(const ControllerState& input, const Frame& frame,
                        std::max(1.0f, value / kProportionalFrom) * boost;
     value += pushes * frame.dt * rate;
     screen.size = screen.size.clamped();
+    // The held point goes along, so that the pointer keeps its place on it.
+    if (grips == 0 && hold_) hold_->how = carryingFrom(input.hands[hold_->hand], screen);
     shown_ = push.value;
     shownAt_ = frame.now;
   } else {
@@ -107,28 +111,29 @@ void ScreenControl::takeHold(int hand, const HandState& h, const ScreenSurface& 
     hold_ = Hold{hand, Resizing{p.corner, p, p.corner.sx * surface.width() / 2,
                                 p.corner.sy * surface.height() / 2, screen.size.height}};
   } else {
-    hold_ = Hold{hand, Carrying{poseInverse(h.aimPosition, h.aimOrientation),
-                                transformPoint(screen.pose(), {0.0f, 0.0f, -screen.size.distance})}};
+    hold_ = Hold{hand, carryingFrom(h, screen)};
   }
 }
 
-void ScreenControl::carry(const Carrying& carrying, const HandState& h, Vec3 up,
+ScreenControl::Carrying ScreenControl::carryingFrom(const HandState& h, const ScreenPlacement& screen) {
+  return {poseInverse(h.aimPosition, h.aimOrientation),
+          transformPoint(screen.pose(), {0.0f, 0.0f, -screen.size.distance})};
+}
+
+void ScreenControl::carry(const Carrying& carrying, const HandState& h, Vec3 headUp,
                           ScreenPlacement& screen) {
-  // The centre moves with the hand; the screen turns about the viewer to face
-  // it, or with an elevation, as far as keeps it raised as much.
-  const Vec3 centre =
+  // The held point moves with the hand. The screen turns about the viewer, as
+  // far away and raised as much as it is, until its centre is in that
+  // direction.
+  const Vec3 offset =
       transformPoint(poseMatrix(h.aimPosition, h.aimOrientation) * carrying.startInverse,
-                     carrying.startCentre);
-  const Vec3 offset = centre - screen.anchorPosition;
-  const float reach = length(offset), elevation = screen.size.elevation;
-  // Within its limits, the centre stays on the line from the viewer to the
-  // hand's point, nearer or farther.
-  const float distance =
-      std::clamp(std::sqrt(std::max(0.0f, reach * reach - elevation * elevation)),
-                 ScreenSize::kMinDistance, ScreenSize::kMaxDistance);
+                     carrying.startCentre) -
+      screen.anchorPosition;
+  const float reach = length(offset), distance = screen.size.distance,
+              elevation = screen.size.elevation;
   const float along = std::hypot(distance, elevation);
   Mat4 facing;
-  if (reach > 1e-3f && facingBasis(offset * (-1.0f / reach), up, facing)) {
+  if (reach > 1e-3f && facingBasis(offset * (-1.0f / reach), uprightFor(offset, headUp), facing)) {
     // Tipped back about its x axis by the elevation's angle, so that
     // (0, elevation, -distance) in it is along the offset.
     Mat4 tip;
@@ -137,7 +142,6 @@ void ScreenControl::carry(const Carrying& carrying, const HandState& h, Vec3 up,
     tip.m[6] = -tip.m[9];
     screen.anchorRotation = facing * tip;
     screen.turn = 0.0f;
-    screen.size.distance = distance;
   }
 }
 

@@ -30,12 +30,9 @@ void describe(const StashCatalog& catalog, StashStatus& status) {
   status.scenes = stats.stashScenes;
   status.listed = stats.listed;
   status.streamed = stats.streamed;
-  status.libraryVideos = stats.libraryVideos;
   status.libraryMatched = stats.libraryMatched;
   status.lastSync = catalog.syncedAt();
   status.version = catalog.version();
-  status.checkMs = stats.checkMs;
-  status.buildMs = stats.buildMs;
 }
 
 // The local copy's catalog, or null if there is none.
@@ -111,8 +108,7 @@ std::shared_ptr<const StashCatalog> sync(MediaClient& client, const StashSetting
 
 struct StashSync::Shared : StashWorkerShared {
   StashSettings settings;
-  bool load = false, sync = false;
-  StashLibraryFormats library;
+  std::shared_ptr<const StashLibraryFormats> pending;
   // What the worker finished, for poll().
   bool changed = false;
   std::shared_ptr<const StashCatalog> catalog;
@@ -128,19 +124,9 @@ StashSync::~StashSync() = default;
 
 void StashSync::stop() { shared_.stop(); }
 
-void StashSync::start(StashLibraryFormats library) {
-  shared_.hand([&] {
-    shared_->library = std::move(library);
-    shared_->load = shared_->sync = true;
-  });
-  shared_.start(work);
-}
-
 void StashSync::syncNow(StashLibraryFormats library) {
-  shared_.hand([&] {
-    shared_->library = std::move(library);
-    shared_->sync = true;
-  });
+  auto pending = std::make_shared<const StashLibraryFormats>(std::move(library));
+  shared_.hand([&] { shared_->pending.swap(pending); });
   shared_.start(work);
 }
 
@@ -164,7 +150,6 @@ bool StashSync::poll() {
   if (shared_->catalog) {
     shared_->retired = std::move(catalog_);
     catalog_ = std::move(shared_->catalog);
-    shared_->catalog = nullptr;
     shared_->wake.notify_one();
   }
   status_ = shared_->status;
@@ -172,10 +157,27 @@ bool StashSync::poll() {
 }
 
 void StashSync::work(std::shared_ptr<Shared> shared) {
+  const auto& settings = shared->settings;
   std::unique_lock<std::mutex> lock(shared->mutex);
+  if (shared->stop) return;
+  StashStatus status;
+  {
+    auto library = shared->pending;  // the first sync can be replaced during the load
+    lock.unlock();
+    auto catalog = loadCopy(settings, *library, status);
+    library.reset();
+    if (catalog)
+      std::printf("%s: local copy, %d scenes (%d here, %d streamed)\n",
+                  mediaServer(settings.kind).name(), status.scenes, status.listed,
+                  status.streamed);
+    lock.lock();
+    shared->catalog = std::move(catalog);
+    shared->status = status;
+    shared->changed = true;
+  }
   for (;;) {
     shared->wake.wait(lock, [&] {
-      return shared->stop || shared->load || shared->sync || shared->retired;
+      return shared->stop || shared->pending || shared->retired;
     });
     if (shared->stop) return;
     if (shared->retired) {
@@ -185,25 +187,7 @@ void StashSync::work(std::shared_ptr<Shared> shared) {
       lock.lock();
       continue;
     }
-    const bool load = shared->load;
-    shared->load = false;
-    if (!load) shared->sync = false;
-    const StashSettings settings = shared->settings;
-    const StashLibraryFormats library = shared->library;
-    StashStatus status = shared->status;
-    if (load) {
-      lock.unlock();
-      auto catalog = loadCopy(settings, library, status);
-      if (catalog)
-        std::printf("%s: local copy, %d scenes (%d here, %d streamed)\n",
-                    mediaServer(settings.kind).name(), status.scenes, status.listed,
-                    status.streamed);
-      lock.lock();
-      if (catalog) shared->catalog = std::move(catalog);
-      shared->status = status;
-      shared->changed = true;
-      continue;  // then the sync
-    }
+    auto library = std::move(shared->pending);
     // How the last one went is no longer said while this one runs.
     status.phase = StashStatus::Syncing{};
     shared->status = status;
@@ -214,7 +198,7 @@ void StashSync::work(std::shared_ptr<Shared> shared) {
     shared->client = client.get();
     lock.unlock();
     const auto start = std::chrono::steady_clock::now();
-    auto catalog = sync(*client, settings, library, status, [&shared](const StashStatus& now) {
+    auto catalog = sync(*client, settings, *library, status, [&shared](const StashStatus& now) {
       std::lock_guard<std::mutex> stepLock(shared->mutex);
       shared->status = now;
       shared->changed = true;
@@ -224,6 +208,7 @@ void StashSync::work(std::shared_ptr<Shared> shared) {
                   status.scenes, status.listed, status.streamed, msSince(start));
     else
       std::fprintf(stderr, "%s: sync failed\n", kind.name());
+    library.reset();
     lock.lock();
     shared->client = nullptr;
     if (catalog) shared->catalog = std::move(catalog);

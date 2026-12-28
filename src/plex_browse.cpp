@@ -80,7 +80,6 @@ void facts(const json& row, MovieTvTitle& title) {
   const auto& guids = array(row, "Guid");
   title.imdb = providerId(guids, "imdb://");
   title.tmdb = providerId(guids, "tmdb://");
-  title.tvdb = providerId(guids, "tvdb://");
 }
 
 void timeline(const json& row, TitleTimeline& result) {
@@ -128,8 +127,7 @@ std::optional<MovieTvTrack> track(const json& row) {
   }
   result.id = id(row, "id");
   result.title = text(row, "title");
-  result.name = text(row, "displayTitle");
-  if (result.name.empty()) result.name = result.title;
+  result.setName(text(row, "displayTitle"), text(row, "language"));
   result.forced = flag(row, "forced");
   if (result.type == MovieTvTrack::Type::Subtitle) result.hearingImpaired = flag(row, "hearingImpaired");
   if (result.type == MovieTvTrack::Type::Audio) result.visualImpaired = flag(row, "visualImpaired");
@@ -196,7 +194,6 @@ bool progress(const json& row, MovieTvItem& item) {
 
 MovieTvPart part(const json& row) {
   MovieTvPart result;
-  result.selectedBurnOnly = true;
   result.id = id(row, "id");
   if (hasSdIndex(field(row, "indexes"))) result.previewIndex = "sd";
   const auto file = text(row, "file");

@@ -46,6 +46,7 @@ constexpr auto kRetry = milliseconds(3000);         // the port tried again
 constexpr auto kAcceptPause = milliseconds(1000);   // no clients taken after accept() fails
 constexpr auto kAddressEvery = milliseconds(10000); // this device's address looked up again
 constexpr auto kOpenGap = milliseconds(1000);       // between two opens a client asked for
+constexpr auto kSeekTold = milliseconds(500);       // a seek waiting longer is a pause to clients
 constexpr auto kShowEvery = milliseconds(250);      // the menu's status taken at most this often
 
 // Network interfaces that aren't the device's own way onto the network.
@@ -389,7 +390,7 @@ void DeoRemote::start() {
   // new worker's state is shown from its first change.
   reported_.clear();
   said_ = {};
-  seeking_ = false;
+  seekingSince_.reset();
   reportedFor_.clear();
   reportedCatalog_ = nullptr;
   pending_.reset();
@@ -466,7 +467,13 @@ void DeoRemote::update(const Frame& frame, CommandInbox& inbox) {
   const bool ended = s.video && s.ended;
   const double duration = s.video ? finite(s.duration) : 0;
   const double position = !s.video ? 0 : ended && duration > 0 ? duration : finite(s.position);
-  const bool paused = !s.video || !s.playing;
+  // Waiting for data, or for a seek to land, it stands still. A short seek
+  // isn't told as a pause: it would only make clients stop and start again.
+  const bool landed = seekingSince_ && !s.seeking;
+  if (!s.seeking) seekingSince_.reset();
+  else if (!seekingSince_) seekingSince_ = now;
+  const bool waits = s.buffering || (seekingSince_ && now - *seekingSince_ > kSeekTold);
+  const bool paused = !s.video || !s.playing || waits;
   const deo::Report::State state = ended    ? deo::Report::State::Ended
                                    : paused ? deo::Report::State::Paused
                                             : deo::Report::State::Playing;
@@ -474,10 +481,9 @@ void DeoRemote::update(const Frame& frame, CommandInbox& inbox) {
   // seek: one that lands, a move while paused, or a jump while playing
   // (playing moves the position by a frame's time).
   const bool changed = newPath || s.open != said_.open || state != said_.state ||
-                       duration != said_.duration || (seeking_ && !s.seeking) ||
+                       duration != said_.duration || landed ||
                        (paused && position != said_.position) || std::abs(position - said_.position) > 1;
   said_ = {s.open, {}, duration, position, state};
-  seeking_ = s.seeking;
   std::optional<deo::Request> request;
   {
     std::lock_guard lock(shared.mutex);

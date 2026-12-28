@@ -9,12 +9,20 @@
 #include <functional>
 #include <future>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Absolute from the startup directory, without "." or "..". No filesystem lookup.
 std::string normalLocalPath(const std::string& path);
 std::string lowerCase(std::string s);
 bool isVideoFile(const std::filesystem::path& p);
+// Whether a video's name is one of a transport stream, or of a disc image,
+// whose clips are transport streams.
+bool isTransportStream(const std::string& location);
+// In these the demuxer goes to the keyframe after the time it is asked for.
+// It is asked for one this much earlier, in seconds: a little over what is
+// usual between two keyframes.
+constexpr double kTransportStreamLead = 1.25;
 bool isPhotoFile(const std::filesystem::path& p);
 bool isPhotoFile(const std::string& p);
 bool isSubtitleFile(const std::filesystem::path& p);
@@ -44,10 +52,23 @@ bool fileNameLess(const std::string& a, const std::string& b);
 // folders never looked into for videos.
 bool binOrLost(const std::string& name);
 
+// Whether a name starts with a dot: a hidden file, which lists leave out
+// unless Settings::showHiddenItems. Folders named so are always listed.
+bool dotName(std::string_view name);
+// "._name", what macOS keeps beside a file on other systems' drives: never listed.
+bool macSidecar(const std::string& name);
+
+// A local folder's path with every link in it followed; empty where that is
+// the same path, or it can't be told. Asks the file system: workers only.
+std::string withoutLinks(const std::string& folder);
+
 // Whether a name (from a drive or a server: any bytes) is valid UTF-8.
 bool validUtf8(const std::string& s);
 // Browser names: Stash's case folding, but invalid UTF-8 keeps its bytes.
 std::string foldFileName(const std::string& name);
+// Accents as part of their letters: a Mac can write them as characters of
+// their own. Invalid UTF-8 stays as it is.
+std::string composeAccents(const std::string& name);
 // A collation key for an already folded name, numbers by their value as
 // file managers sort them. Cache it before sorting.
 std::string fileNameSortKey(const std::string& folded);
@@ -71,8 +92,11 @@ struct PlayOrder {
   uint64_t shuffle = 0;
   std::string start;
   bool byItself = false;
+  bool hidden = false;  // hidden files too (dotName()), else of them only the current one
+
+  bool includes(const std::string& entry, const std::string& current, bool fileList = true) const;
 };
-// The entry `step` places from `current` in `list` that way. An empty string
+// The entry `step` places from `current` in the filtered list. An empty string
 // past its end, or if `current` isn't in it.
 std::string neighborIn(const std::vector<std::string>& list, const std::string& current, int step,
                        const PlayOrder& order = {});

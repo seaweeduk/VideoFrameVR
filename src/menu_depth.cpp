@@ -31,19 +31,24 @@ void MenuDepth::request(FocusInput& in, bool estimator) {
     waiting_.reset();
     return;
   }
-  if (waiting_->ask.move && settings_.menuDepth && estimator && in.shown && in.headValid &&
-      (in.drawer || in.texture) && stereoCorrectionSupported(in.format)) {
+  if (waiting_->ask.move && measurable(in, estimator)) {
     in.opening = waiting_->id;
     in.menuOrientation = waiting_->ask.orientation;
   }
 }
 
+bool MenuDepth::measurable(const FocusInput& in, bool estimator) const {
+  return settings_.menuDepth && estimator && in.shown && in.headValid && (in.drawer || in.texture) &&
+         stereoCorrectionSupported(in.format);
+}
+
 std::optional<MenuDepth::Placed> MenuDepth::update(const FocusInput& in, const FocusOutput& out) {
   panel_.distance = settings_.menuDistance / 100.0f;
   panel_.nearest = settings_.menuNearest / 100.0f;
-  panel_.lookedAt = !settings_.menuDepth || !in.shown           ? 0.0f
-                    : out.behindMenu && out.behindMenu->nearest ? *out.behindMenu->nearest
-                                                                : out.markerDistance;
+  const bool measured = !in.noticeRays && out.behindMenu && out.behindMenu->nearest;
+  panel_.lookedAt = !settings_.menuDepth || !in.shown ? 0.0f
+                    : measured                        ? *out.behindMenu->nearest
+                                                      : out.markerDistance;
   if (!waiting_) return std::nullopt;
   const Waiting w = *waiting_;
   const double waited = in.now - w.ask.now;
@@ -52,5 +57,5 @@ std::optional<MenuDepth::Placed> MenuDepth::update(const FocusInput& in, const F
   waiting_.reset();
   if (w.ask.move) panel_.placeInFrontOf(w.ask.head, w.ask.orientation);
   panel_.open = true;
-  return Placed{!w.wasOpen, w.ask.button, waited};
+  return Placed{!w.wasOpen, waited};
 }

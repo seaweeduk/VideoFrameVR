@@ -14,6 +14,7 @@ class Uploader;
 class VideoPlayer;
 struct FrameScene;
 struct MenuCommand;
+struct PanelItem;
 struct Settings;
 struct VideoDraw;
 struct VideoFormat;
@@ -54,7 +55,7 @@ class Subtitles {
   uint64_t pictureVersion() const { return pictures_.version(); }
 
  private:
-  Mat4 textPlace(const VideoDraw& video, Vec3 headPos, float headYaw) const;
+  void placeText(PanelItem& item, const VideoDraw& video, Vec3 headPos, float headYaw) const;
   Mat4 canvasAhead(Vec3 headPos, float headYaw, float eyeAspect) const;
 
   VideoPlayer& player_;

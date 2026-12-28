@@ -3,12 +3,10 @@
 
 #include "menu_style.h"
 
-#include "menu_list_parts.h"
 #include "menu_stash.h"
 #include "menu_stash_covers.h"
 #include "menu_stash_scenes.h"
 #include "stash.h"
-#include "stash_text.h"
 
 #include <algorithm>
 #include <random>
@@ -306,6 +304,7 @@ MenuCommand StashPages::play(Impl& m, const std::vector<int>& scenes, const std:
   if (!c) return {};
   m.played_.list.clear();
   for (const int i : scenes) m.played_.list.push_back(stashSceneLocation(c->scenes()[i], m.offline_));
+  m.dropHiddenPlayed();
   if (m.played_.list.empty()) return {};
   m.played_.at = path;
   if (shuffled) {
@@ -323,7 +322,14 @@ bool Menu::Impl::listNeighbor(const std::string& path, int step, std::string& ne
     played_.at.clear();
     return false;
   }
-  next = neighborIn(played_.list, path, step, order);
+  // A card can leave or Show hidden change while a video plays. Keep the saved list intact.
+  const bool pinned = played_.from == Page::Library;
+  const bool files = pinned || played_.from == Page::Files;
+  std::vector<std::string> visible;
+  for (const std::string& entry : played_.list)
+    if (order.includes(entry, path, files) && (!pinned || entry == path || !index_->unavailable(entry)))
+      visible.push_back(entry);
+  next = neighborIn(visible, path, step, order);
   if (!next.empty()) played_.at = next;
   return true;
 }

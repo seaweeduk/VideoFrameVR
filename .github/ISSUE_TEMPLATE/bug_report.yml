@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Settings → Help shows it, for example v0.1.0.
+      description: The first one in Settings → Help → What's new, for example 1.0.1.
     validations:
       required: true
   - type: dropdown

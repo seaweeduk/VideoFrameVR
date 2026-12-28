@@ -128,7 +128,7 @@ MovieTvResult<Ready> findAgain(MovieTvServer server, Clock::time_point& nextLook
   return moved;
 }
 
-// Only saved servers retry, and only after an unreachable response.
+// Only saved servers retry, and only after no reply or an unreadable one.
 // Dropping the entry cancels either the timer or the in-flight request.
 struct Reconnect {
   struct StableAfter { Clock::time_point at; };
@@ -460,6 +460,7 @@ struct MovieTvServers::Impl {
     if (!fetch->take(reply)) return;
     if (auto* failure = std::get_if<MovieTvError>(&reply)) {
       error = *failure;
+      if (error->reason == Reason::PlaybackDenied) error->reason = Reason::DownloadDenied;
     } else {
       // As in the drive dialog, pass the requested row and its detail
       // together. Offline checks membership before keying the selected cut.
@@ -941,7 +942,9 @@ struct MovieTvServers::Impl {
       MovieTvResult<Ready> result;
       if (!std::get<Probe>(attempt.state).take(result)) continue;
       auto& old = saved(i->first);
-      if (auto* failure = std::get_if<MovieTvError>(&result); failure && failure->reason == Reason::Unreachable) {
+      // A server that is still starting can answer before its details are ready.
+      if (auto* failure = std::get_if<MovieTvError>(&result);
+          failure && (failure->reason == Reason::Unreachable || failure->reason == Reason::InvalidReply)) {
         if (!std::holds_alternative<View::Away>(shown(old.id).connection)) {
           shown(old.id).connection = failed(*failure);
           ++view.revision;
@@ -1160,6 +1163,19 @@ void MovieTvServers::set(const StreamSetting& setting) {
 }
 
 std::optional<MovieTvError> MovieTvServers::takeError() { return std::exchange(impl_->error, {}); }
+
+std::unique_ptr<MovieTvJob<MovieTvPlayback::Neighbor>> MovieTvServers::openCopy(const MovieTvPlay& play) {
+  return std::make_unique<MovieTvJob<MovieTvPlayback::Neighbor>>(
+      [account = impl_->account(play.server), play](const auto& cancel) -> MovieTvPlayback::Neighbor {
+        auto opened = MovieTvAccess::local(account, play, cancel);
+        if (auto* error = std::get_if<MovieTvError>(&opened)) return *error;
+        auto request = std::get<OpenRequest>(std::move(opened));
+        auto playback = std::make_shared<MovieTvPlayback>(*request.movie);
+        playback->neighbor = {};
+        request.movie = std::move(playback);
+        return request;
+      });
+}
 
 std::optional<MovieTvResult<OpenRequest>> MovieTvServers::takeOpen(bool blocked) {
   auto& opening = impl_->opening;

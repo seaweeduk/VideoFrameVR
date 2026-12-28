@@ -1,0 +1,111 @@
+# Frame: software H.264 decoding (10-bit, for one) spreads its work out while it is ahead of the player.
+--- a/video/decode/vd_lavc.c
++++ b/video/decode/vd_lavc.c
+@@ -35,6 +35,7 @@
+ #include "options/m_config.h"
+ #include "options/options.h"
+ #include "osdep/threads.h"
++#include "osdep/timer.h"
+ #include "misc/bstr.h"
+ #include "common/av_common.h"
+ #include "common/codecs.h"
+@@ -316,6 +317,10 @@ static int hwdec_opt_help(struct mp_log
+     AVCodecContext *interrupt_avctx;
+     atomic_bool interrupted;
+ 
++    // --- spread_picture(), on the decoder's own threads.
++    int64_t spread_ns;  // how long they may take over a picture; 0: no rests
++    atomic_int hurry;   // pictures to come before they may rest
++
+     struct mp_decoder public;
+ } vd_ffmpeg_ctx;
+ 
+@@ -829,6 +834,39 @@ static void reinit(struct mp_filter *vd)
+     ctx->wait_for_keyframe = ctx->use_hwdec ? HWDEC_WAIT_KEYFRAME_COUNT : 0;
+ }
+ 
++// Called by the decoder's threads for each finished row of blocks. Each thread
++// has a picture of its own, several ahead of the player, so it rests between
++// rows instead of racing through them.
++static void spread_picture(AVCodecContext *avctx, const AVFrame *pic,
++                           int offset[AV_NUM_DATA_POINTERS], int y, int type, int height)
++{
++    static thread_local int64_t start;
++    const int64_t rest = MP_TIME_MS_TO_NS(6);
++    struct mp_filter *vd = avctx->opaque;
++    vd_ffmpeg_ctx *ctx = vd->priv;
++
++    int64_t now = mp_time_ns();
++    if (y == 0)
++        start = now;
++    int64_t early = start + ctx->spread_ns * y / avctx->height - now;
++    if (early >= rest && !atomic_load(&ctx->hurry))
++        mp_sleep_ns(rest);
++}
++
++// Receives a picture, or sends pkt if pic is NULL. The threads don't rest while
++// this waits for them, nor for the next pictures: after a seek, or when they
++// can't keep up.
++static int call_decoder(vd_ffmpeg_ctx *ctx, AVFrame *pic, const AVPacket *pkt)
++{
++    AVCodecContext *avctx = ctx->avctx;
++    int hurry = atomic_exchange(&ctx->hurry, avctx->thread_count);
++    int64_t start = mp_time_ns();
++    int ret = pic ? avcodec_receive_frame(avctx, pic) : avcodec_send_packet(avctx, pkt);
++    if (mp_time_ns() - start < MP_TIME_MS_TO_NS(1))
++        atomic_store(&ctx->hurry, pic && ret >= 0 && hurry ? hurry - 1 : hurry);
++    return ret;
++}
++
+ static void init_avctx(struct mp_filter *vd)
+ {
+     vd_ffmpeg_ctx *ctx = vd->priv;
+@@ -1059,10 +1097,22 @@ static void init_avctx(struct mp_filter
+         avctx->extradata_size = 0;
+     }
+ 
++    // Only H.264 calls it, and it needs a thread to a picture.
++    ctx->spread_ns = 0;
++    atomic_store(&ctx->hurry, avctx->thread_count);
++    if (!ctx->use_hwdec && !ctx->mvc && lavc_codec->id == AV_CODEC_ID_H264 && c->fps > 0) {
++        avctx->opaque = vd;
++        avctx->draw_horiz_band = spread_picture;
++    }
++
+     /* open it */
+     if (avcodec_open2(avctx, lavc_codec, NULL) < 0)
+         goto error;
+ 
++    // Half of the time there is until the player wants the picture, about.
++    if (avctx->draw_horiz_band && (avctx->active_thread_type & FF_THREAD_FRAME))
++        ctx->spread_ns = avctx->thread_count / 2 / c->fps * 1e9;
++
+     mp_mutex_lock(&ctx->interrupt_lock);
+     ctx->interrupt_avctx = avctx;
+     if (atomic_load(&ctx->interrupted))
+@@ -1103,6 +1153,7 @@ static void reset_avctx(struct mp_filter
+             // its start) has nothing to flush.
+             ctx->reopen_v4l2 = ctx->v4l2_fed;
+         } else {
++            atomic_store(&ctx->hurry, ctx->avctx->thread_count);
+             avcodec_flush_buffers(ctx->avctx);
+         }
+     }
+@@ -1603,7 +1654,7 @@ static int send_packet(struct mp_filter
+             vd_mvc_strip(ctx->avpkt, vd_mvc_length_size(ctx->codec),
+                          &ctx->mvc_sps_ids) : NULL;
+ 
+-        ret = avcodec_send_packet(avctx, pkt ? (base ? base : ctx->avpkt) : NULL);
++        ret = call_decoder(ctx, NULL, pkt ? (base ? base : ctx->avpkt) : NULL);
+         av_packet_free(&base);
+         if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
+             return ret;
+@@ -1656,7 +1707,7 @@ static int decode_frame(struct mp_filter
+     if (ctx->hwdec_failed)
+         return AVERROR(EAGAIN);
+ 
+-    int ret = avcodec_receive_frame(avctx, ctx->pic);
++    int ret = call_decoder(ctx, ctx->pic, NULL);
+     if (ret < 0) {
+         if (ret == AVERROR_EOF) {
+             // Do not call receive again on a drained V4L2 device, even while

@@ -6,7 +6,6 @@
 #include "platform.h"
 #include "value_ranges.h"
 
-#include <algorithm>
 #include <cstdio>
 
 // Funscripts played on a device through Intiface (script_player.h): their
@@ -36,18 +35,13 @@ void Menu::Impl::showScriptSettings() {
   settingsPages_.section = SettingsSection::Scripts;
 }
 
-// Settings' Funscripts section: the switch; while on, where Intiface is and
-// how far the way to a device has got, and beside it the timing and the part
-// of the stroke used.
+// Settings' Funscripts section, there only while General's switch is on:
+// where Intiface is and how far the way to a device has got, and beside it
+// the timing and the part of the stroke used.
 void Menu::Impl::layoutScriptSettings(PageLayout& page) {
   const ScriptStrings& t = text().scripts;
   const ScriptSettings& s = view_.scripts;
   GroupLayout scripts = page.group(0, t.group);
-  scripts.toggle(t.use, s.enabled, command(MenuCommand::ToggleScripts)).tip(t.offHint);
-  if (!s.enabled) {
-    scripts.note(t.offHint);
-    return;
-  }
   scripts.labelsFor({t.address});
   const bool empty = s.address.empty();
   scripts

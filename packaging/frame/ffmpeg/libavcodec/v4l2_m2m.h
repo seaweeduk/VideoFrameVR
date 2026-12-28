@@ -49,6 +49,17 @@
         OFFSET(num_output_buffers), AV_OPT_TYPE_INT, { .i64 = 16 }, 2, INT_MAX, FLAGS }
 
 #define FF_V4L2_M2M_TRACK_SIZE 128
+// What the stream's own headers say about its pictures. FFmpeg fills in what
+// they leave unspecified from the container.
+typedef struct V4L2m2mTags {
+    enum AVColorPrimaries primaries;
+    enum AVColorTransferCharacteristic trc;
+    enum AVColorSpace matrix;
+    enum AVColorRange range;
+    AVRational sar;
+    int sub_layers; // HEVC's temporal sub-layers
+} V4L2m2mTags;
+
 typedef struct V4L2m2mTrackEl {
     int     discard;   // If we see this buffer its been flushed, so discard
     int     pending;
@@ -56,6 +67,7 @@ typedef struct V4L2m2mTrackEl {
     int64_t dts;
     int64_t duration;
     int64_t track_pts;
+    V4L2m2mTags tags;
 } V4L2m2mTrackEl;
 
 typedef struct pts_stats_s
@@ -75,14 +87,6 @@ typedef struct xlat_track_s {
 } xlat_track_t;
 
 struct dmabufs_ctl;
-
-enum IrisStartup {
-    IRIS_START_OFF,
-    IRIS_START_FIRST_PACKET,
-    IRIS_START_SOURCE_CHANGE,
-    IRIS_START_FIRST_FRAME,
-    IRIS_START_READY,
-};
 
 enum IrisSeekPictures {
     IRIS_SEEK_NORMAL,
@@ -126,6 +130,9 @@ typedef struct V4L2m2mContext {
     /* input frames are drmprime */
     int input_drm;
 
+    /* As of the last packet taken in */
+    V4L2m2mTags tags;
+
     /* Frame tracking */
     xlat_track_t xlat;
 
@@ -134,36 +141,23 @@ typedef struct V4L2m2mContext {
     /* req pkt */
     int req_pkt;
     int reorder_size;
-    enum IrisStartup iris_startup;
-    int64_t iris_startup_deadline;
     int64_t iris_seek_deadline;
     enum IrisSeekPictures iris_seek_pictures;
     int64_t iris_h264_key_pts;
     int iris_seek_skipped;
+    // The H.264 stream's pictures leave in decoding order (pic_order_cnt_type 2).
+    int iris_h264_decode_order;
     // Iris that reports its capture minimum (V4L2_CID_MIN_BUFFERS_FOR_CAPTURE),
     // as the upstream driver in SteamOS 0.5.10 does: it decodes into private
     // reference buffers and follows the stateful decoder sequence, so large
-    // streams start from a provisional input size, never the staged start.
+    // streams start from a provisional input size.
     int iris_reports_minimum;
-    // No usable SPS in the codec header: the first packet's decides.
-    int iris_sps_in_band;
-    // H.264's DPB size for the staged pool; its reorder_size stays the
-    // reorder depth the scheduler uses.
-    int iris_h264_dpb;
-    // Why the codec header's SPS can't take the staged start.
-    const char *iris_staged_refusal;
-    // The SPS's coded size, which Iris reports at the source change. The
-    // context's can be the conformance-cropped size the container gives.
-    int iris_coded_width;
-    int iris_coded_height;
     // The first SPS whose Q08C frames would be laid out other than an
     // importer expects: its coded and visible sizes (0 if none).
     int q08c_crop_coded_width;
     int q08c_crop_coded_height;
     int q08c_crop_width;
     int q08c_crop_height;
-    int iris_staged_eligible;
-    struct v4l2_format iris_capture_format;
 
     /* Set from another thread (av_v4l2_m2m_set_interrupted()): a decoder
      * waiting for its caller to return a capture buffer gives up instead.
@@ -185,27 +179,6 @@ typedef struct V4L2m2mContext {
 
     struct dmabufs_ctl * db_ctl;
 } V4L2m2mContext;
-
-// The DPB the staged start's pool covers. This fork keeps HEVC's in
-// reorder_size.
-static inline int ff_v4l2_iris_staged_dpb(const V4L2m2mContext *s)
-{
-    return s->avctx && s->avctx->codec_id == AV_CODEC_ID_H264 ? s->iris_h264_dpb : s->reorder_size;
-}
-
-// Full range changes no sample layout: yuvj420p decodes as yuv420p.
-static inline enum AVPixelFormat ff_v4l2_iris_layout(const enum AVPixelFormat pix_fmt)
-{
-    return pix_fmt == AV_PIX_FMT_YUVJ420P ? AV_PIX_FMT_YUV420P : pix_fmt;
-}
-
-static inline int64_t ff_v4l2_iris_deadline(const V4L2m2mContext *s)
-{
-    if (s->iris_seek_deadline)
-        return s->iris_seek_deadline;
-    return s->iris_startup == IRIS_START_SOURCE_CHANGE ||
-           s->iris_startup == IRIS_START_FIRST_FRAME ? s->iris_startup_deadline : 0;
-}
 
 typedef struct V4L2m2mPriv {
     AVClass *class;
@@ -255,26 +228,6 @@ int ff_v4l2_m2m_codec_init(V4L2m2mPriv *priv);
  *
  */
 int ff_v4l2_m2m_codec_end(V4L2m2mPriv *priv);
-
-/**
- * Reinitializes the V4L2m2mContext when the driver cannot continue processing
- * with the capture parameters.
- *
- * @param[in] ctx The V4L2m2mContext instantiated by the encoder/decoder.
- *
- * @returns 0 in case of success, negative number otherwise
- */
-int ff_v4l2_m2m_codec_reinit(V4L2m2mContext *ctx);
-
-/**
- * Reinitializes the V4L2m2mContext when the driver cannot continue processing
- * with the  any of the current V4L2Contexts (ie, changes in output and capture).
- *
- * @param[in] ctx The V4L2m2mContext instantiated by the encoder/decoder.
- *
- * @returns 0 in case of success, negative number otherwise
- */
-int ff_v4l2_m2m_codec_full_reinit(V4L2m2mContext *ctx);
 
 /**
  * Exported for callers that decode on one thread and return frames on

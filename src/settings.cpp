@@ -98,6 +98,13 @@ struct Snapped {
 
 // An enum by its name; an unknown name keeps the value read before it.
 struct ByName {
+  void write(std::ostream& out, RelayUpdates updates) const {
+    out << (updates == RelayUpdates::Automatic ? "automatic" : updates == RelayUpdates::Manual ? "manual" : "unasked");
+  }
+  void read(const std::string& value, RelayUpdates& updates) const {
+    if (value == "automatic") updates = RelayUpdates::Automatic;
+    if (value == "manual") updates = RelayUpdates::Manual;
+  }
   void write(std::ostream& out, SkipMode mode) const { out << skipModeName(mode); }
   void read(const std::string& value, SkipMode& mode) const { parseSkipMode(value, mode); }
   void write(std::ostream& out, AntiShimmer a) const { out << antiShimmerName(a); }
@@ -175,8 +182,9 @@ void sponsorBlockLines(std::ostream& out, const Settings& s) {
   }
 }
 
-void appLockWrongTriesLine(std::ostream& out, const Settings& s) {
+void appLockLines(std::ostream& out, const Settings& s) {
   out << "app_lock_wrong_tries=" << s.appLockWrongTries << "\n";
+  for (const auto& source : s.lockedSources) out << "app_lock_source=" << source.id << "\t" << source.also << "\n";
 }
 
 void maxVolumeLine(std::ostream& out, const Settings& s) {
@@ -406,6 +414,11 @@ static Settings readEntries(Settings s, const Entries& file, bool oldFoveation) 
           if (value == kSponsorChoices[i]) s.sponsorBlock.set(*category, static_cast<SponsorChoice>(i));
     }
     else if (key == "app_lock_wrong_tries") s.appLockWrongTries = std::max(0, std::atoi(value.c_str()));
+    else if (key == "app_lock_source") {
+      const size_t tab = value.find('\t');
+      if (tab != 0 && !value.empty())
+        s.lockedSources.push_back({value.substr(0, tab), tab == std::string::npos ? "" : value.substr(tab + 1)});
+    }
     else if (key == "max_volume") s.maxVolume = maxVolumeChoice(std::atoi(value.c_str()));
     else if (key.rfind("room_seat_", 0) == 0) {
       Environment room;

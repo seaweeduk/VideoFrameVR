@@ -6,6 +6,7 @@
 #include "xr_context.h"
 
 #include "platform.h"
+#include "steamvr_app.h"
 #include "strings.h"
 #include "xr_device.h"
 #include "xr_util.h"
@@ -14,6 +15,7 @@
 #include <GLFW/glfw3.h>
 #include <glib.h>
 #include <openxr/openxr_platform.h>
+#include <poll.h>
 
 #include <algorithm>
 #include <chrono>
@@ -21,8 +23,6 @@
 #include <cstdio>
 #include <cstring>
 #include <system_error>
-#include <thread>
-#include <unistd.h>
 
 namespace {
 
@@ -92,7 +92,7 @@ bool XrContext::check(XrResult result, const char* what) const {
   return xrCheck(instance_, result, what);
 }
 
-bool XrContext::init(const GpuRequirements& gpu) {
+bool XrContext::init(const GpuRequirements& gpu, const volatile std::sig_atomic_t& quit) {
   uint32_t extCount = 0;
   if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, 0, &extCount, nullptr))) {
     std::fprintf(stderr,
@@ -173,18 +173,15 @@ bool XrContext::init(const GpuRequirements& gpu) {
       std::fflush(stdout);
       waiting = true;
     }
-    std::this_thread::sleep_for(std::chrono::seconds(3));
+    if (!quit) poll(nullptr, 0, 3000);  // a signal ends it early
+    if (quit) return false;
   }
   if (waiting) std::printf("Headset found.\n");
 
   XrInstanceProperties props{XR_TYPE_INSTANCE_PROPERTIES};
   if (XR_SUCCEEDED(xrGetInstanceProperties(instance_, &props))) {
     std::printf("OpenXR runtime: %s\n", props.runtimeName);
-    const char* appId = g_getenv("SteamAppId");
-    if (kStandaloneHeadset && std::strncmp(props.runtimeName, "SteamVR", 7) == 0 && appId && *appId &&
-        std::strcmp(appId, "0") != 0 &&
-        std::all_of(appId, appId + std::strlen(appId), [](char c) { return c >= '0' && c <= '9'; }) &&
-        access(kVrcmd, X_OK) == 0)
+    if (std::strncmp(props.runtimeName, "SteamVR", 7) == 0 && !steamvr_app::key().empty())
       launchDashboard_ = WaitingForFirstScene{};
   }
   {
@@ -207,7 +204,6 @@ bool XrContext::init(const GpuRequirements& gpu) {
       systemProps.next = &foveationProps;
     }
     if (XR_SUCCEEDED(xrGetSystemProperties(instance_, systemId_, &systemProps))) {
-      systemName_ = systemProps.systemName;
       input_.setGazeSupported(gazeProps.supportsEyeGazeInteraction);
       std::printf("OpenXR system: %s\n", systemProps.systemName);
     }
@@ -1014,7 +1010,6 @@ void XrContext::pollEvents(bool& quit) {
 
 bool XrContext::beginFrame() {
   frame_ = Frame::None;
-  viewStateFlags_ = 0;
   XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
   frameState_ = {XR_TYPE_FRAME_STATE};
   if (!checkFrame(xrWaitFrame(session_, &waitInfo, &frameState_), "xrWaitFrame")) return false;
@@ -1044,6 +1039,18 @@ std::optional<double> XrContext::locateAhead() {
   return next * 1e-9;
 }
 
+void XrContext::advanceViews(const EyeMatrices* previous, float periods) {
+  for (size_t i = 0; i < eyes_.size(); ++i) {
+    EyeMatrices& eye = eyes_[i];
+    Vec3& p = eye.position;
+    Quat& q = eye.orientation;
+    p = p + (p - previous[i].position) * periods;
+    q = slerpShortest(q, previous[i].orientation, -periods);
+    eye.view = viewFromPose(q, p);
+    views_[i].pose = {{q.x, q.y, q.z, q.w}, {p.x, p.y, p.z}};
+  }
+}
+
 void XrContext::finishAhead(bool drawn) {
   if (frame_ != Frame::Ahead) return;
   frame_ = Frame::None;
@@ -1068,7 +1075,6 @@ bool XrContext::locateViews(XrTime time) {
     return false;
   // A short result must not leave the previous frame's other eye in use.
   if (count != views_.size()) return false;
-  viewStateFlags_ = viewState.viewStateFlags;
   const XrViewStateFlags needed =
       XR_VIEW_STATE_POSITION_VALID_BIT | XR_VIEW_STATE_ORIENTATION_VALID_BIT;
   if ((viewState.viewStateFlags & needed) != needed) return false;
@@ -1119,10 +1125,7 @@ const EyeFrame* XrContext::acquireEyes() {
     const uint32_t index = std::get<Swapchain::Ready>(sc.image).index;
     EyeImage& e = eyeFrame_.eyes[i];
     e.image = sc.images[index];
-    e.view = sc.views[index];
     e.index = index;
-    e.width = sc.width;
-    e.height = sc.height;
     e.area = sc.area;
     const std::vector<VkImageView>& maps = densityMapViews(static_cast<int>(i));
     const bool active = foveated_ && useDensityMaps_;
@@ -1264,37 +1267,23 @@ bool XrContext::headPose(Vec3& position, Quat& orientation) const {
     orientation = {};
     return true;
   }
-  if (frame_ == Frame::None) return false;
+  if (frame_ != Frame::Located) return false;
   XrSpaceLocation location{XR_TYPE_SPACE_LOCATION};
   const bool located = XR_SUCCEEDED(
       xrLocateSpace(viewSpace_, localSpace_, frameState_.predictedDisplayTime, &location));
-  const XrSpaceLocationFlags flags = located ? location.locationFlags : 0;
-  const bool stereo = views_.size() == 2;
-  Vec3 headPosition;
-  Quat headOrientation;
   // VIEW's origin is the stereo centroid. Prefer this frame's eyes even when
   // VIEW reports a valid but frozen position.
-  if (stereo && (viewStateFlags_ & XR_VIEW_STATE_POSITION_VALID_BIT)) {
-    headPosition = (toVec3(views_[0].pose.position) + toVec3(views_[1].pose.position)) * 0.5f;
-  } else if (flags & XR_SPACE_LOCATION_POSITION_VALID_BIT) {
-    headPosition = toVec3(location.pose.position);
-  } else {
-    return false;
-  }
-  if (flags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) {
+  position = (eyes_[0].position + eyes_[1].position) * 0.5f;
+  if (located && (location.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) {
     // VIEW excludes eye cant, so keep its orientation whenever available.
-    headOrientation = toQuat(location.pose.orientation);
-  } else if (stereo && (viewStateFlags_ & XR_VIEW_STATE_ORIENTATION_VALID_BIT)) {
-    const Quat a = toQuat(views_[0].pose.orientation);
-    const Quat b = toQuat(views_[1].pose.orientation);
+    orientation = toQuat(location.pose.orientation);
+  } else {
+    const Quat a = eyes_[0].orientation;
+    const Quat b = eyes_[1].orientation;
     const float d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     const float sign = d < 0 ? -1.0f : 1.0f;
-    headOrientation = normalize(Quat{a.x + sign * b.x, a.y + sign * b.y,
-                                     a.z + sign * b.z, a.w + sign * b.w});
-  } else {
-    return false;
+    orientation = normalize(Quat{a.x + sign * b.x, a.y + sign * b.y,
+                                a.z + sign * b.z, a.w + sign * b.w});
   }
-  position = headPosition;
-  orientation = headOrientation;
   return true;
 }

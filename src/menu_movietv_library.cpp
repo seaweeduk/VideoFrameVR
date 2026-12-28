@@ -312,6 +312,7 @@ void Menu::Impl::MovieTvPages::libraryTools(Impl& m, MovieTvStack::Grid& grid) {
       auto query = grid.list.query();
       query.sort = id;
       query.descending = descending;
+      if (m.folders_) m.folders_->setLibraryOrder(state(m).serverId, query.id, {id, descending});
       grid.list.reset(std::move(query));
       grid.landed.reset();
       grid.forward = true;
@@ -334,7 +335,7 @@ void Menu::Impl::MovieTvPages::libraryTools(Impl& m, MovieTvStack::Grid& grid) {
     const bool ascending = !query.descending;
     x = m.toolsSort(x, kBrowserToolsY, fields, chosen, ascending,
                     random ? t.shuffleAgain : ascending ? t.ascending : t.descending,
-                    sort(query.sort, random ? query.descending : ascending));
+                    sort(list.sorts()[chosen].id, random ? query.descending : ascending));
   }
   if (!list.filters().empty()) layoutFilters(m, grid, x);
 }

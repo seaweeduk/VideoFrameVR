@@ -193,8 +193,14 @@ MovieTvView::Connected MovieTvAccess::view() {
 
 void MovieTvAccess::reconnect() {
   account_->connect(weak_from_this());
+  std::lock_guard lock(mutex_);
+  const auto before = pending_.size();
   for (const auto& play : account_->movies.pending(server_.id))
-    if (!account_->title(play.item)->watching) queue({play.item, play});
+    if (!account_->title(play.item)->watching) pending_.push_back({play.item, play});
+  if (pending_.size() != before) {
+    pending_.push_back({{}, ReconnectHome{}});
+    queued_ = true;
+  }
 }
 
 void MovieTvAccess::disconnect() {
@@ -215,9 +221,32 @@ void MovieTvAccess::queue(Refresh refresh) {
   queued_ = true;
 }
 
+// A missing original or a failed last write must not hide earlier changes.
+MovieTvAccess::Fresh MovieTvAccess::reconnectHome(Cancel cancel) {
+  Fresh fresh;
+  for (const auto& id : reconnectShows_) {
+    auto reply = read(id, cancel);
+    if (auto* error = std::get_if<MovieTvError>(&reply)) {
+      fresh.error = *error;
+      if (!available() || failed_ || cancel) return fresh;
+      continue;
+    }
+    auto& show = std::get<MovieTvTitle>(reply);
+    auto& update = fresh.updates.emplace_back();
+    update.item = std::move(show.item);
+    update.nextEpisode = std::move(show.nextEpisode);
+  }
+  reconnectShows_.clear();
+  auto home = checked(client_.home(server_, origin_, cancel), cancel);
+  if (auto* error = std::get_if<MovieTvError>(&home)) fresh.error = *error;
+  else fresh.home = std::make_shared<const MovieTvHome>(std::get<MovieTvHome>(std::move(home)));
+  return fresh;
+}
+
 MovieTvAccess::Reply MovieTvAccess::refresh(const Refresh& task, Cancel cancel) {
   if (const auto* review = std::get_if<MovieTvReview>(&task.action)) return erase(**review, cancel);
   if (refused || disconnected_ || cancel) return MovieTvError{Reason::Unreachable};
+  if (std::holds_alternative<ReconnectHome>(task.action)) return reconnectHome(cancel);
   const auto* change = std::get_if<MovieTvChange>(&task.action);
   const auto* retry = std::get_if<MovieTvPlay>(&task.action);
   auto reply = change ? edit(*change, cancel) : retry ? detail(*retry, cancel) : read(task.item, cancel);
@@ -243,12 +272,16 @@ MovieTvAccess::Reply MovieTvAccess::refresh(const Refresh& task, Cancel cancel) 
       applyBookmark(title, std::get<MovieTvBookmark>(current));
     }
   }
-  auto& u = fresh.update;
+  auto& u = fresh.updates.emplace_back();
   u.item = std::move(title.item);
   u.playItems = std::move(title.playItems);
   u.seriesWatchChanged = u.item.type == MovieTvItem::Type::Show && change &&
                          std::holds_alternative<MovieTvChange::Watched>(change->value);
   u.nextEpisode = std::move(title.nextEpisode);
+  if (retry) {
+    if (!u.item.showId.empty()) reconnectShows_.insert(u.item.showId);
+    return fresh;
+  }
   if (!u.item.showId.empty()) {
     auto parent = client_.title(server_, origin_, *home_, u.item.showId, cancel);
     if (auto* error = std::get_if<MovieTvError>(&parent)) return *error;
@@ -305,8 +338,15 @@ bool MovieTvAccess::update(MovieTvView::Connected& view, std::optional<MovieTvEr
     return false;
   }
   auto& fresh = std::get<Fresh>(result);
-  view.update = std::make_shared<const MovieTvUpdate>(std::move(fresh.update));
-  view.home = std::move(fresh.home);
+  if (fresh.error) error = *fresh.error;
+  // The menu retains its last snapshot. While rendering is paused, keep
+  // the rows it hasn't seen yet together with the final Home refresh.
+  if (view.update.use_count() == 1) {
+    for (auto& row : fresh.updates) view.update->push_back(std::move(row));
+  } else {
+    view.update = std::make_shared<std::vector<MovieTvUpdate>>(std::move(fresh.updates));
+  }
+  if (fresh.home) view.home = std::move(fresh.home);
   return true;
 }
 

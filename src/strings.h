@@ -304,7 +304,6 @@ struct StashSceneStrings {
   const char* backToDetails;
   const char* similarHint;
   const char* noSimilar;
-  const char* with;           // printf: performers
   const char* tagsInCommon;   // printf: how many
   const char* oneTagInCommon;
   const char* notScanned;
@@ -388,6 +387,7 @@ struct ReleaseUpdateStrings {
   const char* restarting;   // printf: release tag
   const char* ready;        // printf: release tag; when the app can't restart itself
   const char* downloadFailed;
+  const char* cannotStart;  // printf: release tag
   const char* updateNow;
   const char* notNow;
   const char* tryAgain;
@@ -637,6 +637,7 @@ struct OfflineStrings {
   const char* failedIncompatible;
   const char* failedSubtitles;
   const char* failedNoRoom;
+  const char* tooLarge;       // for a FAT drive: failed, and in Won't fit
   const char* missing;        // done, but the copy isn't there now
   const char* shortStates[3];  // on thumbnails: queued, waiting, failed
   const char* minutes;        // printf: minutes left
@@ -662,8 +663,6 @@ struct OfflineStrings {
   const char* download;       // the Info tab's box
   const char* movieTvHint;    // %s: available services, on the empty Offline page
   const char* downloaded;     // printf: the drive
-  const char* setting;
-  const char* settingHint;
   const char* serverDown;     // tooltip of a server's place while it doesn't answer
 };
 
@@ -845,15 +844,11 @@ struct SetupStrings {
   const char* selectedTotal;  // printf: count
   const char* chooseSource;
   const char* openSettings;
-  const char* connectStash;
   const char* addressText;
   const char* address;
   const char* connecting;
   const char* videosTitle;
   const char* videosText;
-  // The menu's card, after Not now.
-  const char* useStash;
-  const char* dontAsk;
   // Setup out of view: the arrow's label, and the line after 2 s.
   const char* cue;
   const char* bringHere;  // printf: the menu button's name
@@ -956,14 +951,10 @@ struct ControllerStrings {
   const char* comma;
   const char* orLast;
   // The hints after setup, one line each (printf: the button's name).
-  const char* menuHint;           // the menu closed
-  const char* scrollHint;         // a long list pointed at
-  const char* recenterRightHint;  // the video far off to one side: its control is the right stick
-  const char* recenterLeftHint;   // ... the left stick
-  const char* recenterHint;       // ... a button
-  const char* volumeHint;         // pointing at the volume (printf: grip's name, then the trigger's)
-  // ... recenter by a button with grip held (printf: the button's name).
-  const char* recenterGripHint;
+  const char* menuHint;
+  const char* volumeHint;  // printf: grip first, then trigger
+  const char* seatHint;
+  const char* seatHeightHint;
   // Your controllers, under the controllers: where to change what the
   // buttons do (printf: Settings' name, then its Controls section's).
   const char* changeInSettings;
@@ -978,6 +969,15 @@ struct JobStrings {
   const char* previousChapter;
   const char* nextChapter;
   const char* skipSection;
+  const char* chat;  // shown or hidden
+  const char* chatPeek;  // shown while held
+  // Chat's tablet: with the hand while held, or from one press to the next;
+  // to its first place; its size.
+  const char* chatHold;
+  const char* chatCarry;
+  const char* chatBring;
+  const char* chatLarger;
+  const char* chatSmaller;
   const char* fromStart;
   const char* loopPart;  // the A-B loop's start, end, or off, in turn
   const char* scripts;  // funscripts on or off
@@ -999,6 +999,7 @@ struct JobStrings {
   // The sections (General, Playback and Picture are the app's own).
   const char* videos;
   const char* sound;
+  const char* chatSection;
   // The chooser's tooltips, where the app has none of its own.
   const char* menuTip;
   const char* recenterTip;
@@ -1045,6 +1046,9 @@ struct JobStrings {
   const char* afterVideoTip;
   const char* peekRoomTip;
   const char* motionTip;
+  const char* chatPeekTip;
+  const char* chatHoldTip;
+  const char* chatBringTip;
   // A moment's message over the video, where a job's change doesn't show by
   // itself, or why it does nothing now.
   const char* switched;    // printf: a setting's name, then On or Off ("Tone look: On")
@@ -1151,6 +1155,7 @@ struct ControlsPageStrings {
   // (printf: its name), the chooser's hand line (printf: the hand), the
   // notice's start (printf: the button, lower case), Nothing's tooltip,
   // Reset's line, and why a button that chooses takes no grip job.
+  const char* showHints;
   const char* buttons;
   const char* withGripHeld;
   const char* gripPlus;
@@ -1296,8 +1301,9 @@ struct AfterVideoStrings {
 
 // Video settings' colour balance (colour_balance.h) in the Picture group, and
 // Match the room (room_light.h) in the Passthrough group.
-// Video settings' Audio tab.
+// Video settings' Audio & subtitles tab.
 struct SoundStrings {
+  const char* section;
   const char* group;
   const char* all;
   const char* mix;
@@ -1403,7 +1409,7 @@ struct DecoderBusyStrings {
   const char* freeing;   // the notice meanwhile
   const char* busy;      // the notice instead of playbackFailed
   const char* always;    // the dialog's button: free it, and from now on without asking
-  const char* setting;   // Settings → Playback: the same, switched on or off
+  const char* setting;   // Video settings → Display: the same, switched on or off
   const char* settingHint;
 };
 
@@ -1411,8 +1417,8 @@ struct DecoderBusyStrings {
 // and "funscript" are names, and the quoted Intiface setting is English there.
 struct ScriptStrings {
   const char* group;
-  const char* use;
-  const char* offHint;
+  const char* use;      // the switch in General
+  const char* useHint;
   const char* address;
   const char* thisComputer;  // the address field while empty on a PC
   const char* notSet;        // ... and on a headset
@@ -1520,7 +1526,6 @@ struct MovieTvStrings {
   const char* random;
   const char* shuffleAgain;
   const char* latestEpisode;
-  const char* titles;
   const char* movies;
   const char* shows;
   const char* videos;
@@ -1541,6 +1546,7 @@ struct MovieTvStrings {
   const char* loading;
   const char* noDirectPlay;
   const char* noVersions;
+  const char* noDetails;
   const char* multipleParts;
   const char* playbackDenied;
   const char* noTranscode;
@@ -1601,7 +1607,6 @@ struct MovieTvStrings {
   const char* away;
   const char* signIn;
   const char* tooOld;  // printf: minimum version
-  const char* addServer;
   const char* link;
   const char* linkAgain;
   const char* signInRequired;
@@ -1666,10 +1671,46 @@ struct RemoteControlStrings {
   const char* failed;
 };
 
+// Relay's words for the tabs and choices of YouTube and Twitch.
+struct RelayChoiceStrings {
+  const char* subscriptions;
+  const char* live;
+  const char* channels;
+  const char* following;
+  const char* categories;
+  const char* topStreams;
+  const char* pastBroadcasts;
+  const char* videos;
+  const char* anyFormat;
+  const char* allVr;
+  const char* relevance;
+  const char* popularity;
+  const char* anyTime;
+  const char* liveNow;
+  const char* today;
+  const char* thisWeek;
+  const char* thisMonth;
+  const char* thisYear;
+  const char* anyLength;
+  const char* under3;
+  const char* from3To20;
+  const char* over20;
+  const char* mostViewers;
+  const char* recentlyWatched;
+  const char* newest;
+  const char* mostViewed;
+  const char* trending;
+  const char* allLanguages;
+  const char* otherLanguage;
+  const char* allVideos;
+  const char* noShorts;
+};
+
 // VideoFrameVR Relay (relay_link.h): Settings' group, its rows, and
 // what the headset says of it. `name` is the program's, in every sentence
 // that names it; the PC's name is the one it gave.
 struct RelayStrings {
+  RelayChoiceStrings choices;
   const char* enable;
   const char* devices;
   const char* both;
@@ -1709,7 +1750,7 @@ struct RelayStrings {
   const char* name;
   const char* section;  // Settings' section: the program's short name, kept in every language
   const char* use;   // printf: the program's name
-  const char* hint;  // printf: the program's name; what it does, and that it pairs once
+  const char* hint;  // what Use Relay is for
   // Where the link stands (RelayStatus), shown while it is on.
   const char* looking;     // printf: the PC's name, or the program's
   const char* notFound;    // printf: PC or program name; what to check
@@ -1723,6 +1764,10 @@ struct RelayStrings {
   const char* localHint;
   const char* getLocal;
   const char* checkLocal;
+  const char* autoUpdate;
+  const char* askAutoUpdate;
+  const char* yes;
+  const char* no;
   const char* checkingLocal;
   const char* install;
   const char* update;
@@ -1749,7 +1794,6 @@ struct RelayStrings {
   const char* prefer;
   const char* preferHint;
   const char* connectToShare;  // printf: PC name
-  const char* subscriptions;
   const char* share;
   const char* shareHint;
   const char* stopSharing;
@@ -1805,7 +1849,6 @@ struct RelayStrings {
   const char* browseFailed;
   const char* sources;
   const char* sourceOptions;
-  const char* closeSources;
   const char* sourceRejected;
   const char* noImports;
   const char* opening;
@@ -1817,8 +1860,9 @@ struct RelayStrings {
 // The app lock (app_lock.h): Settings' group and its row, and the PIN's page.
 struct AppLockStrings {
   const char* group;  // also the PIN's page's title
-  const char* hint;   // what it does, and that it doesn't hide the files
+  const char* hint;   // what it locks
   const char* set;
+  const char* manage;  // with a PIN set: opens its page
   const char* change;
   const char* remove;
   // What the page asks for.
@@ -1830,6 +1874,11 @@ struct AppLockStrings {
   const char* wrong;
   const char* mismatch;
   const char* wait;  // printf: the time left ("0:30")
+  // Its page: all of the app, or the sources below; and the padlock.
+  const char* whole;
+  const char* only;  // also what hides them
+  const char* show;
+  const char* hide;
 };
 
 struct SubtitleSearchStrings {
@@ -1877,6 +1926,18 @@ struct SponsorBlockStrings {
   const char* skipNonMusic;
 };
 
+// The open video's chat on its tablet (chat_tablet.h).
+struct ChatStrings {
+  const char* show;  // the strip's button
+  const char* hide;
+  const char* textSize;  // the strip's button beside it, while chat shows
+  const char* connecting;
+  const char* waiting;  // not connected: tried again soon
+  const char* none;     // there is none to read
+  const char* needed;   // a button that moves or sizes it, while it is hidden
+  const char* empty;    // connected, nothing written yet
+};
+
 // All text shown in VR.
 struct Strings {
   const char* noVideo;
@@ -1891,6 +1952,7 @@ struct Strings {
   const char* skipCredits;
   const char* skipMuted;
   const char* twitchMuted;
+  ChatStrings chat;
   SponsorBlockStrings sponsorBlock;
   const char* skipFloating;
   const char* skipFloatingHint;
@@ -1902,8 +1964,13 @@ struct Strings {
   const char* playbackFailed;
   const char* gpuMemoryWarningTitle;
   const char* gpuMemoryWarningDetail;
+  // In a window on a PC when the app can't start.
+  const char* startOtherCard;
+  const char* startDriver;
   const char* libraryWarningTitle;
   const char* libraryWarningDetail;
+  const char* updateSteamosTitle;
+  const char* updateSteamosDetail;
   const char* discEncrypted;  // instead of playbackFailed: an encrypted Blu-ray disc image
   const char* partialFailed;  // instead of playbackFailed: a partial download
   const char* serverUnreachable;  // ... a link whose server couldn't be reached
@@ -1911,14 +1978,12 @@ struct Strings {
   const char* notVideo;           // ... what arrived isn't a video (a web page, a damaged file)
   const char* photoFailed;    // a photo that can't be read or decoded
   const char* format;
-  const char* projections[7];  // by Projection value
+  const char* projections[8];  // by Projection value
   const char* stereo[3];
-  const char* curved;
   const char* passthrough;
   const char* passthroughHint;
   const char* recenter;
   const char* settings;
-  const char* files;
   const char* back;
   const char* noVideos;
   const char* noSubtitleFiles;
@@ -1929,7 +1994,8 @@ struct Strings {
   const char* on;
   const char* track;
   const char* subtitles3d;
-  const char* subtitles3dHint;
+  const char* subtitlesCurved;
+  const char* subtitlesInPicture;  // why subtitles3d is greyed out
   const char* subtitleFromFile;
   SubtitleSearchStrings subtitleSearch;
   const char* space;
@@ -1946,7 +2012,7 @@ struct Strings {
   const char* saturation;
   const char* zoom;
   const char* reset;
-  const char* projectionShort[7];   // format tiles
+  const char* projectionShort[8];   // format tiles
   const char* stereoShort[3];
   // Tooltips of icon buttons.
   const char* tipDelete;
@@ -2006,7 +2072,6 @@ struct Strings {
   const char* clear;
   const char* noMatches;  // printf format: the search words
   const char* matches;    // printf format: matches, total
-  const char* greenScreen;
   const char* greenScreenHint;
   const char* greenScreenOwnMask;
   const char* passthroughGroup;  // video settings: the group with the mask and the green screen
@@ -2055,6 +2120,8 @@ struct Strings {
   const char* toneLookHint;
   const char* tvGamma;       // global toggle: BT.1886 conversion
   const char* tvGammaHint;
+  const char* deinterlace;   // global toggle: interlaced video without comb lines
+  const char* deinterlaceHint;
   const char* eyeResolution;       // eye image size (video and menus), followed by the factor and pixels
   const char* resolutionOverride;  // printf format: this run's eye image pixels are the command line's
   const char* resolutionLimited;   // printf format: the scale SteamVR or the GPU allowed
@@ -2066,7 +2133,8 @@ struct Strings {
   const char* foveationHint;
   const char* showFoveation;
   const char* showFoveationHint;
-  const char* frameReuse;  // toggle (Frame): frames that would look like the last one are not drawn
+  const char* smoothRooms;
+  const char* frameReuse;  // toggle: frames that would look like the last one are not drawn
   const char* frameReuseHint;
   const char* sharpArea;
   const char* sharpBins[2];
@@ -2112,14 +2180,12 @@ struct Strings {
   const char* letterKeys;  // ... and back to the letters
   const char* hide;
   const char* groupPlayback;
+  const char* showEndTime;
+  const char* endsAt;  // strftime: local time
   const char* resume;  // the setting
   const char* resumeHint;
-  const char* seekPreview;  // the settings' group
-  const char* seekPreviewShow;  // the setting
-  const char* seekPreviewHint;
-  const char* seekPreviewHintFrame;  // under it on the Frame, where it decodes on the CPU
-  const char* seekPreview3d;         // the setting: 3D videos' previews in 3D
-  const char* seekPreview3dHint;
+  const char* seekPreview;
+  const char* seekPreviewHintFrame;
   const char* showPerformance;  // the setting: the performance readout (performance_readout.h)
   const char* showPerformanceHint;
   const char* vibration;  // the setting: controllers buzz on clicks, seeks and grabs
@@ -2143,6 +2209,7 @@ struct Strings {
   const char* perfSoftware;       // mpv's decoder is software
   const char* perfDirect;         // the eyes sample decoded frames (docs/vulkan-renderer.md 11)
   const char* perfMpv;            // ... mpv draws them
+  const char* showHiddenItems;  // hidden files and shares, in every list
   const char* thumbnails;  // the setting
   const char* thumbnailsHint;
   const char* menuDistance;  // how far away the menu opens (Settings::menuDistance)
@@ -2198,7 +2265,6 @@ struct Strings {
   StashWriteBackStrings stashWriteBack;
   FocusStrings focus;
   const char* tipAdvanced;
-  const char* tipSubtitleRaise;
   const char* tipMipmaps;
   const char* tipMipmapsFrame;
   const char* tipSharpen;

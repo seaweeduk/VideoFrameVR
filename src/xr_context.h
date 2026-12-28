@@ -17,6 +17,7 @@
 #include <openxr/openxr.h>
 
 #include <chrono>
+#include <csignal>
 #include <functional>
 #include <future>
 #include <optional>
@@ -27,9 +28,7 @@
 // One eye's swapchain image of this frame, acquired and waited for.
 struct EyeImage {
   VkImage image = VK_NULL_HANDLE;
-  VkImageView view = VK_NULL_HANDLE;
   uint32_t index = 0;  // in the eye's swapchain
-  int width = 0, height = 0;
   VkRect2D area{};  // what is drawn and submitted: the size in use, at the origin
   // Foveated eye images: the density map drawn with (none while foveation
   // is off), and where its sharp area is moved to, in pixels
@@ -68,7 +67,8 @@ class XrContext {
   // Starts OpenXR and makes the Vulkan device with what `gpu` asks for, up to
   // the eye images, which createEyeImages() makes once their size is chosen.
   // Foveation is enabled only if the runtime and the GPU offer all of it.
-  bool init(const GpuRequirements& gpu);
+  // Waits for the headset until `quit` is set, by a signal.
+  bool init(const GpuRequirements& gpu, const volatile std::sig_atomic_t& quit);
   // The Vulkan device and what it was made with.
   const GpuDevice& gpuDevice() const { return gpu_; }
   // The runtime's recommended eye image size (of the first eye).
@@ -166,6 +166,9 @@ class XrContext {
   // after the last one, to draw its eye images before it begins. Returns
   // that display time in seconds, or none if they cannot be drawn ahead.
   std::optional<double> locateAhead();
+  // After locateAhead(): the eyes `periods` further along their motion since
+  // the `previous` refresh, to draw and to submit.
+  void advanceViews(const EyeMatrices* previous, float periods);
   bool drawingAhead() const { return frame_ == Frame::Ahead; }
   // After locateAhead(): gives the images back to the runtime, as the ones
   // the next frame can show (canShowAgain()) if `drawn` (submitted).
@@ -202,9 +205,9 @@ class XrContext {
   // Eye image pixels per degree straight ahead, across or (vertical) up.
   float eyePixelsPerDegree(int i, bool vertical) const;
 
-  // Head pose in the local reference space for the frame begun. Position uses
-  // the current stereo midpoint; orientation prefers VIEW over the eye average.
-  // Each component falls back independently when its preferred source is invalid.
+  // Head pose in the local reference space for the frame begun; false unless
+  // beginFrame() located both eyes. Position is their midpoint; orientation is
+  // VIEW's, or the eyes' average while the runtime has none.
   bool headPose(Vec3& position, Quat& orientation) const;
   // The current frame's predicted display time, in seconds.
   double displayTime() const { return frameState_.predictedDisplayTime * 1e-9; }
@@ -257,8 +260,6 @@ class XrContext {
     std::variant<Released, Acquired, Ready> image;
   };
 
-  // The OpenXR system's name, as the runtime reports it.
-  const std::string& systemName() const { return systemName_; }
   VkExtent2D densityMapSize(int eye) const {
     return appMaps_ ? swapchains_[eye].appMap.pixels.size : swapchains_[eye].densitySize;
   }
@@ -338,7 +339,6 @@ class XrContext {
   // between frames.
   enum class Frame { None, Begun, Located, Ahead };
   Frame frame_ = Frame::None;
-  XrViewStateFlags viewStateFlags_ = 0;  // current locate only, even if partly valid
   bool alphaBlend_ = false, useAlphaBlend_ = false;
   bool headLocked_ = false;
   bool refreshDiagnostic_ = false, refreshExtension_ = false;
@@ -370,7 +370,6 @@ class XrContext {
   };
   std::optional<Making> making_;
   std::vector<std::future<void>> unmaking_;
-  std::string systemName_;
   std::vector<XrViewConfigurationView> configViews_;
   int64_t swapchainFormat_ = 0;
   uint32_t imageLimit_ = 0;  // the GPU's largest image side

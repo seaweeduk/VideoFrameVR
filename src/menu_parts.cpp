@@ -33,14 +33,12 @@ Menu::Impl::Row& Menu::Impl::Row::disable(bool disabled) {
 }
 
 Menu::Impl::Row& Menu::Impl::Row::mark(int value) {
-  for (size_t i = first_; i < end_; ++i)
-    if (menu_->buttons_[i].slider != MenuCommand::None) menu_->buttons_[i].sliderDefault = value;
+  control().sliderDefault = value;
   return *this;
 }
 
 Menu::Impl::Row& Menu::Impl::Row::format(std::function<std::string(int value, bool tick)> text) {
-  for (size_t i = first_; i < end_; ++i)
-    if (menu_->buttons_[i].magnify) menu_->buttons_[i].sliderFormat = text;
+  control().sliderFormat = std::move(text);
   return *this;
 }
 
@@ -104,14 +102,12 @@ Menu::Impl::Row& Menu::Impl::Row::endButton(const Action& action) {
 }
 
 Menu::Impl::Row& Menu::Impl::Row::option(int option) {
-  for (size_t i = first_; i < end_; ++i)
-    if (menu_->buttons_[i].slider != MenuCommand::None) menu_->buttons_[i].sliderOption = option;
+  control().sliderOption = option;
   return *this;
 }
 
 Menu::Impl::Row& Menu::Impl::Row::logarithmic() {
-  for (size_t i = first_; i < end_; ++i)
-    if (menu_->buttons_[i].slider != MenuCommand::None) menu_->buttons_[i].sliderLog = true;
+  control().sliderLog = true;
   return *this;
 }
 
@@ -190,7 +186,7 @@ void Menu::Impl::GroupLayout::widen(double split) {
         if (b.staticText && b.lines == 1) b.w += d;
       } else if (b.stepper == -1) {
         b.x += d;
-      } else if ((b.slider != MenuCommand::None && b.magnify) || std::abs(b.x - from) < 0.5) {
+      } else if (b.slider != MenuCommand::None || std::abs(b.x - from) < 0.5) {
         b.x += d;
         b.w -= d;
         if (b.well) m.placePieces(i);
@@ -380,7 +376,6 @@ void Menu::Impl::addValue(double x, double y, double w, double labelW, double h,
   field.sliderMax = hi;
   field.sliderStep = step;
   field.sliderText = text;
-  field.magnify = true;
   field.action = [] { return MenuCommand{}; };  // clickable; click() reads the slider
   buttons_.push_back(field);
 }
@@ -621,7 +616,9 @@ void Menu::Impl::PageLayout::pageSwitch(const std::string& label, bool on,
   switches_.push_back({label, tooltip, on, std::move(action)});
 }
 
-// The header row: the title, the sections' well, what the page is about,
+void Menu::Impl::PageLayout::back(std::function<MenuCommand()> action) { back_ = std::move(action); }
+
+// The header row: Back, the title, the sections' well, what the page is about,
 // and its switches from the right end.
 void Menu::Impl::PageLayout::header() {
   headed_ = true;
@@ -631,6 +628,12 @@ void Menu::Impl::PageLayout::header() {
   const double top = m.pageTop_ + kPageT;
   head.title = title_;
   head.titleX = kPageL + kit::kSpace;
+  if (back_) {
+    Button& b = m.addRound(Icon::ChevronLeft, m.text().back, std::move(back_), kPageL, top, h);
+    b.panel = kBrowser;
+    b.bare = true;
+    head.titleX += h;
+  }
   double x = head.titleX + m.textWidth(title_, kit::kTitleSize, true) + gap;
   if (sections_ && !sections_->names.empty()) {
     const Sections& sections = *sections_;

@@ -1,0 +1,74 @@
+# Desktop only, after mpv-mvc.patch.
+--- a/filters/f_decoder_wrapper.h
++++ b/filters/f_decoder_wrapper.h
+@@ -86,2 +86,3 @@
+     VDCTRL_GET_MVC,
++    VDCTRL_NEXT_MVC_CLIP, // mp_codec_params * after draining and resetting
+ };
+--- a/filters/f_decoder_wrapper.c
++++ b/filters/f_decoder_wrapper.c
+@@ -1153,5 +1153,14 @@
+             if (p->codec != new_segment->codec) {
++                struct mp_codec_params *prev = p->codec;
+                 p->codec = new_segment->codec;
+-                if (!decoder_wrapper_reinit(&p->public))
++                if (p->codec->mvc && p->decoder->control &&
++                    p->decoder->control(p->decoder->f, VDCTRL_NEXT_MVC_CLIP,
++                                        p->codec) == CONTROL_TRUE) {
++                    p->codec->decoder = talloc_strdup(p->codec, prev->decoder);
++                    p->codec->decoder_desc = talloc_strdup(p->codec, prev->decoder_desc);
++                    p->has_broken_packet_pts = -10;
++                    update_cached_values(p);
++                } else if (!decoder_wrapper_reinit(&p->public)) {
+                     mp_filter_internal_mark_failed(p->decf);
++                }
+             }
+--- a/video/decode/vd_lavc.c
++++ b/video/decode/vd_lavc.c
+@@ -233,2 +233,3 @@
+     struct vd_mvc *mvc;
++    AVBufferRef *mvc_device; // only during reinit at a clip boundary
+     bool mvc_2d;        // an MVC stream played as its base view
+@@ -484,2 +485,6 @@
+     if (hwdec->copying) {
++        if (ctx->mvc_device && !strcmp(hwdec->name, "h264-nvdec-copy")) {
++            MP_VERBOSE(vd, "Keeping the CUDA device for the next MVC clip.\n");
++            return av_buffer_ref(ctx->mvc_device);
++        }
+         const struct hwcontext_fns *fns =
+@@ -1582,3 +1587,29 @@
++// Each clip needs its own reference pictures and decoder surfaces. Only
++// the CUDA device is independent of the stream's parameter sets.
++static bool next_mvc_clip(struct mp_filter *vd, struct mp_codec_params *next)
++{
++    vd_ffmpeg_ctx *ctx = vd->priv;
++    if (!ctx->codec->mvc || !ctx->mvc || !vd_mvc_by_params(next) ||
++        !ctx->hwdec_dev || strcmp(ctx->hwdec.name, "h264-nvdec-copy") ||
++        !ctx->hwdec_notified || ctx->hwdec_failed || ctx->hwdec_fail_count ||
++        ctx->force_eof)
++        return false;
++
++    ctx->codec = next;
++    mvc_start(vd, false);
++    if (!ctx->mvc)
++        return false;
++
++    ctx->mvc_device = ctx->hwdec_dev;
++    ctx->hwdec_dev = NULL;
++    reinit(vd);
++    av_buffer_unref(&ctx->mvc_device);
++    if (!ctx->avctx)
++        return false;
++    next->codec_desc = ctx->avctx->codec_descriptor->long_name;
++    return true;
++}
++
+ static int control(struct mp_filter *vd, enum dec_ctrl cmd, void *arg)
+ {
+     vd_ffmpeg_ctx *ctx = vd->priv;
+@@ -1617,3 +1648,5 @@
+         return CONTROL_TRUE;
++    case VDCTRL_NEXT_MVC_CLIP:
++        return next_mvc_clip(vd, arg) ? CONTROL_TRUE : CONTROL_FALSE;
+     case VDCTRL_GET_MVC:
+         if (!ctx->mvc && !ctx->mvc_2d)

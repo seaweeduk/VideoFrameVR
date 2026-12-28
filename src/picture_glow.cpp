@@ -191,21 +191,21 @@ void PictureGlow::down(VkCommandBuffer cmd, int glow, uint32_t level) {
   vkCmdEndRenderPass(cmd);
 }
 
-void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now) {
+void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now, double shownSince) {
   VkCommandBuffer cmd = slot.cmd;
   vkCmdEndRenderPass(cmd);
   imageBarrier(cmd, captureImage_.image, 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                VK_ACCESS_SHADER_READ_BIT);
-  readback_.copy(slot, captureImage_.image, 0);
+  readback_.copy(slot, captureImage_.image);
   progress_.capturedAt = now;
   // Between a baked room and Afterglow, seed the glow from the new capture
   // even if paused, rather than blending from the other's.
   if (progress_.size != readback_.size() || progress_.glow == Glow::Dark) {
     progress_.size = readback_.size();
     progress_.glow = Glow::Captured;
-    progress_.litAt = now;
+    progress_.litAt = shownSince;
   } else if (progress_.glow == Glow::Settled) {
     // Easing from here: its clock starts at this capture, not at the step
     // that settled the glow, however long ago that was.

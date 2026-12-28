@@ -1,21 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0e1a36"/>
-      <stop offset="1" stop-color="#1b3656"/>
+    <linearGradient id="sky">
+      <stop stop-color="#102f99"/>
+      <stop offset=".52" stop-color="#080f30"/>
+      <stop offset="1" stop-color="#046373"/>
     </linearGradient>
-    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.08"/>
-      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#050b27" stop-opacity=".85"/>
+      <stop offset=".7" stop-color="#050b27" stop-opacity="0"/>
     </linearGradient>
+    <radialGradient id="blue" gradientUnits="userSpaceOnUse" cx="-40" cy="410" r="305">
+      <stop offset=".48" stop-color="#12318c"/>
+      <stop offset=".71" stop-color="#265cff"/>
+      <stop offset=".718" stop-color="#75caff"/>
+      <stop offset=".727" stop-color="#2368fe"/>
+      <stop offset=".765" stop-color="#318bff"/>
+      <stop offset=".77" stop-color="#b1ebff"/>
+      <stop offset=".775" stop-color="#2671ff"/>
+      <stop offset=".86" stop-color="#1553ff" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#174dff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="teal" gradientUnits="userSpaceOnUse" cx="262" cy="527" r="400">
+      <stop offset=".67" stop-color="#042233"/>
+      <stop offset=".778" stop-color="#0b9996"/>
+      <stop offset=".7825" stop-color="#69e5e0"/>
+      <stop offset=".787" stop-color="#04979b"/>
+      <stop offset=".82" stop-color="#0bd9cc"/>
+      <stop offset=".825" stop-color="#bafff8"/>
+      <stop offset=".83" stop-color="#0cd4d4"/>
+      <stop offset=".875" stop-color="#00c9cd" stop-opacity=".33"/>
+      <stop offset="1" stop-color="#00c9cd" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#sky)"/>
-  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#sheen)"/>
-  <!-- left and right eye; their overlap is the 3D view -->
-  <circle cx="106" cy="128" r="72" fill="#3d7fe0"/>
-  <circle cx="150" cy="128" r="72" fill="#2fc48c"/>
-  <path d="M128 59.44 A72 72 0 0 1 128 196.56 A72 72 0 0 1 128 59.44 Z"
-        fill="#c9fbe9"/>
-  <path d="M118 108 L118 148 L150 128 Z" fill="#12244a"
-        stroke="#12244a" stroke-width="10" stroke-linejoin="round"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#night)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#blue)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#teal)"/>
+  <g transform="translate(128 116) scale(.95745) translate(-128 -128)">
+    <circle cx="106" cy="128" r="72" fill="#3d7fe0"/>
+    <circle cx="150" cy="128" r="72" fill="#2fc48c"/>
+    <path d="M128 59.44 A72 72 0 0 1 128 196.56 A72 72 0 0 1 128 59.44 Z" fill="#c9fbe9"/>
+    <path d="M118 108 L118 148 L150 128 Z" fill="#12244a"
+          stroke="#12244a" stroke-width="10" stroke-linejoin="round"/>
+  </g>
 </svg>

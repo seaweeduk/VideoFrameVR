@@ -5,6 +5,7 @@
 
 #include "file_util.h"
 #include "location.h"
+#include "stash_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -20,15 +21,20 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// Folded text, with ASCII punctuation as spaces, so "leal"
-// finds "Veronica_Leal" and "try not" finds "Try-Not-To".
+// Folded without accents, with ASCII punctuation as spaces, so "cafe"
+// finds "Paris_Café" and "new york" finds "New-York".
 std::string searchable(const std::string& text) {
-  std::string s = text;
+  std::string s = searchFold(text);
   for (char& c : s) {
     const auto u = static_cast<unsigned char>(c);
     if (u < 0x80 && !std::isalnum(u)) c = ' ';
   }
   return s;
+}
+
+// Files without their extension: "mp4" is not part of what you look for.
+std::string searchNameOf(const FolderListing::Entry& entry) {
+  return searchable(entry.directory ? entry.name : fs::path(entry.name).stem().string());
 }
 
 // What read() finds, in order.
@@ -55,11 +61,13 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
     status = remote::list(dir, remote);
     if (status != remote::Status::Ok) return {};
     for (const auto& item : remote) {
-      if (item.name.empty() || (item.name[0] == '.' && !item.folder)) continue;
+      if (item.name.empty() || (!item.folder && macSidecar(item.name))) continue;
       if (item.folder || (subtitles ? isSubtitleFile(item.name)
                                     : isVideoFile(item.name) || isPhotoFile(item.name) ||
-                                          isListedPartial(dir + "/" + item.name)))
+                                          isListedPartial(dir + "/" + item.name))) {
         entries.push_back({item.name, dir + "/" + item.name, item.folder, item.modified, item.size});
+        entries.back().hidden = item.hidden || (!item.folder && dotName(item.name));
+      }
     }
   } else for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
     const auto& item = *it;
@@ -67,9 +75,7 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
     if (name.empty()) continue;
     std::error_code typeError;
     const bool directory = item.is_directory(typeError);
-    // Hidden folders are listed so dot-prefixed libraries stay reachable;
-    // hidden files stay out of the list.
-    if (name[0] == '.' && !directory) continue;
+    if (!directory && macSidecar(name)) continue;
     if (directory) {
       Entry entry{name, item.path().string(), true};
       // A folder is as new as the newest thing in it (its own date if empty),
@@ -81,6 +87,7 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
           entry.modified = std::max(entry.modified, modified(*inside));
         if (entry.modified == 0) entry.modified = modified(item);
       }
+      if (item.is_symlink(typeError)) entry.target = withoutLinks(entry.path);
       entries.push_back(std::move(entry));
     } else {
       if (importing) {
@@ -92,6 +99,7 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
         continue;
       }
       Entry entry{name, item.path().string(), false};
+      entry.hidden = dotName(name);
       if (byDate) {
         entry.modified = modified(item);
       } else if (order == Order::Largest || order == Order::Smallest) {
@@ -109,9 +117,8 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
   }
   status = remote::Status::Ok;
   for (Entry& entry : entries) {
-    const std::string folded = foldFileName(entry.name);
-    entry.nameKey = fileNameSortKey(folded);
-    entry.searchName = searchable(entry.directory ? folded : fs::path(folded).stem().string());
+    entry.nameKey = fileNameSortKey(foldFileName(entry.name));
+    entry.searchName = searchNameOf(entry);
   }
   // Folders first, then the files, each in the chosen order (folders by
   // name when sorting by size).
@@ -160,14 +167,17 @@ struct FolderListing::Pending {
   Progress progress = Progress::Listing;
   bool unavailable = false;
   remote::Status status = remote::Status::Ok;
-  std::string directory;
+  std::string directory, target;
   std::vector<Entry> entries;
   std::vector<Entry> details;
 };
 
 void FolderListing::read(const std::string& dir, Kind kind, Order order,
                          const std::vector<std::string>& fallbacks, const std::vector<std::string>& extensions) {
-  if (dir != directory_) entries_.clear();
+  if (dir != directory_) {
+    entries_.clear();
+    target_.clear();
+  }
   directory_ = dir;
   // On its own thread, which keeps running if the browser moves on (a newer
   // read replaces this one; the old result is dropped).
@@ -191,9 +201,11 @@ void FolderListing::read(const std::string& dir, Kind kind, Order order,
       folder = parent;
     }
     std::vector<Entry> details = entries;
+    std::string target = withoutLinks(folder);
     {
       std::lock_guard<std::mutex> lock(job->mutex);
       job->directory = folder;
+      job->target = std::move(target);
       job->entries = std::move(entries);
       job->unavailable = status != remote::Status::Ok;
       job->status = remote::isRemote(folder) ? status : remote::Status::Ok;
@@ -222,11 +234,12 @@ bool FolderListing::poll() {
     }
     if (stage_ != Stage::Listed) {
       directory_ = job->directory;
+      target_ = job->target;
       entries_ = std::move(job->entries);
       stage_ = Stage::Listed;
       unavailable_ = job->unavailable;
       status_ = job->status;
-      return true;
+      if (job->progress != Pending::Progress::Detailed) return true;
     }
     if (job->progress != Pending::Progress::Detailed) return false;
     entries_ = std::move(job->details);  // the same entries in the same order
@@ -266,11 +279,13 @@ void FolderListing::arrange(const std::vector<size_t>& order) {
 
 bool FolderListing::matches(const Entry& entry, const std::string& query) {
   if (query.empty()) return true;
-  // Files without their extension: "mp4" is not part of what you look for.
-  const std::string haystack = entry.searchName.empty()
-      ? searchable(foldFileName(entry.directory ? entry.name : fs::path(entry.name).stem().string()))
-      : entry.searchName;
-  const std::string words = searchable(foldFileName(query));
+  const std::string haystack = entry.searchName.empty() ? searchNameOf(entry) : entry.searchName;
+  // Every name of a list is asked for the same words.
+  thread_local std::string asked, words;
+  if (asked != query) {
+    asked = query;
+    words = searchable(query);
+  }
   size_t start = 0;
   while ((start = words.find_first_not_of(' ', start)) != std::string::npos) {
     const size_t end = std::min(words.find(' ', start), words.size());

@@ -125,12 +125,14 @@ struct Menu::Impl::RelayPages {
   static void follow(Impl& m);
   static void report(Impl& m);
   static std::string named(const char* sentence, const std::string& name);
-  static MenuCommand navigate(Action type, uint64_t visit, std::string id = {});
+  static MenuCommand navigate(Action type, uint64_t visit, std::string id = {}, std::string option = {});
   struct Tools;
   static MenuCommand editSearch(Impl& m, bool clear = false);
   static void layoutTools(Impl& m, const relay::BrowseView& view);
   static Icon formatIcon(const std::string& id);
-  static std::string formatName(const relay::BrowseView& view, const std::string& id);
+  static std::string choiceName(const Impl& m, const relay::BrowseView& view, std::string_view list,
+                                const relay::Choice& choice);
+  static std::string formatName(const Impl& m, const relay::BrowseView& view, const std::string& id);
   static std::string resultCount(const Impl& m, const relay::BrowseView& view);
   static void layoutTail(Impl& m, const relay::BrowseView& view, double y);
   static void layoutEmptySearch(Impl& m, const relay::BrowseView& view);

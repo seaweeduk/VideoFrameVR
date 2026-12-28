@@ -20,24 +20,46 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 
-# Runs from the Exec line: unpack the helper and start the install dialogs.
-BOOTSTRAP = '''\
-import base64, hashlib, json, os, subprocess, sys, tempfile
-path = sys.argv[1]
-lines = [line for line in open(path) if line[:2] in ("#@", "#H")]
-metadata = json.loads(lines[0][2:])
-helper = b"".join(base64.b64decode(line[2:]) for line in lines[1:])
-if hashlib.sha256(helper).hexdigest() != metadata["helper_sha256"]:
-    sys.exit(subprocess.call(["zenity", "--error", "--title", "VideoFrameVR",
-                              "--text", "The installer file is damaged. Download it again."]))
-with tempfile.TemporaryDirectory() as temporary:
-    pyz = os.path.join(temporary, "helper.pyz")
-    with open(pyz, "wb") as output:
-        output.write(helper)
-    sys.exit(subprocess.call([sys.executable, pyz, "gui", path]))
+# Runs from the Exec line, after windows.py: unpack the helper and start the install
+# dialogs. The helper ends with 0 once the person has seen the outcome. Whatever else
+# happens to it is told here, so opening the file never ends without a window.
+BOOTSTRAP = (HERE / "windows.py").read_text() + '''
+import sys
+
+def start(path):
+    import base64, hashlib, json
+    helper = b""
+    with open(path, "rb") as source:
+        for line in source:
+            if line.startswith(b"#@"):
+                metadata = json.loads(line[2:])
+            elif line.startswith(b"#H"):
+                helper += base64.b64decode(line[2:])
+            elif line.startswith(b"#A"):
+                break
+    if hashlib.sha256(helper).hexdigest() != metadata["helper_sha256"]:
+        raise ValueError("Damaged helper")
+    # In memory, so that it also starts when there is no room for temporary files.
+    with open(os.memfd_create("helper.pyz"), "wb") as pyz:
+        pyz.write(helper)
+        pyz.flush()
+        return subprocess.call([sys.executable, "-I", f"/proc/self/fd/{pyz.fileno()}", "gui", path],
+                               pass_fds=[pyz.fileno()])
+
+try:
+    failed = start(sys.argv[1]) and "The installer stopped before it finished. Open it again."
+except OSError as error:
+    failed = f"The installer can't start: {error.strerror}."
+except Exception:
+    failed = "The installer file is damaged. Download it again."
+if failed:
+    message(failed, error=True)
+    sys.exit(1)
 '''
 
-EXEC = "python3 -c \"import sys;exec(''.join(l[2:] for l in open(sys.argv[1]) if l[:2]=='#>'))\" %k"
+# Reads the bootstrap only, not the whole file. -I: no Python files or settings of the person's own.
+EXEC = ("python3 -I -c \"import sys;exec(b''.join(l[2:] for l in open(sys.argv[1],'rb').readlines(65536)"
+        " if l[:2]==b'#>'))\" %k")
 
 
 def encoded(data, prefix):
@@ -53,7 +75,8 @@ def main():
     args = parser.parse_args()
     config = json.loads((HERE / "config.json").read_text())
     with tarfile.open(args.archive) as tar:
-        member = next(m for m in tar if m.name.count("/") == 1 and m.name.endswith("/RELEASE.json"))
+        members = tar.getmembers()
+        member = next(m for m in members if m.name.count("/") == 1 and m.name.endswith("/RELEASE.json"))
         release = json.load(tar.extractfile(member))
     if release["app_id"] != config["app_id"] or release["channel"] != "github":
         parser.error("The archive is not a GitHub release of " + config["app_name"])
@@ -63,6 +86,7 @@ def main():
     with zipfile.ZipFile(helper, "w", zipfile.ZIP_DEFLATED) as package:
         package.writestr("__main__.py", "import installer\ninstaller.main()\n")
         package.write(HERE / "installer.py", "installer.py")
+        package.write(HERE / "windows.py", "windows.py")
         package.write(HERE / "delta.py", "delta.py")
         package.write(HERE / "config.json", "config.json")
         package.write(HERE / "steam_client.py", "steam_client.py")
@@ -75,7 +99,8 @@ def main():
                 "architecture": release["architecture"],
                 "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "helper_sha256": hashlib.sha256(helper).hexdigest(),
-                "archive_sha256": hashlib.sha256(archive).hexdigest(), "archive_size": len(archive)}
+                "archive_sha256": hashlib.sha256(archive).hexdigest(), "archive_size": len(archive),
+                "installed_size": sum(m.size for m in members)}
 
     name = config["app_name"]
     output = (args.output or args.archive.parent) / f"Install-{name}-{release['version']}-{release['architecture']}.desktop"

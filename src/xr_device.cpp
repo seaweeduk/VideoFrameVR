@@ -412,6 +412,9 @@ bool DeviceBuilder::makeDevice() {
   enabled.samplerAnisotropy = supported.features.samplerAnisotropy;
   caps.samplerAnisotropy = enabled.samplerAnisotropy == VK_TRUE;
   caps.maxAnisotropy = caps.samplerAnisotropy ? props.limits.maxSamplerAnisotropy : 1.0f;
+  enabled.textureCompressionBC = supported.features.textureCompressionBC;
+  caps.blockCompression = enabled.textureCompressionBC == VK_TRUE;
+  if (!caps.blockCompression) std::fprintf(stderr, "Vulkan: no BC7 textures, so no 3D environments\n");
 
   const float priority = 1.0f;
   VkDeviceQueueCreateInfo queueInfo{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};

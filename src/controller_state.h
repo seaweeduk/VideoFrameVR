@@ -13,7 +13,9 @@ struct HandState {
   bool poseValid = false;
   Vec3 aimPosition;      // pointing ray origin, local space
   Quat aimOrientation;   // the ray points along -Z of this orientation
-  Vec3 pointDir = {0.0f, 0.0f, -1.0f};  // that ray's direction steadied (PointerFilter)
+  Vec3 steadyPosition;     // both steadied (PointerFilter), for what the hand holds
+  Quat steadyOrientation;
+  Vec3 pointDir = {0.0f, 0.0f, -1.0f};  // where the ray points, steadied
   bool select = false;          // trigger held (ControlInput: or a button that chooses)
   bool selectPressed = false;   // ... went down this frame
   bool grip = false;            // grip button held
@@ -27,8 +29,9 @@ struct HandState {
 
 struct ControllerState {
   // The app has input focus (not Steam's dashboard or other system UI).
-  // Without it, or until every button and stick is let go after it comes
-  // back, the hands press nothing; without it, they have no pose either.
+  // Without it the hands press nothing and have no pose; after it comes back,
+  // each presses nothing until all its buttons are let go, nor does its stick
+  // do anything until it is.
   bool focused = false;
   // Each time it was lost: what was held before is never let go here, even
   // where no frame saw it lost (none drawn meanwhile).

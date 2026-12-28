@@ -30,7 +30,9 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
        m.layoutSettings();
        m.scrollGroups(first);
      },
-     nullptr, leaveSettings, nullptr, nullptr, nullptr, &StashPages::kText},
+     nullptr, leaveSettings, updateEnvironmentPictures, nullptr, nullptr, &StashPages::kText},
+    {Page::Environments, PageKind::kList | PageKind::kKept, [](Impl& m) { m.layoutEnvironments(); },
+     nullptr, nullptr, updateEnvironmentPictures, nullptr, nullptr},
     {Page::VideoSettings, PageKind::kGrouped, [](Impl& m) { m.layoutVideoSettings(); }, nullptr, nullptr,
      [](Impl& m, const MenuView& view) { m.updateVideoSettings(view); }, nullptr,
      [](Impl& m, bool advanced) { return m.videoSettingsBottom(advanced, false); }},
@@ -104,18 +106,15 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
      [](Impl& m, cairo_t* cr) { m.drawInfo(cr); },
      [](Impl& m) { m.leaveInfo(); },
      [](Impl& m, const MenuView& view) { m.updateInfo(view); }, nullptr, nullptr, &StashPages::kText},
-    {Page::Pin, PageKind::kGrouped, [](Impl& m) { m.layoutPinPage(); }, nullptr,
-     [](Impl& m) {
-       // Settings' steps are left with the page; locked, it stays.
-       m.pinPad_.typed.clear();
-       using Ask = AppLockView::Ask;
-       if (m.view_.appLock.ask != Ask::Nothing && m.view_.appLock.ask != Ask::Unlock)
-         m.queueCommand({MenuCommand::CancelPin});
-     },
+    {Page::Pin, 0, [](Impl& m) { m.layoutPinPage(); },
+     [](Impl& m, cairo_t* cr) { m.drawPinHeading(cr); },
+     [](Impl& m) { m.leaveLockPage(); },
      [](Impl& m, const MenuView& view) {
        if (view.appLockWait != m.view_.appLockWait) m.dirty_ = true;  // its countdown, a second at a time
      },
-     nullptr, [](Impl& m, bool) { return m.pinPageBottom(); }},
+     nullptr, nullptr},
+    {Page::AppLock, PageKind::kList, [](Impl& m) { m.layoutAppLockPage(); }, nullptr,
+     [](Impl& m) { m.leaveLockPage(); }, nullptr, nullptr, nullptr},
     {Page::Relay, PageKind::kList | PageKind::kPictures | PageKind::kKept, RelayPages::layout,
      RelayPages::drawHeading, RelayPages::leave, RelayPages::update, RelayPages::showAgain,
      nullptr, &RelayPages::kText, &RelayPages::kPictures, Page::Files},
@@ -242,7 +241,7 @@ void Menu::Impl::layoutDialog() {
   }
   const bool narrow = dialog_ == Dialog::ConfirmQuit || dialog_ == Dialog::Error ||
                       dialog_ == Dialog::Deleted || dialog_ == Dialog::GpuMemoryWarning ||
-                      dialog_ == Dialog::Opening;
+                      dialog_ == Dialog::Opening || dialog_ == Dialog::UpdateSteamos;
   DialogLayout dialog(*this, narrow ? DialogLayout::kNarrow : DialogLayout::kWide);
   if (dialog_ == Dialog::SaveTo || dialog_ == Dialog::NoRoom || dialog_ == Dialog::RemoveDownload) {
     layoutOfflineDialog(dialog);
@@ -253,6 +252,14 @@ void Menu::Impl::layoutDialog() {
     dialog.button(textButton(t.cancel, Icon::None, command(MenuCommand::CancelOpen)));
   } else if (dialog_ == Dialog::Update) {
     layoutUpdateDialog(dialog);
+  } else if (dialog_ == Dialog::RelayUpdates) {
+    dialog.title(t.relay.askAutoUpdate, Icon::None, close);
+    dialog.line(stashPrinted(t.relay.staged, view_.relayStatus.install.installed));
+    dialog.button(textButton(t.relay.no, Icon::None, close));
+    dialog.button(textButton(t.relay.yes, Icon::None, [this] {
+      closeDialog();
+      return MenuCommand{MenuCommand::ToggleRelayUpdates};
+    }, true));
   } else if (dialog_ == Dialog::Diagnostics || dialog_ == Dialog::DiagnosticsWithRelay) {
     const DiagnosticsStrings& d = t.diagnostics;
     const bool relay = dialog_ == Dialog::DiagnosticsWithRelay;
@@ -296,6 +303,10 @@ void Menu::Impl::layoutDialog() {
   } else if (dialog_ == Dialog::LibraryWarning) {
     dialog.title(t.libraryWarningTitle, Icon::Warning);
     dialog.line(t.libraryWarningDetail, DialogLayout::Ink::Dim, 5);
+    dialog.button(textButton(t.ok, Icon::None, close, true));
+  } else if (dialog_ == Dialog::UpdateSteamos) {
+    dialog.title(t.updateSteamosTitle, Icon::Warning);
+    dialog.line(t.updateSteamosDetail, DialogLayout::Ink::Dim, 2);
     dialog.button(textButton(t.ok, Icon::None, close, true));
   } else if (dialog_ == Dialog::GpuMemoryWarning) {
     dialog.title(t.gpuMemoryWarningTitle, Icon::Warning);
@@ -441,6 +452,7 @@ void Menu::Impl::layoutPage(bool browser) {
   layoutMain();
   if (browser) {
     if (page_ != Page::Main) layoutBrowser();
+    if (!settingsShown() || settingsPages_.section != SettingsSection::General) settingsPages_.cards = {};
   } else {
     const int hovered = hovered_, tooltip = tooltip_;
     for (size_t i = 0; i < old.size(); ++i) {
@@ -485,7 +497,7 @@ void Menu::Impl::layoutBrowser() {
     scrollGroups(first);
     return;
   }
-  if (page_ != Page::Sidebar) layoutNavigation(navSources());
+  if (page_ != Page::Sidebar && !pinPageShown()) layoutNavigation(navSources());
   pageKind().layout(*this);
 }
 
@@ -530,17 +542,19 @@ void Menu::Impl::openPlace(const std::string& path) {
 // Looks for the navigation's places again (on a worker thread).
 void Menu::Impl::refreshPlaces() {
   const Strings& t = text();
-  navigation_.places.refresh({}, {t.placeHome, t.placeVideos, t.placeFileSystem, t.drives.card,
+  navigation_.places.refresh({t.placeHome, t.placeVideos, t.placeFileSystem, t.drives.card,
                        t.drives.usbDrive, t.drives.drive});
 }
 
 void Menu::Impl::pinsChanged() {
-  std::vector<std::string> pins;
-  for (const Places::Place& place : navigation_.places.places())
-    if (place.pinned) pins.push_back(place.path);
-  if (!index_ || pins == indexPins_) return;
-  indexPins_ = pins;
-  index_->setPins(pins);
+  std::vector<std::string> pins, absent;
+  for (const Places::Place& place : navigation_.places.places()) {
+    if (!place.pinned) continue;
+    pins.push_back(place.path);
+    if (!place.available) absent.push_back(place.path);
+  }
+  if (index_ && index_->setPins(pins, absent) && page_ == Page::Library && placeLibraryItems())
+    sortLibrary();
 }
 
 void Menu::Impl::drivesChanged(const std::vector<std::string>& removed) {

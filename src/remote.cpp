@@ -7,6 +7,7 @@
 #include "file_util.h"
 #include "remote_connection.h"
 #include "run_log.h"
+#include "stream_health.h"
 #include "app_dirs.h"
 
 #include <mpv/stream_cb.h>
@@ -351,7 +352,7 @@ int64_t File::read(uint64_t offset, void* out, uint64_t count) {
 namespace {
 // The next bytes of a stream's window; -1 once it failed or was cancelled.
 // A growing one's end waits for more (Stream::growing).
-int64_t readStream(Connection& c, Stream& s, void* out, uint64_t count) {
+int64_t readStream(Connection& c, Stream& s, void* out, uint64_t count, StreamHealth* health = nullptr) {
   std::unique_lock lock(s.mutex);
   auto askAt = Clock::now();
   bool askedOnce = false;
@@ -384,6 +385,7 @@ int64_t readStream(Connection& c, Stream& s, void* out, uint64_t count) {
       if (s.wantsBlocks(s.handle.length)) c.notify();  // the worker has a block to ask for
       return n;
     }
+    if (health) health->reconnecting = s.lostSince.has_value();
     s.cv.wait_for(lock, std::chrono::milliseconds(50));
   }
   return -1;
@@ -393,7 +395,9 @@ int64_t readStream(Connection& c, Stream& s, void* out, uint64_t count) {
 Status openStream(Connection& c, const std::shared_ptr<Stream>& stream, bool priority) {
   return c.call([&] {
     const Status status = c.backend().open(stream->locator, stream->handle);
-    if (status == Status::Ok) c.streams.push_back(stream);
+    // Playback's first: Connection::fill() goes by it.
+    if (status == Status::Ok)
+      c.streams.insert(stream->playback ? c.streams.begin() : c.streams.end(), stream);
     return status;
   }, priority);
 }
@@ -413,16 +417,11 @@ std::unique_ptr<Reader> Reader::open(const std::string& locator, uint64_t offset
   p.connection = connection(root(locator));
   auto& s = *p.stream;
   s.locator = locator;
-  s.background = true;
   s.position = offset;
   status = openStream(*p.connection, p.stream, false);
   return status == Status::Ok ? std::move(reader) : nullptr;
 }
 Reader::~Reader() { cancel(); }
-uint64_t Reader::size() const {
-  std::lock_guard lock(impl_->stream->mutex);
-  return impl_->stream->handle.length;
-}
 int64_t Reader::read(void* out, uint64_t count) {
   return readStream(*impl_->connection, *impl_->stream, out, count);
 }
@@ -440,11 +439,11 @@ struct MpvStream {
   std::unique_ptr<File> file;  // preview: one background positional read, no read-ahead
   uint64_t position = 0;
   std::atomic<bool> cancelled{false};
-  std::atomic<bool>* failed = nullptr;
+  StreamHealth* health = nullptr;
 };
 }  // namespace
 
-bool openMpvStream(const std::string& locator, bool background, std::atomic<bool>* failed,
+bool openMpvStream(const std::string& locator, bool background, StreamHealth* health,
                    mpv_stream_cb_info* info) {
   if (!isRemote(locator)) return false;
   auto p = std::make_unique<MpvStream>();
@@ -454,10 +453,11 @@ bool openMpvStream(const std::string& locator, bool background, std::atomic<bool
     p->file = File::open(locator, status);
     if (!p->file) return false;
   } else {
-    p->failed = failed;
-    if (p->failed) *p->failed = false;
+    p->health = health;
+    if (health) health->failed = false;
     p->stream = std::make_shared<Stream>();
     p->stream->locator = locator;
+    p->stream->playback = true;
     p->stream->growing = isPartialDownload(locator);
     if (openStream(*p->connection, p->stream, true) != Status::Ok) return false;
   }
@@ -474,8 +474,11 @@ bool openMpvStream(const std::string& locator, bool background, std::atomic<bool
     // FFmpeg can ask for its whole grown buffer (15 MB) at a time; on a file
     // whose audio is stored apart from its video it then takes one packet and
     // jumps away, so a read is cut to mpv's own buffer size.
-    const int64_t n = readStream(*p.connection, s, out, std::min<uint64_t>(count, 128 * 1024));
-    if (n < 0 && s.ended() && !s.cancelled && p.failed) *p.failed = true;
+    const int64_t n = readStream(*p.connection, s, out, std::min<uint64_t>(count, 128 * 1024), p.health);
+    if (p.health) {
+      p.health->reconnecting = false;
+      if (n < 0 && s.ended() && !s.cancelled) p.health->failed = true;
+    }
     return n;
   };
   info->seek_fn = [](void* cookie, int64_t offset) -> int64_t {
@@ -520,16 +523,16 @@ int openMpv(void* data, char* uri, mpv_stream_cb_info* info) {
   if (colon == std::string::npos || colon < 4) return MPV_ERROR_LOADING_FAILED;
   const std::string locator = url.substr(0, colon - 4) + url.substr(colon);
   const bool background = data == &backgroundReader;
-  return openMpvStream(locator, background, background ? nullptr : static_cast<std::atomic<bool>*>(data), info)
+  return openMpvStream(locator, background, background ? nullptr : static_cast<StreamHealth*>(data), info)
              ? 0 : MPV_ERROR_LOADING_FAILED;
 }
 }  // namespace
 
-void addTo(mpv_handle* mpv, bool background, std::atomic<bool>* failed) {
-  relay::addMedia(mpv);
+void addTo(mpv_handle* mpv, bool background, StreamHealth* health) {
+  relay::addMedia(mpv, background ? nullptr : health);
   for (std::string_view s : kSchemes) {
     mpv_stream_cb_add_ro(mpv, (std::string(s) + "file").c_str(),
-                         background ? static_cast<void*>(&backgroundReader) : failed, openMpv);
+                         background ? static_cast<void*>(&backgroundReader) : health, openMpv);
     mpv_stream_cb_add_ro(mpv, (std::string(s) + "read").c_str(), &backgroundReader, openMpv);
   }
 }

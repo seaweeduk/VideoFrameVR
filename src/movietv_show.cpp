@@ -80,10 +80,11 @@ void MovieTvShow::refresh(const MovieTvUpdate& update) {
   if (show.id != title.item.id) {
     // A grouped episode can have a different parent. Refresh only its
     // exact row, never this show's header or suggestion from that parent.
-    if (update.show) {
+    if (update.item.type == Type::Episode) {
       episodes_.refresh(update.item);
       const auto* current = episodes_.at(fallback_);
-      if (current && current->id == update.item.id) fallback_ = suggested(episodes_);
+      if (update.item.showId == title.item.id || (current && current->id == update.item.id))
+        fallback_ = suggested(episodes_);
     }
     return;
   }

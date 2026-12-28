@@ -3,6 +3,7 @@
 
 #include "stash_write_back.h"
 
+#include "library.h"
 #include "media_client.h"
 #include "stash_outbox.h"
 #include "stash_store.h"
@@ -187,7 +188,7 @@ bool deliverWaiting(MediaClient& client, StashOutbox& outbox, int& sentRatings, 
 // than were sent at it) are left out, as delivery would. A server without
 // play times: one play of a scene it doesn't have as watched.
 bool makePlan(MediaClient& client, StashOutbox& outbox,
-              const std::vector<StashLibraryEntry>& library, StashSendPlan& plan) {
+              const std::vector<VideoActivity>& library, StashSendPlan& plan) {
   plan = StashSendPlan{};
   StashStore store(client.kind());
   std::unordered_map<std::string, int64_t> scenes;
@@ -214,14 +215,13 @@ bool makePlan(MediaClient& client, StashOutbox& outbox,
     plan.error = client.error();
     return false;
   }
-  for (const StashLibraryEntry& e : library) {
+  for (const VideoActivity& e : library) {
     const auto scene = scenes.find(e.oshash);
     if (e.oshash.empty() || scene == scenes.end()) continue;
     const auto now = activity.find(scene->second);
     if (now == activity.end()) continue;  // gone from Stash since the copy
     StashSendPlan::Item item;
     item.oshash = e.oshash;
-    item.scene = scene->second;
     item.name = names[scene->second];
     if (e.rating > 0 && !ratingWaits.count(e.oshash) &&
         now->second.rating100 != rating100(e.rating)) {
@@ -260,7 +260,7 @@ struct StashWriteBack::Shared : StashWorkerShared {
   bool paused = false;  // write-back off: nothing is sent, what waits is kept
   enum class Ask { None, Plan, Send } ask = Ask::None;
   uint64_t ticket = 0;  // the one-off asked for; a closed one's result is dropped
-  std::vector<StashLibraryEntry> library;
+  std::vector<VideoActivity> library;
   std::vector<Event> events;
   struct Tags {
     bool pending = false;
@@ -320,7 +320,7 @@ void StashWriteBack::deliver() {
   });
 }
 
-void StashWriteBack::plan(std::vector<StashLibraryEntry> library) {
+void StashWriteBack::plan(std::vector<VideoActivity> library) {
   shared_.hand([&] {
     shared_->library = std::move(library);
     shared_->ask = Shared::Ask::Plan;
@@ -330,7 +330,7 @@ void StashWriteBack::plan(std::vector<StashLibraryEntry> library) {
   plan_.state = StashSendPlan::State::Checking;
 }
 
-void StashWriteBack::send(std::vector<StashLibraryEntry> library) {
+void StashWriteBack::send(std::vector<VideoActivity> library) {
   shared_.hand([&] {
     shared_->library = std::move(library);
     shared_->ask = Shared::Ask::Send;
@@ -440,7 +440,7 @@ void StashWriteBack::work(std::shared_ptr<Shared> shared) {
     if (shared->ask != Shared::Ask::None) {
       const bool send = shared->ask == Shared::Ask::Send;
       const uint64_t ticket = shared->ticket;
-      const std::vector<StashLibraryEntry> library = std::move(shared->library);
+      const auto library = std::move(shared->library);
       shared->library.clear();
       shared->ask = Shared::Ask::None;
       lock.unlock();

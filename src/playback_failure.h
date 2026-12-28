@@ -52,6 +52,7 @@ enum class LoadingNotice {
   Unreachable,
   Refused,
   NotVideo,
+  StreamEnded,  // a live stream with nothing more to play
   PlaybackFailed,
 };
 bool loadingNoticeWarns(LoadingNotice notice);

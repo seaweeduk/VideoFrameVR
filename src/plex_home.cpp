@@ -190,7 +190,6 @@ std::vector<std::string> downloadSections(const json& sections, const json& prov
   // from individual libraries. Require a positive flag on that section.
   const auto sync = sections.find("allowSync");
   if (sync != sections.end() && !sync->is_boolean()) return {};
-  const bool requireSectionSync = shared || (sync != sections.end() && !sync->get<bool>());
   const json* libraryProvider = nullptr;
   for (const auto& row : array(providers, "MediaProvider")) {
     if (text(row, "identifier") != "com.plexapp.plugins.library") continue;
@@ -198,8 +197,10 @@ std::vector<std::string> downloadSections(const json& sections, const json& prov
     libraryProvider = &row;
   }
   if (!libraryProvider) return {};
+  // Plex can grant downloads on a library while advertising only "stream".
   const auto protocols = "," + text(*libraryProvider, "protocols") + ",";
-  if (protocols.find(",download,") == protocols.npos) return {};
+  const bool requireSectionSync = shared || (sync != sections.end() && !sync->get<bool>()) ||
+                                  protocols.find(",download,") == protocols.npos;
 
   bool subscribed = false;
   std::map<std::string, const json*> directories;

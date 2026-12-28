@@ -47,10 +47,12 @@ import socket
 import struct
 import urllib.request
 
+import install_steam_shortcut as shortcut
+
 DEVTOOLS = "http://127.0.0.1:8080/json"
 SHORTCUT_APP_TYPE = 1073741824
-# Steam's custom artwork types and the files Steam keeps for them in grid/.
-ARTWORK = {0: ("cover.png", "p"), 1: ("hero.png", "_hero"), 2: ("logo.png", "_logo"), 3: ("wide.png", "")}
+# Steam's custom artwork types, by the suffix of the files it keeps for them in grid/.
+ARTWORK = {"p": 0, "_hero": 1, "_logo": 2, "": 3}
 STEAM_ID64_BASE = 76561197960265728
 
 
@@ -172,7 +174,8 @@ def evaluate(script, timeout=30):
 # A shortcut whose details don't arrive could be this one, so that is an error.
 FIND = """
 const unquote = s => (s || "").replace(/^"(.*)"$/, "$1");
-const details = id => appDetailsStore.GetAppDetails(id) || new Promise(done => {
+const details = id => appDetailsStore.GetAppDetails(id) || current(id);
+const current = id => new Promise(done => {
   let registration;
   const timer = setTimeout(() => { if (registration) registration.unregister(); done(null); }, 3000);
   registration = SteamClient.Apps.RegisterForAppDetails(id, value => {
@@ -195,22 +198,22 @@ def find(executable):
                     % (json.dumps(str(executable)), FIND))
 
 
-def account_grid(steam):
-    """The signed-in account's grid folder, where Steam keeps custom artwork."""
-    steam_id = evaluate("App.m_CurrentUser.strSteamID")
-    return Path(steam) / "userdata" / str(int(steam_id) - STEAM_ID64_BASE) / "config/grid"
-
-
-def missing_artwork(grid, appid):
-    return [kind for kind, (_, suffix) in ARTWORK.items()
-            if not any((grid / f"{appid}{suffix}.{extension}").exists() for extension in ("png", "jpg", "jpeg"))]
+def missing(executable, appid, steam):
+    """What the signed-in account's shortcut has none of: (icon, suffixes of its artwork)."""
+    try:
+        account = str(int(evaluate("App.m_CurrentUser.strSteamID")) - STEAM_ID64_BASE)
+        config, entry = shortcut.find_entry(steam, account, executable)
+        return (entry is not None and not shortcut.get(entry, "icon", 1),
+                shortcut.missing_artwork(config / "grid", appid))
+    except (ClientError, OSError, ValueError, TypeError):
+        return False, []  # Can't tell, so whatever is there could be the person's own.
 
 
 def add(executable, name, artwork, steam):
-    """Add the shortcut, or complete one that exists: VR flag, icon, artwork Steam
-    doesn't have, and this name if it still has the file's. Returns (appid, added)."""
+    """Add the shortcut, or complete one that exists: VR flag, icon and artwork it
+    doesn't have, and this name if it still has the file's. Returns (appid, added,
+    problems with pictures) once Steam lists it as a VR app."""
     executable = Path(executable)
-    icon = Path(artwork) / "icon-256.png"
     appid = find(executable)
     added = appid is None
     if added:
@@ -219,27 +222,32 @@ def add(executable, name, artwork, steam):
         if not isinstance(appid, int):
             raise ClientError("Steam didn't add the shortcut")
     appid &= 0xFFFFFFFF
-    try:
-        kinds = list(ARTWORK) if added else missing_artwork(account_grid(steam), appid)
-    except (OSError, ValueError, TypeError):
-        kinds = list(ARTWORK)
-    images = [[kind, base64.b64encode((Path(artwork) / ARTWORK[kind][0]).read_bytes()).decode()] for kind in kinds]
-    done = evaluate("""(async () => {
-      const id = %d, name = %s, file = %s, added = %s;
+    icon, suffixes = (True, ARTWORK) if added else missing(executable, appid, steam)
+    icon = str(Path(artwork) / "icon-256.png") if icon else None
+    images = [[ARTWORK[suffix], base64.b64encode((Path(artwork) / shortcut.ARTWORK[suffix]).read_bytes()).decode()]
+              for suffix in suffixes if suffix in ARTWORK]
+    problems = evaluate("""(async () => {
+      const EXE = %s;
+      %s
+      const id = %d, name = %s, file = %s, added = %s, icon = %s, problems = [];
       const overview = appStore.GetAppOverviewByAppID(id);
       if (added || (overview && [file, ""].includes(overview.display_name)))
         SteamClient.Apps.SetShortcutName(id, name);
-      SteamClient.Apps.SetShortcutStartDir(id, %s);
-      SteamClient.Apps.SetShortcutIcon(id, %s);
+      if (added) SteamClient.Apps.SetShortcutStartDir(id, %s);
+      if (icon) SteamClient.Apps.SetShortcutIcon(id, icon);
       SteamClient.Apps.SetShortcutIsVR(id, true);
       for (const [kind, data] of %s)
-        await SteamClient.Apps.SetCustomArtworkForApp(id, data, "png", kind);
-      return true;
-    })()""" % (appid, json.dumps(name), json.dumps(executable.name), json.dumps(added),
-               json.dumps(f'"{executable.parent}"'), json.dumps(str(icon)), json.dumps(images)), timeout=60)
-    if done is not True:
-        raise ClientError("Steam didn't finish setting up the shortcut")
-    return appid, added
+        try { await SteamClient.Apps.SetCustomArtworkForApp(id, data, "png", kind); }
+        catch (error) { problems.push(`picture ${kind}: ${error}`); }
+      for (const end = Date.now() + 10000; Date.now() < end;) {
+        const value = appStore.GetAppOverviewByAppID(id) && await current(id);
+        if (value && unquote(value.strShortcutExe) === EXE && value.bShortcutIsVR) return problems;
+        await new Promise(done => setTimeout(done, 500));
+      }
+      throw new Error("Steam doesn't list the shortcut as a VR app");
+    })()""" % (json.dumps(str(executable)), FIND, appid, json.dumps(name), json.dumps(executable.name),
+               json.dumps(added), json.dumps(icon), json.dumps(f'"{executable.parent}"'), json.dumps(images)), timeout=60)
+    return appid, added, problems
 
 
 def remove(executable):

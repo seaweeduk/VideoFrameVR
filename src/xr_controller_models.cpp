@@ -26,7 +26,6 @@ void XrControllerModels::enableExtensions(const std::function<bool(const char*)>
 }
 
 void XrControllerModels::create(XrInstance instance, XrSession session, XrSpace localSpace) {
-  instance_ = instance;
   session_ = session;
   localSpace_ = localSpace;
   if (!enabled_) return;

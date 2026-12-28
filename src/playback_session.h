@@ -11,6 +11,7 @@
 #include "movietv_playback.h"
 #include "playback_failure.h"
 #include "segment_skip.h"
+#include "track_choices.h"
 #include "video_check.h"
 #include "video_format.h"
 
@@ -22,6 +23,7 @@
 #include <string>
 #include <variant>
 
+class AppLock;
 class Deletion;
 class Library;
 class Menu;
@@ -98,7 +100,7 @@ class PlaybackSession {
                   RunningVideo& running, Menu& menu, Notices& notices, PhotoPreloader& photoPreloader,
                   SeekPreview& seekPreview, Deletion& deletion, Passthrough& passthrough,
                   StickSeek& stickSeek, GestureInput& gestureInput, GestureInput::Host& gestureHost,
-                  ControlInput& controlInput, MovieTvServers& movieTv);
+                  ControlInput& controlInput, MovieTvServers& movieTv, const AppLock& appLock);
   ~PlaybackSession();
 
   int slideshowSeconds = 0;  // photos: show the next one after this long; 0 = off
@@ -108,14 +110,17 @@ class PlaybackSession {
   // What the command line gave: opened by poll() once the app isn't
   // locked, a Stash scene once Stash's catalog is there too.
   void start(const std::string& file) { startFile = file; }
-  // Opens a video as asked, with what is remembered about it. A video given
-  // a start starts there, and is not resumed where it was left.
-  void open(const OpenRequest& request);
+  // Opens a video as asked, with what is remembered about it; nothing if the
+  // app lock hides it. A video given a start starts there, and is not
+  // resumed where it was left.
+  // `next`: by going on from the last one, not chosen by hand.
+  void open(const OpenRequest& request, bool next = false);
   // ... chosen in the menu (MenuCommand::OpenFile, OpenFileAt), after open().
   void openedByHand(const MenuCommand& c);
   // Closes the running video or photo and leaves the scene empty, keeping
   // where it was left as switching to another would.
   void close();
+  void closeHidden();  // ... if the app lock hides it now, and whatever was about to open
   // `atEnd`: a video's end going on with the next one, not Previous or Next.
   void step(int step, bool atEnd = false);
   bool showStepLoading(double now) const {
@@ -131,7 +136,11 @@ class PlaybackSession {
   void shutdown();
   // Stores the current format for this video (after the user chose it).
   void rememberFormat();
-  AfterVideo afterVideo() const { return listShuffle ? AfterVideo::Shuffle : afterChosen; }
+  bool canStep() const;  // Previous and Next have a folder or list to go through
+  AfterVideo afterVideo() const {
+    const AfterVideo chosen = listShuffle ? AfterVideo::Shuffle : afterChosen;
+    return playsAnother(chosen) && !canStep() ? AfterVideo::Stop : chosen;
+  }
   // The menu's SetAfterVideo and SetSlideshow.
   void chooseAfterVideo(const MenuCommand& c);
   void setSlideshow(const MenuCommand& c);
@@ -171,8 +180,9 @@ class PlaybackSession {
   // ... and its check of this opening hasn't ended: the format may still
   // turn flat.
   bool formatPending() const;
-  // A photo's pixels are there (photoWidth x photoHeight).
-  void photoShown(int photoWidth, int photoHeight);
+  // A photo's pixels are there (photoWidth x photoHeight), with the format
+  // detected for it (photoFormat()).
+  void photoShown(int photoWidth, int photoHeight, const VideoFormat& detected);
   void fill(MenuView& view) const;
   // Worked out when asked: a command earlier in the frame may have opened
   // or closed a file.
@@ -212,6 +222,7 @@ class PlaybackSession {
   GestureInput::Host& gestureHost;
   ControlInput& controlInput;
   MovieTvServers& movieTv;
+  const AppLock& appLock;
 
   void say(std::string text);
   // The open video's rating up or down a half star (MenuCommand::StepRating),
@@ -219,6 +230,7 @@ class PlaybackSession {
   void stepRating(int halves);
   // The A-B loop a step on (MenuCommand::CycleLoop), and what it does said.
   void cycleLoop();
+  bool playAgain();
   void chooseStreamHeight(int lines);
   void switchStream(const StreamSource& next);
   void retryStream(RelayLink& relay);
@@ -234,6 +246,9 @@ class PlaybackSession {
   void startShuffle();
   void applyAfterVideo();
   void saveResume();
+  // The track choices kept for the playing file, over those carriedTracks
+  // gives it. None while its content is still to be checked.
+  std::optional<TrackChoices> savedTracks() const;
   // The playing video's record is known now: what it remembers applies,
   // but for the parts the user is changing (RunningVideo::unsavedParts).
   void recordArrived();
@@ -258,12 +273,13 @@ class PlaybackSession {
   // The open's position is resumed and kept: asked to be, and the video has
   // a record of its own or its link a key.
   bool keepsPosition() const;
-  // The format check of the open video, a moment after it settles; its
-  // answer is kept for the video it looked at, whatever plays by then.
-  void pollFormatCheck(double now);
+  // The format check of the open video, once it has settled and its first
+  // picture shows; its answer is kept for the video it looked at, whatever
+  // plays by then.
+  void pollFormatCheck();
 
   double nextSlideAt = 0;    // glfwGetTime() when it does
-  bool photoSized = false;  // the current photo's size is known (its format guessed)
+  bool photoSized = false;  // the current photo's size is known (its format detected)
   bool wasAtEnd = false;
   int knownWidth = 0, knownHeight = 0;
   TwoViews knownViews = TwoViews::No;
@@ -275,23 +291,24 @@ class PlaybackSession {
   struct Retried { double rearmAt; };
   std::variant<Original, Renewing, Retried> streamRetry;
   VideoCheck eyesCheck;
-  // The format check of the open video (VideoCheck::Kind::EyesAlike): waiting for its start
-  // time, running on the worker, or over for this opening (answered or not).
-  enum class EyesLook { None, Waiting, Running, Over };
+  // The format check of the open video (VideoCheck::Kind::EyesAlike): not started,
+  // running on the worker, or over for this opening (answered or not).
+  enum class EyesLook { None, Running, Over };
   EyesLook eyesLook = EyesLook::None;
-  double eyesLookAt = 0;  // glfwGetTime() it starts
   bool formatDetected = false;  // for this file: logged once, then as it changes
   std::string startFile;  // start()'s, until it opens
   // The playing file's content record is still being found: its settings
   // apply when it is (they are newer than any videos.conf has).
   bool awaitingRecord = false;
   int64_t openingRecord = 0;
-  // This open's resume, when the record that says where comes after it:
-  // waited for, then due at resumeAt once the video opens (videoOpened),
-  // unless the user seeked or it played on meanwhile.
+  // This open's resume, when the record that says where comes after it: it
+  // starts at resumeAt, a guess by the path's last record (openingRecord).
+  // Should it be another video, a seek to its own place (resumeAt again) is
+  // due once it opens (videoOpened), unless the user seeked meanwhile or it
+  // played on from the beginning.
   enum class ResumeWait { None, AwaitingRecord, Due };
   ResumeWait resumeWait = ResumeWait::None;
-  double resumeAt = 0;
+  double resumeAt = -1;  // -1: from the beginning
   double videoOpenedAt = 0;
   std::future<std::string> nextPhoto;
   // Looking up an adjacent file or episode: for
@@ -309,11 +326,17 @@ class PlaybackSession {
     bool take(MovieTvPlayback::Neighbor& result);
   };
   std::optional<NeighborLookup> neighbor;
+  const std::string& folderFile() const;  // the file whose folder Previous and Next go through
   void pollNeighbor();
   // How the playing video was asked for, with what it was opened as before
   // a copy or Stash's stream took its place: Previous and Next go on from
   // there through a list.
   OpenRequest request_;
+  // The audio and subtitles chosen in the videos before this one in its
+  // folder, gone through with Previous, Next or Play the next video. They
+  // apply where this one has none of its own, and aren't saved for it.
+  // Those chosen in this one since are added, for the next.
+  TrackChoices carriedTracks;
   std::unique_ptr<StreamSwitch> stream_;
   PlaybackReporter reporter_;
   std::shared_ptr<const TitleTimeline> timeline_;  // this watch, with current display and skip preferences

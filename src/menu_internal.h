@@ -8,6 +8,7 @@
 
 #include "menu.h"
 
+#include "async.h"
 #include "cairo_canvas.h"
 #include "colour_balance.h"
 #include "controller_guide.h"
@@ -96,10 +97,10 @@ struct Menu::Impl {
   bool init(Uploader& uploader);
   bool init();
   void setThumbnailer(Thumbnailer* thumbnailer);
-  void setFolderMemory(FolderMemory* folders) { folders_ = folders; }
+  void setFolderMemory(FolderMemory* folders);
   void setServices(const MenuServices& services);
   void setLibraryIndex(LibraryIndex* index) { index_ = index; }
-  void setStash(Stash* stash);
+  void setStash(Stash* attached);
   bool listNeighbor(const std::string& path, int step, std::string& next, const PlayOrder& order);
   void setStartDirectory(const std::string& dir) { files_.startDirectory = dir; }
   const std::string& directory() const { return files_.listing.directory(); }
@@ -133,12 +134,18 @@ struct Menu::Impl {
   void showMainPage() { showPage(Page::Main); }
   void showSettings() { showPage(Page::Settings); }
   void showUpdate() { openDialog(Dialog::Update, ""); }
+  bool askRelayUpdates() {
+    if (dialogOpen() && (dialog_ != Dialog::Update || view_.appUpdateShown())) return false;
+    openDialog(Dialog::RelayUpdates, "");
+    return true;
+  }
   void showDecoderBusy() { openDialog(Dialog::DecoderBusy, ""); }
   void closeDecoderBusy() {
     if (dialog_ == Dialog::DecoderBusy) closeDialog();
   }
   void showGpuMemoryWarning() { openDialog(Dialog::GpuMemoryWarning, ""); }
   void showLibraryWarning() { openDialog(Dialog::LibraryWarning, ""); }
+  void showUpdateSteamos() { openDialog(Dialog::UpdateSteamos, ""); }
   void closeGpuMemoryWarning() {
     if (dialog_ == Dialog::GpuMemoryWarning) closeDialog();
   }
@@ -150,7 +157,7 @@ struct Menu::Impl {
   void showPlayedFrom();
   void languageChanged();
   bool startSetup(bool holdWrites, const std::vector<std::string>& places);
-  void endSetup(bool finished);
+  std::unique_ptr<CairoCanvas> endSetup(bool finished);
   bool setupRunning() const { return setup_ != nullptr; }
   bool pinPageShown() const { return page_ == Page::Pin; }
   bool settingsPageShown() const { return page_ == Page::Settings; }
@@ -167,7 +174,6 @@ struct Menu::Impl {
   bool recordingGesture() const;
   void stopRecordingGesture();
   bool setupTyping() const;
-  bool setupKeyboardShown() const;
   bool setupScrolls() const;
   void findStashFolders(bool on, std::vector<std::string> places = {});
   void stashSetUp(const StashSettings& setup);
@@ -177,8 +183,6 @@ struct Menu::Impl {
   void drawNotice(cairo_t* cr, double w, double h, NoticeIcon icon, const std::string& text,
                   double drawn[4]);
   void drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& ring, double drawn[4]);
-  bool pointingAtLongList(int& page) const;
-  bool pointingAtVolume() const;
   IntroPiece setupIntroPiece(IntroLayer layer);
   void dropSetupIntro();
   void drivesChanged(const std::vector<std::string>& removed);
@@ -224,13 +228,22 @@ struct Menu::Impl {
   Vec3 panelLight() const;
   void draw(PanelId panel, cairo_t* cr);
   bool working() const;
+  // The button under the pointer on this panel, in layout pixels
+  // (x0, y0, x1, y1), with its corner radius and whether it is destructive
+  // (highlighted red), for the shader, and the edges of the list it scrolls
+  // in, where the highlight is cut off. False if there is none.
   bool hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const;
   bool pointedButton() const;
   // The colours with the chosen accent (menu_style.h).
   Palette palette() const;
   bool hoverLook(PanelId panel, PanelHover& look) const;
   void easeHover(double now, double at);
-  void resetHover() { pointedEase_.reset(); }
+  void menuClosed() {
+    pointedEase_.reset();
+    settingsPages_.cards = {};
+    if (dialog_ == Dialog::RelayUpdates) closeDialog();
+    if (pinPageShown()) showMainPage();  // a step left: a held seek's strip can show now
+  }
   double heldFade() const;
   bool listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Texture*& texture);
 
@@ -243,10 +256,11 @@ struct Menu::Impl {
   void advanceBackgroundWork();
   void pollFoldersAndLibrary();
 
-  enum class Page { Main, Settings, VideoSettings, Files, Library, Focus, StashScenes, StashHome, StashPerformers, StashPerformer,
+  enum class Page { Main, Settings, Environments, VideoSettings, Files, Library, Focus, StashScenes, StashHome, StashPerformers, StashPerformer,
                     StashStudios, StashStudio, Network, Offline, Sidebar,
                     Info,  // the playing video, with its scene when matched
                     Pin,  // the app lock's PIN asked for (menu_app_lock.cpp)
+                    AppLock,  // ... and what it hides chosen
                     Relay,  // Relay's lists, while it is on (menu_relay.cpp)
                     MovieTv, Sources,
                     Count };  // kPages' size, not a page
@@ -301,27 +315,29 @@ struct Menu::Impl {
   enum class Icon { None, Play, Pause, Stop, Previous, Next, SkipBack, SkipForward, VolumeUp,
                     Mute, Folder, FolderUp, Settings, Recenter, Trash, Power,
                     Globe, FormatDome, ProjFlat, Proj180, Proj360, Sort, Clock,
-                    Fisheye180, Fisheye190, Fisheye200, Cube, StereoMono, StereoSbs, StereoTb,
+                    Fisheye180, Fisheye190, Fisheye200, Fisheye220, Cube, StereoMono, StereoSbs, StereoTb,
                     Slideshow, JumpTop, JumpBottom, Grid, MenuLines, Focus, Audio, Subtitles, Chapters, StreamQuality,
                     LoopPart, List, Star, Info,
                     StarFilled, Search, Library, Video, Pin, MoveUp, MoveDown,
                     Stash, Xbvr, Plex, Jellyfin, Emby,
                     Download, Check, Card, Storage, Close, Pencil, Plus,
-                    Refresh, Arrow, ArrowRight, Chevron, Caret, Trigger, Controller, Warning,
+                    Refresh, Arrow, ArrowRight, Chevron, Caret, Trigger,
+                    StickUpDown, StickSideways, Controller, Warning,
                     Headset, Computer, YouTube, Twitch,
                     StopAtEnd, Repeat, PlayNext, Shuffle,  // by AfterVideo
                     Home, Usb, ChevronLeft, ArrowUp, ArrowDown,
-                    Layers, Film, People, Building };
+                    Layers, Film, People, Building, Chat, TextSize, Lock, LockOpen, Backspace };
  public:
   enum class Dialog { None, ConfirmDelete, Deleting, Error, Deleted, ConfirmQuit,
                       SaveTo, NoRoom, RemoveDownload,  // offline downloads' (menu_offline.cpp)
                       Opening,  // waiting for playback details
                       Update,  // a newer release (menu_settings.cpp)
+                      RelayUpdates,
                       Diagnostics, DiagnosticsWithRelay,  // send a report or save a local copy
                       // Steam holds the decoder a video needs: free it?
                       DecoderBusy, GpuMemoryWarning, MovieTv,
                       WhatsNew,  // the release notes (menu_whats_new.cpp)
-                      LibraryWarning,
+                      LibraryWarning, UpdateSteamos,
                       // Settings' Controls (menu_controls.cpp): a button's
                       // job to choose, Reset's question, and a gesture's
                       // buttons and value (menu_gestures.cpp).
@@ -337,12 +353,10 @@ struct Menu::Impl {
 
  private:
   // Small choice menus opened by their button.
-  enum class Dropdown { Slideshow, AfterVideo, Audio, Subtitles, Chapters, StreamQuality, Sort, Language,
+  enum class Dropdown { Slideshow, AfterVideo, Audio, Subtitles, ChatTextSize, Chapters, StreamQuality, Sort, Language,
                         Path, Filters,
                         Presets,  // the user's own presets (menu_presets.cpp)
                         KeyBackground,  // what the background key removes
-                        DownloadsTo,  // the drive offline downloads go to
-                        Environment, PlaybackEnvironment,  // what surrounds the flat screen
                         MovieTvQuality, MovieTvConnections,
                         SkipIntro, SkipCredits, TwitchMuted, SponsorBlock,
                         RelaySources, RelaySections, RelayFilters, RelayOrder, RelayLanguage };
@@ -376,9 +390,11 @@ struct Menu::Impl {
     Toggle,  // a switch: the label, and a pill that is blue while `on`
   };
   using RatingCommand = MenuCommand (*)(Impl&, const std::string&, float);
+  using HoverSpot = PointedEase::Spot;
   struct Button {
     int panel = kMain;
     double x = 0, y = 0, w = 0, h = 0;
+    HoverSpot spot() const { return {panel, x, y, w, h}; }
     std::string label;
     Icon icon = Icon::None;
     bool selected = false;
@@ -440,9 +456,9 @@ struct Menu::Impl {
     int lamp = 0;               // a label: a state's lamp before it (Lamp, menu_parts.h)
     double iconSize = 0;        // an icon-only button's icon, 0 = from its size
     int iconNumber = 0;         // ... the number in it (SkipBack's and SkipForward's seconds)
-    // A slider (not None): click or drag sets this command's value from the
-    // pointer's x, sliderMin..sliderMax in sliderStep steps; it shows
-    // sliderText, else the value.
+    // A value row's field (addValue()): dragged along its range, with
+    // Magnify for fine steps (menu_adjust.cpp). Its − and + are the two
+    // buttons before it, `stepper` -1 and 1.
     MenuCommand::Type slider = MenuCommand::None;
     int sliderValue = 0;
     int sliderMin = 0, sliderMax = 100, sliderStep = 1;
@@ -450,12 +466,8 @@ struct Menu::Impl {
     bool sliderLog = false;
     int sliderDefault = -1;  // marked stop, or none
     std::string sliderText;
-    // A value row's field (GroupLayout::value()): Magnify adjusts it
-    // (menu_adjust.cpp); its − and + are the two buttons before it, `stepper`
-    // -1 and 1. Its value as text (`tick`: as short as the magnified
-    // scale's labels); none: the number.
-    bool magnify = false;
     int stepper = 0;
+    // Its value as text (`tick`: short labels on the scale); none: the number.
     std::function<std::string(int value, bool tick)> sliderFormat;
     // A rating control (menu_rating.cpp): this video's stars; the trigger held
     // along them chooses, letting go keeps it. The library view rates its
@@ -530,6 +542,11 @@ struct Menu::Impl {
   // The sections, a subpage or a form above the keyboard.
   enum class SettingsPanel : uint8_t { Sections, SponsorBlock, ScriptAddress, ServerEditor, MovieTvLogin };
   static void leaveSettings(Impl& m);
+  static void updateEnvironmentPictures(Impl& m, const MenuView&);
+  Button& environmentCard(int value, double x, double y, double w, double h);
+  void showEnvironments(bool playback);
+  void layoutEnvironments();
+  void drawEnvironmentPicture(cairo_t* cr, const Button& b, double x, double y, double w, double h) const;
   struct ServerSettings;
   struct MovieTvSection;
   static Icon serviceIcon(const std::string& id);
@@ -545,11 +562,29 @@ struct Menu::Impl {
   // the view asks for (update()).
   void layoutAppLockGroup(PageLayout& page);
   void layoutPinPage();
-  double pinPageBottom();
+  void drawPinHeading(cairo_t* cr) const;
   void followAppLock(const AppLockView& was);
+  void followHiding();
+  void forgetSearches();
+  void dropHiddenPlayed();
+  std::vector<std::string> stashPlaces() const;
+  Page lockPage() const;
+  void leaveLockPage();
+  void layoutPadlock();
+  bool settingsHidden(SettingsSection section) const;
   struct PinPad {
     std::string typed;
+    bool fromSettings = false;  // the page before the lock's
   } pinPad_;
+  // The App lock page, and its tiles.
+  struct LockSource {
+    std::string id, name, about;
+    Icon icon;
+    std::string with = {};  // chosen with it, one per line (Stash's folders)
+  };
+  std::vector<LockSource> lockSources() const;
+  void layoutAppLockPage();
+  void drawLockSource(cairo_t* cr, const Button& b) const;
   void layoutSettingsSection(SettingsSection section);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
   void layoutRelaySettings(PageLayout& page);      // VideoFrameVR Relay's switch and link
@@ -586,6 +621,7 @@ struct Menu::Impl {
 #endif
   void layoutVideoSection(VideoSection section);
   void layoutAudio(PageLayout& page);
+  void layoutSubtitles(PageLayout& page);
   void layoutPassthroughGroup(PageLayout& page, int column);
   void layoutFoveationGroup(PageLayout& page, int column);
 #ifndef NDEBUG
@@ -713,6 +749,15 @@ struct Menu::Impl {
   // sections shown and picked, the Preset group as laid out, and what is
   // typed or asked on them.
   struct SettingsPages {
+    bool choosingPlayback = false;
+    struct Picture {
+      std::vector<uint32_t> pixels;
+      std::shared_ptr<cairo_surface_t> surface;
+    };
+    struct {
+      Async<std::vector<Picture>> loading;
+      std::vector<Picture> images;
+    } cards;
     SettingsSection section = SettingsSection::General;
     SponsorCategory sponsorList = SponsorCategory::Sponsor;  // while Dropdown::SponsorBlock is open
     MediaServersPage servers;
@@ -746,10 +791,8 @@ struct Menu::Impl {
   // it always is, its top lower. The page is laid out from pageTop_ down
   // (0 on the other pages); the panel starts at panelTop_, higher than that
   // while a dialog or an open list needs the room. The browser's rows above
-  // it are not shown (shownRows()), drawnTop_ as the texture shown has it
-  // (BrowserBands::top as the one being drawn has it).
+  // it are not shown (shownRows()).
   double pageTop_ = 0, panelTop_ = 0;
-  int drawnTop_ = 0;
   // The page's top: its content's bottom (as tall as every row it can show
   // at once makes it, in each of its sections) kit::kSpace above the
   // panel's edge. Kept for the page, Advanced settings and the language;
@@ -779,7 +822,6 @@ struct Menu::Impl {
   bool sectionHidden(Page page) const;
   void showFirstSource();
   LibraryIndex* index_ = nullptr;
-  std::vector<std::string> indexPins_;  // the pins the index was last given
   void pinsChanged();
   struct SidebarEditor;
   void layoutSidebarPage(const std::vector<NavSource>& sources);
@@ -813,7 +855,6 @@ struct Menu::Impl {
     std::set<std::string> fullyShown;
     bool showsAllChildren(const std::string& id) const { return fullyShown.count(id); }
     bool allHidden = false;
-    std::optional<double> stashCardY;  // the "Use Stash?" card's top, if shown (StashPages::layoutCard())
   } navigation_;
   void openPlace(const std::string& path);
   void refreshPlaces();
@@ -828,6 +869,10 @@ struct Menu::Impl {
       return x == o.x && y == o.y && w == o.w && h == o.h && flat == o.flat;
     }
   };
+  FrameBox pinBox() const;  // the PIN page's only panel
+  // What of the browser is shown, as laid out and as its texture has it.
+  FrameBox browserBox() const;
+  FrameBox drawnBrowser_{0, 0, kBrowserWidth, kBrowserHeight};
   struct Frame {
     cairo_surface_t* surface = nullptr;
     std::vector<bool> rows;
@@ -861,7 +906,6 @@ struct Menu::Impl {
   // its pixels on the GPU (shiftList(), shiftSide()): the page's panel is one
   // colour there, so they move nothing that differs. None on other pages.
   MenuFinishes::Flat scrollBand() const;
-  MenuFinishes::Flat drawnBand_;  // the band the browser was last drawn whole with
   // The hovered button's tooltip, if it is on this panel.
   void drawTooltip(cairo_t* cr, int panel, double panelWidth);
   void drawPopups(cairo_t* cr, int panel);
@@ -901,6 +945,7 @@ struct Menu::Impl {
   std::string oshashFor(const std::string& path) const;
   uint64_t sizeFor(const std::string& path) const;
   bool downloadable(const std::string& path) const;
+  bool hasDownloadDrive() const;  // one that isn't hidden
   bool downloadedMark(const std::string& path) const;
   // After a video's row or tile: its download button (while pointed at), or
   // what opens the Offline place: its tick, its picture's state. statusX:
@@ -920,6 +965,10 @@ struct Menu::Impl {
   MenuCommand chooseDrive(OfflineAsk ask);
   MenuCommand downloadTo(std::string root);
   std::string downloadRoot() const;
+  // The downloads and drives to show: without what the app lock hides, or
+  // what its copies take of a drive.
+  std::vector<const Offline::Download*> downloads() const;
+  std::vector<Offline::Drive> drives() const;
   std::string driveName(const Offline::Drive& d, bool full) const;
   std::string driveName(const std::string& root, bool full) const;
   Icon driveIcon(const Offline::Drive& d) const;
@@ -1039,12 +1088,11 @@ struct Menu::Impl {
   bool onSeekBand() const;
   // Adds a round icon button with a tooltip; returns it (valid until the next add).
   Button& addRound(Icon icon, const std::string& tooltip, std::function<MenuCommand()> action,
-                   double x, double y, double size = 88, bool selected = false);
+                   double x, double y, double size = 88);
   // A single column opens upwards if it doesn't fit below the opener.
   enum class ListPlacement { Columns, Single, SingleRight };
-  // With `split`, always two columns: that many in the first, the rest in the second.
   void addDropdownBelow(const Button& opener, std::vector<Button> entries,
-                        ListPlacement placement = ListPlacement::Columns, int split = 0);
+                        ListPlacement placement = ListPlacement::Columns);
   bool onPopups(int panel, double px, double py) const;
   void layoutDialog();
   void drawDialog(cairo_t* cr);
@@ -1055,8 +1103,8 @@ struct Menu::Impl {
   // The one way out of a dialog. Its path, error and the rest are left for
   // a dialog that follows (SaveTo's NoRoom) or is opened again.
   void closeDialog();
-  // In its well at the bottom of the browser's page; on another panel
-  // centred on cx, its keys from y, keyW wide (the kit's: 96).
+  // In its well at the bottom of the browser's page or setup's, centred on
+  // cx; or its keys from y, keyW wide (the kit's: 96).
   void layoutKeyboard(int panel = kBrowser, double cx = kPageCenterX, double y = -1,
                       double keyW = 96);
   void drawKeyboard(cairo_t* cr) const;  // its well (its keys are buttons)
@@ -1202,7 +1250,7 @@ struct Menu::Impl {
   };
   // What the trigger holds, from the press (click()) to letting go (drag())
   // or cancelDrag(): nothing; the seek bar (the seconds last shown, < 0
-  // none); the volume; a slider; a value row (adjust_); a scroll bar; a
+  // none); the volume; a value row (adjust_); a scroll bar; a
   // list (pressed, moving or gliding on once let go); stars (ratingDrag_),
   // with their list's press when on one, which drags the list once the
   // pointer leaves them; setup's folder tree (menu_setup_folders.cpp).
@@ -1210,10 +1258,6 @@ struct Menu::Impl {
     double lastScrub = -1;
   };
   struct VolumePress {};
-  struct SliderPress {
-    MenuCommand::Type type = MenuCommand::None;
-    int option = 0;
-  };
   struct ValuePress {};
   struct ScrollbarPress {};
   struct PopupScrollPress {
@@ -1227,7 +1271,7 @@ struct Menu::Impl {
     double pressY = 0, lastY = 0;
     std::function<MenuCommand()> action;  // the row pressed: clicked if let go unmoved
   };
-  using Press = std::variant<std::monostate, SeekPress, VolumePress, SliderPress, ValuePress, ScrollbarPress,
+  using Press = std::variant<std::monostate, SeekPress, VolumePress, ValuePress, ScrollbarPress,
                              PopupScrollPress, ListDrag, RatingPress, TreePress>;
   Press press_;
   template <typename T>
@@ -1310,6 +1354,7 @@ struct Menu::Impl {
   bool picturesChanged();
   void drawThumbnail(cairo_t* cr, const std::string& path, double x, double y, double w, double h,
                      double radius) const;  // the scroll bar follows the pointer while the trigger is held
+  static void paintThumbnail(cairo_t* cr, cairo_surface_t* thumb, double x, double y, double w, double h);
   // Asks for the thumbnails of the items on screen [first, end) and, bounded,
   // of those around them and at both ends of the folder. `page` = items per
   // screen, `pictureW` how wide they are drawn.
@@ -1328,7 +1373,17 @@ struct Menu::Impl {
   // Whether a folder's or the library's search lists an entry: by its name,
   // or with Stash's titles shown by what Stash knows of it too.
   bool matchesFilter(const FolderListing::Entry& entry, const std::string& filter) const;
-  int folderMatchCount() const;
+  // Hidden files and shares: left out until the viewer shows them, in every
+  // list alike. A page with any has the button for it (hiddenItemsButton()).
+  // What the app lock hides is left out whatever the viewer shows.
+  bool leftOut(const FolderListing::Entry& entry) const {
+    return (entry.hidden && !view_.showHiddenItems) || hides(entry);
+  }
+  bool hides(const FolderListing::Entry& entry) const {
+    return hides(entry.path) || (!entry.target.empty() && hides(entry.target));
+  }
+  template <class T> bool hides(const T& what) const { return services_.appLock && services_.appLock->hides(what); }
+  bool anyHidden(const std::vector<FolderListing::Entry>& entries) const;
   // Stash in these views (menu_stash_covers.cpp); none while it is off.
   std::unique_ptr<StashCovers> stashCovers_;
   bool stashCoversShown() const;
@@ -1364,11 +1419,12 @@ struct Menu::Impl {
                       double h) const;
   void arrangeByTitles();
   // The column right of the file list: jump to top / bottom, sort, list or gallery.
-  void layoutFileTools();
+  // `found`: how many the list shows.
+  void layoutFileTools(size_t found);
   std::vector<ListItem> fileItems();
   std::string trackName(const Track& track) const;
   void openFiles(FileKind kind);
-  void openDirectory(const std::string& dir, const std::vector<std::string>& fallbacks = {});
+  void openDirectory(const std::string& wanted, const std::vector<std::string>& others = {});
   void sortBy(SortMode mode);
   ListPlace listPlace(const std::vector<std::string>& paths, int columns) const;
   void scrollToPlace(const ListPlace& place, const std::vector<std::string>& paths, int columns);
@@ -1377,21 +1433,20 @@ struct Menu::Impl {
   struct LibraryItem {
     FolderListing::Entry entry;  // the file shown (away from home: its copy, or none)
     std::string path;            // the file in the pinned folder
-    int64_t id = 0;              // the library's, what its rating and plays are read by
     VideoRecord record;
     int64_t addedAt = 0;
     bool listed = true;  // shown by the Show choice (as of the last sort: a rating doesn't move it)
     std::string title;   // Stash's, while shown instead of the file's name
     const std::string& name() const { return title.empty() ? entry.name : title; }
-    std::shared_ptr<const std::string> nameKey;  // what name() sorts by: its LibraryPage::nameKeys
+    mutable std::shared_ptr<const std::string> nameKey;  // filled on the first comparison by name
   };
-  void nameLibraryItem(LibraryItem& item);  // its title and nameKey
-  const std::shared_ptr<const std::string>& libraryNameKey(const std::string& name);
+  void nameLibraryItem(LibraryItem& item);  // its title
+  const std::string& libraryNameKey(const LibraryItem& item);
   void trimLibraryNameKeys();
   std::vector<std::string> libraryPaths();  // the rows' paths, as listed
   bool noPins() const;
   // Nothing pinned: how to pin a folder, or how Stash's first sync is getting on.
-  bool libraryPinHelp() const { return noPins() && libraryPage_.items.empty(); }
+  bool libraryPinHelp() const { return noPins() && (libraryPage_.items.empty() || view_.appLock.hiding); }
   // Stash's first sync, while there is no catalog yet: under way, or failed
   // (a later one failing keeps the catalog there was, and says so in Settings).
   enum class FirstSync { None, Running, Failed };
@@ -1418,7 +1473,7 @@ struct Menu::Impl {
   void libraryFilesChanged(const std::vector<std::string>& changed,
                            const std::vector<std::string>& removed);
   void refreshLibraryRecords();
-  bool libraryBefore(const LibraryItem& a, const LibraryItem& b) const;
+  bool libraryBefore(const LibraryItem& a, const LibraryItem& b);
   bool libraryShows(const LibraryItem& item) const;
   void sortLibrary();
   bool placeLibraryItems();
@@ -1427,7 +1482,7 @@ struct Menu::Impl {
   // What the list shows, kept between redraws (a redraw while scrolling would
   // otherwise make all of them again); remade when stale.
   const std::vector<ListItem>& libraryListItems();
-  int libraryMatchCount() const;
+  const std::vector<ListItem>& libraryRows(int rows);
   // The Pinned page's videos and how they are listed, where it was
   // left, and what it last showed.
   struct LibraryPage {
@@ -1438,15 +1493,17 @@ struct Menu::Impl {
     std::unordered_map<std::string, std::shared_ptr<const std::string>> nameKeys;
     std::string filter;
     SortMode sort = SortMode::AddedNewest;  // newest additions first
-    bool descending = true;
     int show = 0;  // Strings::libraryShows: all, not played, played, rated
     int counts[4] = {};  // ... how many of each the search finds
+    int total = 0;  // before the search and Show
+    bool hidden = false;  // offer the hidden files button
     ListPlace place;  // where it was left
     uint64_t generation = 0;
     std::string status;  // the heading's status as drawn
     FirstSync firstSync = FirstSync::None;  // as drawn
     std::string firstSyncText;
     std::vector<ListItem> list;  // libraryListItems()
+    std::vector<size_t> matches;  // each list row's index in items
     bool listStale = true;
     std::string listPlaying;  // the playing file it marks
   } libraryPage_;
@@ -1515,11 +1572,10 @@ struct Menu::Impl {
   // An icon drawn in one fill or one stroke, or in parts that don't touch.
   static bool onePaint(Icon icon);
   MenuCommand volumeAtPointer(const Button& slider) const;
-  MenuCommand sliderAtPointer(const Button& slider) const;
   void drawSlider(cairo_t* cr, const Button& b) const;
   void drawSwatch(cairo_t* cr, const Button& b) const;
   void drawKeySwatch(cairo_t* cr, const Button::KeySwatch& swatch, double cx, double cy, double r) const;
-  // A value row's field held (Button::magnify, ValuePress), and Magnify's
+  // A value row's field held (ValuePress), and Magnify's
   // scale over it (menu_adjust.cpp). Kept by what it is, not by button: a
   // page's buttons are laid out again as it changes.
   struct Adjust {
@@ -1547,8 +1603,7 @@ struct Menu::Impl {
   static bool magnifies(const Button& field);
   MenuCommand pressValue(int field);
   MenuCommand dragValue(bool held);
-  // A slider, the seek bar and the volume held (menu_input.cpp).
-  MenuCommand dragSlider(bool held);
+  // The seek bar and the volume held (menu_input.cpp).
   MenuCommand dragSeek(bool held);
   MenuCommand dragVolume(bool held);
   void releaseValue();
@@ -1594,7 +1649,7 @@ struct Menu::Impl {
   bool settingsShown() const;
   void drawFilesHeading(cairo_t* cr);
   void drawListStates(cairo_t* cr);
-  // What a list page shows in place of its rows (none: an empty heading).
+  // What a list page, as laid out, shows in place of its rows (none: an empty heading).
   void listState(Icon& icon, std::string& heading, std::string& hint) const;
   // The ordinary text size in pixels: about 40 reference layout units.
   static constexpr int kTextSize = 25;
@@ -1634,7 +1689,6 @@ struct Menu::Impl {
   int browserLeft_ = 0, browserRight_ = 0;
   struct Damage { int x0, y0, x1, y1; };
   std::vector<Damage> browserDamage_;
-  int browserColumn_ = 0;  // visible page's left edge until its replacement is ready
   // What a page drawn whole is drawn with in every band: the view and the
   // scroll positions as it began. Kept between drawings, so that each reuses
   // the last one's storage and copies only what changed.
@@ -1651,7 +1705,7 @@ struct Menu::Impl {
   // canvas's spare image while the texture before it stays shown.
   struct BrowserBands {
     int row = 0;  // the next band's first row
-    int top = 0;  // panelTop_ as it is laid out with
+    FrameBox box;
     // Its look (browserLook()), taken once it is asked for: when it is
     // published or the browser waits for it (browserReady()), not for a
     // drawing begun anew before either.
@@ -1724,13 +1778,6 @@ struct Menu::Impl {
   }
   // The control the pointer is on, by where it is (indices change whenever
   // a page is laid out again); panel -1 = none.
-  struct HoverSpot {
-    int panel = -1;
-    double x = 0, y = 0, w = 0, h = 0;
-    bool operator==(const HoverSpot& o) const {
-      return panel == o.panel && x == o.x && y == o.y && w == o.w && h == o.h;
-    }
-  };
   HoverSpot hoverSpot_;
   // The control the trigger pressed, while it is held. Drawn pushed in by
   // Cairo (drawButtons()) if pressDrawn(), else by the panel shader
@@ -1773,6 +1820,9 @@ struct Menu::Impl {
     // or that it ended.
     std::string at, of;
     double atW = 0, ofW = 0;
+    long endTime = 0;
+    std::string endsAt;
+    double endW = 0;
     double titleRight = 0;  // the title's room ends here
   };
   BandMarks bandMarks() const;
@@ -1939,11 +1989,11 @@ struct Menu::Impl {
     FileKind kind = FileKind::Video;
     std::string startDirectory;
     FolderListing listing;
+    Async<std::string> download;  // the name an unfinished download pressed has now, if any
     // The folder search: only entries whose names hold all its words are listed
     // (empty = all). Opening another folder clears it.
     std::string filter;
     SortMode sort = SortMode::NameUp;
-    bool descending = false;  // the direction last chosen (sortByField())
     std::map<std::string, Browsing> browsing;  // by folder
     Browsing returnTo;        // where openDirectory() returns to, once the folder is read
     std::string revealPath;   // ... and what it then scrolls into view
@@ -2093,7 +2143,7 @@ struct Menu::Impl {
     std::string host, user, path;
     int port = 0;
   };
-  static TypedServer splitServer(std::string text);
+  static TypedServer splitServer(const std::string& input, bool sftp = true);
   // The SFTP root of a host typed (an IPv6 address bracketed) and a port.
   static std::string sftpRoot(const std::string& host, int port);
   static int serverType(const std::string& text);
@@ -2249,6 +2299,7 @@ struct Menu::Impl {
                       std::function<MenuCommand()> action);
   Button& headerButton(double& right, const std::string& label, std::function<MenuCommand()> action,
                        bool primary = false);
+  Button& hiddenItemsButton(double& right);  // "Show hidden", lit while they show
   void contentTitle(const std::string& title, const std::string& about, double right,
                     const std::string& status = "");
   // A well of pieces in a tools row from x (the view, the Library's Show):
@@ -2335,6 +2386,7 @@ struct Menu::Impl {
 
  private:
   Stash* stash_ = nullptr;
+  Stash* attachedStash_ = nullptr;  // the app's: stash_ too, unless the app lock hides it
   std::unique_ptr<StashMenu> stashMenu_;
   // Stash's pages with a scrolling list or grid (and a side column).
   bool stashListPage() const { return pageIs(PageKind::kStash | PageKind::kList); }

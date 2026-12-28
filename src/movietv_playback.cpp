@@ -537,10 +537,18 @@ void MovieTvAccess::watch(MovieTvPlayback& playback, const std::shared_ptr<Movie
     if (navigation.playlist) playback.occurrence.position = navigation.playlist->position;
     else playback.occurrence = {0, 0, play.episodes ? play.episodes->season : navigation.seasonId,
                                navigation.id, navigation.episode};
-    playback.neighbor = [account, item = navigation, list = play.episodes]
+    playback.neighbor = [account, item = navigation, list = play.episodes, server = play.server, input]
         (int steps, Cancel cancel, const MovieTvOrder& order) -> MovieTvPlayback::Neighbor {
-      if (auto a = account->current()) return a->step(item, list, steps, cancel, order);
-      return MovieTvError{Reason::Unreachable};
+      MovieTvPlayback::Neighbor next = MovieTvError{Reason::Unreachable};
+      if (auto a = account->current()) next = a->step(item, list, steps, cancel, order);
+      const auto* error = std::get_if<MovieTvError>(&next);
+      if (!error || error->reason != Reason::Unreachable || cancel ||
+          input != WatchInput::Copy || item.playlist || order.seed) return next;
+      const auto saved = account->movies.neighbor(server, item, steps);
+      if (!saved) return next;
+      auto opened = local(account, *saved, cancel);
+      if (auto* failure = std::get_if<MovieTvError>(&opened)) return *failure;
+      return std::get<OpenRequest>(std::move(opened));
     };
   }
 }

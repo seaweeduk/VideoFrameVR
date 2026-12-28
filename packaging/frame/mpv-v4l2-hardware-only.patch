@@ -46,7 +46,18 @@
  
      const AVCodec *lavc_codec = NULL;
  
-@@ -1469,6 +1481,8 @@ static bool send_mvc_queue(struct mp_fil
+@@ -1412,7 +1424,9 @@ static void handle_err(struct mp_filter
+             ctx->hwdec_failed = true;
+         }
+         ctx->hwdec_fail_count += 1;
+-        if (ctx->hwdec_fail_count >= hwdec_opts->software_fallback)
++        // Without a software fallback the limit is INT_MAX, and a decoder that
++        // gave up would be asked for ever.
++        if (ctx->hwdec_fail_count >= MPMIN(hwdec_opts->software_fallback, 8))
+             ctx->hwdec_failed = true;
+     }
+ }
+@@ -1469,6 +1483,8 @@ static bool send_mvc_queue(struct mp_fil
  static int send_packet(struct mp_filter *vd, struct demux_packet *pkt)
  {
      vd_ffmpeg_ctx *ctx = vd->priv;
@@ -55,7 +66,7 @@
      if (ctx->reopen_v4l2) {
          if (!pkt)
              return AVERROR_EOF;
-@@ -1716,7 +1730,7 @@ static int receive_frame(struct mp_filte
+@@ -1717,7 +1733,7 @@ static int receive_frame(struct mp_filte
  
      int ret = decode_frame(vd);
  
@@ -64,7 +75,7 @@
          // Failed hardware decoding? Try the next one, and eventually software.
          struct demux_packet **pkts = ctx->sent_packets;
          int num_pkts = ctx->num_sent_packets;
-@@ -1735,7 +1749,7 @@ static int receive_frame(struct mp_filte
+@@ -1736,7 +1752,7 @@ static int receive_frame(struct mp_filte
           */
          do {
              force_fallback(vd);

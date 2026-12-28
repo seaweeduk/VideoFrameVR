@@ -21,7 +21,8 @@ enum class StreamMode;
 class PlaybackReporter {
  public:
   // A server that tracks each file separately needs the input that
-  // reached its first picture, even if another has since replaced it.
+  // reached its first picture, even if another has since replaced it. For
+  // Plex it only names the conversion in use, if any.
   struct Input {
     std::string item, source, session;
     PlayerLoad::Part span{};

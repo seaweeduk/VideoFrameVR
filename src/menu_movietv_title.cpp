@@ -479,7 +479,7 @@ struct Menu::Impl::MovieTvPages::TitleLayout {
       x += b.w;
     };
     if (!selected || !version || version->parts.empty() || item.id.empty() || version->id.empty()) {
-      y += text(x, y, width, labels.noVersions, kit::kRowSize).h + kit::kSpace;
+      y += text(x, y, width, title.noDetails ? labels.noDetails : labels.noVersions, kit::kRowSize).h + kit::kSpace;
     } else if (!selected->playbackAllowed) {
       y += text(x, y, width, labels.playbackDenied, kit::kRowSize).h + kit::kSpace;
     } else {

@@ -29,10 +29,11 @@ struct MenuServices;
 struct PlayOrder;
 struct ReleaseNotes;
 struct Strings;
+class CairoCanvas;
 struct Texture;
 enum class Hint;
 
-// An audio or subtitle track as the menu names it: "English (eng)", "eng" or "Track 2".
+// An audio or subtitle track as the menu names it: "English", "English · SDH" or "Track 2".
 std::string trackName(const Track& track, const Strings& t);
 
 // The VR menu: the playback strip (kMain), always shown while the menu is
@@ -138,14 +139,13 @@ class Menu {
   void stepRating(const std::string& file, int halves);
   // Switches to the video file browser, next to the current video or in $HOME.
   void showFileBrowser();
-  // Switches to the library view: every video in the pinned folders.
-  void showLibrary();
   // Closes the browser, leaving the strip; its pages keep their state for later.
   void showMainPage();
   // Switches to the settings page.
   void showSettings();
   // The update dialog, over the page shown (MenuView::releaseUpdate).
   void showUpdate();
+  bool askRelayUpdates();  // false while another dialog needs the menu
   // The decoder refused the playing video while Steam holds part of it:
   // ending Steam's holders (MenuCommand::FreeDecoder), over the page shown.
   void showDecoderBusy();
@@ -154,6 +154,7 @@ class Menu {
   void showGpuMemoryWarning();
   void closeGpuMemoryWarning();
   void showLibraryWarning();
+  void showUpdateSteamos();
   // What's new (menu_whats_new.cpp): these releases' notes, newest first,
   // over the page shown. Several came with an update from `from` to `to`;
   // otherwise it is headed by the app's name.
@@ -162,8 +163,6 @@ class Menu {
   bool whatsNewOpen() const;
   // Any dialog is open over the page (or alone, with the browser closed).
   bool dialogOpen() const;
-  // Switches to the Offline place: the drives, downloads to go and those done.
-  void showOffline();
   // The list the playing (or last) video was opened from, as it was left;
   // if it can't be shown, the browser where it was last. A video opened
   // from nothing in the menu (the command line) comes from its folder.
@@ -174,8 +173,9 @@ class Menu {
   // (MenuCommand::EndSetup), from Welcome, with `places` ticked. holdWrites
   // (--first-run): a login it remembers is saved only when it ends.
   bool startSetup(bool holdWrites, const std::vector<std::string>& places);
-  // Finished: the places ticked are pinned.
-  void endSetup(bool finished);
+  // Finished: the places ticked are pinned. Returns its page as last shown,
+  // for the menu to fade in over (PanelFades::endSetup()).
+  std::unique_ptr<CairoCanvas> endSetup(bool finished);
   bool setupRunning() const;
   // The app lock's PIN page (menu_app_lock.cpp) is shown.
   bool pinPageShown() const;
@@ -201,10 +201,6 @@ class Menu {
   bool recordingGesture() const;
   // The menu closed: that editor closes, as with Cancel.
   void stopRecordingGesture();
-  // The keyboard is up on a setup page; and in the image shown, a few frames
-  // later: the panel is raised.
-  bool setupTyping() const;
-  bool setupKeyboardShown() const;
   // A list on its page scrolls (the stick goes to scroll()).
   bool setupScrolls() const;
   // Stash connected in setup (docs/alpha/first-run.md, "Copies of Stash's
@@ -237,10 +233,6 @@ class Menu {
                   double drawn[4]);
   // ... a gesture's value, in the one-line pill.
   void drawRingNotice(cairo_t* cr, double w, double h, const RingNotice& ring, double drawn[4]);
-  // A list longer than its page pointed at (`page`: the page shown); the
-  // pointer on the strip's volume.
-  bool pointingAtLongList(int& page) const;
-  bool pointingAtVolume() const;
   // Welcome's intro (docs/alpha/first-run.md, step 1; setup_intro.h): its
   // layers, drawn on the first call and dropped with dropSetupIntro() once
   // it has played; each the part of its texture it shows, and where on the
@@ -274,8 +266,6 @@ class Menu {
   void cancelDelete();
   void showDeleteError(const std::string& error);
   void deleteEnded(const std::string& error, const std::string& note = std::string());
-  // Re-reads the file browser's folder.
-  void refreshDirectory();
   // True on pages with a scrollable list (files, the library, Stash's), or
   // a settings page too tall for the browser.
   bool listOpen() const;
@@ -319,12 +309,7 @@ class Menu {
   // looked for, controller drawings, setup's drives and folders) that may
   // still change what it shows.
   bool working() const;
-  // The button under the pointer on this panel, in layout pixels
-  // (x0, y0, x1, y1), with its corner radius and whether it is destructive
-  // (highlighted red), for the shader, and the edges of the list it scrolls
-  // in, where the highlight is cut off. False if there is none.
-  bool hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const;
-  // Whether the pointer is on such a button that is not a rating (its stars
+  // Whether the pointer is on a button that is not a rating (its stars
   // are pointed at one by one, and on a tile the whole tile lights up).
   bool pointedButton() const;
   // How the panel shader draws the control under the pointer on this panel:
@@ -338,8 +323,8 @@ class Menu {
   // look eases toward what the pointer and the trigger do now (menu_feel.h).
   // Seconds: `now` the input's, `at` when the frame is shown (Ease).
   void easeHover(double now, double at);
-  // The menu closed: nothing stays pointed or easing.
-  void resetHover();
+  // The menu closed: forget the pointer and dismiss one-time questions.
+  void menuClosed();
   // How far the menu has faded away for a held value, 0..1: the strip
   // fades as much (its opacity), the browser by hoverLook().
   double heldFade() const;

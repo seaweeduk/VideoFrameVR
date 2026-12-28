@@ -6,9 +6,11 @@
 #include "app_dirs.h"
 #include "app_lock.h"
 #include "autofocus.h"
+#include "chat_tablet.h"
 #include "control_map.h"
 #include "controller_guide.h"
 #include "controller_state.h"
+#include "controls.h"
 #include "decoder_rescue.h"
 #include "relay_link.h"
 #include "movietv_servers.h"
@@ -42,6 +44,7 @@
 #include "room_seats.h"
 #include "run_log.h"
 #include "running_video.h"
+#include "screen_control.h"
 #include "script_player.h"
 #include "setting_commands.h"
 #include "settings.h"
@@ -51,6 +54,7 @@
 #include "stick_seek.h"
 #include "strings.h"
 #include "video_player.h"
+#include "vr_input.h"
 #include "vr_space.h"
 #include "whats_new.h"
 #include "xmath.h"
@@ -82,14 +86,26 @@ void FrameLoop::menuDialogs() {
   launchFrame.whatsNewOpen = menu.whatsNewOpen();
   LaunchDialogs::Steps launch = launchDialogs.update(launchFrame);
   if (launch.showLibraryWarning) menu.showLibraryWarning();
+  if (launch.showUpdateSteamos) {
+    menu.showUpdateSteamos();
+    settings.updateSteamosSeen = true;
+    saveSettings(settings);
+  }
   if (launch.showUpdate) menu.showUpdate();
   // A development build's feel.conf is read again as the menu opens; as
   // it closes, nothing stays pointed.
   if (menuChange == PanelFades::MenuChange::Opened) reloadMenuFeel(configDir());
-  if (menuChange == PanelFades::MenuChange::Closed) menu.resetHover();
+  if (menuChange == PanelFades::MenuChange::Closed) menu.menuClosed();
   if (launch.showWhatsNew)
     menu.showWhatsNew(std::move(*launch.showWhatsNew), settings.versionSeen, VIDEOFRAMEVR_VERSION);
   if (launch.versionSeen && markVersionSeen(settings.versionSeen)) saveSettings(settings);
+  // Count closing the question, including quitting, as leaving updates manual.
+  if (settings.relayUpdates == RelayUpdates::Unasked && relay.updated() && !appLock.hides("relay") && panel.open && !launchFrame.menuTaken &&
+      releaseUpdate.state() != ReleaseUpdate::State::Downloading &&
+      releaseUpdate.state() != ReleaseUpdate::State::Restarting && menu.askRelayUpdates()) {
+    settings.relayUpdates = RelayUpdates::Manual;
+    saveSettings(settings);
+  }
   // An installed release restarts the app while the menu is open.
   if (panel.open && releaseUpdate.state() == ReleaseUpdate::State::Restarting && !app.quit) {
     std::printf("Update: restarting into %s\n", releaseUpdate.version().c_str());
@@ -97,7 +113,7 @@ void FrameLoop::menuDialogs() {
     releaseUpdate.restartAtExit();
     app.quit = true;
   }
-  if (std::string name = serverNameNow(settings, menu.setupRunning()); name != serverNamed) {
+  if (std::string name = serverNameNow(settings, menu.setupRunning() || appLock.hides("stash")); name != serverNamed) {
     serverNamed = std::move(name);
     setServerName(serverNamed);
     menu.languageChanged();
@@ -128,6 +144,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.crashedLastRun = previousRunCrashed() && view.diagnostics != DiagnosticsExport::State::Saved &&
                         view.diagnostics != DiagnosticsExport::State::Sent;
   view.playback = player.playback();
+  if (player.canPlayAgain()) view.playback.paused = true;
   const bool sized = player.sized();
   view.decoder = sized ? player.counts().decoder : "";
   view.hwPixelFormat = sized ? player.counts().hwPixelFormat : "";
@@ -137,6 +154,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.scriptStatus = scripts.status();
   deoRemote.fill(view);
   relay.fill(view);
+  chatTablet.fill(view);
   movieTv.fill(view);
   view.opening = opening() && !appLock.locked() && !menu.setupRunning();
   appLock.fill(view);
@@ -163,6 +181,16 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   pictureBars.fill(view);
   quality.fill(view);
   stashCommands.fill(view);
+  if (appLock.hides("relay")) {  // as if it were off
+    view.relay = false;
+    view.relayStatus = {};
+  }
+  if (appLock.hides("stash")) {  // as if none was set up
+    static const StashSettings none;
+    static const std::vector<StashSettings> noOthers;
+    view.stash = &none;
+    view.otherServers = &noOthers;
+  }
   headsetBattery.update(panel.open && settings.headsetBattery, now);
   headsetBattery.fill(view);
   view.focus.settings = focusSettings;
@@ -213,6 +241,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
     seen.held = hand.select;
     seen.dragged = menu.dragging();
     if (seen.pointing) {
+      if (seen.enabled) xr.input().followGaze();
       const Mat4 toHead = rotation(conjugate(headRot));
       seen.dot = transformDir(toHead, hitPoint - headPos);
       seen.onButton = panel.open && !panelFades.returningDepth() && menu.pointedButton();
@@ -229,12 +258,14 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
         seen.inside = std::atan2(std::max(metres, 0.0f), length(seen.dot)) * 180 / kPi;
       }
       const GazeState& gaze = xr.input().gaze();
-      seen.gazeTracked = gaze.valid && gaze.tracked;
+      seen.gazeTracked = xr.input().gazeFollowed() && gaze.valid && gaze.tracked;
       seen.gazeOrigin = transformDir(toHead, gaze.origin - headPos);
       seen.gazeDirection = transformDir(toHead, transformDir(rotation(gaze.orientation), Vec3{0, 0, -1}));
     }
     eyeEvidence.update(seen);
   }
+  const int volume = sound.volume();
+  const int height = settings.seatedEyeHeight;
   if (clicked) {
     const MenuCommand command = menu.click();
     // Buttons come from the last drawing. The offer may have gone
@@ -251,6 +282,13 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
     if (!input.focused) menu.cancelDrag();
     execute(menu.drag(panel.open && hand.select));
   }
+  if (panel.open && volume != sound.volume()) hints.volumeChanged();
+  if (panel.open && height != settings.seatedEyeHeight) {
+    const auto row = menu.pointedRow();
+    if (menu.draggingSlider() == MenuCommand::SetSeatedEyeHeight ||
+        (row && row->type == MenuCommand::SetSeatedEyeHeight))
+      hints.heightSliderChanged();
+  }
   // Felt as on Steam's dashboard (SteamVR 1791331621 on the Frame), each a
   // single impulse: with the menu open, every pull of a trigger, on a
   // button or not; then what the menu felt on the pointing hand.
@@ -263,48 +301,33 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
                               {headValid && !keyPicking && !hand.select && !appLock.locked(), headPos, menuAt});
 }
 
-void FrameLoop::showHints(const ControllerState& input) {
-  // The hints after setup: their situations, and the controls they name
-  // used; a hint's line drawn once as it starts.
-  if (hints.any()) {
-    if (!menu.setupRunning() && paired.version() != hintBindingsSeen) {
-      hintBindingsSeen = paired.version();
-      menu.setHintBindings(paired.bindings());
-    }
-    Hints::Frame f;
-    f.now = now;
-    f.allowed = !menu.setupRunning() && !appLock.locked() && input.focused;
-    f.menuOpen = panel.open;
-    f.menuBroughtBack = menuBroughtBack;
-    f.longListPointed = panel.open && menu.pointingAtLongList(f.listPage);
-    // Only where a gesture sets the volume (the hint names its buttons).
-    f.volumePointed = panel.open &&
-                      std::any_of(paired.bindings().twists.begin(), paired.bindings().twists.end(),
-                                  [](const ControllerBindings::Twist& twist) {
-                                    return twist.value == static_cast<int>(GestureValue::Volume);
-                                  }) &&
-                      menu.pointingAtVolume();
-    if (videoImage && !photo && !player.playback().paused && !panel.open && headValid) {
-      const Vec3 ahead = transformDir(rotation(headRot), {0.0f, 0.0f, -1.0f});
-      // Toward the flat screen's centre, raised or not; surround video's front.
-      const ScreenPlacement& s = roomSeats.screen();
-      const float raised = running.format.projection == Projection::Flat ? s.size.elevation : 0.0f;
-      const Vec3 offset = roomSeats.active() ? s.anchorPosition - headPos : Vec3{};
-      const Vec3 centre = normalize(offset + transformDir(s.rotation(), {0.0f, raised, -s.size.distance}));
-      // Only where something recenters (a hint names it).
-      const int recenter = static_cast<int>(ControlAction::Recenter);
-      f.videoAway = dot(ahead, centre) < std::cos(70.0f * kPi / 180) &&
-                    (!paired.bindings().sources[recenter].empty() ||
-                     !paired.bindings().gripSources[recenter].empty());
-    }
-    f.scrolled = stickScrolled;
-    f.recentered = recentered;
-    f.volumeTwisted = volumeTwisted;
-    const Hint shown = hints.update(f);
-    if (shown != Hint::Count) hintTexture = menu.drawHint(shown, hintW, hintH);
-    if (hints.takeChanged()) {
-      settings.hints = hints.line();
-      saveSettings(settings);
-    }
+void FrameLoop::showHints(const JobInput& jobs) {
+  const auto chat = chatTablet.held();
+  const bool seatPickerOpen = panel.open && roomSeats.hasSeatChoice();
+  if (!hints.any(chat.has_value(), seatPickerOpen) || menu.setupRunning()) return;
+  if (paired.version() != hintBindingsSeen) {
+    hintBindingsSeen = paired.version();
+    menu.setHintBindings(paired.bindings());
   }
+  Hints::Frame f;
+  f.now = now;
+  f.allowed = !appLock.locked() && jobs.state.focused;
+  f.menuOpen = panel.open;
+  f.menuPressed = jobs.wasPressed(Job::Menu);
+  f.volumeTwisted = gestureInput.changing() && gestureInput.gesture().value == GestureValue::Volume;
+  f.seatPickerOpen = seatPickerOpen && headValid && !menu.dialogOpen() && !menu.pinPageShown();
+  f.changingSeat = roomSeats.moving();
+  f.dragging = menu.dragging();
+  if (chat) {
+    f.held = Hint::Chat;
+    const auto stick = stickDirections(xr.input().controllers().hands[chat->hand]);
+    if (stick.left || stick.right || stick.up || stick.down) f.stickUsed = Hint::Chat;
+  } else if (videoImage && !photo && !roomSeats.active() && running.format.projection == Projection::Flat) {
+    if (screenControl.shownAt() == now && screenControl.shown() == GestureValue::ScreenDistance)
+      f.stickUsed = Hint::Screen;
+    if (screenControl.carrying() && !listMode && !jobs.state.hands[0].grip && !jobs.state.hands[1].grip)
+      f.held = Hint::Screen;
+  }
+  const Hint shown = hints.update(f, paired.bindings());
+  if (shown != Hint::Count) hintTexture = menu.drawHint(shown, hintW, hintH);
 }

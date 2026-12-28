@@ -3,6 +3,7 @@
 
 #include "menu_style.h"
 
+#include "environment.h"
 #include "menu_list_parts.h"
 #include "menu_stash.h"
 #include "menu_stash_covers.h"
@@ -53,8 +54,8 @@ Menu::Impl::Button Menu::Impl::textButton(const std::string& label, Icon icon,
 
 Menu::Impl::Button& Menu::Impl::addRound(Icon icon, const std::string& tooltip,
                              std::function<MenuCommand()> action, double x, double y,
-                             double size, bool selected) {
-  Button b = iconButton(icon, std::move(action), selected);
+                             double size) {
+  Button b = iconButton(icon, std::move(action));
   b.x = x;
   b.y = y;
   b.w = b.h = size;
@@ -64,8 +65,7 @@ Menu::Impl::Button& Menu::Impl::addRound(Icon icon, const std::string& tooltip,
   return buttons_.back();
 }
 
-void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entries, ListPlacement placement,
-                                  int split) {
+void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entries, ListPlacement placement) {
   double w = 0;
   for (const Button& e : entries) w = std::max(w, textWidth(e.label, 26, false));
   w += 60;
@@ -84,10 +84,9 @@ void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entr
       top = opener.y - 16 - (count * 64 - 8);
     rows = count;
   }
-  if (split) rows = split;
   const int panel = opener.panel;
   for (int i = 0; i < count; ++i) {
-    const int column = split ? i >= split : i / rows;
+    const int column = i / rows;
     Button& e = entries[i];
     e.panel = panel;
     e.popup = true;
@@ -101,23 +100,7 @@ void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entr
   }
 }
 
-// A slider's whole width is its range.
-MenuCommand Menu::Impl::sliderAtPointer(const Button& slider) const {
-  const double x0 = slider.x, x1 = slider.x + slider.w;
-  const double fraction = std::clamp((pointerX_ - x0) / (x1 - x0), 0.0, 1.0);
-  const double value = slider.sliderLog
-                           ? slider.sliderMin * std::pow(double(slider.sliderMax) / slider.sliderMin, fraction)
-                           : slider.sliderMin + fraction * (slider.sliderMax - slider.sliderMin);
-  MenuCommand c;
-  c.type = slider.slider;
-  c.option = slider.sliderOption;
-  c.value = std::clamp(slider.sliderMin +
-                          std::round((value - slider.sliderMin) / slider.sliderStep) * slider.sliderStep,
-                      double(slider.sliderMin), double(slider.sliderMax));
-  return c;
-}
-
-// Where `value` is along the slider, 0..1 (as sliderAtPointer() places it).
+// Where `value` is along the slider, 0..1.
 double Menu::Impl::sliderFraction(const Button& slider, double value) {
   return slider.sliderLog
              ? std::log(value / slider.sliderMin) / std::log(double(slider.sliderMax) / slider.sliderMin)
@@ -174,7 +157,7 @@ void Menu::Impl::drawSlider(cairo_t* cr, const Button& b) const {
     // The colours to choose from along the well, a knob on the chosen one.
     constexpr double in = kit::kSpacePiece;
     cairo_pattern_t* rainbow = cairo_pattern_create_linear(b.x + in, 0, b.x + b.w - in, 0);
-    for (int i = 0; i < kHueSteps; ++i) {  // where sliderAtPointer() puts each hue
+    for (int i = 0; i < kHueSteps; ++i) {
       double c[3];
       if (b.slider == MenuCommand::SetPointerHue) {
         pointerSrgb({kAccentCustom, i * 360 / kHueSteps}, c);
@@ -638,8 +621,7 @@ bool Menu::Impl::drawnPressed(const Button& b) const {
   // A key: while it is down (keyboard_.keyDown: held on it, and a moment after a
   // quick click, long enough to be seen).
   if (b.keyCap) return pressDrawn(b) && keyboard_.keyDown && keyboard_.keyDown->x == b.x && keyboard_.keyDown->y == b.y;
-  return pressSpot_.panel == b.panel && pressSpot_ == HoverSpot{b.panel, b.x, b.y, b.w, b.h} &&
-         pressDrawn(b);
+  return pressSpot_ == b.spot() && pressDrawn(b);
 }
 
 // Buttons and keys shrink a little as they are pushed in; rows, list items,
@@ -693,7 +675,7 @@ bool Menu::Impl::buttonFinish(const Button& b, Finish& finish) const {
     finish = Finish::Chosen;
   } else if ((b.listRow || b.card) && b.selected && b.part != PartKind::Stash) {
     finish = Finish::Chosen;  // the playing video's row or card: raised
-  } else if (b.listRow || b.card || (b.popup && !b.raised) || b.part == PartKind::Toggle || b.bare)
+  } else if (b.listRow || ((b.card || b.popup) && !b.raised) || b.part == PartKind::Toggle || b.bare)
     return false;
   else if (b.selected) finish = Finish::Primary;
   else if (b.field) finish = Finish::Sunk;
@@ -808,7 +790,7 @@ void Menu::Impl::easeHover(double now, double at) {
   if (hovered_ >= 0 && hovered_ < static_cast<int>(buttons_.size())) {
     const Button& b = buttons_[hovered_];
     if (pointedLooks(static_cast<PanelId>(b.panel), pointed, pressed, held, canvas))
-      spot = {b.panel, b.x, b.y, b.w, b.h};
+      spot = b.spot();
   }
   // While a list moves under the pointer its rows switch at once; a control
   // left that is no longer there (its list moved, a new page) goes at once.
@@ -816,7 +798,7 @@ void Menu::Impl::easeHover(double now, double at) {
   if (!snap && spot.panel < 0 && pointedEase_.spot().panel >= 0) {
     const PointedEase::Spot& last = pointedEase_.spot();
     snap = std::none_of(buttons_.begin(), buttons_.end(), [&last](const Button& b) {
-      return PointedEase::Spot{b.panel, b.x, b.y, b.w, b.h} == last;
+      return b.spot() == last;
     });
   }
   pointedEase_.update(spot, pointed, pressed, held, canvas, snap, now, at);
@@ -851,8 +833,7 @@ bool Menu::Impl::pointedLooks(PanelId panel, PanelHover& pointed, PanelHover& pr
       }
     }
   pressed = pointed;
-  const HoverSpot spot{b.panel, b.x, b.y, b.w, b.h};
-  held = triggerHeld_ && spot == pressSpot_;
+  held = triggerHeld_ && b.spot() == pressSpot_;
   canvas = held && pressDrawn(b);  // the canvas has it pushed in
   pressed.pressed = true;
   if (danger || finish == Finish::DangerFilled) {
@@ -1090,8 +1071,10 @@ void Menu::Impl::drawPlainButton(cairo_t* cr, const Button& b, const double ink[
     const Palette& pal = palette();
     double tx, ty, tw, th;
     listPicture(b, tx, ty, tw, th);
-    if (!b.thumbPath.empty() &&
-        (previewFrame(b.thumbPath, tx, ty) || pictureOf(cr, b.thumbPath, tx, ty, tw, th))) {
+    if (settingsShown()) {
+      drawEnvironmentPicture(cr, b, tx, ty, tw, th);
+    } else if (!b.thumbPath.empty() &&
+               (previewFrame(b.thumbPath, tx, ty) || pictureOf(cr, b.thumbPath, tx, ty, tw, th))) {
       drawThumbnail(cr, b.thumbPath, tx, ty, tw, th, kit::kPieceCorner);
     } else {  // a sunk tile with its icon
       drawFinish(cr, Finish::Sunk, tx, ty, tw, th, kit::kPieceCorner);
@@ -1109,7 +1092,7 @@ void Menu::Impl::drawPlainButton(cairo_t* cr, const Button& b, const double ink[
     const double detailY = b.y + b.h - kit::kSpace - kCardLine;
     const double nameY = ty + th + kCardNameGap;  // its first line's box
     double nameX = b.x + kit::kSpace;
-    if (b.selected) {
+    if (b.selected && page_ != Page::Environments) {
       drawPlayMark(cr, nameX + kPlayMarkSize / 2, nameY + kCardLine / 2);
       nameX += kPlayMarkW;
     }
@@ -1696,6 +1679,34 @@ void Menu::Impl::drawThumbnail(cairo_t* cr, const std::string& path, double x, d
     }
     return;
   }
+  paintThumbnail(cr, thumb, x, y, w, h);
+}
+
+void Menu::Impl::drawEnvironmentPicture(cairo_t* cr, const Button& b, double x, double y, double w, double h) const {
+  const auto& images = settingsPages_.cards.images;
+  if (b.look == static_cast<int>(Environment::None)) {
+    roundedRect(cr, x, y, w, h, kit::kPieceCorner);
+    cairo_set_source_rgb(cr, 0, 0, 0);
+    cairo_fill(cr);
+    const auto& ink = palette().textDim;
+    drawIcon(cr, Icon::Power, x + w / 2, y + h / 2, h / 3, ink.r, ink.g, ink.b);
+  } else if (!images.empty() && images[b.look].surface) {
+    roundedRect(cr, x, y, w, h, kit::kPieceCorner);
+    paintThumbnail(cr, images[b.look].surface.get(), x, y, w, h);
+  } else {
+    drawFinish(cr, Finish::Sunk, x, y, w, h, kit::kPieceCorner);
+  }
+  if (b.selected) {
+    roundedRect(cr, b.x + 2, b.y + 2, b.w - 4, b.h - 4, kCardCorner - 2);
+    setColor(cr, palette().accent);
+    cairo_set_line_width(cr, 4);
+    cairo_stroke(cr);
+    drawFinish(cr, Finish::Primary, x + w - 50, y + 10, 40, 40, 20);
+    drawIcon(cr, Icon::Check, x + w - 30, y + 30, 24);
+  }
+}
+
+void Menu::Impl::paintThumbnail(cairo_t* cr, cairo_surface_t* thumb, double x, double y, double w, double h) {
   const double sw = cairo_image_surface_get_width(thumb);
   const double sh = cairo_image_surface_get_height(thumb);
   double scale = std::max(w / sw, h / sh);

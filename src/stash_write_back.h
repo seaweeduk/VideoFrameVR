@@ -11,14 +11,7 @@
 #include <string>
 #include <vector>
 
-// A video of the app's library that was rated or played, by its oshash, as
-// the one-off send reads it (a copy; the library is never changed).
-struct StashLibraryEntry {
-  std::string oshash;
-  float rating = 0;  // stars, 0 = unrated
-  int plays = 0;
-  int64_t lastPlayedAt = 0;  // Unix seconds
-};
+struct VideoActivity;
 
 // How write-back stands, for Settings.
 struct StashWriteBackStatus {
@@ -32,7 +25,6 @@ struct StashSendPlan {
   enum class State { None, Checking, Ready, Sending, Done, Failed } state = State::None;
   struct Item {
     std::string oshash;
-    int64_t scene = 0;
     std::string name;
     float stars = 0;          // the rating to send, 0 = none
     int stashRating100 = -1;  // ... and Stash's now (-1 = none)
@@ -87,8 +79,8 @@ class StashWriteBack {
   // The one-off send: plan() compares the library with Stash and says what
   // send() would do (sendPlan()); send() does it, with the library as it is
   // then. Neither ever clears a rating.
-  void plan(std::vector<StashLibraryEntry> library);
-  void send(std::vector<StashLibraryEntry> library);
+  void plan(std::vector<VideoActivity> library);
+  void send(std::vector<VideoActivity> library);
   void closePlan();  // back to None
 
   // Adds and removes these Stash tag ids on a scene, the rest of its tags

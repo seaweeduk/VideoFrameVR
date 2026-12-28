@@ -37,14 +37,14 @@ void Passthrough::videoChanged(bool stream) {
   passthroughShownUntil = 0;
 }
 
-void Passthrough::askGreenCheck(double at) {
+void Passthrough::askGreenCheck() {
   greenCheck = GreenCheck::Waiting;
-  dueCheck = DueCheck{VideoCheck::Kind::GreenScreen, at};
+  dueCheck = VideoCheck::Kind::GreenScreen;
 }
 
-void Passthrough::askLayerCheck(double at) {
+void Passthrough::askLayerCheck() {
   if (greenCheck == GreenCheck::Waiting) greenCheck = GreenCheck::Over;
-  dueCheck = DueCheck{VideoCheck::Kind::MaskLayers, at};
+  dueCheck = VideoCheck::Kind::MaskLayers;
 }
 
 // Passthrough switched on for a video made for it, saying so the first time ever.
@@ -72,6 +72,8 @@ void Passthrough::settle(bool autoPassthroughOn, bool ready) {
   if (passthroughSettled || !ready || currentFile.empty()) return;
   passthroughSettled = true;
   const std::string& path = currentFile;
+  // Corrected to flat: what came on by itself goes off again.
+  if (format.projection == Projection::Flat && !video.passthroughChosen) video.passthrough = false;
   if (autoPassthroughOn && !isPhotoFile(path) && !stream)
     passthroughByItself(autoPassthrough(path, format, video));
   // The fill check, for the key's Automatic, also where passthrough is on by hand.
@@ -79,17 +81,16 @@ void Passthrough::settle(bool autoPassthroughOn, bool ready) {
                           (autoPassthroughOn || video.passthrough);
   if (greenCheck == GreenCheck::NotAsked && !isPhotoFile(path) && !stream &&
       ((autoPassthroughOn && greenCheckWanted(path, format, video)) || fillWanted))
-    askGreenCheck(glfwGetTime() + 2.0);
+    askGreenCheck();
   // Whatever the setting: a mask's second layer shows whenever passthrough does.
   if (!isPhotoFile(path) && !stream && layerCheckWanted(path, format, video))
-    askLayerCheck(glfwGetTime() + 2.0);
+    askLayerCheck();
 }
 
-void Passthrough::poll(bool autoPassthroughOn) {
-  if (dueCheck && glfwGetTime() >= dueCheck->at) {
-    const VideoCheck::Kind kind = dueCheck->kind;
+void Passthrough::poll(bool autoPassthroughOn, bool checkMayRead) {
+  if (dueCheck && checkMayRead) {
+    videoCheck.start(currentFile, format, *dueCheck);
     dueCheck.reset();
-    videoCheck.start(currentFile, format, kind);
   }
   if (VideoCheck::Result checked; videoCheck.result(checked)) {
     // Kept for the video, even if another plays by now: it runs once.
@@ -129,7 +130,7 @@ void Passthrough::switchedByHand() {
   const std::string& path = currentFile;
   if (video.passthrough && passthroughSettled && greenCheck == GreenCheck::NotAsked &&
       !path.empty() && !isPhotoFile(path) && !stream && fillCheckWanted(path, format, video))
-    askGreenCheck(glfwGetTime());
+    askGreenCheck();
 }
 
 const char* Passthrough::notice(double now) const {

@@ -99,7 +99,7 @@ void Menu::Impl::setPointer(int panel, float u, float v) {
     pointerY_ = v * kBrowserHeight;
   } else if (panel == kSetup) {
     pointerX_ = u * kSetupWidth;
-    pointerY_ = v * (kSetupHeight + kSetupKeyboardHeight);
+    pointerY_ = v * kSetupHeight;
   }
   steadySeek();
   updateHover();
@@ -152,7 +152,7 @@ void Menu::Impl::feelHover(int hovered) {
     live = true;
   } else if (hovered >= 0) {
     const Button& b = buttons_[hovered];
-    spot = {b.panel, b.x, b.y, b.w, b.h};
+    spot = b.spot();
     live = !b.disabled;
   }
   const bool held = dragging();
@@ -165,11 +165,10 @@ bool Menu::Impl::dragging() const {
   if (holding<std::monostate>()) return false;
   if (const TreePress* t = std::get_if<TreePress>(&press_)) return t->moving;
   if (holding<ListDrag>()) return listDragging();
-  return true;  // the seek bar, the volume, a slider or value, a scroll bar, stars
+  return true;  // the seek bar, the volume, a value row, a scroll bar, stars
 }
 
 MenuCommand::Type Menu::Impl::draggingSlider() const {
-  if (const SliderPress* s = std::get_if<SliderPress>(&press_)) return s->type;
   return holding<ValuePress>() ? adjust_.type : MenuCommand::None;
 }
 
@@ -337,8 +336,7 @@ MenuCommand Menu::Impl::click() {
   const int index = buttonAt(pointerPanel_, pointerX_, pointerY_);
   const bool onList = onListContent(index);
   if (index >= 0 && index == hovered_) {  // shown pressed while the trigger holds it
-    const Button& b = buttons_[index];
-    pressSpot_ = {b.panel, b.x, b.y, b.w, b.h};
+    pressSpot_ = buttons_[index].spot();
     pressChanged(pressSpot_);
   }
   if (index < 0) {
@@ -352,13 +350,7 @@ MenuCommand Menu::Impl::click() {
     trackValue_ = c.value;
     return c;
   }
-  if (buttons_[index].slider != MenuCommand::None) {
-    if (buttons_[index].magnify) return pressValue(index);
-    beginPress(SliderPress{buttons_[index].slider, buttons_[index].sliderOption});
-    const MenuCommand c = sliderAtPointer(buttons_[index]);
-    trackValue_ = c.value;
-    return c;
-  }
+  if (buttons_[index].slider != MenuCommand::None) return pressValue(index);
   if (buttons_[index].part == PartKind::Scrollbar) {
     beginPress(ScrollbarPress{});
     scrollToPointer(buttons_[index]);
@@ -408,9 +400,7 @@ MenuCommand Menu::Impl::drag(bool held) {
   }
   // While a new page is drawn, held input waits, except a value already held:
   // its rows are laid out, and the last stop before letting go is the one kept.
-  if (held && pointerPanel_ == kBrowser && bands_ && !holding<ValuePress>() &&
-      !holding<SliderPress>())
-    return {};
+  if (held && pointerPanel_ == kBrowser && bands_ && !holding<ValuePress>()) return {};
   if (holding<TreePress>()) {
     if (setupShown() && setup_->folders) return SetupPages::drag(*this, held);
     press_ = {};  // its tree went
@@ -422,7 +412,6 @@ MenuCommand Menu::Impl::drag(bool held) {
     return {};
   }
   if (holding<ValuePress>()) return dragValue(held);
-  if (holding<SliderPress>()) return dragSlider(held);
   if (auto* bar = std::get_if<PopupScrollPress>(&press_)) {
     if (!held || !openList_.any()) press_ = {};
     else if (pointerPanel_ == kBrowser) bar->move();
@@ -439,24 +428,6 @@ MenuCommand Menu::Impl::drag(bool held) {
   }
   if (holding<SeekPress>()) return dragSeek(held);
   if (holding<VolumePress>()) return dragVolume(held);
-  return {};
-}
-
-MenuCommand Menu::Impl::dragSlider(bool held) {
-  const SliderPress s = std::get<SliderPress>(press_);
-  if (!held) {
-    press_ = {};
-    return {};
-  }
-  for (const Button& b : buttons_)
-    if (b.slider == s.type && b.sliderOption == s.option && b.panel == pointerPanel_ && !b.disabled) {
-      const MenuCommand c = sliderAtPointer(b);
-      // Its middle: the marked stop, else 0 when the range goes either way.
-      const bool middle = b.sliderDefault >= 0 || (b.sliderMin < 0 && b.sliderMax > 0);
-      feelTrack(c.value, b.sliderMin, b.sliderMax, middle, std::max(0, b.sliderDefault),
-                [&b](double v) { return sliderFraction(b, v); });
-      return c.value == b.sliderValue ? MenuCommand{} : c;
-    }
   return {};
 }
 

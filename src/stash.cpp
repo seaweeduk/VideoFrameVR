@@ -89,12 +89,14 @@ Stash::Stash(const StashSettings& settings, Library& library)
     const auto& catalog = sync_->catalog();
     return catalog ? catalog->oshashFor(path, size, mtime) : std::string();
   });
-  sync_->start(library_.formatsByHash());
+  syncNow();
   images_->start();
   if (settings_.writeBack) writeBack_ = std::make_unique<StashWriteBack>(settings_);
   library_.setRatingPlayObserver([this](const std::string& oshash, bool rated, float rating,
                                         int plays, int64_t playedAt) {
-    ratedOrPlayed(oshash, rated, rating, plays, playedAt);
+    if (!settings_.writeBack || !writeBack_) return;
+    if (rated) writeBack_->rated(oshash, rating);
+    if (plays > 0) writeBack_->played(oshash, playedAt, plays);
   });
 }
 
@@ -178,8 +180,9 @@ bool Stash::poll() {
       stashKnowFiles(std::move(files));
     }
     ++generation_;
-    prefetch();
+    restartPrefetch();
   }
+  prefetchBatch();
   return changed;
 }
 
@@ -187,7 +190,7 @@ void Stash::setCovers(bool on) {
   if (on == settings_.covers) return;
   settings_.covers = on;
   ++generation_;
-  prefetch();
+  restartPrefetch();
 }
 
 StashImages::Request Stash::coverRequest(const StashScene& scene, int width) {
@@ -225,25 +228,29 @@ StashImages::Request Stash::logoRequest(const StashStudio& studio, int width) {
 void Stash::prefetchCovers(const std::vector<int>& widths) {
   if (widths == prefetchWidths_) return;
   prefetchWidths_ = widths;
-  prefetch();
+  restartPrefetch();
 }
 
-void Stash::prefetch() {
+void Stash::restartPrefetch() {
+  nextCover_ = 0;
+  images_->prefetch({});
+}
+
+void Stash::prefetchBatch() {
   const auto& catalog = sync_->catalog();
+  if (!catalog || !settings_.covers || prefetchWidths_.empty() ||
+      nextCover_ >= catalog->scenes().size() || !images_->readyForPrefetch())
+    return;
+  const size_t end = std::min(nextCover_ + 32, catalog->scenes().size());
   std::vector<StashImages::Request> requests;
-  if (catalog && settings_.covers) {
-    std::vector<const StashScene*> scenes;
-    for (const StashScene& s : catalog->scenes())
-      if (!s.cover.empty()) scenes.push_back(&s);
-    std::sort(scenes.begin(), scenes.end(),
-              [](const StashScene* a, const StashScene* b) { return a->createdAt > b->createdAt; });
-    requests.reserve(scenes.size() * prefetchWidths_.size());
-    for (const StashScene* s : scenes) {
-      StashImages::Request r = coverRequest(*s, 0);
-      for (const int width : prefetchWidths_) {
-        r.width = width;
-        requests.push_back(r);
-      }
+  requests.reserve((end - nextCover_) * prefetchWidths_.size());
+  for (; nextCover_ < end; ++nextCover_) {
+    const StashScene& scene = catalog->newestScene(nextCover_);
+    if (scene.cover.empty()) continue;
+    StashImages::Request r = coverRequest(scene, 0);
+    for (const int width : prefetchWidths_) {
+      r.width = width;
+      requests.push_back(r);
     }
   }
   images_->prefetch(requests);
@@ -271,30 +278,14 @@ void Stash::setWriteBack(bool on) {
   writeBack_->setEnabled(true);
 }
 
-// From the library's hook: only while write-back is on, and only handed
-// over (the worker keeps it in its file and sends it).
-void Stash::ratedOrPlayed(const std::string& oshash, bool rated, float rating, int plays,
-                          int64_t playedAt) {
-  if (!settings_.writeBack || !writeBack_) return;
-  if (rated) writeBack_->rated(oshash, rating);
-  if (plays > 0) writeBack_->played(oshash, playedAt, plays);
-}
-
-std::vector<StashLibraryEntry> Stash::libraryEntries() const {
-  std::vector<StashLibraryEntry> list;
-  for (const auto& [oshash, r] : library_.ratedOrPlayed())
-    list.push_back({oshash, r.rating, r.playCount, r.lastPlayedAt});
-  return list;
-}
-
 void Stash::planSend() {
-  if (settings_.writeBack && writeBack_) writeBack_->plan(libraryEntries());
+  if (settings_.writeBack && writeBack_) writeBack_->plan(library_.ratedOrPlayed());
 }
 
 void Stash::sendPlanned() {
   if (settings_.writeBack && writeBack_ &&
       writeBack_->sendPlan().state == StashSendPlan::State::Ready)
-    writeBack_->send(libraryEntries());
+    writeBack_->send(library_.ratedOrPlayed());
 }
 
 void Stash::closeSend() {

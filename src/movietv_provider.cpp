@@ -394,23 +394,21 @@ MovieTvResult<OpenRequest> MovieTvAccess::fromCopy(const std::shared_ptr<MovieTv
                      saved.timeline, item.duration, true);
 }
 
-// A saved subtitle that works on the original may not be available on
+// A saved subtitle file that works on the original may not be available on
 // HLS. Check the route locally, before a decision, selection or encoder.
 void MovieTvAccess::checkSavedSubtitle(StreamRequest& request, const MovieTvVersion& version,
                                        const MovieTvPart& part) const {
   auto& id = request.selection.subtitle;
   if (!id || !request.subtitleChosen || !request.restored.subtitle) return;
-  const bool external = request.restored.subtitle->source == TrackChoice::Source::External;
-  if (!external && !part.selectedBurnOnly) return;
-  const auto fallback = streamDefault(part, Type::Subtitle);
-  if (!external && id == fallback) return;
+  if (request.restored.subtitle->source != TrackChoice::Source::External) return;
   const int cap = origin_.route == MovieTvRoute::Relay ? client_.service().abilities.relayKbps : 0;
   const auto planned = planStream(version, part, request, decodes_, cap, client_.presets(server_));
   if (const auto* plan = std::get_if<StreamPlan>(&planned)) {
-    if (external ? !plan->subtitle->reference.empty() : plan->route == StreamPlan::Route::Original) return;
-  } else if (!external || std::get<MovieTvError>(planned).reason != Reason::TrackUnavailable) {
+    if (!plan->subtitle->reference.empty()) return;
+  } else if (std::get<MovieTvError>(planned).reason != Reason::TrackUnavailable) {
     return;
   }
+  const auto fallback = streamDefault(part, Type::Subtitle);
   id = id == fallback ? std::nullopt : fallback;
   request.subtitleChosen = false;
 }
@@ -457,6 +455,7 @@ MovieTvResult<PreparedStream> MovieTvAccess::prepare(const MovieTvTitle& title, 
     if (hls->activateBridge) hls->activateBridge(file.onRefused, result.received);
     load.source.path = hls->path;
     load.refreshOnWake = true;
+    load.segmentRetry = hls->segmentRetry;
     load.tunnelPort = hls->tunnelPort;
     result.output = hls->output;
     result.lease = hls->lease;
@@ -538,6 +537,7 @@ MovieTvResult<OpenRequest> MovieTvAccess::resolve(const MovieTvPlay& play, Cance
   title = std::get<MovieTvTitle>(std::move(reply));
   title.item.playlist = play.playlist;
   const auto& item = title.item;
+  if (title.noDetails) return MovieTvError{Reason::NoDetails};
   const auto* chosen = title.version(play.version);
   if (!chosen || chosen->id.empty() || chosen->parts.empty()) return MovieTvError{Reason::NoVersions};
   const auto* selected = title.playItem(*chosen);

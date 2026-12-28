@@ -170,6 +170,11 @@ bool Quality::handle(const MenuCommand& c, VideoPlayer& player) {
       matchPreset();
       saveSettings(settings);
       break;
+    case MenuCommand::ToggleDeinterlace:
+      settings.deinterlace = !settings.deinterlace;
+      player.setDeinterlace(settings.deinterlace);
+      saveSettings(settings);
+      break;
     // The next scene applies these (FrameLoop::buildScene). On is All videos,
     // as before the choice.
     case MenuCommand::ToggleVideoMipmaps:
@@ -276,7 +281,7 @@ bool Quality::handle(const MenuCommand& c, VideoPlayer& player) {
     case MenuCommand::ToggleFrameReuse:
       settings.frameReuse = !frameReuse.enabled();
       saveSettings(settings);
-      frameReuse.setEnabled(kStandaloneHeadset && settings.frameReuse);
+      frameReuse.setEnabled(settings.frameReuse);
       frameReuse.forget();  // nothing drawn before the switch is shown again
       std::printf("Frame reuse: %s\n", frameReuse.enabled() ? "on" : "off");
       break;
@@ -331,6 +336,7 @@ void Quality::pollUserPresets() {
 
 void Quality::fill(MenuView& view) const {
   view.tvGamma = settings.tvGamma;
+  view.deinterlace = settings.deinterlace;
   view.videoMipmaps = videoMipmaps(settings);
   view.antiShimmer = antiShimmer;
   view.sharpen = settings.sharpen;

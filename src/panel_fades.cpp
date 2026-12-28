@@ -100,6 +100,7 @@ void PanelFades::update(bool seekStrip) {
 }
 
 void PanelFades::cut() {
+  setupPage_.reset();
   menuFade.hide();
   for (PanelFade& f : panelFades) {
     f.fade.hide();
@@ -145,6 +146,7 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
   // fades as it is placed.
   const double credit = std::exchange(openingCredit_, 0.0);
   const double openedAt = panel.open ? now - credit : now;
+  if (!panelOn[kBrowser] || panelFades[kBrowser].fade.value() >= 1) setupPage_.reset();
   const float menuOpacity = menuFade.update(panel.open, openedAt, easedAt);
   if (panel.open || menuOpacity > 0 || panelFades[kMain].fade.drawn() ||
       panelFades[kBrowser].fade.drawn()) {
@@ -156,6 +158,12 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
         if (menu.panelShown(id)) textures[id] = menu.texture(id);
       menu.easeHover(now, easedAt);
     }
+    if (setupPage_) {
+      PanelItem item;
+      item.texture = setupPage_->texture();
+      item.curved = panel.panel(menu, kSetup);
+      overlays.push_back(item);
+    }
     float opacity[2] = {};
     for (const PanelId id : {kBrowser, kMain}) {
       PanelFade& f = panelFades[id];
@@ -165,8 +173,10 @@ void PanelFades::addTo(std::vector<OverlayDraw>& overlays, const Frame& frame) {
       if (id == kBrowser && panelOn[id] && !f.shown) f.waiting = true;
       if (f.waiting) f.waiting = panelOn[id] && !menu.browserReady();
       f.shown = panelOn[id];
-      const bool showing = panelOn[id] && !f.waiting;
-      opacity[id] = f.fade.update(showing, showing ? openedAt : now, easedAt);
+      // After setup, the strip comes with the browser.
+      const bool showing = panelOn[id] && !f.waiting && !(setupPage_ && panelFades[kBrowser].waiting);
+      opacity[id] = f.fade.update(showing, showing ? openedAt : now, easedAt,
+                                  setupPage_ ? menuFeel().setupOut : menuFeel().openIn);
       if (panelOn[id]) {  // as it is now, kept for fading out
         f.count = 0;
         PanelItem& item = f.drawn[0];

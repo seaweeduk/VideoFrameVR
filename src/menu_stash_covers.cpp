@@ -478,7 +478,9 @@ bool StashCovers::matches(const FolderListing::Entry& entry, const std::string& 
 
 // ---- the menu's hooks ----
 
-void Menu::Impl::setStash(Stash* stash) {
+void Menu::Impl::setStash(Stash* attached) {
+  attachedStash_ = attached;
+  Stash* stash = hides("stash") ? nullptr : attached;
   stopPreview();
   stashCovers_.reset(stash ? new StashCovers(*stash) : nullptr);
   if (stashCovers_) stashCovers_->setOffline(offline_);

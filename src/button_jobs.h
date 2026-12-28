@@ -47,6 +47,7 @@ class ButtonJobs {
     bool roomShown = false;     // Passthrough::roomShown()
     bool roomMatched = false;   // Passthrough::matched()
     AfterVideo afterVideo = AfterVideo::Stop;
+    bool canStep = true;
     std::shared_ptr<const StreamView> stream;
   };
 

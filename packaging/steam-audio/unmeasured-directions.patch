@@ -1,0 +1,145 @@
+# Steam Audio 4.8.1: the ear filters jumped where nothing was measured: straight
+# out to either side, where they also swung with the smallest movement, and
+# straight below the listener. Between measurements nothing changes.
+# The change is under the Apache License 2.0, like the file.
+--- a/core/src/core/hrtf_map.cpp
++++ b/core/src/core/hrtf_map.cpp
+@@ -13,6 +13,8 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+ //
++// Modified by VideoFrameVR contributors, 2026-12-25: interpolatedHRIRWeights() beside the ears and below.
++//
+ 
+ #include "hrtf_map.h"
+ 
+@@ -105,8 +107,6 @@
+     // Convert the azimuth and elevation from radians to degrees.
+     auto phi = interauralDirection.azimuth / Math::kDegreesToRadians;
+     auto theta = interauralDirection.elevation / Math::kDegreesToRadians;
+-    auto thetaForPhiMin = theta;
+-    auto thetaForPhiMax = theta;
+ 
+     // The input azimuth (phi) lies between two azimuth values at which the HRTFs were measured. Calculate the
+     // indices in mAzimuths where these two azimuth values (phiMin and phiMax) occur, as well as their values
+@@ -117,77 +117,62 @@
+     auto phiMin = mAzimuths[phiMinIndex];
+     auto phiMax = mAzimuths[phiMaxIndex];
+ 
+-    if (phiMinIndex == 0 && phiMaxIndex == 0)
++    std::fill(indices, indices + 8, -1);
++    std::fill(weights, weights + 8, 0.0f);
++
++    // Shares a weight between the two measured elevations that theta lies between, at one of the measured azimuths.
++    // Nothing was measured below, so there the last elevation and the first are neighbors.
++    auto addElevations = [&](int phiIndex, float weight, int i)
+     {
+-        phiMin += 2 * (-90.0f - phiMin);
+-        thetaForPhiMin += 2 * (180.0f - thetaForPhiMin);
+-    }
+-    if (phiMinIndex == mNumAzimuths - 1 && phiMaxIndex == mNumAzimuths - 1)
++        auto elevations = mElevationsForAzimuth[phiIndex];
++        auto thetaIndices = lowerAndUpperBound(elevations, mNumElevations, theta);
++        auto thetaMinIndex = thetaIndices.first;
++        auto thetaMaxIndex = thetaIndices.second;
++        auto thetaMin = elevations[thetaMinIndex];
++        auto thetaMax = elevations[thetaMaxIndex];
++        auto thetaInRange = theta;
++        if (thetaMinIndex == thetaMaxIndex)
++        {
++            thetaMinIndex = mNumElevations - 1;
++            thetaMaxIndex = 0;
++            thetaMin = elevations[thetaMinIndex];
++            thetaMax = elevations[thetaMaxIndex] + 360.0f;
++            thetaInRange += (theta < elevations[0]) ? 360.0f : 0.0f;
++        }
++
++        auto weightThetaMin = 0.0f, weightThetaMax = 0.0f;
++        calculateLinearInterpolationWeights(thetaInRange, thetaMin, thetaMax, thetaMinIndex, thetaMaxIndex,
++                                            weightThetaMin, weightThetaMax);
++        indices[i] = phiIndex * mNumElevations + thetaMinIndex;
++        indices[i + 1] = phiIndex * mNumElevations + thetaMaxIndex;
++        weights[i] = weight * weightThetaMin;
++        weights[i + 1] = weight * weightThetaMax;
++    };
++
++    if (phiMinIndex == phiMaxIndex)
+     {
+-        phiMax += 2 * (90.0f - phiMax);
+-        thetaForPhiMax += 2 * (180.0f - thetaForPhiMax);
++        // Beyond the last measured azimuth, interpolate towards the axis through the ears, where all elevations meet.
++        // The average of front and back stands in for a measurement there.
++        auto elevations = mElevationsForAzimuth[phiMinIndex];
++        auto weightAxis = (fabsf(phi) - fabsf(phiMin)) / (90.0f - fabsf(phiMin));
++        addElevations(phiMinIndex, 1.0f - weightAxis, 0);
++        indices[2] = phiMinIndex * mNumElevations + nearestNeighbor(elevations, mNumElevations, 90.0f);
++        indices[3] = phiMinIndex * mNumElevations + nearestNeighbor(elevations, mNumElevations, 270.0f);
++        weights[2] = weights[3] = 0.5f * weightAxis;
++        return;
+     }
+ 
+     if (direction.z() > 0.0f)
+     {
+         std::swap(phiMin, phiMax);
+         std::swap(phiMinIndex, phiMaxIndex);
+-        std::swap(thetaForPhiMin, thetaForPhiMax);
+     }
+ 
+-    // The input elevation (theta) lies between two elevation values at which the HRTFs were measured, with azimuth
+-    // set to phiMin. Calculate the indices in mElevationsForAzimuth[phiMinIndex] at which these two elevation
+-    // values (thetaMinForPhiMin, thetaMaxForPhiMin) occur, as well as their values themselves.
+-    auto thetaIndicesForPhiMin = lowerAndUpperBound(mElevationsForAzimuth[phiMinIndex], mNumElevations, thetaForPhiMin);
+-    auto thetaMinIndexForPhiMin = thetaIndicesForPhiMin.first;
+-    auto thetaMaxIndexForPhiMin = thetaIndicesForPhiMin.second;
+-    auto thetaMinForPhiMin = mElevationsForAzimuth[phiMinIndex][thetaMinIndexForPhiMin];
+-    auto thetaMaxForPhiMin = mElevationsForAzimuth[phiMinIndex][thetaMaxIndexForPhiMin];
+-
+-    // The input elevation (theta) lies between two elevation values at which the HRTFs were measured, with azimuth
+-    // set to phiMax. Calculate the indices in mElevationsForAzimuth[phiMaxIndex] at which these two elevation
+-    // values (thetaMinForPhiMax, thetaMaxForPhiMax) occur, as well as their values themselves.
+-    auto thetaIndicesForPhiMax = lowerAndUpperBound(mElevationsForAzimuth[phiMaxIndex], mNumElevations, thetaForPhiMax);
+-    auto thetaMinIndexForPhiMax = thetaIndicesForPhiMax.first;
+-    auto thetaMaxIndexForPhiMax = thetaIndicesForPhiMax.second;
+-    auto thetaMinForPhiMax = mElevationsForAzimuth[phiMaxIndex][thetaMinIndexForPhiMax];
+-    auto thetaMaxForPhiMax = mElevationsForAzimuth[phiMaxIndex][thetaMaxIndexForPhiMax];
+-
+     // Calculate linear interpolation weights between azimuth values.
+     auto weightPhiMin = 0.0f, weightPhiMax = 0.0f;
+     calculateLinearInterpolationWeights(phi, phiMin, phiMax, phiMinIndex, phiMaxIndex, weightPhiMin, weightPhiMax);
+-
+-    // Calculate linear interpolation weights between elevation values, for both phiMin and phiMax.
+-    auto weightThetaMinForPhiMin = 0.0f, weightThetaMaxForPhiMin = 0.0f;
+-    auto weightThetaMinForPhiMax = 0.0f, weightThetaMaxForPhiMax = 0.0f;
+-    calculateLinearInterpolationWeights(thetaForPhiMin, thetaMinForPhiMin, thetaMaxForPhiMin,
+-                                        thetaMinIndexForPhiMin, thetaMaxIndexForPhiMin,
+-                                        weightThetaMinForPhiMin, weightThetaMaxForPhiMin);
+-    calculateLinearInterpolationWeights(thetaForPhiMax, thetaMinForPhiMax, thetaMaxForPhiMax,
+-                                        thetaMinIndexForPhiMax, thetaMaxIndexForPhiMax,
+-                                        weightThetaMinForPhiMax, weightThetaMaxForPhiMax);
+-
+-    // Calculate bilinear interpolation weights between the four sample values (phiMin, thetaMinForPhiMin),
+-    // (phiMin, thetaMaxForPhiMin), (phiMax, thetaMinForPhiMax), and (phiMax, thetaMaxForPhiMax).
+-    weights[0] = weightPhiMin * weightThetaMinForPhiMin;
+-    weights[1] = weightPhiMin * weightThetaMaxForPhiMin;
+-    weights[2] = weightPhiMax * weightThetaMinForPhiMax;
+-    weights[3] = weightPhiMax * weightThetaMaxForPhiMax;
+-    weights[4] = 0.0f;
+-    weights[5] = 0.0f;
+-    weights[6] = 0.0f;
+-    weights[7] = 0.0f;
+-
+-    // Calculate row-major linear indices within mLeftHrtf and mRightHrtf for the four HRTFs we will be
+-    // interpolating.
+-    indices[0] = phiMinIndex * mNumElevations + thetaMinIndexForPhiMin;
+-    indices[1] = phiMinIndex * mNumElevations + thetaMaxIndexForPhiMin;
+-    indices[2] = phiMaxIndex * mNumElevations + thetaMinIndexForPhiMax;
+-    indices[3] = phiMaxIndex * mNumElevations + thetaMaxIndexForPhiMax;
+-    indices[4] = -1;
+-    indices[5] = -1;
+-    indices[6] = -1;
+-    indices[7] = -1;
++    addElevations(phiMinIndex, weightPhiMin, 0);
++    addElevations(phiMaxIndex, weightPhiMax, 2);
+ }
+ 
+ void HRTFMap::verifyDataHeader(const byte_t*& readPointer)

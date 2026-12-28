@@ -48,11 +48,6 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleAdvancedSettings:
       settings.advancedSettings = !settings.advancedSettings;
       break;
-    case MenuCommand::StashCard:
-      // The menu's "Use Stash?" card, gone for good: dismissed, or used
-      // (Settings open where a server is chosen).
-      settings.stash.card = false;
-      break;
     case MenuCommand::SetKeyboardLayout: {
       const size_t line = c.path.find('\n');
       settings.keyboardLayout = c.path.substr(0, line);
@@ -68,6 +63,9 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleResume:
       settings.resume = !settings.resume;
       break;
+    case MenuCommand::ToggleEndTime:
+      settings.showEndTime = !settings.showEndTime;
+      break;
     case MenuCommand::SetDownloadsTo:
       settings.downloadsTo = c.path;
       break;
@@ -76,6 +74,9 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       break;
     case MenuCommand::ToggleThumbnails:
       settings.thumbnails = !settings.thumbnails;
+      break;
+    case MenuCommand::ToggleHiddenItems:
+      settings.showHiddenItems = !settings.showHiddenItems;
       break;
     case MenuCommand::ToggleEyeTrackingClicks:
       settings.eyeTrackingClicks = !settings.eyeTrackingClicks;
@@ -113,6 +114,9 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleHeadsetBattery:
       settings.headsetBattery = !settings.headsetBattery;
       break;
+    case MenuCommand::ToggleSmoothRooms:
+      settings.smoothRooms = !settings.smoothRooms;
+      break;
     case MenuCommand::ToggleDesktopPreview:
       settings.desktopPreview = !settings.desktopPreview;
       saveSettings(settings);
@@ -124,12 +128,26 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
       settings.relay = !settings.relay;
       saveSettings(settings);
       break;
+    case MenuCommand::ToggleRelayUpdates:
+      settings.relayUpdates = settings.relayUpdates == RelayUpdates::Automatic
+                                  ? RelayUpdates::Manual : RelayUpdates::Automatic;
+      break;
+    case MenuCommand::ToggleChat:  // ChatTablet shows or hides in its update()
+      settings.chat = !settings.chat;
+      break;
+    case MenuCommand::SetChatTextSize:
+      settings.chatTextSize = std::clamp(static_cast<int>(c.value), value_range::kChatTextSize.least,
+                                         value_range::kChatTextSize.most);
+      break;
     case MenuCommand::SetTwitchMuted:
       if (!commandInRange(c)) return false;
       settings.twitchMuted = static_cast<SkipMode>(c.option);
       break;
     case MenuCommand::ToggleFloatingSubtitles:
       settings.floatingSubtitles = !settings.floatingSubtitles;
+      break;
+    case MenuCommand::ToggleCurvedSubtitles:
+      settings.curvedSubtitles = !settings.curvedSubtitles;
       break;
     case MenuCommand::SetStashSections:
       readServerSetting("filters", c.path, settings.stash);
@@ -242,6 +260,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.pointerColour = settings.pointer.preset;
   view.pointerHue = settings.pointer.hue;
   view.floatingSubtitles = settings.floatingSubtitles;
+  view.curvedSubtitles = settings.curvedSubtitles;
   view.eyeTrackingClicks = settings.eyeTrackingClicks;
   view.environment = static_cast<int>(settings.environment);
   view.playbackEnvironment = settings.playbackEnvironment ? static_cast<int>(*settings.playbackEnvironment) : -1;
@@ -252,12 +271,16 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.motionEmulation = settings.motionEmulation;
   view.motionDistance = settings.motionDistance;
   view.resume = settings.resume;
+  view.showEndTime = settings.showEndTime;
+  view.smoothRooms = settings.smoothRooms;
   view.freeDecoder = settings.freeDecoder;
   view.downloadsTo = settings.downloadsTo;
   view.seekPreview = settings.seekPreview;
   view.seekPreview3d = settings.seekPreview3d;
   view.thumbnails = settings.thumbnails;
+  view.showHiddenItems = settings.showHiddenItems;
   view.vibration = settings.vibration;
+  view.showHints = settings.showHints;
   view.showControllerModels = settings.showControllerModels;
   view.headsetBattery = settings.headsetBattery;
   view.menuDepth = settings.menuDepth;
@@ -266,7 +289,9 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.menuTilt = settings.menuTilt;
   view.remoteControl = settings.remoteControl;
   view.relay = settings.relay;
+  view.relayAutoUpdate = settings.relayUpdates == RelayUpdates::Automatic;
   view.twitchMuted = settings.twitchMuted;
+  view.chatTextSize = settings.chatTextSize;
   view.sponsorBlock = settings.sponsorBlock;
   view.controls.map = &settings.controls;
   view.controls.gestures = &settings.gestures;

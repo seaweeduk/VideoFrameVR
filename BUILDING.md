@@ -9,6 +9,7 @@ The packaged builds include head-tracked audio. For a desktop development build
 with that option, use the release recipe's libmpv (including
 `packaging/mpv/mpv-spatial.patch`) and Steam Audio 4.8.1, then configure CMake with
 `-DVIDEOFRAMEVR_SPATIAL_AUDIO=ON -DCMAKE_PREFIX_PATH=/path/to/prefix`.
+On Ubuntu, also install `python3`, `libopus-dev` and `libpulse-dev`.
 Python 3 bakes the room acoustics during the build. The sound controls for this
 feature are hidden when using stock libmpv.
 
@@ -18,7 +19,7 @@ feature are hidden when using stock libmpv.
 sudo apt install build-essential cmake pkg-config curl libopenxr-dev libmpv-dev libglfw3-dev libgl-dev libegl-dev \
   libvulkan-dev libpango1.0-dev libcairo2-dev libcurl4-openssl-dev libgdk-pixbuf-2.0-dev \
   nlohmann-json3-dev libglib2.0-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev \
-  libsqlite3-dev librsvg2-dev glslang-tools libudfread-dev libbluray-dev fonts-noto-extra libssl-dev zlib1g-dev
+  libsqlite3-dev librsvg2-dev glslang-tools libudfread-dev libbluray-dev fonts-noto-extra libssl-dev zlib1g-dev libzstd-dev
 ```
 
 The app also needs **libsmb2 6.3 or newer** and **libssh 0.12 or newer**.

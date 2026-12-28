@@ -82,7 +82,7 @@ bool Menu::Impl::startSetup(bool holdWrites, const std::vector<std::string>& pla
   m.places = places;
   // The desktop window's card is a third of these pixels, at its own size.
   // Scrolling (Choose a folder's list moves on the GPU): a spare image.
-  if (!initCanvas(m.canvas, kSetupWidth, kSetupHeight + kSetupKeyboardHeight, s, true) ||
+  if (!initCanvas(*m.canvas, kSetupWidth, kSetupHeight, s, true) ||
       !initCanvas(m.arrow, kArrowSize, kArrowSize, s) ||
       !initCanvas(m.label, kLabelW, kLabelH, s) || !initCanvas(m.hint, kHintW, kHintH, s) ||
       (!kStandaloneHeadset && !initCanvas(m.mirror, kMirrorW, kMirrorH)))
@@ -96,7 +96,7 @@ bool Menu::Impl::startSetup(bool holdWrites, const std::vector<std::string>& pla
   return true;
 }
 
-void Menu::Impl::endSetup(bool finished) {
+std::unique_ptr<CairoCanvas> Menu::Impl::endSetup(bool finished) {
   if (finished && setup_) {
     // Each pin goes first: the last tick's first, so they keep the order
     // they were shown in after Add.
@@ -108,6 +108,7 @@ void Menu::Impl::endSetup(bool finished) {
   StashPages::leaveSettings(*this);
   leaveMediaServers();
   if (setup_) SetupPages::cancelPress(*this);
+  std::unique_ptr<CairoCanvas> page = setup_ ? std::move(setup_->canvas) : nullptr;
   setup_.reset();
   network_.form = {};
   editing_ = false;
@@ -115,12 +116,13 @@ void Menu::Impl::endSetup(bool finished) {
   hovered_ = tooltip_ = pointerPanel_ = -1;
   showPage(Page::Sources);
   dirty_ = true;
+  return page;
 }
 
 // The icon and name share a texture with a gutter for the smaller mip levels.
 namespace {
-constexpr int kBrandSize = 230, kBrandX = (kSetupWidth - kBrandSize) / 2, kBrandY = 64;
-constexpr int kNameW = 700, kNameH = 160, kNameY = 318, kNameSize = 104, kCellGap = 16;
+constexpr int kBrandSize = 230, kBrandX = (kSetupWidth - kBrandSize) / 2, kBrandY = 176;
+constexpr int kNameW = 700, kNameH = 160, kNameY = 442, kNameSize = 104, kCellGap = 16;
 constexpr int kPiecesH = kBrandSize + kCellGap + kNameH;
 }  // namespace
 
@@ -187,8 +189,6 @@ void Menu::Impl::setSetupController(bool tracked) {
 
 bool Menu::Impl::setupTyping() const { return setup_ && editingFilter(); }
 
-bool Menu::Impl::setupKeyboardShown() const { return setup_ && setup_->rowsShown > kSetupHeight; }
-
 bool Menu::Impl::setupScrolls() const { return setup_ && SetupPages::scrolls(*this); }
 
 const Texture* Menu::Impl::setupCue(SetupCue cue, int& width, int& height) {
@@ -205,7 +205,7 @@ const Texture* Menu::Impl::setupCue(SetupCue cue, int& width, int& height) {
 
 void SetupPages::redraw(Impl& m) {
   SetupMenu& s = *m.setup_;
-  CairoCanvas& canvas = s.canvas;
+  CairoCanvas& canvas = *s.canvas;
   const bool all = m.dirty_;
   // Parts changed wait until a new page is shown; a whole page, once one is
   // shown, goes to the spare image (drawBand()), next frame if the image
@@ -232,12 +232,11 @@ void SetupPages::redraw(Impl& m) {
   }
   m.tooltip_ = -1;
   cairo_t* cr = canvas.cr();
-  if (all) {  // the rows shown: the keyboard's only while typing
+  if (all) {
     s.row = 0;
-    s.rowsEnd = kSetupHeight + (m.setupTyping() ? kSetupKeyboardHeight : 0);
     if (s.folders) s.folders->drawnScroll = s.folders->scroll;
     // The first page, before any frame (Menu::startSetup()): at once.
-    if (!canvas.texture()) drawBand(m, s.rowsEnd);
+    if (!canvas.texture()) drawBand(m, kSetupHeight);
     return;
   }
   // At most a band's pixels a frame, as drawBand() draws; the rest next frame.
@@ -267,8 +266,8 @@ void SetupPages::redraw(Impl& m) {
 
 void SetupPages::drawBand(Impl& m, int rows) {
   SetupMenu& s = *m.setup_;
-  CairoCanvas& canvas = s.canvas;
-  const int y0 = s.row, y1 = std::min(s.row + rows, s.rowsEnd);
+  CairoCanvas& canvas = *s.canvas;
+  const int y0 = s.row, y1 = std::min(s.row + rows, kSetupHeight);
   canvas.clear(y0, y1);
   cairo_t* cr = canvas.cr();
   cairo_save(cr);
@@ -283,18 +282,16 @@ void SetupPages::drawBand(Impl& m, int rows) {
   cairo_restore(cr);
   canvas.upload(y0, y1);
   s.row = y1;
-  if (y1 < s.rowsEnd) return;
+  if (y1 < kSetupHeight) return;
   canvas.finishUpdate();
   s.row = -1;
-  s.rowsShown = s.rowsEnd;
 }
 
 void SetupPages::damaged(Impl& m, double y0, double y1, double x0, double x1) {
-  const int bottom = kSetupHeight + kSetupKeyboardHeight;
   const SetupMenu::Box box{std::max(0, static_cast<int>(std::floor(x0))),
                            std::max(0, static_cast<int>(std::floor(y0))),
                            std::min(kSetupWidth, static_cast<int>(std::ceil(x1))),
-                           std::min(bottom, static_cast<int>(std::ceil(y1)))};
+                           std::min(kSetupHeight, static_cast<int>(std::ceil(y1)))};
   if (box.x1 <= box.x0 || box.y1 <= box.y0) return;
   for (const SetupMenu::Box& d : m.setup_->damage)  // within one already to draw
     if (d.x0 <= box.x0 && d.y0 <= box.y0 && d.x1 >= box.x1 && d.y1 >= box.y1) return;
@@ -353,7 +350,7 @@ void SetupPages::layoutStep(Impl& m) {
     start.fontSize = 32;
     start.radius = kit::kCorner;
     start.disabled = !s.controller;
-    add(m, start, (setup::kW - startW) / 2, 548, startW, startH);
+    add(m, start, (setup::kW - startW) / 2, 694, startW, startH);
     addLater(m);
     if (open) {
       std::vector<Menu::Impl::Action> items;
@@ -403,26 +400,20 @@ void SetupPages::addLater(Impl& m) {
   add(m, std::move(later), welcome ? (setup::kW - w) / 2 : setup::kRight - w, setup::kFooterY, w, setup::kFooterH);
 }
 
-double SetupPages::footerWidth(Impl& m, const std::string& label, bool icon) {
-  // An icon before the label (Button's): 35 in, three quarters of kIconSize, 20 to the text.
-  const double text = m.textWidth(label, kit::kRowSize, false);
-  return icon ? 35 + kIconSize * 0.75 + 20 + text + 35 : std::max(160.0, text + 2 * setup::kButtonPad);
-}
-
 Menu::Impl::Action SetupPages::back(Impl& m, std::function<MenuCommand()> action) {
   return {m.text().setup.back, "", std::move(action)};
 }
 
 void SetupPages::addFooter(Impl& m, const Menu::Impl::Action& left, Menu::Impl::Icon icon,
-                           const std::vector<Menu::Impl::Action>& actions, bool raised) {
+                           const std::vector<Menu::Impl::Action>& actions) {
   if (left.action) {
     Menu::Impl::Button b = m.textButton(left.label, icon, left.action);
-    b.bare = !raised;
+    b.bare = true;
+    b.part = PartKind::Dialog;
     b.fontSize = kit::kRowSize;
     b.radius = kit::kCorner;
     b.disabled = left.disabled;
-    add(m, b, setup::kLeft, setup::kFooterY, footerWidth(m, left.label, icon != Menu::Impl::Icon::None),
-        setup::kFooterH);
+    add(m, b, setup::kLeft, setup::kFooterY, m.textWidth(left.label, kit::kRowSize, false) + 76, setup::kFooterH);
   }
   double right = setup::kRight;
   for (auto a = actions.rbegin(); a != actions.rend(); ++a) {
@@ -431,7 +422,7 @@ void SetupPages::addFooter(Impl& m, const Menu::Impl::Action& left, Menu::Impl::
     b.radius = kit::kCorner;
     b.disabled = a->disabled;
     b.tooltip = a->tooltip;
-    const double w = footerWidth(m, a->label);
+    const double w = std::max(160.0, m.textWidth(a->label, kit::kRowSize, false) + 2 * setup::kButtonPad);
     add(m, b, right - w, setup::kFooterY, w, setup::kFooterH);
     right -= w + kit::kSpaceTight;
   }
@@ -476,7 +467,7 @@ void SetupPages::draw(Impl& m, cairo_t* cr) {
     // As the intro's pieces end up (setupIntroPiece()).
     drawBrand(cr, kBrandX, kBrandY, kBrandSize);
     drawWordmark(cr, 0, kNameY, kW, kNameSize);
-    m.drawText(cr, t.welcome, 0, 456, kW, 50, 32, false, true, ink.r, ink.g, ink.b);
+    m.drawText(cr, t.welcome, 0, 586, kW, 50, 32, false, true, ink.r, ink.g, ink.b);
     // A line with its mark before it, centred: the trigger's SteamVR glyph,
     // else one drawn like it.
     auto markedLine = [&](Menu::Impl::Icon icon, bool glyph, const char* text, double y, double h, int size,
@@ -490,17 +481,16 @@ void SetupPages::draw(Impl& m, cairo_t* cr) {
       m.drawText(cr, text, x + mark + gap, y, textW + 4, h, size, false, false, c.r, c.g, c.b);
     };
     if (s.controller) {
-      markedLine(Menu::Impl::Icon::Trigger, true, t.pointAndPull, 660, 60, 26, dim);
+      markedLine(Menu::Impl::Icon::Trigger, true, t.pointAndPull, 812, 60, 26, dim);
     } else {
-      markedLine(Menu::Impl::Icon::Controller, false, t.turnOnController, 656, 50, 28, ink);
-      m.drawText(cr, kStandaloneHeadset ? t.pressSteamButton : t.holdPowerButton, 0, 706, kW, 40,
+      markedLine(Menu::Impl::Icon::Controller, false, t.turnOnController, 808, 50, 28, ink);
+      m.drawText(cr, kStandaloneHeadset ? t.pressSteamButton : t.holdPowerButton, 0, 858, kW, 40,
                  24, false, true, dim.r, dim.g, dim.b);
     }
   } else if (s.step == Step::Folders) {
     drawFolders(m, cr);
   } else if (s.step == Step::Media) {
     drawHead(m, cr, t.mediaTitle, t.mediaHint);
-    drawKeyboardPanel(m, cr);
   } else {
     drawControls(m, cr);
   }
@@ -521,9 +511,9 @@ bool SetupPages::shows(cairo_t* cr, double x, double y, double w, double h) {
   return x - kReach < x1 && x + w + kReach > x0 && y - kReach < y1 && y + h + kReach > y0;
 }
 
-void SetupPages::drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line,
-                          double width) {
+void SetupPages::drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line) {
   using namespace setup;
+  constexpr double width = 1100;
   if (!shows(cr, kTextLeft, kTitleY, std::max(width, kW - 2 * kTextLeft), kTop - kTitleY)) return;
   const Palette pal = m.palette();
   const double x = kTextLeft;
@@ -532,13 +522,6 @@ void SetupPages::drawHead(Impl& m, cairo_t* cr, const std::string& title, const 
   const double lineInk[4] = {pal.textDim.r, pal.textDim.g, pal.textDim.b, pal.textDim.a};
   m.drawTextLines(cr, line, kTextLeft, kLineY, std::min(width, kW - 2 * kTextLeft), kLineSize, 2, lineInk,
                   false);
-}
-
-// Under the panel while it types, a panel of its own.
-void SetupPages::drawKeyboardPanel(Impl& m, cairo_t* cr) {
-  if (!m.keyboard_.shown) return;
-  const double* k = m.keyboard_.rect;
-  MenuFinishes::panel(cr, k[0], k[1], k[2], k[3], 0, kit::kGroupCorner);
 }
 
 void SetupPages::setStep(Impl& m, Step step) {
@@ -557,8 +540,11 @@ void SetupPages::drawPill(Impl& m, cairo_t* cr, double w, double h,
                           const std::vector<PillGlyph>& glyphs, const std::string& line) {
   constexpr double kStart = 20, kGap = 20, kEnd = 38, kBetween = 10;
   double glyphsW = 0;
-  for (const PillGlyph& g : glyphs)
-    if (g.image || !g.letter.empty() || g.trigger) glyphsW += (glyphsW > 0 ? kBetween : 0) + kGlyph;
+  for (const PillGlyph& g : glyphs) {
+    if (!g.image && g.letter.empty() && g.icon == Icon::None) continue;
+    glyphsW += (glyphsW > 0 ? kBetween : 0) + kGlyph;
+    if (g.label) glyphsW += 3 * kGap + m.textWidth(g.label, kPillSize, false);
+  }
   const double textX = glyphsW > 0 ? kStart + glyphsW + kGap : kEnd;
   // In the kit's pop surface, its shadow inside the canvas.
   const double pillW = std::min(w - 2 * kPillShadow, textX + m.textWidth(line, kPillSize, false) + kEnd);
@@ -580,12 +566,18 @@ void SetupPages::drawPill(Impl& m, cairo_t* cr, double w, double h,
     } else if (!g.letter.empty()) {
       glyphRing(cr, cx, cy);
       m.drawText(cr, g.letter, gx, y, kGlyph, kPillH, 24, true, true, kGlyphInk, kGlyphInk, kGlyphInk);
-    } else if (g.trigger) {
-      Menu::Impl::drawIcon(cr, Menu::Impl::Icon::Trigger, cx, cy, kGlyph, kGlyphInk, kGlyphInk, kGlyphInk);
+    } else if (g.icon != Icon::None) {
+      Menu::Impl::drawIcon(cr, g.icon, cx, cy, kGlyph, kGlyphInk, kGlyphInk, kGlyphInk);
     } else {
       continue;
     }
     gx += kGlyph + kBetween;
+    if (g.label) {
+      const double labelW = m.textWidth(g.label, kPillSize, false);
+      m.drawText(cr, g.label, gx - kBetween + kGap, y, labelW + 4, kPillH, kPillSize, false, false,
+                 ink.r, ink.g, ink.b);
+      gx += 3 * kGap + labelW;
+    }
   }
   m.drawText(cr, line, x + textX, y, pillW - textX - kEnd + 4, kPillH, kPillSize, false, false, ink.r,
              ink.g, ink.b);
@@ -600,8 +592,8 @@ SetupPages::PillGlyph SetupPages::pillGlyph(const ControllerArt* art,
     g.image = art->glyphs.at(name).get();
   } else if (name.size() == 8 && name.rfind("button_", 0) == 0) {
     g.letter = std::string(1, name[7] - 'a' + 'A');
-  } else {
-    g.trigger = name == "button_trigger";
+  } else if (name == "button_trigger") {
+    g.icon = Icon::Trigger;
   }
   return g;
 }

@@ -172,7 +172,6 @@ void facts(MovieTvTitle& title, const json& row) {
   const auto& providers = member(row, "ProviderIds");
   title.imdb = text(providers, "Imdb");
   title.tmdb = text(providers, "Tmdb");
-  title.tvdb = text(providers, "Tvdb");
   title.ageRating = text(row, "OfficialRating");
   const auto& studios = array(row, "Studios");
   if (!studios.empty()) title.studio = text(studios.front(), "Name");

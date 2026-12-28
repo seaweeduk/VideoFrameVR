@@ -32,6 +32,8 @@
 #include "shaders/key_distance.frag.h"
 #include "shaders/key_distance_tp10.frag.h"
 #include "shaders/key_reach.frag.h"
+#include "shaders/treehouse.frag.h"
+#include "shaders/treehouse.vert.h"
 #include "shaders/lodge.frag.h"
 #include "shaders/lodge.vert.h"
 #include "shaders/lodge_night.frag.h"
@@ -45,8 +47,13 @@
 #include "shaders/preview.frag.h"
 #include "shaders/preview.vert.h"
 #include "shaders/room.frag.h"
+#include "shaders/room_average.frag.h"
 #include "shaders/room_clear.frag.h"
 #include "shaders/room.vert.h"
+#include "shaders/station.frag.h"
+#include "shaders/station.vert.h"
+#include "shaders/station_sky.vert.h"
+#include "shaders/station_sky.frag.h"
 #include "shaders/screen.frag.h"
 #include "shaders/screen.vert.h"
 #include "shaders/screen_sharpen.frag.h"
@@ -98,7 +105,7 @@ enum SurroundConstant : uint32_t {
   kKeyFirst = 6,
 };
 enum ScreenConstant : uint32_t { kScreenPass = 0, kSingleTap = 2 };
-enum ScreenPass : int32_t { kOrdinary = 0, kRoomCapture = 1, kMounted = 2 };
+enum ScreenPass : int32_t { kOrdinary = 0, kRoomCapture = 1, kMounted = 2, kMountedNoBars = 3 };
 // panel.frag's (shaders/panel.frag): which panel pipeline it is, 0 for kPanel.
 enum PanelConstant : uint32_t { kPanelLook = 0 };
 enum PanelLook : int32_t { kPointed = 1, kFaded = 2, kStars = 3, kOcclusion = 4 };
@@ -152,6 +159,14 @@ constexpr Pipelines::Shader kSurroundVertex = kSpirv_surround_vert;
 constexpr VkPrimitiveTopology kTriangles = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 constexpr VkPrimitiveTopology kStrip = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
 constexpr bool kOpaque = false, kBlended = true;
+
+// Surface ids in treehouse.glsl.
+enum class Surface { Solid, Deck, Edges, Sky };
+enum class Lighting { Fade, Dark, Lit };
+constexpr Pipelines::Desc treehouse(Surface surface, Lighting light = Lighting::Fade) {
+  return {kSpirv_treehouse_vert, kSpirv_treehouse_frag, kTriangles, surface == Surface::Edges,
+          Constants{}.set(0, static_cast<int>(surface)).set(1, static_cast<int>(light)), Pipelines::Target::RoomMesh};
+}
 
 // The colour key's mask from its distances (keyReach()).
 constexpr Pipelines::Desc kKeyReach{kSpirv_fullscreen_vert, kSpirv_key_reach_frag, kTriangles,
@@ -230,6 +245,10 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
     {kAfterglowHorizon, "afterglow horizon",
      {kSpirv_background_vert, kSpirv_afterglow_horizon_frag, kTriangles, kOpaque}},
     {kRoom, "room", {kSpirv_room_vert, kSpirv_room_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
+    {kStation, "Space station",
+     {kSpirv_station_vert, kSpirv_station_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
+    {kStationSky, "Space station's sky",
+     {kSpirv_station_sky_vert, kSpirv_station_sky_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
     {kHills, "Hollywood Hills",
      {kSpirv_hills_vert, kSpirv_hills_frag, kTriangles, kOpaque, {}, Target::RoomMesh}},
     {kHillsNight, "Hollywood Hills at night",
@@ -242,6 +261,16 @@ constexpr Pipelines::Recipe Pipelines::kRecipes[kCount] = {
      {kSpirv_lodge_night_vert, kSpirv_lodge_night_frag, kTriangles, kBlended, {}, Target::RoomMesh}},
     {kSnowfall, "snowfall",
      {kSpirv_snowfall_vert, kSpirv_snowfall_frag, kTriangles, kBlended, {}, Target::RoomReadOnly}},
+    {kTreehouse, "Treehouse", treehouse(Surface::Solid)},
+    {kTreehouseDeck, "Treehouse's deck", treehouse(Surface::Deck)},
+    {kTreehouseEdges, "Treehouse's edges", treehouse(Surface::Edges)},
+    {kTreehouseDark, "Treehouse at night", treehouse(Surface::Solid, Lighting::Dark)},
+    {kTreehouseDarkDeck, "Treehouse's deck at night", treehouse(Surface::Deck, Lighting::Dark)},
+    {kTreehouseDarkEdges, "Treehouse's edges at night", treehouse(Surface::Edges, Lighting::Dark)},
+    {kTreehouseDarkSky, "Treehouse's night sky", treehouse(Surface::Sky, Lighting::Dark)},
+    {kTreehouseLit, "Treehouse in daylight", treehouse(Surface::Solid, Lighting::Lit)},
+    {kTreehouseLitDeck, "Treehouse's deck in daylight", treehouse(Surface::Deck, Lighting::Lit)},
+    {kTreehouseLitEdges, "Treehouse's edges in daylight", treehouse(Surface::Edges, Lighting::Lit)},
 };
 
 // The one-tap HDR pipelines always apply the colour balance, as the
@@ -288,6 +317,12 @@ constexpr Pipelines::Recipe Pipelines::kTp10Recipes[kDirectCount] = {
     {kDirectEquirectHdrLook, "surround (TP10, HDR, 180 or 360, tone look)",
      {kSurroundVertex, kSpirv_surround_tp10_hdr_frag, kTriangles, kOpaque,
       kHdrEquirect.set(kToneLook, true)}},
+    {kDirectRoomTapHdr, "screen (TP10, HDR, one tap, no bars)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque,
+      kTp10Tap.set(kScreenPass, kMountedNoBars), Target::Room}},
+    {kDirectRoomBandHdr, "screen (TP10, HDR, one tap, one band, no bars)",
+     {kSpirv_screen_vert, kSpirv_screen_tp10_hdr_frag, kStrip, kOpaque,
+      kSingleBandTap.set(kScreenPass, kMountedNoBars), Target::Room}},
 };
 
 // ... for Q08C frames: the ordinary shaders, with their source.
@@ -369,6 +404,7 @@ bool Pipelines::init(GpuContext& gpu, const EyeTargets& targets,
   eyePass_ = targets.renderPass();
   plainEyePass_ = targets.plainRenderPass();
   roomPass_ = targets.renderPass(true);
+  smoothPass_ = targets.smoothPass();
   plainRoomPass_ = targets.plainRenderPass(true);
   distancePass_ = distancePass;
   VkDevice d = gpu.device();
@@ -476,6 +512,18 @@ bool Pipelines::initQ08c(const VkDescriptorSetLayout* setLayouts) {
   return createAll(jobs);
 }
 
+bool Pipelines::initSmooth() {
+  if (smoothReady_) return *smoothReady_;
+  std::vector<Job> jobs;
+  for (const Recipe& recipe : kRecipes)
+    if (recipe.desc.target == Target::RoomMesh || recipe.desc.target == Target::RoomReadOnly)
+      add(jobs, recipe.desc, smoothPass_, recipe.name, &pipelines_[recipe.id].smooth, layout_);
+  add(jobs, {kSpirv_fullscreen_vert, kSpirv_room_average_frag, kTriangles, kOpaque}, roomPass_,
+      "room average", &roomAverage_, layout_);
+  smoothReady_ = createAll(jobs);
+  return *smoothReady_;
+}
+
 bool Pipelines::initHdr() {
   static_assert(inIdOrder(kHdrRecipes), "kHdrRecipes: one recipe per kHdr..., in order");
   std::vector<Job> jobs;
@@ -527,11 +575,11 @@ void Pipelines::addVariants(std::vector<Job>& jobs, const Desc& desc, const char
                             Variants& variants, VkPipelineLayout layout) {
   for (bool depth : {false, true}) {
     if (depth && desc.target == Target::Scene) continue;
-    if (!depth && (desc.target == Target::RoomMesh || desc.target == Target::RoomReadOnly)) continue;
+    if (!depth && desc.target != Target::Scene && desc.target != Target::Both) continue;
     const VkRenderPass main = depth ? roomPass_ : eyePass_;
     const VkRenderPass plain = depth ? plainRoomPass_ : plainEyePass_;
     Desc variant = desc;
-    if (depth && desc.vertex.code == kSpirv_screen_vert)
+    if (depth && desc.vertex.code == kSpirv_screen_vert && desc.target == Target::Both)
       variant.constants = desc.constants.set(kScreenPass, kMounted);
     add(jobs, variant, main, name, &variants.main[depth], layout);
     if (plain != main) add(jobs, variant, plain, name, &variants.plain[depth], layout);
@@ -675,18 +723,28 @@ bool Pipelines::createAll(const std::vector<Job>& jobs) {
   if (ok) {
     // Each job writes only its own pipeline; the pipeline cache synchronizes
     // itself (GpuContext makes it without EXTERNALLY_SYNCHRONIZED).
+    auto make = [&](size_t i) {
+      *jobs[i].pipeline = create(jobs[i].desc, stages[i].first, stages[i].second, jobs[i].pass,
+                                 jobs[i].what, jobs[i].layout);
+    };
+    // NVIDIA's driver sets up part of its compiler when a device first compiles
+    // a pipeline, and can crash if a second thread compiles meanwhile. So this
+    // thread starts alone, with the short jobs at the end, until the cache has
+    // grown: a pipeline already in it isn't compiled.
+    size_t count = jobs.size();
+    if (gpu_->caps().driverId == VK_DRIVER_ID_NVIDIA_PROPRIETARY) {
+      const size_t cached = gpu_->pipelineCacheSize();
+      while (count && gpu_->pipelineCacheSize() == cached) make(--count);
+    }
     std::atomic<size_t> next{0};
     auto work = [&] {
-      for (size_t i; (i = next++) < jobs.size();) {
-        *jobs[i].pipeline = create(jobs[i].desc, stages[i].first, stages[i].second, jobs[i].pass,
-                                   jobs[i].what, jobs[i].layout);
-      }
+      for (size_t i; (i = next++) < count;) make(i);
     };
     // This thread works the queue too; a worker that can't start leaves its
     // share to the others.
     const unsigned cores = std::thread::hardware_concurrency();  // 0: unknown
     const size_t threads =
-        std::min<size_t>(cores ? std::clamp(cores, 2u, 9u) - 1 : 4, jobs.size());
+        std::min<size_t>(cores ? std::clamp(cores, 2u, 9u) - 1 : 4, count);
     std::vector<std::thread> workers;
     workers.reserve(threads ? threads - 1 : 0);
     try {
@@ -712,13 +770,12 @@ VkShaderModule Pipelines::module(const uint32_t* code, size_t bytes, const char*
   return m;
 }
 
-VkPipeline Pipelines::create(const Desc& desc, VkRenderPass pass, const char* what,
-                             VkPipelineLayout layout) {
+VkPipeline Pipelines::create(const Desc& desc, VkRenderPass pass, const char* what) {
   const VkShaderModule vertex = module(desc.vertex.code, desc.vertex.bytes, what);
   const VkShaderModule fragment =
       vertex ? module(desc.fragment.code, desc.fragment.bytes, what) : VK_NULL_HANDLE;
   const VkPipeline pipeline =
-      fragment ? create(desc, vertex, fragment, pass, what, layout) : VK_NULL_HANDLE;
+      fragment ? create(desc, vertex, fragment, pass, what, VK_NULL_HANDLE) : VK_NULL_HANDLE;
   vkDestroyShaderModule(gpu_->device(), vertex, nullptr);
   vkDestroyShaderModule(gpu_->device(), fragment, nullptr);
   return pipeline;
@@ -741,6 +798,7 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   const VkSpecializationInfo specialization{constants.count, entries,
                                             constants.count * sizeof(int32_t), constants.values};
   if (constants.count) stages[1].pSpecializationInfo = &specialization;
+  if (desc.vertex.code == kSpirv_treehouse_vert) stages[0].pSpecializationInfo = &specialization;
 
   // Only a room reads a mesh. All other draws generate their vertices.
   const bool mesh = desc.target == Target::RoomMesh;
@@ -776,7 +834,7 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   raster.lineWidth = 1.0f;
   VkPipelineMultisampleStateCreateInfo multisample{
       VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-  multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+  multisample.rasterizationSamples = pass == smoothPass_ ? EyeTargets::kRoomSamples : VK_SAMPLE_COUNT_1_BIT;
   VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
   const bool readOnly = desc.target == Target::RoomReadOnly || (mesh && desc.blend);
   depth.depthTestEnable = mesh || readOnly;
@@ -785,11 +843,12 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   VkPipelineColorBlendAttachmentState attachment{};
   attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                               VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-  if (desc.fragment.code == kSpirv_room_clear_frag) {
+  const bool clears = desc.fragment.code == kSpirv_room_clear_frag;
+  if (clears || desc.fragment.code == kSpirv_room_average_frag) {
     depth.depthTestEnable = depth.depthWriteEnable = VK_TRUE;
     depth.depthCompareOp = VK_COMPARE_OP_ALWAYS;
-    attachment.colorWriteMask = 0;
   }
+  if (clears) attachment.colorWriteMask = 0;
   if (desc.blend) {
     attachment.blendEnable = VK_TRUE;
     attachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -820,7 +879,7 @@ VkPipeline Pipelines::create(const Desc& desc, VkShaderModule vertex, VkShaderMo
   info.pViewportState = &viewport;
   info.pRasterizationState = &raster;
   info.pMultisampleState = &multisample;
-  if (pass == roomPass_ || pass == plainRoomPass_) info.pDepthStencilState = &depth;
+  if (pass == roomPass_ || pass == plainRoomPass_ || pass == smoothPass_) info.pDepthStencilState = &depth;
   info.pColorBlendState = &blend;
   info.pDynamicState = &dynamicInfo;
   info.layout = layout ? layout : layout_;

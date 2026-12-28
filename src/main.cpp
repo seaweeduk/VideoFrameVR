@@ -6,6 +6,7 @@
 #include "autofocus.h"
 #include "bars_probe.h"
 #include "button_jobs.h"
+#include "chat_tablet.h"
 #include "command_inbox.h"
 #include "control_socket.h"
 #include "controller_view.h"
@@ -24,7 +25,6 @@
 #include "gaze_guard.h"
 #include "gesture_input.h"
 #include "foveation.h"
-#include "floor_centre.h"
 #include "frame_reuse.h"
 #include "haptics.h"
 #include "hints.h"
@@ -81,6 +81,7 @@
 #include "sound.h"
 #include "stash.h"
 #include "stash_commands.h"
+#include "steamvr_app.h"
 #include "steamvr_settings.h"
 #include "media_server.h"
 #include "stick_seek.h"
@@ -104,17 +105,12 @@
 #include <signal.h>
 #include <unistd.h>
 
-#include <algorithm>
-#include <array>
 #include <chrono>
-#include <cmath>
 #include <condition_variable>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <functional>
-#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -122,7 +118,6 @@
 #include <system_error>
 #include <utility>
 #include <thread>
-#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -146,7 +141,8 @@ void printControls() {
       "                 180°/360°: move toward or away from the picture (also while dragging);\n"
       "                 with a grip held, up/down and left/right move the viewpoint up, down\n"
       "                 and sideways (no seek)\n"
-      "  Grip           hold on the menu to move it\n"
+      "  Grip           hold on the menu to move it, on chat's tablet to pick it up\n"
+      "                 (then stick up/down: its distance, left/right: its size)\n"
       "  Gestures       hold and twist the wrist (change them in Settings > Controls):\n"
       "                 opacity: Frame right Y or left D-pad up, Touch left Y, Index A;\n"
       "                 volume: grip, then the trigger\n"
@@ -158,7 +154,7 @@ void printControls() {
       "  Up/Down      next / previous video in the folder\n"
       "  + / -        volume\n"
       "  M            mute\n"
-      "  P            projection: flat / 180 / 360 / fisheye 180 / 190 / 200 / 360 cubemap\n"
+      "  P            projection: flat / 180 / 360 / fisheye 180 / 190 / 200 / 220 / 360 cubemap\n"
       "  L            stereo layout: mono / side-by-side / top-bottom\n"
       "  C            curved / flat screen (the curve itself: video settings)\n"
       "  T            passthrough on / off (the headset's cameras; in green: Settings)\n"
@@ -252,7 +248,19 @@ bool setupAtStart(const Options& opts, SetupChoices& choices) {
   return opts.file.empty() && opts.startMenu == StartMenu::None;
 }
 
-int run(Options opts) {
+// Steam shows no output, so without a terminal also say in a window why the
+// app can't start. The Steam Linux Runtime has no program for that: Steam runs
+// the system's, in place of this process.
+void showStartProblem(const char* text) {
+  endRunLog();  // gives stderr back
+  if (kStandaloneHeadset || isatty(STDERR_FILENO)) return;
+  execlp("steam-runtime-launch-client", "steam-runtime-launch-client", "--alongside-steam",
+         "--host", "--", "zenity", "--error", "--no-markup", "--title", kAppTitle, "--width", "460",
+         "--timeout", "60", "--text", text, static_cast<char*>(nullptr));
+}
+
+// startProblem: set when the viewer can do something about a failed start.
+int run(Options opts, const char*& startProblem) {
   // Before the GPU's default decoder is filled in below; that is never the Frame's.
   const PlatformPolicy platform = platformPolicy(opts);
   WindowPtr mirrorWindow(nullptr, glfwDestroyWindow);
@@ -309,7 +317,8 @@ int run(Options opts) {
   if (refreshRateAvailable && steamVrRate == 0)
     writeAppRefreshRate(Presets(std::vector<int>{}).with(settings.performancePreset, settings).refreshRate);
 
-  if (!xr.init(requirements)) return 1;
+  steamvr_app::registerWithSteamVr();
+  if (!xr.init(requirements, quitSignal)) return 1;
   const bool amd = xr.gpuDevice().caps.vendorId == 0x1002;
   if (opts.hwdec.empty()) opts.hwdec = amd ? "vaapi,vaapi-copy" : "nvdec,nvdec-copy";
   // The Frame's previews decode in software: a second full-size hardware
@@ -324,11 +333,17 @@ int run(Options opts) {
   // OpenXR chooses the GPU before GL is created, so AMD can use EGL without
   // changing NVIDIA's context API or creating a temporary GLX context.
   MpvGlContext glContext;
-  if (!glContext.init(amd || platform.egl, amd && opts.hwdec != "no")) return 1;
+  if (!glContext.init(amd || platform.egl, amd && opts.hwdec != "no")) {
+    startProblem = strings().startDriver;
+    return 1;
+  }
   GpuContext gpu;
   if (!gpu.init(xr.gpuDevice())) return 1;
   GlInterop interop;  // what GL renders, the scene samples
-  if (!interop.init(gpu)) return 1;
+  if (!interop.init(gpu)) {
+    startProblem = interop.otherCard() ? strings().startOtherCard : strings().startDriver;
+    return 1;
+  }
   Uploader uploader;  // what canvases draw goes to the GPU through it
   if (!uploader.init(gpu)) return 1;
   Foveation foveation;
@@ -446,7 +461,8 @@ int run(Options opts) {
   menu.setLibraryIndex(&libraryIndex);
   Offline offline;  // offline downloads (offline.h)
   offline.start();
-  menu.setServices({&library, &offline});
+  AppLock appLock{settings, offline};  // locked, or sources hidden, from the start if a PIN is set
+  menu.setServices({&library, &offline, &appLock});
   // Stash (optional, docs/stash.md): none while it is off or not set up.
   std::unique_ptr<Stash> stash;
   // Funscripts on a device (script_player.h): nothing of it runs while off.
@@ -460,6 +476,7 @@ int run(Options opts) {
   subtitles.start();
   player.setMipmaps(settings.videoMipmaps);
   player.setSharpened(settings.sharpen > 0);
+  player.setDeinterlace(settings.deinterlace);
   quality.reportAntiShimmer(opts.antiShimmerSet ? "command line" : "settings");
   // Frame: a new video frame is shown from the next headset frame on, so the
   // eyes never wait for its V4L2 decoding, Main 10 conversion and mpv render
@@ -468,10 +485,9 @@ int run(Options opts) {
       opts.videoPipeline < 0 ? platform.pipelineByDefault : opts.videoPipeline == 1;
   std::printf("Video pipeline: %s\n", pipelineVideo ? "on, one headset frame ahead" : "off");
   // A frame that would look like the last one drawn is not drawn: the
-  // runtime shows that one again (frame_reuse.h). The setting decides on
-  // the Steam Frame, --frame-reuse at start anywhere.
-  frameReuse.setEnabled(opts.frameReuse < 0 ? kStandaloneHeadset && settings.frameReuse
-                                             : opts.frameReuse == 1);
+  // runtime shows that one again (frame_reuse.h). The setting decides,
+  // --frame-reuse at start.
+  frameReuse.setEnabled(opts.frameReuse < 0 ? settings.frameReuse : opts.frameReuse == 1);
   std::printf("Frame reuse: %s\n", frameReuse.enabled() ? "on" : "off");
   seekPreview.setEnabled(settings.seekPreview);
   FolderMemory folders;
@@ -488,8 +504,8 @@ int run(Options opts) {
   if (!opts.control.empty()) control.listen(opts.control);
   DeoRemote deoRemote;  // other apps' remote control (deo_remote.h): nothing runs while off
   RelayLink relay;  // VideoFrameVR Relay on the PC (relay_link.h): nothing runs while off
+  ChatTablet chatTablet{settings, relay, uploader};  // closed, nothing of it runs
   MovieTvServers movieTv{player.decodes(), offline, library.keyedTracks()};
-  AppLock appLock{settings};  // locked from the start if a PIN is set
   KeyboardInput keys{inbox, running, appLock};
   glfwSetWindowUserPointer(input, &keys);
   glfwSetKeyCallback(input, [](GLFWwindow* window, int key, int /*scancode*/, int action, int mods) {
@@ -500,7 +516,7 @@ int run(Options opts) {
   });
   printControls();
 
-  Deletion deletion{menu, player, settings, library, libraryIndex, offline, stash};
+  Deletion deletion{menu, player, settings, library, libraryIndex, offline, stash, appLock};
   Passthrough passthrough{settings, library, xr, passthroughWorkers, running.video, running.currentFile,
                           running.format};
   MenuGrab menuGrab;
@@ -512,26 +528,24 @@ int run(Options opts) {
   PictureDrag turnDrag;
   ViewpointStick viewpointStick;
   Recentering recentering;
-  FloorCentre floorCentre;  // SteamVR's look's floor, which Recenter centres too
   RoomSeats roomSeats{settings, running.screen};
   double lastFrameTime = glfwGetTime();
   SettledLine samplingLog;  // the pixel path per eye, for the console
 
   MenuPanels panel;
   MenuDepth menuDepth{panel, settings};
+  if (appLock.hides(opts.file)) opts.file.clear();  // the menu opens, as without one
   if (!library.available()) {
     launchDialogs.libraryUnavailable();
     // Show the warning even when starting directly into a video.
     if (!opts.file.empty() && opts.startMenu == StartMenu::None) opts.startMenu = StartMenu::Strip;
   }
+  if (player.outdatedDriver() && !settings.updateSteamosSeen) launchDialogs.steamosOutdated();
   // --open-menu's page, or without a video the file browser, as soon as the
   // head is tracked.
   StartPage startPage{opts.startMenu, opts.file.empty() && !showSetup};
   SetupPlacement setupPlacement;
-  // The hints after setup (hints.h): this profile's, or (--first-run) the
-  // run's once its setup ends.
-  Hints hints;
-  hints.load(setupForced ? std::string() : settings.hints, !setupForced);
+  Hints hints(settings, setupForced);
   // The Library's "You're all set" once setup is finished, until dismissed
   // or a video starts; kept for the next start, but not by --first-run.
   bool setupBanner = settings.setupBanner;
@@ -558,7 +572,7 @@ int run(Options opts) {
   ListScroll listScroll;
   PlaybackSession session{player, settings, library, memory, offline, stash, scripts, running, menu,
                           notices, photoPreloader, seekPreview, deletion, passthrough, stickSeek,
-                          gestureInput, gestureHost, controlInput, movieTv};
+                          gestureInput, gestureHost, controlInput, movieTv, appLock};
   deletion.closeVideo = [&session] { session.close(); };
   session.start(opts.file);
   quality.startUserPresetListing();
@@ -574,9 +588,9 @@ int run(Options opts) {
                   autofocus, maskProbe, maskProbeReady, maskProbeDirect, maskProbeDirectReady,
                   keyPick, focusTargets, eyeEvidence, gazeGuard, focusMarker, thumbnailer, photoPreloader,
                   library, libraryIndex, offline, stash, scripts, stashCommands, pipelineVideo,
-                  running, inbox, control, deoRemote, relay, movieTv, appLock, keys, deletion, passthrough,
+                  running, inbox, control, deoRemote, relay, chatTablet, movieTv, appLock, keys, deletion, passthrough,
                   menuGrab, screenControl, gestureInput, gestureHost, turnDrag, viewpointStick,
-                  recentering, floorCentre, roomSeats, lastFrameTime, samplingLog, panel, menuDepth, startPage,
+                  recentering, roomSeats, lastFrameTime, samplingLog, panel, menuDepth, startPage,
                   setupPlacement, setupIntro, hints, setupBanner, panelFades, controllerView,
                   stickSeek, headsetBattery, surroundings, steamvrSettings, decoderRescue, buttonJobs, turnLeft, turnRight,
                   controlInput, setupInput, paired, cursorLeft, cursorRight, valueStick, haptics,
@@ -584,6 +598,7 @@ int run(Options opts) {
   loop.installGestureHost();
   stickSeek.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
   menuGrab.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
+  chatTablet.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
   turnDrag.buzz = [&](int hand, float amplitude, double seconds) { haptics.pulse(hand, amplitude, seconds); };
 
   while (!loop.quitAsked() && !quitSignal && !glfwWindowShouldClose(input)) {
@@ -638,12 +653,14 @@ int main(int argc, char** argv) {
   if (!glfwInit()) return 1;
 
   catchQuitSignals();
-  const int rc = run(opts);
+  const char* startProblem = nullptr;
+  const int rc = run(opts, startProblem);
   disarmQuitWatchdog();
   Stash::finishStopping();  // a sync under way gives up within about a second
   // The writes still waiting, while the static tables they read (gestureValues()) exist.
   drainConfigWork(kQuitLimit);
 
   glfwTerminate();
+  if (startProblem) showStartProblem(startProblem);
   return rc;
 }

@@ -13,7 +13,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 
 namespace {
 
@@ -21,6 +20,32 @@ namespace {
 // so only a hung GPU reaches it.
 constexpr uint64_t kWaitTimeoutNs = 10'000'000'000ull;
 constexpr size_t kMaxPipelineCacheBytes = 64u << 20;
+
+// A saved pipeline cache, empty unless it is from this very driver and device.
+std::vector<char> readPipelineCache(const std::filesystem::path& path, const GpuCapabilities& caps) {
+  std::vector<char> data;
+  std::ifstream in(path, std::ios::binary);
+  if (in) {
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    if (size > 0 && static_cast<size_t>(size) <= kMaxPipelineCacheBytes) {
+      data.resize(static_cast<size_t>(size));
+      in.seekg(0);
+      if (!in.read(data.data(), size)) data.clear();
+    }
+  }
+  VkPipelineCacheHeaderVersionOne header{};
+  bool usable = data.size() >= sizeof(header);
+  if (usable) {
+    std::memcpy(&header, data.data(), sizeof(header));
+    usable = header.headerSize >= sizeof(header) &&
+             header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
+             header.vendorID == caps.vendorId && header.deviceID == caps.deviceId &&
+             std::memcmp(header.pipelineCacheUUID, caps.pipelineCacheUuid, VK_UUID_SIZE) == 0;
+  }
+  if (!usable) data.clear();
+  return data;
+}
 
 }  // namespace
 
@@ -108,16 +133,10 @@ bool GpuContext::init(const GpuDevice& device) {
   return createPipelineCache();
 }
 
-uint32_t GpuContext::memoryType(uint32_t bits, VkMemoryPropertyFlags want,
-                                VkMemoryPropertyFlags avoid) const {
-  uint32_t fallback = UINT32_MAX;
-  for (uint32_t i = 0; i < memory_.memoryTypeCount; ++i) {
-    const VkMemoryPropertyFlags flags = memory_.memoryTypes[i].propertyFlags;
-    if (!(bits & (1u << i)) || (flags & want) != want) continue;
-    if (!(flags & avoid)) return i;
-    if (fallback == UINT32_MAX) fallback = i;
-  }
-  return fallback;
+uint32_t GpuContext::memoryType(uint32_t bits, VkMemoryPropertyFlags want) const {
+  for (uint32_t i = 0; i < memory_.memoryTypeCount; ++i)
+    if ((bits & (1u << i)) && (memory_.memoryTypes[i].propertyFlags & want) == want) return i;
+  return UINT32_MAX;
 }
 
 bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, VkFormat format,
@@ -297,7 +316,7 @@ uint64_t GpuContext::completed() {
   return value;
 }
 
-GpuContext::FrameSlot* GpuContext::beginFrame() {
+GpuContext::FrameSlot* GpuContext::beginFrame(bool fewLayers) {
   if (lost_) return nullptr;
   // Slots alternate with the frames actually submitted.
   FrameSlot& slot = slots_[frameSubmissions_ % kFramesInFlight];
@@ -317,7 +336,10 @@ GpuContext::FrameSlot* GpuContext::beginFrame() {
   if (!check(vkResetCommandPool(device(), slot.pool, 0), "resetting a frame's commands"))
     return nullptr;
   VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-  begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+  // Submitted once either way. With fewLayers the other flag is on purpose: a
+  // hint to the driver, which changes nothing in the picture.
+  begin.flags = fewLayers ? VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT
+                          : VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   if (!check(vkBeginCommandBuffer(slot.cmd, &begin), "beginning a frame")) return nullptr;
   slot.waits.clear();
   slot.signals.clear();
@@ -484,31 +506,7 @@ void GpuContext::drain() {
 
 bool GpuContext::createPipelineCache() {
   pipelineCachePath_ = (cacheDir() / "vulkan-pipelines.bin").string();
-  std::vector<char> data;
-  {
-    std::ifstream in(pipelineCachePath_, std::ios::binary);
-    if (in) {
-      in.seekg(0, std::ios::end);
-      const std::streamoff size = in.tellg();
-      if (size > 0 && static_cast<size_t>(size) <= kMaxPipelineCacheBytes) {
-        data.resize(static_cast<size_t>(size));
-        in.seekg(0);
-        if (!in.read(data.data(), size)) data.clear();
-      }
-    }
-  }
-  // Only a cache from this very driver and device is offered to it.
-  VkPipelineCacheHeaderVersionOne header{};
-  bool usable = data.size() >= sizeof(header);
-  if (usable) {
-    std::memcpy(&header, data.data(), sizeof(header));
-    const GpuCapabilities& caps = device_.caps;
-    usable = header.headerSize >= sizeof(header) &&
-             header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
-             header.vendorID == caps.vendorId && header.deviceID == caps.deviceId &&
-             std::memcmp(header.pipelineCacheUUID, caps.pipelineCacheUuid, VK_UUID_SIZE) == 0;
-  }
-  if (!usable) data.clear();
+  std::vector<char> data = readPipelineCache(pipelineCachePath_, device_.caps);
   VkPipelineCacheCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
   info.initialDataSize = data.size();
   info.pInitialData = data.empty() ? nullptr : data.data();
@@ -519,15 +517,32 @@ bool GpuContext::createPipelineCache() {
       return false;
   }
   std::printf("Vulkan pipeline cache: %s\n", data.empty() ? "new" : "loaded");
+  // The release's own, for what a first start or an update hasn't got yet.
+  std::error_code ec;
+  const auto bundle =
+      std::filesystem::read_symlink("/proc/self/exe", ec).parent_path().parent_path();
+  data = readPipelineCache(bundle / "share/videoframevr/vulkan-pipelines.bin", device_.caps);
+  VkPipelineCache shipped = VK_NULL_HANDLE;
+  info.initialDataSize = data.size();
+  info.pInitialData = data.data();
+  if (!data.empty() && vkCreatePipelineCache(device(), &info, nullptr, &shipped) == VK_SUCCESS) {
+    vkMergePipelineCaches(device(), pipelineCache_, 1, &shipped);
+    vkDestroyPipelineCache(device(), shipped, nullptr);
+    std::printf("Vulkan pipeline cache: added the release's\n");
+  }
   return true;
+}
+
+size_t GpuContext::pipelineCacheSize() const {
+  size_t size = 0;
+  if (vkGetPipelineCacheData(device(), pipelineCache_, &size, nullptr) != VK_SUCCESS) return 0;
+  return size;
 }
 
 void GpuContext::savePipelineCache() {
   if (!pipelineCache_ || lost_) return;
-  size_t size = 0;
-  if (vkGetPipelineCacheData(device(), pipelineCache_, &size, nullptr) != VK_SUCCESS || size == 0 ||
-      size > kMaxPipelineCacheBytes)
-    return;
+  size_t size = pipelineCacheSize();
+  if (size == 0 || size > kMaxPipelineCacheBytes) return;
   std::vector<char> data(size);
   if (vkGetPipelineCacheData(device(), pipelineCache_, &size, data.data()) != VK_SUCCESS) return;
   std::error_code ec;

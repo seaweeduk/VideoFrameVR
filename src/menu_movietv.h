@@ -152,11 +152,11 @@ struct Menu::Impl::MovieTvPages {
   static cairo_surface_t* picture(const Impl& m, const std::string& key, double w);
   static bool pictureComing(const Impl& m, const std::string& key);
   static constexpr PictureSource kPictures{isPicture, picture, pictureComing};
+  static const MovieTvView::Server* server(const Impl& m, const MenuView& view);
 
  private:
   static MovieTvMenu& state(Impl& m);
   static void openInfoItem(Impl& m, const MovieTvItem& item);
-  static const MovieTvView::Server* server(const Impl& m, const MenuView& view);
   static void syncPictures(MovieTvMenu& st, const MovieTvView::Server* server,
                            const MovieTvView::Server* before = nullptr);
   static void wantPictures(MovieTvMenu& st, const MovieTvView::Server& server,
@@ -208,7 +208,7 @@ struct Menu::Impl::MovieTvPages {
   struct ShowLayout;
   static constexpr double kShowPosterW = 160, kShowPosterH = 240, kShowBackdropH = 320;
   static constexpr int kShowTitleSize = 40, kShowSummarySize = 23;
-  static constexpr double kShowTitleH = 50, kShowFactsH = 34, kShowSummaryY = 98;
+  static constexpr double kShowTitleH = 50, kShowSummaryY = 98;
   static constexpr double kShowSummaryW = 1100, kShowLine = 32, kShowMoreW = 92;
   static constexpr double kSeasonPiece = 64, kEpisodeStillW = 192, kEpisodeStillH = 108;
   static constexpr double kEpisodeH = 116, kEpisodeLine = 28, kEpisodeSummaryY = 48;
