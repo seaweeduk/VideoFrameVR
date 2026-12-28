@@ -219,7 +219,7 @@ MenuFinishes::Flat Menu::Impl::scrollBand() const {
 
 void Menu::Impl::pressChanged(const HoverSpot& spot) {
   const auto b = std::find_if(buttons_.begin(), buttons_.end(), [&spot](const Button& c) {
-    return HoverSpot{c.panel, c.x, c.y, c.w, c.h} == spot;
+    return c.spot() == spot;
   });
   // A key redraws itself as keyboard_.keyDown comes and goes (keyChanged()).
   if (b == buttons_.end() || !pressDrawn(*b) || b->keyCap) return;
@@ -482,7 +482,7 @@ void Menu::Impl::sliderChanged(MenuCommand::Type type, double below, int option)
             right = g.x + g.w;
           }
       double loupe[4];
-      if (b.magnify && loupeBox(loupe) && below <= 0) {
+      if (loupeBox(loupe) && below <= 0) {
         // Magnify covers the field but what sticks out at either side.
         const double y0 = b.y - 4, y1 = b.y + b.h + 4;
         if (left - 4 < loupe[0]) browserChanged(y0, y1, left - 4, loupe[0]);
@@ -711,13 +711,8 @@ void Menu::Impl::redraw() {
                                                      : -1;
     // What moved under a still pointer (a list scrolled) isn't entered
     // (feelHover()), as on setup's pages.
-    if (browser && pointerPanel_ == kBrowser) {
-      hoverSpot_ = {};
-      if (hovered_ >= 0) {
-        const Button& b = buttons_[hovered_];
-        hoverSpot_ = {b.panel, b.x, b.y, b.w, b.h};
-      }
-    }
+    if (browser && pointerPanel_ == kBrowser)
+      hoverSpot_ = hovered_ >= 0 ? buttons_[hovered_].spot() : HoverSpot{};
     if (tooltip_ != hovered_) {
       // Its box goes too: drawn above a list's first row it is over the tools
       // row, which a list moved on the GPU doesn't redraw.

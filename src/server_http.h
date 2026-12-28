@@ -6,6 +6,7 @@
 #include <curl/curl.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -86,6 +87,17 @@ class FileRequest {
   curl_slist* connect_ = nullptr;
   bool direct_ = false, unverified_ = false;
 };
+
+// A curl write callback: appends to the std::string in CURLOPT_WRITEDATA,
+// and aborts the transfer if that would make it longer than kMax bytes.
+template <size_t kMax = SIZE_MAX>
+size_t append(char* data, size_t size, size_t count, void* to) {
+  auto& bytes = *static_cast<std::string*>(to);
+  const size_t n = size * count;
+  if (bytes.size() + n > kMax) return 0;
+  bytes.append(data, n);
+  return n;
+}
 
 // Shared with Stash, whose existing addresses allow same-host port and
 // scheme changes and remember where they led.

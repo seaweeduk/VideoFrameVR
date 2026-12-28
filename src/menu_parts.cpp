@@ -33,14 +33,12 @@ Menu::Impl::Row& Menu::Impl::Row::disable(bool disabled) {
 }
 
 Menu::Impl::Row& Menu::Impl::Row::mark(int value) {
-  for (size_t i = first_; i < end_; ++i)
-    if (menu_->buttons_[i].slider != MenuCommand::None) menu_->buttons_[i].sliderDefault = value;
+  control().sliderDefault = value;
   return *this;
 }
 
 Menu::Impl::Row& Menu::Impl::Row::format(std::function<std::string(int value, bool tick)> text) {
-  for (size_t i = first_; i < end_; ++i)
-    if (menu_->buttons_[i].magnify) menu_->buttons_[i].sliderFormat = text;
+  control().sliderFormat = std::move(text);
   return *this;
 }
 
@@ -104,14 +102,12 @@ Menu::Impl::Row& Menu::Impl::Row::endButton(const Action& action) {
 }
 
 Menu::Impl::Row& Menu::Impl::Row::option(int option) {
-  for (size_t i = first_; i < end_; ++i)
-    if (menu_->buttons_[i].slider != MenuCommand::None) menu_->buttons_[i].sliderOption = option;
+  control().sliderOption = option;
   return *this;
 }
 
 Menu::Impl::Row& Menu::Impl::Row::logarithmic() {
-  for (size_t i = first_; i < end_; ++i)
-    if (menu_->buttons_[i].slider != MenuCommand::None) menu_->buttons_[i].sliderLog = true;
+  control().sliderLog = true;
   return *this;
 }
 
@@ -190,7 +186,7 @@ void Menu::Impl::GroupLayout::widen(double split) {
         if (b.staticText && b.lines == 1) b.w += d;
       } else if (b.stepper == -1) {
         b.x += d;
-      } else if ((b.slider != MenuCommand::None && b.magnify) || std::abs(b.x - from) < 0.5) {
+      } else if (b.slider != MenuCommand::None || std::abs(b.x - from) < 0.5) {
         b.x += d;
         b.w -= d;
         if (b.well) m.placePieces(i);
@@ -380,7 +376,6 @@ void Menu::Impl::addValue(double x, double y, double w, double labelW, double h,
   field.sliderMax = hi;
   field.sliderStep = step;
   field.sliderText = text;
-  field.magnify = true;
   field.action = [] { return MenuCommand{}; };  // clickable; click() reads the slider
   buttons_.push_back(field);
 }

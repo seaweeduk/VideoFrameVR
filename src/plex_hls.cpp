@@ -133,14 +133,6 @@ MovieTvResult<std::string> childPath(const std::string& body, const std::string&
   return child;
 }
 
-size_t append(char* data, size_t size, size_t count, void* to) {
-  auto& body = *static_cast<std::string*>(to);
-  const size_t bytes = size * count;
-  if (bytes > 2 * 1024 * 1024 - body.size()) return 0;
-  body.append(data, bytes);
-  return bytes;
-}
-
 // Check the same input the native reader will open. No token, client
 // identity, cookies or certificate exception, including on redirects.
 MovieTvResult<std::string> playlist(const MovieTvOrigin& origin, const std::string& path,
@@ -148,7 +140,7 @@ MovieTvResult<std::string> playlist(const MovieTvOrigin& origin, const std::stri
   const auto curl = server_http::handle();
   if (!curl) return Error{Reason::Unreachable};
   std::string body;
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, append);
+  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, server_http::append<2u << 20>);
   curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &body);
   curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT_MS, 3500L);
   curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT_MS, 8000L);

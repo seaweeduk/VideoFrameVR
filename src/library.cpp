@@ -1235,12 +1235,12 @@ void Library::locate(const std::string& location, const std::string& oshash) {
   if (available_ && !location.empty() && !oshash.empty()) located_[location] = oshash;
 }
 
-std::vector<std::pair<std::string, VideoRecord>> Library::ratedOrPlayed() const {
-  std::vector<std::pair<std::string, VideoRecord>> list;
+std::vector<VideoActivity> Library::ratedOrPlayed() const {
+  std::vector<VideoActivity> list;
   if (!available_) return list;
   for (const auto& [id, v] : videos_)
     if (!v.oshash.empty() && (v.record.rating > 0 || v.record.playCount > 0))
-      list.emplace_back(v.oshash, v.record);
+      list.push_back({v.oshash, v.record.rating, v.record.playCount, v.record.lastPlayedAt});
   return list;
 }
 

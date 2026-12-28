@@ -145,7 +145,7 @@ class SceneRenderer {
   void frameAbandoned();
   // The screen light's latest copy of the blurred picture the GPU has
   // finished, for RoomColour (each loop, drawn or not).
-  const ScreenLight::Readback& screenLightReadback() {
+  const ImageReadback::Pixels& screenLightReadback() {
     screenLight_.collect();
     return screenLight_.readback();
   }

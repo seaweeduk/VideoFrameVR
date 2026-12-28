@@ -5,6 +5,7 @@
 
 #include "eye_state.h"
 #include "gpu_context.h"
+#include "image_readback.h"
 #include "texture.h"
 #include "xmath.h"
 
@@ -49,14 +50,6 @@ class ScreenLight {
     Vec3 top[4], bottom[4];
     int sections = 1;
   };
-  // The 64 x 64 copy of the blurred picture: RGBA8 texels (BGRA if bgr),
-  // rows top first. serial: which copy, 0 none yet.
-  struct Readback {
-    uint64_t serial = 0;
-    const uint8_t* pixels = nullptr;
-    size_t stride = 0;
-    bool bgr = false;
-  };
 
   ~ScreenLight();
   // plainPass, format: the eye pass without a density map and its images'
@@ -67,7 +60,7 @@ class ScreenLight {
   // last one read, as SteamVR does at every refresh: at every loop, and
   // before anything is recorded in a frame slot (whose copy is then
   // finished). Frames that are not drawn (frame_reuse.h) do not delay it.
-  void collect();
+  void collect() { readback_.collect(); }
   // Whether the picture must be captured again: `look` (what makes what
   // the screen shows) differs from the last capture's. True: the capture
   // pass has begun; draw the picture over all of it as captureEye() sees
@@ -89,7 +82,7 @@ class ScreenLight {
   const Texture* maps() const { return lit_ ? &atlas_ : nullptr; }
   // Where the diffuse map's part starts: its first texel's corner, local x, z.
   const float* diffuseCorner() const { return corner_; }
-  const Readback& readback() const { return readback_; }
+  const ImageReadback::Pixels& readback() const { return readback_.pixels(); }
   // What became of the frame recorded last; `value`: its submission's on
   // the frame timeline.
   void submitted(uint64_t value);
@@ -100,16 +93,12 @@ class ScreenLight {
   // cleared and the tables copied in; that recorded in the frame being
   // recorded; done; or failed to be made.
   enum class State { Empty, Made, Starting, Ready, Failed };
-  // A frame slot's copy of the readback level: none, in the frame being
-  // recorded, on the GPU until the slot comes back.
-  enum class Copy { None, Recording, Pending };
   bool create();
   bool createImages();
   bool createPipelines();
   bool stageTables();
   void start(VkCommandBuffer cmd);
   void blur(VkCommandBuffer cmd);
-  void copyReadback(const GpuContext::FrameSlot& slot);
 
   GpuContext* gpu_ = nullptr;
   const Pipelines* pipelines_ = nullptr;
@@ -127,11 +116,7 @@ class ScreenLight {
   VkRenderPass blurPass_ = VK_NULL_HANDLE, mapPass_ = VK_NULL_HANDLE;
   VkPipeline blurPipeline_ = VK_NULL_HANDLE, lightPipeline_ = VK_NULL_HANDLE;
   GpuBuffer tablesStaging_;
-  GpuBuffer copies_[GpuContext::kFramesInFlight];
-  Copy copy_[GpuContext::kFramesInFlight] = {};
-  uint64_t copied_[GpuContext::kFramesInFlight] = {};  // a pending copy's submission
-  std::vector<uint8_t> pixels_;
-  Readback readback_;
+  ImageReadback readback_;
 
   // What the last capture shows (empty: none), and how many there were.
   std::vector<uint8_t> look_;

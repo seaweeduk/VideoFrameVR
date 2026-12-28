@@ -21,6 +21,7 @@ namespace {
 using Cancel = SubtitleSearch::Cancel;
 using Error = SubtitleSearch::Error;
 using Hits = SubtitleSearch::Hits;
+using server_http::append;
 using server_json::json;
 using server_json::text;
 
@@ -71,15 +72,6 @@ bool reference(const std::string& id) {
 }
 
 enum class Read { Search, File };
-
-template <size_t limit>
-size_t append(char* data, size_t size, size_t count, void* out) {
-  auto& bytes = *static_cast<std::string*>(out);
-  const size_t n = size * count;
-  if (n > limit - bytes.size()) return 0;
-  bytes.append(data, n);
-  return n;
-}
 
 // A provider may charge for a GET. Use a fresh connection and a single
 // checked endpoint, with no redirect, address fallback or replay.

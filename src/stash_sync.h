@@ -81,10 +81,9 @@ class StashSync {
   // nothing more in stash.db, so a StashSync made next may keep its own.
   void stop();
 
-  // Loads the local copy, then syncs. `library`: the library's videos and
-  // their formats, as the catalog is built with them.
-  void start(StashLibraryFormats library);
-  // Syncs again ("Sync now"); after the one under way if there is one.
+  // Syncs, after the one under way if there is one. The first call loads the
+  // local copy before that. `library`: the library's videos and their
+  // formats, as the catalog is built with them; a sync takes the latest given.
   void syncNow(StashLibraryFormats library);
   // Takes what the worker finished; true if the catalog or the status changed.
   bool poll();

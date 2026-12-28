@@ -57,7 +57,8 @@ void vote(unsigned r, unsigned g, unsigned b, float* votes, float* saturation) {
 
 void RoomColour::analyse(const uint8_t* pixels, size_t stride, bool bgr) {
   const int red = bgr ? 2 : 0, blue = bgr ? 0 : 2;
-  for (int q = 0; q < 4; ++q) {
+  const int quarters = seeded_ ? 2 : 4;
+  for (int q = 0; q < quarters; ++q) {
     float votes[kBins] = {}, saturation[kBins] = {};
     const int x0 = (q & 1) * kQuarter, y0 = (q >> 1) * kQuarter;
     for (int y = y0; y < y0 + kQuarter; ++y) {
@@ -123,35 +124,26 @@ void RoomColour::pick(Pick& p, const float* votes, const float* saturation) {
     p.rgb[1] = hueChannel(low, q, hue);
     p.rgb[2] = hueChannel(low, q, hue - 0.33333334f);
   }
-  p.valid = true;
 }
 
 void RoomColour::step(double now) {
-  for (const Pick& p : picks_)
-    if (!p.valid) return;
-  for (int q = 0; q < 4; ++q) {
+  const double last = at_;
+  at_ = now;
+  if (!seeded_) {
+    for (const Pick& p : picks_)
+      if (p.winner < 0) return;
+    for (int q = 0; q < 2; ++q) std::copy_n(picks_[q].rgb, 3, colours_[q]);
+    seeded_ = true;
+    return;
+  }
+  if (!(now - last > 0.0)) return;
+  for (int q = 0; q < 2; ++q) {
     Pick& p = picks_[q];
-    Filter& f = filters_[q];
-    if (!f.seeded) {
-      std::copy(p.rgb, p.rgb + 3, f.rgb);
-      f.seeded = true;
-      f.at = now;
-      continue;
-    }
-    const double last = f.at;
-    f.at = now;
-    if (!(now - last > 0.0)) continue;
     const float halfLife = kFastest + std::min(std::max(p.ratio, 0.0f), 1.0f) * (kSlowest - kFastest);
     const float k = 1.0f - std::exp2(static_cast<float>(last - now) / halfLife);
-    for (int c = 0; c < 3; ++c) f.rgb[c] += (p.rgb[c] - f.rgb[c]) * k;
+    for (int c = 0; c < 3; ++c) colours_[q][c] += (p.rgb[c] - colours_[q][c]) * k;
     // SteamVR picks again from the same image every frame, which keeps the
     // winner: a ratio of 1 from then on.
     if (p.voted) p.ratio = 1.0f;
   }
-}
-
-bool RoomColour::valid() const {
-  for (const Filter& f : filters_)
-    if (!f.seeded) return false;
-  return true;
 }

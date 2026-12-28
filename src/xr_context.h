@@ -205,9 +205,9 @@ class XrContext {
   // Eye image pixels per degree straight ahead, across or (vertical) up.
   float eyePixelsPerDegree(int i, bool vertical) const;
 
-  // Head pose in the local reference space for the frame begun. Position uses
-  // the current stereo midpoint; orientation prefers VIEW over the eye average.
-  // Each component falls back independently when its preferred source is invalid.
+  // Head pose in the local reference space for the frame begun; false unless
+  // beginFrame() located both eyes. Position is their midpoint; orientation is
+  // VIEW's, or the eyes' average while the runtime has none.
   bool headPose(Vec3& position, Quat& orientation) const;
   // The current frame's predicted display time, in seconds.
   double displayTime() const { return frameState_.predictedDisplayTime * 1e-9; }
@@ -339,7 +339,6 @@ class XrContext {
   // between frames.
   enum class Frame { None, Begun, Located, Ahead };
   Frame frame_ = Frame::None;
-  XrViewStateFlags viewStateFlags_ = 0;  // current locate only, even if partly valid
   bool alphaBlend_ = false, useAlphaBlend_ = false;
   bool headLocked_ = false;
   bool refreshDiagnostic_ = false, refreshExtension_ = false;

@@ -89,12 +89,14 @@ Stash::Stash(const StashSettings& settings, Library& library)
     const auto& catalog = sync_->catalog();
     return catalog ? catalog->oshashFor(path, size, mtime) : std::string();
   });
-  sync_->start(library_.formatsByHash());
+  syncNow();
   images_->start();
   if (settings_.writeBack) writeBack_ = std::make_unique<StashWriteBack>(settings_);
   library_.setRatingPlayObserver([this](const std::string& oshash, bool rated, float rating,
                                         int plays, int64_t playedAt) {
-    ratedOrPlayed(oshash, rated, rating, plays, playedAt);
+    if (!settings_.writeBack || !writeBack_) return;
+    if (rated) writeBack_->rated(oshash, rating);
+    if (plays > 0) writeBack_->played(oshash, playedAt, plays);
   });
 }
 
@@ -276,30 +278,14 @@ void Stash::setWriteBack(bool on) {
   writeBack_->setEnabled(true);
 }
 
-// From the library's hook: only while write-back is on, and only handed
-// over (the worker keeps it in its file and sends it).
-void Stash::ratedOrPlayed(const std::string& oshash, bool rated, float rating, int plays,
-                          int64_t playedAt) {
-  if (!settings_.writeBack || !writeBack_) return;
-  if (rated) writeBack_->rated(oshash, rating);
-  if (plays > 0) writeBack_->played(oshash, playedAt, plays);
-}
-
-std::vector<StashLibraryEntry> Stash::libraryEntries() const {
-  std::vector<StashLibraryEntry> list;
-  for (const auto& [oshash, r] : library_.ratedOrPlayed())
-    list.push_back({oshash, r.rating, r.playCount, r.lastPlayedAt});
-  return list;
-}
-
 void Stash::planSend() {
-  if (settings_.writeBack && writeBack_) writeBack_->plan(libraryEntries());
+  if (settings_.writeBack && writeBack_) writeBack_->plan(library_.ratedOrPlayed());
 }
 
 void Stash::sendPlanned() {
   if (settings_.writeBack && writeBack_ &&
       writeBack_->sendPlan().state == StashSendPlan::State::Ready)
-    writeBack_->send(libraryEntries());
+    writeBack_->send(library_.ratedOrPlayed());
 }
 
 void Stash::closeSend() {

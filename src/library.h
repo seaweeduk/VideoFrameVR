@@ -33,6 +33,14 @@ struct VideoRecord {
   bool known() const { return id != 0; }
 };
 
+// What a video's record says of its rating and plays, by its oshash.
+struct VideoActivity {
+  std::string oshash;
+  float rating = 0;
+  int plays = 0;
+  int64_t lastPlayedAt = 0;
+};
+
 // Where a video left at `position` (seconds, of `duration`; 0 or less = not
 // known) resumes, -1 = from the start: the first 10 seconds are not worth
 // keeping, and the last 30 seconds or 2 % count as watched to the end.
@@ -196,8 +204,8 @@ class Library {
   // video if it is new. Nothing is read, and the location is never stored.
   void locate(const std::string& location, const std::string& oshash);
 
-  // Every video file rated or played, by its oshash, with its record.
-  std::vector<std::pair<std::string, VideoRecord>> ratedOrPlayed() const;
+  // Every video file rated or played, by its oshash.
+  std::vector<VideoActivity> ratedOrPlayed() const;
 
   // A video starts playing: a file's identity is checked on every open,
   // even if its path, size and date match. Until its fingerprint arrives the

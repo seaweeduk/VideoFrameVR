@@ -8,6 +8,9 @@
 
 struct AVFrame;
 
+// Linear light as sRGB bytes: `steps` + 1 of them, from black to white.
+std::vector<uint8_t> srgbBytes(int steps);
+
 // Converts packed 32-bit pixels of a decoded photo (`format`: RGBA or BGRA,
 // as given to frameScaler()) from the colours of the photo's ICC profile to
 // sRGB. Colours sRGB can't show become the nearest it can, channel by

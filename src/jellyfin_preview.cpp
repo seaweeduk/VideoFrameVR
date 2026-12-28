@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <climits>
 #include <cmath>
 
 namespace {
@@ -22,20 +21,13 @@ using Image = MovieTvPreview::Image;
 
 using mediabrowser::seconds;
 
-int integer(const json& row, const char* name) {
-  const auto it = row.find(name);
-  if (it == row.end() || !it->is_number_integer()) return -1;
-  const auto value = it->get<double>();
-  return value >= 0 && value <= INT_MAX ? static_cast<int>(value) : -1;
-}
-
 void markers(TitleTimeline& timeline, const MovieTvPart& part, double begin, const std::string& bytes) {
   if (bytes.empty() || bytes.size() > (64u << 10)) return;
   const auto data = json::parse(bytes, nullptr, false);
   const auto& rows = array(data, "Items");
   // A partial list can hide a conflicting interval.
-  if (rows.size() > 64 - timeline.segments.size() || integer(data, "StartIndex") != 0 ||
-      integer(data, "TotalRecordCount") != int(rows.size())) return;
+  if (rows.size() > 64 - timeline.segments.size() || count(data, "StartIndex") != 0 ||
+      count(data, "TotalRecordCount") != int(rows.size())) return;
   using Kind = TitleSegment::Kind;
   for (const auto& row : rows) {
     const auto type = text(row, "Type");
@@ -50,8 +42,9 @@ struct Grid {
   int width, height, columns, rows, count, interval;
 
   static std::optional<Grid> parse(const json& data, int64_t durationMs) {
-    Grid g{integer(data, "Width"), integer(data, "Height"), integer(data, "TileWidth"),
-           integer(data, "TileHeight"), integer(data, "ThumbnailCount"), integer(data, "Interval")};
+    using server_json::count;
+    Grid g{count(data, "Width"), count(data, "Height"), count(data, "TileWidth"),
+           count(data, "TileHeight"), count(data, "ThumbnailCount"), count(data, "Interval")};
     if (g.width <= 0 || g.height <= 0 || g.columns <= 0 || g.rows <= 0 || g.count <= 0 || g.interval <= 0 ||
         g.width > PreviewSheet::kMaxSide / g.columns || g.height > PreviewSheet::kMaxSide / g.rows ||
         g.width * g.height > 1280 * 1280 || g.width * g.columns * g.height * g.rows > PreviewSheet::kMaxPixels)

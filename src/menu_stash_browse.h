@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class Library;
@@ -118,7 +119,12 @@ std::string stashListName(const StashList& list, const StashCatalog* catalog);
 // One line of the filter rail, made when the results change; laid out only
 // where it shows.
 struct StashRailLine {
-  enum Kind { Heading, Sub, Row, Link, Note, Gap } kind = Row;
+  enum Kind { Heading, Sub, Row, Link, Note, Gap } kind;
+  explicit StashRailLine(Kind kind, std::string label = {}) : kind(kind), label(std::move(label)) {}
+  StashRailLine(std::string label, int count, int state, std::function<void()> include,
+                std::function<void()> exclude = {})
+      : kind(Row), label(std::move(label)), count(count > 0 ? stashNumber(count) : ""), state(state),
+        include(std::move(include)), exclude(std::move(exclude)) {}
   std::string label, count;
   int state = 0;                           // Row: 1 included, 2 left out
   std::function<void()> include, exclude;  // exclude empty: none offered

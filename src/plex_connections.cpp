@@ -221,14 +221,6 @@ struct Probe {
   CURL* curl = nullptr;
 };
 
-size_t append(char* data, size_t size, size_t count, void* to) {
-  auto& body = *static_cast<std::string*>(to);
-  const size_t bytes = size * count;
-  if (bytes > kMaxReply - body.size()) return 0;
-  body.append(data, bytes);
-  return bytes;
-}
-
 // At most one transfer per saved address: a numeric retry waits for its
 // name to fail. The list itself is bounded when it is saved.
 class Race {
@@ -286,7 +278,7 @@ class Race {
     p.curl = curl_easy_init();
     if (!p.request || !p.curl || !p.request->start(p.curl)) return;
     curl_easy_setopt(p.curl, CURLOPT_PRIVATE, &p);
-    curl_easy_setopt(p.curl, CURLOPT_WRITEFUNCTION, append);
+    curl_easy_setopt(p.curl, CURLOPT_WRITEFUNCTION, server_http::append<kMaxReply>);
     curl_easy_setopt(p.curl, CURLOPT_WRITEDATA, &p.body);
     curl_easy_setopt(p.curl, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(p.curl, CURLOPT_NOSIGNAL, 1L);

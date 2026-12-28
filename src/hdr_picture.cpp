@@ -3,6 +3,7 @@
 
 #include "hdr_picture.h"
 
+#include "color_profile.h"
 #include "hdr_peak.h"
 
 #include <algorithm>
@@ -128,25 +129,13 @@ Rgb toBt709(const Rgb& l) {
   return c;
 }
 
-// Linear light (0..1) as an sRGB byte.
 constexpr int kSrgbSteps = 4095;
-using Srgb = std::array<uint8_t, kSrgbSteps + 1>;
-
-Srgb srgbBytes() {
-  Srgb bytes;
-  for (int i = 0; i <= kSrgbSteps; ++i) {
-    const double l = i / double{kSrgbSteps};
-    const double e = l <= 0.0031308 ? 12.92 * l : 1.055 * std::pow(l, 1 / 2.4) - 0.055;
-    bytes[i] = static_cast<uint8_t>(std::lround(e * 255));
-  }
-  return bytes;
-}
 
 }  // namespace
 
 void toneMap(std::vector<uint32_t>& pixels, HdrSignal signal) {
   static const Light pq = pqLights(), hlg = hlgLights();
-  static const Srgb srgb = srgbBytes();
+  static const std::vector<uint8_t> srgb = srgbBytes(kSrgbSteps);
   const Light& light = signal == HdrSignal::Pq ? pq : hlg;
   const HdrScene::Measured measured = measure(pixels, light, signal);
   HdrScene scene;

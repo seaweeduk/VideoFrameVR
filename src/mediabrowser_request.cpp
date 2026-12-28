@@ -24,6 +24,7 @@ using Reason = Error::Reason;
 using Cancel = MovieTvBrowse::Cancel;
 using server_json::json;
 using server_http::Candidate;
+using server_http::append;
 
 bool quoted(const std::string& value) {
   return !value.empty() && value.size() <= 8192 &&
@@ -47,15 +48,6 @@ bool validPath(std::string_view path) {
     path.remove_prefix(end);
   }
   return true;
-}
-
-template <size_t limit>
-size_t append(char* data, size_t size, size_t count, void* to) {
-  auto& body = *static_cast<std::string*>(to);
-  const size_t bytes = size * count;
-  if (bytes > limit - body.size()) return 0;
-  body.append(data, bytes);
-  return bytes;
 }
 
 struct Response {

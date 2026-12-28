@@ -1823,22 +1823,12 @@ void VideoPlayer::setSubtitleCanvas(float eyeAspect) {
 }
 
 void VideoPlayer::redrawForSubtitles() {
-  const bool take = exportSubtitles();
-  if ((take || subtitlesOut_) && video_.valid() && !loading() &&
-      subtitles_.changes(take, subtitleCanvas_, pictureSubtitle_ ? 0 : height_))
+  if (video_.valid() && !loading() &&
+      subtitles_.changes(exportSubtitles(), subtitleCanvas_, pictureSubtitle_ ? 0 : height_))
     framePending_ = true;
 }
 
-subtitle_export* VideoPlayer::subtitleParam() {
-  const bool take = exportSubtitles();
-  subtitlesPassed_ = take || subtitlesOut_;
-  if (!subtitlesPassed_) return nullptr;
-  subtitlesOut_ = take;
-  return subtitles_.param(take, subtitleCanvas_, pictureSubtitle_ ? 0 : height_);
-}
-
 void VideoPlayer::subtitlesTaken() {
-  if (!subtitlesPassed_) return;
   subtitles_.taken();
   if (!subtitles_.handled() && !subtitlesUnhandledLogged_) {
     subtitlesUnhandledLogged_ = true;
@@ -3181,7 +3171,8 @@ void VideoPlayer::render() {
   int block = 0;  // never stall the XR frame loop
   // Picture subtitles, or (not asked) the block parameter again, which mpv
   // reads once: an invalid one would end the list.
-  subtitle_export* const subtitles = subtitleParam();
+  subtitle_export* const subtitles =
+      subtitles_.param(exportSubtitles(), subtitleCanvas_, pictureSubtitle_ ? 0 : height_);
   const mpv_render_param subtitleEntry =
       subtitles ? mpv_render_param{static_cast<mpv_render_param_type>(SUBTITLE_EXPORT_PARAM), subtitles}
                 : mpv_render_param{MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block};
@@ -3201,7 +3192,7 @@ void VideoPlayer::render() {
                                  {MPV_RENDER_PARAM_INVALID, nullptr}};
     const int rendered = mpv_render_context_render(render_, params);
     export_.release_count = 0;
-    subtitlesTaken();
+    if (subtitles) subtitlesTaken();
     if (export_.exported == VIDEO_EXPORT_NO_PICTURE) return;
     if (rendered >= 0 && export_.exported == 1) {
       if (!direct_->supported(export_)) {
@@ -3248,7 +3239,7 @@ void VideoPlayer::render() {
   };
   const int rendered = mpv_render_context_render(render_, params);
   export_.release_count = 0;
-  subtitlesTaken();
+  if (subtitles) subtitlesTaken();
   if (export_.exported == VIDEO_EXPORT_NO_PICTURE) return;
   if (!counted) countFrame(rendered);
   // Shown only once mpv has drawn it: a failed render keeps the last frame.

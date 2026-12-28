@@ -38,7 +38,7 @@ class Surroundings {
     // The screen's right axis (ScreenPlacement::rotation()), x and z.
     float screenRight[2] = {1, 0};
     // The latest copy of the screen's blurred picture (ScreenLight).
-    ScreenLight::Readback readback;
+    ImageReadback::Pixels readback;
     // Afterglow: where the screen is from the person (its anchor's forward
     // axis, x and z), and the latest copy of its picture (PictureGlow).
     float screenAhead[2] = {0, -1};

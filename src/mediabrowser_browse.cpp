@@ -5,24 +5,18 @@
 #include "mediabrowser_items.h"
 
 #include <algorithm>
-#include <climits>
 
 namespace mediabrowser {
 namespace {
 
 using server_json::array;
+using server_json::count;
 using server_json::json;
 using server_json::text;
 using Source = MovieTvQuery::Source;
 using Library = MovieTvLibrary::Type;
 using Type = MovieTvItem::Type;
 using Reason = MovieTvError::Reason;
-
-int count(const json& data, const char* field) {
-  const auto it = data.find(field);
-  if (it == data.end() || !it->is_number_integer() || *it < 0 || *it > INT_MAX) return -1;
-  return it->get<int>();
-}
 
 bool folderItem(Type card) {
   return card == Type::Folder || card == Type::Movie || card == Type::Show ||

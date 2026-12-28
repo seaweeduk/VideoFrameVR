@@ -151,9 +151,8 @@ class MediaClient {
 // Which kind of server answers at an address, for first-run setup's Connect
 // and Settings' Save: each kind is asked in turn (MediaClient::check()),
 // `first` before the others (the kind its fields are for), the next only
-// when something answered that isn't the kind asked. `ownNames`: why none
-// was found names the kind asked (MediaClient::nameOwnKind()). Blocks, a
-// few seconds for each try.
+// when something answered that isn't the kind asked. Blocks, a few seconds
+// for each try.
 struct FoundServer {
   ServerKind kind = ServerKind::Stash;  // the one that answered; else `first`
   // One answered as its kind, open or wanting a sign-in (`answer`), there.

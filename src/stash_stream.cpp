@@ -373,7 +373,7 @@ bool MpvStream::ready() {
   curl_easy_setopt(curl, CURLOPT_RANGE, "0-0");
   curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, HttpRange::header);
   curl_easy_setopt(curl, CURLOPT_HEADERDATA, &range);
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<16384>);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<16384>);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &bytes);
   curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 3000L);

@@ -430,10 +430,6 @@ class VideoPlayer {
   bool takesSubtitles() const { return exportSubtitles() && subtitles_.handled(); }
   void updateSubtitleVisibility();
   void updateSubtitlePos();
-  // The parameter for a render call that draws, or nullptr: mpv is asked
-  // only while the app draws the subtitles, and once after it so
-  // that mpv draws subtitles itself again.
-  subtitle_export* subtitleParam();
   // Paused, mpv draws only when asked: one more call for a new track or canvas.
   void redrawForSubtitles();
   // After that call: copies what changed.
@@ -596,8 +592,6 @@ class VideoPlayer {
   bool subtitlesVisible_ = true;  // mpv's sub-visibility, as last set
   bool subtitleSelected_ = false;  // includes a search result hidden from the ordinary track list
   bool pictureSubtitle_ = false;  // the selected subtitle track draws pictures
-  bool subtitlesOut_ = false;     // mpv was last asked to take them out of the video
-  bool subtitlesPassed_ = false;  // this render call passes subtitles_' parameter
   bool subtitlesTaken_ = false;   // takesSubtitles(), as last logged and given to sub-pos
   bool subtitlesUnhandledLogged_ = false;
   float subtitleCanvas_ = 16.0f / 9.0f;

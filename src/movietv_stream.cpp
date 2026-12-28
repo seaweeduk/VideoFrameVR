@@ -26,7 +26,7 @@ MovieTvResult<uint64_t> probe(CURL* curl, const MovieTvFile& file, MovieTvBrowse
   curl_easy_setopt(curl, CURLOPT_RANGE, "0-0");
   curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, HttpRange::header);
   curl_easy_setopt(curl, CURLOPT_HEADERDATA, &range);
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<16384>);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<16384>);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &bytes);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 3000L);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 10000L);

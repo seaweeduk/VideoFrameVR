@@ -124,13 +124,18 @@ bool readProfile(const uint8_t* profile, size_t size, Conversion& conversion) {
 
 }  // namespace
 
+std::vector<uint8_t> srgbBytes(int steps) {
+  std::vector<uint8_t> bytes(steps + 1);
+  for (int i = 0; i <= steps; ++i)
+    bytes[i] = static_cast<uint8_t>(std::lround(encodeSrgb(double(i) / steps) * 255));
+  return bytes;
+}
+
 void convertToSrgb(const AVFrame* frame, int format, std::vector<uint32_t>& pixels) {
   const AVFrameSideData* side = av_frame_get_side_data(frame, AV_FRAME_DATA_ICC_PROFILE);
   Conversion conversion;
   if (!side || !readProfile(side->data, side->size, conversion)) return;
-  std::vector<uint8_t> encoded(kLinearMax + 1);
-  for (int i = 0; i <= kLinearMax; ++i)
-    encoded[i] = static_cast<uint8_t>(std::lround(encodeSrgb(double(i) / kLinearMax) * 255));
+  const std::vector<uint8_t> encoded = srgbBytes(kLinearMax);
   const int red = format == AV_PIX_FMT_BGRA ? 2 : 0, blue = 2 - red;
   for (uint32_t& pixel : pixels) {
     auto* bytes = reinterpret_cast<uint8_t*>(&pixel);

@@ -287,8 +287,9 @@ int Menu::Impl::pointedField() const {
   const int n = static_cast<int>(buttons_.size());
   if (holding<ValuePress>() || hovered_ < 0 || hovered_ >= n) return -1;
   const Button& b = buttons_[hovered_];
-  const int field = b.magnify ? hovered_ : b.stepper < 0 ? hovered_ + 2 : b.stepper > 0 ? hovered_ + 1 : -1;
-  if (field < 2 || field >= n || !buttons_[field].magnify || buttons_[field].disabled) return -1;
+  const int field = hovered_ + (b.stepper < 0 ? 2 : b.stepper > 0 ? 1 : 0);
+  if (field < 2 || field >= n || buttons_[field].slider == MenuCommand::None || buttons_[field].disabled)
+    return -1;
   return field;
 }
 

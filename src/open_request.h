@@ -103,8 +103,7 @@ struct PlayerLoad {
   // A reader can run out of retries while the player is seeking. Its end
   // of input is then a failure, even if the player reports a restart.
   struct SegmentRetry {
-    explicit SegmentRetry(double seconds) : seconds(seconds) {}
-    const double seconds;
+    static constexpr int seconds = 25;  // how long it retries
     std::atomic<double> expiredAt{0};  // steady clock, seconds
   };
   std::shared_ptr<const SegmentRetry> segmentRetry;

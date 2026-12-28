@@ -91,7 +91,7 @@ bool MediaClient::send(const Call& call, long& status, std::string& body, std::s
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, call.body.c_str());
     curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(call.body.size()));
   }
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<>);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<>);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
   curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");  // compressed if the server can
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, quick_ ? kQuickConnectSeconds : kConnectSeconds);

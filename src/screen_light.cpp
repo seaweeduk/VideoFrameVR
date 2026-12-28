@@ -80,7 +80,6 @@ ScreenLight::~ScreenLight() {
   gpu_->retire(atlasImage_);
   gpu_->retire(tablesImage_);
   gpu_->retire(tablesStaging_);
-  for (GpuBuffer& b : copies_) gpu_->retire(b);
 }
 
 void ScreenLight::init(GpuContext& gpu, const Pipelines& pipelines, VkRenderPass plainPass,
@@ -151,14 +150,7 @@ bool ScreenLight::createImages() {
   if (!createOffscreenFramebuffer(gpu, mapPass_, atlasImage_.view, kAtlasWidth, kAtlasHeight, atlasTarget_,
                                   "screen light maps"))
     return false;
-  for (int i = 0; i < GpuContext::kFramesInFlight; ++i)
-    if (!gpu.createBuffer(kReadbackSize * kReadbackSize * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, copies_[i],
-                          "screen light readback"))
-      return false;
-  pixels_.resize(kReadbackSize * kReadbackSize * 4);
-  readback_.stride = kReadbackSize * 4;
-  readback_.bgr = format_ == VK_FORMAT_B8G8R8A8_SRGB;
-  return true;
+  return readback_.create(gpu, kReadbackSize, format_, "screen light readback");
 }
 
 // The two tables side by side, as their half floats: the image, and their
@@ -224,31 +216,6 @@ bool ScreenLight::createPipelines() {
   return blurPipeline_ && lightPipeline_;
 }
 
-void ScreenLight::collect() {
-  constexpr int kSlots = GpuContext::kFramesInFlight;
-  if (std::find(copy_, copy_ + kSlots, Copy::Pending) == copy_ + kSlots) return;
-  const uint64_t done = gpu_->completed();
-  int newest = -1;
-  for (int i = 0; i < kSlots; ++i)
-    if (copy_[i] == Copy::Pending && copied_[i] <= done && (newest < 0 || copied_[i] > copied_[newest]))
-      newest = i;
-  if (newest < 0) return;
-  // Older copies not read yet are dropped: none is read after a newer one.
-  for (int i = 0; i < kSlots; ++i)
-    if (copy_[i] == Copy::Pending && copied_[i] <= copied_[newest]) copy_[i] = Copy::None;
-  const GpuBuffer& buffer = copies_[newest];
-  if (!buffer.coherent) {
-    VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
-    range.memory = buffer.memory;
-    range.size = VK_WHOLE_SIZE;
-    if (!gpu_->check(vkInvalidateMappedMemoryRanges(gpu_->device(), 1, &range), "screen light readback"))
-      return;
-  }
-  std::memcpy(pixels_.data(), buffer.mapped, pixels_.size());
-  readback_.pixels = pixels_.data();
-  ++readback_.serial;
-}
-
 bool ScreenLight::beginCapture(const GpuContext::FrameSlot& slot, const void* look, size_t bytes) {
   if (state_ == State::Empty) state_ = create() ? State::Made : State::Failed;
   if (state_ == State::Made) start(slot.cmd);
@@ -283,7 +250,7 @@ void ScreenLight::endCapture(const GpuContext::FrameSlot& slot) {
                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                VK_ACCESS_SHADER_READ_BIT);
   blur(cmd);
-  copyReadback(slot);
+  readback_.copy(slot, chain_.image, kReadbackLevel);
 }
 
 // Each level across into the same size, then down into the next level.
@@ -308,35 +275,6 @@ void ScreenLight::blur(VkCommandBuffer cmd) {
     vkCmdDraw(cmd, 3, 1, 0, 0);
     vkCmdEndRenderPass(cmd);
   }
-}
-
-void ScreenLight::copyReadback(const GpuContext::FrameSlot& slot) {
-  VkCommandBuffer cmd = slot.cmd;
-  // After the slot's last copy into its buffer.
-  VkMemoryBarrier last{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
-  last.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-  last.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-  vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &last, 0,
-                       nullptr, 0, nullptr);
-  imageBarrier(cmd, chain_.image, kReadbackLevel, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-               VK_ACCESS_TRANSFER_READ_BIT);
-  VkBufferImageCopy copy{};
-  copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, kReadbackLevel, 0, 1};
-  copy.imageExtent = {kReadbackSize, kReadbackSize, 1};
-  vkCmdCopyImageToBuffer(cmd, chain_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                         copies_[slot.index].buffer, 1, &copy);
-  imageBarrier(cmd, chain_.image, kReadbackLevel, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
-               VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-  VkMemoryBarrier host{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
-  host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-  host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-  vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &host, 0,
-                       nullptr, 0, nullptr);
-  copy_[slot.index] = Copy::Recording;
 }
 
 void ScreenLight::drawMaps(VkCommandBuffer cmd, const Screen& screen,
@@ -406,17 +344,12 @@ void ScreenLight::submitted(uint64_t value) {
     state_ = State::Ready;
     gpu_->retire(tablesStaging_);
   }
-  for (int i = 0; i < GpuContext::kFramesInFlight; ++i)
-    if (copy_[i] == Copy::Recording) {
-      copy_[i] = Copy::Pending;
-      copied_[i] = value;
-    }
+  readback_.submitted(value);
 }
 
 void ScreenLight::abandoned() {
   if (state_ == State::Starting) state_ = State::Made;
-  for (Copy& c : copy_)
-    if (c == Copy::Recording) c = Copy::None;
+  readback_.abandoned();
   // Nothing recorded this frame was done: made again in the next one.
   look_.clear();
   diffuseMadeFrom_.clear();

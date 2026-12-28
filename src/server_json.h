@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -24,6 +25,14 @@ template <typename T>
 T number(const json& object, const char* key, T fallback = 0) {
   const auto it = object.find(key);
   return it != object.end() && it->is_number() ? it->get<T>() : fallback;
+}
+
+// A nonnegative integer. Only an absent field gets the caller's default.
+inline int count(const json& object, const char* key, int missing = -1) {
+  const auto it = object.find(key);
+  if (it == object.end()) return missing;
+  if (!it->is_number_integer() || *it < 0 || *it > INT_MAX) return -1;
+  return it->get<int>();
 }
 
 inline bool flag(const json& object, const char* key) {

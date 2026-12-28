@@ -732,8 +732,7 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
     // The grip first: a consumed one isn't held, for the other buttons either.
     const int grip = static_cast<int>(Control::Grip);
     if (hand.pressed & consume_[h] & gripBit) active_[h][grip] = kConsumed;
-    if (((hand.controls | hand.pressed) & gripBit) && active_[h][grip] == kConsumed)
-      hand.grip = hand.gripPressed = false;
+    if (active_[h][grip] == kConsumed) hand.grip = hand.gripPressed = false;
     const uint32_t held = (hand.controls & ~gripBit) | (hand.grip ? gripBit : 0u);
     // A Vive wand comes as an Index controller, its menu button as both A
     // and B: of the two going down at once only one does its job, Menu's
@@ -755,7 +754,8 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
         if (pressed) jobs_.pressed[static_cast<int>(job)] |= 1 << h;
         jobs_.held[static_cast<int>(job)] |= 1 << h;
       };
-      if (!((hand.controls | hand.pressed) & bit)) {
+      // XrInput reports a press only for a button still down at sync.
+      if (!(hand.controls & bit)) {
         // Let go: a press that waited does its job now, as a tap.
         if (tap == Tap::Waiting && active != kFree && active != kConsumed &&
             static_cast<Job>(active) != Job::None && static_cast<Job>(active) != Job::Choose)
@@ -779,36 +779,29 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
       } else if (active == kFree) {
         active = static_cast<uint8_t>(map.job(types[h], h, control));
       }
-      if (active == kConsumed) continue;
+      if (active == kConsumed) {
+        // It isn't held for what reads the state either (gestures).
+        hand.controls &= ~bit;
+        hand.pressed &= ~bit;
+        continue;
+      }
       const Job job = static_cast<Job>(active);
       if (job == Job::Choose) {
-        select = select || (hand.controls & bit);
+        select = true;
         choosePressed = choosePressed || (hand.pressed & bit);
         continue;
       }
       if (job == Job::None) continue;
-      if (tap != Tap::None) {
-        if (tap == Tap::Waiting && !(hand.controls & bit)) {  // down and up within a frame
-          fire(job, true);
-          tap = Tap::Done;
-        } else if (tap == Tap::Waiting && jobInfo(job).hold.held && now - pressedAt_[h][c] >= kHoldStart) {
-          fire(job, true);
-          tap = Tap::Holding;
-        } else if (tap == Tap::Holding) {
-          fire(job, false);
-        }
-        continue;
+      if (tap == Tap::None) {
+        fire(job, hand.pressed & bit);
+      } else if (tap == Tap::Waiting && jobInfo(job).hold.held && now - pressedAt_[h][c] >= kHoldStart) {
+        fire(job, true);
+        tap = Tap::Holding;
+      } else if (tap == Tap::Holding) {
+        fire(job, false);
       }
-      if (hand.controls & bit) jobs_.held[static_cast<int>(job)] |= 1 << h;
-      if (hand.pressed & bit) jobs_.pressed[static_cast<int>(job)] |= 1 << h;
     }
     consume_[h] = 0;
-    // A consumed press isn't held for what reads the state either (gestures).
-    uint32_t consumed = 0;
-    for (int c = 0; c < kControls; ++c)
-      if (active_[h][c] == kConsumed) consumed |= 1u << c;
-    hand.controls &= ~consumed;
-    hand.pressed &= ~consumed;
     // Several buttons that choose act as one: pressed when the first goes
     // down, and only by a press.
     hand.select = select;

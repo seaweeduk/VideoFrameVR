@@ -171,9 +171,6 @@ class Stash {
   bool foldersLookedThrough_ = false;
   int64_t deliveredAfter_ = 0;                 // the sync write-back last sent after
   bool syncAfterTags_ = false;                 // a sync follows the tag save under way
-  void ratedOrPlayed(const std::string& oshash, bool rated, float rating, int plays,
-                     int64_t playedAt);
-  std::vector<StashLibraryEntry> libraryEntries() const;
   bool imagesArrived_ = false;
   std::vector<int> prefetchWidths_;
   size_t nextCover_ = 0;

@@ -35,10 +35,10 @@ class ImageReadback {
   // No copy of the old size is returned after a change.
   void setSize(uint32_t size);
   uint32_t size() const { return size_; }
-  // Records the copy of `image`'s first level into the slot's buffer:
+  // Records the copy of one level of `image` into the slot's buffer:
   // after its writes as a colour attachment, in SHADER_READ_ONLY_OPTIMAL
   // before and after.
-  void copy(const GpuContext::FrameSlot& slot, VkImage image);
+  void copy(const GpuContext::FrameSlot& slot, VkImage image, uint32_t level = 0);
   // Reads the newest copy the GPU has finished, if it is newer than the
   // last one read (never waits).
   void collect();

@@ -1642,7 +1642,7 @@ void ImageCache::State::downloadLoop() {
     CURLcode code = CURLE_FAILED_INIT;
     if (curl) {
       curl_easy_reset(curl);  // keeps the connection
-      curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, stashAppend<kMaxDownload>);
+      curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<kMaxDownload>);
       curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
       curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
       curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);

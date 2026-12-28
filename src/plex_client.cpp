@@ -58,14 +58,6 @@ bool serverVersion(const std::string& version) {
          std::count(build.begin(), build.end(), '.') == 3;
 }
 
-size_t append(char* data, size_t size, size_t count, void* to) {
-  auto& body = *static_cast<std::string*>(to);
-  const size_t bytes = size * count;
-  if (bytes > 8 * 1024 * 1024 - body.size()) return 0;
-  body.append(data, bytes);
-  return bytes;
-}
-
 server_http::Candidate candidate(const MovieTvOrigin& origin, const std::string& device,
                                  const std::string& platform, const std::string& accept) {
   return {origin.base, {"Accept: " + accept, "X-Plex-Client-Identifier: " + device,
@@ -134,7 +126,7 @@ class Requests {
                      curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1)) != CURLE_OK ||
                      curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE") != CURLE_OK))
       return Error{Reason::DeleteDenied};
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, append);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, server_http::append<8u << 20>);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, path == "/identity" ? 1500L : 3500L);

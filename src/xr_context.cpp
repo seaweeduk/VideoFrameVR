@@ -1010,7 +1010,6 @@ void XrContext::pollEvents(bool& quit) {
 
 bool XrContext::beginFrame() {
   frame_ = Frame::None;
-  viewStateFlags_ = 0;
   XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
   frameState_ = {XR_TYPE_FRAME_STATE};
   if (!checkFrame(xrWaitFrame(session_, &waitInfo, &frameState_), "xrWaitFrame")) return false;
@@ -1076,7 +1075,6 @@ bool XrContext::locateViews(XrTime time) {
     return false;
   // A short result must not leave the previous frame's other eye in use.
   if (count != views_.size()) return false;
-  viewStateFlags_ = viewState.viewStateFlags;
   const XrViewStateFlags needed =
       XR_VIEW_STATE_POSITION_VALID_BIT | XR_VIEW_STATE_ORIENTATION_VALID_BIT;
   if ((viewState.viewStateFlags & needed) != needed) return false;
@@ -1269,37 +1267,23 @@ bool XrContext::headPose(Vec3& position, Quat& orientation) const {
     orientation = {};
     return true;
   }
-  if (frame_ == Frame::None) return false;
+  if (frame_ != Frame::Located) return false;
   XrSpaceLocation location{XR_TYPE_SPACE_LOCATION};
   const bool located = XR_SUCCEEDED(
       xrLocateSpace(viewSpace_, localSpace_, frameState_.predictedDisplayTime, &location));
-  const XrSpaceLocationFlags flags = located ? location.locationFlags : 0;
-  const bool stereo = views_.size() == 2;
-  Vec3 headPosition;
-  Quat headOrientation;
   // VIEW's origin is the stereo centroid. Prefer this frame's eyes even when
   // VIEW reports a valid but frozen position.
-  if (stereo && (viewStateFlags_ & XR_VIEW_STATE_POSITION_VALID_BIT)) {
-    headPosition = (toVec3(views_[0].pose.position) + toVec3(views_[1].pose.position)) * 0.5f;
-  } else if (flags & XR_SPACE_LOCATION_POSITION_VALID_BIT) {
-    headPosition = toVec3(location.pose.position);
-  } else {
-    return false;
-  }
-  if (flags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) {
+  position = (eyes_[0].position + eyes_[1].position) * 0.5f;
+  if (located && (location.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) {
     // VIEW excludes eye cant, so keep its orientation whenever available.
-    headOrientation = toQuat(location.pose.orientation);
-  } else if (stereo && (viewStateFlags_ & XR_VIEW_STATE_ORIENTATION_VALID_BIT)) {
-    const Quat a = toQuat(views_[0].pose.orientation);
-    const Quat b = toQuat(views_[1].pose.orientation);
+    orientation = toQuat(location.pose.orientation);
+  } else {
+    const Quat a = eyes_[0].orientation;
+    const Quat b = eyes_[1].orientation;
     const float d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     const float sign = d < 0 ? -1.0f : 1.0f;
-    headOrientation = normalize(Quat{a.x + sign * b.x, a.y + sign * b.y,
-                                     a.z + sign * b.z, a.w + sign * b.w});
-  } else {
-    return false;
+    orientation = normalize(Quat{a.x + sign * b.x, a.y + sign * b.y,
+                                a.z + sign * b.z, a.w + sign * b.w});
   }
-  position = headPosition;
-  orientation = headOrientation;
   return true;
 }

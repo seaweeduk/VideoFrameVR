@@ -287,7 +287,7 @@ MovieTvResult<std::string> fetch(const server_http::Candidate& at, const std::st
   const auto curl = server_http::handle();
   if (!curl || cancel) return MovieTvError{Reason::Unreachable};
   std::string body;
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, stashAppend<8 * 1024 * 1024>);
+  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, server_http::append<8 * 1024 * 1024>);
   curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &body);
   curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT_MS, 3500L);
   curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT_MS, 8000L);

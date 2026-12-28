@@ -389,9 +389,11 @@ struct Menu::Impl {
     Toggle,  // a switch: the label, and a pill that is blue while `on`
   };
   using RatingCommand = MenuCommand (*)(Impl&, const std::string&, float);
+  using HoverSpot = PointedEase::Spot;
   struct Button {
     int panel = kMain;
     double x = 0, y = 0, w = 0, h = 0;
+    HoverSpot spot() const { return {panel, x, y, w, h}; }
     std::string label;
     Icon icon = Icon::None;
     bool selected = false;
@@ -453,9 +455,9 @@ struct Menu::Impl {
     int lamp = 0;               // a label: a state's lamp before it (Lamp, menu_parts.h)
     double iconSize = 0;        // an icon-only button's icon, 0 = from its size
     int iconNumber = 0;         // ... the number in it (SkipBack's and SkipForward's seconds)
-    // A slider (not None): click or drag sets this command's value from the
-    // pointer's x, sliderMin..sliderMax in sliderStep steps; it shows
-    // sliderText, else the value.
+    // A value row's field (addValue()): dragged along its range, with
+    // Magnify for fine steps (menu_adjust.cpp). Its − and + are the two
+    // buttons before it, `stepper` -1 and 1.
     MenuCommand::Type slider = MenuCommand::None;
     int sliderValue = 0;
     int sliderMin = 0, sliderMax = 100, sliderStep = 1;
@@ -463,12 +465,8 @@ struct Menu::Impl {
     bool sliderLog = false;
     int sliderDefault = -1;  // marked stop, or none
     std::string sliderText;
-    // A value row's field (GroupLayout::value()): Magnify adjusts it
-    // (menu_adjust.cpp); its − and + are the two buttons before it, `stepper`
-    // -1 and 1. Its value as text (`tick`: as short as the magnified
-    // scale's labels); none: the number.
-    bool magnify = false;
     int stepper = 0;
+    // Its value as text (`tick`: short labels on the scale); none: the number.
     std::function<std::string(int value, bool tick)> sliderFormat;
     // A rating control (menu_rating.cpp): this video's stars; the trigger held
     // along them chooses, letting go keeps it. The library view rates its
@@ -1214,7 +1212,7 @@ struct Menu::Impl {
   };
   // What the trigger holds, from the press (click()) to letting go (drag())
   // or cancelDrag(): nothing; the seek bar (the seconds last shown, < 0
-  // none); the volume; a slider; a value row (adjust_); a scroll bar; a
+  // none); the volume; a value row (adjust_); a scroll bar; a
   // list (pressed, moving or gliding on once let go); stars (ratingDrag_),
   // with their list's press when on one, which drags the list once the
   // pointer leaves them; setup's folder tree (menu_setup_folders.cpp).
@@ -1222,10 +1220,6 @@ struct Menu::Impl {
     double lastScrub = -1;
   };
   struct VolumePress {};
-  struct SliderPress {
-    MenuCommand::Type type = MenuCommand::None;
-    int option = 0;
-  };
   struct ValuePress {};
   struct ScrollbarPress {};
   struct PopupScrollPress {
@@ -1239,7 +1233,7 @@ struct Menu::Impl {
     double pressY = 0, lastY = 0;
     std::function<MenuCommand()> action;  // the row pressed: clicked if let go unmoved
   };
-  using Press = std::variant<std::monostate, SeekPress, VolumePress, SliderPress, ValuePress, ScrollbarPress,
+  using Press = std::variant<std::monostate, SeekPress, VolumePress, ValuePress, ScrollbarPress,
                              PopupScrollPress, ListDrag, RatingPress, TreePress>;
   Press press_;
   template <typename T>
@@ -1533,11 +1527,10 @@ struct Menu::Impl {
   // An icon drawn in one fill or one stroke, or in parts that don't touch.
   static bool onePaint(Icon icon);
   MenuCommand volumeAtPointer(const Button& slider) const;
-  MenuCommand sliderAtPointer(const Button& slider) const;
   void drawSlider(cairo_t* cr, const Button& b) const;
   void drawSwatch(cairo_t* cr, const Button& b) const;
   void drawKeySwatch(cairo_t* cr, const Button::KeySwatch& swatch, double cx, double cy, double r) const;
-  // A value row's field held (Button::magnify, ValuePress), and Magnify's
+  // A value row's field held (ValuePress), and Magnify's
   // scale over it (menu_adjust.cpp). Kept by what it is, not by button: a
   // page's buttons are laid out again as it changes.
   struct Adjust {
@@ -1565,8 +1558,7 @@ struct Menu::Impl {
   static bool magnifies(const Button& field);
   MenuCommand pressValue(int field);
   MenuCommand dragValue(bool held);
-  // A slider, the seek bar and the volume held (menu_input.cpp).
-  MenuCommand dragSlider(bool held);
+  // The seek bar and the volume held (menu_input.cpp).
   MenuCommand dragSeek(bool held);
   MenuCommand dragVolume(bool held);
   void releaseValue();
@@ -1742,13 +1734,6 @@ struct Menu::Impl {
   }
   // The control the pointer is on, by where it is (indices change whenever
   // a page is laid out again); panel -1 = none.
-  struct HoverSpot {
-    int panel = -1;
-    double x = 0, y = 0, w = 0, h = 0;
-    bool operator==(const HoverSpot& o) const {
-      return panel == o.panel && x == o.x && y == o.y && w == o.w && h == o.h;
-    }
-  };
   HoverSpot hoverSpot_;
   // The control the trigger pressed, while it is held. Drawn pushed in by
   // Cairo (drawButtons()) if pressDrawn(), else by the panel shader
