@@ -351,11 +351,7 @@ void FrameLoop::trackHead() {
       running.storeVideoSoon(VideoSettings::kViewpoint);
     }
     roomSeats.anchor(headPos, yawFromQuat(headRot));
-    if (!roomSeats.active() || !asked) {
-      running.screen.anchorPosition = headPos;
-      running.screen.anchorRotation = frame;
-      running.screen.turn = 0.0f;
-    }
+    running.recenter(headPos, frame, roomSeats.active() && asked);
     chatTablet.recentred(headPos, frame);
     turnDrag.restart();  // a drag goes on from here, without catching up first
     // The menu comes along, in front of what is ahead now.
@@ -421,7 +417,7 @@ bool FrameLoop::submitFrame() {
     shown.eyes = shown.eyeCount > 0 ? &xr.eye(0) : nullptr;
     shown.targets = xr.eyeTargetsVersion();
     shown.mapsKnown = !foveation.active() || xr.appDensityMaps();
-    shown.maps = foveation.mapsVersion();
+    shown.maps = foveation.drawn() ? foveation.mapsVersion() : 0;
     for (int i = 0; i < 2; ++i) {
       shown.mapOffset[i] = foveation.offset(i);
       shown.sharp[i] = foveation.sharpSize(i);
@@ -473,8 +469,7 @@ bool FrameLoop::submitFrame() {
 // A frame slot, the eye images, recorded and submitted with the mirror's
 // copy; true if submitted. `frame` is what they show, for frame reuse.
 bool FrameLoop::drawEyes(const FrameReuse::Frame& frame) {
-  // Not with the controllers drawn: they have a multisampled pass of their own.
-  const bool fewLayers = scene.environment == Environment::None && !scene.controllersDrawn();
+  const bool fewLayers = !hasRoom(scene.environment);
   GpuContext::FrameSlot* slot = gpu.beginFrame(fewLayers);
   timer.lap(FrameTimer::Fence);
   if (!slot) return false;

@@ -18,9 +18,9 @@ typedef struct _cairo_surface cairo_surface_t;
 
 // A cairo drawing surface with a matching Vulkan image (B8G8R8A8_SRGB:
 // cairo's byte order, premultiplied alpha, a few mip levels) that it is
-// uploaded to. Uploads copy their pixels at once and wait, in order with
-// the shifts, for the next drawn frame to record them before its eye passes; the
-// mip levels are then rebuilt once (docs/vulkan-renderer.md, 3.6).
+// uploaded to. Uploads wait, in order with the shifts, for the next drawn
+// frame to copy them before its eye passes; the mip levels are then rebuilt
+// once.
 class CairoCanvas {
  public:
   CairoCanvas() = default;
@@ -46,12 +46,12 @@ class CairoCanvas {
   void clear(int firstRow = 0, int endRow = -1);
   // When an upload to the image shown must be seen: in the next refresh
   // (a frame is drawn for it), or with the next frame drawn anyway (the
-  // clock's minute or the playing position's second). Kept: with that one too,
-  // and copied only then, so the surface isn't drawn on while uploading().
-  enum class Show { Now, WithNextFrame, Kept };
+  // clock's minute or the playing position's second).
+  enum class Show { Now, WithNextFrame };
   // Copies the surface (or its rows [firstRow, endRow) and columns
-  // [firstColumn, endColumn), in units) to the image, as of now: later
-  // drawing does not change what this upload shows.
+  // [firstColumn, endColumn), in units) to the image, as the surface is when
+  // the frame is recorded: upload whatever is drawn before then too, and
+  // draw on another thread only while not uploading().
   void upload(int firstRow = 0, int endRow = -1, int firstColumn = 0, int endColumn = -1,
               Show show = Show::Now);
   bool uploading() const { return !ops_.empty(); }
@@ -81,11 +81,11 @@ class CairoCanvas {
   void record(VkCommandBuffer cmd, Uploader& uploader);
   // The waiting operations change what texture() shows: the next refresh
   // must be a drawn frame. Uploads to a replacement still hidden, and those
-  // shown WithNextFrame or Kept, wait for one drawn anyway.
+  // shown WithNextFrame, wait for one drawn anyway.
   bool needsFrame() const;
 
  private:
-  // An upload (its pixels, rows of x1 - x0, unless Kept) or a shift by dy, in pixels.
+  // An upload (its pixels, rows of x1 - x0, once a shift follows it) or a shift by dy, in pixels.
   struct Op {
     bool shift = false;
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0, dy = 0;

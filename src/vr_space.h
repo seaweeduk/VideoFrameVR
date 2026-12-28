@@ -22,8 +22,12 @@ Vec3 forwardFromYaw(float yaw);
 Mat4 headFrame(Quat headOrientation);
 // The frame the menu opens in: the head's heading and pitch, and with `tilt`
 // (Settings::menuTilt) its roll too, so the menu is level with the eyes;
-// else upright in the room.
+// else upright (uprightFor).
 Mat4 menuFrame(Quat headOrientation, bool tilt);
+// Which way is up for something placed in this direction from the viewer (or
+// facing back along it): the room's up, and near straight up or down, where
+// that would spin it or turn it upside down, the viewer's own, `headUp`.
+Vec3 uprightFor(Vec3 direction, Vec3 headUp);
 // A tracked pose as a matrix, and its inverse.
 Mat4 poseMatrix(Vec3 position, Quat orientation);
 Mat4 poseInverse(Vec3 position, Quat orientation);

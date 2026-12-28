@@ -228,6 +228,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
     seen.held = hand.select;
     seen.dragged = menu.dragging();
     if (seen.pointing) {
+      if (seen.enabled) xr.input().followGaze();
       const Mat4 toHead = rotation(conjugate(headRot));
       seen.dot = transformDir(toHead, hitPoint - headPos);
       seen.onButton = panel.open && !panelFades.returningDepth() && menu.pointedButton();
@@ -244,7 +245,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
         seen.inside = std::atan2(std::max(metres, 0.0f), length(seen.dot)) * 180 / kPi;
       }
       const GazeState& gaze = xr.input().gaze();
-      seen.gazeTracked = gaze.valid && gaze.tracked;
+      seen.gazeTracked = xr.input().gazeFollowed() && gaze.valid && gaze.tracked;
       seen.gazeOrigin = transformDir(toHead, gaze.origin - headPos);
       seen.gazeDirection = transformDir(toHead, transformDir(rotation(gaze.orientation), Vec3{0, 0, -1}));
     }

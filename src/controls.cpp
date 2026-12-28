@@ -735,6 +735,16 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
     if (((hand.controls | hand.pressed) & gripBit) && active_[h][grip] == kConsumed)
       hand.grip = hand.gripPressed = false;
     const uint32_t held = (hand.controls & ~gripBit) | (hand.grip ? gripBit : 0u);
+    // A Vive wand comes as an Index controller, its menu button as both A
+    // and B: of the two going down at once only one does its job, Menu's
+    // or else B's.
+    uint32_t doubled = 0;
+    const uint32_t ab = controlBit(Control::A) | controlBit(Control::B);
+    if (types[h] == ControllerType::Index && (hand.pressed & ab) == ab) {
+      const Job a = map.pressJob(types[h], h, Control::A, hand.grip);
+      const Job b = map.pressJob(types[h], h, Control::B, hand.grip);
+      doubled = controlBit(a == Job::Menu || b == Job::None ? Control::B : Control::A);
+    }
     bool select = false, choosePressed = false;
     for (int c = 0; c < kControls; ++c) {
       const uint32_t bit = 1u << c;
@@ -758,7 +768,8 @@ const JobInput& ControlInput::update(const ControllerState& raw, const Controlle
       // type, its own.
       if (hand.pressed & bit) {
         active = consume_[h] & bit ? kConsumed
-                                   : static_cast<uint8_t>(map.pressJob(types[h], h, control, hand.grip));
+                 : static_cast<uint8_t>(doubled & bit ? Job::None
+                                                      : map.pressJob(types[h], h, control, hand.grip));
         tap = Tap::None;
         if (active != kConsumed && gestures && types[h] != ControllerType::Count &&
             gestures->tapOnRelease(types[h], h, control, held)) {

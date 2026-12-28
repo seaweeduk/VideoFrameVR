@@ -244,7 +244,7 @@ bool ChatPage::finish() {
     step_ = Step::Idle;
   }
   const auto upload = [this](CairoCanvas& canvas) {
-    canvas.upload(0, size_.height + kBeside, 0, size_.width + kBeside, CairoCanvas::Show::Kept);
+    canvas.upload(0, size_.height + kBeside, 0, size_.width + kBeside, CairoCanvas::Show::WithNextFrame);
   };
   upload(canvas_);
   if (!(shownSize_ == size_)) {

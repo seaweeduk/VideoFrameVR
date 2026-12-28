@@ -18,9 +18,10 @@ void MenuGrab::update(const ControllerState& input, const Frame& frame, MenuPane
   }
   if (hand_ && input.hands[*hand_].poseValid && frame.headValid) {
     const HandState& g = input.hands[*hand_];
-    panel.moveFront(transformPoint(poseMatrix(g.aimPosition, g.aimOrientation) * startInverse_,
-                                   startPoint_),
-                    frame.headPos,
-                    frame.tilt ? transformDir(panel.orientation, {0.0f, 1.0f, 0.0f}) : frame.up);
+    const Vec3 point =
+        transformPoint(poseMatrix(g.aimPosition, g.aimOrientation) * startInverse_, startPoint_);
+    panel.moveFront(point, frame.headPos,
+                    frame.tilt ? transformDir(panel.orientation, {0.0f, 1.0f, 0.0f})
+                               : uprightFor(point - frame.headPos, frame.headUp));
   }
 }

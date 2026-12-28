@@ -615,7 +615,7 @@ bool PlaybackSession::playAgain() {
 bool PlaybackSession::handle(const MenuCommand& c) {
   switch (c.type) {
     case MenuCommand::TogglePause:
-      if (!playAgain()) player.togglePause();
+      if (!stickSeek.togglePause() && !playAgain()) player.togglePause();
       break;
     case MenuCommand::SetPaused:
       if (c.value != 0 || !playAgain()) player.setPaused(c.value != 0);

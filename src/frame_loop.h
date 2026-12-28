@@ -288,7 +288,7 @@ class FrameLoop : private FrameLoopParts {
   uint64_t hintBindingsSeen = 0;  // paired.version() the menu's hints have
   const Texture* hintTexture = nullptr;
   int hintW = 0, hintH = 0;
-  int activeHand = 1;  // the hand whose pointer drives the menu
+  int chosenHand = 1;  // the hand that last pulled its trigger or opened the menu
   bool xrQuit = false;
   FrameTimer timer;
   double resolutionCycleAt;
@@ -324,6 +324,7 @@ class FrameLoop : private FrameLoopParts {
   bool headValid = false;
   Mat4 frame, menuAt;
   // readControllers, runJobs, handInput, stickInput: what this frame's input did.
+  int activeHand = 1;  // the hand whose pointer drives the menu
   bool openedNow = false, menuBroughtBack = false;
   bool stickScrolled = false, recentered = false, volumeTwisted = false;
   bool practising = false, listMode = false, keyPicking = false;

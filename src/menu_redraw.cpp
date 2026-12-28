@@ -793,11 +793,11 @@ void Menu::Impl::drawBrowserPart(int y0, int y1, int x0, int x1) {
   CairoCanvas& canvas = canvases_[kBrowser];
   cairo_t* cr = canvas.cr();
   if (!bands_) published_.drawnInPlace();
-  // A dialog alone is drawn on nothing; pages' frames replace what was there.
-  if (page_ == Page::Main) canvas.clear(y0, y1);
   cairo_save(cr);
   cairo_rectangle(cr, x0, y0, x1 - x0, y1 - y0);
   cairo_clip(cr);
+  // A dialog alone is drawn on nothing; pages' frames replace what was there.
+  if (page_ == Page::Main) canvas.clear(y0, y1);
   drawBrowser(cr);
   cairo_restore(cr);
   canvas.upload(y0, y1, x0, x1);

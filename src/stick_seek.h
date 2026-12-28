@@ -45,12 +45,15 @@ class StickSeek {
   // paused plays on; with No (another video, or none) it is left paused.
   enum class Resume { No, Yes };
   void cancel(Resume resume);
+  // Play or pause during a hold, which has the video paused: whether it plays
+  // on afterwards. False without one.
+  bool togglePause();
 
   // The input is down.
   bool active() const { return heldSeek.active(); }
   // A hold goes on, or the video isn't yet where it let go.
   bool held() const { return stage == Stage::Holding || stage == Stage::Landing; }
-  bool pausedForSeek() const { return heldSeekPaused; }
+  bool pausedForSeek() const { return heldSeekPlaysOn; }
   // The playback the strip shows: while held(), where it goes.
   void fill(PlaybackState& shown) const;
   // The strip placed for a hold, the menu closed, still shown.
@@ -82,7 +85,7 @@ class StickSeek {
   Stage stage = Stage::Idle;
   HeldSeek heldSeek;
   double heldSeekFrom = 0, heldSeekTarget = 0;
-  bool heldSeekPaused = false;  // Holding: the hold paused the video, which plays on as it ends
+  bool heldSeekPlaysOn = false;  // Holding: the video, paused meanwhile, plays on as it ends
   bool heldSeekBar = false;  // the strip placed for it, the menu closed
   double heldSeekPicture = 0, heldSeekPictureAt = 0;  // the last picture's target, when sent
   double heldSeekBarUntil = 0;  // ... shown after the stick let go

@@ -41,6 +41,8 @@ class Foveation {
   // The level asked for, applied from the next prepare() (at a frame boundary).
   void setLevel(FoveationLevel level) { requested_ = level; }
   FoveationLevel level() const { return applied_; }
+  // Whether the last update() had the eyes drawn with it.
+  bool drawn() const { return drawn_; }
   void setShape(int sharpBins, bool ring, int outside) { sharpBins_ = sharpBins; ring_ = ring; outside_ = outside; }
   std::array<int, 3> binDegrees() const { return binDegrees_; }  // 1-bin width, 3-bin width, height
   const std::array<int, 9>& equivalentMaps() const { return equivalentMaps_; }
@@ -79,6 +81,7 @@ class Foveation {
   XrContext* xr_ = nullptr;
   FoveationLevel requested_ = FoveationLevel::High, applied_ = FoveationLevel::Off;
   bool resized_ = false;
+  bool drawn_ = false;
   int sharpBins_ = kDefaultSharpBins, drawnSharpBins_ = kDefaultSharpBins;
   bool ring_ = kDefaultFoveationRing, drawnRing_ = kDefaultFoveationRing;
   int outside_ = 4, drawnOutside_ = 4;

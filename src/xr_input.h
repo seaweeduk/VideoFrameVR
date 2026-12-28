@@ -41,6 +41,12 @@ class XrInput {
   // Controller input, updated by XrContext::beginFrame().
   const ControllerState& controllers() const { return controllers_; }
   const GazeState& gaze() const { return gaze_; }
+  // Asks the next beginFrame() for the eyes, which it doesn't read otherwise.
+  // Whoever uses them asks every frame, and nobody else should.
+  void followGaze() { gazeAsked_ = true; }
+  // They are read and up to date: after a pause the runtime has nothing new
+  // of them for a moment.
+  bool gazeFollowed() const { return following_ == Following::Yes; }
   // Each hand's interaction profile ("" none), read from the runtime again
   // after it reported a change, which bumps profilesVersion().
   const std::string& interactionProfile(int hand) const { return handProfileNames_[hand]; }
@@ -72,6 +78,7 @@ class XrInput {
                        const void* next = nullptr);
   void updateControllers(bool focused, XrTime time);
   void updateGaze(XrTime time);
+  void follow(bool asked, XrTime time);
 
   const XrSessionState& sessionState_;
   XrInstance instance_ = XR_NULL_HANDLE;
@@ -89,11 +96,21 @@ class XrInput {
   uint64_t profilesVersion_ = 1;
   ControllerState controllers_;
   PointerFilter pointFilters_[2];  // each hand's steadied aim
-  bool inputHeld_ = true;  // since focus came back, something is still held
+  // What each hand still holds since focus came back: a button, or only its
+  // stick, which then waits alone.
+  enum class Held { No, Stick, Buttons } held_[2] = {Held::Buttons, Held::Buttons};
   bool gazeExtension_ = false;  // XR_EXT_eye_gaze_interaction enabled
   bool frameControllerExtension_ = false;  // XR_VALVE_frame_controller_interaction enabled
   bool triggerThreshold_ = false;  // ... and XR_VALVE_analog_threshold, for its trigger
   XrAction gazeAction_ = XR_NULL_HANDLE;
   XrSpace gazeSpace_ = XR_NULL_HANDLE;
   GazeState gaze_;
+  bool gazeAsked_ = false;  // since the last sync
+  enum class Following {
+    No,        // nobody asked
+    Starting,  // asked: they may not be up to date yet
+    Yes,
+  };
+  Following following_ = Following::No;
+  XrTime followingSince_ = 0;  // when it was Starting
 };

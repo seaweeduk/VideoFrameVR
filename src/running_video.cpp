@@ -68,9 +68,21 @@ void RunningVideo::saveUnsaved() {
   saveAt.reset();
 }
 
-Environment RunningVideo::environment(bool pictureOpen) const {
-  if (pictureOpen && format.projection != Projection::Flat) return Environment::None;
-  return pictureOpen ? environments.playback : environments.browsing;
+void RunningVideo::recenter(Vec3 head, const Mat4& frame, bool keepFlat) {
+  otherScreen.reset();
+  ScreenPlacement& front = keepFlat ? otherScreen.emplace() : screen;
+  front.anchorPosition = head;
+  front.anchorRotation = frame;
+  front.turn = 0;
+}
+
+void RunningVideo::selectScreen(bool surround) {
+  if (surround == showingSurround) return;
+  showingSurround = surround;
+  if (!otherScreen) return;
+  std::swap(screen.anchorPosition, otherScreen->anchorPosition);
+  std::swap(screen.anchorRotation, otherScreen->anchorRotation);
+  std::swap(screen.turn, otherScreen->turn);
 }
 
 bool RunningVideo::fixedScreen(bool pictureOpen) const {

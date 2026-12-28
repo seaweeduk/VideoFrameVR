@@ -37,6 +37,7 @@
 #include "release_update.h"
 #include "room_seats.h"
 #include "running_video.h"
+#include "screen_control.h"
 #include "script_player.h"
 #include "see_through.h"
 #include "seek_preview.h"
@@ -142,9 +143,15 @@ void FrameLoop::execute(const MenuCommand& c) {
   if (c.type == MenuCommand::None) return;
   if (c.type == MenuCommand::ToggleRelay && !relay.allowToggle(c, session)) return;
   if (relay.handle(c, session) || applySettingCommand(c, settings) || paired.handle(c, settings) ||
-      handled || quality.handle(c, player) || sound.handle(c) || session.handle(c) ||
-      running.handle(c, passthrough, session.status().open) || passthrough.handle(c) ||
-      stashCommands.handle(c) || keyPick.handle(c, running) || decoderRescue.handle(c) || subtitles.handle(c) ||
+      handled || quality.handle(c, player) || sound.handle(c) || session.handle(c))
+    return;
+  const float height = running.screen.size.height;
+  if (running.handle(c, passthrough, session.status().open)) {
+    if (running.screen.size.height != height) screenControl.showSize(now);
+    return;
+  }
+  if (passthrough.handle(c) || stashCommands.handle(c) || keyPick.handle(c, running) ||
+      decoderRescue.handle(c) || subtitles.handle(c) ||
       seekPreview.handle(c, settings) || pictureBars.handle(c) || roomSeats.handle(c, now) ||
       diagnostics.handle(c, settings) || chatTablet.handle(c))
     return;

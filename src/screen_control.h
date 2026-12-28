@@ -18,18 +18,19 @@
 //    held. Closing the menu lets go of the corner; the trigger still held
 //    doesn't carry the screen until it is pressed again.
 //  - The trigger elsewhere off the menu: the screen goes along with the
-//    hand, upright and facing the viewer, its elevation kept; pulling or
-//    pushing changes its distance. Not if that hand's grip is held as the trigger goes down
-//    (grip + trigger is a gesture), nor if a gesture takes the trigger.
-//  - Stick up/down: its distance; with one grip held, its size, faster
-//    the larger it is and the longer the stick is kept pushed. The value's
-//    ring shows meanwhile (shown()), as a gesture's does, also at either
-//    end of its range.
+//    hand around the viewer, upright (uprightFor) and facing them, its
+//    distance and elevation kept. Not if that hand's grip is held as the
+//    trigger goes down (grip + trigger is a gesture), nor if a gesture takes
+//    the trigger.
+//  - Stick up/down: its distance, also while a hand carries it; with one
+//    grip held, its size, faster the larger it is and the longer the stick
+//    is kept pushed. The value's ring shows meanwhile (shown()), as a
+//    gesture's does, also at either end of its range.
 class ScreenControl {
  public:
   // What else is going on this frame.
   struct Frame {
-    Vec3 up;           // the room's up
+    Vec3 headUp;       // the viewer's up
     ShownPart shown;   // what of the picture the screen shows
     float dt = 0;      // seconds since the last frame
     double now = 0;    // seconds
@@ -50,7 +51,12 @@ class ScreenControl {
   int hand() const { return hold_ ? hold_->hand : -1; }  // -1 = none
   // The corner handle to draw, empty for none.
   const std::vector<Quad>& handle() const { return handle_; }
-  // The value the stick last changed (ScreenDistance or ScreenHeight), and
+  // A corner, the Size slider or Reset changed the screen's height.
+  void showSize(double now) {
+    shown_ = GestureValue::ScreenHeight;
+    shownAt_ = now;
+  }
+  // The last screen adjustment (ScreenDistance or ScreenHeight), and
   // when last; Count for none.
   GestureValue shown() const { return shown_; }
   double shownAt() const { return shownAt_; }
@@ -63,7 +69,8 @@ class ScreenControl {
     ScreenCorner corner;
   };
 
-  // Carrying: the hand's pose and the screen's centre at the start.
+  // Carrying: the hand's pose and the screen's centre at the start, or when
+  // a stick last changed the distance.
   struct Carrying {
     Mat4 startInverse;
     Vec3 startCentre;
@@ -83,7 +90,9 @@ class ScreenControl {
 
   void takeHold(int hand, const HandState& h, const ScreenSurface& surface,
                 const ScreenPlacement& screen);
-  static void carry(const Carrying& carrying, const HandState& h, Vec3 up, ScreenPlacement& screen);
+  static Carrying carryingFrom(const HandState& h, const ScreenPlacement& screen);
+  static void carry(const Carrying& carrying, const HandState& h, Vec3 headUp,
+                    ScreenPlacement& screen);
   static void resize(const Resizing& resizing, const HandState& h, const ShownPart& shown,
                      ScreenPlacement& screen);
 

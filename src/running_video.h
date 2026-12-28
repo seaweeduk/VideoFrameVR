@@ -65,7 +65,8 @@ class RunningVideo {
   // The choices ready to draw. Keep the old mount and controls together
   // until the replacement is ready, even when passthrough hides the room.
   Environments environments;
-  Environment environment(bool pictureOpen) const;
+  void recenter(Vec3 head, const Mat4& frame, bool keepFlat);
+  void selectScreen(bool surround);
   bool fixedScreen(bool pictureOpen) const;
   // The flat screen's size was changed: for all videos.
   void keepScreenSize();
@@ -100,5 +101,8 @@ class RunningVideo {
   Settings& settings;
   Library& library;
 
+  // Only a room recenter separates the VR picture from the movable flat screen.
+  std::optional<ScreenPlacement> otherScreen;
+  bool showingSurround = false;
   std::optional<double> sharpenSaveAt;
 };

@@ -108,11 +108,17 @@ const JobInput& FrameLoop::readControllers() {
     menu.setControlsHeld(held, jobs.lost);
   }
   const bool menuPressed = jobs.wasPressed(Job::Menu);
+  if (menuPressed && !panel.open) chosenHand = jobs.pressedBy(Job::Menu);
   for (int h = 0; h < 2; ++h)
-    if (input.hands[h].selectPressed && activeHand != h) {
-      activeHand = h;
-      panelFades.pointerMoved();
-    }
+    if (input.hands[h].selectPressed) chosenHand = h;
+  // While that hand has no position, the other one points. A drag ends where it was.
+  const int otherHand = 1 - chosenHand;
+  const bool stays = input.hands[chosenHand].poseValid || !input.hands[otherHand].poseValid || menu.dragging();
+  const int pointer = stays ? chosenHand : otherHand;
+  if (activeHand != pointer) {
+    activeHand = pointer;
+    panelFades.pointerMoved();
+  }
 
   openedNow = false;
   menuBroughtBack = false;  // by the menu button (the hints)
@@ -299,7 +305,7 @@ void FrameLoop::runJobs(const JobInput& jobs) {
 void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
   dt = static_cast<float>(std::min(0.1, now - lastFrameTime));
   lastFrameTime = now;
-  const Vec3 up = transformDir(frame, {0.0f, 1.0f, 0.0f});
+  const Vec3 headUp = transformDir(rotation(headRot), {0.0f, 1.0f, 0.0f});
   listMode =
       panel.open && (menu.setupRunning() ? menu.setupScrolls() : menu.listOpen());
   for (int h = 0; h < 2; ++h) {
@@ -316,7 +322,7 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
     grabFrame.screenHeld = screenControl.holding() || roomSeats.moving();
     grabFrame.headValid = headValid;
     grabFrame.headPos = headPos;
-    grabFrame.up = up;
+    grabFrame.headUp = headUp;
     grabFrame.tilt = settings.menuTilt;
     menuGrab.update(input, grabFrame, panel);
   }
@@ -361,7 +367,7 @@ void FrameLoop::handInput(const JobInput& jobs, const ControllerState& input) {
   } else if (pictureOpen && running.format.projection == Projection::Flat && videoImage && headValid) {
     // The trigger off the menu, a corner's handle (menu open) and stick up/down.
     ScreenControl::Frame screenFrame;
-    screenFrame.up = up;
+    screenFrame.headUp = headUp;
     screenFrame.shown = shownPart;
     screenFrame.dt = dt;
     screenFrame.now = now;

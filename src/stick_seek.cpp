@@ -81,8 +81,8 @@ bool StickSeek::update(const ControllerState& input, const Frame& frame) {
     // The picture waits, and is silent, until the stick lets go; with
     // the menu closed, the strip alone shows where it goes meanwhile.
     stage = Stage::Holding;
-    heldSeekPaused = !p.paused;
-    if (heldSeekPaused) player.setPaused(true);
+    heldSeekPlaysOn = !p.paused;
+    if (heldSeekPlaysOn) player.setPaused(true);
     heldSeekBar = !panel.open && frame.headValid;
     if (heldSeekBar) panel.placeInFrontOf(*frame.headPos, *frame.menuAt);
     heldSeekPicture = heldSeekFrom;
@@ -123,8 +123,8 @@ bool StickSeek::update(const ControllerState& input, const Frame& frame) {
     } else if (sent) {
       player.seekBy(step.distance);
     }
-    if (heldSeekPaused) player.setPaused(false);
-    heldSeekPaused = false;
+    if (heldSeekPlaysOn) player.setPaused(false);
+    heldSeekPlaysOn = false;
     stage = step.held && (sent || player.seeking()) ? Stage::Landing : Stage::Idle;
     heldSeekBarUntil = now + kSeekBarLinger;
   }
@@ -135,15 +135,21 @@ bool StickSeek::update(const ControllerState& input, const Frame& frame) {
 
 void StickSeek::cancel(Resume resume) {
   heldSeek.cancel();
-  if (resume == Resume::Yes && heldSeekPaused) player.setPaused(false);
-  heldSeekPaused = heldSeekBar = false;
+  if (resume == Resume::Yes && heldSeekPlaysOn) player.setPaused(false);
+  heldSeekPlaysOn = heldSeekBar = false;
   stage = Stage::Idle;
+}
+
+bool StickSeek::togglePause() {
+  if (stage != Stage::Holding) return false;
+  heldSeekPlaysOn = !heldSeekPlaysOn;
+  return true;
 }
 
 void StickSeek::fill(PlaybackState& shown) const {
   if (held()) {
     shown.position = heldSeekTarget;
-    if (heldSeekPaused) shown.paused = false;  // only waiting for the stick
+    if (heldSeekPlaysOn) shown.paused = false;  // only waiting for the stick
   }
 }
 

@@ -92,7 +92,10 @@ void FrameLoop::chooseRoom() {
                                  : ClearMode::Dark;
   const PlaybackStatus status = session.status();
   pictureOpen = !appLock.locked() && status.open;
-  Environment chosen = running.environment(pictureOpen);
+  const bool surround = pictureOpen && running.format.projection != Projection::Flat;
+  running.selectScreen(surround);
+  Environment chosen = surround ? Environment::None
+                       : pictureOpen ? running.environments.playback : running.environments.browsing;
   // A flat guess can turn into surround when the size or saved format arrives.
   // Keep an existing room, but don't enter a new one on that guess. The first
   // picture needs its screen even if the library is still looking up the file.
@@ -210,6 +213,9 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
   keyPick.takeResult(running);
   focusIn.now = now;
   menuDepth.request(focusIn, autofocus.available());
+  if (settings.focusPrefs.eyeTracking && focusIn.settings.mode != FocusMode::Off &&
+      stereoCorrectionSupported(focusIn.format))
+    xr.input().followGaze();
   focusIn.target = focusTargets.update(
       settings.focusPrefs.eyeTracking, xr.input().gaze(), headRot, now);
   FocusOutput focusOut = autofocus.update(focusIn);
@@ -447,6 +453,8 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   noticesFrame.passthrough = passthrough.notice(now);
   noticesFrame.gestures = &gestureInput;
   noticesFrame.gestureHost = &gestureHost;
+  if (videoImage && !roomSeats.active() && running.format.projection == Projection::Flat)
+    noticesFrame.movableScreen = &video;
   noticesFrame.screenShown = screenControl.shown();
   noticesFrame.screenShownAt = screenControl.shownAt();
   noticesFrame.playback = &player.playback();

@@ -33,10 +33,11 @@ struct FloorPose {
   Vec3 pointInRoom(Vec3 p) const { return directionInRoom(p - origin); }
 };
 
-// Eye gaze from XR_EXT_eye_gaze_interaction (Steam Frame), updated by beginFrame().
+// Eye gaze from XR_EXT_eye_gaze_interaction (Steam Frame), updated by the
+// beginFrame()s that are asked for it (XrInput::followGaze()).
 struct GazeState {
   bool available = false;  // the runtime offers it and the system supports it
-  bool active = false;     // the input is bound and delivering (permission, tracker on)
+  bool active = true;      // when last asked, the input was delivering (permission, tracker on)
   bool valid = false;      // a pose this frame
   bool tracked = false;    // ... measured, not estimated
   Vec3 origin;             // local space

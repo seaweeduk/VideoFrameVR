@@ -82,7 +82,8 @@ class Notices {
     const char* passthrough = nullptr;  // why passthrough switched itself on (Passthrough::notice())
     const GestureInput* gestures = nullptr;
     const GestureInput::Host* gestureHost = nullptr;
-    // The flat screen's value the stick last changed, and when (ScreenControl::shown()).
+    // The movable screen being drawn and its last adjustment (ScreenControl::shown()).
+    const VideoDraw* movableScreen = nullptr;
     GestureValue screenShown = GestureValue::Count;
     double screenShownAt = -1e9;
     const PlaybackState* playback = nullptr;  // the video's length and chapters, for Scrub's ring

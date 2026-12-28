@@ -109,8 +109,8 @@ class FrameReuse {
     int eyeCount = 0;
     const EyeMatrices* eyes = nullptr;
     uint64_t targets = 0;      // XrContext::eyeTargetsVersion()
-    // The density maps: Foveation::mapsVersion(), and per eye offset() and
-    // sharpSize(). known: the maps are the app's, or there are none.
+    // The density maps: Foveation::mapsVersion() (0: drawn without), and per
+    // eye offset() and sharpSize(). known: the maps are the app's, or there are none.
     bool mapsKnown = false;
     uint64_t maps = 0;
     VkOffset2D mapOffset[2] = {};
