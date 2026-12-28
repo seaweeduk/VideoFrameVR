@@ -475,11 +475,11 @@ void StashPages::SceneDetails::addTags() {
   if (d.found.madeFor != foundFor) {
     d.found.madeFor = foundFor;
     d.found.tags.clear();
-    const std::string words = stashFold(edit.search);
+    const std::string words = searchFold(edit.search);
     for (int i = 0; i < static_cast<int>(allTags.size()); ++i) {
       bool match = words.empty();
       for (size_t n = 0; !match && n < allTags[i].names.size(); ++n)
-        match = stashFold(allTags[i].names[n]).find(words) != std::string::npos;
+        match = searchFold(allTags[i].names[n]).find(words) != std::string::npos;
       if (match) d.found.tags.push_back(i);
     }
     std::stable_sort(d.found.tags.begin(), d.found.tags.end(),

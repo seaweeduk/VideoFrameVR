@@ -276,6 +276,8 @@ struct Thumbnailer::Worker {
   std::vector<std::string> wanted;
   int width = 0;  // how wide the wanted ones are drawn
   std::map<std::string, Cached> cache;
+  std::map<std::string, std::pair<uint64_t, int64_t>> listed;  // listed(): size and date
+  Clock::time_point listedAt;
   std::vector<Frame> finished;
   std::atomic<bool> quit{false};
   std::atomic<bool> playing{false};
@@ -360,6 +362,15 @@ void Thumbnailer::want(const std::vector<std::string>& listed, int width) {
   state_->wake.notify_all();
 }
 
+void Thumbnailer::listed(const std::vector<FolderListing::Entry>& entries) {
+  if (!state_) return;
+  std::lock_guard<std::mutex> lock(state_->mutex);
+  state_->listed.clear();
+  state_->listedAt = Clock::now();
+  for (const auto& e : entries)
+    if (e.size && e.modified) state_->listed[e.path] = {e.size, e.modified};
+}
+
 void Thumbnailer::setPlaying(bool playing) {
   if (!state_ || playing == playing_) return;
   playing_ = playing;
@@ -387,6 +398,7 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
     std::string path;
     Size size;
     std::optional<Worker::Cached> cached;  // none: not tried before
+    struct stat file{};
     {
       std::unique_lock<std::mutex> lock(worker->mutex);
       if (!worker->wake.wait_for(lock, kRetryInterval,
@@ -409,6 +421,10 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
           worker->busy.erase(path);
           continue;
         }
+      } else if (const auto l = worker->listed.find(path);
+                 l != worker->listed.end() && Clock::now() - worker->listedAt < std::chrono::seconds(1)) {
+        file.st_size = l->second.first;
+        file.st_mtim.tv_sec = l->second.second;
       }
     }
     // Leaves the file to the others again however this pass ends.
@@ -422,10 +438,13 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
     } done{*worker, path};
     // A video started (playing): the decode stops.
     Interrupt interrupt{std::chrono::seconds(10), worker->quit, &worker->playing};
-    struct stat file{};
     bool exists;
     std::string key = path;  // of its disk cache's name
-    if (remote::isRemote(path)) {
+    std::vector<uint32_t> pixels;  // at the gallery's size
+    bool ok = file.st_mtim.tv_sec && readDisk(dir / diskName(key, file), gallery, pixels);
+    if (ok) {
+      exists = true;
+    } else if (remote::isRemote(path)) {
       remote::Entry entry;
       exists = remote::stat(path, entry) == remote::Status::Ok;
       file.st_size = entry.size;
@@ -451,9 +470,8 @@ void Thumbnailer::work(const std::shared_ptr<Worker>& worker) {
     }
     Frame frame;
     frame.path = path;
-    std::vector<uint32_t> pixels;  // at the gallery's size
     const fs::path stored = dir / diskName(key, file);
-    bool ok = exists && readDisk(stored, gallery, pixels);
+    ok = ok || (exists && readDisk(stored, gallery, pixels));
     std::error_code ec;
     if (ok) fs::last_write_time(stored, fs::file_time_type::clock::now(), ec);  // used: kept longer
     if (exists && !ok && worker->playing) continue;  // made once it stops (setPlaying())

@@ -304,6 +304,11 @@ class StashCatalog {
                                                    const StashLibraryFormats& library);
 
   const std::vector<StashScene>& scenes() const { return scenes_; }
+  // As in Scenes sorted by Added, newest first, undated last.
+  const StashScene& newestScene(size_t rank) const {
+    const auto& added = orders_[1];
+    return scenes_[added.scenes[rank < added.known ? added.known - 1 - rank : rank]];
+  }
   // Stash's library folders with scenes, in its order, then "" for scenes
   // in none of them (all of them when the copy has no folders listed).
   const std::vector<StashCatalogFolder>& folders() const { return folders_; }

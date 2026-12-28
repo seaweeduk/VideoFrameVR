@@ -115,11 +115,11 @@ void rebuild(StashMenu& st, StashStudiosPage& p, const StashCatalog& c, uint64_t
 
   // The cards: those with scenes in the format (and matching the search),
   // in the chosen order.
-  const std::string words = stashFold(search);
+  const std::string words = searchFold(search);
   p.cards.clear();
   for (size_t k = 0; k < n; ++k)
     if (p.any[k][static_cast<int>(format)] > 0 &&
-        (words.empty() || stashFold(c.studios()[k].name).find(words) != std::string::npos))
+        (words.empty() || searchFold(c.studios()[k].name).find(words) != std::string::npos))
       p.cards.push_back(static_cast<int>(k));
   std::vector<std::string> keys;
   if (p.sort == StudioSort::Name) {

@@ -69,15 +69,19 @@ int languageLayout() {
 // hashes a password's exact characters).
 const std::vector<std::string>& accentsOf(const std::string& letter) {
   static const std::vector<std::pair<std::string, std::vector<std::string>>> kAccents = {
-      {"a", {"á", "à", "â", "ä", "ã", "å", "æ"}},
+      {"a", {"á", "à", "â", "ä", "ã", "å", "æ", "ą", "ă"}},
       {"c", {"ç", "ć", "č"}},
-      {"e", {"é", "è", "ê", "ë", "ę", "ė", "ē"}},
-      {"i", {"í", "ì", "î", "ï", "ī"}},
+      {"d", {"ď", "đ", "ð"}},
+      {"e", {"é", "è", "ê", "ë", "ę", "ė", "ē", "ě"}},
+      {"g", {"ğ"}},
+      {"i", {"í", "ì", "î", "ï", "ī", "ı"}},
       {"l", {"ł"}},
-      {"n", {"ñ", "ń"}},
-      {"o", {"ó", "ò", "ô", "ö", "õ", "ø", "œ"}},
-      {"s", {"ß", "ś", "š"}},
-      {"u", {"ú", "ù", "û", "ü", "ū"}},
+      {"n", {"ñ", "ń", "ň"}},
+      {"o", {"ó", "ò", "ô", "ö", "õ", "ø", "œ", "ő"}},
+      {"r", {"ř"}},
+      {"s", {"ß", "ś", "š", "ş", "ș"}},
+      {"t", {"ť", "ț", "þ"}},
+      {"u", {"ú", "ù", "û", "ü", "ū", "ů", "ű"}},
       {"y", {"ý", "ÿ"}},
       {"z", {"ž", "ź", "ż"}},
   };
@@ -88,10 +92,9 @@ const std::vector<std::string>& accentsOf(const std::string& letter) {
 }
 
 std::string lowerKey(const std::string& key) {
-  gchar* down = g_utf8_strdown(key.c_str(), -1);
-  std::string lower = down ? down : key;
-  g_free(down);
-  return lower;
+  // Not g_utf8_strdown(): in Turkish, that makes I into ı.
+  char out[6];
+  return std::string(out, g_unichar_to_utf8(g_unichar_tolower(g_utf8_get_char(key.c_str())), out));
 }
 
 // One lower-case letter as a capital; anything else as it is.
@@ -99,6 +102,7 @@ std::string upperKey(const std::string& key) {
   if (g_utf8_strlen(key.c_str(), -1) != 1) return key;
   const gunichar c = g_utf8_get_char(key.c_str());
   if (!g_unichar_islower(c)) return key;
+  if (c == U'ı') return "İ";  // its own capital is the I it is held on
   char out[6];
   return std::string(out, g_unichar_to_utf8(g_unichar_toupper(c), out));
 }

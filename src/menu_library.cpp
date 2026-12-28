@@ -231,13 +231,6 @@ void Menu::Impl::sortLibrary() {
                    [this](const LibraryItem& a, const LibraryItem& b) { return libraryBefore(a, b); });
 }
 
-int Menu::Impl::libraryMatchCount() const {
-  int n = 0;
-  for (const LibraryItem& item : libraryPage_.items)
-    n += !item.entry.path.empty() && item.listed && matchesFilter(item.entry, libraryPage_.filter);
-  return n;
-}
-
 const std::vector<Menu::Impl::ListItem>& Menu::Impl::libraryListItems() {
   if (!libraryPage_.listStale && libraryPage_.listPlaying == view_.currentFile) return libraryPage_.list;
   libraryPage_.listStale = false;
@@ -604,7 +597,7 @@ void Menu::Impl::layoutLibraryPage() {
     if (list_.count > 0) layoutListHeader(list_.left, list_.right - list_.left - kScrollbarRoom);
   }
   if (editing) layoutKeyboard();
-  layoutFileTools();
+  layoutFileTools(libraryListItems().size());
 }
 
 void Menu::Impl::drawLibraryHeading(cairo_t* cr) {

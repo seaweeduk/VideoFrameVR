@@ -456,6 +456,7 @@ void Menu::Impl::pollFoldersAndLibrary() {
           return !e.directory && e.modified == 0;
         }))
       index_->listed(directory(), entries);
+    if (thumbnailer_ && remote::isRemote(directory())) thumbnailer_->listed(entries);
     lookUpRecords();
     arrangeByRecords();
     keepFolderOrder();

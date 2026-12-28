@@ -59,7 +59,7 @@ class FolderListing {
   void arrange(const std::vector<size_t>& order);
 
   // Whether the entry's name holds all words of `query`, ignoring case,
-  // punctuation and a file's extension. An empty query matches everything.
+  // accents, punctuation and a file's extension. An empty query matches everything.
   static bool matches(const Entry& entry, const std::string& query);
 
  private:

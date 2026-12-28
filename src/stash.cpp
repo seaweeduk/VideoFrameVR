@@ -178,8 +178,9 @@ bool Stash::poll() {
       stashKnowFiles(std::move(files));
     }
     ++generation_;
-    prefetch();
+    restartPrefetch();
   }
+  prefetchBatch();
   return changed;
 }
 
@@ -187,7 +188,7 @@ void Stash::setCovers(bool on) {
   if (on == settings_.covers) return;
   settings_.covers = on;
   ++generation_;
-  prefetch();
+  restartPrefetch();
 }
 
 StashImages::Request Stash::coverRequest(const StashScene& scene, int width) {
@@ -225,25 +226,29 @@ StashImages::Request Stash::logoRequest(const StashStudio& studio, int width) {
 void Stash::prefetchCovers(const std::vector<int>& widths) {
   if (widths == prefetchWidths_) return;
   prefetchWidths_ = widths;
-  prefetch();
+  restartPrefetch();
 }
 
-void Stash::prefetch() {
+void Stash::restartPrefetch() {
+  nextCover_ = 0;
+  images_->prefetch({});
+}
+
+void Stash::prefetchBatch() {
   const auto& catalog = sync_->catalog();
+  if (!catalog || !settings_.covers || prefetchWidths_.empty() ||
+      nextCover_ >= catalog->scenes().size() || !images_->readyForPrefetch())
+    return;
+  const size_t end = std::min(nextCover_ + 32, catalog->scenes().size());
   std::vector<StashImages::Request> requests;
-  if (catalog && settings_.covers) {
-    std::vector<const StashScene*> scenes;
-    for (const StashScene& s : catalog->scenes())
-      if (!s.cover.empty()) scenes.push_back(&s);
-    std::sort(scenes.begin(), scenes.end(),
-              [](const StashScene* a, const StashScene* b) { return a->createdAt > b->createdAt; });
-    requests.reserve(scenes.size() * prefetchWidths_.size());
-    for (const StashScene* s : scenes) {
-      StashImages::Request r = coverRequest(*s, 0);
-      for (const int width : prefetchWidths_) {
-        r.width = width;
-        requests.push_back(r);
-      }
+  requests.reserve((end - nextCover_) * prefetchWidths_.size());
+  for (; nextCover_ < end; ++nextCover_) {
+    const StashScene& scene = catalog->newestScene(nextCover_);
+    if (scene.cover.empty()) continue;
+    StashImages::Request r = coverRequest(scene, 0);
+    for (const int width : prefetchWidths_) {
+      r.width = width;
+      requests.push_back(r);
     }
   }
   images_->prefetch(requests);

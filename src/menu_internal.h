@@ -1328,7 +1328,6 @@ struct Menu::Impl {
   // Whether a folder's or the library's search lists an entry: by its name,
   // or with Stash's titles shown by what Stash knows of it too.
   bool matchesFilter(const FolderListing::Entry& entry, const std::string& filter) const;
-  int folderMatchCount() const;
   // Stash in these views (menu_stash_covers.cpp); none while it is off.
   std::unique_ptr<StashCovers> stashCovers_;
   bool stashCoversShown() const;
@@ -1364,7 +1363,8 @@ struct Menu::Impl {
                       double h) const;
   void arrangeByTitles();
   // The column right of the file list: jump to top / bottom, sort, list or gallery.
-  void layoutFileTools();
+  // `found`: how many the list shows.
+  void layoutFileTools(size_t found);
   std::vector<ListItem> fileItems();
   std::string trackName(const Track& track) const;
   void openFiles(FileKind kind);
@@ -1427,7 +1427,6 @@ struct Menu::Impl {
   // What the list shows, kept between redraws (a redraw while scrolling would
   // otherwise make all of them again); remade when stale.
   const std::vector<ListItem>& libraryListItems();
-  int libraryMatchCount() const;
   // The Pinned page's videos and how they are listed, where it was
   // left, and what it last showed.
   struct LibraryPage {
@@ -1594,7 +1593,7 @@ struct Menu::Impl {
   bool settingsShown() const;
   void drawFilesHeading(cairo_t* cr);
   void drawListStates(cairo_t* cr);
-  // What a list page shows in place of its rows (none: an empty heading).
+  // What a list page, as laid out, shows in place of its rows (none: an empty heading).
   void listState(Icon& icon, std::string& heading, std::string& hint) const;
   // The ordinary text size in pixels: about 40 reference layout units.
   static constexpr int kTextSize = 25;

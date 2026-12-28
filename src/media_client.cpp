@@ -4,6 +4,7 @@
 #include "media_client.h"
 
 #include "run_log.h"
+#include "server_http.h"
 #include "strings.h"
 
 #include <curl/curl.h>
@@ -75,7 +76,8 @@ bool MediaClient::send(const Call& call, long& status, std::string& body, std::s
   reached_ = false;
   status = 0;
   problem = StashProblem::Other;
-  CURL* curl = curl_easy_init();
+  auto handle = server_http::handle();
+  CURL* curl = handle.get();
   if (!curl) {
     error = std::string(kind_.name()) + ": no HTTP client";
     return false;
@@ -111,7 +113,6 @@ bool MediaClient::send(const Call& call, long& status, std::string& body, std::s
     message[0] = '\0';
   });
   curl_slist_free_all(headers);
-  curl_easy_cleanup(curl);
   reached_ = reply.code == CURLE_OK;
   if (reply.code != CURLE_OK) {
     if (reply.code == CURLE_ABORTED_BY_CALLBACK) {

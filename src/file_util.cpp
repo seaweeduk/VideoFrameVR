@@ -82,7 +82,7 @@ std::string lowerCase(std::string s) {
 
 bool isVideoFile(const fs::path& p) {
   return hasExtension(p.native(), {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".ts", ".m2ts",
-                                   ".wmv", ".flv", ".mpg", ".mpeg", ".iso"});
+                                   ".mts", ".wmv", ".asf", ".flv", ".mpg", ".mpeg", ".3gp", ".ogv", ".iso"});
 }
 
 bool isPartialDownload(const std::string& location) {

@@ -727,7 +727,7 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
   const Full& full = *st.full;
   const StashResult& r = st.result;
   const int total = static_cast<int>(r.scenes.size());
-  const std::string search = stashFold(full.search);
+  const std::string search = searchFold(full.search);
   auto change = [this](std::function<void(StashList&)> f) {
     return [this, f] { host.changeList(f); };
   };
@@ -802,7 +802,7 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
       const std::string& name = names[f.index];
       if (std::find(looks.in[k].begin(), looks.in[k].end(), name) != looks.in[k].end() ||
           (!any && f.count >= all) ||
-          (!search.empty() && stashFold(name).find(search) == std::string::npos))
+          (!search.empty() && searchFold(name).find(search) == std::string::npos))
         continue;
       add(name, f.count, 0);
     }
@@ -818,10 +818,10 @@ void StashBrowse::buildFull(const Sources& src, const Page& page,
   const int skip = kind == kPerformers ? c->performerById(page.performer) : -1;
   auto matches = [&](int index) {
     if (search.empty()) return true;
-    if (stashFold(nameOf(*c, kind, index)).find(search) != std::string::npos) return true;
+    if (searchFold(nameOf(*c, kind, index)).find(search) != std::string::npos) return true;
     if (kind == kTags)
       for (const std::string& name : c->tags()[index].names)
-        if (stashFold(name).find(search) != std::string::npos) return true;
+        if (searchFold(name).find(search) != std::string::npos) return true;
     return false;
   };
   for (const int index : pick.include)
@@ -950,7 +950,7 @@ void StashBrowse::buildPerformers(StashPerformersBrowse& ps, const Sources& src,
   constexpr int kAge = static_cast<int>(StashLookKind::Age);
   std::vector<std::string> words;  // all of them in her name or an alias
   {
-    const std::string folded = stashFold(ps.text);
+    const std::string folded = searchFold(ps.text);
     size_t at = 0;
     while (at < folded.size()) {
       const size_t end = std::min(folded.find(' ', at), folded.size());
@@ -995,8 +995,8 @@ void StashBrowse::buildPerformers(StashPerformersBrowse& ps, const Sources& src,
     const bool listed = stats[i][format].scenes > 0;
     ps.all += listed;
     if (!words.empty()) {
-      std::string haystack = stashFold(p.name);
-      for (const std::string& a : p.aliases) haystack += "\n" + stashFold(a);
+      std::string haystack = searchFold(p.name);
+      for (const std::string& a : p.aliases) haystack += "\n" + searchFold(a);
       if (!std::all_of(words.begin(), words.end(), [&](const std::string& w) {
             return haystack.find(w) != std::string::npos;
           }))

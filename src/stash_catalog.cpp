@@ -763,7 +763,7 @@ void StashCatalog::index() {
       ++studios_[s.studio].scenes;
       text += ' ' + studios_[s.studio].name;
     }
-    haystack_[i] = stashFold(text);
+    haystack_[i] = searchFold(text);
 
     if (!s.performers.empty() && !unknown) {
       women_[i] = static_cast<uint8_t>(std::min(women, 3));

@@ -5,6 +5,7 @@
 
 #include "file_util.h"
 #include "location.h"
+#include "stash_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -20,15 +21,20 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// Folded text, with ASCII punctuation as spaces, so "leal"
-// finds "Veronica_Leal" and "try not" finds "Try-Not-To".
+// Folded without accents, with ASCII punctuation as spaces, so "cafe"
+// finds "Paris_Café" and "new york" finds "New-York".
 std::string searchable(const std::string& text) {
-  std::string s = text;
+  std::string s = searchFold(text);
   for (char& c : s) {
     const auto u = static_cast<unsigned char>(c);
     if (u < 0x80 && !std::isalnum(u)) c = ' ';
   }
   return s;
+}
+
+// Files without their extension: "mp4" is not part of what you look for.
+std::string searchNameOf(const FolderListing::Entry& entry) {
+  return searchable(entry.directory ? entry.name : fs::path(entry.name).stem().string());
 }
 
 // What read() finds, in order.
@@ -109,9 +115,8 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
   }
   status = remote::Status::Ok;
   for (Entry& entry : entries) {
-    const std::string folded = foldFileName(entry.name);
-    entry.nameKey = fileNameSortKey(folded);
-    entry.searchName = searchable(entry.directory ? folded : fs::path(folded).stem().string());
+    entry.nameKey = fileNameSortKey(foldFileName(entry.name));
+    entry.searchName = searchNameOf(entry);
   }
   // Folders first, then the files, each in the chosen order (folders by
   // name when sorting by size).
@@ -226,7 +231,7 @@ bool FolderListing::poll() {
       stage_ = Stage::Listed;
       unavailable_ = job->unavailable;
       status_ = job->status;
-      return true;
+      if (job->progress != Pending::Progress::Detailed) return true;
     }
     if (job->progress != Pending::Progress::Detailed) return false;
     entries_ = std::move(job->details);  // the same entries in the same order
@@ -266,11 +271,13 @@ void FolderListing::arrange(const std::vector<size_t>& order) {
 
 bool FolderListing::matches(const Entry& entry, const std::string& query) {
   if (query.empty()) return true;
-  // Files without their extension: "mp4" is not part of what you look for.
-  const std::string haystack = entry.searchName.empty()
-      ? searchable(foldFileName(entry.directory ? entry.name : fs::path(entry.name).stem().string()))
-      : entry.searchName;
-  const std::string words = searchable(foldFileName(query));
+  const std::string haystack = entry.searchName.empty() ? searchNameOf(entry) : entry.searchName;
+  // Every name of a list is asked for the same words.
+  thread_local std::string asked, words;
+  if (asked != query) {
+    asked = query;
+    words = searchable(query);
+  }
   size_t start = 0;
   while ((start = words.find_first_not_of(' ', start)) != std::string::npos) {
     const size_t end = std::min(words.find(' ', start), words.size());

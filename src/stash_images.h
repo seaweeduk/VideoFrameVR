@@ -89,6 +89,8 @@ class ImageCache {
   // Images to fetch and size on disk when nothing is wanted, without
   // decoding them for display; replaces the earlier list.
   void prefetch(const std::vector<Request>& requests);
+  // Room for the next batch of Stash covers, with the last batch finished.
+  bool readyForPrefetch() const;
   // Takes over images the workers have finished, and those that failed.
   // True if a view may show something else: a copy made, or a wanted
   // image failed.

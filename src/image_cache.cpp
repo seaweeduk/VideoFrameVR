@@ -45,6 +45,10 @@ constexpr int kTiers[] = {256, 512, 1024, 2048};  // widths of the sized copies
 constexpr int kDownloaders = 3;
 constexpr int kResizers = 2;
 constexpr size_t kMaxDownload = 64u << 20;
+constexpr uintmax_t kServerDiskBudget = uintmax_t{3} << 30;
+constexpr uintmax_t kRelayDiskBudget = 500u << 20;
+// Left free on the drive by prefetches, for saved places and an update of the app.
+constexpr uintmax_t kSpareSpace = uintmax_t{1} << 30;
 constexpr int kMaxSide = 16384;  // larger originals are not decoded
 constexpr auto kOfflinePause = std::chrono::seconds(30);
 constexpr const char* kJpegQuality = "90";
@@ -230,8 +234,9 @@ bool writeFile(const fs::path& path, const std::string& data) {
     }
   }
   fs::rename(temp, path, ec);
-  if (ec) fs::remove(temp, ec);
-  return !ec;
+  if (!ec) return true;
+  fs::remove(temp, ec);
+  return false;
 }
 
 // A picture in cairo's premultiplied ARGB32 (BGRA bytes), top row first.
@@ -597,10 +602,9 @@ bool PreviewSheet::cell(int x, int y, int width, int height, std::vector<uint32_
          view.width == width && view.height == height && convert(&view, width, width, height, pixels);
 }
 
-// Over budget, the least recently used pictures go (each is touched when
-// read), down to 90% so it isn't trimmed again with every new one; also
-// temporary files a crash left. The bytes the cache then holds.
-uintmax_t trimImageFiles(const fs::path& dir, uintmax_t budget) {
+namespace {
+
+struct ImageFiles {
   struct File {
     fs::file_time_type used;
     uintmax_t bytes;
@@ -608,8 +612,15 @@ uintmax_t trimImageFiles(const fs::path& dir, uintmax_t budget) {
   };
   std::vector<File> files;
   uintmax_t total = 0;
+
+  void add(const fs::path& dir);
+  void trim(uintmax_t budget, size_t first = 0);
+};
+
+void ImageFiles::add(const fs::path& dir) {
   std::error_code ec, e;
   for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+    if (!fs::is_regular_file(it->symlink_status(e))) continue;
     if (it->path().extension() == ".tmp") {
       fs::remove(it->path(), e);
       continue;
@@ -619,13 +630,28 @@ uintmax_t trimImageFiles(const fs::path& dir, uintmax_t budget) {
     total += f.bytes;
     files.push_back(std::move(f));
   }
-  if (total <= budget) return total;
-  std::sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.used < b.used; });
+}
+
+// Leave room for new pictures so the next write needn't trim again.
+void ImageFiles::trim(uintmax_t budget, size_t first) {
+  std::error_code e;
+  if (total <= budget) return;
+  const auto older = [](const File& a, const File& b) { return a.used < b.used; };
+  std::sort(files.begin(), files.begin() + first, older);
+  std::sort(files.begin() + first, files.end(), older);
   for (const File& f : files) {
     if (total <= budget / 10 * 9) break;
     if (fs::remove(f.path, e)) total -= f.bytes;
   }
-  return total;
+}
+
+}  // namespace
+
+uintmax_t trimImageFiles(const fs::path& dir, uintmax_t budget) {
+  ImageFiles files;
+  files.add(dir);
+  files.trim(budget);
+  return files.total;
 }
 
 struct ImageCache::State {
@@ -699,6 +725,15 @@ struct ImageCache::State {
   std::atomic<bool> wantedDropped{false};
   std::once_flag scanned;
 
+  // Originals and local copies share one allowance. Workers only, except
+  // for the byte count used to decide whether to offer more covers.
+  std::mutex diskMutex;
+  std::map<std::string, DiskEntry> disk;  // by Job::entry()
+  std::atomic<uintmax_t> diskBytes{0};
+  uintmax_t diskBudget() const { return kind ? kServerDiskBudget : kRelayDiskBudget; }
+  // Stop before a trim could evict a cover to make room for a prefetch.
+  bool prefetchSpace() const { return diskBytes < diskBudget() * 3 / 4; }
+
   std::mutex mutex;  // guards the members below up to the GL thread's
   std::condition_variable resizeWake, downloadWake;
   std::deque<Job> wanted, prefetching;
@@ -709,7 +744,7 @@ struct ImageCache::State {
   // The queued downloads' images in the order they go, by stage: Wanted, Prefetch.
   std::deque<std::string> wantedDownloads, prefetchDownloads;
   std::chrono::steady_clock::time_point offlineUntil;
-  std::map<std::string, DiskEntry> disk;  // by Job::entry()
+  size_t fetching = 0;
   // For update(): the copies made, and the images that failed (each once).
   std::vector<Result> finished;
   std::vector<std::string> failures;
@@ -741,6 +776,10 @@ struct ImageCache::State {
   void releaseMemory();
 
   void scan();
+  void readIndex();
+  void trimDisk(bool startup = false);
+  void removeFile(const fs::path& file);
+  bool saveOriginal(const Job& job, const std::string& file, const std::string& data);
   bool findCopy(const Job& job, DiskCopy& copy);
   std::string findOriginal(const Job& job);
   bool takeJob(Job& job);
@@ -995,6 +1034,14 @@ void ImageCache::want(const std::vector<Request>& requests) {
   s.resizeWake.notify_all();
 }
 
+bool ImageCache::readyForPrefetch() const {
+  State& s = *state_;
+  if (!s.prefetchSpace()) return false;
+  std::lock_guard<std::mutex> lock(s.mutex);
+  return s.wanted.empty() && s.wantedDownloads.empty() && s.prefetching.empty() &&
+         s.prefetchDownloads.empty() && !s.fetching && s.busy.empty();
+}
+
 void ImageCache::prefetch(const std::vector<Request>& requests) {
   State& s = *state_;
   std::deque<Job> jobs;
@@ -1134,13 +1181,41 @@ void ImageCache::State::scan() {
     fs::remove_all(root, ec);
     return;
   }
+  readIndex();
+  trimDisk(true);
+}
+
+void ImageCache::State::trimDisk(bool startup) {
+  ImageFiles images;
+  constexpr Kind kinds[] = {Kind::Cover, Kind::Performer, Kind::Studio};
+  for (Kind k : kinds) images.add(root / "originals" / folderOf(k));
+  const size_t originals = images.files.size();
+  for (Kind k : kinds) images.add(root / "copies" / folderOf(k));
+  if (images.total > diskBudget()) {
+    // Keep display copies on upgrade. During use a fresh original may
+    // still be waiting for its first copy.
+    images.trim(diskBudget(), startup ? originals : 0);
+    readIndex();
+  }
+  diskBytes = images.total;
+}
+
+void ImageCache::State::removeFile(const fs::path& file) {
+  std::error_code ec;
+  const auto bytes = fs::file_size(file, ec);
+  if (!ec && fs::remove(file, ec)) diskBytes -= std::min(bytes, diskBytes.load());
+}
+
+void ImageCache::State::readIndex() {
   std::vector<fs::path> stale;
   std::map<std::string, DiskEntry> found;
   for (Kind kind : {Kind::Cover, Kind::Performer, Kind::Studio}) {
     const std::string letter(1, letterOf(kind));
     std::error_code ec;
+    std::error_code typeError;
     for (fs::directory_iterator it(root / "originals" / folderOf(kind), ec), end; !ec && it != end;
          it.increment(ec)) {
+      if (!fs::is_regular_file(it->symlink_status(typeError))) continue;
       const std::string name = it->path().filename().string();
       const auto parts = nameParts(name);
       if (name.find(".tmp") != std::string::npos || parts.size() != 2 || !plainName(parts[0]) ||
@@ -1159,6 +1234,7 @@ void ImageCache::State::scan() {
     }
     for (fs::directory_iterator it(root / "copies" / folderOf(kind), ec), end; !ec && it != end;
          it.increment(ec)) {
+      if (!fs::is_regular_file(it->symlink_status(typeError))) continue;
       const std::string name = it->path().filename().string();
       auto parts = nameParts(name);
       const bool crop = parts.size() == 4 && parts[2] == "l";
@@ -1189,12 +1265,11 @@ void ImageCache::State::scan() {
   }
   std::error_code ec;
   for (const fs::path& p : stale) fs::remove(p, ec);
-  std::lock_guard<std::mutex> lock(mutex);
   disk = std::move(found);
 }
 
 // The copy to show for a job: the tier's own, or a full one no wider.
-// Called with the mutex held.
+// Called with diskMutex held.
 bool ImageCache::State::findCopy(const Job& job, DiskCopy& copy) {
   const auto it = disk.find(job.entry());
   if (it == disk.end() || it->second.version != job.version) return false;
@@ -1206,18 +1281,20 @@ bool ImageCache::State::findCopy(const Job& job, DiskCopy& copy) {
   return false;
 }
 
-// Called with the mutex held.
+// Called with diskMutex held.
 std::string ImageCache::State::findOriginal(const Job& job) {
   const auto it = disk.find(job.entry());
   return it != disk.end() && it->second.version == job.version ? it->second.original : std::string();
 }
 
 // The most urgent job no other resizer is on, the wanted before the
-// prefetched; its duplicates among the wanted go (prefetch() made its list
-// without any: going through thousands here, with the mutex held, would
-// keep the GL thread waiting). Called with the mutex held.
+// prefetched. Only the wanted can have duplicates. Called with the mutex held.
+// On a nearly full drive the prefetched stay queued: the next wake looks again.
 bool ImageCache::State::takeJob(Job& job) {
+  std::error_code ec;
   for (std::deque<Job>* queue : {&wanted, &prefetching}) {
+    if (queue == &prefetching && !queue->empty() && fs::space(root, ec).available < kSpareSpace)
+      break;
     for (auto it = queue->begin(); it != queue->end(); ++it) {
       if (busy.count(workKey(*it))) continue;
       job = std::move(*it);
@@ -1235,6 +1312,8 @@ bool ImageCache::State::takeJob(Job& job) {
 }
 
 void ImageCache::State::resizeLoop() {
+  std::error_code made;
+  fs::create_directories(root, made);  // takeJob() asks for the free space there
   using Clear = ServerSized::Clear;
   MovieTvPictures::Fetch fetch;
   while (true) {
@@ -1324,22 +1403,25 @@ std::optional<ImageCache::State::Result> ImageCache::State::loadSized(
 // Shows a job's copy, making it from the original first if need be, and
 // fetching the original first if need be.
 void ImageCache::State::process(const Job& job) {
-  DiskCopy copy;
-  std::string original;
+  if (job.prefetch && !prefetchSpace()) return;
   {
     std::lock_guard<std::mutex> lock(mutex);
     if (failedImage(job.image())) return;  // update() has told the GL thread
-    if (!findCopy(job, copy)) copy.file.clear();
-    original = findOriginal(job);
   }
   Result result;
   result.picture = job.picture();
   result.key = job.key();
-  if (!copy.file.empty()) {
+  std::unique_lock<std::mutex> files(diskMutex);
+  DiskCopy copy;
+  std::error_code ec;
+  if (findCopy(job, copy)) {
     if (job.prefetch) return;
+    const auto path = copyPath(job.kind, copy.file);
     std::string data;
-    if (readFile(copyPath(job.kind, copy.file), data) && decodeCopy(data, result.pixels) &&
-        fitCover(job.width, result.pixels)) {
+    const bool read = readFile(path, data);
+    if (read) fs::last_write_time(path, fs::file_time_type::clock::now(), ec);
+    files.unlock();
+    if (read && decodeCopy(data, result.pixels) && fitCover(job.width, result.pixels)) {
       result.full = copy.full && !job.width;
       result.fitted = job.width;
       std::lock_guard<std::mutex> lock(mutex);
@@ -1347,27 +1429,32 @@ void ImageCache::State::process(const Job& job) {
       return;
     }
     // Damaged: made again.
-    std::error_code ec;
-    fs::remove(copyPath(job.kind, copy.file), ec);
-    std::lock_guard<std::mutex> lock(mutex);
+    files.lock();
+    removeFile(path);
     auto& copies = disk[job.entry()].copies;
     copies.erase(std::remove_if(copies.begin(), copies.end(),
                                 [&](const DiskCopy& c) { return c.file == copy.file; }),
                  copies.end());
   }
+  const std::string original = findOriginal(job);
   if (original.empty()) {
+    files.unlock();
     queueDownload(job);
     return;
   }
+  const auto path = originalPath(job.kind, original);
   std::string data;
+  const bool read = readFile(path, data);
+  if (read && !job.prefetch) fs::last_write_time(path, fs::file_time_type::clock::now(), ec);
+  files.unlock();
   bool full = false;
-  if (!readFile(originalPath(job.kind, original), data) ||
-      !sizeOriginal(data, job, result.pixels, full)) {
+  if (!read || !sizeOriginal(data, job, result.pixels, full)) {
     // Removed, so a later session downloads it again.
-    std::error_code ec;
-    fs::remove(originalPath(job.kind, original), ec);
+    files.lock();
+    removeFile(path);
+    if (findOriginal(job) == original) disk[job.entry()].original.clear();
+    files.unlock();
     std::lock_guard<std::mutex> lock(mutex);
-    disk[job.entry()].original.clear();
     failImage(job);
     return;
   }
@@ -1381,15 +1468,12 @@ void ImageCache::State::process(const Job& job) {
     made.full = full;
     made.file = job.id + "-" + job.version + (job.crop ? "-l-" : "-") +
                 std::to_string(made.width) + (full ? "f" : "") + (png ? ".png" : ".jpg");
-    if (writeFile(copyPath(job.kind, made.file), encoded)) {
-      std::lock_guard<std::mutex> lock(mutex);
-      DiskEntry& e = disk[job.entry()];
-      if (e.version == job.version) {
-        e.copies.erase(std::remove_if(e.copies.begin(), e.copies.end(),
-                                      [&](const DiskCopy& c) { return c.file == made.file; }),
-                       e.copies.end());
-        e.copies.push_back(made);
-      }
+    std::lock_guard<std::mutex> lock(diskMutex);
+    const auto target = copyPath(job.kind, made.file);
+    if (!findOriginal(job).empty() && writeFile(target, encoded)) {
+      disk[job.entry()].copies.push_back(made);
+      diskBytes += encoded.size();
+      if (diskBytes > diskBudget()) trimDisk();
     }
   }
   if (job.prefetch) return;
@@ -1467,11 +1551,13 @@ void ImageCache::State::dropPrefetches() {
 // The next queued download, the wanted before the prefetched, now under
 // way. Called with the mutex held.
 bool ImageCache::State::takeDownload(Job& job) {
+  if (!prefetchSpace()) dropPrefetches();
   std::deque<std::string>& queue = !wantedDownloads.empty() ? wantedDownloads : prefetchDownloads;
   if (queue.empty()) return false;
   Download& d = std::get<Download>(downloads.at(queue.front()));
   queue.pop_front();
   d.stage = Download::Stage::Fetching;
+  ++fetching;
   job = d.job;
   return true;
 }
@@ -1479,6 +1565,7 @@ bool ImageCache::State::takeDownload(Job& job) {
 // The jobs that waited for a download, once it has ended; none if its image
 // failed meanwhile. Called with the mutex held.
 std::vector<Job> ImageCache::State::endDownload(const std::string& image) {
+  --fetching;
   std::vector<Job> jobs;
   const auto it = downloads.find(image);
   if (it == downloads.end() || std::holds_alternative<Failed>(it->second)) return jobs;
@@ -1513,6 +1600,23 @@ void ImageCache::State::failImage(const Job& job) {
     it->second = Failed{};
   }
   failures.push_back(image);
+}
+
+bool ImageCache::State::saveOriginal(const Job& job, const std::string& file, const std::string& data) {
+  std::lock_guard<std::mutex> lock(diskMutex);
+  const auto path = originalPath(job.kind, file);
+  if (!writeFile(path, data)) return false;
+  DiskEntry& e = disk[job.entry()];
+  if (!e.original.empty() && e.original != file) removeFile(originalPath(job.kind, e.original));
+  if (e.version != job.version) {
+    for (const DiskCopy& c : e.copies) removeFile(copyPath(job.kind, c.file));
+    e.copies.clear();
+  }
+  e.version = job.version;
+  e.original = file;
+  diskBytes += data.size();
+  if (diskBytes > diskBudget()) trimDisk();
+  return true;
 }
 
 void ImageCache::State::downloadLoop() {
@@ -1565,49 +1669,27 @@ void ImageCache::State::downloadLoop() {
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
       }
     }
-    const Format format = formatOf(body, fetch.kind);
-    std::vector<Job> jobs;
-    {
-      std::lock_guard<std::mutex> lock(mutex);
-      jobs = endDownload(fetch.image());
-      if (!kind && ((code != CURLE_OK && code != CURLE_WRITE_ERROR) ||
-                    status == 408 || status == 429 || status >= 500)) {
-        if (wantedKeys.count(fetch.key())) unavailable.insert(fetch.image());
-        continue;
-      }
-    }
     if (quit) break;
+    const Format format = formatOf(body, fetch.kind);
     const std::string file = fetch.id + "-" + fetch.version + "." + extensionOf(format);
-    if (code == CURLE_OK && status == 200 && format != Format::Unknown &&
-        writeFile(originalPath(fetch.kind, file), body)) {
-      // Takes the place of an older version and its copies.
-      std::vector<fs::path> stale;
-      {
-        std::lock_guard<std::mutex> lock(mutex);
-        DiskEntry& e = disk[fetch.entry()];
-        if (e.version != fetch.version) {
-          if (!e.original.empty()) stale.push_back(originalPath(fetch.kind, e.original));
-          for (const DiskCopy& c : e.copies) stale.push_back(copyPath(fetch.kind, c.file));
-          e.copies.clear();
-        }
-        e.version = fetch.version;
-        e.original = file;
-        for (Job& job : jobs) {
-          if (job.prefetch) prefetching.push_front(std::move(job));
-          else if (wantedKeys.count(job.key())) wanted.push_front(std::move(job));
-        }
+    const bool saved = code == CURLE_OK && status == 200 && format != Format::Unknown &&
+                       saveOriginal(fetch, file, body);
+    std::lock_guard<std::mutex> lock(mutex);
+    auto jobs = endDownload(fetch.image());
+    if (!kind && ((code != CURLE_OK && code != CURLE_WRITE_ERROR) ||
+                  status == 408 || status == 429 || status >= 500)) {
+      if (wantedKeys.count(fetch.key())) unavailable.insert(fetch.image());
+    } else if (saved) {
+      for (Job& job : jobs) {
+        if (job.prefetch) prefetching.push_front(std::move(job));
+        else if (wantedKeys.count(job.key())) wanted.push_front(std::move(job));
       }
-      std::error_code ec;
-      for (const fs::path& p : stale)
-        if (p.filename() != file) fs::remove(p, ec);
       resizeWake.notify_all();
     } else if (kind && code != CURLE_OK && code != CURLE_WRITE_ERROR) {
       // Stash unreachable: pause, then ask for its images again.
-      std::lock_guard<std::mutex> lock(mutex);
       offlineUntil = std::chrono::steady_clock::now() + kOfflinePause;
       wantedDropped = true;
     } else {
-      std::lock_guard<std::mutex> lock(mutex);
       failImage(fetch);  // an HTTP error, too big, or not an image
     }
   }

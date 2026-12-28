@@ -3,6 +3,7 @@
 
 #include "xbvr_client.h"
 
+#include "server_http.h"
 #include "server_json.h"
 #include "strings.h"
 
@@ -307,6 +308,7 @@ bool XbvrClient::scenes(const std::function<void(const json& scene)>& each, size
 }
 
 bool XbvrClient::fetch(StashData& data, Timings& timings) {
+  const server_http::JobConnections connections;
   const auto start = std::chrono::steady_clock::now();
   error_.clear();
   problem_ = StashProblem::None;

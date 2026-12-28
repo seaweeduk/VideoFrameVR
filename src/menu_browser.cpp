@@ -274,12 +274,6 @@ bool Menu::Impl::matchesFilter(const FolderListing::Entry& entry, const std::str
   return stashCovers_ ? stashCovers_->matches(entry, filter) : FolderListing::matches(entry, filter);
 }
 
-int Menu::Impl::folderMatchCount() const {
-  int n = 0;
-  for (const FolderListing::Entry& entry : files_.listing.entries()) n += matchesFilter(entry, files_.filter);
-  return n;
-}
-
 // The item to keep in view: the playing file if it is shown whole, else the
 // item last scrolled to if it still is (so switching list and thumbnails
 // back and forth stays put), else the first item shown whole; and how many
@@ -765,7 +759,7 @@ bool Menu::Impl::wantedAlready(const std::vector<std::string>& wanted, size_t sh
 // with the order's field (its list opens under it) and direction, the
 // library's Show choices, the folder's (or the library's) search, then to
 // the top and to the end; clusters kColumnGap apart.
-void Menu::Impl::layoutFileTools() {
+void Menu::Impl::layoutFileTools(size_t found) {
   const Strings& t = text();
   const double y = kBrowserToolsY + toolsShift();
   const bool library = page_ == Page::Library, videos = library || files_.kind == FileKind::Video;
@@ -835,7 +829,7 @@ void Menu::Impl::layoutFileTools() {
   // keyboard; Clear (in its right end) empties it.
   std::string count;
   if (page_ == Page::Files && !filterText().empty()) {  // how many it finds, before Clear
-    count = stashPrinted(t.matches, stashNumber(folderMatchCount()),
+    count = stashPrinted(t.matches, stashNumber(static_cast<long>(found)),
                          stashNumber(static_cast<long>(files_.listing.entries().size())));
   }
   toolsSearch(
@@ -993,17 +987,18 @@ void Menu::Impl::layoutFilesPage() {
   // While typing, the keyboard takes the bottom of the page.
   const bool editing = editingFilter();
   list_.bottom = editing ? kKeyboardY - 16 : kListBottom;
-  if (gallery_ && files_.kind == FileKind::Video) {
-    list_.top = kGridTop;
-    addGallery(fileItems(), listX, editing ? kEditingGalleryRows : kGalleryRows);
+  const bool gallery = gallery_ && files_.kind == FileKind::Video;
+  list_.top = gallery ? kGridTop : kListTop;
+  const std::vector<ListItem> items = fileItems();
+  if (gallery) {
+    addGallery(items, listX, editing ? kEditingGalleryRows : kGalleryRows);
   } else {
-    list_.top = kListTop;
     listColumns_ = true;
-    addList(fileItems(), listX, kFileRowH, editing ? kEditingFileRows : kFileRows);
+    addList(items, listX, kFileRowH, editing ? kEditingFileRows : kFileRows);
     if (list_.count > 0) layoutListHeader(listX, list_.right - listX - kScrollbarRoom);
   }
   if (editing) layoutKeyboard();
-  layoutFileTools();
+  layoutFileTools(items.size());
 }
 
 // The parts of the folder's path from the nearest place shown in the
@@ -1121,10 +1116,10 @@ void Menu::Impl::listState(Icon& icon, std::string& heading, std::string& hint) 
     heading = t.folderUnavailable;
   } else if (page_ == Page::Files && files_.listing.entries().empty()) {
     heading = files_.kind == FileKind::Video ? t.noVideos : t.noSubtitleFiles;
-  } else if (page_ == Page::Files && folderMatchCount() == 0) {
+  } else if (page_ == Page::Files && list_.count == 0) {
     icon = Icon::Search;
     heading = stashPrinted(t.noMatches, files_.filter);
-  } else if (page_ == Page::Library && !libraryPinHelp() && libraryMatchCount() == 0) {
+  } else if (page_ == Page::Library && !libraryPinHelp() && list_.count == 0) {
     icon = Icon::Library;
     if (!libraryPage_.filter.empty()) {
       icon = Icon::Search;
