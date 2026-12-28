@@ -195,9 +195,7 @@ std::map<std::string, std::string> group(const Media& media, const json& detail)
   for (const auto& source : array(detail, "MediaSources")) {
     const auto id = text(source, media.sourceItem);
     const auto file = text(source, "Id");
-    if (!key(id) || !key(file) || !ids.emplace(id, file).second || !sources.insert(file).second ||
-        text(source, "Protocol") != "File" || flag(source, "IsRemote"))
-      return {};
+    if (!key(id) || !key(file) || !ids.emplace(id, file).second || !sources.insert(file).second) return {};
   }
   const auto id = text(detail, "Id");
   const auto& user = member(detail, "UserData");
@@ -212,10 +210,9 @@ std::optional<MovieTvError> versions(const Media& media, const MovieTvServer& se
   if (ids.empty() || ids.size() > MovieTvProgress::kMaxSiblings + 1) return MovieTvError{Reason::InvalidReply};
   for (const auto& source : array(detail, "MediaSources")) {
     const auto id = text(source, media.sourceItem);
-    auto& version = title.versions.emplace_back();
+    MovieTvVersion version;
     if (id == title.item.id) {
-      if (!addVersion(media, server, title.item, version, source, detail))
-        return MovieTvError{Reason::InvalidReply};
+      if (!addVersion(media, server, title.item, version, source, detail)) continue;
       title.playItems.emplace(version.id, title.item);
     } else {
       auto reply = media.request(server, origin, media.detailPath + id, cancel);
@@ -229,10 +226,11 @@ std::optional<MovieTvError> versions(const Media& media, const MovieTvServer& se
       const auto file = std::find_if(files.begin(), files.end(), [&](const auto& row) {
         return text(row, media.sourceItem) == id;
       });
-      if (file == files.end() || !addVersion(media, server, item, version, *file, sibling))
-        return MovieTvError{Reason::InvalidReply};
+      if (file == files.end()) return MovieTvError{Reason::InvalidReply};
+      if (!addVersion(media, server, item, version, *file, sibling)) continue;
       title.playItems.emplace(version.id, std::move(item));
     }
+    title.versions.push_back(std::move(version));
   }
   return {};
 }
@@ -290,12 +288,14 @@ std::optional<MovieTvError> readMedia(const Media& media, const MovieTvServer& s
   if (sources.size() > 1) {
     if (auto error = versions(media, server, origin, detail, title, cancel)) return error;
   } else if (!sources.empty()) {
-    if (!addVersion(media, server, title.item, title.versions.emplace_back(), sources.front(), detail))
-      return MovieTvError{Reason::InvalidReply};
-    if (count > 1) {
+    MovieTvVersion version;
+    if (addVersion(media, server, title.item, version, sources.front(), detail))
+      title.versions.push_back(std::move(version));
+    if (count > 1 && !title.versions.empty()) {
       if (auto error = additional(media, server, origin, title, count, cancel)) return error;
     }
   }
+  title.noDetails = title.versions.empty() && !sources.empty();
   if (!title.validPlayItems()) return MovieTvError{Reason::InvalidReply};
   return {};
 }

@@ -1541,6 +1541,7 @@ struct MovieTvStrings {
   const char* loading;
   const char* noDirectPlay;
   const char* noVersions;
+  const char* noDetails;
   const char* multipleParts;
   const char* playbackDenied;
   const char* noTranscode;

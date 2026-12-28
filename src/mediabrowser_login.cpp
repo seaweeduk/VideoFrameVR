@@ -22,7 +22,7 @@ Addresses addresses(std::string base, const std::string& suffix) {
   if (base.size() > 4096) return {};
   const auto first = base.find_first_not_of(' ');
   if (first == base.npos) return {};
-  base = base.substr(first, base.find_last_not_of(' ') - first + 1);
+  base = withoutWebClient(base.substr(first, base.find_last_not_of(' ') - first + 1));
   while (!base.empty() && base.back() == '/') base.pop_back();
   if (base.empty() || base.find_first_of("\r\n\t ") != base.npos) return {};
   const auto scheme = base.find("://");

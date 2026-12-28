@@ -145,7 +145,7 @@ size_t append(char* data, size_t size, size_t count, void* to) {
 // identity, cookies or certificate exception, including on redirects.
 MovieTvResult<std::string> playlist(const MovieTvOrigin& origin, const std::string& path,
                                     MovieTvBrowse::Cancel cancel) {
-  std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), curl_easy_cleanup);
+  const auto curl = server_http::handle();
   if (!curl) return Error{Reason::Unreachable};
   std::string body;
   curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, append);

@@ -25,9 +25,10 @@ MovieTvResult<server_json::json> metadata(const MovieTvServer& server, const Mov
                                           const std::string& key, MovieTvBrowse::Cancel cancel);
 
 // The account gate covers this write and the following decision and start.
-std::optional<MovieTvError> selectAudio(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                        const std::string& part, const std::string& audio,
-                                        MovieTvBrowse::Cancel cancel);
+// Null leaves the account's current choice.
+std::optional<MovieTvError> selectTracks(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                         const std::string& part, const MovieTvTrack* audio,
+                                         const MovieTvTrack* subtitle, MovieTvBrowse::Cancel cancel);
 
 MovieTvResult<std::string> master(const MovieTvServer& server, const MovieTvOrigin& origin,
                                   const std::string& path, const std::vector<std::string>& headers,

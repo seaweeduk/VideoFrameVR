@@ -1571,6 +1571,7 @@ Strings germanStrings(const Strings& english) {
   s.movieTv.loading = "Lädt …";
   s.movieTv.noDirectPlay = "Die Originaldatei lässt sich nicht abspielen. Versuche eine andere Version, falls verfügbar.";
   s.movieTv.noVersions = "Auf dem Server ist keine Datei für diesen Titel verfügbar.";
+  s.movieTv.noDetails = "Der Server hat keine Dateidetails.";
   s.movieTv.multipleParts = "Anfang und Ende der einzelnen Teile dieses Titels sind unklar.";
   s.movieTv.playbackDenied = "Der Server erlaubt diesem Konto nicht, das Video abzuspielen.";
   s.movieTv.noTranscode = "Der Server kann das Video in dieser Qualität nicht umwandeln. Prüfe die Qualität in den Servereinstellungen.";

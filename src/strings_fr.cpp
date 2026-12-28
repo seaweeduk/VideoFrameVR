@@ -1571,6 +1571,7 @@ Strings frenchStrings(const Strings& english) {
   s.movieTv.loading = "Chargement …";
   s.movieTv.noDirectPlay = "Impossible de lire le fichier d’origine. Essayez une autre version si elle existe.";
   s.movieTv.noVersions = "Le serveur ne propose aucun fichier pour ce titre.";
+  s.movieTv.noDetails = "Le serveur n’a pas les détails du fichier.";
   s.movieTv.multipleParts = "Impossible de déterminer le début et la fin de chaque partie de ce titre.";
   s.movieTv.playbackDenied = "Le serveur n’autorise pas ce compte à lire cette vidéo.";
   s.movieTv.noTranscode = "Le serveur ne peut pas convertir cette vidéo à cette qualité. Vérifiez la qualité dans les réglages du serveur.";

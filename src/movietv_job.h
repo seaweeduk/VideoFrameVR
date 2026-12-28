@@ -4,6 +4,7 @@
 #pragma once
 
 #include "async.h"
+#include "server_http.h"
 
 #include <atomic>
 #include <memory>
@@ -18,6 +19,7 @@ class MovieTvJob {
   template <typename Work>
   explicit MovieTvJob(Work work) {
     answer_.start([cancel = cancel_, work = std::move(work)]() mutable {
+      const server_http::JobConnections connections;
       return work(*cancel);
     });
   }

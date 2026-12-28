@@ -134,8 +134,11 @@ MovieTvResult<MovieTvPage> Client::page(const MovieTvServer& server, const Movie
     if (!lib) return MovieTvError{Reason::InvalidAddress};
     if (lib->type == Library::Folders || lib->type == Library::Mixed) {
       if (!query.filters.empty() || !query.sort.empty()) return MovieTvError{Reason::InvalidAddress};
-      path = lib->type == Library::Folders ? folders(paths, home, query.id)
-                                          : listPath(api, paths, home, {Source::Folder, query.id});
+      if (lib->type == Library::Folders) path = folders(paths, home, query.id);
+      else if (api.folderViews) path = listPath(api, paths, home, {Source::Folder, query.id});
+      // Emby lists the folder a film is in, not the film. Ask for the titles alone, as its own app does.
+      else path = paths.items + "?Recursive=true&Fields=" + api.fields + "&ParentId=" + query.id +
+                  "&IncludeItemTypes=Movie,Series,Video&SortBy=SortName" + api.groupOverride;
       if (path.empty()) return page;
     } else {
       auto route = libraryPath(api, paths, lib->type, query, page);

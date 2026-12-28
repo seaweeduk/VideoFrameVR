@@ -1617,6 +1617,7 @@ constexpr Strings englishStrings() {
   s.movieTv.loading = "Loading …";
   s.movieTv.noDirectPlay = "Can't play the original file. Try another version if available.";
   s.movieTv.noVersions = "The server has no file for this title.";
+  s.movieTv.noDetails = "The server has no file details.";
   s.movieTv.multipleParts = "Can't determine where the parts of this title start and end.";
   s.movieTv.playbackDenied = "The server doesn't allow this account to play this video.";
   s.movieTv.noTranscode = "The server can't convert this video at that quality. Check the server's quality settings.";

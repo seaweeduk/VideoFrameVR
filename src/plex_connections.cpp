@@ -338,10 +338,10 @@ class Race {
 }  // namespace
 
 MovieTvResult<MovieTvClient::Candidates> typedServer(const MovieTvLogin::Token& login, const std::string& device) {
-  auto base = trimmed(login.address);
+  auto base = withoutWebClient(trimmed(login.address));
   const bool scheme = base.find("://") != base.npos;
   if (!scheme) base = "http://" + base;
-  const auto host = server_http::host(base.substr(0, base.find_first_of("?#")));
+  const auto host = server_http::host(base);
   if (withoutRoot(host) == "app.plex.tv") return Error{Reason::UseLink};
   while (!base.empty() && base.back() == '/') base.pop_back();
   auto parts = parse(base);

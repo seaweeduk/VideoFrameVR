@@ -221,5 +221,9 @@ class MovieTvClient {
   virtual PictureWorker pictureWorker() const { return {}; }
 };
 
+// A typed address without the page its web client opened there. Keeps a
+// server's own sub-path.
+std::string withoutWebClient(std::string address);
+
 const std::vector<const MovieTvClient*>& movieTvClients();
 const MovieTvClient* movieTvClient(const std::string& service);

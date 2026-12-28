@@ -150,7 +150,7 @@ without an account. **Pinned** lists the videos in folders you pin in
 ### Films and TV
 
 Add your server in **Settings → Media servers**. The minimum versions are
-Plex Media Server 1.43.6.11212, Jellyfin 12.4.0 and Emby Server 4.10.3.0.
+Plex Media Server 1.43.3.10861, Jellyfin 12.0.0 and Emby Server 4.9.5.0.
 
 Choose **Download** on a film or episode to watch it in **Offline**.
 Your progress syncs when you reconnect. Downloads need permission from

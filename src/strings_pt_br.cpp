@@ -1571,6 +1571,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.movieTv.loading = "Carregando …";
   s.movieTv.noDirectPlay = "Não é possível reproduzir o arquivo original. Se houver outra versão, tente reproduzi-la.";
   s.movieTv.noVersions = "O servidor não tem nenhum arquivo para este título.";
+  s.movieTv.noDetails = "O servidor não tem detalhes do arquivo.";
   s.movieTv.multipleParts = "Não foi possível identificar o início e o fim de cada parte deste título.";
   s.movieTv.playbackDenied = "O servidor não permite que esta conta reproduza o vídeo.";
   s.movieTv.noTranscode = "O servidor não consegue converter o vídeo nessa qualidade. Confira a qualidade nas configurações do servidor.";

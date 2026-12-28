@@ -73,8 +73,10 @@ MovieTvResult<Response> fetch(Candidate at, const std::string& host, const std::
   Response response{};
   std::string upload;
   // A picture worker keeps its connection, never this call's buffers or options.
-  std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(worker ? worker : curl_easy_init(),
-                                                          worker ? curl_easy_reset : curl_easy_cleanup);
+  // A DELETE is never repeated, so it doesn't share the job's.
+  const auto curl = worker ? server_http::Handle(worker, curl_easy_reset)
+                    : method == Method::Delete ? server_http::Handle(curl_easy_init(), curl_easy_cleanup)
+                                               : server_http::handle();
   if (cancel || !curl) return Error{Reason::Unreachable};
   if (method == Method::Post) {
     if (body) {

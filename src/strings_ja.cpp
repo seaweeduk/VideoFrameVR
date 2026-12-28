@@ -1571,6 +1571,7 @@ Strings japaneseStrings(const Strings& english) {
   s.movieTv.loading = "読み込み中…";
   s.movieTv.noDirectPlay = "元のファイルを再生できません。別のバージョンがあればお試しください。";
   s.movieTv.noVersions = "この作品のファイルがサーバーにありません。";
+  s.movieTv.noDetails = "サーバーにファイルの詳細がありません。";
   s.movieTv.multipleParts = "各パートの開始位置と終了位置を特定できません。";
   s.movieTv.playbackDenied = "このアカウントにはこの動画の再生権限がありません。";
   s.movieTv.noTranscode = "サーバーでこの画質に変換できません。サーバー設定で画質を確認してください。";

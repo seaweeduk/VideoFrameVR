@@ -196,7 +196,6 @@ bool progress(const json& row, MovieTvItem& item) {
 
 MovieTvPart part(const json& row) {
   MovieTvPart result;
-  result.selectedBurnOnly = true;
   result.id = id(row, "id");
   if (hasSdIndex(field(row, "indexes"))) result.previewIndex = "sd";
   const auto file = text(row, "file");

@@ -128,7 +128,7 @@ MovieTvResult<Ready> findAgain(MovieTvServer server, Clock::time_point& nextLook
   return moved;
 }
 
-// Only saved servers retry, and only after an unreachable response.
+// Only saved servers retry, and only after no reply or an unreadable one.
 // Dropping the entry cancels either the timer or the in-flight request.
 struct Reconnect {
   struct StableAfter { Clock::time_point at; };
@@ -941,7 +941,9 @@ struct MovieTvServers::Impl {
       MovieTvResult<Ready> result;
       if (!std::get<Probe>(attempt.state).take(result)) continue;
       auto& old = saved(i->first);
-      if (auto* failure = std::get_if<MovieTvError>(&result); failure && failure->reason == Reason::Unreachable) {
+      // A server that is still starting can answer before its details are ready.
+      if (auto* failure = std::get_if<MovieTvError>(&result);
+          failure && (failure->reason == Reason::Unreachable || failure->reason == Reason::InvalidReply)) {
         if (!std::holds_alternative<View::Away>(shown(old.id).connection)) {
           shown(old.id).connection = failed(*failure);
           ++view.revision;

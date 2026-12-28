@@ -46,6 +46,21 @@ Origin baseOrigin(const std::string& base);
 // The host for a certificate choice, or empty for an invalid address.
 std::string host(const std::string& base);
 
+// A reset handle, for one request at a time. All requests of a job get the
+// same one, so they share a connection. curl sends a request again if that
+// connection turns out to be closed: one that must never be repeated needs
+// a handle of its own.
+using Handle = std::unique_ptr<CURL, void (*)(CURL*)>;
+Handle handle();
+
+// Lives on a job's thread as long as the job, and closes its connections.
+class JobConnections {
+ public:
+  JobConnections();
+  ~JobConnections();
+  JobConnections(const JobConnections&) = delete;
+};
+
 // Blocks. Give a fresh or reset handle with method, body, timeouts and output
 // set up. Only redirects within the candidate's scheme, host and effective
 // port are followed. Try the next address only on lookup or connect failure

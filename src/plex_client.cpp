@@ -47,7 +47,7 @@ using server_json::json;
 using server_json::member;
 using server_json::text;
 
-constexpr char kMinimum[] = "1.43.6.11212";
+constexpr char kMinimum[] = "1.43.3.10861";
 constexpr char kResources[] = "/api/v2/resources?includeHttps=1&includeRelay=1&includeIPv6=1";
 
 bool serverVersion(const std::string& version) {
@@ -104,7 +104,10 @@ class Requests {
 
   MovieTvResult<std::string> fetch(const std::string& path, Method method = Method::Get,
                                    long timeoutMs = kTimeoutMs) {
-    if (!curl_) curl_.reset(curl_easy_init());
+    // An operation that starts with anything but a plain read doesn't share
+    // the job's connection.
+    if (!curl_) curl_ = method == Method::Get || method == Method::Title
+        ? server_http::handle() : server_http::Handle(curl_easy_init(), curl_easy_cleanup);
     return fetchOn(curl_.get(), path, method, timeoutMs);
   }
 
@@ -195,7 +198,7 @@ class Requests {
   bool typed_ = false;  // Only a manual entry may show the host for a certificate exception.
   bool cloud_ = false;  // The account credential never follows a redirect, even within plex.tv.
   std::vector<server_http::Candidate> at_;
-  std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl_{nullptr, curl_easy_cleanup};
+  server_http::Handle curl_{nullptr, curl_easy_cleanup};
 };
 
 bool fullViewer(const json& viewer) {
@@ -905,15 +908,19 @@ MovieTvResult<server_json::json> plex::metadata(const MovieTvServer& server, con
                        Requests::Method::Title);
 }
 
-std::optional<MovieTvError> plex::selectAudio(const MovieTvServer& server, const MovieTvOrigin& origin,
-                                              const std::string& part, const std::string& audio, Cancel cancel) {
-  if (!validId(part) || !validId(audio)) return Error{Reason::TrackUnavailable};
+std::optional<MovieTvError> plex::selectTracks(const MovieTvServer& server, const MovieTvOrigin& origin,
+                                               const std::string& part, const MovieTvTrack* audio,
+                                               const MovieTvTrack* subtitle, Cancel cancel) {
+  if (!validId(part) || (audio && !validId(audio->id)) || (subtitle && !validId(subtitle->id)))
+    return Error{Reason::TrackUnavailable};
   if (cancel) return Error{Reason::Unreachable};
   // Once issued, wait for the bounded PUT to settle under the account gate.
   // Aborting its socket doesn't cancel a write already in the server's queue.
   const std::atomic<bool> finish{false};
-  return write(server, origin, "/library/parts/" + part + "?allParts=0&audioStreamID=" + audio,
-               Requests::Method::Put, finish);
+  auto path = "/library/parts/" + part + "?allParts=0";
+  if (audio) path += "&audioStreamID=" + audio->id;
+  if (subtitle) path += "&subtitleStreamID=" + subtitle->id;
+  return write(server, origin, path, Requests::Method::Put, finish);
 }
 
 MovieTvResult<std::string> plex::master(const MovieTvServer& server, const MovieTvOrigin& origin,

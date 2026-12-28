@@ -24,7 +24,7 @@ const mediabrowser::Http request{[](const MovieTvCredentials& c) {
 
 std::optional<MovieTvError> identify(MovieTvServer& server, MovieTvBrowse::Cancel cancel) {
   // Other servers can also answer the public route under /emby.
-  return mediabrowser::identify(request, server, cancel, "4.10.3.0", [](const json& info) {
+  return mediabrowser::identify(request, server, cancel, "4.9.5.0", [](const json& info) {
     return !info.contains("StartupWizardCompleted");
   });
 }

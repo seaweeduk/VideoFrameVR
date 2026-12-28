@@ -60,6 +60,7 @@ bool redirects(long status) {
 }
 
 constexpr int kMaxRedirects = 5;
+thread_local CURL* jobHandle = nullptr;
 
 bool allowed(const std::string& url, const std::string& target, bool legacy) {
   const Origin from = origin(url, legacy), to = origin(target, legacy);
@@ -174,6 +175,17 @@ Reply tryAddress(CURL* curl, const Candidate& at, const Request& request, bool& 
 }
 
 }  // namespace
+
+Handle handle() {
+  return jobHandle ? Handle(jobHandle, curl_easy_reset) : Handle(curl_easy_init(), curl_easy_cleanup);
+}
+
+JobConnections::JobConnections() { jobHandle = curl_easy_init(); }
+
+JobConnections::~JobConnections() {
+  curl_easy_cleanup(jobHandle);
+  jobHandle = nullptr;
+}
 
 std::string host(const std::string& base) {
   return baseOrigin(base).host;

@@ -1569,6 +1569,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.movieTv.loading = "正在加载…";
   s.movieTv.noDirectPlay = "无法播放原始文件。如果有其他版本，可以换一个试试。";
   s.movieTv.noVersions = "服务器上没有此影片的文件。";
+  s.movieTv.noDetails = "服务器上没有文件详情。";
   s.movieTv.multipleParts = "无法确定此影片各部分的起止时间。";
   s.movieTv.playbackDenied = "服务器不允许此账号播放该视频。";
   s.movieTv.noTranscode = "服务器无法将视频转为此画质。请检查服务器设置中的画质选项。";

@@ -1571,6 +1571,7 @@ Strings spanishStrings(const Strings& english) {
   s.movieTv.loading = "Cargando …";
   s.movieTv.noDirectPlay = "No se puede reproducir el archivo original. Prueba otra versión si la hay.";
   s.movieTv.noVersions = "El servidor no tiene ningún archivo para este título.";
+  s.movieTv.noDetails = "El servidor no tiene detalles del archivo.";
   s.movieTv.multipleParts = "No se puede determinar dónde empieza y termina cada parte de este título.";
   s.movieTv.playbackDenied = "El servidor no permite que esta cuenta reproduzca el vídeo.";
   s.movieTv.noTranscode = "El servidor no puede convertir el vídeo a esa calidad. Revisa la calidad en los ajustes del servidor.";
