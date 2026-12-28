@@ -38,6 +38,8 @@ All of it works around the Frame's `iris_driver` or fits the decoder to this app
   there the last buffer alone is the end. A failed allocation is reported as
   such. A session that failed keeps returning its error, so the caller can decode
   in software instead of taking it for the end of the stream.
+- **Decoding only.** What only FFmpeg's V4L2 encoders called is left out. The Frame
+  build turns those encoders off.
 - **Compressed capture.** `capture_ubwc` asks for Qualcomm's compressed layouts,
   Q08C for 8-bit and Q10C for 10-bit HEVC and AV1, and describes them as NV12
   or P010 with the Qualcomm DRM modifier. 10-bit always uses Q10C. Linear

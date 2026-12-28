@@ -291,42 +291,6 @@ error:
  *                  V4L2 M2M Interface
  *
  ******************************************************************************/
-int ff_v4l2_m2m_codec_reinit(V4L2m2mContext *s)
-{
-    void *log_ctx = s->avctx;
-    int ret;
-
-    av_log(log_ctx, AV_LOG_DEBUG, "reinit context\n");
-
-    /* 1. streamoff */
-    ret = ff_v4l2_context_set_status(&s->capture, VIDIOC_STREAMOFF);
-    if (ret)
-        av_log(log_ctx, AV_LOG_ERROR, "capture VIDIOC_STREAMOFF\n");
-
-    /* 2. unmap the capture buffers (v4l2 and ffmpeg):
-     */
-    ff_v4l2_context_release(&s->capture);
-
-    /* 3. get the new capture format */
-    ret = ff_v4l2_context_get_format(&s->capture, 0);
-    if (ret) {
-        av_log(log_ctx, AV_LOG_ERROR, "query the new capture format\n");
-        return ret;
-    }
-
-    /* 4. set the capture format */
-    ret = ff_v4l2_context_set_format(&s->capture);
-    if (ret) {
-        av_log(log_ctx, AV_LOG_ERROR, "setting capture format\n");
-        return ret;
-    }
-
-    /* 5. complete reinit */
-    s->draining = 0;
-
-    return 0;
-}
-
 static void v4l2_m2m_destroy_context(void *opaque, uint8_t *context)
 {
     V4L2m2mContext *s = (V4L2m2mContext*)context;

@@ -105,17 +105,12 @@
 #include <signal.h>
 #include <unistd.h>
 
-#include <algorithm>
-#include <array>
 #include <chrono>
-#include <cmath>
 #include <condition_variable>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <functional>
-#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -123,7 +118,6 @@
 #include <system_error>
 #include <utility>
 #include <thread>
-#include <unordered_map>
 #include <vector>
 
 namespace {

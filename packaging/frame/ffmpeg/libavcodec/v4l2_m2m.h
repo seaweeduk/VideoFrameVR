@@ -230,26 +230,6 @@ int ff_v4l2_m2m_codec_init(V4L2m2mPriv *priv);
 int ff_v4l2_m2m_codec_end(V4L2m2mPriv *priv);
 
 /**
- * Reinitializes the V4L2m2mContext when the driver cannot continue processing
- * with the capture parameters.
- *
- * @param[in] ctx The V4L2m2mContext instantiated by the encoder/decoder.
- *
- * @returns 0 in case of success, negative number otherwise
- */
-int ff_v4l2_m2m_codec_reinit(V4L2m2mContext *ctx);
-
-/**
- * Reinitializes the V4L2m2mContext when the driver cannot continue processing
- * with the  any of the current V4L2Contexts (ie, changes in output and capture).
- *
- * @param[in] ctx The V4L2m2mContext instantiated by the encoder/decoder.
- *
- * @returns 0 in case of success, negative number otherwise
- */
-int ff_v4l2_m2m_codec_full_reinit(V4L2m2mContext *ctx);
-
-/**
  * Exported for callers that decode on one thread and return frames on
  * another: while interrupted, a V4L2 decoder that has no capture buffer
  * left (all of them held as decoded frames) returns AVERROR(EAGAIN) from

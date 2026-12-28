@@ -96,30 +96,6 @@ xlat_pts_pkt_in(AVCodecContext *const avctx, xlat_track_t *const x, const AVPack
     return track_pts;
 }
 
-static int64_t
-xlat_pts_frame_in(AVCodecContext *const avctx, xlat_track_t *const x, const AVFrame *const frame)
-{
-    int64_t track_pts;
-
-    // Avoid 0
-    if (++x->track_no == 0)
-        x->track_no = 1;
-
-    track_pts = track_to_pts(avctx, x->track_no);
-
-    av_log(avctx, AV_LOG_TRACE, "In frame PTS=%" PRId64 ", track=%" PRId64 ", n=%u\n", frame->pts, track_pts, x->track_no);
-    x->track_els[x->track_no  % FF_V4L2_M2M_TRACK_SIZE] = (V4L2m2mTrackEl){
-        .discard          = 0,
-        .pending          = 1,
-        .pts              = frame->pts,
-        .dts              = AV_NOPTS_VALUE,
-        .duration         = frame->duration,
-        .track_pts        = track_pts
-    };
-    return track_pts;
-}
-
-
 // Returns -1 if we should discard the frame
 static int
 xlat_pts_frame_out(AVCodecContext *const avctx,
@@ -161,42 +137,6 @@ xlat_pts_frame_out(AVCodecContext *const avctx,
            frame->pts, frame->best_effort_timestamp, frame->pkt_dts, t->track_pts, n);
     return 0;
 }
-
-// Returns -1 if we should discard the frame
-static int
-xlat_pts_pkt_out(AVCodecContext *const avctx,
-             xlat_track_t * const x,
-             AVPacket *const pkt)
-{
-    unsigned int n = pts_to_track(avctx, pkt->pts) % FF_V4L2_M2M_TRACK_SIZE;
-    V4L2m2mTrackEl *const t = x->track_els + n;
-    if (pkt->pts == AV_NOPTS_VALUE || pkt->pts != t->track_pts)
-    {
-        av_log(avctx, pkt->pts == AV_NOPTS_VALUE ? AV_LOG_DEBUG : AV_LOG_WARNING,
-               "Pkt tracking failure: pts=%" PRId64 ", track[%d]=%" PRId64 "\n", pkt->pts, n, t->track_pts);
-        pkt->pts                = AV_NOPTS_VALUE;
-    }
-    else if (!t->discard)
-    {
-        pkt->pts                = t->pending ? t->pts : AV_NOPTS_VALUE;
-
-        if (pkt->pts != AV_NOPTS_VALUE)
-            x->last_pts = pkt->pts;
-        t->pending = 0;
-    }
-    else
-    {
-        av_log(avctx, AV_LOG_DEBUG, "Discard packet (flushed): pts=%" PRId64 ", track[%d]=%" PRId64 "\n", pkt->pts, n, t->track_pts);
-        return -1;
-    }
-
-    // * Would like something much better than this...xlat(offset + out_count)?
-    pkt->dts = pkt->pts;
-    av_log(avctx, AV_LOG_TRACE, "Out pkt PTS=%" PRId64 ", track=%"PRId64", n=%d\n",
-           pkt->pts, t->track_pts, n);
-    return 0;
-}
-
 
 static inline V4L2m2mContext *ctx_to_m2mctx(const V4L2Context *ctx)
 {
@@ -405,26 +345,6 @@ static int v4l2_stop_decode(V4L2Context *ctx)
     ret = ioctl(ctx_to_m2mctx(ctx)->fd, VIDIOC_DECODER_CMD, &cmd);
     if (ret) {
         /* DECODER_CMD is optional */
-        if (errno == ENOTTY)
-            return ff_v4l2_context_set_status(ctx, VIDIOC_STREAMOFF);
-        else
-            return AVERROR(errno);
-    }
-
-    return 0;
-}
-
-static int v4l2_stop_encode(V4L2Context *ctx)
-{
-    struct v4l2_encoder_cmd cmd = {
-        .cmd = V4L2_ENC_CMD_STOP,
-        .flags = 0,
-    };
-    int ret;
-
-    ret = ioctl(ctx_to_m2mctx(ctx)->fd, VIDIOC_ENCODER_CMD, &cmd);
-    if (ret) {
-        /* ENCODER_CMD is optional */
         if (errno == ENOTTY)
             return ff_v4l2_context_set_status(ctx, VIDIOC_STREAMOFF);
         else
@@ -1089,35 +1009,6 @@ int ff_v4l2_context_set_status(V4L2Context* ctx, uint32_t cmd)
     return AVERROR_BUG;
 }
 
-int ff_v4l2_context_enqueue_frame(V4L2Context* ctx, const AVFrame* frame)
-{
-    V4L2m2mContext *const s = ctx_to_m2mctx(ctx);
-    AVCodecContext *const avctx = s->avctx;
-    int64_t track_ts;
-    V4L2Buffer* avbuf;
-    int ret;
-
-    if (!frame) {
-        ret = v4l2_stop_encode(ctx);
-        if (ret)
-            av_log(avctx, AV_LOG_ERROR, "%s stop_encode\n", ctx->name);
-        s->draining= 1;
-        return 0;
-    }
-
-    avbuf = v4l2_getfree_v4l2buf(ctx);
-    if (!avbuf)
-        return AVERROR(EAGAIN);
-
-    track_ts = xlat_pts_frame_in(avctx, &s->xlat, frame);
-
-    ret = ff_v4l2_buffer_avframe_to_buf(frame, avbuf, track_ts);
-    if (ret)
-        return ret;
-
-    return ff_v4l2_buffer_enqueue(avbuf);
-}
-
 int ff_v4l2_context_enqueue_packet(V4L2Context* ctx, const AVPacket* pkt,
                                    const void * extdata, size_t extlen)
 {
@@ -1179,23 +1070,6 @@ int ff_v4l2_context_dequeue_frame(V4L2Context* ctx, AVFrame* frame, int timeout)
     } while (1);
 
    return 0;
-}
-
-int ff_v4l2_context_dequeue_packet(V4L2Context* ctx, AVPacket* pkt, int timeout)
-{
-    V4L2m2mContext *s = ctx_to_m2mctx(ctx);
-    AVCodecContext *const avctx = s->avctx;
-    V4L2Buffer *avbuf;
-    int rv;
-
-    do {
-        if ((rv = get_qbuf(ctx, &avbuf, timeout)) != 0)
-            return rv == AVERROR(ENOSPC) ? AVERROR(EAGAIN) : rv;  // Caller not currently expecting ENOSPC
-        if ((rv = ff_v4l2_buffer_buf_to_avpkt(pkt, avbuf)) != 0)
-            return rv;
-    } while (xlat_pts_pkt_out(avctx, &s->xlat, pkt) != 0);
-
-    return 0;
 }
 
 // Return 0 terminated list of drm fourcc video formats for this context

@@ -10,7 +10,6 @@
 #include "thumbnailer.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <ctime>
 

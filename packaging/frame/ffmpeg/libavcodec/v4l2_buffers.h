@@ -102,41 +102,9 @@ typedef struct V4L2Buffer {
  */
 int ff_v4l2_buffer_buf_to_avframe(AVFrame *frame, V4L2Buffer *buf);
 
-/**
- * Extracts the data from a V4L2Buffer to an AVPacket
- *
- * @param[in] pkt The AVPacket to push the information to
- * @param[in] buf The V4L2Buffer to get the information from
- *
- * @returns 0 in case of success, AVERROR(EINVAL) if the number of planes is incorrect,
- * AVERROR(ENOMEM) if the AVBufferRef can't be created.
- *
- */
-int ff_v4l2_buffer_buf_to_avpkt(AVPacket *pkt, V4L2Buffer *buf);
-
-/**
- * Extracts the data from an AVPacket to a V4L2Buffer
- *
- * @param[in]  frame AVPacket to get the data from
- * @param[in]  avbuf V4L2Bfuffer to push the information to
- *
- * @returns 0 in case of success, a negative AVERROR code otherwise
- */
-int ff_v4l2_buffer_avpkt_to_buf(const AVPacket *pkt, V4L2Buffer *out);
-
 int ff_v4l2_buffer_avpkt_to_buf_ext(const AVPacket * const pkt, V4L2Buffer * const out,
                                     const void *extdata, size_t extlen,
                                     const int64_t timestamp);
-
-/**
- * Extracts the data from an AVFrame to a V4L2Buffer
- *
- * @param[in]  frame AVFrame to get the data from
- * @param[in]  avbuf V4L2Bfuffer to push the information to
- *
- * @returns 0 in case of success, a negative AVERROR code otherwise
- */
-int ff_v4l2_buffer_avframe_to_buf(const AVFrame *frame, V4L2Buffer *out, const int64_t track_ts);
 
 /**
  * Initializes a V4L2Buffer

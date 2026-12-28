@@ -993,45 +993,11 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
     // If we got a frame this time ask for a pkt next time
     s->req_pkt = (dst_rv == 0) ? s->req_pkt + 1 : 0;
 
-#if 0
-    if (dst_rv == 0)
-    {
-        static int z = 0;
-        if (++z > 50) {
-            av_log(avctx, AV_LOG_ERROR, "Streamoff and die?\n");
-            ff_v4l2_context_set_status(&s->capture, VIDIOC_STREAMOFF);
-            return -1;
-        }
-    }
-#endif
-
     return dst_rv == 0 ? 0 :
         src_rv < 0 ? src_rv :
         dst_rv < 0 ? dst_rv :
             AVERROR(EAGAIN);
 }
-
-#if 0
-#include <time.h>
-static int64_t us_time(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
-}
-
-static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
-{
-    int ret;
-    const int64_t now = us_time();
-    int64_t done;
-    av_log(avctx, AV_LOG_TRACE, "<<< %s\n", __func__);
-    ret = v4l2_receive_frame2(avctx, frame);
-    done = us_time();
-    av_log(avctx, AV_LOG_TRACE, ">>> %s: rx time=%" PRId64 ", rv=%d\n", __func__, done - now, ret);
-    return ret;
-}
-#endif
 
 static uint32_t
 avprofile_to_v4l2(const enum AVCodecID codec_id, const int avprofile)

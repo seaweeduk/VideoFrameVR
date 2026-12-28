@@ -210,16 +210,6 @@ void ff_v4l2_context_release(V4L2Context* ctx);
 int ff_v4l2_context_set_status(V4L2Context* ctx, uint32_t cmd);
 
 /**
- * Dequeues a buffer from a V4L2Context to an AVPacket.
- *
- * The pkt must be non NULL.
- * @param[in] ctx The V4L2Context to dequeue from.
- * @param[inout] pkt The AVPacket to dequeue to.
- * @return 0 in case of success, AVERROR(EAGAIN) if no buffer was ready, another negative error in case of error.
- */
-int ff_v4l2_context_dequeue_packet(V4L2Context* ctx, AVPacket* pkt, int timeout);
-
-/**
  * Dequeues a buffer from a V4L2Context to an AVFrame.
  *
  * The frame must be non NULL.
@@ -246,17 +236,6 @@ int ff_v4l2_context_dequeue_frame(V4L2Context* ctx, AVFrame* f, int timeout);
 int ff_v4l2_context_enqueue_packet(V4L2Context* ctx, const AVPacket* pkt, const void * ext_data, size_t ext_size);
 
 /**
- * Enqueues a buffer to a V4L2Context from an AVFrame
- *
- * The frame must be non NULL.
- *
- * @param[in] ctx The V4L2Context to enqueue to.
- * @param[in] f A pointer to an AVFrame to enqueue.
- * @return 0 in case of success, a negative error otherwise.
- */
-int ff_v4l2_context_enqueue_frame(V4L2Context* ctx, const AVFrame* f);
-
-/**
  * Dequeue all buffers on this queue
  *
  * Used to recycle output buffers
@@ -268,16 +247,5 @@ int ff_v4l2_context_enqueue_frame(V4L2Context* ctx, const AVFrame* f);
  *         of the first dequeue operation, 0 otherwise.
  */
 int ff_v4l2_dq_all(V4L2Context *const ctx, int timeout1);
-
-/**
- * Returns the number of buffers currently queued
- *
- * @param[in] ctx The V4L2Context to evaluate
- */
-static inline int
-ff_v4l2_context_q_count(const V4L2Context* const ctx)
-{
-    return atomic_load(&ctx->q_count);
-}
 
 #endif // AVCODEC_V4L2_CONTEXT_H
