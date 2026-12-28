@@ -57,6 +57,10 @@ bool dotName(const std::string& name);
 // "._name", what macOS keeps beside a file on other systems' drives: never listed.
 bool macSidecar(const std::string& name);
 
+// A local folder's path with every link in it followed; empty where that is
+// the same path, or it can't be told. Asks the file system: workers only.
+std::string withoutLinks(const std::string& folder);
+
 // Whether a name (from a drive or a server: any bytes) is valid UTF-8.
 bool validUtf8(const std::string& s);
 // Browser names: Stash's case folding, but invalid UTF-8 keeps its bytes.

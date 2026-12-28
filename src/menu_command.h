@@ -125,10 +125,15 @@ struct MenuCommand {
               // ControllerType, path: GestureMap::listLine()).
               AddGesture, ChangeGesture, RemoveGesture, RestoreGestures,
               ToggleMenu,  // open or close the menu
-              // The app lock (app_lock.h): Settings' steps to set, change or
-              // remove the PIN, begun, or left; the digits typed on the
-              // PIN's page (path, as typed: leading zeros count).
+              // The app lock (app_lock.h): Settings' steps to set or change
+              // the PIN, begun, or left; the PIN removed; the digits typed on
+              // the PIN's page (path, as typed: leading zeros count).
               SetPin, ChangePin, RemovePin, CancelPin, EnterPin,
+              // ... the PIN asked for to open the App lock page; sources
+              // chosen there (value 1) or not any more (0), as settings.conf
+              // keeps them, one per line in path (empty: the whole app); the
+              // PIN asked for to show them, and hidden again.
+              ManageLock, ChooseSources, UnlockSources, LockSources,
               SetPaused,   // value 1 paused, 0 playing
               OpenFileAt,  // OpenFile, starting at `value` seconds
               FrameStep,   // the paused video a frame back (value -1) or forward (1)

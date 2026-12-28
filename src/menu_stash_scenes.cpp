@@ -305,6 +305,7 @@ MenuCommand StashPages::play(Impl& m, const std::vector<int>& scenes, const std:
   if (!c) return {};
   m.played_.list.clear();
   for (const int i : scenes) m.played_.list.push_back(stashSceneLocation(c->scenes()[i], m.offline_));
+  m.dropHiddenPlayed();
   if (m.played_.list.empty()) return {};
   m.played_.at = path;
   if (shuffled) {

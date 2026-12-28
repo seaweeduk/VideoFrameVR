@@ -144,9 +144,9 @@ SETTING(std::string, chatPlace, "chat_place", "", Text{})
 SETTING(int, chatTextSize, "chat_text_size", 100, Clamped{kChatTextSize})
 SETTING_LINES(sponsorBlockLines)
 // The app lock's PIN (app_lock.h): a salt and the SHA-256 of it and the
-// digits (empty: none), and the wrong PINs in a row.
+// digits (empty: none), the wrong PINs in a row, and what it hides.
 SETTING(std::string, appLockPin, "app_lock_pin", "", Text{})
-SETTING_LINES(appLockWrongTriesLine)
+SETTING_LINES(appLockLines)
 // mpv's, for all videos: the last one set
 SETTING(int, volume, "volume", 100, Clamped{kVolume})
 SETTING_LINES(maxVolumeLine)

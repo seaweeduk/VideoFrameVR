@@ -173,8 +173,10 @@ bool FrameLoop::poll() {
   // What the remotes are told, before their commands run.
   const PlaybackStatus told = session.status();
   const bool refuse = menu.setupRunning() || appLock.locked();
-  deoRemote.update({settings.remoteControl, told, refuse, stash ? stash->catalog().get() : nullptr}, inbox);
-  relay.update({settings.relay, told, session.title(), refuse, player.decodes(),
+  deoRemote.update({settings.remoteControl, told, refuse,
+                    stash && !appLock.hides("stash") ? stash->catalog().get() : nullptr}, inbox);
+  // Hidden by the app lock, Relay is as if it were off.
+  relay.update({settings.relay && !appLock.hides("relay"), told, session.title(), refuse, player.decodes(),
                 panel.open && menu.relaySettingsShown(), panel.open && menu.relayShown(),
                 menu.setupRunning() && !appLock.locked(), settings.sponsorBlock.enabled, settings.streamHeight,
                 panel.open && !told.loading, settings.relayUpdates == RelayUpdates::Automatic}, inbox);
@@ -182,7 +184,8 @@ bool FrameLoop::poll() {
                      settings.controls.gives(paired.shownType(settings), Job::ChatPeek), chatPeeking,
                      !refuse && xr.isVisible() && !player.asleep() && xr.userPresence() != Presence::TakenOff});
   // Pairing needed again: said once, unless Settings shows it.
-  if (std::string said = relay.takeSaid(); !said.empty() && !refuse && !(panel.open && menu.settingsShown()))
+  if (std::string said = relay.takeSaid(); !said.empty() && !refuse && !appLock.hides("relay") &&
+      !(panel.open && menu.settingsShown()))
     say(std::move(said));
   control.update(inbox, {session, player, panel.open, appLock.locked()});
   for (MenuCommand c; inbox.take(c);) execute(c);
@@ -193,7 +196,9 @@ bool FrameLoop::poll() {
   // among them.
   session.pollRecord(library.poll());
   movieTv.update();
-  if (auto error = movieTv.takeError()) say(movieTvErrorText(*error));
+  // A detail can be the address of a server that is hidden.
+  if (auto error = movieTv.takeError(); error && (error->detail.empty() || !appLock.hiding()))
+    say(movieTvErrorText(*error));
   if (auto result = movieTv.takeOpen(appLock.locked() || menu.setupRunning())) {
     if (const auto* error = std::get_if<MovieTvError>(&*result)) {
       say(movieTvErrorText(*error));
@@ -204,6 +209,9 @@ bool FrameLoop::poll() {
     }
   }
   if (stash) stash->poll();
+  // Stash's generated previews and transcodes are no videos of the pinned
+  // folders, also while the menu has no Stash (the app lock).
+  libraryIndex.setStash(stash ? stash->catalog() : nullptr);
   session.poll(appLock.locked());
 
   deletion.poll();
@@ -221,6 +229,9 @@ bool FrameLoop::poll() {
   if (RemovableDrives::Change change; drives.poll(change)) {
     menu.drivesChanged(change.removed);
     offline.drivesChanged();
+    change.added.erase(std::remove_if(change.added.begin(), change.added.end(),
+                                      [this](const auto& drive) { return appLock.hides(drive.mountPoint); }),
+                       change.added.end());
     notices.drivesChanged(change, menu.setupRunning(), glfwGetTime());
   }
   const PlaybackStatus status = session.status();
@@ -232,7 +243,7 @@ bool FrameLoop::poll() {
   offline.setPlaying(status.playing || (status.video && (status.loading || status.seeking) && !player.asleep()));
   thumbnailer.setPlaying(status.video && !status.paused);
   std::vector<Offline::Download> downloaded;
-  offline.poll(downloaded);
+  if (offline.poll(downloaded)) appLock.hideDownloads();
   // Stash is asked whether it answers while a scene may play from its stream.
   offline.watchStash(stash && stash->catalog() &&
                      (stash->catalog()->stats().streamed > 0 || !offline.downServers().empty()));

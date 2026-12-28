@@ -1923,8 +1923,9 @@ constexpr Strings englishStrings() {
   s.relay.noLists = "%s has no lists to show.";
   s.relay.more = "More";
   s.appLock.group = "App lock";
-  s.appLock.hint = "Asks for a PIN when the app starts and after the headset has been off for a minute. It doesn't hide the files themselves.";
+  s.appLock.hint = "Locks the whole app, or only what you choose.";
   s.appLock.set = "Set a PIN";
+  s.appLock.manage = "Choose what to lock";
   s.appLock.change = "Change PIN";
   s.appLock.remove = "Remove PIN";
   s.appLock.enter = "Enter your PIN";
@@ -1934,6 +1935,10 @@ constexpr Strings englishStrings() {
   s.appLock.wrong = "Wrong PIN";
   s.appLock.mismatch = "The PINs don't match";
   s.appLock.wait = "Try again in %s";
+  s.appLock.whole = "Whole app";
+  s.appLock.only = "Or only these, hidden when you press the padlock or quit";
+  s.appLock.show = "Unlock";
+  s.appLock.hide = "Lock";
   s.jobs.nothing = "Nothing";
   s.jobs.back = "Back %s";
   s.jobs.forward = "Forward %s";

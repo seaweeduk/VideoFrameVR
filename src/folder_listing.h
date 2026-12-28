@@ -36,6 +36,7 @@ class FolderListing {
     // Shown only with Settings::showHiddenItems: a hidden file or share
     // (dotName(), remote::Entry::hidden).
     bool hidden = false;
+    std::string target;  // the folder a link to one leads to
   };
 
   // Reads `dir`, falling back to its nearest existing parent if missing.
@@ -56,6 +57,8 @@ class FolderListing {
   bool unavailable() const;
   remote::Status status() const;
   const std::string& directory() const { return directory_; }
+  // Its path without links, where it has another.
+  const std::string& target() const { return target_; }
   const std::vector<Entry>& entries() const { return entries_; }
   // Puts the entries in this order: entries()[order[i]] becomes the i-th.
   // Until the next poll() that brings entries.
@@ -73,7 +76,7 @@ class FolderListing {
   // Complete: those came too, or nothing was read yet.
   enum class Stage { Reading, TimedOut, Listed, Complete };
   Stage stage_ = Stage::Complete;
-  std::string directory_;
+  std::string directory_, target_;
   std::vector<Entry> entries_;
   std::shared_ptr<Pending> pending_;  // the background read, until Complete
   // What the read found, once Listed.

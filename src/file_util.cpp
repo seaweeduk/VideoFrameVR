@@ -149,6 +149,13 @@ bool dotName(const std::string& name) { return !name.empty() && name[0] == '.'; 
 
 bool macSidecar(const std::string& name) { return name.compare(0, 2, "._") == 0; }
 
+std::string withoutLinks(const std::string& folder) {
+  std::error_code ec;
+  if (folder.empty() || folder[0] != '/') return {};
+  std::string real = fs::canonical(folder, ec).string();
+  return ec || real == folder ? std::string() : real;
+}
+
 bool validUtf8(const std::string& s) {
   return g_utf8_validate(s.data(), static_cast<gssize>(s.size()), nullptr);
 }

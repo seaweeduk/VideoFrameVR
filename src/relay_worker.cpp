@@ -1161,7 +1161,7 @@ void Worker::takeAsked(Clock::time_point now) {
   std::optional<RelayLink::Shared::Entry> entry;
   std::optional<std::string> forget, chosen, tryAgain, prefer;
   std::optional<RelayLink::Shared::Sharing> sharing;
-  bool retrySave, setup, commit;
+  bool retrySave, forgetSearches, setup, commit;
   LocalAction local;
   std::optional<RelayInstall::Request> install;
   {
@@ -1182,6 +1182,7 @@ void Worker::takeAsked(Clock::time_point now) {
     prefer = std::exchange(s_.prefer, std::nullopt);
     sharing = std::exchange(s_.sharing, std::nullopt);
     retrySave = std::exchange(s_.retrySave, false);
+    forgetSearches = std::exchange(s_.forgetSearches, false);
     local = std::exchange(s_.localAction, LocalAction::None);
     install = std::exchange(s_.install, std::nullopt);
   }
@@ -1206,6 +1207,10 @@ void Worker::takeAsked(Clock::time_point now) {
     if (prefer) store_.prefer(*prefer);
     if (retrySave) store_.retrySave();
     publish(status_.link, status_.name);
+  }
+  if (forgetSearches) {
+    pages_.forgetSearches();
+    publishLists();
   }
   if (sharing && (!sharing->allow || (!chosen && !forget && local != LocalAction::Choose))) setSharing(*sharing);
   if (forget && store_.pairing(*forget)) {

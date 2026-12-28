@@ -1891,8 +1891,9 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.relay.noLists = "O %s não tem listas para mostrar.";
   s.relay.more = "Mais";
   s.appLock.group = "Bloqueio do app";
-  s.appLock.hint = "Pede um PIN ao abrir o app e depois que o headset fica um minuto fora da cabeça. Não esconde os arquivos em si.";
+  s.appLock.hint = "Bloqueia o app inteiro ou só o que você escolher.";
   s.appLock.set = "Definir um PIN";
+  s.appLock.manage = "Escolher o que bloquear";
   s.appLock.change = "Alterar o PIN";
   s.appLock.remove = "Remover o PIN";
   s.appLock.enter = "Digite seu PIN";
@@ -1902,6 +1903,10 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.appLock.wrong = "PIN incorreto";
   s.appLock.mismatch = "Os PINs não coincidem";
   s.appLock.wait = "Tente de novo em %s";
+  s.appLock.whole = "O app inteiro";
+  s.appLock.only = "Ou só estes, ocultados quando você pressiona o cadeado ou sai do app";
+  s.appLock.show = "Desbloquear";
+  s.appLock.hide = "Bloquear";
   s.jobs.nothing = "Nada";
   s.jobs.back = "Voltar %s";
   s.jobs.forward = "Avançar %s";

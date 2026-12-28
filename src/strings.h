@@ -1866,8 +1866,9 @@ struct RelayStrings {
 // The app lock (app_lock.h): Settings' group and its row, and the PIN's page.
 struct AppLockStrings {
   const char* group;  // also the PIN's page's title
-  const char* hint;   // what it does, and that it doesn't hide the files
+  const char* hint;   // what it locks
   const char* set;
+  const char* manage;  // with a PIN set: opens its page
   const char* change;
   const char* remove;
   // What the page asks for.
@@ -1879,6 +1880,11 @@ struct AppLockStrings {
   const char* wrong;
   const char* mismatch;
   const char* wait;  // printf: the time left ("0:30")
+  // Its page: all of the app, or the sources below; and the padlock.
+  const char* whole;
+  const char* only;  // also what hides them
+  const char* show;
+  const char* hide;
 };
 
 struct SubtitleSearchStrings {

@@ -44,6 +44,7 @@ enum class ListLook {
   Breadcrumb,
   GroupTitle,
   Creator,     // a card's channel, with its picture and note
+  LockSource,  // the App lock page's tiles (menu_app_lock.cpp)
   Opening,     // over a card's picture while its video is looked up: dimmed, "Opening …" on it (or why it
                // can't be played, under a warning icon)
 };

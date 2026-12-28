@@ -110,6 +110,9 @@ class Offline {
     std::weak_ptr<Shared> shared_;
   };
   Movies movies() const;
+  // The downloads the app lock hides (their ids): Movies offers none of them to play, so that
+  // an open or the next episode comes from the server instead.
+  void hide(std::set<int64_t> ids);
 
   Offline();
   ~Offline();
@@ -127,7 +130,6 @@ class Offline {
   const std::vector<Download>& downloads() const { return downloads_; }
   const std::vector<Drive>& drives() const { return drives_; }
   const Drive* drive(const std::string& root) const;
-  int toGo() const;
   // Bytes still to copy to the drive.
   uint64_t pending(const std::string& root) const;
 

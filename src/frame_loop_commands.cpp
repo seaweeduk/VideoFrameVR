@@ -137,7 +137,14 @@ void FrameLoop::finishSetup(bool finished) {
 }
 
 void FrameLoop::execute(const MenuCommand& c) {
-  if (appLock.handle(c)) return;  // its own, and while locked all but a few
+  if (appLock.handle(c)) {  // its own, and while locked all but a few
+    if (c.type == MenuCommand::LockSources) {  // what plays goes too, and what was about to
+      relay.handle(c, session);
+      movieTv.handle(MenuCommand{MenuCommand::CancelOpen});
+      session.closeHidden();
+    }
+    return;
+  }
   // A newer play press cancels the other source's pending lookup too.
   if (c.type == MenuCommand::PlayMovieTv || c.type == MenuCommand::OpenRelayItem || c.type == MenuCommand::Quit)
     session.cancelPendingOpen();
@@ -314,7 +321,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SyncStash: case MenuCommand::ToggleStashWriteBack:
     // AppLock
     case MenuCommand::SetPin: case MenuCommand::ChangePin: case MenuCommand::RemovePin:
-    case MenuCommand::CancelPin: case MenuCommand::EnterPin:
+    case MenuCommand::CancelPin: case MenuCommand::EnterPin: case MenuCommand::ManageLock:
+    case MenuCommand::ChooseSources: case MenuCommand::UnlockSources: case MenuCommand::LockSources:
     // KeyPick
     case MenuCommand::PickKeyColour: case MenuCommand::CancelKeyPick:
     // DecoderRescue

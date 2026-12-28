@@ -243,6 +243,7 @@ struct Offline::Shared {
   bool watchStash = false, stashDown = false;
   std::atomic<bool> scripts{false};  // funscripts are copied with their videos
   std::vector<Download> items;
+  std::set<int64_t> hidden;  // hide()
   int64_t nextId = 1;
   std::vector<Drive> drives;
   std::set<std::string> hosts, down;  // the servers to ask, and those that don't answer (roots)
@@ -1196,6 +1197,7 @@ void Offline::start() {
       sh.progress.emplace(std::move(title), *state);
     }
   }
+  downloads_ = sh.items;  // the app lock asks for them before the first poll()
   std::printf("Offline: %zu downloads\n", sh.items.size());
   sh.worker = std::thread([&sh] { sh.work(); });
   sh.watcher = std::thread([s = shared_] { s->watch(); });
@@ -1241,12 +1243,6 @@ const Offline::Drive* Offline::drive(const std::string& root) const {
   for (const Drive& d : drives_)
     if (d.root == root) return &d;
   return nullptr;
-}
-
-int Offline::toGo() const {
-  int n = 0;
-  for (const Download& d : downloads_) n += !d.done();
-  return n;
 }
 
 uint64_t Offline::pending(const std::string& root) const {
@@ -1422,12 +1418,17 @@ Offline::Movies Offline::movies() const {
   return result;
 }
 
+void Offline::hide(std::set<int64_t> ids) {
+  std::lock_guard lock(shared_->mutex);
+  shared_->hidden = std::move(ids);
+}
+
 std::optional<Offline::Download> Offline::Movies::copy(const MovieTvPlay& play) const {
   if (auto sh = shared_.lock()) {
     std::lock_guard lock(sh->mutex);
     if (!sh->quit)
       for (const auto& d : sh->items)
-        if (d.present() && sameMovie(d, play)) return d;
+        if (d.present() && sameMovie(d, play) && !sh->hidden.count(d.id)) return d;
   }
   return {};
 }
@@ -1461,7 +1462,7 @@ std::optional<MovieTvPlay> Offline::Movies::neighbor(const std::string& server, 
     number += direction;
     next = nullptr;
     for (const auto& d : sh->items) {
-      if (!d.movie || !d.present() || d.movie->server != server) continue;
+      if (!d.movie || !d.present() || d.movie->server != server || sh->hidden.count(d.id)) continue;
       const auto& item = d.movie->item;
       if (item.type != MovieTvItem::Type::Episode || item.showId != episode.showId ||
           item.seasonId != episode.seasonId || item.episode != number) continue;

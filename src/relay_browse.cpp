@@ -315,6 +315,15 @@ void RelayBrowse::retry() {
   load();
 }
 
+void RelayBrowse::forgetSearches() {
+  for (auto& [id, device] : devices_)
+    for (auto& [name, tabs] : device.sources)
+      for (auto& [section, trail] : tabs.trails)
+        trail.erase(std::find_if(trail.begin(), trail.end(),
+                                 [](const Location& step) { return step.to.kind == Kind::Search; }), trail.end());
+  if (view_) restore();
+}
+
 void RelayBrowse::shown(bool visible) {
   if (visible_ == visible) return;
   visible_ = visible;

@@ -61,6 +61,14 @@ struct Settings {
   AfterVideo afterVideo = AfterVideo::Next;  // Stop or Next
   SponsorSettings sponsorBlock;
   int appLockWrongTries = 0;      // the wrong app lock PINs in a row (app_lock.h)
+  // What the app lock hides instead of locking the whole app; none: the
+  // whole app. Each a path, a computer's root or a service's id, and what
+  // else it goes by: a path without links or with the computer's name, a
+  // service's name.
+  struct LockedSource {
+    std::string id, also;
+  };
+  std::vector<LockedSource> lockedSources;
   int maxVolume = 100;            // the highest the volume goes, percent (kMaxVolumes)
   // The flat screen of videos without their own size: the last one set.
   ScreenSize screen;

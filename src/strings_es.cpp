@@ -1891,8 +1891,9 @@ Strings spanishStrings(const Strings& english) {
   s.relay.noLists = "%s no tiene listas que mostrar.";
   s.relay.more = "Más";
   s.appLock.group = "Bloqueo de la app";
-  s.appLock.hint = "Pide un PIN al abrir la app y cuando el visor lleva un minuto sin ponerse. No oculta los archivos en sí.";
+  s.appLock.hint = "Bloquea toda la app o solo lo que elijas.";
   s.appLock.set = "Establecer un PIN";
+  s.appLock.manage = "Elegir qué bloquear";
   s.appLock.change = "Cambiar el PIN";
   s.appLock.remove = "Quitar el PIN";
   s.appLock.enter = "Introduce tu PIN";
@@ -1902,6 +1903,10 @@ Strings spanishStrings(const Strings& english) {
   s.appLock.wrong = "PIN incorrecto";
   s.appLock.mismatch = "Los PIN no coinciden";
   s.appLock.wait = "Vuelve a intentarlo en %s";
+  s.appLock.whole = "Toda la app";
+  s.appLock.only = "O solo esto, que se oculta al pulsar el candado o salir de la app";
+  s.appLock.show = "Desbloquear";
+  s.appLock.hide = "Bloquear";
   s.jobs.nothing = "Nada";
   s.jobs.back = "Retroceder %s";
   s.jobs.forward = "Avanzar %s";

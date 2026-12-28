@@ -53,7 +53,7 @@ void Menu::Impl::RelayPages::layoutImport(Impl& m) {
   }).disabled = dir == "/";
   std::string types;
   for (const auto& ext : input.action().extensions) types += (types.empty() ? "" : "  ") + ext;
-  if (anyHidden(files.entries())) m.hiddenItemsButton(right);
+  if (m.anyHidden(files.entries())) m.hiddenItemsButton(right);
   m.contentTitle(input.action().label, dir, right, types);
   m.list_.top = kBrowserToolsY;
   if (!input.action().hint.empty()) {
@@ -116,7 +116,19 @@ void Menu::Impl::rememberFolderView() {
 
 // Reads the folder and returns to where the browser was in it this session
 // (its search and the item in view), else to its top.
-void Menu::Impl::openDirectory(const std::string& dir, const std::vector<std::string>& fallbacks) {
+void Menu::Impl::openDirectory(const std::string& wanted, const std::vector<std::string>& others) {
+  // Not a folder the app lock hides: the next instead, home at last.
+  std::string dir = wanted;
+  std::vector<std::string> fallbacks = others;
+  if (hides(dir) || std::any_of(others.begin(), others.end(), [this](const auto& f) { return hides(f); })) {
+    fallbacks.insert(fallbacks.begin(), dir);
+    fallbacks.push_back(std::getenv("HOME") ? std::getenv("HOME") : "/");
+    for (const Places::Place& p : navigation_.places.places()) fallbacks.push_back(p.path);
+    fallbacks.erase(std::remove_if(fallbacks.begin(), fallbacks.end(), [this](const auto& f) { return hides(f); }),
+                    fallbacks.end());
+    dir = fallbacks.empty() ? std::string() : fallbacks.front();
+    if (!fallbacks.empty()) fallbacks.erase(fallbacks.begin());
+  }
   if (page_ == Page::Files) saveBrowsing();
   if (dir != directory()) {
     editing_ = false;
@@ -272,8 +284,10 @@ std::vector<std::string> Menu::Impl::listedPaths() const {
   return paths;
 }
 
-bool Menu::Impl::anyHidden(const std::vector<FolderListing::Entry>& entries) {
-  return std::any_of(entries.begin(), entries.end(), [](const FolderListing::Entry& e) { return e.hidden; });
+// Not those the app lock hides: the button would show nothing, and tell.
+bool Menu::Impl::anyHidden(const std::vector<FolderListing::Entry>& entries) const {
+  return std::any_of(entries.begin(), entries.end(),
+                     [this](const FolderListing::Entry& e) { return e.hidden && !hides(e); });
 }
 
 bool Menu::Impl::matchesFilter(const FolderListing::Entry& entry, const std::string& filter) const {
@@ -1149,7 +1163,7 @@ void Menu::Impl::listState(Icon& icon, std::string& heading, std::string& hint) 
       heading = t.libraryEmpty;
       if (stashCatalog()) hint = t.libraryEmptyStash;
     }
-  } else if (page_ == Page::Offline && offline_ && offline_->downloads().empty()) {
+  } else if (page_ == Page::Offline && offline_ && downloads().empty()) {
     icon = Icon::Download;
     heading = t.offline.empty;
     hint = stash_ ? t.offline.emptyHint : t.offline.emptyHintNoStash;

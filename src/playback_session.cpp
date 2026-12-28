@@ -3,6 +3,7 @@
 
 #include "playback_session.h"
 
+#include "app_lock.h"
 #include "bluray.h"
 #include "controls.h"
 #include "deletion.h"
@@ -62,12 +63,13 @@ PlaybackSession::PlaybackSession(VideoPlayer& player, Settings& settings, Librar
                                  PhotoPreloader& photoPreloader, SeekPreview& seekPreview,
                                  Deletion& deletion, Passthrough& passthrough, StickSeek& stickSeek,
                                  GestureInput& gestureInput, GestureInput::Host& gestureHost,
-                                 ControlInput& controlInput, MovieTvServers& movieTv)
+                                 ControlInput& controlInput, MovieTvServers& movieTv,
+                                 const AppLock& appLock)
     : player(player), settings(settings), library(library), memory(memory), offline(offline),
       stash(stash), scripts(scripts), running(running), menu(menu), notices(notices),
       photoPreloader(photoPreloader), seekPreview(seekPreview), deletion(deletion),
       passthrough(passthrough), stickSeek(stickSeek), gestureInput(gestureInput),
-      gestureHost(gestureHost), controlInput(controlInput), movieTv(movieTv),
+      gestureHost(gestureHost), controlInput(controlInput), movieTv(movieTv), appLock(appLock),
       skip_([this](TitleSegment::Kind kind) {
         if (kind == TitleSegment::Kind::Muted) return this->settings.twitchMuted;
         return stream_ ? this->movieTv.skipMode(stream_->server(), kind) : SkipMode::Floating;
@@ -170,6 +172,10 @@ std::optional<TrackChoices> PlaybackSession::savedTracks() const {
 }
 
 void PlaybackSession::open(const OpenRequest& request, bool next) {
+  if (appLock.hides(request)) {
+    std::printf("Not opened: hidden by the app lock\n");
+    return;
+  }
   if (request.stream && !request.stream->provider.connected()) return;
   const std::string& requested = request.path;
   // A video downloaded to this device plays from its copy, however it was
@@ -187,7 +193,8 @@ void PlaybackSession::open(const OpenRequest& request, bool next) {
     }
     library.locate(requested, oshash);
   }
-  const std::string copy = request.movie ? std::string() : offline.copyOf(requested, oshash);
+  std::string copy = request.movie ? std::string() : offline.copyOf(requested, oshash);
+  if (appLock.hides(copy)) copy.clear();  // the same video from a hidden source
   const std::string path = copy.empty() ? requested : copy;
   const double leadIn = roomLeadIn();
   neighbor.reset();
@@ -462,6 +469,13 @@ void PlaybackSession::close() {
   nextPhoto = {};
   awaitingRecord = false;
   resumeWait = ResumeWait::None;
+}
+
+void PlaybackSession::closeHidden() {
+  cancelPendingOpen();
+  OpenRequest playing = request_;  // its copy, if it plays from one
+  playing.path = running.currentFile;
+  if (appLock.hides(request_) || appLock.hides(playing)) close();
 }
 
 void PlaybackSession::rememberFormat() {
@@ -773,7 +787,7 @@ void PlaybackSession::pollFailure(bool locked, RelayLink& relay) {
   // Pinned plays only files and their downloads, even if the share went
   // away after listing. Leave the failure visible in that case.
   if (player.failed() && !fromPinned && !player.decoderRefused() && !player.gpuMemoryFailed() &&
-      remote::isRemote(running.currentFile) && stash && stash->catalog())
+      remote::isRemote(running.currentFile) && stash && stash->catalog() && !appLock.hides("stash"))
     if (const int i = stash->catalog()->sceneByPath(running.currentFile); i >= 0) {
       const StashScene& scene = stash->catalog()->scenes()[i];
       if (const std::string stream = stashStreamOf(scene, scene.oshash); !stream.empty()) {
@@ -929,6 +943,17 @@ void PlaybackSession::pollNeighbor() {
   const auto why = neighbor->why;
   const int step = neighbor->step;
   auto* next = std::get_if<std::optional<OpenRequest>>(&result);
+  // Past those the app lock hides (a folder of downloads can have some), once
+  // around at most.
+  if (next && *next && appLock.hiding()) {
+    if (appLock.hides(**next)) {
+      const bool shuffle = afterVideo() == AfterVideo::Shuffle && !isPhotoFile(running.currentFile);
+      neighbor->found = mediaNeighbor((*next)->path, step < 0 ? -1 : 1, why == For::Slideshow,
+                                      {shuffle ? shuffleSeed : 0, playStartFile, why == For::End, settings.showHiddenItems});
+      return;
+    }
+    if ((*next)->path == folderFile()) next->reset();
+  }
   if (next && *next && !(*next)->movie) {
     // A downloaded title opens with its own place, tracks and settings.
     if (const auto* copy = offline.movieAt((*next)->path)) {

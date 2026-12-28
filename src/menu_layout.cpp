@@ -106,18 +106,15 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
      [](Impl& m, cairo_t* cr) { m.drawInfo(cr); },
      [](Impl& m) { m.leaveInfo(); },
      [](Impl& m, const MenuView& view) { m.updateInfo(view); }, nullptr, nullptr, &StashPages::kText},
-    {Page::Pin, PageKind::kGrouped, [](Impl& m) { m.layoutPinPage(); }, nullptr,
-     [](Impl& m) {
-       // Settings' steps are left with the page; locked, it stays.
-       m.pinPad_.typed.clear();
-       using Ask = AppLockView::Ask;
-       if (m.view_.appLock.ask != Ask::Nothing && m.view_.appLock.ask != Ask::Unlock)
-         m.queueCommand({MenuCommand::CancelPin});
-     },
+    {Page::Pin, 0, [](Impl& m) { m.layoutPinPage(); },
+     [](Impl& m, cairo_t* cr) { m.drawPinHeading(cr); },
+     [](Impl& m) { m.leaveLockPage(); },
      [](Impl& m, const MenuView& view) {
        if (view.appLockWait != m.view_.appLockWait) m.dirty_ = true;  // its countdown, a second at a time
      },
-     nullptr, [](Impl& m, bool) { return m.pinPageBottom(); }},
+     nullptr, nullptr},
+    {Page::AppLock, PageKind::kList, [](Impl& m) { m.layoutAppLockPage(); }, nullptr,
+     [](Impl& m) { m.leaveLockPage(); }, nullptr, nullptr, nullptr},
     {Page::Relay, PageKind::kList | PageKind::kPictures | PageKind::kKept, RelayPages::layout,
      RelayPages::drawHeading, RelayPages::leave, RelayPages::update, RelayPages::showAgain,
      nullptr, &RelayPages::kText, &RelayPages::kPictures, Page::Files},
@@ -500,7 +497,7 @@ void Menu::Impl::layoutBrowser() {
     scrollGroups(first);
     return;
   }
-  if (page_ != Page::Sidebar) layoutNavigation(navSources());
+  if (page_ != Page::Sidebar && !pinPageShown()) layoutNavigation(navSources());
   pageKind().layout(*this);
 }
 

@@ -224,6 +224,10 @@ const char* commandName(MenuCommand::Type type) {
     case C::RemovePin: return "RemovePin";
     case C::CancelPin: return "CancelPin";
     case C::EnterPin: return "EnterPin";
+    case C::ManageLock: return "ManageLock";
+    case C::ChooseSources: return "ChooseSources";
+    case C::UnlockSources: return "UnlockSources";
+    case C::LockSources: return "LockSources";
     case C::SetPaused: return "SetPaused";
     case C::OpenFileAt: return "OpenFileAt";
     case C::FrameStep: return "FrameStep";
@@ -596,6 +600,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::SetSkipSeconds: case C::SetBigSkipSeconds: case C::RemoveGesture:
     case C::RestoreGestures: case C::ToggleMenu: case C::SetPaused: case C::OpenFileAt:
     case C::SetPin: case C::ChangePin: case C::RemovePin: case C::CancelPin: case C::EnterPin:
+    case C::ManageLock: case C::ChooseSources: case C::UnlockSources: case C::LockSources:
     case C::FrameStep: case C::StepRating: case C::ToggleRemoteControl: case C::ToggleControllerModels:
     case C::SetOriginUp: case C::SetOriginRight: case C::ToggleHideBars: case C::GoToLive:
     case C::ToggleDesktopPreview: case C::ToggleChat: case C::BringChat:

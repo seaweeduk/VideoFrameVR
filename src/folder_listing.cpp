@@ -87,6 +87,7 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
           entry.modified = std::max(entry.modified, modified(*inside));
         if (entry.modified == 0) entry.modified = modified(item);
       }
+      if (item.is_symlink(typeError)) entry.target = withoutLinks(entry.path);
       entries.push_back(std::move(entry));
     } else {
       if (importing) {
@@ -166,14 +167,17 @@ struct FolderListing::Pending {
   Progress progress = Progress::Listing;
   bool unavailable = false;
   remote::Status status = remote::Status::Ok;
-  std::string directory;
+  std::string directory, target;
   std::vector<Entry> entries;
   std::vector<Entry> details;
 };
 
 void FolderListing::read(const std::string& dir, Kind kind, Order order,
                          const std::vector<std::string>& fallbacks, const std::vector<std::string>& extensions) {
-  if (dir != directory_) entries_.clear();
+  if (dir != directory_) {
+    entries_.clear();
+    target_.clear();
+  }
   directory_ = dir;
   // On its own thread, which keeps running if the browser moves on (a newer
   // read replaces this one; the old result is dropped).
@@ -197,9 +201,11 @@ void FolderListing::read(const std::string& dir, Kind kind, Order order,
       folder = parent;
     }
     std::vector<Entry> details = entries;
+    std::string target = withoutLinks(folder);
     {
       std::lock_guard<std::mutex> lock(job->mutex);
       job->directory = folder;
+      job->target = std::move(target);
       job->entries = std::move(entries);
       job->unavailable = status != remote::Status::Ok;
       job->status = remote::isRemote(folder) ? status : remote::Status::Ok;
@@ -228,6 +234,7 @@ bool FolderListing::poll() {
     }
     if (stage_ != Stage::Listed) {
       directory_ = job->directory;
+      target_ = job->target;
       entries_ = std::move(job->entries);
       stage_ = Stage::Listed;
       unavailable_ = job->unavailable;

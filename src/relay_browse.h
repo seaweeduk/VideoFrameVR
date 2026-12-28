@@ -70,6 +70,7 @@ class RelayBrowse {
   void connect(const std::string& id, std::shared_ptr<const Directory> directory);
   void disconnect();
   void forget(const std::string& id);
+  void forgetSearches();  // back to where each was begun
   void shown(bool visible);
   void act(const BrowseAction& action);
   void played(const std::string& source, const std::string& category);

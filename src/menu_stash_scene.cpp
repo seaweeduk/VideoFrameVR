@@ -894,6 +894,7 @@ void StashPages::SceneDetails::similar() {
     b.byline = d.similar.scenes[k].second;  // why it is similar, in place of her name
     b.action = [&m, paths, path = location] {
       m.played_.list = paths;
+      m.dropHiddenPlayed();
       m.played_.at = path;
       MenuCommand cmd;
       cmd.type = MenuCommand::OpenFile;

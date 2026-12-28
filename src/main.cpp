@@ -468,7 +468,8 @@ int run(Options opts, const char*& startProblem) {
   menu.setLibraryIndex(&libraryIndex);
   Offline offline;  // offline downloads (offline.h)
   offline.start();
-  menu.setServices({&library, &offline});
+  AppLock appLock{settings, offline};  // locked, or sources hidden, from the start if a PIN is set
+  menu.setServices({&library, &offline, &appLock});
   // Stash (optional, docs/stash.md): none while it is off or not set up.
   std::unique_ptr<Stash> stash;
   // Funscripts on a device (script_player.h): nothing of it runs while off.
@@ -512,7 +513,6 @@ int run(Options opts, const char*& startProblem) {
   RelayLink relay;  // VideoFrameVR Relay on the PC (relay_link.h): nothing runs while off
   ChatTablet chatTablet{settings, relay, uploader};  // closed, nothing of it runs
   MovieTvServers movieTv{player.decodes(), offline, library.keyedTracks()};
-  AppLock appLock{settings};  // locked from the start if a PIN is set
   KeyboardInput keys{inbox, running, appLock};
   glfwSetWindowUserPointer(input, &keys);
   glfwSetKeyCallback(input, [](GLFWwindow* window, int key, int /*scancode*/, int action, int mods) {
@@ -523,7 +523,7 @@ int run(Options opts, const char*& startProblem) {
   });
   printControls();
 
-  Deletion deletion{menu, player, settings, library, libraryIndex, offline, stash};
+  Deletion deletion{menu, player, settings, library, libraryIndex, offline, stash, appLock};
   Passthrough passthrough{settings, library, xr, passthroughWorkers, running.video, running.currentFile,
                           running.format};
   MenuGrab menuGrab;
@@ -542,6 +542,7 @@ int run(Options opts, const char*& startProblem) {
 
   MenuPanels panel;
   MenuDepth menuDepth{panel, settings};
+  if (appLock.hides(opts.file)) opts.file.clear();  // the menu opens, as without one
   if (!library.available()) {
     launchDialogs.libraryUnavailable();
     // Show the warning even when starting directly into a video.
@@ -582,7 +583,7 @@ int run(Options opts, const char*& startProblem) {
   ListScroll listScroll;
   PlaybackSession session{player, settings, library, memory, offline, stash, scripts, running, menu,
                           notices, photoPreloader, seekPreview, deletion, passthrough, stickSeek,
-                          gestureInput, gestureHost, controlInput, movieTv};
+                          gestureInput, gestureHost, controlInput, movieTv, appLock};
   deletion.closeVideo = [&session] { session.close(); };
   session.start(opts.file);
   quality.startUserPresetListing();

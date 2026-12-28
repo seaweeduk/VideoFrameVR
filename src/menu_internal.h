@@ -100,7 +100,7 @@ struct Menu::Impl {
   void setFolderMemory(FolderMemory* folders) { folders_ = folders; }
   void setServices(const MenuServices& services);
   void setLibraryIndex(LibraryIndex* index) { index_ = index; }
-  void setStash(Stash* stash);
+  void setStash(Stash* attached);
   bool listNeighbor(const std::string& path, int step, std::string& next, const PlayOrder& order);
   void setStartDirectory(const std::string& dir) { files_.startDirectory = dir; }
   const std::string& directory() const { return files_.listing.directory(); }
@@ -244,6 +244,7 @@ struct Menu::Impl {
     pointedEase_.reset();
     settingsPages_.cards = {};
     if (dialog_ == Dialog::RelayUpdates) closeDialog();
+    if (pinPageShown()) showMainPage();  // a step left: a held seek's strip can show now
   }
   double heldFade() const;
   bool listFade(int edge, const CurvedPanel& on, CurvedPanel& part, const Texture*& texture);
@@ -261,6 +262,7 @@ struct Menu::Impl {
                     StashStudios, StashStudio, Network, Offline, Sidebar,
                     Info,  // the playing video, with its scene when matched
                     Pin,  // the app lock's PIN asked for (menu_app_lock.cpp)
+                    AppLock,  // ... and what it hides chosen
                     Relay,  // Relay's lists, while it is on (menu_relay.cpp)
                     MovieTv, Sources,
                     Count };  // kPages' size, not a page
@@ -325,7 +327,7 @@ struct Menu::Impl {
                     Headset, Computer, YouTube, Twitch,
                     StopAtEnd, Repeat, PlayNext, Shuffle,  // by AfterVideo
                     Home, Usb, ChevronLeft, ArrowUp, ArrowDown,
-                    Layers, Film, People, Building, Chat, TextSize };
+                    Layers, Film, People, Building, Chat, TextSize, Lock, LockOpen, Backspace };
  public:
   enum class Dialog { None, ConfirmDelete, Deleting, Error, Deleted, ConfirmQuit,
                       SaveTo, NoRoom, RemoveDownload,  // offline downloads' (menu_offline.cpp)
@@ -561,11 +563,29 @@ struct Menu::Impl {
   // the view asks for (update()).
   void layoutAppLockGroup(PageLayout& page);
   void layoutPinPage();
-  double pinPageBottom();
+  void drawPinHeading(cairo_t* cr) const;
   void followAppLock(const AppLockView& was);
+  void followHiding();
+  void forgetSearches();
+  void dropHiddenPlayed();
+  std::vector<std::string> stashPlaces() const;
+  Page lockPage() const;
+  void leaveLockPage();
+  void layoutPadlock();
+  bool settingsHidden(SettingsSection section) const;
   struct PinPad {
     std::string typed;
+    bool fromSettings = false;  // the page before the lock's
   } pinPad_;
+  // The App lock page, and its tiles.
+  struct LockSource {
+    std::string id, name, about;
+    Icon icon;
+    std::string with = {};  // chosen with it, one per line (Stash's folders)
+  };
+  std::vector<LockSource> lockSources() const;
+  void layoutAppLockPage();
+  void drawLockSource(cairo_t* cr, const Button& b) const;
   void layoutSettingsSection(SettingsSection section);
   void layoutHelpGroup(PageLayout& page, int column);  // What's new, Save diagnostics
   void layoutRelaySettings(PageLayout& page);      // VideoFrameVR Relay's switch and link
@@ -772,10 +792,8 @@ struct Menu::Impl {
   // it always is, its top lower. The page is laid out from pageTop_ down
   // (0 on the other pages); the panel starts at panelTop_, higher than that
   // while a dialog or an open list needs the room. The browser's rows above
-  // it are not shown (shownRows()), drawnTop_ as the texture shown has it
-  // (BrowserBands::top as the one being drawn has it).
+  // it are not shown (shownRows()).
   double pageTop_ = 0, panelTop_ = 0;
-  int drawnTop_ = 0;
   // The page's top: its content's bottom (as tall as every row it can show
   // at once makes it, in each of its sections) kit::kSpace above the
   // panel's edge. Kept for the page, Advanced settings and the language;
@@ -853,6 +871,10 @@ struct Menu::Impl {
       return x == o.x && y == o.y && w == o.w && h == o.h && flat == o.flat;
     }
   };
+  FrameBox pinBox() const;  // the PIN page's only panel
+  // What of the browser is shown, as laid out and as its texture has it.
+  FrameBox browserBox() const;
+  FrameBox drawnBrowser_{0, 0, kBrowserWidth, kBrowserHeight};
   struct Frame {
     cairo_surface_t* surface = nullptr;
     std::vector<bool> rows;
@@ -886,7 +908,6 @@ struct Menu::Impl {
   // its pixels on the GPU (shiftList(), shiftSide()): the page's panel is one
   // colour there, so they move nothing that differs. None on other pages.
   MenuFinishes::Flat scrollBand() const;
-  MenuFinishes::Flat drawnBand_;  // the band the browser was last drawn whole with
   // The hovered button's tooltip, if it is on this panel.
   void drawTooltip(cairo_t* cr, int panel, double panelWidth);
   void drawPopups(cairo_t* cr, int panel);
@@ -926,6 +947,7 @@ struct Menu::Impl {
   std::string oshashFor(const std::string& path) const;
   uint64_t sizeFor(const std::string& path) const;
   bool downloadable(const std::string& path) const;
+  bool hasDownloadDrive() const;  // one that isn't hidden
   bool downloadedMark(const std::string& path) const;
   // After a video's row or tile: its download button (while pointed at), or
   // what opens the Offline place: its tick, its picture's state. statusX:
@@ -945,6 +967,10 @@ struct Menu::Impl {
   MenuCommand chooseDrive(OfflineAsk ask);
   MenuCommand downloadTo(std::string root);
   std::string downloadRoot() const;
+  // The downloads and drives to show: without what the app lock hides, or
+  // what its copies take of a drive.
+  std::vector<const Offline::Download*> downloads() const;
+  std::vector<Offline::Drive> drives() const;
   std::string driveName(const Offline::Drive& d, bool full) const;
   std::string driveName(const std::string& root, bool full) const;
   Icon driveIcon(const Offline::Drive& d) const;
@@ -1351,8 +1377,15 @@ struct Menu::Impl {
   bool matchesFilter(const FolderListing::Entry& entry, const std::string& filter) const;
   // Hidden files and shares: left out until the viewer shows them, in every
   // list alike. A page with any has the button for it (hiddenItemsButton()).
-  bool leftOut(const FolderListing::Entry& entry) const { return entry.hidden && !view_.showHiddenItems; }
-  static bool anyHidden(const std::vector<FolderListing::Entry>& entries);
+  // What the app lock hides is left out whatever the viewer shows.
+  bool leftOut(const FolderListing::Entry& entry) const {
+    return (entry.hidden && !view_.showHiddenItems) || hides(entry);
+  }
+  bool hides(const FolderListing::Entry& entry) const {
+    return hides(entry.path) || (!entry.target.empty() && hides(entry.target));
+  }
+  template <class T> bool hides(const T& what) const { return services_.appLock && services_.appLock->hides(what); }
+  bool anyHidden(const std::vector<FolderListing::Entry>& entries) const;
   // Stash in these views (menu_stash_covers.cpp); none while it is off.
   std::unique_ptr<StashCovers> stashCovers_;
   bool stashCoversShown() const;
@@ -1393,7 +1426,7 @@ struct Menu::Impl {
   std::vector<ListItem> fileItems();
   std::string trackName(const Track& track) const;
   void openFiles(FileKind kind);
-  void openDirectory(const std::string& dir, const std::vector<std::string>& fallbacks = {});
+  void openDirectory(const std::string& wanted, const std::vector<std::string>& others = {});
   void sortBy(SortMode mode);
   ListPlace listPlace(const std::vector<std::string>& paths, int columns) const;
   void scrollToPlace(const ListPlace& place, const std::vector<std::string>& paths, int columns);
@@ -1415,7 +1448,7 @@ struct Menu::Impl {
   std::vector<std::string> libraryPaths();  // the rows' paths, as listed
   bool noPins() const;
   // Nothing pinned: how to pin a folder, or how Stash's first sync is getting on.
-  bool libraryPinHelp() const { return noPins() && libraryPage_.items.empty(); }
+  bool libraryPinHelp() const { return noPins() && (libraryPage_.items.empty() || view_.appLock.hiding); }
   // Stash's first sync, while there is no catalog yet: under way, or failed
   // (a later one failing keeps the catalog there was, and says so in Settings).
   enum class FirstSync { None, Running, Failed };
@@ -1659,7 +1692,6 @@ struct Menu::Impl {
   int browserLeft_ = 0, browserRight_ = 0;
   struct Damage { int x0, y0, x1, y1; };
   std::vector<Damage> browserDamage_;
-  int browserColumn_ = 0;  // visible page's left edge until its replacement is ready
   // What a page drawn whole is drawn with in every band: the view and the
   // scroll positions as it began. Kept between drawings, so that each reuses
   // the last one's storage and copies only what changed.
@@ -1676,7 +1708,7 @@ struct Menu::Impl {
   // canvas's spare image while the texture before it stays shown.
   struct BrowserBands {
     int row = 0;  // the next band's first row
-    int top = 0;  // panelTop_ as it is laid out with
+    FrameBox box;
     // Its look (browserLook()), taken once it is asked for: when it is
     // published or the browser waits for it (browserReady()), not for a
     // drawing begun anew before either.
@@ -2358,6 +2390,7 @@ struct Menu::Impl {
 
  private:
   Stash* stash_ = nullptr;
+  Stash* attachedStash_ = nullptr;  // the app's: stash_ too, unless the app lock hides it
   std::unique_ptr<StashMenu> stashMenu_;
   // Stash's pages with a scrolling list or grid (and a side column).
   bool stashListPage() const { return pageIs(PageKind::kStash | PageKind::kList); }

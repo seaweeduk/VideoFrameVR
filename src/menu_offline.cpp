@@ -175,7 +175,7 @@ bool Menu::Impl::downloadable(const std::string& path) const {
   if (!offline_ || path.empty() || !isVideoFile(path)) return false;
   if (!remote::isRemote(path) && !isStashScene(path) && path[0] != '/') return false;
   if (!validUtf8(path)) return false;
-  return !offline_->serverDown(path) && !downloadOf(path);
+  return !offline_->serverDown(path) && !downloadOf(path) && hasDownloadDrive();
 }
 
 // Downloaded and there now; not shown where its server doesn't answer (all
@@ -185,12 +185,39 @@ bool Menu::Impl::downloadedMark(const std::string& path) const {
   return d && d->present() && !offline_->serverDown(d->source);
 }
 
-std::string Menu::Impl::downloadRoot() const {
-  if (!offline_) return {};
-  if (!view_.downloadsTo.empty() && offline_->drive(view_.downloadsTo)) return view_.downloadsTo;
+std::vector<const Offline::Download*> Menu::Impl::downloads() const {
+  std::vector<const Offline::Download*> shown;
+  if (offline_)
+    for (const Offline::Download& d : offline_->downloads())
+      if (!hides(d)) shown.push_back(&d);
+  return shown;
+}
+
+bool Menu::Impl::hasDownloadDrive() const {
+  const auto& drives = offline_->drives();
+  return std::any_of(drives.begin(), drives.end(), [this](const auto& d) { return !hides(d); });
+}
+
+std::vector<Offline::Drive> Menu::Impl::drives() const {
+  std::vector<Offline::Drive> shown;
+  if (!offline_) return shown;
+  std::set<std::string_view> copies;  // several downloads can share one
   for (const Offline::Drive& d : offline_->drives())
-    if (d.internal) return d.root;
-  return offline_->drives().empty() ? std::string() : offline_->drives().front().root;
+    if (!hides(d)) shown.push_back(d);
+  for (const Offline::Download& d : offline_->downloads())
+    for (Offline::Drive& drive : shown)
+      if (drive.root == d.root && d.present() && hides(d.path) && copies.insert(d.path).second)
+        drive.used -= std::min(drive.used, d.size);
+  return shown;
+}
+
+std::string Menu::Impl::downloadRoot() const {
+  std::string root;
+  for (const Offline::Drive& d : drives()) {
+    if (d.root == view_.downloadsTo) return d.root;
+    if (root.empty() || d.internal) root = d.root;
+  }
+  return root;
 }
 
 std::string Menu::Impl::driveName(const Offline::Drive& d, bool full) const {
@@ -264,8 +291,8 @@ MenuCommand Menu::Impl::startDownload(const std::string& path) {
 
 MenuCommand Menu::Impl::chooseDrive(OfflineAsk ask) {
   downloads_.ask = std::move(ask);
-  const bool removable = std::any_of(offline_->drives().begin(), offline_->drives().end(),
-                                      [](const Offline::Drive& d) { return !d.internal; });
+  const auto shown = drives();
+  const bool removable = std::any_of(shown.begin(), shown.end(), [](const Offline::Drive& d) { return !d.internal; });
   if (view_.downloadsTo.empty() && removable) {
     openDialog(Dialog::SaveTo, "");
     return {};
@@ -281,7 +308,7 @@ MenuCommand Menu::Impl::downloadTo(std::string root) {
   if (drive && !fits(*offline_, *drive, ask.size)) {
     ask.root = root;
     ask.other.clear();
-    for (const Offline::Drive& d : offline_->drives())  // internal storage first
+    for (const Offline::Drive& d : drives())  // internal storage first
       if (d.root != root && fits(*offline_, d, ask.size)) {
         ask.other = d.root;
         break;
@@ -463,13 +490,14 @@ void Menu::Impl::drawDriveBar(cairo_t* cr, const Offline::Drive& d, double x, do
 namespace {
 
 // What is to go (and how long it takes) or here.
-std::string offlineSummary(const Offline& offline) {
+std::string offlineSummary(const std::vector<const Offline::Download*>& downloads) {
   const OfflineStrings& t = strings().offline;
   int toGo = 0, here = 0;
   uint64_t left = 0, kept = 0;
   std::set<std::string_view> files;
   double speed = 0;
-  for (const Offline::Download& d : offline.downloads()) {
+  for (const Offline::Download* shown : downloads) {
+    const Offline::Download& d = *shown;
     if (d.done()) {
       here += d.present();
       if (d.present() && files.insert(d.path).second) kept += d.size;
@@ -501,17 +529,18 @@ void Menu::Impl::layoutOfflinePage() {
   listColumns_ = false;
   if (!offline_) return;
   double right = kContentRight;
-  if (offline_->toGo() > 0) {
+  const std::vector<const Offline::Download*> downloads = this->downloads();
+  if (std::any_of(downloads.begin(), downloads.end(), [](const auto* d) { return !d->done(); })) {
     const bool paused = offline_->pausedAll();
     headerButton(right, paused ? t.resumeAll : t.pauseAll, [this, paused] {
       services_.pauseDownloads(!paused);
       return MenuCommand{};
     });
   }
-  contentTitle(t.nav, offlineSummary(*offline_), right);
+  contentTitle(t.nav, offlineSummary(downloads), right);
 
   // The drives, side by side: pieces of a well.
-  const std::vector<Offline::Drive>& drives = offline_->drives();
+  const std::vector<Offline::Drive> drives = this->drives();
   if (!drives.empty()) {
     constexpr double in = kit::kSpacePiece;
     Button well;
@@ -556,8 +585,7 @@ void Menu::Impl::layoutOfflinePage() {
     int units = 1;
   };
   std::vector<const Offline::Download*> toGo, done;
-  for (const Offline::Download& d : offline_->downloads())
-    (d.done() ? done : toGo).push_back(&d);
+  for (const Offline::Download* d : downloads) (d->done() ? done : toGo).push_back(d);
   std::stable_sort(done.begin(), done.end(), [](const auto* a, const auto* b) {
     if (a->present() != b->present()) return a->present();
     return doneAt(*a) > doneAt(*b);
@@ -816,8 +844,9 @@ void Menu::Impl::drawDownloadRow(cairo_t* cr, const Button& b, const double ink[
 void Menu::Impl::drawDriveTile(cairo_t* cr, const Button& b, const double ink[4]) const {
   const OfflineStrings& t = text().offline;
   const Palette& pal = palette();
-  const Offline::Drive* drive = offline_->drive(b.offlinePath);
-  if (!drive) return;
+  const auto shown = drives();
+  const auto drive = std::find_if(shown.begin(), shown.end(), [&](const auto& d) { return d.root == b.offlinePath; });
+  if (drive == shown.end()) return;
   constexpr double pad = kit::kSpace, icon = 28, lineSize = kit::kGroupTitleSize;
   const Rgba& iconInk = b.selected ? pal.textAccent : pal.textDim;
   drawIcon(cr, driveIcon(*drive), b.x + pad + icon / 2, b.y + 26, icon, iconInk.r, iconInk.g, iconInk.b);
@@ -990,7 +1019,7 @@ void Menu::Impl::layoutOfflineDialog(DialogLayout& dialog) {
     dialog.title(t.saveToTitle);
     dialog.line(downloads_.ask.size ? sizeText(downloads_.ask.size) + " · " + name : name, Ink::Strong, 2);
     // One press picks the drive, remembers it and downloads there.
-    const std::vector<Offline::Drive>& drives = offline_->drives();
+    const std::vector<Offline::Drive> drives = this->drives();
     if (drives.empty()) return;
     constexpr double cardH = 190;
     dialog.room(cardH + kit::kSpace, [this, drives](double x, double y, double w) {

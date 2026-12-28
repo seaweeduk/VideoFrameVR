@@ -27,7 +27,7 @@ std::string fileName(const std::string& path) { return path.substr(path.rfind('/
 
 bool Menu::Impl::noPins() const {
   return navigation_.places.ready() && std::none_of(navigation_.places.places().begin(), navigation_.places.places().end(),
-                                         [](const Places::Place& p) { return p.pinned; });
+                                         [this](const Places::Place& p) { return p.pinned && !hides(p.path); });
 }
 
 void Menu::Impl::showLibrary() {
@@ -254,8 +254,8 @@ const std::vector<Menu::Impl::ListItem>& Menu::Impl::libraryListItems() {
   for (size_t i = 0; i < libraryPage_.items.size(); ++i) {
     const LibraryItem& library = libraryPage_.items[i];
     const FolderListing::Entry& e = library.entry;
-    if (e.path.empty()) continue;
-    libraryPage_.total += !leftOut(e);
+    if (e.path.empty() || hides(e) || (library.path != e.path && hides(library.path))) continue;
+    libraryPage_.total += !e.hidden || view_.showHiddenItems;
     libraryPage_.hidden |= e.hidden;
     if (!matchesFilter(e, libraryPage_.filter)) continue;
     const VideoRecord& r = library.record;

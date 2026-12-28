@@ -61,6 +61,7 @@ struct RelayLink::Shared {
   };
   std::optional<Sharing> sharing;
   bool retrySave = false;
+  bool forgetSearches = false;
   bool switching = false;  // hold events until the worker has applied a picker action
   bool listsShown = false;  // the Relay page shows (Frame::listsShown)
   relay::RelaySources::Visit sources;

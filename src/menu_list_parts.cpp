@@ -260,6 +260,9 @@ void Menu::Impl::drawListPart(cairo_t* cr, const Button& b, const double ink[4])
                  pal.textDim.r, pal.textDim.g, pal.textDim.b);
       return;
     }
+    case ListLook::LockSource:
+      drawLockSource(cr, b);
+      return;
     case ListLook::Opening:
       drawOpening(cr, b);
       return;

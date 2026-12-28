@@ -215,8 +215,10 @@ To delete them too, choose **Remove everything**. Offline videos are always kept
 
 ### Forgotten PIN
 
-If you forget the PIN of **Settings → App lock**, close the app and delete the
-line that starts with `app_lock_pin=` from `~/.config/videoframevr/settings.conf`.
+If you forget the PIN of **Settings → General → App lock**, close the app and
+delete the line that starts with `app_lock_pin=` from
+`~/.config/videoframevr/settings.conf`. The app then opens with everything
+shown, and forgets which sources the PIN was hiding.
 
 ## Report a problem
 

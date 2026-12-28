@@ -23,6 +23,7 @@
 #include <string>
 #include <variant>
 
+class AppLock;
 class Deletion;
 class Library;
 class Menu;
@@ -99,7 +100,7 @@ class PlaybackSession {
                   RunningVideo& running, Menu& menu, Notices& notices, PhotoPreloader& photoPreloader,
                   SeekPreview& seekPreview, Deletion& deletion, Passthrough& passthrough,
                   StickSeek& stickSeek, GestureInput& gestureInput, GestureInput::Host& gestureHost,
-                  ControlInput& controlInput, MovieTvServers& movieTv);
+                  ControlInput& controlInput, MovieTvServers& movieTv, const AppLock& appLock);
   ~PlaybackSession();
 
   int slideshowSeconds = 0;  // photos: show the next one after this long; 0 = off
@@ -109,8 +110,9 @@ class PlaybackSession {
   // What the command line gave: opened by poll() once the app isn't
   // locked, a Stash scene once Stash's catalog is there too.
   void start(const std::string& file) { startFile = file; }
-  // Opens a video as asked, with what is remembered about it. A video given
-  // a start starts there, and is not resumed where it was left.
+  // Opens a video as asked, with what is remembered about it; nothing if the
+  // app lock hides it. A video given a start starts there, and is not
+  // resumed where it was left.
   // `next`: by going on from the last one, not chosen by hand.
   void open(const OpenRequest& request, bool next = false);
   // ... chosen in the menu (MenuCommand::OpenFile, OpenFileAt), after open().
@@ -118,6 +120,7 @@ class PlaybackSession {
   // Closes the running video or photo and leaves the scene empty, keeping
   // where it was left as switching to another would.
   void close();
+  void closeHidden();  // ... if the app lock hides it now, and whatever was about to open
   // `atEnd`: a video's end going on with the next one, not Previous or Next.
   void step(int step, bool atEnd = false);
   bool showStepLoading(double now) const {
@@ -215,6 +218,7 @@ class PlaybackSession {
   GestureInput::Host& gestureHost;
   ControlInput& controlInput;
   MovieTvServers& movieTv;
+  const AppLock& appLock;
 
   void say(std::string text);
   // The open video's rating up or down a half star (MenuCommand::StepRating),

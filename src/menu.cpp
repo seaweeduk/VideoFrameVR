@@ -440,6 +440,8 @@ void Menu::Impl::advanceBackgroundWork() {
   }
 
   if (navigation_.places.poll()) {
+    if (services_.appLock)
+      for (const Places::Place& p : navigation_.places.places()) services_.appLock->alias(p.path, p.target);
     browserChanged();
     pinsChanged();
   }
@@ -454,7 +456,11 @@ void Menu::Impl::pollFoldersAndLibrary() {
   }
   // A folder read in the background: its entries, later their dates and sizes.
   const bool reading = files_.listing.reading();
-  if (files_.listing.poll()) {
+  const bool read = files_.listing.poll();
+  if (read && services_.appLock) services_.appLock->alias(directory(), files_.listing.target());
+  if (read && hides(directory())) {
+    openDirectory(directory());  // a link led into a hidden folder
+  } else if (read) {
     // A folder's videos, once their sizes and dates are known, also go into
     // the library's index (if it is under a pin).
     const auto& entries = files_.listing.entries();
@@ -481,9 +487,7 @@ void Menu::Impl::pollFoldersAndLibrary() {
     if (page_ == Page::Files) recordsChanged(before);
   }
   // Pinned: files found or gone, progress and changes to their records.
-  // The index uses Stash's catalog to skip generated previews and transcodes.
   std::vector<std::string> found, gone;
-  if (index_) index_->setStash(stashCatalog());
   if (index_ && index_->poll(found, gone)) libraryFilesChanged(found, gone);
   if (page_ == Page::Library) {
     std::string status = libraryStatus();

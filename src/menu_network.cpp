@@ -120,6 +120,11 @@ std::vector<remote::Server> Menu::Impl::networkServers() const {
     if (std::none_of(list.begin(), list.end(), [&](const remote::Server& s) { return s.root == root; }))
       list.push_back({root, found.name});
   }
+  // A computer found by its address can be a hidden one signed in to by name.
+  if (services_.appLock)
+    for (const remote::Server& server : list) services_.appLock->alias(server.root, server.name);
+  list.erase(std::remove_if(list.begin(), list.end(), [this](const remote::Server& s) { return hides(s.root); }),
+             list.end());
   std::sort(list.begin(), list.end(), [](const remote::Server& a, const remote::Server& b) {
     return lowerCase(a.name) < lowerCase(b.name);
   });
@@ -560,6 +565,10 @@ void Menu::Impl::updateNetwork() {
   // again in the header.
   const bool searching = network_.discovery.scanning();
   const bool found = network_.discovery.poll();
+  if (found) {  // a name can be that of a hidden computer
+    networkServers();
+    libraryPage_.listStale = true;
+  }
   if (found || (searching && !network_.discovery.scanning())) {
     if (setup_ ? setup_->step == SetupMenu::Step::Folders || setup_->step == SetupMenu::Step::Media
                : networkList() || (page_ == Page::Network && found)) {

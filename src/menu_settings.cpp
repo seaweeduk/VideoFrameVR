@@ -124,6 +124,7 @@ void Menu::Impl::layoutSettings() {
 #ifndef NDEBUG
   if (settingsPages_.settingsFitChecked != &text()) checkSettingsFit();
 #endif
+  if (settingsHidden(settingsPages_.section)) settingsPages_.section = SettingsSection::General;
   layoutSettingsSection(settingsPages_.section);
 }
 
@@ -142,12 +143,20 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
   const Strings& t = text();
   PageLayout page(*this, t.settings);
   // By SettingsSection, in its order.
-  const std::vector<std::string> names{t.general, t.controlsPage.section, t.movieTv.mediaServers,
-                                       t.relay.section, t.scripts.group};
-  page.sections(names, static_cast<int>(section), [this](int i) {
-    if (static_cast<int>(settingsPages_.section) != i) leaveSettings(*this);
+  const std::vector<std::string> all{t.general, t.controlsPage.section, t.movieTv.mediaServers,
+                                     t.relay.section, t.scripts.group};
+  std::vector<std::string> names;
+  std::vector<SettingsSection> shown;
+  for (size_t i = 0; i < all.size(); ++i)
+    if (const auto each = static_cast<SettingsSection>(i); !settingsHidden(each)) {
+      names.push_back(all[i]);
+      shown.push_back(each);
+    }
+  const auto chosen = std::find(shown.begin(), shown.end(), section) - shown.begin();
+  page.sections(names, static_cast<int>(chosen), [this, shown](int i) {
+    if (settingsPages_.section != shown[i]) leaveSettings(*this);
     if (controls_) controls_->notice.reset();
-    settingsPages_.section = static_cast<SettingsSection>(i);
+    settingsPages_.section = shown[i];
     openList_.close();
     dirty_ = true;
   });
@@ -505,7 +514,7 @@ void Menu::Impl::layoutHelpGroup(PageLayout& page, int column) {
   std::vector<Action> actions;
   const char* label = state == State::Saving ? t.saving : state == State::Sending ? t.sending : t.title;
   actions.push_back({label, t.hint, [this] {
-                       openDialog(hasRelayLogs() ? Dialog::DiagnosticsWithRelay : Dialog::Diagnostics, "");
+                       openDialog(hasRelayLogs() && !hides("relay") ? Dialog::DiagnosticsWithRelay : Dialog::Diagnostics, "");
                        return MenuCommand{};
                      }, busy});
   if (notes)
@@ -706,4 +715,4 @@ void Menu::Impl::layoutUpdateDialog(DialogLayout& dialog) {
 }
 
 // The settings pages: they share the browser's Settings source.
-bool Menu::Impl::settingsShown() const { return page_ == Page::Settings || page_ == Page::Environments; }
+bool Menu::Impl::settingsShown() const { return page_ == Page::Settings || page_ == Page::Environments || page_ == Page::AppLock; }

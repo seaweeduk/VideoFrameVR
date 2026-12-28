@@ -1884,8 +1884,9 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.noLists = "%s没有可显示的列表。";
   s.relay.more = "更多";
   s.appLock.group = "应用锁";
-  s.appLock.hint = "在应用启动时以及头显摘下一分钟后要求输入 PIN。不会隐藏文件本身。";
+  s.appLock.hint = "锁定整个应用，或仅锁定你选择的内容。";
   s.appLock.set = "设置 PIN";
+  s.appLock.manage = "选择锁定内容";
   s.appLock.change = "更改 PIN";
   s.appLock.remove = "移除 PIN";
   s.appLock.enter = "输入你的 PIN";
@@ -1895,6 +1896,10 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.appLock.wrong = "PIN 错误";
   s.appLock.mismatch = "两次输入的 PIN 不一致";
   s.appLock.wait = "请在 %s 后重试";
+  s.appLock.whole = "整个应用";
+  s.appLock.only = "或仅锁定以下项目，点按挂锁图标或退出应用后隐藏";
+  s.appLock.show = "解锁";
+  s.appLock.hide = "锁定";
   s.jobs.nothing = "无";
   s.jobs.back = "后退 %s";
   s.jobs.forward = "快进 %s";

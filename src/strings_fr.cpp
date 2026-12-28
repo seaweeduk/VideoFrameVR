@@ -1891,8 +1891,9 @@ Strings frenchStrings(const Strings& english) {
   s.relay.noLists = "%s n'a aucune liste à afficher.";
   s.relay.more = "Plus";
   s.appLock.group = "Verrouillage de l’app";
-  s.appLock.hint = "Demande un code PIN au lancement de l’app et quand le casque a été retiré pendant une minute. Les fichiers eux-mêmes ne sont pas masqués.";
+  s.appLock.hint = "Verrouille toute l’app ou seulement ce que vous choisissez.";
   s.appLock.set = "Définir un code PIN";
+  s.appLock.manage = "Choisir quoi verrouiller";
   s.appLock.change = "Modifier le code PIN";
   s.appLock.remove = "Supprimer le code PIN";
   s.appLock.enter = "Saisissez votre code PIN";
@@ -1902,6 +1903,10 @@ Strings frenchStrings(const Strings& english) {
   s.appLock.wrong = "Code PIN incorrect";
   s.appLock.mismatch = "Les codes PIN ne correspondent pas";
   s.appLock.wait = "Réessayez dans %s";
+  s.appLock.whole = "Toute l’app";
+  s.appLock.only = "Ou seulement ceci, masqué quand vous appuyez sur le cadenas ou quittez l’app";
+  s.appLock.show = "Déverrouiller";
+  s.appLock.hide = "Verrouiller";
   s.jobs.nothing = "Rien";
   s.jobs.back = "Reculer de %s";
   s.jobs.forward = "Avancer de %s";

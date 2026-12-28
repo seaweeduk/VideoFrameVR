@@ -87,6 +87,7 @@ std::vector<Places::Place> lookAround(const Places::Names& names) {
     place.label = place.ownName = label;
     place.path = path;
     place.kind = kind;
+    place.target = withoutLinks(path);
     places.push_back(place);
   };
   const char* home = std::getenv("HOME");
@@ -128,7 +129,7 @@ struct Places::Look {
   bool read = false;  // the file, on the first look; after it entries_ is the one kept
   std::vector<Entry> entries;
   std::vector<Place> found;
-  std::map<std::string, bool> available;
+  std::map<std::string, Pin> pins;
 };
 
 void Places::refresh(const Names& names) {
@@ -144,7 +145,7 @@ void Places::refresh(const Names& names) {
       for (const Entry& e : look.entries)
         if (e.pinned) pins.push_back(e.path);
     }
-    for (const std::string& pin : pins) look.available[pin] = isDirectory(pin);
+    for (const std::string& pin : pins) look.pins[pin] = {isDirectory(pin), withoutLinks(pin)};
     look.found = lookAround(names);
     return look;
   });
@@ -155,7 +156,7 @@ bool Places::poll() {
   if (!look_.take(look)) return false;
   if (look.read) entries_ = std::move(look.entries);
   found_ = std::move(look.found);
-  available_ = std::move(look.available);
+  pins_ = std::move(look.pins);
   loaded_ = true;
   arrange();
   return true;
@@ -184,8 +185,10 @@ void Places::arrange() {
       p.path = e.path;
       p.pinned = true;
       p.ownName = labelFor(e.path);
-      const auto known = available_.find(e.path);
-      p.available = known == available_.end() || known->second;
+      if (const auto known = pins_.find(e.path); known != pins_.end()) {
+        p.available = known->second.available;
+        p.target = known->second.target;
+      }
     } else {
       const auto f = std::find_if(found_.begin(), found_.end(),
                                   [&](const Place& q) { return q.path == e.path; });
@@ -215,7 +218,7 @@ void Places::togglePin(const std::string& path) {
   save();
 }
 
-void Places::move(const std::string& path, int by) {
+void Places::move(const std::string& path, int by, const std::function<bool(const std::string&)>& passed) {
   auto there = [&](const Entry& e) {
     return e.pinned || std::any_of(found_.begin(), found_.end(),
                                    [&](const Place& f) { return f.path == e.path; });
@@ -225,7 +228,7 @@ void Places::move(const std::string& path, int by) {
     if (entries_[i].path != path) continue;
     // Past the drives not there now, which keep their places.
     for (int j = i + by; j >= 0 && j < n; j += by)
-      if (there(entries_[j])) {
+      if (there(entries_[j]) && !passed(entries_[j].path)) {
         std::swap(entries_[i], entries_[j]);
         arrange();
         save();

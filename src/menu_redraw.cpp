@@ -17,7 +17,7 @@ bool Menu::Impl::panelShown(PanelId panel) const {
   if (view_.appLock.ask == AppLockView::Ask::Unlock) return panel == kBrowser;
   if (setup_) return panel == kSetup;
   switch (panel) {
-    case kMain: return true;
+    case kMain: return !pinPageShown();
     case kBrowser: return (page_ != Page::Main || dialog_ != Dialog::None) && !view_.keyPicking;
     case kSetup: return false;
   }
@@ -27,8 +27,8 @@ bool Menu::Impl::panelShown(PanelId panel) const {
 void Menu::Impl::shownRows(int panel, int& first, int& end) const {
   first = 0;
   if (panel == kBrowser) {
-    first = drawnTop_;
-    end = kBrowserHeight;
+    first = drawnBrowser_.y;
+    end = first + drawnBrowser_.h;
   } else if (panel == kSetup) {
     end = kSetupHeight;
   } else {
@@ -43,8 +43,14 @@ void Menu::Impl::shownRows(int panel, int& first, int& end) const {
 }
 
 void Menu::Impl::shownColumns(int panel, int& first, int& end) const {
-  first = panel == kBrowser ? browserColumn_ : 0;
-  end = panel == kBrowser ? kBrowserWidth : panel == kSetup ? kSetupWidth : kMainWidth;
+  first = panel == kBrowser ? drawnBrowser_.x : 0;
+  end = panel == kBrowser ? first + drawnBrowser_.w : panel == kSetup ? kSetupWidth : kMainWidth;
+}
+
+Menu::Impl::FrameBox Menu::Impl::browserBox() const {
+  if (pinPageShown() && dialog_ == Dialog::None) return pinBox();
+  const int left = pageAlone() ? kPageX : 0, top = static_cast<int>(panelTop_);
+  return {left, top, kBrowserWidth - left, kBrowserHeight - top, scrollBand()};
 }
 
 // A panel's open list or choices: a backdrop, then the entries on top.
@@ -199,6 +205,10 @@ void Menu::Impl::paintFrame(cairo_t* cr, Frame& frame, int width, int height,
 }
 
 void Menu::Impl::paintBrowserFrame(cairo_t* cr) {
+  if (pinPageShown()) {
+    paintFrame(cr, browserFrame_, kBrowserWidth, kBrowserHeight, {pinBox()});
+    return;
+  }
   paintFrame(cr, browserFrame_, kBrowserWidth, kBrowserHeight,
              {{0, 0, menu_geometry::kSourcesWidthPx, kBrowserHeight},
               {kPageX, static_cast<int>(panelTop_), kPageWidth,
@@ -361,7 +371,8 @@ size_t Menu::Impl::browserLook(double scroll, double page, double side, double n
 }
 
 bool Menu::Impl::browserReady() const {
-  if (!canvases_[kBrowser].texture()) return false;
+  // Still to be drawn (beginUpdate() refused): the texture is the page before.
+  if (!canvases_[kBrowser].texture() || dirty_) return false;
   if (!bands_) return true;
   const std::optional<size_t> shown = published_.known();
   return shown && drawingLook() == *shown;
@@ -397,7 +408,7 @@ void Menu::Impl::drawBrowser(cairo_t* cr) {
   const bool hidden = clipCovered(cr, kBrowser, kBrowserWidth, kBrowserHeight);
   paintBrowserFrame(cr);
 
-  if (!pageAlone() && navigation_.stashCardY) {  // the "Use Stash?" card's box
+  if (!pageAlone() && !pinPageShown() && navigation_.stashCardY) {  // the "Use Stash?" card's box
     groupFrame(cr, kNavLeft, *navigation_.stashCardY, kNavWidth, 124);
   }
   drawKeyboard(cr);
@@ -613,7 +624,6 @@ void Menu::Impl::replaceBrowser(bool asked) {
     dirty_ = true;
     return;
   }
-  drawnBand_ = scrollBand();
   // All of it drawn anew, a band at a time: what its pictures and logos
   // show is what the bands paint (pictureOf(), drawStudioMark()).
   shownPictures_.clear();
@@ -626,9 +636,14 @@ void Menu::Impl::replaceBrowser(bool asked) {
   begun_.side = side_.position;
   begun_.page = pageScroll_;
   begun_.whatsNew = whatsNew_.scroll;
+  b.box = browserBox();
   // From the panel's top (a little above, the edge's margin clear).
-  b.top = static_cast<int>(panelTop_);
-  b.row = std::max(0, b.top - static_cast<int>(kit::kSpace));
+  b.row = std::max(0, b.box.y - static_cast<int>(kit::kSpace));
+  if (pinPageShown() && dialog_ == Dialog::None) {
+    // Small enough for one go: a press shows before the next one.
+    drawBrowserPart(b.box.y, b.box.y + b.box.h, b.box.x, b.box.x + b.box.w);
+    publishBands();
+  }
 }
 
 void Menu::Impl::redraw() {
@@ -691,10 +706,8 @@ void Menu::Impl::redraw() {
   const int pointedWasCount = browser ? pointedParts(pointedWas) : 0;
   layout(browser);
   if (!stripAll && ticked && stripLook() != look) stripAll = true;
-  // Where the page's panel is flat moved (scrollBand()): all of it again.
-  // ... and where a page alone's panel starts moved.
-  const bool whole = all || (browser && (!(scrollBand() == drawnBand_) ||
-                                         static_cast<int>(panelTop_) != drawnTop_));
+  // The panel or its flat band moved: all of it again.
+  const bool whole = all || (browser && !(browserBox() == drawnBrowser_));
   if (presets && !whole && settingsPages_.presetBox[2] > 0 &&
       (settingsPages_.presetBox[1] != presetWas[1] || settingsPages_.presetBox[3] != presetWas[3])) {
     const double y0 = std::min(settingsPages_.presetBox[1], presetWas[1]) - 4;
@@ -816,8 +829,7 @@ void Menu::Impl::publishBands() {
   const BrowserBands& b = *bands_;
   canvases_[kBrowser].finishUpdate();
   published_.publish(drawingLook());
-  browserColumn_ = pageAlone() ? kPageX : 0;
-  drawnTop_ = b.top;
+  drawnBrowser_ = b.box;
   list_.drawn = begun_.offset + begun_.fraction;
   side_.drawn = begun_.side;
   if (dialog_ == Dialog::WhatsNew) whatsNew_.drawn = begun_.whatsNew;

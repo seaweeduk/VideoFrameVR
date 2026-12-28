@@ -15,6 +15,7 @@
 #include <string>
 #include <variant>
 
+class AppLock;
 class Library;
 class LibraryIndex;
 class Menu;
@@ -29,9 +30,10 @@ struct Settings;
 class Deletion {
  public:
   Deletion(Menu& menu, VideoPlayer& player, const Settings& settings, Library& library,
-           LibraryIndex& libraryIndex, Offline& offline, const std::unique_ptr<Stash>& stash)
+           LibraryIndex& libraryIndex, Offline& offline, const std::unique_ptr<Stash>& stash,
+           const AppLock& appLock)
       : menu_(menu), player_(player), settings_(settings), library_(library),
-        libraryIndex_(libraryIndex), offline_(offline), stash_(stash) {}
+        libraryIndex_(libraryIndex), offline_(offline), stash_(stash), appLock_(appLock) {}
 
   // Closes the running video; set once, before the frames.
   std::function<void()> closeVideo;
@@ -66,6 +68,7 @@ class Deletion {
   LibraryIndex& libraryIndex_;
   Offline& offline_;
   const std::unique_ptr<Stash>& stash_;
+  const AppLock& appLock_;
 
   DeleteInfo info_;
   // What is deleted: the file playing, or a copy's source (with the

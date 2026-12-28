@@ -1887,8 +1887,9 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.noLists = "%sに表示するリストはありません。";
   s.relay.more = "その他";
   s.appLock.group = "アプリのロック";
-  s.appLock.hint = "アプリの起動時と、ヘッドセットを1分間外した後にPINを求めます。ファイル自体は隠しません。";
+  s.appLock.hint = "アプリ全体、または選んだものだけをロックします。";
   s.appLock.set = "PINを設定";
+  s.appLock.manage = "ロックする対象を選択";
   s.appLock.change = "PINを変更";
   s.appLock.remove = "PINを削除";
   s.appLock.enter = "PINを入力してください";
@@ -1898,6 +1899,10 @@ Strings japaneseStrings(const Strings& english) {
   s.appLock.wrong = "PINが違います";
   s.appLock.mismatch = "PINが一致しません";
   s.appLock.wait = "%s後にもう一度お試しください";
+  s.appLock.whole = "アプリ全体";
+  s.appLock.only = "またはこれらだけ（南京錠を押すかアプリを終了すると非表示）";
+  s.appLock.show = "ロックを解除";
+  s.appLock.hide = "ロック";
   s.jobs.nothing = "なし";
   s.jobs.back = "%s戻る";
   s.jobs.forward = "%s進む";

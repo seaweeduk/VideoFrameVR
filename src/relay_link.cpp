@@ -347,6 +347,12 @@ bool RelayLink::handle(const MenuCommand& c, const PlaybackSession& session) {
         }
       }
       break;
+    case MenuCommand::LockSources:
+      if (running) {
+        std::lock_guard lock(running->shared->mutex);
+        running->shared->forgetSearches = true;
+      }
+      break;
     case MenuCommand::PreferRelay:
       if (running) {
         std::lock_guard lock(running->shared->mutex);

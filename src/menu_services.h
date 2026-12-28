@@ -17,6 +17,7 @@
 
 class Library;
 class Offline;
+class AppLock;
 struct MovieTvPlay;
 struct MovieTvTitle;
 struct VideoRecord;
@@ -52,6 +53,7 @@ struct StashSignIn {
 struct MenuServices {
   Library* library = nullptr;
   Offline* offline = nullptr;
+  AppLock* appLock = nullptr;  // what it hides (Menu::Impl::hides())
 
   // The records of a listed folder (Library::lookup()): also what makes the
   // library fingerprint changed, moved and copied files in the background.

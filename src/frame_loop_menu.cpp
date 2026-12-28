@@ -97,7 +97,7 @@ void FrameLoop::menuDialogs() {
     menu.showWhatsNew(std::move(*launch.showWhatsNew), settings.versionSeen, VIDEOFRAMEVR_VERSION);
   if (launch.versionSeen && markVersionSeen(settings.versionSeen)) saveSettings(settings);
   // Count closing the question, including quitting, as leaving updates manual.
-  if (settings.relayUpdates == RelayUpdates::Unasked && relay.updated() && panel.open && !launchFrame.menuTaken &&
+  if (settings.relayUpdates == RelayUpdates::Unasked && relay.updated() && !appLock.hides("relay") && panel.open && !launchFrame.menuTaken &&
       releaseUpdate.state() != ReleaseUpdate::State::Downloading &&
       releaseUpdate.state() != ReleaseUpdate::State::Restarting && menu.askRelayUpdates()) {
     settings.relayUpdates = RelayUpdates::Manual;
@@ -110,7 +110,7 @@ void FrameLoop::menuDialogs() {
     releaseUpdate.restartAtExit();
     app.quit = true;
   }
-  if (std::string name = serverNameNow(settings, menu.setupRunning()); name != serverNamed) {
+  if (std::string name = serverNameNow(settings, menu.setupRunning() || appLock.hides("stash")); name != serverNamed) {
     serverNamed = std::move(name);
     setServerName(serverNamed);
     menu.languageChanged();
@@ -178,6 +178,16 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   pictureBars.fill(view);
   quality.fill(view);
   stashCommands.fill(view);
+  if (appLock.hides("relay")) {  // as if it were off
+    view.relay = false;
+    view.relayStatus = {};
+  }
+  if (appLock.hides("stash")) {  // as if none was set up
+    static const StashSettings none;
+    static const std::vector<StashSettings> noOthers;
+    view.stash = &none;
+    view.otherServers = &noOthers;
+  }
   headsetBattery.update(panel.open && settings.headsetBattery, now);
   headsetBattery.fill(view);
   view.focus.settings = focusSettings;

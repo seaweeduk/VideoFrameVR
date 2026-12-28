@@ -152,11 +152,11 @@ struct Menu::Impl::MovieTvPages {
   static cairo_surface_t* picture(const Impl& m, const std::string& key, double w);
   static bool pictureComing(const Impl& m, const std::string& key);
   static constexpr PictureSource kPictures{isPicture, picture, pictureComing};
+  static const MovieTvView::Server* server(const Impl& m, const MenuView& view);
 
  private:
   static MovieTvMenu& state(Impl& m);
   static void openInfoItem(Impl& m, const MovieTvItem& item);
-  static const MovieTvView::Server* server(const Impl& m, const MenuView& view);
   static void syncPictures(MovieTvMenu& st, const MovieTvView::Server* server,
                            const MovieTvView::Server* before = nullptr);
   static void wantPictures(MovieTvMenu& st, const MovieTvView::Server& server,

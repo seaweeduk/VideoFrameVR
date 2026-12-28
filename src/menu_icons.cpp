@@ -102,6 +102,9 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
     case Icon::Building:
     case Icon::Chat:
     case Icon::TextSize:
+    case Icon::Lock:
+    case Icon::LockOpen:
+    case Icon::Backspace:
       beginIcon24(cr, x, y, s);
       iconPath24(cr, icon);
       cairo_stroke(cr);
@@ -1207,6 +1210,9 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Building:
     case Icon::Chat:
     case Icon::TextSize:
+    case Icon::Lock:
+    case Icon::LockOpen:
+    case Icon::Backspace:
       return true;
   }
   return false;
@@ -1321,6 +1327,26 @@ void Menu::Impl::iconPath24(cairo_t* cr, Icon icon) {
       cairo_line_to(cr, 22, 19);
       cairo_move_to(cr, 16.7, 16);
       cairo_line_to(cr, 20.8, 16);
+      break;
+    case Icon::Lock:
+    case Icon::LockOpen:  // its shackle turned aside
+      roundedRect(cr, 5, 10.8, 14, 10, 2);
+      cairo_new_sub_path(cr);
+      cairo_move_to(cr, 8, 10.8);
+      cairo_line_to(cr, 8, 7);
+      cairo_arc(cr, 12, 7, 4, M_PI, (icon == Icon::Lock ? 2 : 1.9) * M_PI);
+      if (icon == Icon::Lock) cairo_line_to(cr, 16, 10.8);
+      cairo_new_sub_path(cr);
+      cairo_arc(cr, 12, 15.8, 1, 0, 2 * M_PI);
+      break;
+    case Icon::Backspace:  // a key pointing left, a cross on it
+      cairo_move_to(cr, 8, 5);
+      for (auto [u, v] : {std::pair{21, 5}, {21, 19}, {8, 19}, {2, 12}}) cairo_line_to(cr, u, v);
+      cairo_close_path(cr);
+      cairo_move_to(cr, 11, 9);
+      cairo_line_to(cr, 17, 15);
+      cairo_move_to(cr, 17, 9);
+      cairo_line_to(cr, 11, 15);
       break;
     default:
       break;
