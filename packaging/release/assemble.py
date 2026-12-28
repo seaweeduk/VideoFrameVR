@@ -4,9 +4,7 @@
 
 """Release metadata, notices, fonts and matching source delivery."""
 import gzip
-import hashlib
 import json
-import os
 from pathlib import Path
 import shutil
 import tarfile

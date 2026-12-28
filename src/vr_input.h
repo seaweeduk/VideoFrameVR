@@ -101,7 +101,6 @@ class HeldSeek {
   };
 
   void setTap(double seconds) { tap_ = seconds; }
-  double tap() const { return tap_; }
 
   // back and forward: how far the input is pushed each way (0..1; a key 1).
   // least and most: how far the video goes back and on from where it is;

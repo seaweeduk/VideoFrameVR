@@ -9,7 +9,6 @@
 #include "menu_command.h"
 #include "menu_view.h"
 #include "passthrough.h"
-#include "playback_state.h"
 #include "see_through.h"
 #include "settings.h"
 #include "value_ranges.h"

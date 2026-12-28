@@ -63,8 +63,7 @@ enum class TwoViews { No, Both, BaseOnly };
 // Guesses the format from common tags in the file name (e.g. "_180_SBS",
 // "_360_TB", "FISHEYE180", "MKX200"), falling back to typical VR frame sizes.
 // Two-view video is flat: full side by side, or 2D.
-VideoFormat guessVideoFormat(const std::string& path, int width, int height,
-                             TwoViews views = TwoViews::No);
+VideoFormat guessVideoFormat(const std::string& path, int width, int height);
 
 // ... and whether it rests on the frame's size alone: an untagged video's
 // 2:1 frame taken as 180° side by side, or its 1:1 frame as 360° top-bottom

@@ -32,7 +32,6 @@ struct Palette {
   Rgba panel;       // the panel's material, flat (MenuFinishes::panel() draws its gradient)
   Rgba edge;        // an outline in the accent: a field typed into, the playing tile
   Rgba button;      // a flat surface: keys, rows, tiles drawn without their finish
-  Rgba field;       // a well (MenuFinishes, Finish::Sunk), flat
   Rgba accent;      // chosen and filled things, slider and progress fill
   Rgba text, textDim;
   Rgba textAccent;  // the accent as text: a chosen row, the playing file's name
@@ -305,12 +304,6 @@ constexpr int kEditingGalleryRows = 1;
 // Grouped settings pages: groups in columns on the page, with dense rows
 // equivalent to controls 64 reference layout units high.
 constexpr double kSettingRowH = 40, kSettingStep = 46;
-constexpr double kGroupPad = 14;  // between a group's edge and its rows
-constexpr double kGroupTitleH = 42;
-constexpr double kColumnW = (kPageWidth - 2 * kPagePad - 2 * kGap) / 3;
-inline double columnX(int column) { return kPageX + kPagePad + column * (kColumnW + kGap); }
-// The first row's top in a group whose box starts at y.
-inline double firstRow(double y) { return y + kGroupTitleH + 12; }
 // The height a hint of kHintSize text takes, of so many lines.
 constexpr int kHintSize = 22;
 inline double hintHeight(int lines) { return lines * 30 + 4; }
@@ -429,15 +422,14 @@ inline std::string resolutionText(double percent, int base) {
 // what matters less, the accent (blue unless chosen otherwise, accent.h) for
 // what is chosen. Surfaces have finishes (menu_finish.h); these are their
 // flat colours, and the text's.
-inline Rgba hexColour(unsigned c, double a = 1) {
-  return {((c >> 16) & 255) / 255.0, ((c >> 8) & 255) / 255.0, (c & 255) / 255.0, a};
+inline Rgba hexColour(unsigned c) {
+  return {((c >> 16) & 255) / 255.0, ((c >> 8) & 255) / 255.0, (c & 255) / 255.0, 1};
 }
 
 inline Palette paletteFor(const AccentColours& accent) {
   Palette p;
   p.panel = hexColour(0x1a1d24);
   p.button = {1, 1, 1, 0.09};
-  p.field = {0, 0, 0, 0.30};
   p.text = hexColour(0xf2f4f8);
   p.textDim = hexColour(0xa3abb8);
   p.faint = hexColour(0x808895);  // 4.7:1 on the panel, 4.5:1 at its lightest

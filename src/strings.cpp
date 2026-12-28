@@ -108,12 +108,10 @@ constexpr Strings englishStrings() {
   s.stereo[0] = "Mono";
   s.stereo[1] = "3D side-by-side";
   s.stereo[2] = "3D top-bottom";
-  s.curved = "Curved";
   s.passthrough = "Passthrough for this video";
   s.passthroughHint = "Show the room through this video. Saved for this video.";
   s.recenter = "Recenter";
   s.settings = "Settings";
-  s.files = "Files";
   s.back = "Back";
   s.noVideos = "No videos in this folder";
   s.noSubtitleFiles = "No subtitle files in this folder";
@@ -251,7 +249,6 @@ constexpr Strings englishStrings() {
   s.clear = "Clear";
   s.noMatches = "Nothing in this folder matches “%s”";
   s.matches = "%s of %s in this folder";
-  s.greenScreen = "Green screen";
   s.greenScreenHint = "Remove the video's background using the settings below.";
   s.greenScreenOwnMask = "This video has its own mask.";
   s.passthroughGroup = "Passthrough";
@@ -770,7 +767,6 @@ constexpr Strings englishStrings() {
   s.stashScene.backToDetails = "Back to details";
   s.stashScene.similarHint = "Weighted tag overlap and cast size, with smaller studio and performer bonuses. Same format only.";
   s.stashScene.noSimilar = "No other scene shares enough with this one";
-  s.stashScene.with = "With %s";
   s.stashScene.tagsInCommon = "%d tags in common";
   s.stashScene.oneTagInCommon = "1 tag in common";
   s.stashScene.notScanned = "No Stash scene for this file. Scan it in Stash, then sync.";
@@ -1606,7 +1602,6 @@ constexpr Strings englishStrings() {
   s.movieTv.random = "Random";
   s.movieTv.shuffleAgain = "Shuffle again";
   s.movieTv.latestEpisode = "Latest episode added";
-  s.movieTv.titles = "Titles";
   s.movieTv.movies = "Films";
   s.movieTv.shows = "TV shows";
   s.movieTv.videos = "Videos";
@@ -1688,7 +1683,6 @@ constexpr Strings englishStrings() {
   s.movieTv.away = "Can't reach the server. Check that it's running and you're connected to the network.";
   s.movieTv.signIn = "Sign in again in Settings.";
   s.movieTv.tooOld = "Update the server to version %s or later.";
-  s.movieTv.addServer = "Add a server";
   s.movieTv.link = "Link with a code";
   s.movieTv.linkAgain = "Link again";
   s.movieTv.signInRequired = "Sign-in required";
@@ -1823,7 +1817,6 @@ constexpr Strings englishStrings() {
   s.relay.prefer = "Try this PC first";
   s.relay.preferHint = "When Relay starts, use this PC if it’s available.";
   s.relay.connectToShare = "Connect to %s to share subscriptions.";
-  s.relay.subscriptions = "Subscriptions";
   s.relay.share = "Share subscriptions";
   s.relay.shareHint = "Combine both lists and share future additions and removals when you connect. "
                       "Every headset paired with this PC can see its lists. Share only within your household.";
@@ -1883,7 +1876,6 @@ constexpr Strings englishStrings() {
   s.relay.browseFailed = "Couldn't load this page.";
   s.relay.sources = "Sources";
   s.relay.sourceOptions = "Source options";
-  s.relay.closeSources = "Close sources";
   s.relay.sourceRejected = "Relay couldn’t use that choice. Check the details and try again.";
   s.relay.noImports = "No matching files in this folder.";
   s.relay.opening = "Opening …";

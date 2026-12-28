@@ -115,8 +115,8 @@ StereoLayout nextStereo(StereoLayout s) {
                                    static_cast<int>(StereoLayout::kCount));
 }
 
-VideoFormat guessVideoFormat(const std::string& path, int width, int height, TwoViews views) {
-  return guessFormat(path, width, height, views).format;
+VideoFormat guessVideoFormat(const std::string& path, int width, int height) {
+  return guessFormat(path, width, height).format;
 }
 
 FormatGuess guessFormat(const std::string& path, int width, int height, TwoViews views) {

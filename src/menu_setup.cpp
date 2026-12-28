@@ -414,10 +414,10 @@ Menu::Impl::Action SetupPages::back(Impl& m, std::function<MenuCommand()> action
 }
 
 void SetupPages::addFooter(Impl& m, const Menu::Impl::Action& left, Menu::Impl::Icon icon,
-                           const std::vector<Menu::Impl::Action>& actions, bool raised) {
+                           const std::vector<Menu::Impl::Action>& actions) {
   if (left.action) {
     Menu::Impl::Button b = m.textButton(left.label, icon, left.action);
-    b.bare = !raised;
+    b.bare = true;
     b.fontSize = kit::kRowSize;
     b.radius = kit::kCorner;
     b.disabled = left.disabled;
@@ -521,9 +521,9 @@ bool SetupPages::shows(cairo_t* cr, double x, double y, double w, double h) {
   return x - kReach < x1 && x + w + kReach > x0 && y - kReach < y1 && y + h + kReach > y0;
 }
 
-void SetupPages::drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line,
-                          double width) {
+void SetupPages::drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line) {
   using namespace setup;
+  constexpr double width = 1100;
   if (!shows(cr, kTextLeft, kTitleY, std::max(width, kW - 2 * kTextLeft), kTop - kTitleY)) return;
   const Palette pal = m.palette();
   const double x = kTextLeft;

@@ -27,9 +27,7 @@
 // One eye's swapchain image of this frame, acquired and waited for.
 struct EyeImage {
   VkImage image = VK_NULL_HANDLE;
-  VkImageView view = VK_NULL_HANDLE;
   uint32_t index = 0;  // in the eye's swapchain
-  int width = 0, height = 0;
   VkRect2D area{};  // what is drawn and submitted: the size in use, at the origin
   // Foveated eye images: the density map drawn with (none while foveation
   // is off), and where its sharp area is moved to, in pixels
@@ -257,8 +255,6 @@ class XrContext {
     std::variant<Released, Acquired, Ready> image;
   };
 
-  // The OpenXR system's name, as the runtime reports it.
-  const std::string& systemName() const { return systemName_; }
   VkExtent2D densityMapSize(int eye) const {
     return appMaps_ ? swapchains_[eye].appMap.pixels.size : swapchains_[eye].densitySize;
   }
@@ -370,7 +366,6 @@ class XrContext {
   };
   std::optional<Making> making_;
   std::vector<std::future<void>> unmaking_;
-  std::string systemName_;
   std::vector<XrViewConfigurationView> configViews_;
   int64_t swapchainFormat_ = 0;
   uint32_t imageLimit_ = 0;  // the GPU's largest image side

@@ -83,12 +83,10 @@ Strings japaneseStrings(const Strings& english) {
   s.stereo[0] = "モノラル";
   s.stereo[1] = "3D 左右分割";
   s.stereo[2] = "3D 上下分割";
-  s.curved = "湾曲";
   s.passthrough = "この動画のパススルー";
   s.passthroughHint = "動画越しに周囲を表示。この動画に保存されます。";
   s.recenter = "正面を合わせる";
   s.settings = "設定";
-  s.files = "ファイル";
   s.back = "戻る";
   s.noVideos = "このフォルダに動画はありません";
   s.noSubtitleFiles = "このフォルダに字幕ファイルはありません";
@@ -224,7 +222,6 @@ Strings japaneseStrings(const Strings& english) {
   s.clear = "クリア";
   s.noMatches = "このフォルダに「%s」に一致する項目はありません";
   s.matches = "このフォルダ内 %s / %s件";
-  s.greenScreen = "グリーンバック";
   s.greenScreenHint = "下の設定で動画の背景を除去。";
   s.greenScreenOwnMask = "この動画には専用マスクがあります。";
   s.passthroughGroup = "パススルー";
@@ -738,7 +735,6 @@ Strings japaneseStrings(const Strings& english) {
   s.stashScene.backToDetails = "詳細に戻る";
   s.stashScene.similarHint = "重み付き共通タグと出演人数を重視。スタジオと出演者の一致は小さく加点。同じ形式のみ。";
   s.stashScene.noSimilar = "十分に似ている他のシーンはありません";
-  s.stashScene.with = "出演：%s";
   s.stashScene.tagsInCommon = "共通タグ%d件";
   s.stashScene.oneTagInCommon = "共通タグ1件";
   s.stashScene.notScanned = "このファイルのシーンがありません。Stashでスキャン後に同期してください。";
@@ -1560,7 +1556,6 @@ Strings japaneseStrings(const Strings& english) {
   s.movieTv.random = "ランダム";
   s.movieTv.shuffleAgain = "もう一度シャッフル";
   s.movieTv.latestEpisode = "最新話の追加日";
-  s.movieTv.titles = "作品";
   s.movieTv.movies = "映画";
   s.movieTv.shows = "テレビ番組";
   s.movieTv.videos = "動画";
@@ -1670,7 +1665,6 @@ Strings japaneseStrings(const Strings& english) {
   s.movieTv.away = "サーバーに接続できません。サーバーが起動しているか、ネットワークに接続しているか確認してください。";
   s.movieTv.signIn = "設定からもう一度サインインしてください。";
   s.movieTv.tooOld = "サーバーをバージョン %s 以降に更新してください。";
-  s.movieTv.addServer = "サーバーを追加";
   s.movieTv.link = "コードで連携";
   s.movieTv.linkAgain = "再連携";
   s.movieTv.signInRequired = "サインインが必要です";
@@ -1792,7 +1786,6 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.prefer = "優先する";
   s.relay.preferHint = "Relayの起動時に、このPCが利用可能なら優先して接続します。";
   s.relay.connectToShare = "チャンネル登録を共有するには、%sに接続してください。";
-  s.relay.subscriptions = "チャンネル登録";
   s.relay.share = "チャンネル登録を共有";
   s.relay.shareHint = "両方のリストを統合し、接続するたびに登録や解除を反映します。"
                       "このPCとペアリングしたすべてのヘッドセットでリストが見えます。同じ世帯内でのみ共有してください。";
@@ -1847,7 +1840,6 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.browseFailed = "このページを読み込めませんでした。";
   s.relay.sources = "ソース";
   s.relay.sourceOptions = "ソースの設定";
-  s.relay.closeSources = "ソースを閉じる";
   s.relay.sourceRejected = "Relay で選択を適用できませんでした。内容を確認して、もう一度お試しください。";
   s.relay.noImports = "このフォルダーに対応するファイルはありません。";
   s.relay.opening = "開いています…";

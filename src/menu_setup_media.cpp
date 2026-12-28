@@ -7,7 +7,6 @@
 #include "menu_relay.h"
 #include "menu_stash.h"
 #include "platform.h"
-#include "stash.h"
 
 namespace {
 

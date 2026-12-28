@@ -83,12 +83,10 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stereo[0] = "单目";
   s.stereo[1] = "左右 3D";
   s.stereo[2] = "上下 3D";
-  s.curved = "曲面";
   s.passthrough = "此视频启用透视";
   s.passthroughHint = "透过视频查看周围环境。仅对此视频保存。";
   s.recenter = "重置视角";
   s.settings = "设置";
-  s.files = "文件";
   s.back = "返回";
   s.noVideos = "此文件夹中没有视频";
   s.noSubtitleFiles = "此文件夹中没有字幕文件";
@@ -224,7 +222,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.clear = "清除";
   s.noMatches = "此文件夹中没有匹配“%s”的内容";
   s.matches = "此文件夹中 %s / %s 项";
-  s.greenScreen = "绿幕抠像";
   s.greenScreenHint = "用下方设置去除视频背景。";
   s.greenScreenOwnMask = "此视频自带遮罩。";
   s.passthroughGroup = "透视";
@@ -738,7 +735,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.stashScene.backToDetails = "返回详情";
   s.stashScene.similarHint = "按加权共同标签和演员人数匹配，片商和演员相同仅少量加分。仅限相同格式。";
   s.stashScene.noSimilar = "没有足够相似的其他场景";
-  s.stashScene.with = "演员：%s";
   s.stashScene.tagsInCommon = "%d 个共同标签";
   s.stashScene.oneTagInCommon = "1 个共同标签";
   s.stashScene.notScanned = "此文件没有对应的 Stash 场景。请先在 Stash 中扫描，再同步。";
@@ -1558,7 +1554,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.movieTv.random = "随机";
   s.movieTv.shuffleAgain = "重新打乱顺序";
   s.movieTv.latestEpisode = "最近添加的单集";
-  s.movieTv.titles = "作品";
   s.movieTv.movies = "电影";
   s.movieTv.shows = "剧集";
   s.movieTv.videos = "视频";
@@ -1668,7 +1663,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.movieTv.away = "无法连接到服务器。请检查服务器是否正在运行，以及设备是否已联网。";
   s.movieTv.signIn = "请在设置中重新登录。";
   s.movieTv.tooOld = "请将服务器更新至 %s 或更高版本。";
-  s.movieTv.addServer = "添加服务器";
   s.movieTv.link = "使用关联码";
   s.movieTv.linkAgain = "重新关联";
   s.movieTv.signInRequired = "需要登录";
@@ -1790,7 +1784,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.prefer = "设为首选";
   s.relay.preferHint = "Relay 启动时，如果这台电脑可用，会优先连接到这台电脑。";
   s.relay.connectToShare = "连接到%s后即可共享订阅。";
-  s.relay.subscriptions = "订阅";
   s.relay.share = "共享订阅";
   s.relay.shareHint = "合并两个列表，每次连接时同步新增和取消的订阅。与这台电脑配对的所有头显都能看到它的列表。请仅与同住的家人共享。";
   s.relay.stopSharing = "停止共享";
@@ -1844,7 +1837,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.browseFailed = "无法加载此页面。";
   s.relay.sources = "来源";
   s.relay.sourceOptions = "来源选项";
-  s.relay.closeSources = "关闭来源";
   s.relay.sourceRejected = "Relay 无法应用此选择。请检查信息后重试。";
   s.relay.noImports = "此文件夹中没有匹配的文件。";
   s.relay.opening = "正在打开…";

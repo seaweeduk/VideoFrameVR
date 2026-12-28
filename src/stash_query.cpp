@@ -376,8 +376,7 @@ StashResult StashCatalog::query(const StashFilter& f, const StashOrder& order,
   {
     std::vector<int> years(lastYear_ - firstYear_ + 1, 0);
     forEach(allBut(Released), [&](size_t i) {
-      if (!year_[i]) ++result.undated;
-      else ++years[year_[i] - firstYear_];
+      if (year_[i]) ++years[year_[i] - firstYear_];
     });
     for (int y = lastYear_; y >= firstYear_ && y > 0; --y)
       if (years[y - firstYear_]) result.years.emplace_back(y, years[y - firstYear_]);

@@ -138,8 +138,6 @@ class Menu {
   void stepRating(const std::string& file, int halves);
   // Switches to the video file browser, next to the current video or in $HOME.
   void showFileBrowser();
-  // Switches to the library view: every video in the pinned folders.
-  void showLibrary();
   // Closes the browser, leaving the strip; its pages keep their state for later.
   void showMainPage();
   // Switches to the settings page.
@@ -163,8 +161,6 @@ class Menu {
   bool whatsNewOpen() const;
   // Any dialog is open over the page (or alone, with the browser closed).
   bool dialogOpen() const;
-  // Switches to the Offline place: the drives, downloads to go and those done.
-  void showOffline();
   // The list the playing (or last) video was opened from, as it was left;
   // if it can't be shown, the browser where it was last. A video opened
   // from nothing in the menu (the command line) comes from its folder.
@@ -202,9 +198,7 @@ class Menu {
   bool recordingGesture() const;
   // The menu closed: that editor closes, as with Cancel.
   void stopRecordingGesture();
-  // The keyboard is up on a setup page; and in the image shown, a few frames
-  // later: the panel is raised.
-  bool setupTyping() const;
+  // The keyboard is up on a setup page in the image shown: the panel is raised.
   bool setupKeyboardShown() const;
   // A list on its page scrolls (the stick goes to scroll()).
   bool setupScrolls() const;
@@ -275,8 +269,6 @@ class Menu {
   void cancelDelete();
   void showDeleteError(const std::string& error);
   void deleteEnded(const std::string& error, const std::string& note = std::string());
-  // Re-reads the file browser's folder.
-  void refreshDirectory();
   // True on pages with a scrollable list (files, the library, Stash's), or
   // a settings page too tall for the browser.
   bool listOpen() const;
@@ -320,12 +312,7 @@ class Menu {
   // looked for, controller drawings, setup's drives and folders) that may
   // still change what it shows.
   bool working() const;
-  // The button under the pointer on this panel, in layout pixels
-  // (x0, y0, x1, y1), with its corner radius and whether it is destructive
-  // (highlighted red), for the shader, and the edges of the list it scrolls
-  // in, where the highlight is cut off. False if there is none.
-  bool hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const;
-  // Whether the pointer is on such a button that is not a rating (its stars
+  // Whether the pointer is on a button that is not a rating (its stars
   // are pointed at one by one, and on a tile the whole tile lights up).
   bool pointedButton() const;
   // How the panel shader draws the control under the pointer on this panel:

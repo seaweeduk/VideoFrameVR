@@ -83,12 +83,10 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stereo[0] = "Mono";
   s.stereo[1] = "3D lado a lado";
   s.stereo[2] = "3D cima e baixo";
-  s.curved = "Curva";
   s.passthrough = "Passthrough neste vídeo";
   s.passthroughHint = "Veja o ambiente através do vídeo. Salvo para este vídeo.";
   s.recenter = "Centralizar";
   s.settings = "Configurações";
-  s.files = "Arquivos";
   s.back = "Voltar";
   s.noVideos = "Nenhum vídeo nesta pasta";
   s.noSubtitleFiles = "Nenhum arquivo de legenda nesta pasta";
@@ -224,7 +222,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.clear = "Limpar";
   s.noMatches = "Nenhum resultado para \"%s\" nesta pasta";
   s.matches = "%s de %s nesta pasta";
-  s.greenScreen = "Chroma key";
   s.greenScreenHint = "Remova o fundo do vídeo com os ajustes abaixo.";
   s.greenScreenOwnMask = "Este vídeo tem sua própria máscara.";
   s.passthroughGroup = "Passthrough";
@@ -738,7 +735,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stashScene.backToDetails = "Voltar aos detalhes";
   s.stashScene.similarHint = "Tags em comum ponderadas e tamanho do elenco; bônus menores para estúdio e artistas. Apenas o mesmo formato.";
   s.stashScene.noSimilar = "Nenhuma outra cena é parecida o bastante";
-  s.stashScene.with = "Com %s";
   s.stashScene.tagsInCommon = "%d tags em comum";
   s.stashScene.oneTagInCommon = "1 tag em comum";
   s.stashScene.notScanned = "O Stash não tem cena para este arquivo. Escaneie no Stash e sincronize.";
@@ -1560,7 +1556,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.movieTv.random = "Aleatório";
   s.movieTv.shuffleAgain = "Embaralhar de novo";
   s.movieTv.latestEpisode = "Último episódio adicionado";
-  s.movieTv.titles = "Títulos";
   s.movieTv.movies = "Filmes";
   s.movieTv.shows = "Séries";
   s.movieTv.videos = "Vídeos";
@@ -1670,7 +1665,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.movieTv.away = "Não foi possível acessar o servidor. Confira se ele está em execução e se você está conectado à rede.";
   s.movieTv.signIn = "Entre de novo nas configurações.";
   s.movieTv.tooOld = "Atualize o servidor para a versão %s ou posterior.";
-  s.movieTv.addServer = "Adicionar servidor";
   s.movieTv.link = "Vincular com um código";
   s.movieTv.linkAgain = "Vincular de novo";
   s.movieTv.signInRequired = "É preciso entrar";
@@ -1792,7 +1786,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.relay.prefer = "Tentar primeiro";
   s.relay.preferHint = "Ao iniciar, o Relay usará este PC se estiver disponível.";
   s.relay.connectToShare = "Conecte-se a %s para compartilhar inscrições.";
-  s.relay.subscriptions = "Inscrições";
   s.relay.share = "Compartilhar inscrições";
   s.relay.shareHint = "Combine as duas listas e compartilhe novas inscrições e cancelamentos a cada conexão. "
                       "Todos os headsets pareados com este PC veem as listas dele. Compartilhe só com quem mora com você.";
@@ -1851,7 +1844,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.relay.browseFailed = "Não foi possível carregar esta página.";
   s.relay.sources = "Fontes";
   s.relay.sourceOptions = "Opções da fonte";
-  s.relay.closeSources = "Fechar fontes";
   s.relay.sourceRejected = "O Relay não pôde aplicar essa escolha. Confira os dados e tente de novo.";
   s.relay.noImports = "Não há arquivos compatíveis nesta pasta.";
   s.relay.opening = "Abrindo …";

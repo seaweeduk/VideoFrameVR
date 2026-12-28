@@ -7,7 +7,6 @@
 #include "menu_command.h"
 #include "running_video.h"
 #include "see_through.h"
-#include "vr_input.h"
 
 #include <algorithm>
 #include <cmath>

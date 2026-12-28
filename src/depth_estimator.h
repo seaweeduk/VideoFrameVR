@@ -171,7 +171,6 @@ struct DepthEstimate {
   // Status Ok: the candidate depth matched, as a half-convergence angle
   // (radians; distance = baseline / 2 / tan(angle)) and in meters.
   float angle = 0, distance = 0;
-  float confidence = 0;     // 0..1 (shown in the diagnostics only)
   // How far the window was moved off the target (DepthRequest::reach), in
   // epipolar angles (radians): alpha from the baseline, beta around it.
   float reachAlpha = 0, reachBeta = 0;

@@ -196,20 +196,7 @@ MediaClient::Answer MediaClient::check() {
   return best > 0 ? Answer::Failed : Answer::Unreached;
 }
 
-void ServerSearch::cancel() {
-  std::lock_guard<std::mutex> lock(mutex_);
-  cancelled_ = true;
-  if (asking_) asking_->cancel();
-}
-
-bool ServerSearch::asking(MediaClient* client) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  asking_ = cancelled_ ? nullptr : client;
-  return !cancelled_;
-}
-
-FoundServer findServer(const std::string& url, bool unverified, ServerKind first, bool ownNames,
-                       ServerSearch* search) {
+FoundServer findServer(const std::string& url, bool unverified, ServerKind first) {
   FoundServer found;
   found.kind = first;
   FoundServer::Missed missed;
@@ -218,10 +205,8 @@ FoundServer findServer(const std::string& url, bool unverified, ServerKind first
     if (kind->kind() != first) kinds.push_back(kind);
   for (const MediaServer* kind : kinds) {
     const std::unique_ptr<MediaClient> client = kind->client(url, std::string(), unverified);
-    if (ownNames) client->nameOwnKind();
-    if (search && !search->asking(client.get())) break;
+    client->nameOwnKind();
     const MediaClient::Answer answer = client->check();
-    if (search && !search->asking(nullptr)) break;
     if (answer == MediaClient::Answer::Open || answer == MediaClient::Answer::NeedsSignIn) {
       found.kind = kind->kind();
       found.result = FoundServer::Answered{answer, client->server()};
@@ -231,7 +216,6 @@ FoundServer findServer(const std::string& url, bool unverified, ServerKind first
     // can't be used (too old).
     const bool own = answer == MediaClient::Answer::Failed && !client->foreign();
     if (kind == kinds.front() || own) {
-      missed.answer = answer;
       missed.untrusted = answer == MediaClient::Answer::Failed &&
                          client->problem() == StashProblem::Certificate;
       missed.error = client->error();

@@ -9,7 +9,6 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <variant>
@@ -155,19 +154,6 @@ class MediaClient {
 // when something answered that isn't the kind asked. `ownNames`: why none
 // was found names the kind asked (MediaClient::nameOwnKind()). Blocks, a
 // few seconds for each try.
-// Stops a findServer() under way, from any thread: it returns soon after
-// with nothing found.
-class ServerSearch {
- public:
-  void cancel();
-  // findServer()'s: the client it asks now, or none; false once cancelled.
-  bool asking(MediaClient* client);
-
- private:
-  std::mutex mutex_;
-  MediaClient* asking_ = nullptr;
-  bool cancelled_ = false;
-};
 struct FoundServer {
   ServerKind kind = ServerKind::Stash;  // the one that answered; else `first`
   // One answered as its kind, open or wanting a sign-in (`answer`), there.
@@ -177,12 +163,10 @@ struct FoundServer {
   };
   // None did: how the first kind asked failed, as it says it.
   struct Missed {
-    MediaClient::Answer answer = MediaClient::Answer::Unreached;
     bool untrusted = false;  // stopped by a certificate that isn't trusted
     std::string error;
   };
   // Set here: GCC 13 can't default-construct the variant inside its enclosing class.
   std::variant<Missed, Answered> result{Missed{}};
 };
-FoundServer findServer(const std::string& url, bool unverified, ServerKind first,
-                       bool ownNames = false, ServerSearch* search = nullptr);
+FoundServer findServer(const std::string& url, bool unverified, ServerKind first);

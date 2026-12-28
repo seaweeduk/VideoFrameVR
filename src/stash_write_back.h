@@ -32,7 +32,6 @@ struct StashSendPlan {
   enum class State { None, Checking, Ready, Sending, Done, Failed } state = State::None;
   struct Item {
     std::string oshash;
-    int64_t scene = 0;
     std::string name;
     float stars = 0;          // the rating to send, 0 = none
     int stashRating100 = -1;  // ... and Stash's now (-1 = none)

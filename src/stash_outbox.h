@@ -58,16 +58,14 @@ class StashOutbox {
   bool sent(std::unordered_map<std::string, std::vector<int64_t>>& times);
   const std::string& error() const { return error_; }
 
-  // dataDir()/stash_outbox-<the server's hash>.db. The single file kept
-  // before there was one per server, dataDir()/stash_outbox.db, was the one
-  // server's: it becomes the file of the server in the settings when write-
-  // back next looks for it.
-  const std::string& path() const { return path_; }
-
  private:
   bool fail(const char* what);
   // Takes the single file over if it is there; false if it can't be yet.
   bool adopt();
+  // dataDir()/stash_outbox-<the server's hash>.db. The single file kept
+  // before there was one per server, dataDir()/stash_outbox.db, was the one
+  // server's: it becomes the file of the server in the settings when write-
+  // back next looks for it.
   std::string path_;
   bool original_ = false;
   sqlite3* db_ = nullptr;

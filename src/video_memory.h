@@ -98,10 +98,9 @@ struct VideoSettings {
   // stored here.
   ColourBalance balance;
   float zoom = 1.0f;  // 180°/360° video: magnification
-  // Its range, and the menu's step, in percent.
+  // Its range in percent.
   static constexpr int kMinZoomPercent = value_range::kMinZoomPercent,
-                       kMaxZoomPercent = value_range::kMaxZoomPercent,
-                       kZoomStepPercent = value_range::kZoomStepPercent;
+                       kMaxZoomPercent = value_range::kMaxZoomPercent;
   Viewpoint viewpoint;  // 180°/360° video: where the eyes are in its sphere
   int opacity = 100;  // percent, over the room (where the runtime blends)
   bool passthrough = false;

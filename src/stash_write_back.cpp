@@ -221,7 +221,6 @@ bool makePlan(MediaClient& client, StashOutbox& outbox,
     if (now == activity.end()) continue;  // gone from Stash since the copy
     StashSendPlan::Item item;
     item.oshash = e.oshash;
-    item.scene = scene->second;
     item.name = names[scene->second];
     if (e.rating > 0 && !ratingWaits.count(e.oshash) &&
         now->second.rating100 != rating100(e.rating)) {

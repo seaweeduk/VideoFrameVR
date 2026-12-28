@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
-#include <string>
 
 namespace {
 
@@ -347,7 +346,6 @@ std::unique_ptr<SharedImage> GlInterop::create(uint32_t width, uint32_t height, 
   image->lastVulkanUse_ = value;
   image->vulkanLast_ = true;
   gpu.countAllocation(image->bytes_);
-  ++live_;
   return image;
 }
 
@@ -374,7 +372,6 @@ void GlInterop::retire(std::unique_ptr<SharedImage> image) {
   VkDevice d = gpu_->device();
   const Texture t = image->texture_;
   VkDeviceMemory memory = image->memory_;
-  --live_;
   gpu_->retire([d, t, memory] {
     vkDestroyImageView(d, t.view, nullptr);
     vkDestroyImage(d, t.image, nullptr);

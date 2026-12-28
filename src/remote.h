@@ -134,7 +134,6 @@ class Reader {
  public:
   static std::unique_ptr<Reader> open(const std::string& locator, uint64_t offset, Status& status);
   ~Reader();
-  uint64_t size() const;
   // The next bytes, up to `count`; 0 at the end, -1 on error or once cancelled.
   int64_t read(void* out, uint64_t count);
   void cancel();  // any thread: a read waiting returns -1

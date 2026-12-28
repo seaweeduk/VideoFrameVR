@@ -1322,10 +1322,10 @@ void Library::setRating(int64_t id, float rating) {
   if (available_ && videos_.count(id)) apply(id, ratingChange(rating));
 }
 
-void Library::recordPlay(const std::string& location, int64_t when) {
+void Library::recordPlay(const std::string& location) {
   Change c;
   c.plays = 1;
-  c.playedAt = when > 0 ? when : now();
+  c.playedAt = now();
   change(location, c);
 }
 

@@ -225,6 +225,10 @@ struct Menu::Impl {
   Vec3 panelLight() const;
   void draw(PanelId panel, cairo_t* cr);
   bool working() const;
+  // The button under the pointer on this panel, in layout pixels
+  // (x0, y0, x1, y1), with its corner radius and whether it is destructive
+  // (highlighted red), for the shader, and the edges of the list it scrolls
+  // in, where the highlight is cut off. False if there is none.
   bool hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const;
   bool pointedButton() const;
   // The colours with the chosen accent (menu_style.h).
@@ -1040,7 +1044,7 @@ struct Menu::Impl {
   bool onSeekBand() const;
   // Adds a round icon button with a tooltip; returns it (valid until the next add).
   Button& addRound(Icon icon, const std::string& tooltip, std::function<MenuCommand()> action,
-                   double x, double y, double size = 88, bool selected = false);
+                   double x, double y, double size = 88);
   // A single column opens upwards if it doesn't fit below the opener.
   enum class ListPlacement { Columns, Single, SingleRight };
   // With `split`, always two columns: that many in the first, the rest in the second.

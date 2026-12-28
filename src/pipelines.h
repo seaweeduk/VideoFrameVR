@@ -255,10 +255,9 @@ class Pipelines {
   VkPipeline keyDistance(SurroundSource source) const { return keyDistance_[source]; }
   VkPipeline keyReach() const { return keyReach_; }
   VkDescriptorSetLayout keyMaskSetLayout() const { return keyMaskSetLayout_; }
-  // A pipeline of the scene's layout (or another one) for another render
-  // pass (the sky); the caller retires it.
-  VkPipeline create(const Desc& desc, VkRenderPass pass, const char* what,
-                    VkPipelineLayout layout = VK_NULL_HANDLE);
+  // A pipeline of the scene's layout for another render pass (the sky); the
+  // caller retires it.
+  VkPipeline create(const Desc& desc, VkRenderPass pass, const char* what);
 
   VkPipeline get(Id id, EyePass pass) const { return pipelines_[id].get(pass); }
   VkPipeline foveation(EyePass pass) const { return foveation_.get(pass); }

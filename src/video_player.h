@@ -323,10 +323,8 @@ class VideoPlayer {
   // The latest picture render() made (with setPipelined(), shown from the
   // next showRendered() on): the frame mpv handed out, else the shared
   // image mpv drew it into, acquired for GL (GL's until GlInterop::publish()).
-  // Neither when the frame handed out is no longer held. `frame` numbers the video frames rendered, a redraw or repeat of one
-  // keeping its number; 0 before the first.
+  // Neither when the frame handed out is no longer held.
   struct NewestPicture {
-    uint64_t frame = 0;
     DirectFrame* direct = nullptr;
     GLuint texture = 0;
   };
@@ -335,9 +333,10 @@ class VideoPlayer {
   // wanted (PictureBars, following). Turned on, the newest picture gets a
   // number of its own; off, nothing is counted.
   void setNumberingFrames(bool on);
-  // Its number alone, without acquiring the shared image for GL.
+  // Its number: the video frames rendered are counted, a redraw or repeat of
+  // one keeping its number; 0 before the first.
   uint64_t newestFrame() const { return newestFrame_; }
-  // The number of the video frame in texture() (as NewestPicture's).
+  // The number of the video frame in texture() (as newestFrame()'s).
   uint64_t shownFrame() const { return shownFrame_; }
   // Seeks sent so far.
   uint64_t seekCount() const { return seeks_.count(); }
@@ -479,7 +478,7 @@ class VideoPlayer {
   DirectFrame* directCurrent_ = nullptr;
   DirectFrame* directPending_ = nullptr;
   uint64_t pictureVersion_ = 0;
-  // Video frames rendered (NewestPicture::frame): the newest's, and the
+  // Video frames rendered (newestFrame()): the newest's, and the
   // number of the one shown.
   uint64_t framesRendered_ = 0, newestFrame_ = 0, shownFrame_ = 0;
   DecodedSize decoded_;

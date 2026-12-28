@@ -253,8 +253,7 @@ struct Menu::Impl::SetupPages {
   static void layoutStep(Impl& m);
   static void setStep(Impl& m, SetupMenu::Step step);
   // The step's title and what to do.
-  static void drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line,
-                       double width = 1100);
+  static void drawHead(Impl& m, cairo_t* cr, const std::string& title, const std::string& line);
   class Media;
   static void layoutMedia(Impl& m);
   static void drawEditor(Impl& m, cairo_t* cr);
@@ -317,11 +316,10 @@ struct Menu::Impl::SetupPages {
   // Shared by the pages.
   static Menu::Impl::Button& add(Impl& m, Menu::Impl::Button b, double x, double y, double w, double h);
   // The footer (a dialog's buttons, on the panel's bottom edge): at its left
-  // `left`, bare (Back, Set up later) unless `raised` (Add more folders); the
-  // step's actions from the right, the last rightmost, filled if it is the
-  // one to take (Action::primary).
+  // `left`, bare (Back, Set up later); the step's actions from the right, the
+  // last rightmost, filled if it is the one to take (Action::primary).
   static void addFooter(Impl& m, const Menu::Impl::Action& left, Menu::Impl::Icon icon,
-                        const std::vector<Menu::Impl::Action>& actions, bool raised = false);
+                        const std::vector<Menu::Impl::Action>& actions);
   // Back, for the footer's left.
   static Menu::Impl::Action back(Impl& m, std::function<MenuCommand()> action);
   static void addLater(Impl& m);

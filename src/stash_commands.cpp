@@ -3,7 +3,6 @@
 
 #include "stash_commands.h"
 
-#include "media_server.h"
 #include "menu.h"
 #include "menu_command.h"
 #include "menu_view.h"

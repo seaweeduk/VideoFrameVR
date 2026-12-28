@@ -22,11 +22,6 @@ class FrameTimer {
     totals_[s] += std::chrono::duration<double, std::milli>(now - last_).count();
     last_ = now;
   }
-  // Re-attributes part of an already measured section to another one.
-  void move(Section from, Section to, double ms) {
-    totals_[from] -= ms;
-    totals_[to] += ms;
-  }
   // One frame's GPU milliseconds (SceneRenderer::GpuTimes), averaged over
   // the frames that have them.
   void gpu(double upload, double keyMask, double light, double eye0, double eye1, double mirror,

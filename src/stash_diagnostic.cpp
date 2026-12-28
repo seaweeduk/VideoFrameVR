@@ -108,7 +108,7 @@ int runStashSyncDiagnostic(const StashSettings& settings) {
   for (const StashTag& t : catalog->tags()) mergedGroups += t.ids.size() > 1;
   std::printf("Tags: %d on the server, %zu after merging duplicates (%d merged from 2 or more)\n",
               stats.stashTags, catalog->tags().size(), mergedGroups);
-  std::printf("Groups: %zu\n", catalog->groups().size());
+  std::printf("Groups: %d\n", stats.groups);
   if (library.available())
     std::printf("Library: %d fingerprinted videos, %d of them on the server\n", stats.libraryVideos,
                 stats.libraryMatched);

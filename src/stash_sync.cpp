@@ -30,12 +30,9 @@ void describe(const StashCatalog& catalog, StashStatus& status) {
   status.scenes = stats.stashScenes;
   status.listed = stats.listed;
   status.streamed = stats.streamed;
-  status.libraryVideos = stats.libraryVideos;
   status.libraryMatched = stats.libraryMatched;
   status.lastSync = catalog.syncedAt();
   status.version = catalog.version();
-  status.checkMs = stats.checkMs;
-  status.buildMs = stats.buildMs;
 }
 
 // The local copy's catalog, or null if there is none.

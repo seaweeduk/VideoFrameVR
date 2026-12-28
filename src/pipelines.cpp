@@ -722,13 +722,12 @@ VkShaderModule Pipelines::module(const uint32_t* code, size_t bytes, const char*
   return m;
 }
 
-VkPipeline Pipelines::create(const Desc& desc, VkRenderPass pass, const char* what,
-                             VkPipelineLayout layout) {
+VkPipeline Pipelines::create(const Desc& desc, VkRenderPass pass, const char* what) {
   const VkShaderModule vertex = module(desc.vertex.code, desc.vertex.bytes, what);
   const VkShaderModule fragment =
       vertex ? module(desc.fragment.code, desc.fragment.bytes, what) : VK_NULL_HANDLE;
   const VkPipeline pipeline =
-      fragment ? create(desc, vertex, fragment, pass, what, layout) : VK_NULL_HANDLE;
+      fragment ? create(desc, vertex, fragment, pass, what, VK_NULL_HANDLE) : VK_NULL_HANDLE;
   vkDestroyShaderModule(gpu_->device(), vertex, nullptr);
   vkDestroyShaderModule(gpu_->device(), fragment, nullptr);
   return pipeline;

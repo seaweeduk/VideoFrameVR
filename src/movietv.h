@@ -242,7 +242,7 @@ struct MovieTvVersion {
 
 struct MovieTvTitle {
   MovieTvItem item;
-  std::string imdb, tmdb, tvdb, ageRating, studio;
+  std::string imdb, tmdb, ageRating, studio;
   std::vector<std::string> genres;
   std::optional<double> critics, audience;  // out of ten
   std::vector<MovieTvVersion> versions;
@@ -426,7 +426,6 @@ struct MovieTvView {
     MovieTvMode minimum = MovieTvMode::Local;  // informs the choice, never changes it
     bool unreachable = false;  // the last attempt with this choice could not reach the server
     MovieTvMode mode = MovieTvMode::Local;  // selected first: the saved choice for a server linked again
-    const std::string& displayName() const { return name; }
   };
   struct Choose {
     std::vector<Choice> servers;

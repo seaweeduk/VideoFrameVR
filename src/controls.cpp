@@ -878,11 +878,6 @@ const std::vector<Gesture>& GestureMap::list(ControllerType type) const {
   return type == ControllerType::Count ? none : *lists_[static_cast<int>(type)];
 }
 
-const std::vector<Gesture>& GestureMap::defaults(ControllerType type) {
-  static const std::vector<Gesture> none;
-  return type == ControllerType::Count ? none : *defaultList(type);
-}
-
 namespace {
 
 std::vector<Gesture> builtDefaults(ControllerType type) {
@@ -1030,11 +1025,10 @@ void GestureMap::reset(ControllerType type) {
   if (type != ControllerType::Count) lists_[static_cast<int>(type)] = defaultList(type);
 }
 
-const Gesture* GestureMap::find(ControllerType type, int hand, Control a, Control b,
-                                Movement movement) const {
-  const uint32_t bits = controlBit(a) | (b == Control::Count ? 0u : controlBit(b));
+const Gesture* GestureMap::find(ControllerType type, int hand, Control a, Control b) const {
+  const uint32_t bits = controlBit(a) | controlBit(b);
   for (const Gesture& g : list(type))
-    if ((g.hands >> hand & 1) && g.bits() == bits && g.movement == movement) return &g;
+    if ((g.hands >> hand & 1) && g.bits() == bits && g.movement == Movement::Twist) return &g;
   return nullptr;
 }
 

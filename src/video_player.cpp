@@ -3043,7 +3043,6 @@ void VideoPlayer::numberPicture(bool newFrame) {
 
 VideoPlayer::NewestPicture VideoPlayer::newestPicture() {
   NewestPicture p;
-  p.frame = newestFrame_;
   // The last render's: a frame handed out or mpv's image, waiting to be
   // shown, else the one shown.
   p.direct = directPending_ ? directPending_ : video_.deferred() ? nullptr : directCurrent_;

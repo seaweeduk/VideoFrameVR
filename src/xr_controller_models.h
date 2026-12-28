@@ -109,7 +109,6 @@ class XrControllerModels {
   bool enabled_ = false;
   bool wanted_ = false;
   bool listed_ = false;  // entries_ are the runtime's models as of its last change
-  XrInstance instance_ = XR_NULL_HANDLE;
   XrSession session_ = XR_NULL_HANDLE;
   XrSpace localSpace_ = XR_NULL_HANDLE;
   XrPath handPaths_[2] = {XR_NULL_PATH, XR_NULL_PATH};

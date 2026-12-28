@@ -534,7 +534,7 @@ void Menu::Impl::openPlace(const std::string& path) {
 // Looks for the navigation's places again (on a worker thread).
 void Menu::Impl::refreshPlaces() {
   const Strings& t = text();
-  navigation_.places.refresh({}, {t.placeHome, t.placeVideos, t.placeFileSystem, t.drives.card,
+  navigation_.places.refresh({t.placeHome, t.placeVideos, t.placeFileSystem, t.drives.card,
                        t.drives.usbDrive, t.drives.drive});
 }
 

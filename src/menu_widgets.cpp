@@ -53,8 +53,8 @@ Menu::Impl::Button Menu::Impl::textButton(const std::string& label, Icon icon,
 
 Menu::Impl::Button& Menu::Impl::addRound(Icon icon, const std::string& tooltip,
                              std::function<MenuCommand()> action, double x, double y,
-                             double size, bool selected) {
-  Button b = iconButton(icon, std::move(action), selected);
+                             double size) {
+  Button b = iconButton(icon, std::move(action));
   b.x = x;
   b.y = y;
   b.w = b.h = size;

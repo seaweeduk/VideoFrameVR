@@ -3,12 +3,10 @@
 
 #include "menu_style.h"
 
-#include "menu_list_parts.h"
 #include "menu_stash.h"
 #include "menu_stash_covers.h"
 #include "menu_stash_scenes.h"
 #include "stash.h"
-#include "stash_text.h"
 
 #include <algorithm>
 #include <random>

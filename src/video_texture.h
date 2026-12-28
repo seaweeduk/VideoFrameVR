@@ -26,8 +26,6 @@ class VideoTexture {
   Resize resize(int width, int height);
   void release();
   bool valid() const { return slots_[0] != nullptr; }
-  int width() const { return width_; }
-  int height() const { return height_; }
   int levels() const { return levels_; }
 
   // Where the next frame goes, acquired for GL.
@@ -60,5 +58,5 @@ class VideoTexture {
   int current_ = 0;
   int pending_ = -1;  // the slot of a deferred frame
   bool hasFrame_ = false;
-  int width_ = 0, height_ = 0, levels_ = 0;
+  int levels_ = 0;
 };

@@ -219,8 +219,8 @@ class Library {
   // 0 = unrated, else rounded to half stars within 0.5 .. 5.
   void setRating(const std::string& location, float rating);
   void setRating(int64_t id, float rating);  // a video of the library, by its id
-  // One more play, played at `when` (Unix seconds, 0 = now).
-  void recordPlay(const std::string& location, int64_t when = 0);
+  // One more play, played now.
+  void recordPlay(const std::string& location);
   // < 0 = none. `record`: kept only if the file turns out to have that one
   // (0 = any).
   void setResume(const std::string& location, double seconds, int64_t record = 0);

@@ -46,14 +46,6 @@ void barsSeed(uint64_t n, float seed[2]) {
   for (int k = 0; k < 2; ++k) seed[k] = static_cast<float>(std::fmod(0.5 + first * kR2[k], 1.0));
 }
 
-void barsTap(const BarsStrip& strip, uint64_t n, int i, float& x, float& y) {
-  float seed[2];
-  barsSeed(n, seed);
-  const float fx = seed[0] + i * static_cast<float>(kR2[0]), fy = seed[1] + i * static_cast<float>(kR2[1]);
-  x = strip.area[0] + (fx - std::floor(fx)) * strip.area[2];
-  y = strip.area[1] + (fy - std::floor(fy)) * strip.area[3];
-}
-
 BarsLevels decodedLevels() {
   BarsLevels l;
   l.speck = static_cast<float>(bars_level::kBlack);

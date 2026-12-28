@@ -207,7 +207,6 @@ bool XrContext::init(const GpuRequirements& gpu) {
       systemProps.next = &foveationProps;
     }
     if (XR_SUCCEEDED(xrGetSystemProperties(instance_, systemId_, &systemProps))) {
-      systemName_ = systemProps.systemName;
       input_.setGazeSupported(gazeProps.supportsEyeGazeInteraction);
       std::printf("OpenXR system: %s\n", systemProps.systemName);
     }
@@ -1119,10 +1118,7 @@ const EyeFrame* XrContext::acquireEyes() {
     const uint32_t index = std::get<Swapchain::Ready>(sc.image).index;
     EyeImage& e = eyeFrame_.eyes[i];
     e.image = sc.images[index];
-    e.view = sc.views[index];
     e.index = index;
-    e.width = sc.width;
-    e.height = sc.height;
     e.area = sc.area;
     const std::vector<VkImageView>& maps = densityMapViews(static_cast<int>(i));
     const bool active = foveated_ && useDensityMaps_;

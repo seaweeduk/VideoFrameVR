@@ -124,5 +124,4 @@ class GlInterop : public FrameParticipant {
   std::vector<VkImageMemoryBarrier> barriers_;
   VkImageUsageFlags usage_ = 0;
   uint32_t maxSize_ = 0;
-  uint32_t live_ = 0;
 };

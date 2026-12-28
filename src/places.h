@@ -11,8 +11,8 @@
 #include <vector>
 
 // The places the browser's navigation lists under its file explorer, as a
-// Linux file manager would: pinned folders, home, videos, the media library, the file
-// system and mounted drives (in /mnt and /media/$USER, and microSD cards and
+// Linux file manager would: pinned folders, home, videos, the file system
+// and mounted drives (in /mnt and /media/$USER, and microSD cards and
 // USB drives as udisks mounts them, removable_drives.h).
 // Looked for on a worker thread: a mount point of a dead network share can
 // block whoever looks at it.
@@ -35,9 +35,8 @@ class Places {
   struct Names {
     std::string home, videos, fileSystem, card, usbDrive, drive;
   };
-  // Starts looking (a newer look replaces an unfinished one). `library`:
-  // the default media folder.
-  void refresh(const std::string& library, const Names& names);
+  // Starts looking (a newer look replaces an unfinished one).
+  void refresh(const Names& names);
   // Takes a finished look; true if places() changed.
   bool poll();
   // In the user's order, hidden ones too.

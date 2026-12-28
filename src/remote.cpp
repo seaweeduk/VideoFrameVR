@@ -420,10 +420,6 @@ std::unique_ptr<Reader> Reader::open(const std::string& locator, uint64_t offset
   return status == Status::Ok ? std::move(reader) : nullptr;
 }
 Reader::~Reader() { cancel(); }
-uint64_t Reader::size() const {
-  std::lock_guard lock(impl_->stream->mutex);
-  return impl_->stream->handle.length;
-}
 int64_t Reader::read(void* out, uint64_t count) {
   return readStream(*impl_->connection, *impl_->stream, out, count);
 }

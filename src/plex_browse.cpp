@@ -80,7 +80,6 @@ void facts(const json& row, MovieTvTitle& title) {
   const auto& guids = array(row, "Guid");
   title.imdb = providerId(guids, "imdb://");
   title.tmdb = providerId(guids, "tmdb://");
-  title.tvdb = providerId(guids, "tvdb://");
 }
 
 void timeline(const json& row, TitleTimeline& result) {

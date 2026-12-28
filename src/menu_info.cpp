@@ -7,7 +7,6 @@
 #include "menu_movietv.h"
 #include "menu_relay.h"
 #include "menu_stash.h"
-#include "menu_stash_covers.h"
 #include "remote.h"
 #include "stash.h"
 #include "stash_stream.h"

@@ -243,7 +243,6 @@ void collect(std::vector<Track>& tracks, Track::Kind kind, const BLURAY_STREAM_I
     Track t;
     t.kind = kind;
     t.pid = streams[i].pid;
-    t.coding = streams[i].coding_type;
     const auto* lang = reinterpret_cast<const char*>(streams[i].lang);
     t.lang.assign(lang, strnlen(lang, 3));
     if (std::any_of(t.lang.begin(), t.lang.end(), [](char c) { return c < 'a' || c > 'z'; }))

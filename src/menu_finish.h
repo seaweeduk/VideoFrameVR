@@ -125,8 +125,7 @@ class MenuFinishes {
       uint32_t argb;
     };
     std::vector<Run> runs;
-    bool opaqueAcross = false;  // the middle across is opaque: copying it is as quick as filling
-    int corner = 0;             // texture pixels from the box's edge to its middle
+    int corner = 0;  // texture pixels from the box's edge to its middle
     // What of a part is drawn: its pixels that aren't clear, and within them
     // a rectangle that is opaque, copied instead of blended (blending costs
     // ten times a copy). Offsets from where the part starts; along a tiled

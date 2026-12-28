@@ -20,7 +20,6 @@ class TheatreLook {
   float brightness() const { return brightness_; }  // B: 1 ordinary, 0 theatre
   // The picture's share of the room's colours, 0 to 1, eased.
   float content() const;
-  bool off() const { return phase_ == Phase::Off; }
 
  private:
   // Ordinary; turning to the theatre look; in it; turning back.

@@ -198,7 +198,7 @@ void PictureGlow::endCapture(const GpuContext::FrameSlot& slot, double now) {
                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                VK_ACCESS_SHADER_READ_BIT);
-  readback_.copy(slot, captureImage_.image, 0);
+  readback_.copy(slot, captureImage_.image);
   progress_.capturedAt = now;
   // Between a baked room and Afterglow, seed the glow from the new capture
   // even if paused, rather than blending from the other's.

@@ -21,7 +21,6 @@
 #include "focus_settings.h"
 #include "focus_target.h"
 #include "foveation.h"
-#include "gesture_input.h"
 #include "gl_interop.h"
 #include "hints.h"
 #include "key_pick.h"
@@ -156,7 +155,6 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
   if (!photo && !videoTexture) focusIn.drawer = directDepth.source(player.directCurrent());
   focusIn.flip = running.flipVideo;
   focusIn.position = photo ? 0.0 : player.playback().position;
-  focusIn.paused = photo || player.playback().paused;
   focusIn.headValid = headValid && xr.eyeCount() == 2;
   if (focusIn.headValid) {
     focusIn.leftEye = xr.eye(0).position;

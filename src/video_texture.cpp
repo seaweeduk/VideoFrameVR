@@ -18,8 +18,6 @@ VideoTexture::Resize VideoTexture::resize(int width, int height) {
       return outOfDeviceMemory ? Resize::OutOfDeviceMemory : Resize::Failed;
     }
   }
-  width_ = width;
-  height_ = height;
   return Resize::Ready;
 }
 
@@ -30,7 +28,7 @@ void VideoTexture::release() {
   current_ = 0;
   pending_ = -1;
   hasFrame_ = false;
-  width_ = height_ = levels_ = 0;
+  levels_ = 0;
 }
 
 SharedImage& VideoTexture::back() {

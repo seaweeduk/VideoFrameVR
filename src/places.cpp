@@ -75,7 +75,7 @@ std::vector<Places::Entry> readEntries() {
 }
 
 // The places other than pins, in their default order.
-std::vector<Places::Place> lookAround(const std::string& library, const Places::Names& names) {
+std::vector<Places::Place> lookAround(const Places::Names& names) {
   std::vector<Places::Place> places;
   using Kind = Places::Kind;
   auto add = [&](const std::string& label, const std::string& path, Kind kind) {
@@ -94,7 +94,6 @@ std::vector<Places::Place> lookAround(const std::string& library, const Places::
   add(names.home, homeDir, Kind::Home);
   const char* videos = g_get_user_special_dir(G_USER_DIRECTORY_VIDEOS);
   add(names.videos, videos ? videos : homeDir + "/Videos", Kind::Videos);
-  add(labelFor(library), library, Kind::Folder);
   // microSD cards and USB drives, by their labels (else what they are).
   for (const RemovableDrives::Drive& d : mountedDrives()) {
     std::string label = d.label;
@@ -132,11 +131,11 @@ struct Places::Look {
   std::map<std::string, bool> available;
 };
 
-void Places::refresh(const std::string& library, const Names& names) {
+void Places::refresh(const Names& names) {
   std::vector<std::string> pins;
   for (const Entry& e : entries_)
     if (e.pinned) pins.push_back(e.path);
-  look_.start([read = !loaded_, library, names, pins, saved = saved_]() mutable {
+  look_.start([read = !loaded_, names, pins, saved = saved_]() mutable {
     if (saved.valid()) saved.wait();
     Look look;
     look.read = read;
@@ -146,7 +145,7 @@ void Places::refresh(const std::string& library, const Names& names) {
         if (e.pinned) pins.push_back(e.path);
     }
     for (const std::string& pin : pins) look.available[pin] = isDirectory(pin);
-    look.found = lookAround(library, names);
+    look.found = lookAround(names);
     return look;
   });
 }

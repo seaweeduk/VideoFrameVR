@@ -52,8 +52,6 @@ class HdrScene {
   // mpv's curve for it: the peak (at least reference white) scaled down with
   // the average where that is above SDR's.
   HdrTone tone() const;
-  double average() const { return average_; }
-  double peak() const { return peak_; }
 
  private:
   static constexpr int kWindow = 8;

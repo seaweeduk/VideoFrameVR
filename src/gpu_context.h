@@ -138,10 +138,9 @@ class GpuContext {
   bool check(VkResult result, const char* what);
   bool lost() const { return lost_; }
 
-  // Memory: the first type allowed by `bits` with all of `want`, preferring
-  // one without `avoid`; UINT32_MAX if none.
-  uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags want,
-                      VkMemoryPropertyFlags avoid = 0) const;
+  // Memory: the first type allowed by `bits` with all of `want`; UINT32_MAX
+  // if none.
+  uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags want) const;
   // A 2D image in device-local memory with a view of all its levels (none
   // for an image only copied to and from). A transient attachment's memory
   // is allocated lazily where the GPU can; D16_UNORM gets a depth view.
@@ -168,7 +167,6 @@ class GpuContext {
   void countAllocation(VkDeviceSize bytes) { liveBytes_ += bytes; }
 
   VkSemaphore frameTimeline() const { return frameTimeline_; }
-  uint64_t submitted() const { return submitted_; }
   // The frame timeline's value now (the latest submission the GPU finished).
   uint64_t completed();
 

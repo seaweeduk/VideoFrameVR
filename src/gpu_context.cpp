@@ -13,7 +13,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 
 namespace {
 
@@ -108,16 +107,10 @@ bool GpuContext::init(const GpuDevice& device) {
   return createPipelineCache();
 }
 
-uint32_t GpuContext::memoryType(uint32_t bits, VkMemoryPropertyFlags want,
-                                VkMemoryPropertyFlags avoid) const {
-  uint32_t fallback = UINT32_MAX;
-  for (uint32_t i = 0; i < memory_.memoryTypeCount; ++i) {
-    const VkMemoryPropertyFlags flags = memory_.memoryTypes[i].propertyFlags;
-    if (!(bits & (1u << i)) || (flags & want) != want) continue;
-    if (!(flags & avoid)) return i;
-    if (fallback == UINT32_MAX) fallback = i;
-  }
-  return fallback;
+uint32_t GpuContext::memoryType(uint32_t bits, VkMemoryPropertyFlags want) const {
+  for (uint32_t i = 0; i < memory_.memoryTypeCount; ++i)
+    if ((bits & (1u << i)) && (memory_.memoryTypes[i].propertyFlags & want) == want) return i;
+  return UINT32_MAX;
 }
 
 bool GpuContext::createImage(uint32_t width, uint32_t height, uint32_t levels, VkFormat format,

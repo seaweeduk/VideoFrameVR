@@ -37,13 +37,13 @@ struct Spec {
   std::vector<Shadow> shadows;  // the first one on top
 };
 
-void rgb(double out[4], const double c[3], double a) {
-  out[0] = c[0], out[1] = c[1], out[2] = c[2], out[3] = a;
+void rgb(double out[4], const double c[3]) {
+  out[0] = c[0], out[1] = c[1], out[2] = c[2], out[3] = 1;
 }
 
-void hex(double out[4], unsigned c, double a = 1) {
+void hex(double out[4], unsigned c) {
   out[0] = ((c >> 16) & 255) / 255.0, out[1] = ((c >> 8) & 255) / 255.0, out[2] = (c & 255) / 255.0;
-  out[3] = a;
+  out[3] = 1;
 }
 
 Shadow dark(double dy, double blur, double alpha, bool inset = false, double spread = 0) {
@@ -52,8 +52,8 @@ Shadow dark(double dy, double blur, double alpha, bool inset = false, double spr
 Shadow light(double dy, double blur, double alpha, bool inset = true, double spread = 0) {
   return {inset, dy, blur, spread, {1, 1, 1, alpha}};
 }
-Shadow tinted(const double c[3], double dy, double blur, double alpha, bool inset = false) {
-  return {inset, dy, blur, 0, {c[0], c[1], c[2], alpha}};
+Shadow tinted(const double c[3], double dy, double blur, double alpha) {
+  return {false, dy, blur, 0, {c[0], c[1], c[2], alpha}};
 }
 // White along the top edge: `alpha` in the share kLitLine gives each row.
 Shadow litLine(double alpha) { return {true, kLitRows / kScale, 0, 0, {1, 1, 1, alpha}, true}; }
@@ -95,8 +95,8 @@ Spec specOf(Finish f, const AccentColours& a) {
       s.shadows = sink;
       break;
     case Finish::Primary:
-      rgb(s.top, a.filled.top, 1);
-      rgb(s.bottom, a.filled.bottom, 1);
+      rgb(s.top, a.filled.top);
+      rgb(s.bottom, a.filled.bottom);
       s.gradient = true;
       s.shadows = {litLine(0.26), tinted(a.shadow, 2, 3, 0.45), tinted(a.glow, 4, 12, 0.22)};
       break;
@@ -122,8 +122,8 @@ Spec specOf(Finish f, const AccentColours& a) {
       s.shadows = {light(0, 0, 0.06, false, 1), dark(8, 24, 0.5)};
       break;
     case Finish::SwitchOn:
-      rgb(s.top, a.filled.top, 1);
-      rgb(s.bottom, a.filled.bottom, 1);
+      rgb(s.top, a.filled.top);
+      rgb(s.bottom, a.filled.bottom);
       s.gradient = true;
       s.shadows = {litLine(0.22), dark(-1, 0, 0.15, true)};
       break;
@@ -508,7 +508,6 @@ void MenuFinishes::make(Piece& p, Finish finish, double radius) const {
   constexpr int kRepeat = kTile / kMiddle;
   if (across) {
     p.tiles[0] = tile(x, 0, kMiddle, H, kRepeat, 1);
-    p.opaqueAcross = opaque;
     bool flat = !opaque;
     for (int j = 0; j < H && flat; ++j) {
       const uint32_t* row = reinterpret_cast<const uint32_t*>(data + j * stride) + x;

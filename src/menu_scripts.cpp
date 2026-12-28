@@ -6,7 +6,6 @@
 #include "platform.h"
 #include "value_ranges.h"
 
-#include <algorithm>
 #include <cstdio>
 
 // Funscripts played on a device through Intiface (script_player.h): their

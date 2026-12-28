@@ -34,7 +34,6 @@ struct FocusInput {
   std::function<bool()> prepareRead;  // DepthRequest::prepareRead
   bool flip = false;
   double position = 0;  // seconds into the video
-  bool paused = false;
   bool headValid = false;
   Quat head;              // head orientation, local space
   Vec3 leftEye, rightEye;  // eye positions, local space

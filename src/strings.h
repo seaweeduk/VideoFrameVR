@@ -304,7 +304,6 @@ struct StashSceneStrings {
   const char* backToDetails;
   const char* similarHint;
   const char* noSimilar;
-  const char* with;           // printf: performers
   const char* tagsInCommon;   // printf: how many
   const char* oneTagInCommon;
   const char* notScanned;
@@ -1533,7 +1532,6 @@ struct MovieTvStrings {
   const char* random;
   const char* shuffleAgain;
   const char* latestEpisode;
-  const char* titles;
   const char* movies;
   const char* shows;
   const char* videos;
@@ -1615,7 +1613,6 @@ struct MovieTvStrings {
   const char* away;
   const char* signIn;
   const char* tooOld;  // printf: minimum version
-  const char* addServer;
   const char* link;
   const char* linkAgain;
   const char* signInRequired;
@@ -1763,7 +1760,6 @@ struct RelayStrings {
   const char* prefer;
   const char* preferHint;
   const char* connectToShare;  // printf: PC name
-  const char* subscriptions;
   const char* share;
   const char* shareHint;
   const char* stopSharing;
@@ -1819,7 +1815,6 @@ struct RelayStrings {
   const char* browseFailed;
   const char* sources;
   const char* sourceOptions;
-  const char* closeSources;
   const char* sourceRejected;
   const char* noImports;
   const char* opening;
@@ -1942,12 +1937,10 @@ struct Strings {
   const char* format;
   const char* projections[7];  // by Projection value
   const char* stereo[3];
-  const char* curved;
   const char* passthrough;
   const char* passthroughHint;
   const char* recenter;
   const char* settings;
-  const char* files;
   const char* back;
   const char* noVideos;
   const char* noSubtitleFiles;
@@ -2035,7 +2028,6 @@ struct Strings {
   const char* clear;
   const char* noMatches;  // printf format: the search words
   const char* matches;    // printf format: matches, total
-  const char* greenScreen;
   const char* greenScreenHint;
   const char* greenScreenOwnMask;
   const char* passthroughGroup;  // video settings: the group with the mask and the green screen

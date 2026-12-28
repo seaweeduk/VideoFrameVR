@@ -54,13 +54,13 @@ const Role kRoles[] = {
     {ControlAction::Stick, -1, true, &ControllerStrings::scroll, &ControllerStrings::upDown},
 };
 
-void paintImage(cairo_t* cr, cairo_surface_t* image, double x, double y, double alpha = 1) {
+void paintImage(cairo_t* cr, cairo_surface_t* image, double x, double y) {
   constexpr double s = menu_geometry::kRasterScale;
   cairo_save(cr);
   cairo_translate(cr, std::round(x * s) / s, std::round(y * s) / s);
   cairo_scale(cr, 1 / s, 1 / s);
   cairo_set_source_surface(cr, image, 0, 0);
-  cairo_paint_with_alpha(cr, alpha);
+  cairo_paint(cr);
   cairo_restore(cr);
 }
 

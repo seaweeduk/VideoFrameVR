@@ -52,8 +52,7 @@ struct StashStatus {
   int scenes = 0;            // in Stash
   int listed = 0;            // ... with a file here
   int streamed = 0;          // ... listed without one, from its stream
-  int libraryVideos = 0;     // fingerprinted videos of the library
-  int libraryMatched = 0;    // ... found in Stash
+  int libraryMatched = 0;    // videos of the library found in Stash
   int64_t lastSync = 0;      // when the copy in use was fetched (Unix seconds), 0 = none
   // The last sync to end this session: when its copy was fetched if it
   // worked, 0 if it failed (or none has ended). Kept while the next one
@@ -61,7 +60,7 @@ struct StashStatus {
   int64_t workedAt = 0;
   std::string version;       // Stash's
   // The last sync's steps, in milliseconds.
-  double fetchMs = 0, parseMs = 0, storeMs = 0, checkMs = 0, buildMs = 0;
+  double fetchMs = 0, parseMs = 0, storeMs = 0;
   size_t bytes = 0;          // received
 };
 

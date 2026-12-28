@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "menu_list_parts.h"
-#include "menu_parts.h"
 #include "menu_style.h"
 
 #include "menu_stash.h"

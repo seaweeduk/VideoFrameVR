@@ -6,14 +6,9 @@
 #include <string>
 
 // VideoPlayer's partial download (isPartialDownload()) where its data ends:
-// its duration only grows, a seek sent from the end of its data drops mpv's
-// buffers first (more may have come since), and a seek that waits for data
-// the download hasn't brought yet is a wait for it, as the end of the data
-// is (VideoPlayer::waiting()). Such a seek is told from one that is only slow
-// to decode by time alone: it has gone on longer than a seek that finds its
-// data takes. It is never undone: the picture stays where it was, and a seek
-// back plays on. Nothing changes for any other file. Same thread as
-// VideoPlayer.
+// its duration only grows, and a seek sent from the end of its data drops
+// mpv's buffers first, as more may have come since. Nothing changes for any
+// other file. Same thread as VideoPlayer.
 class DownloadEdge {
  public:
   void load(const std::string& path);

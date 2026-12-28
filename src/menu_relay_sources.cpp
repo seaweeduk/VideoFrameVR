@@ -3,11 +3,9 @@
 
 #include "menu_relay.h"
 
-#include "menu_list_parts.h"
 #include "menu_parts.h"
 #include "menu_style.h"
 
-#include <algorithm>
 #include <cstdlib>
 
 namespace {

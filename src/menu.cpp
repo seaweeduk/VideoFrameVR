@@ -75,7 +75,6 @@ void Menu::seekBarPoint(double fraction, float& u, float& v) const { impl_->seek
 bool Menu::clearRatingAtPointer() { return impl_->clearRatingAtPointer(); }
 void Menu::stepRating(const std::string& file, int halves) { impl_->stepRating(file, halves); }
 void Menu::showFileBrowser() { impl_->showFileBrowser(); }
-void Menu::showLibrary() { impl_->showLibrary(); }
 void Menu::showMainPage() { impl_->showMainPage(); }
 void Menu::showSettings() { impl_->showSettings(); }
 void Menu::showUpdate() { impl_->showUpdate(); }
@@ -90,7 +89,6 @@ void Menu::showWhatsNew(std::vector<ReleaseNotes> releases, const std::string& f
 }
 bool Menu::whatsNewOpen() const { return impl_->whatsNewOpen(); }
 bool Menu::dialogOpen() const { return impl_->dialogOpen(); }
-void Menu::showOffline() { impl_->showOffline(); }
 void Menu::showPlayedFrom() { impl_->showPlayedFrom(); }
 void Menu::languageChanged() { impl_->languageChanged(); }
 bool Menu::startSetup(bool holdWrites, const std::vector<std::string>& places) {
@@ -109,7 +107,6 @@ void Menu::setSetupHeld(uint32_t held) { impl_->setSetupHeld(held); }
 void Menu::setControlsHeld(const uint32_t held[2], uint8_t lost) { impl_->setControlsHeld(held, lost); }
 bool Menu::recordingGesture() const { return impl_->recordingGesture(); }
 void Menu::stopRecordingGesture() { impl_->stopRecordingGesture(); }
-bool Menu::setupTyping() const { return impl_->setupTyping(); }
 bool Menu::setupKeyboardShown() const { return impl_->setupKeyboardShown(); }
 bool Menu::setupScrolls() const { return impl_->setupScrolls(); }
 void Menu::findStashFolders(bool on, std::vector<std::string> places) {
@@ -142,7 +139,6 @@ void Menu::askDelete(const DeleteInfo& info) { impl_->askDelete(info); }
 void Menu::cancelDelete() { impl_->cancelDelete(); }
 void Menu::showDeleteError(const std::string& error) { impl_->showDeleteError(error); }
 void Menu::deleteEnded(const std::string& error, const std::string& note) { impl_->deleteEnded(error, note); }
-void Menu::refreshDirectory() { impl_->refreshDirectory(); }
 bool Menu::listOpen() const { return impl_->listOpen(); }
 bool Menu::textInputActive() const { return impl_->textInputActive(); }
 void Menu::typeText(const std::string& utf8) { impl_->typeText(utf8); }
@@ -163,9 +159,6 @@ const Texture* Menu::texture(PanelId panel) { return impl_->texture(panel); }
 Vec3 Menu::panelLight() const { return impl_->panelLight(); }
 void Menu::draw(PanelId panel, cairo_t* cr) { impl_->draw(panel, cr); }
 bool Menu::working() const { return impl_->working(); }
-bool Menu::hoverRect(PanelId panel, float rect[4], float& radius, bool& danger, float clip[4]) const {
-  return impl_->hoverRect(panel, rect, radius, danger, clip);
-}
 bool Menu::pointedButton() const { return impl_->pointedButton(); }
 bool Menu::hoverLook(PanelId panel, PanelHover& look) const { return impl_->hoverLook(panel, look); }
 void Menu::easeHover(double now, double at) { impl_->easeHover(now, at); }

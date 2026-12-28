@@ -106,8 +106,7 @@ struct StashPerformer {
   int32_t born = kStashNoDay;
   std::string country, ethnicity, hairColor, eyeColor;
   int heightCm = 0;  // 0 = not known
-  std::string measurements, fakeTits;
-  std::string tattoos, piercings, careerStart, careerEnd;
+  std::string measurements, careerStart, careerEnd;
   // Per StashLookKind: the name's index or the bucket, except Shape is a
   // stashBit(StashShape) mask. -1 = not known; built Shape masks have either
   // supported descriptors or the exclusive Unclassified status, never 0.
@@ -115,7 +114,6 @@ struct StashPerformer {
   std::array<int, kStashLookKinds> looks{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   int look(StashLookKind kind) const { return looks[static_cast<size_t>(kind)]; }
   std::string image;  // URL, empty = none
-  bool favorite = false;
   int scenes = 0;     // listed scenes with this performer
 };
 
@@ -138,12 +136,6 @@ struct StashTag {
   int scenes = 0;                  // listed scenes with any of them
 };
 
-struct StashGroup {
-  int64_t id = 0;
-  std::string name, date, image;
-  int studio = -1;
-};
-
 // A Stash scene with a file on this computer, or played from Stash's stream.
 struct StashScene {
   int64_t id = 0;
@@ -154,8 +146,6 @@ struct StashScene {
   int studio = -1;
   std::vector<int> performers;  // all, by name; stashShown() picks those to show
   std::vector<int> tags;        // StashTag indexes, by name
-  std::vector<std::pair<int, int>> groups;  // group, the scene's number in it (0 = none)
-  std::vector<std::string> urls;
   std::string cover;  // URL, empty = none
   // Its first available file here, on this device before one on a server.
   // Without one, `path` is empty and the rest names the primary served by the stream.
@@ -190,7 +180,6 @@ struct StashScene {
 struct StashPick {
   std::vector<int> include, exclude;
   bool all = true;  // All of, else Any of (studios: always any of, a scene has one)
-  bool active() const { return !include.empty() || !exclude.empty(); }
 };
 
 // What the Scenes page shows. Empty parts don't filter. Bucket masks
@@ -251,7 +240,6 @@ struct StashResult {
   std::array<int, size_t(StashMen::kCount)> men{};
   std::array<std::vector<StashFacet>, kStashLookKinds> looks;  // per StashLookKind, most first
   std::vector<std::pair<int, int>> years;  // release year, scenes; newest first
-  int undated = 0;
   std::vector<int> addedSince;  // per StashFilter::addedSince
   std::array<int, size_t(StashResolution::kCount)> resolutions{};
   std::array<int, size_t(StashDuration::kCount)> durations{};
@@ -283,6 +271,7 @@ struct StashCatalogStats {
   int vr = 0;            // listed VR scenes
   std::array<int, 5> vrBy{};  // ... by StashScene::VrBy
   int stashTags = 0;     // before merging
+  int groups = 0;
   int libraryVideos = 0;  // fingerprinted videos of the library
   int libraryMatched = 0;  // ... with a file in Stash
   double checkMs = 0;    // looking for the files
@@ -291,7 +280,7 @@ struct StashCatalogStats {
 
 // The Stash data the app browses: immutable, built on a worker thread from
 // a sync or the local copy and handed to the main thread whole. Indexes
-// (scenes, performers, studios, tags, groups) are its own, in name order
+// (scenes, performers, studios, tags) are its own, in name order
 // (scenes by Stash id), valid for this catalog only. query() works on
 // in-memory bit sets: a filter, its facet counts and its order over every
 // scene take well under a millisecond.
@@ -315,7 +304,6 @@ class StashCatalog {
   const std::vector<StashPerformer>& performers() const { return performers_; }
   const std::vector<StashStudio>& studios() const { return studios_; }
   const std::vector<StashTag>& tags() const { return tags_; }
-  const std::vector<StashGroup>& groups() const { return groups_; }
   // The names a named kind of look has (StashPerformer::looks indexes),
   // each spelled as first found; those equal but for case, spaces and
   // punctuation are one.
@@ -323,7 +311,6 @@ class StashCatalog {
     return lookNames_[static_cast<size_t>(kind)];
   }
   const StashCatalogStats& stats() const { return stats_; }
-  const std::string& server() const { return server_; }
   const std::string& version() const { return version_; }
   int64_t syncedAt() const { return syncedAt_; }
 
@@ -378,10 +365,9 @@ class StashCatalog {
   std::vector<StashPerformer> performers_;
   std::vector<StashStudio> studios_;
   std::vector<StashTag> tags_;
-  std::vector<StashGroup> groups_;
   std::array<std::vector<std::string>, kStashNamedLooks> lookNames_;
   StashCatalogStats stats_;
-  std::string server_, version_;
+  std::string version_;
   int64_t syncedAt_ = 0;
 
   std::unordered_map<int64_t, int> sceneById_, performerById_, studioById_, tagById_;

@@ -39,7 +39,7 @@ layout(push_constant) uniform Push {
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-  // As barsTap: tap i of the strip.
+  // Tap i of the strip.
   float i = floor(gl_FragCoord.x);
   vec2 at = u.area.xy + fract(u.seed + i * vec2(0.7548776662466927, 0.5698402909980532)) * u.area.zw;
   fragColor = vec4(clamp(lumaAt(at) * u.yuvRange.x + u.yuvRange.y, 0.0, 1.0));

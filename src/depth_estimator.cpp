@@ -967,9 +967,6 @@ DepthEstimate match(const Image& l, const Image& r, int window, int low, int hig
   }
   if (fineBest >= kLearnCorrelation && fineBest - second >= kLearnMargin)
     vertical.addBeyond((fineD + sub) * step);
-  e.confidence = std::clamp((fineBest - kMinCorrelation) / 0.4f, 0.0f, 1.0f) *
-                 std::clamp((fineBest - second) / 0.3f, 0.0f, 1.0f) *
-                 std::clamp(spread / 0.04f, 0.0f, 1.0f);
   e.status = DepthStatus::Ok;
   return e;
 }
