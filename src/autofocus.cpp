@@ -236,9 +236,14 @@ FocusOutput Autofocus::update(const FocusInput& in) {
 }
 
 void Autofocus::measureMenu(const FocusInput& in, const std::function<Vec3(Vec3)>& toVideo) {
-  const Mat4 menuToHead = transposedRotation(rotation(in.head)) * in.menuOrientation;
   auto directions = menuProbeDirections();
-  for (Vec3& ray : directions) ray = toVideo(transformDir(menuToHead, ray));
+  if (in.noticeRays) {
+    directions.fill({1, 0, 0});  // the rest along the baseline, where nothing is matched
+    std::transform(in.noticeRays->begin(), in.noticeRays->end(), directions.begin(), toVideo);
+  } else {
+    const Mat4 menuToHead = transposedRotation(rotation(in.head)) * in.menuOrientation;
+    for (Vec3& ray : directions) ray = toVideo(transformDir(menuToHead, ray));
+  }
   DepthRequest q;
   q.texture = in.texture;
   q.drawer = in.drawer;

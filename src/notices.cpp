@@ -3,6 +3,7 @@
 
 #include "notices.h"
 
+#include "autofocus.h"
 #include "menu.h"
 #include "menu_geometry.h"
 #include "strings.h"
@@ -20,6 +21,10 @@ namespace {
 constexpr double kValueShown = 1.5;
 // A microSD card or USB drive put in says so this long.
 constexpr double kDriveNoticeShown = 5.0;
+// The longest messages wait for what is behind them: three frames at 72 or 90 Hz.
+constexpr double kDepthWait = 0.032;
+// Apart from MenuDepth's openings.
+constexpr uint64_t kDepthId = uint64_t(1) << 62;
 
 // The visible diagonal follows the surface around the bend.
 std::string screenDiagonal(const VideoDraw& video) {
@@ -132,6 +137,33 @@ void Notices::drivesChanged(const RemovableDrives::Change& change, bool setupRun
   }
 }
 
+void Notices::measure(FocusInput& in, bool measurable) {
+  if (!std::exchange(showed_, false)) {
+    since_ = in.now;
+    ++depthId_;
+    scale_ = measurable ? std::nullopt : std::optional<float>(1.0f);
+  } else if (!scale_ && measurable && !in.opening) {
+    using namespace notice_place;
+    static const std::array<Vec3, 3> rays{
+        {{-0.04f, kLow, -kNear}, {0.0f, kLow, -kNear}, {0.04f, kLow, -kNear}}};
+    in.opening = kDepthId | depthId_;
+    in.noticeRays = &rays;
+  }
+}
+
+void Notices::place(const FocusInput& in, const FocusOutput& out, float nearest) {
+  if (scale_) return;
+  if (in.noticeRays && out.behindMenu) {
+    using namespace notice_place;
+    const float most = std::hypot(kNear, kLow);
+    // As far as it looks along the messages' ray: zoom brings it nearer.
+    const float behind = out.behindMenu->nearest.value_or(INFINITY) * most / std::hypot(kNear * in.zoom, kLow);
+    scale_ = std::clamp(behind * menu_geometry::kInFrontOfLooked, std::min(nearest, most), most) / most;
+  } else if (in.now - since_ >= kDepthWait) {
+    scale_ = 1.0f;
+  }
+}
+
 void Notices::update(Menu& menu, const Frame& f) {
   const double now = f.now;
   const bool headValid = f.headValid;
@@ -225,7 +257,9 @@ void Notices::show(Menu& menu, Slot slot, const RingNotice& ring) {
 void Notices::addTo(std::vector<OverlayDraw>& overlays, Vec3 headPos, Quat headRot, bool overHint) {
   if (!any_) return;
   any_ = false;
+  showed_ = true;
   using namespace notice_place;
+  const float scale = scale_.value_or(0);
   const Mat4 gaze = rotation(headRot);
   PanelItem items[kSlots];
   int count = 0;
@@ -238,8 +272,10 @@ void Notices::addTo(std::vector<OverlayDraw>& overlays, Vec3 headPos, Quat headR
     const float centre = bottom + half;
     bottom = centre + half + kGap;
     items[count++] =
-        slots_[i].item(translation(headPos + transformDir(gaze, {0.0f, centre, -kNear})) * gaze, kScale);
+        slots_[i].item(translation(headPos + transformDir(gaze, {0.0f, centre, -kNear}) * scale) * gaze,
+                       kScale * scale);
   }
+  if (!scale_) return;
   // The highest first: each pill drawn over the shadow of the one above it.
   for (int i = count; i-- > 0;) overlays.push_back(items[i]);
 }

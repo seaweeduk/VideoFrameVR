@@ -10,6 +10,7 @@
 #include "video_format.h"
 #include "xmath.h"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -49,6 +50,9 @@ struct FocusInput {
   // meanwhile), and its axes in local space (menuProbeDirections()).
   std::optional<uint64_t> opening;
   Mat4 menuOrientation;
+  // Set: `opening` is a message's instead (Notices), measured along these
+  // rays in head axes.
+  const std::array<Vec3, 3>* noticeRays = nullptr;
 };
 
 struct FocusOutput {

@@ -212,12 +212,14 @@ FocusOutput FrameLoop::findFocus(FocusInput& focusIn, const FocusSettings& focus
   keyPick.takeResult(running);
   focusIn.now = now;
   menuDepth.request(focusIn, autofocus.available());
+  notices.measure(focusIn, scene.clear == ClearMode::Dark && menuDepth.measurable(focusIn, autofocus.available()));
   if (settings.focusPrefs.eyeTracking && focusIn.settings.mode != FocusMode::Off &&
       stereoCorrectionSupported(focusIn.format))
     xr.input().followGaze();
   focusIn.target = focusTargets.update(
       settings.focusPrefs.eyeTracking, xr.input().gaze(), headRot, now);
   FocusOutput focusOut = autofocus.update(focusIn);
+  notices.place(focusIn, focusOut, settings.menuNearest / 100.0f);
   distanceAhead = pipelineVideo && focusOut.automatic
                       ? autofocus.distanceAhead(focusIn, xr.displayPeriod())
                       : focusOut.correction.eyes[0].distance;

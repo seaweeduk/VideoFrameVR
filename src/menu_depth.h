@@ -46,6 +46,8 @@ class MenuDepth {
   // menu waiting to be placed, if the picture can be (`estimator`:
   // Autofocus::available()). Forgotten if the menu opened or closed meanwhile.
   void request(FocusInput& in, bool estimator);
+  // Whether the picture can be, and is to be (Settings::menuDepth).
+  bool measurable(const FocusInput& in, bool estimator) const;
 
   // After it: the settings and the focus's distances for this frame's
   // placings, and the menu waiting placed once measured or waited for long
