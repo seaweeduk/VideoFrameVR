@@ -150,6 +150,7 @@ patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-hdr-first-picture.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-stream-close.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-segment-start.patch
 patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-fewer-wakes.patch
+patch -d "$mpv_source" -p1 < /src/packaging/mpv/mpv-avi-shape.patch
 if [[ $arch == aarch64 ]]; then
   patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-v4l2-reset.patch
   patch -d "$mpv_source" -p1 < /src/packaging/frame/mpv-v4l2-hardware-only.patch

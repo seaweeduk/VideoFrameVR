@@ -276,6 +276,9 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
     image.toggle(t.tvGamma, view_.tvGamma, command(MenuCommand::ToggleTvGamma))
         .tip(t.tvGammaHint)
         .disable(view_.photo);
+    image.toggle(t.deinterlace, view_.deinterlace, command(MenuCommand::ToggleDeinterlace))
+        .tip(t.deinterlaceHint)
+        .disable(view_.photo);
   }
 
   // Performance: the eye images' size (video and menus) as a factor with its

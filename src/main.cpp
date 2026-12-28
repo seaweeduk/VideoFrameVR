@@ -462,6 +462,7 @@ int run(Options opts) {
   subtitles.start();
   player.setMipmaps(settings.videoMipmaps);
   player.setSharpened(settings.sharpen > 0);
+  player.setDeinterlace(settings.deinterlace);
   quality.reportAntiShimmer(opts.antiShimmerSet ? "command line" : "settings");
   // Frame: a new video frame is shown from the next headset frame on, so the
   // eyes never wait for its V4L2 decoding, Main 10 conversion and mpv render

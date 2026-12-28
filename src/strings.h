@@ -2076,6 +2076,8 @@ struct Strings {
   const char* toneLookHint;
   const char* tvGamma;       // global toggle: BT.1886 conversion
   const char* tvGammaHint;
+  const char* deinterlace;   // global toggle: interlaced video without comb lines
+  const char* deinterlaceHint;
   const char* eyeResolution;       // eye image size (video and menus), followed by the factor and pixels
   const char* resolutionOverride;  // printf format: this run's eye image pixels are the command line's
   const char* resolutionLimited;   // printf format: the scale SteamVR or the GPU allowed

@@ -272,6 +272,8 @@ Strings germanStrings(const Strings& english) {
   s.toneLookHint = "Hellere Mitteltöne, mehr Kontrast und eine sanfte Vignette.";
   s.tvGamma = "TV-Gamma";
   s.tvGammaHint = "TV-Schatten, BT.1886. Alle Videos. Aus: Originalwerte bleiben.";
+  s.deinterlace = "Deinterlacing";
+  s.deinterlaceHint = "Entfernt Kammeffekte bei DVDs und TV-Aufnahmen.";
   s.eyeResolution = "Auflösung";
   s.resolutionOverride = "Startoption: %d Pixel pro Auge. Hier ändern, um sie zu ersetzen.";
   s.resolutionLimited = "Auf %.2f× begrenzt durch SteamVR oder GPU";

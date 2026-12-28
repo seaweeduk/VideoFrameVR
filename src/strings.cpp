@@ -299,6 +299,8 @@ constexpr Strings englishStrings() {
   s.toneLookHint = "Brighter mid-tones, more contrast and a soft vignette.";
   s.tvGamma = "TV gamma";
   s.tvGammaHint = "TV-like shadows, BT.1886. All videos. Off keeps the video's values.";
+  s.deinterlace = "Deinterlace";
+  s.deinterlaceHint = "Removes comb lines from DVDs and TV recordings.";
   s.eyeResolution = "Resolution";
   s.resolutionOverride = "Command-line override: %d pixels per eye. Change this setting to replace it.";
   s.resolutionLimited = "Limited to %.2f× by SteamVR or the GPU";

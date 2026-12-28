@@ -56,6 +56,8 @@ SETTING(int, sharpen, "sharpen", 0, Clamped{kSharpen})
 SETTING(bool, toneLook, "tone_look", false, TrueIfOne{})
 // flat mono video: black bars around the picture aren't drawn (picture_bars.h)
 SETTING(bool, hideBars, "hide_black_bars", true, FalseIfZero{})
+// interlaced video without comb lines (VideoPlayer::setDeinterlace())
+SETTING(bool, deinterlace, "deinterlace", true, FalseIfZero{})
 SETTING_LINES(resolutionAndFoveationLines)
 // quick clicks on the menu and looks at it go to SteamVR's eye tracking,
 // which fits its own calibration to them (eye_evidence.h)

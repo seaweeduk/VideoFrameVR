@@ -175,6 +175,7 @@ struct MenuViewLayout {
   RoomMatch roomMatch = RoomMatch::Hidden;
   bool roomMatched = false;  // Match the room is on (applied only while the room is shown)
   bool tvGamma = false;  // SDR video converted for a TV's gamma (darker shadows)
+  bool deinterlace = true;  // global: no comb lines on interlaced video
   VideoMipmaps videoMipmaps = VideoMipmaps::All;  // global: which videos are sampled through mipmaps
   bool toneLook = false;     // global: tone curve and vignette
   bool hideBars = true;      // global: Hide black bars (picture_bars.h)
@@ -250,7 +251,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
                  streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
                  playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                 roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
+                 roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                  spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                  foveationAvailable, foveation,
                  showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
@@ -267,7 +268,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles,
                     streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
                     playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
-                    roomMatch, roomMatched, tvGamma, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
+                    roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                     spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                     foveationAvailable, foveation,
                     showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,

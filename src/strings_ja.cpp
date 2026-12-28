@@ -272,6 +272,8 @@ Strings japaneseStrings(const Strings& english) {
   s.toneLookHint = "中間調を明るく、コントラストを強め、周辺をやや暗くします。";
   s.tvGamma = "TVガンマ";
   s.tvGammaHint = "全動画の暗部をTV風に補正 (BT.1886)。オフでは元の値を維持。";
+  s.deinterlace = "インターレース解除";
+  s.deinterlaceHint = "DVDやテレビ録画の櫛状の横縞を消します。";
   s.eyeResolution = "解像度";
   s.resolutionOverride = "起動引数で片目%d画素に指定中。ここで変更すると置き換わります。";
   s.resolutionLimited = "SteamVRまたはGPUにより%.2f×に制限";

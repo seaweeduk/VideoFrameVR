@@ -190,8 +190,12 @@ void rotatePixels(std::vector<uint32_t>& pixels, int& width, int& height, FrameT
 
 void labelAsPlayed(AVFormatContext* format, int stream, AVFrame* frame) {
   const AVCodecParameters* file = format->streams[stream]->codecpar;
-  frame->sample_aspect_ratio =
-      av_guess_sample_aspect_ratio(format, format->streams[stream], frame);
+  const AVRational shape = av_guess_sample_aspect_ratio(format, format->streams[stream], frame);
+  // An AVI header's shape that would stand a wide picture upright is wrong:
+  // the video's own counts (packaging/mpv/mpv-avi-shape.patch).
+  if (std::strcmp(format->iformat->name, "avi") != 0 || frame->width <= frame->height ||
+      int64_t{frame->width} * shape.num >= int64_t{frame->height} * shape.den)
+    frame->sample_aspect_ratio = shape;
   if (frame->color_trc == AVCOL_TRC_UNSPECIFIED) frame->color_trc = file->color_trc;
   if (frame->colorspace == AVCOL_SPC_UNSPECIFIED) frame->colorspace = file->color_space;
   if (frame->colorspace == AVCOL_SPC_UNSPECIFIED)

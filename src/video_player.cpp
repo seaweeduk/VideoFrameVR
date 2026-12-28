@@ -1889,6 +1889,12 @@ void VideoPlayer::setTvGamma(bool tvGamma) {
   applyTargetTrc();
 }
 
+void VideoPlayer::setDeinterlace(bool on) {
+  setProperty(mpv_, "deinterlace", on ? "auto" : "no");
+  // A paused picture is only made again by a seek, which one on its way does too.
+  if (playback_.paused && !playback_.endReached && !seeking()) seekTo(playback_.position, true);
+}
+
 // mpv converts the video's transfer to target-trc. VR players show SDR video
 // with its own values, so the target is the source's transfer (no change);
 // HDR (and linear) video goes to sRGB: through mpv's tone mapping where mpv

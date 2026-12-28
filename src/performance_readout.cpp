@@ -146,11 +146,13 @@ void PerformanceReadout::update(double now, const State& s) {
     std::snprintf(lines[1], sizeof(lines[1]), "%s", t.perfWaiting);
   } else {
     const double videoFps = videoFrames / videoSpan;
-    if (s.sourceFps > 0)
-      std::snprintf(lines[1], sizeof(lines[1]), t.perfVideo, videoFps, s.sourceFps);
+    // Deinterlaced video has a picture for each field, two a frame.
+    const double sourceFps = videoFps > 1.5 * s.sourceFps ? 2 * s.sourceFps : s.sourceFps;
+    if (sourceFps > 0)
+      std::snprintf(lines[1], sizeof(lines[1]), t.perfVideo, videoFps, sourceFps);
     else
       std::snprintf(lines[1], sizeof(lines[1]), t.perfVideoUnknown, videoFps);
-    const double ratio = s.sourceFps > 0 ? videoFps / s.sourceFps : 1.0;
+    const double ratio = sourceFps > 0 ? videoFps / sourceFps : 1.0;
     status[1] = recentDrops == 0 && ratio >= 0.985              ? Good
                 : recentDrops <= kDropSteps / 2 && ratio >= 0.9 ? Warn
                                                                 : Bad;

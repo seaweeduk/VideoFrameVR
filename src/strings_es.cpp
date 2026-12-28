@@ -272,6 +272,8 @@ Strings spanishStrings(const Strings& english) {
   s.toneLookHint = "Tonos medios más claros, más contraste y viñeta suave.";
   s.tvGamma = "Gamma de TV";
   s.tvGammaHint = "Sombras de TV, BT.1886. Todos los vídeos. No: conserva los valores originales.";
+  s.deinterlace = "Desentrelazar";
+  s.deinterlaceHint = "Elimina el efecto peine de los DVD y las grabaciones de TV.";
   s.eyeResolution = "Resolución";
   s.resolutionOverride = "Opción de inicio: %d píxeles por ojo. Cambia este ajuste para sustituirla.";
   s.resolutionLimited = "Limitado a %.2f× por SteamVR o la GPU";

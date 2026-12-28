@@ -272,6 +272,8 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.toneLookHint = "提亮中间调、增加对比度，并添加柔和暗角。";
   s.tvGamma = "电视伽马";
   s.tvGammaHint = "按 BT.1886 呈现电视暗部，适用于所有视频。关闭则保留原始值。";
+  s.deinterlace = "反交错";
+  s.deinterlaceHint = "消除 DVD 和电视录像中的梳状横纹。";
   s.eyeResolution = "分辨率";
   s.resolutionOverride = "启动参数指定了单眼 %d 像素。在此调整可覆盖该值。";
   s.resolutionLimited = "受 SteamVR 或 GPU 限制，最高 %.2f×";

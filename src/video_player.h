@@ -200,6 +200,9 @@ class VideoPlayer {
   void setTvGamma(bool tvGamma);
   // Whether mpv's image is BT.1886 video converted to sRGB for TV gamma.
   bool tvGammaImage() const;
+  // Interlaced video (TV recordings, many DVDs) without comb lines on what
+  // moves: a picture for each field. Frames not marked interlaced stay as they are.
+  void setDeinterlace(bool on);
   // What mpv applies to the image it draws (not to frames it hands out):
   // brightness and contrast (none while plain), and the transfer: kept,
   // BT.1886 drawn as sRGB (TV gamma), or another conversion.

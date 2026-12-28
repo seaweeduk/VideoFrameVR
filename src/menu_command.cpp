@@ -115,6 +115,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleFrameReuse: return "ToggleFrameReuse";
     case C::Stop: return "Stop";
     case C::ToggleTvGamma: return "ToggleTvGamma";
+    case C::ToggleDeinterlace: return "ToggleDeinterlace";
     case C::ToggleSeekPreview: return "ToggleSeekPreview";
     case C::ToggleSeekPreview3d: return "ToggleSeekPreview3d";
     case C::ToggleThumbnails: return "ToggleThumbnails";
@@ -566,7 +567,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::ToggleShowFoveation: case C::ToggleEyeTrackingClicks: case C::SetSharpBins:
     case C::ToggleFoveationRing: case C::SetFoveationOutside: case C::ToggleAdvancedSettings:
     case C::ToggleMotion: case C::SetMotionDistance: case C::ToggleResume: case C::ToggleToneLook:
-    case C::ToggleFrameReuse: case C::Stop: case C::ToggleTvGamma: case C::ToggleSeekPreview:
+    case C::ToggleFrameReuse: case C::Stop: case C::ToggleTvGamma: case C::ToggleDeinterlace: case C::ToggleSeekPreview:
     case C::ToggleSeekPreview3d: case C::ToggleThumbnails: case C::ToggleShowPerformance: case C::ResetScreen:
     case C::SetOriginForward: case C::SetWarmth: case C::SetTint: case C::SetExposure:
     case C::ToggleMatchRoom: case C::ReadRoomAgain: case C::SetMatchColour:

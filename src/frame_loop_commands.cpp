@@ -244,7 +244,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::ChangeGesture: case MenuCommand::RemoveGesture:
     case MenuCommand::RestoreGestures:
     // Quality
-    case MenuCommand::ToggleTvGamma: case MenuCommand::ToggleVideoMipmaps:
+    case MenuCommand::ToggleTvGamma: case MenuCommand::ToggleDeinterlace: case MenuCommand::ToggleVideoMipmaps:
     case MenuCommand::SetVideoMipmaps:
     case MenuCommand::SetAntiShimmer: case MenuCommand::SetVideoResolution:
     case MenuCommand::SetFoveation: case MenuCommand::SetRefreshRate:
