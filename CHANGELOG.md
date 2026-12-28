@@ -15,6 +15,38 @@ Sections, each only if it has lines, in this order: New, Improved, Fixed,
 Removed. Every line starts "- ", then optionally "[Frame] " or "[Desktop] ".
 -->
 
+## 1.1.0 · 2026-12-28
+### New
+- Update Relay, then choose Show chat on the playback bar for live Twitch chat and emotes
+- Hold grip to move chat, and push the stick sideways to resize it
+- Watch films among the trees in Treehouse
+- Watch films above the Earth at night in Space station
+- Hide selected servers, folders and shares with App lock in Settings → General
+- Choose an environment from pictures in Settings → General for Browsing or Playback
+- The playback bar shows when your film ends. Switch off Show end time in Settings → General
+- [Frame] Choose Update available for Relay updates, or make them automatic in Settings → Relay
+- Deinterlace in Video settings → Display removes comb lines from DVDs and TV recordings
+- [Desktop] Try Smooth edges in 3D environments in Video settings → Display with a strong graphics card
+### Improved
+- [Frame] The app starts much sooner
+- [Frame] Many performance improvements: VR videos, films and 3D environments use less power
+- Many YouTube videos open sooner once you update Relay too
+- [Desktop] Skip repeated frames now saves power. If movement looks uneven, turn it off in Video settings → Display
+- Some settings moved: subtitles are in Video settings, controller options in Controls
+- To see the Funscripts tab, turn on Play funscripts on a device in Settings → General
+- Use learned eye tracking now starts off. If you liked it, turn it back on in Focus (all videos)
+### Fixed
+- [Frame] Some videos froze after you skipped a few times, or played sound without a picture
+- Some 3D Blu-rays showed the wrong length, jumped to the wrong place or dropped to 2D
+- Looking straight up while lying down could turn the screen or menu upside down
+- Without a connection, playback stopped after each episode of a downloaded season
+- The app forgot how you sorted Plex, Jellyfin and Emby libraries and Pinned
+- Plex users without Plex Pass couldn't download original files
+- Many other fixes for playback, sound, resuming and network connections
+- [Desktop] Playback could stutter badly on NVIDIA cards when other apps kept the computer busy
+- [Desktop] Slow camera pans could hitch in some videos with sound
+- [Desktop] Some 3D Blu-rays paused briefly between parts of the film
+
 ## 1.0.1 · 2026-12-23
 ### Fixed
 - The dialog could close when you tried to enter a Jellyfin, Emby or Plex address manually
