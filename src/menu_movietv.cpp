@@ -160,7 +160,8 @@ void Menu::Impl::MovieTvPages::changed(Impl& m) {
 void Menu::Impl::MovieTvPages::openLibrary(Impl& m, const MovieTvLibrary& lib) {
   auto& stack = state(m).stack;
   stack.leave(m.list_.offset + m.list_.fraction);
-  stack.open(lib);
+  const auto order = m.folders_ ? m.folders_->libraryOrder(state(m).serverId, lib.id) : FolderMemory::LibraryOrder{};
+  stack.open(lib, order.field, order.descending);
   changed(m);
 }
 

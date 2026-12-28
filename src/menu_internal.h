@@ -97,7 +97,7 @@ struct Menu::Impl {
   bool init(Uploader& uploader);
   bool init();
   void setThumbnailer(Thumbnailer* thumbnailer);
-  void setFolderMemory(FolderMemory* folders) { folders_ = folders; }
+  void setFolderMemory(FolderMemory* folders);
   void setServices(const MenuServices& services);
   void setLibraryIndex(LibraryIndex* index) { index_ = index; }
   void setStash(Stash* attached);
@@ -1493,7 +1493,6 @@ struct Menu::Impl {
     std::unordered_map<std::string, std::shared_ptr<const std::string>> nameKeys;
     std::string filter;
     SortMode sort = SortMode::AddedNewest;  // newest additions first
-    bool descending = true;
     int show = 0;  // Strings::libraryShows: all, not played, played, rated
     int counts[4] = {};  // ... how many of each the search finds
     int total = 0;  // before the search and Show
@@ -1995,7 +1994,6 @@ struct Menu::Impl {
     // (empty = all). Opening another folder clears it.
     std::string filter;
     SortMode sort = SortMode::NameUp;
-    bool descending = false;  // the direction last chosen (sortByField())
     std::map<std::string, Browsing> browsing;  // by folder
     Browsing returnTo;        // where openDirectory() returns to, once the folder is read
     std::string revealPath;   // ... and what it then scrolls into view

@@ -106,6 +106,32 @@ void FolderMemory::load() {
     view.gallery = gallery != 0;
     entries_[hash] = view;
   }
+  orders_.clear();
+  std::ifstream sorts(configFile("library-sorts.conf"));
+  std::string line;
+  while (std::getline(sorts, line)) {
+    std::istringstream fields(line);
+    LibraryOrder order;
+    if (fields >> hash >> order.field >> order.descending) orders_[hash] = order;
+  }
+}
+
+FolderMemory::LibraryOrder FolderMemory::libraryOrder(const std::string& server, const std::string& library) const {
+  const auto it = orders_.find(hashOf(server + ":" + library));
+  return it == orders_.end() ? LibraryOrder{} : it->second;
+}
+
+void FolderMemory::setLibraryOrder(const std::string& server, const std::string& library, LibraryOrder order) {
+  orders_[hashOf(server + ":" + library)] = std::move(order);
+  queueConfigWork([orders = orders_] {
+    const fs::path path = configFile("library-sorts.conf");
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    std::ostringstream out;
+    for (const auto& [hash, order] : orders)
+      out << hash << ' ' << order.field << ' ' << order.descending << '\n';
+    replaceFile(path, out.str());
+  });
 }
 
 bool FolderMemory::get(const std::string& folder, FolderView& view) const {

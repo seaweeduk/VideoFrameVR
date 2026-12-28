@@ -84,9 +84,9 @@ const std::string& MovieTvStack::library() const {
   return none;
 }
 
-void MovieTvStack::open(const MovieTvLibrary& library) {
+void MovieTvStack::open(const MovieTvLibrary& library, const std::string& sort, bool descending) {
   using Library = MovieTvLibrary::Type;
-  open(library.title, {Source::Library, library.id});
+  open(library.title, {Source::Library, library.id, sort, descending});
   std::get<Grid>(top().screen).folders = library.type == Library::Folders || library.type == Library::Mixed;
 }
 

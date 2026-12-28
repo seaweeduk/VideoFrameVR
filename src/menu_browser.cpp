@@ -109,6 +109,19 @@ void Menu::Impl::openFiles(FileKind kind) {
     scrollIntoView(view_.currentFile);
 }
 
+static constexpr char kPinnedView[] = "pinned:";
+
+void Menu::Impl::setFolderMemory(FolderMemory* folders) {
+  folders_ = folders;
+  FolderView view;
+  if (!folders_ || !folders_->get(kPinnedView, view)) return;
+  for (int field : kLibraryFields) {
+    const auto& orders = kFieldOrders[field];
+    if (view.sort == int(orders.up) || view.sort == int(orders.down))
+      libraryPage_.sort = static_cast<SortMode>(view.sort);
+  }
+}
+
 void Menu::Impl::rememberFolderView() {
   if (folders_ && !directory().empty())
     folders_->set(directory(), {static_cast<int>(files_.sort), gallery_});
@@ -142,7 +155,6 @@ void Menu::Impl::openDirectory(const std::string& wanted, const std::vector<std:
   if (folders_ && folders_->get(dir, view) && view.sort >= 0 &&
       view.sort < static_cast<int>(SortMode::kCount)) {
     files_.sort = static_cast<SortMode>(view.sort);
-    files_.descending = files_.sort == kFieldOrders[fieldOf(files_.sort)].down;
   }
   const bool sameFolder = dir == directory();
   files_.listing.read(dir, files_.kind, files_.sort, fallbacks);
@@ -923,9 +935,9 @@ void Menu::Impl::layoutListHeader(double x0, double rowW) {
 // library view, from its top.
 void Menu::Impl::sortBy(SortMode mode) {
   const bool library = page_ == Page::Library;
-  (library ? libraryPage_.descending : files_.descending) = mode == kFieldOrders[fieldOf(mode)].down;
   if (library) {
     libraryPage_.sort = mode;
+    if (folders_) folders_->set(kPinnedView, {static_cast<int>(mode)});
     sortLibrary();
     list_.offset = 0;
     list_.fraction = 0;
@@ -941,10 +953,10 @@ void Menu::Impl::sortByField(int field) {
   const bool library = page_ == Page::Library;
   const SortMode mode = library ? libraryPage_.sort : files_.sort;
   const FieldOrders& orders = kFieldOrders[field];
-  if (field == fieldOf(mode))
-    sortBy(mode == orders.up ? orders.down : orders.up);
-  else
-    sortBy((library ? libraryPage_.descending : files_.descending) ? orders.down : orders.up);
+  const int current = fieldOf(mode);
+  bool descending = mode == kFieldOrders[current].down;
+  if (field == current) descending = !descending;
+  sortBy(descending ? orders.down : orders.up);
 }
 
 // The browser's page for the folder (the kit's content page): up, where

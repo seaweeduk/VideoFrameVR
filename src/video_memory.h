@@ -316,7 +316,15 @@ class FolderMemory {
   bool get(const std::string& folder, FolderView& view) const;
   void set(const std::string& folder, const FolderView& view);
 
+  struct LibraryOrder {
+    std::string field;
+    bool descending = false;
+  };
+  LibraryOrder libraryOrder(const std::string& server, const std::string& library) const;
+  void setLibraryOrder(const std::string& server, const std::string& library, LibraryOrder order);
+
  private:
   void save() const;
   std::map<std::string, FolderView> entries_;  // by hash
+  std::map<std::string, LibraryOrder> orders_;
 };

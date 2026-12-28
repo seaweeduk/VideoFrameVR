@@ -57,7 +57,7 @@ class MovieTvStack {
 
   MovieTvStack();
   void start(std::string name, MovieTvBrowse browse);
-  void open(const MovieTvLibrary& library);
+  void open(const MovieTvLibrary& library, const std::string& sort, bool descending);
   void open(const MovieTvItem& item);
   void open(std::string name, MovieTvQuery query);
   void credits(std::string name, const std::vector<MovieTvItem>& people);
