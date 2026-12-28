@@ -136,7 +136,11 @@ class PlaybackSession {
   void shutdown();
   // Stores the current format for this video (after the user chose it).
   void rememberFormat();
-  AfterVideo afterVideo() const { return listShuffle ? AfterVideo::Shuffle : afterChosen; }
+  bool canStep() const;  // Previous and Next have a folder or list to go through
+  AfterVideo afterVideo() const {
+    const AfterVideo chosen = listShuffle ? AfterVideo::Shuffle : afterChosen;
+    return playsAnother(chosen) && !canStep() ? AfterVideo::Stop : chosen;
+  }
   // The menu's SetAfterVideo and SetSlideshow.
   void chooseAfterVideo(const MenuCommand& c);
   void setSlideshow(const MenuCommand& c);
@@ -322,7 +326,7 @@ class PlaybackSession {
     bool take(MovieTvPlayback::Neighbor& result);
   };
   std::optional<NeighborLookup> neighbor;
-  std::string folderFile() const;  // the file whose folder Previous and Next go through
+  const std::string& folderFile() const;  // the file whose folder Previous and Next go through
   void pollNeighbor();
   // How the playing video was asked for, with what it was opened as before
   // a copy or Stash's stream took its place: Previous and Next go on from

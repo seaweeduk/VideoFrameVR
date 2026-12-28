@@ -321,7 +321,7 @@ void Menu::Impl::layoutTransport(StripLayout& strip) {
     b.iconNumber = controls.skipSeconds;
     b.disabled = none;
   };
-  round(Icon::Previous, t.tipPrevious, command(MenuCommand::PreviousVideo)).disabled = none;
+  round(Icon::Previous, t.tipPrevious, command(MenuCommand::PreviousVideo)).disabled = none || !view_.canStep;
   const bool slideshowOpen =
       view_.photo && view_.slideshowSeconds <= 0 && openList_.is(Dropdown::Slideshow);
   Button slideshow;
@@ -352,7 +352,7 @@ void Menu::Impl::layoutTransport(StripLayout& strip) {
   }
   round(Icon::Stop, t.tipStop, command(MenuCommand::Stop)).disabled = none;
   if (!view_.photo) skip(Icon::SkipForward, Job::SkipForward, 1);
-  round(Icon::Next, t.tipNext, command(MenuCommand::NextVideo)).disabled = none;
+  round(Icon::Next, t.tipNext, command(MenuCommand::NextVideo)).disabled = none || !view_.canStep;
 
   // What happens when a video ends, after its Next: the choice as the icon,
   // latched for those that last only until the player quits (Repeat,
@@ -419,6 +419,7 @@ void Menu::Impl::layoutTransport(StripLayout& strip) {
     std::vector<StripLayout::Item> items;
     for (const AfterVideo choice : {AfterVideo::Next, AfterVideo::Shuffle, AfterVideo::Repeat,
                                     AfterVideo::Stop}) {
+      if (!view_.canStep && playsAnother(choice)) continue;
       const int i = static_cast<int>(choice);
       StripLayout::Item e;
       e.icon = kAfterIcons[i];

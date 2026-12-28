@@ -8,3 +8,7 @@
 // or list it was opened from, in its order or shuffled. Stop and Next are
 // kept as the setting; Repeat and Shuffle last until the player quits.
 enum class AfterVideo { Stop, Repeat, Next, Shuffle };
+
+inline bool playsAnother(AfterVideo choice) {
+  return choice == AfterVideo::Next || choice == AfterVideo::Shuffle;
+}

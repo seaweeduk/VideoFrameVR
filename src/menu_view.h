@@ -172,6 +172,7 @@ struct MenuViewLayout {
   bool passthroughAvailable = false;  // the runtime blends, or keyGreen is on in its place
   bool photo = false;        // the current file is a photo
   int slideshowSeconds = 0;  // 0 = no slideshow
+  bool canStep = true;  // Previous and Next through a folder or list
   AfterVideo afterVideo = AfterVideo::Next;  // what happens when a video ends
   RoomMatch roomMatch = RoomMatch::Hidden;
   bool roomMatched = false;  // Match the room is on (applied only while the room is shown)
@@ -256,7 +257,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  packedAlpha, maskFormat, maskLayers,
                  secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles, curvedSubtitles,
                  streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
-                 playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
+                 playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, canStep, afterVideo,
                  roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                  spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                  foveationAvailable, foveation,
@@ -273,7 +274,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     packedAlpha, maskFormat, maskLayers,
                     secondLayerHidden, opacityApplies, currentFile, playbackFailed, floatingSubtitles, curvedSubtitles,
                     streaming, recordless, live, streamQualities, stream, streamHeight, streamBest, videoWidth, videoHeight, environment,
-                    playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, afterVideo,
+                    playbackEnvironment, autoPassthrough, keyGreen, passthroughAvailable, photo, slideshowSeconds, canStep, afterVideo,
                     roomMatch, roomMatched, tvGamma, deinterlace, videoMipmaps, toneLook, hideBars, maxVolume, spatialAudio,
                     spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                     foveationAvailable, foveation,

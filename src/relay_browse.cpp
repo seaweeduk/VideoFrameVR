@@ -513,8 +513,15 @@ void RelayBrowse::refresh() {
 void RelayBrowse::refreshIfStale() {
   // Even a currently empty listing can gain a live stream without a push.
   // Check on return only, never poll while browsing or watching.
-  if (view_ && view_->to.kind != Kind::Search && view_->grid && fetch_ == Fetch::Idle &&
-      Clock::now() - view_->grid->fetched >= kFresh) refresh();
+  if (!view_ || view_->to.kind == Kind::Search || !view_->grid || fetch_ != Fetch::Idle ||
+      Clock::now() - view_->grid->fetched < kFresh) return;
+  // Check for new uploads on the first page. Farther down, keep the
+  // channel's place without loading every page up to it again.
+  if (view_->state == State::Ready && view_->to.kind == Kind::Channel && view_->source->id == "youtube") {
+    const auto& here = trail().back();
+    if (here.index > 0 && here.index >= view_->grid->pages.front()->items.size()) return;
+  }
+  refresh();
 }
 
 RelayBrowse::Clock::time_point RelayBrowse::nextWake() const {

@@ -219,6 +219,10 @@ void FrameLoop::runJobs(const JobInput& jobs) {
     }
     const JobInfo& info = jobInfo(job);
     const JobStrings& said = strings().jobs;
+    if (job == Job::AfterVideo && session.live()) {
+      say(said.notForLive);
+      continue;
+    }
     if ((info.needs == JobNeeds::File || info.needs == JobNeeds::Video) && !session.status().open) {
       say(said.nothingOpen);
       continue;
@@ -237,11 +241,16 @@ void FrameLoop::runJobs(const JobInput& jobs) {
     context.roomShown = passthrough.roomShown();
     context.roomMatched = passthrough.matched();
     context.afterVideo = session.afterVideo();
+    context.canStep = session.canStep();
     context.stream = session.streamView();
     JobAction action = buttonJobs.press(job, hand, context);
     MenuCommand& c = action.command;
     // This needs the menu: done here.
     switch (job) {
+      case Job::Stop:
+        if (!panel.open && !menuDepth.waiting() && !menu.setupRunning())
+          menuDepth.place({headPos, menuAt, now, headValid});
+        break;
       case Job::DeleteVideo:
         // The file the strip shows (not one opened this frame); the
         // dialog is the menu's, its page shown first (showing a page

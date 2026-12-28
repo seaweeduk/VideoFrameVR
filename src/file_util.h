@@ -9,6 +9,7 @@
 #include <functional>
 #include <future>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Absolute from the startup directory, without "." or "..". No filesystem lookup.
@@ -53,7 +54,7 @@ bool binOrLost(const std::string& name);
 
 // Whether a name starts with a dot: a hidden file, which lists leave out
 // unless Settings::showHiddenItems. Folders named so are always listed.
-bool dotName(const std::string& name);
+bool dotName(std::string_view name);
 // "._name", what macOS keeps beside a file on other systems' drives: never listed.
 bool macSidecar(const std::string& name);
 
@@ -92,8 +93,10 @@ struct PlayOrder {
   std::string start;
   bool byItself = false;
   bool hidden = false;  // hidden files too (dotName()), else of them only the current one
+
+  bool includes(const std::string& entry, const std::string& current, bool fileList = true) const;
 };
-// The entry `step` places from `current` in `list` that way. An empty string
+// The entry `step` places from `current` in the filtered list. An empty string
 // past its end, or if `current` isn't in it.
 std::string neighborIn(const std::vector<std::string>& list, const std::string& current, int step,
                        const PlayOrder& order = {});

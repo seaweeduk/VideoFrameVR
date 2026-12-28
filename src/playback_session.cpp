@@ -159,10 +159,6 @@ void PlaybackSession::keepResume() {
   videoOpened = false;
 }
 
-static bool ordinaryTracks(const OpenRequest& request) {
-  return !request.movie && !request.tracks;
-}
-
 std::optional<TrackChoices> PlaybackSession::savedTracks() const {
   auto own = library.trackChoices(running.currentFile);
   if (!own) return own;
@@ -201,7 +197,7 @@ void PlaybackSession::open(const OpenRequest& request, bool next) {
   nextPhoto = {};
   running.saveUnsaved();
   keepResume();  // as the outgoing video's own request asked
-  if (next && ordinaryTracks(request) && ordinaryTracks(request_) && !isLink(requested) &&
+  if (next && !request.movie && !request_.movie && !isLink(requested) &&
       parentFolder(requested) == parentFolder(request_.path)) {
     carriedTracks = savedTracks().value_or(carriedTracks);
     for (auto* choice : {&carriedTracks.audio, &carriedTracks.subtitle})
@@ -296,12 +292,10 @@ void PlaybackSession::open(const OpenRequest& request, bool next) {
     }
     player.setPaused(false);
     applyAfterVideo();
-    load.tracks = request.tracks;
     if (stream_) load = stream_->load();
     else load.timeline = request_.timeline;
     if (load.start.value_or(0) > 0) skip_.resuming();
-    player.load(load, inCinema() ? leadIn : 0,
-                !stream_ && ordinaryTracks(request) ? savedTracks() : TrackChoices{});
+    player.load(load, inCinema() ? leadIn : 0, !stream_ && !request.movie ? savedTracks() : TrackChoices{});
     previewInput(load);
     if (live) std::printf("Live stream\n");
     else if (request.start) std::printf("Starting at %s\n", clockTime(*load.start).c_str());
@@ -495,14 +489,24 @@ bool PlaybackSession::NeighborLookup::take(MovieTvPlayback::Neighbor& result) {
   return true;
 }
 
-std::string PlaybackSession::folderFile() const {
+const std::string& PlaybackSession::folderFile() const {
+  // A file keeps its place in the chosen folder even when its download plays.
+  if (!isStream(request_.path)) return request_.path;
   // A title from Offline plays under its server's name for it.
   if (stream_ && request_.movie && request_.movie->about->offlineOnly) return stream_->load().source.path;
   return running.currentFile;
 }
 
+bool PlaybackSession::canStep() const {
+  return (request_.movie && request_.movie->neighbor) || !isLink(folderFile());
+}
+
 void PlaybackSession::step(int step, bool atEnd) {
   using For = NeighborLookup::For;
+  if (!canStep()) {
+    say(strings().jobs.notForStreams);
+    return;
+  }
   if (stream_) stream_->leave(player);
   // Previous or Next pressed while an end's step is under way: it is theirs.
   const bool replaced = neighbor && neighbor->why == For::End;
@@ -521,18 +525,13 @@ void PlaybackSession::step(int step, bool atEnd) {
     neighbor = NeighborLookup{atEnd ? For::End : For::Step, std::move(lookup), steps, player.counts().restarts, showAt};
     return;
   }
-  const std::string file = folderFile();
-  if (isLink(file)) {
-    say(strings().jobs.notForStreams);
-    return;
-  }
   const bool shuffle = afterVideo() == AfterVideo::Shuffle && !isPhotoFile(running.currentFile);
   // Opened from a list in the menu: through that list.
   std::string next;
   if (!menu.listNeighbor(request_.path, step, next,
                          {shuffle ? shuffleSeed : 0, playStart, atEnd, settings.showHiddenItems})) {
     neighbor = NeighborLookup{atEnd ? For::End : For::Step,
-                              mediaNeighbor(file, steps, false,
+                              mediaNeighbor(folderFile(), steps, false,
                                             {shuffle ? shuffleSeed : 0, playStartFile, atEnd, settings.showHiddenItems}),
                               steps, player.counts().restarts, showAt};
     return;
@@ -557,6 +556,8 @@ void PlaybackSession::openedByHand(const MenuCommand& c) {
 
 void PlaybackSession::chooseAfterVideo(const MenuCommand& c) {
   afterChosen = static_cast<AfterVideo>(std::clamp(static_cast<int>(c.value), 0, 3));
+  // With no next video, Stop only ends Repeat: folders and lists play on as before.
+  if (afterChosen == AfterVideo::Stop && !canStep()) afterChosen = settings.afterVideo;
   if (afterChosen == AfterVideo::Stop || afterChosen == AfterVideo::Next) {
     settings.afterVideo = afterChosen;
     saveSettings(settings);
@@ -842,7 +843,7 @@ void PlaybackSession::countPlay(bool opened) {
     }
   }
   if (stream_) stream_->saveTrackChanges(player, library, running.currentFile);
-  else if (auto changes = player.takeTrackChanges(); changes && ordinaryTracks(request_)) {
+  else if (auto changes = player.takeTrackChanges(); changes && !request_.movie) {
     library.rememberTracks(running.currentFile, *changes);
     carriedTracks.merge(*changes);  // the library may not have them before the next video
   }
@@ -905,7 +906,7 @@ void PlaybackSession::recordArrived() {
 void PlaybackSession::pollRecord(bool libraryChanged) {
   if (libraryChanged && awaitingRecord && !library.awaited(running.currentFile)) {
     awaitingRecord = false;
-    if (!stream_ && ordinaryTracks(request_) && !isLink(running.currentFile)) {
+    if (!stream_ && !request_.movie && !isLink(running.currentFile)) {
       if (auto choices = savedTracks())
         player.restoreTracks(std::move(*choices));
     }
@@ -1017,10 +1018,8 @@ void PlaybackSession::poll(bool locked) {
                      (videoOpened || resumeWait == ResumeWait::None) && !running.currentFile.empty() &&
                      !isPhotoFile(running.currentFile);
   if (atEnd != wasAtEnd) {
-    const AfterVideo after = afterVideo();
     // Not at the end of a partial download's data: the rest may still come.
-    if (atEnd && !movieTv.opening() && !neighbor && (after == AfterVideo::Next || after == AfterVideo::Shuffle) &&
-        (!isLink(folderFile()) || (request_.movie && request_.movie->neighbor)) &&
+    if (atEnd && !movieTv.opening() && !neighbor && playsAnother(afterVideo()) &&
         !isPartialDownload(running.currentFile))
       step(1, true);
     else
@@ -1284,5 +1283,6 @@ void PlaybackSession::fill(MenuView& view) const {
                    : offline.stashDown()                    ? MenuView::Deletable::StashDown
                                                             : MenuView::Deletable::Yes;
   view.slideshowSeconds = slideshowSeconds;
+  view.canStep = canStep();
   view.afterVideo = afterVideo();
 }

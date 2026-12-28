@@ -72,8 +72,9 @@ JobAction ButtonJobs::press(Job job, int hand, const Context& context) {
     case Job::PreviousChapter:
     case Job::NextChapter: chapterJob(job, p, action); break;
     case Job::AfterVideo:
-      // As the strip's list, the next choice.
-      c = {MenuCommand::SetAfterVideo, static_cast<double>((static_cast<int>(context.afterVideo) + 1) % 4)};
+      // As the strip's list, the next choice. Stop and Repeat come first.
+      c = {MenuCommand::SetAfterVideo,
+           static_cast<double>((static_cast<int>(context.afterVideo) + 1) % (context.canStep ? 4 : 2))};
       break;
     case Job::VolumeUp:
     case Job::VolumeDown: {

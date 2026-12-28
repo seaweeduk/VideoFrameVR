@@ -145,7 +145,7 @@ bool binOrLost(const std::string& name) {
          lower == ".recycle" || lower == "#recycle" || lower == "@recycle";
 }
 
-bool dotName(const std::string& name) { return !name.empty() && name[0] == '.'; }
+bool dotName(std::string_view name) { return !name.empty() && name[0] == '.'; }
 
 bool macSidecar(const std::string& name) { return name.compare(0, 2, "._") == 0; }
 
@@ -273,16 +273,14 @@ void showFolderOrder(const std::string& folder, std::vector<std::string> names) 
   mediaCache->shown = std::move(names);
 }
 
+bool PlayOrder::includes(const std::string& entry, const std::string& current, bool fileList) const {
+  if (entry == current) return true;
+  if (byItself && isPartialDownload(entry)) return false;
+  return hidden || !fileList || !dotName(std::string_view(entry).substr(entry.rfind('/') + 1));
+}
+
 std::string neighborIn(const std::vector<std::string>& list, const std::string& current, int step,
                        const PlayOrder& order) {
-  if (order.byItself) {
-    std::vector<std::string> finished;
-    for (const std::string& entry : list)
-      if (entry == current || !isPartialDownload(entry)) finished.push_back(entry);
-    PlayOrder rest = order;
-    rest.byItself = false;
-    return neighborIn(finished, current, step, rest);
-  }
   if (!order.shuffle) {
     const long count = static_cast<long>(list.size());
     long i = std::find(list.begin(), list.end(), current) - list.begin();
@@ -377,10 +375,9 @@ std::future<std::string> mediaNeighbor(const std::string& current, int step, boo
       // A partial download that finished meanwhile: from its finished file.
       if (isPartialDownload(current) && std::find(names.begin(), names.end(), from) == names.end())
         from = path.stem().string();
-      if (!order.hidden)
-        names.erase(std::remove_if(names.begin(), names.end(),
-                                   [&](const std::string& name) { return dotName(name) && name != from; }),
-                    names.end());
+      names.erase(std::remove_if(names.begin(), names.end(),
+                                 [&](const std::string& name) { return !order.includes(name, from); }),
+                  names.end());
       const std::string name = neighborIn(names, from, step, order);
       if (!name.empty()) return prefix + name;
       return wrap && !names.empty() ? prefix + names.front() : std::string();
