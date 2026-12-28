@@ -310,6 +310,7 @@ bool FrameLoop::startFrame() {
     pipelinePeriod = xr.displayPeriod();
     player.setPipelined(true, pipelinePeriod);
   }
+  if (!kStandaloneHeadset) player.trackDisplay(xr.displayTime(), xr.displayPeriod());
   // Emptied, keeping its overlay list's storage: no allocation per frame.
   scene.clear = ClearMode::Dark;
   scene.environment = Environment::None;

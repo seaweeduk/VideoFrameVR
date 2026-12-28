@@ -252,6 +252,8 @@ class VideoPlayer {
   // its decoding, conversion and mpv render on the GPU. The sound is delayed
   // by frameSeconds (one headset frame) to match.
   void setPipelined(bool enabled, double frameSeconds);
+  // On a PC, each headset frame's predicted display time and period, in seconds.
+  void trackDisplay(double time, double period);
   // The sound plays this much earlier than the picture (later if negative),
   // on top of what pipelining delays it by.
   void setAudioOffset(int milliseconds);
@@ -690,6 +692,8 @@ class VideoPlayer {
   bool current_ = false;  // the file of the last load() has opened
   bool framePending_ = false;
   bool pipelined_ = false;
+  double refreshTime_ = 0, refreshPeriod_ = 0;  // trackDisplay()'s last
+  int steadyRefreshes_ = 0;                     // even ones in a row
   bool displaySync_ = false;  // asked mpv to count headset refreshes per picture
   double pipelineDelay_ = 0, audioOffset_ = 0;  // seconds: mpv's audio-delay is the first less the second
   bool mipmaps_ = true;

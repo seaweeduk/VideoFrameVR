@@ -48,6 +48,8 @@ namespace {
 constexpr const char* kBt1886 = "bt.1886";  // mpv's name for SDR video's transfer
 // Enough for 60000/1001 -> 60 and small rounding errors in the reported rate.
 constexpr double kMaxVideoChangePercent = 0.15;
+// A PC's display counts as steady after this many even refreshes, 8 s at 120 Hz.
+constexpr int kSteadyRefreshes = 960;
 // Let the old images retire before confirming an out-of-memory failure.
 constexpr double kVideoMemoryRetry = 0.25;
 
@@ -500,8 +502,7 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   mpv_set_option_string(mpv_, "deband-grain", "0");
   // No early frames when timing to audio: render() never blocks for the target.
   mpv_set_option_string(mpv_, "video-timing-offset", "0");
-  if (kStandaloneHeadset)
-    mpv_set_option_string(mpv_, "video-sync-max-video-change", std::to_string(kMaxVideoChangePercent).c_str());
+  mpv_set_option_string(mpv_, "video-sync-max-video-change", std::to_string(kMaxVideoChangePercent).c_str());
   // Text subtitles in the picture. mpv's sizes are for a picture 720 rows high,
   // its font size the height of Noto Sans' lines, 1.362 times the font's size.
   const float letters = 720 * subtitle_look::kSize;
@@ -2855,8 +2856,23 @@ void VideoPlayer::setPipelined(bool enabled, double frameSeconds) {
   }
 }
 
+void VideoPlayer::trackDisplay(double time, double period) {
+  // mpv counts one refresh per headset frame. That only holds while the PC
+  // keeps up: a missed refresh, or a new rate, goes back to the audio clock.
+  // Live streams stay on it: played faster to match the display, they would
+  // run out of video.
+  const bool even = period == refreshPeriod_ && std::abs(time - refreshTime_ - period) < period / 10;
+  refreshTime_ = time;
+  refreshPeriod_ = period;
+  const bool wasSteady = steadyRefreshes_ == kSteadyRefreshes;
+  steadyRefreshes_ = even && !live_.on() ? std::min(steadyRefreshes_ + 1, kSteadyRefreshes) : 0;
+  const bool steady = steadyRefreshes_ == kSteadyRefreshes;
+  if (steady == wasSteady) return;
+  if (steady) setProperty(mpv_, "display-fps-override", std::to_string(1 / period));
+  updateDisplaySync();
+}
+
 void VideoPlayer::updateDisplaySync() {
-  if (!kStandaloneHeadset) return;
   // Just polling by the audio clock, a 59.94 fps picture at 120 Hz can
   // alternate between one and three refreshes as the clocks cross. When
   // pictures fit whole refreshes, let mpv count them and resample the audio.
@@ -2865,7 +2881,9 @@ void VideoPlayer::updateDisplaySync() {
   // The codec tells that there is audio: mpv doesn't repeat audio-params when
   // the next file or track has the same format.
   const double fps = playback_.fps;
-  const double ticks = fps >= 20 && pipelineDelay_ > 0 ? 1 / (fps * pipelineDelay_) : 0;
+  const double period = kStandaloneHeadset ? pipelineDelay_
+                        : steadyRefreshes_ == kSteadyRefreshes ? refreshPeriod_ : 0;
+  const double ticks = fps >= 20 && period > 0 ? 1 / (fps * period) : 0;
   const double nearest = std::round(ticks);
   const bool match = !playback_.audioCodec.empty() && nearest >= 2 &&
                      std::abs(ticks - nearest) <= nearest * kMaxVideoChangePercent / 100;
