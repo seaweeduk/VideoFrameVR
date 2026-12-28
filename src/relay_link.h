@@ -160,6 +160,7 @@ class RelayLink {
     bool listsShown;  // the menu's Relay page shows: its lists are read again when they changed
     bool setup = false;  // unlocked first-run setup; playback still refused
     bool sponsorBlock;  // consent for new opens
+    int streamHeight;
     bool menuOpen;
     bool automaticUpdates;
   };

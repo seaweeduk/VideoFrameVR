@@ -119,9 +119,11 @@ std::string Menu::Impl::RelayPages::named(const char* sentence, const std::strin
   return text;
 }
 
-MenuCommand Menu::Impl::RelayPages::navigate(Action type, uint64_t visit, std::string id) {
+MenuCommand Menu::Impl::RelayPages::navigate(Action type, uint64_t visit, std::string id, std::string option) {
   MenuCommand command{MenuCommand::BrowseRelay};
-  command.browse = std::make_shared<Browse>(Browse{type, visit, std::move(id)});
+  Browse action{type, visit, std::move(id)};
+  action.option = std::move(option);
+  command.browse = std::make_shared<Browse>(std::move(action));
   return command;
 }
 
@@ -741,7 +743,7 @@ void Menu::Impl::RelayPages::layoutBadges(Impl& m, const relay::Card& item, cons
   }
   if (look == ListLook::ExactChannel) return;
   if (item.format == "360" || item.format == "180") {
-    const auto label = formatName(v, item.format);
+    const auto label = formatName(m, v, item.format);
     if (!label.empty()) {
       auto format = m.cardBadge(b, label);
       format.look = static_cast<int>(ListLook::FormatBadge);

@@ -682,9 +682,14 @@ class Details {
   Request& get() { return get_; }
   void cancel() { get_.cancel(); }
   void ask(const Target& target, const std::string& url, const std::string& token, std::string request, std::optional<uint64_t> press,
-           bool sponsorBlock) {
+           bool sponsorBlock, int streamHeight = 0) {
     std::vector<const char*> wishes{"X-VideoFrameVR-Late-Preview: 1"};
     if (sponsorBlock) wishes.push_back("X-VideoFrameVR-SponsorBlock: 1");
+    std::string height;
+    if (streamHeight) {
+      height = "X-VideoFrameVR-Preferred-Height: " + std::to_string(streamHeight);
+      wishes.push_back(height.c_str());
+    }
     get_.ask(target, url, token, kDetailsTimeoutMs, kMaxDetails, {}, nullptr, wishes);
     sponsorBlock_ = sponsorBlock;
     request_ = std::move(request);
@@ -1596,10 +1601,12 @@ void Worker::exchange(const Linked& l) {
 void Worker::openAsked(const Linked& l, const std::string& url, const std::string& request,
                        bool live, std::optional<uint64_t> press) {
   bool locked, sponsorBlock;
+  int streamHeight;
   {
     std::lock_guard lock(s_.mutex);
     locked = s_.refuse;
     sponsorBlock = s_.sponsorBlock && !live;
+    streamHeight = s_.streamHeight;
   }
   details_.cancel();
   const std::string origin = l.target.origin() + "/";
@@ -1609,7 +1616,7 @@ void Worker::openAsked(const Linked& l, const std::string& url, const std::strin
     std::printf("Relay: an open refused (not at Relay's address)\n");
     post(RelayLink::Opened{request, deovr::Unplayable{"failed", {}, {}}, press});
   } else {
-    if (const auto* key = token(l)) details_.ask(l.target, url, *key, request, press, sponsorBlock);
+    if (const auto* key = token(l)) details_.ask(l.target, url, *key, request, press, sponsorBlock, streamHeight);
   }
 }
 

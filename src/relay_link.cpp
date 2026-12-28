@@ -75,6 +75,7 @@ void RelayLink::start(const Frame& frame) {
   shared->refuse = frame.refuse;
   shared->setup = frame.setup;
   shared->sponsorBlock = frame.sponsorBlock;
+  shared->streamHeight = frame.streamHeight;
   std::thread worker([shared] {
     relay::runWorker(*shared);
     shared->finished = true;
@@ -574,6 +575,7 @@ void RelayLink::update(const Frame& frame, CommandInbox& inbox) {
     shared.refuse = frame.refuse;
     shared.setup = frame.setup;
     shared.sponsorBlock = frame.sponsorBlock;
+    shared.streamHeight = frame.streamHeight;
     if (shared.sources && (frame.refuse || (!frame.listsShown && !frame.settingsShown) || shared.switching)) {
       shared.sources.reset();
       wake = true;

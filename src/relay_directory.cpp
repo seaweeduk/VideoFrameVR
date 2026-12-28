@@ -69,7 +69,7 @@ std::vector<T> choices(const json& object, const char* key, size_t limit) {
       if (item.id.empty()) continue;
       item.options = choices<Axis>(entry, "options", 8);
     } else if constexpr (std::is_same_v<T, Axis>) {
-      item.choices = choices<Choice>(entry, "choices", 32);
+      item.choices = choices<Choice>(entry, "choices", 64);
       if (item.id.empty() || item.choices.empty()) continue;
       item.remembered = entry.contains("remembered") && entry["remembered"] == true;
     } else if constexpr (std::is_same_v<T, Section>) {
@@ -127,6 +127,17 @@ std::optional<Card> card(const json& j) {
   return c;
 }
 
+std::shared_ptr<const Menus> readMenus(const json& page) {
+  Menus menus;
+  menus.orders = choices<Choice>(page, "orders", 32);
+  menus.options = choices<Axis>(page, "options", 8);
+  // Relay repeats a language option there for players that don't know options.
+  if (std::none_of(menus.options.begin(), menus.options.end(), [](const Axis& a) { return a.id == "language"; }))
+    menus.languages = choices<Choice>(page, "languages", 64);
+  if (menus.orders.empty() && menus.languages.empty() && menus.options.empty()) return {};
+  return std::make_shared<const Menus>(std::move(menus));
+}
+
 }  // namespace
 
 const Scope* searchScope(const Source& source, const Search& search) {
@@ -165,7 +176,8 @@ std::optional<Directory> readDirectory(std::string_view body) {
 }
 
 std::string browseRequest(const Source& source, const Section& section, const Destination& to,
-                          const std::string& cursor, const std::vector<std::string>& recent) {
+                          const std::string& cursor, const std::vector<std::string>& recent,
+                          const std::map<std::string, std::string>& chosen) {
   using Kind = Destination::Kind;
   const char* kind = to.kind == Kind::Channel ? "channel" : to.kind == Kind::Category ? "category"
                      : to.kind == Kind::Collection ? "collection" : to.kind == Kind::Search ? "search" : "root";
@@ -183,6 +195,8 @@ std::string browseRequest(const Source& source, const Section& section, const De
         if (it != to.search.options.end()) j["options"][axis.id] = it->second;
       }
     }
+  } else if (!chosen.empty()) {
+    j["options"] = chosen;
   }
   if (to.kind == Kind::Channel && to.archive) j["scope"] = "archive";
   if (section.categories && to.kind == Kind::Root) j["recent"] = recent;
@@ -204,8 +218,7 @@ Page readPage(std::string_view body) {
   page.message = field(j, "message");
   page.empty = field(j, "empty");
   page.next = field(j, "next", 16384);
-  page.languages = choices<Choice>(j, "languages", 64);
-  page.orders = choices<Choice>(j, "orders", 32);
+  page.menus = readMenus(j);
   for (const auto& item : *items)
     if (auto c = card(item)) page.items.push_back(std::move(*c));
   if (!items->empty() && page.items.empty()) return {};

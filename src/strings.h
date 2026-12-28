@@ -1680,7 +1680,43 @@ struct RemoteControlStrings {
 // VideoFrameVR Relay (relay_link.h): Settings' group, its rows, and
 // what the headset says of it. `name` is the program's, in every sentence
 // that names it; the PC's name is the one it gave.
+// Relay's words for the tabs and choices of YouTube and Twitch.
+struct RelayChoiceStrings {
+  const char* subscriptions;
+  const char* live;
+  const char* channels;
+  const char* following;
+  const char* categories;
+  const char* topStreams;
+  const char* pastBroadcasts;
+  const char* videos;
+  const char* anyFormat;
+  const char* allVr;
+  const char* relevance;
+  const char* popularity;
+  const char* anyTime;
+  const char* liveNow;
+  const char* today;
+  const char* thisWeek;
+  const char* thisMonth;
+  const char* thisYear;
+  const char* anyLength;
+  const char* under3;
+  const char* from3To20;
+  const char* over20;
+  const char* mostViewers;
+  const char* recentlyWatched;
+  const char* newest;
+  const char* mostViewed;
+  const char* trending;
+  const char* allLanguages;
+  const char* otherLanguage;
+  const char* allVideos;
+  const char* noShorts;
+};
+
 struct RelayStrings {
+  RelayChoiceStrings choices;
   const char* enable;
   const char* devices;
   const char* both;

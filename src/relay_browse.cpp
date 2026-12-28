@@ -56,7 +56,7 @@ const Card* Grid::find(const std::string& id) const {
   return i == index.end() ? nullptr : cards[i->second];
 }
 
-// Only root places, category IDs and search filters survive a restart. No
+// Only root places, category IDs, search filters and options survive a restart. No
 // search words, display names, cursors, artwork or links are written.
 RelayBrowse::RelayBrowse() {
   std::ifstream in(placesFile());
@@ -76,6 +76,9 @@ RelayBrowse::RelayBrowse() {
       } else if (src.contains("filter")) {
         tabs.remembered["format"] = text(src, "filter");
       }
+      if (auto i = src.find("choices"); i != src.end() && i->is_object())
+        for (const auto& [key, value] : i->items())
+          if (value.is_string()) tabs.chosen.emplace(key, value.get<std::string>());
       if (src.contains("recent") && src["recent"].is_array())
         for (const auto& id : src["recent"])
           if (id.is_string() && tabs.recent.size() < kRecentLimit) tabs.recent.push_back(id.get<std::string>());
@@ -106,7 +109,7 @@ void RelayBrowse::save() {
                         {"offset", root.offset}, {"index", root.index}});
       }
       sources.push_back({{"id", key}, {"selected", tabs.selected}, {"options", tabs.remembered},
-                         {"recent", tabs.recent}, {"tabs", list}});
+                         {"choices", tabs.chosen}, {"recent", tabs.recent}, {"tabs", list}});
     }
     saved.push_back({{"id", id}, {"selected", device.selected}, {"sources", sources}});
   }
@@ -214,6 +217,8 @@ void RelayBrowse::restore() {
   const auto& here = stack.back();
   v->to = here.to;
   v->back = stack.size() > 1;
+  v->menus = here.menus;
+  v->chosen = tabs.chosen;
   v->search.options = tabs.remembered;
   selectScope(*v->source, v->search, v->section->scope);
   for (const auto& step : stack)
@@ -244,6 +249,19 @@ void RelayBrowse::unwind() {
   while (stack.size() > 1 && !stack.back().cursor.empty()) stack.pop_back();
 }
 
+// Every list of the source was asked for with the earlier choices.
+void RelayBrowse::choose(std::map<std::string, std::string> chosen) {
+  auto& tabs = devices_[id_].sources[view_->source->id];
+  tabs.chosen = std::move(chosen);
+  for (auto& [name, trail] : tabs.trails) {
+    trail.erase(std::remove_if(trail.begin(), trail.end(), [](const Location& step) {
+      return step.to.kind != Kind::Search && !step.cursor.empty();
+    }), trail.end());
+    for (auto& step : trail)
+      if (step.to.kind != Kind::Search) step.cached.reset();
+  }
+}
+
 void RelayBrowse::search(Search next) {
   if (view_->source->search.empty() || next.query.size() > 400) return;
   auto& stack = trail();
@@ -263,13 +281,15 @@ void RelayBrowse::search(Search next) {
 
 void RelayBrowse::retry() {
   if (view_->state != State::Failed) return;
-  // A site may have removed a saved sort. Without a first page there
+  // A site may have removed a saved choice. Without a first page there
   // are no choices to reset it with.
   auto& here = trail().back();
+  const bool chosen = here.to.kind != Kind::Search && !view_->chosen.empty();
   if (!view_->source->builtIn() && !view_->grid && here.cursor.empty() &&
-      (!here.to.order.empty() || !here.to.language.empty())) {
+      (!here.to.order.empty() || !here.to.language.empty() || chosen)) {
     here.to.order.clear();
     here.to.language.clear();
+    if (chosen) choose({});
     return restore();
   }
   // Older peers don't distinguish a stale cursor from a network failure.
@@ -375,16 +395,33 @@ void RelayBrowse::act(const BrowseAction& action) {
     case Type::Language: {
       auto to = here.to;
       if (action.type == Type::Language) {
-        if (!grid || !findId(grid->pages.front()->languages, id)) return;
+        if (!here.menus || !findId(here.menus->languages, id)) return;
         to.language = id;
       } else {
         if (to.kind == Kind::Root && !view_->section->orders.empty()) {
           if (!findId(view_->section->orders, id)) return;
-        } else if (!grid || !findId(grid->pages.front()->orders, id)) return;
+        } else if (!here.menus || !findId(here.menus->orders, id)) return;
         to.order = id;
       }
+      auto menus = here.menus;
       unwind();
       stack.back() = {std::move(to)};
+      stack.back().menus = std::move(menus);
+      break;
+    }
+    case Type::Option: {
+      const auto menus = here.menus;
+      const auto* option = menus ? findId(menus->options, action.option) : nullptr;
+      if (!option || !findId(option->choices, id)) return;
+      unwind();
+      auto chosen = view_->chosen;
+      chosen[option->id] = id;
+      choose(std::move(chosen));
+      auto& changed = stack.back();
+      changed.menus = menus;
+      changed.anchor.clear();
+      changed.offset = 0;
+      changed.index = 0;
       break;
     }
     case Type::Retry: return retry();
@@ -392,6 +429,7 @@ void RelayBrowse::act(const BrowseAction& action) {
       if (view_->tail != Tail::More) return;
       Location next{here.to, {}, grid->pages.back()->next};
       next.recent = here.recent;
+      next.menus = here.menus;
       return enter(std::move(next));
     }
   }
@@ -429,6 +467,8 @@ void RelayBrowse::publish(State state, std::string message, std::shared_ptr<cons
   v->message = std::move(message);
   v->grid = std::move(grid);
   const auto& here = trail().back();
+  if (state == State::Needs) v->menus.reset();
+  else v->menus = here.menus;
   v->anchor = here.anchor;
   v->offset = here.offset;
   v->tail = Tail::None;
@@ -489,7 +529,7 @@ std::optional<std::string> RelayBrowse::request(Clock::time_point now) {
   const auto& cursor = grid && !grid->pages.empty() ? grid->pages.back()->next : here.cursor;
   if (cursor.empty() && v.section->categories && v.to.kind == Kind::Root)
     here.recent = devices_[id_].sources.at(v.source->id).recent;
-  return browseRequest(*v.source, *v.section, v.to, cursor, here.recent);
+  return browseRequest(*v.source, *v.section, v.to, cursor, here.recent, v.chosen);
 }
 
 void RelayBrowse::answer(uint64_t generation, Page page, Clock::time_point now) {
@@ -510,6 +550,7 @@ void RelayBrowse::answer(uint64_t generation, Page page, Clock::time_point now) 
   const bool partial = page.failure == Page::Failure::Partial && !page.items.empty();
   if (page.state != State::Ready && !partial) {
     expired_ = page.failure == Page::Failure::Expired;
+    if (page.menus) trail().back().menus = page.menus;
     publish(State::Failed, page.message, view_->grid);
     return;
   }
@@ -520,7 +561,10 @@ void RelayBrowse::answer(uint64_t generation, Page page, Clock::time_point now) 
   } else if (view_->grid) {
     *grid = *view_->grid;
   }
-  if (grid->pages.empty()) grid->fetched = now;
+  if (grid->pages.empty()) {
+    grid->fetched = now;
+    trail().back().menus = page.menus;
+  }
   if (partial) page.next.clear();
   if (page.next == trail().back().cursor) page.next.clear();
   for (const auto& earlier : grid->pages)

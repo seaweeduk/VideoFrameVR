@@ -22,15 +22,76 @@ MenuCommand search(uint64_t visit, relay::Search request) {
   return c;
 }
 
-const relay::Choice& selected(const relay::Axis& axis, const relay::Search& request) {
-  const auto it = request.options.find(axis.id);
-  if (it != request.options.end())
+const relay::Choice& selected(const relay::Axis& axis, const std::map<std::string, std::string>& options) {
+  const auto it = options.find(axis.id);
+  if (it != options.end())
     for (const auto& choice : axis.choices)
       if (choice.id == it->second) return choice;
   return axis.choices.front();
 }
 
+// Relay names its choices in English. The two built-in sources' are known by their ids:
+// the list they are in (a search option's id, "tab", "order" or "language") and their own.
+struct Word {
+  std::string_view list, id;
+  const char* RelayChoiceStrings::*text;
+};
+using Words = RelayChoiceStrings;
+constexpr Word kWords[] = {
+    {"tab", "subs", &Words::subscriptions},
+    {"tab", "live", &Words::live},
+    {"tab", "channels", &Words::channels},
+    {"tab", "following", &Words::following},
+    {"tab", "categories", &Words::categories},
+    {"tab", "top", &Words::topStreams},
+    {"tab", "past", &Words::pastBroadcasts},
+    {"tab", "videos", &Words::videos},
+    {"format", "", &Words::anyFormat},
+    {"format", "vr", &Words::allVr},
+    {"sort", "", &Words::relevance},
+    {"sort", "popular", &Words::popularity},
+    {"period", "", &Words::anyTime},
+    {"period", "live", &Words::liveNow},
+    {"period", "today", &Words::today},
+    {"period", "week", &Words::thisWeek},
+    {"period", "month", &Words::thisMonth},
+    {"period", "year", &Words::thisYear},
+    {"length", "", &Words::anyLength},
+    {"length", "short", &Words::under3},
+    {"length", "medium", &Words::from3To20},
+    {"length", "long", &Words::over20},
+    {"order", "popular", &Words::mostViewers},
+    {"order", "recent", &Words::recentlyWatched},
+    {"order", "following", &Words::following},
+    {"order", "", &Words::newest},
+    {"order", "views", &Words::mostViewed},
+    {"order", "trending", &Words::trending},
+    {"language", "", &Words::allLanguages},
+    {"language", "other", &Words::otherLanguage},
+    {"shorts", "all", &Words::allVideos},
+    {"shorts", "hide", &Words::noShorts},
+};
+
+// The widest a menu can be for all of them to fit: the short ones keep their width.
+double widestMenu(std::vector<double> widths, double room) {
+  std::sort(widths.begin(), widths.end());
+  for (size_t i = 0; i < widths.size(); ++i) {
+    const double share = room / (widths.size() - i);
+    if (widths[i] > share) return share;
+    room -= widths[i];
+  }
+  return widths.empty() ? 0 : widths.back();
+}
+
 }  // namespace
+
+std::string Menu::Impl::RelayPages::choiceName(const Impl& m, const relay::BrowseView& view, std::string_view list,
+                                               const relay::Choice& choice) {
+  if (view.source->builtIn())
+    for (const auto& word : kWords)
+      if (word.list == list && word.id == choice.id) return m.text().relay.choices.*word.text;
+  return choice.name;
+}
 
 Menu::Impl::Icon Menu::Impl::RelayPages::formatIcon(const std::string& id) {
   if (id == "vr") return Icon::Headset;
@@ -40,13 +101,13 @@ Menu::Impl::Icon Menu::Impl::RelayPages::formatIcon(const std::string& id) {
   return Icon::Film;
 }
 
-std::string Menu::Impl::RelayPages::formatName(const relay::BrowseView& view, const std::string& id) {
+std::string Menu::Impl::RelayPages::formatName(const Impl& m, const relay::BrowseView& view, const std::string& id) {
   const auto* scope = relay::searchScope(*view.source, view.search);
   if (!scope) return {};
   for (const auto& axis : scope->options) {
     if (axis.id != "format") continue;
     for (const auto& c : axis.choices)
-      if (c.id == id) return c.name;
+      if (c.id == id) return choiceName(m, view, axis.id, c);
   }
   return {};
 }
@@ -60,68 +121,109 @@ struct Menu::Impl::RelayPages::Tools {
   double right;
   double x = kContentLeft;
 
-  void choices(const std::vector<ToolPiece>& pieces, Dropdown menu, double width,
-               const std::string& axis = {}) {
-    if (pieces.empty()) return;
-    if (menu == Dropdown::RelaySections && m.toolsWellWidth(pieces) <= width) {
-      x = m.toolsWell(x, kBrowserToolsY, pieces) + kit::kSpace;
-      return;
+  struct Choices {
+    std::vector<ToolPiece> pieces;
+    Dropdown opens;
+    std::string axis;
+    const ToolPiece& current() const {
+      const auto it = std::find_if(pieces.begin(), pieces.end(), [](const ToolPiece& p) { return p.chosen; });
+      return it == pieces.end() ? pieces.front() : *it;
     }
-    const auto it = std::find_if(pieces.begin(), pieces.end(), [](const ToolPiece& p) { return p.chosen; });
-    const auto& current = it == pieces.end() ? pieces.front() : *it;
-    Button b = m.textButton(current.label, current.icon, [&m = m, menu, axis] {
+  };
+
+  double menuWidth(const ToolPiece& p, bool icon) const {
+    return m.textWidth(p.label, kit::kWellSize, false) + (icon && p.icon != Icon::None ? 110 : 72);
+  }
+
+  void menu(const Choices& choices, double width, bool icon) {
+    const auto& [pieces, opens, axis] = choices;
+    const auto& current = choices.current();
+    Button b = m.textButton(current.label, icon ? current.icon : Icon::None, [&m = m, opens = opens, axis = axis] {
       state(m).openAxis = axis;
-      m.openList_.open(menu);
+      m.openList_.open(opens);
       return MenuCommand{};
     });
     b.panel = kBrowser;
     b.part = PartKind::Select;
-    b.opens = menu;
-    const bool open = m.openList_.is(menu) && state(m).openAxis == axis;
+    b.opens = opens;
+    const bool open = m.openList_.is(opens) && state(m).openAxis == axis;
     b.latched = open || (!axis.empty() && !pieces.front().chosen);
     b.fontSize = kit::kWellSize;
     b.radius = kit::kCorner;
     b.x = x;
     b.y = kBrowserToolsY;
     b.h = kBrowserToolsH;
-    if (width < 140) b.icon = Icon::None;
-    b.w = std::min(width, m.textWidth(b.label, b.fontSize, false) + (b.icon == Icon::None ? 72 : 110));
+    b.w = std::min(width, menuWidth(current, icon));
     b.tooltip = b.label;
     m.buttons_.push_back(b);
     if (open) layoutChoices(m, b, pieces);
     x += b.w + kit::kSpaceTight;
   }
 
+  // If the longest choices don't fit, the menus give up their icons, then the tabs become a
+  // menu too. Going by the longest keeps the row the same whatever is chosen.
+  void row(std::vector<ToolPiece> tabs, const std::vector<Choices>& menus) {
+    auto longest = [&](bool icons) {
+      double w = 0;
+      for (const auto& choices : menus) {
+        double most = 0;
+        for (const auto& p : choices.pieces) most = std::max(most, menuWidth(p, icons));
+        w += most + kit::kSpaceTight;
+      }
+      return w;
+    };
+    const double end = right + kit::kSpaceTight;  // the last menu's gap
+    const double well = tabs.empty() ? 0 : m.toolsWellWidth(tabs) + kit::kSpace;
+    const bool icons = well + longest(true) <= end - x;
+    if (!tabs.empty()) {
+      if (well + longest(false) <= end - x) {
+        if (v.to.kind == Kind::Channel && !m.editingFilter())  // a channel is in none of them
+          for (auto& p : tabs) p.chosen = false;
+        x = m.toolsWell(x, kBrowserToolsY, tabs) + kit::kSpace;
+      } else {
+        menu({std::move(tabs), Dropdown::RelaySections, {}}, std::max(180.0, end - x - longest(false)), false);
+      }
+    }
+    std::vector<double> widths;
+    for (const auto& choices : menus) widths.push_back(menuWidth(choices.current(), icons));
+    const double most = widestMenu(widths, end - x - menus.size() * kit::kSpaceTight);
+    for (const auto& choices : menus) menu(choices, most, icons);
+  }
+
   void browse() {
-    const auto* page = v.grid ? v.grid->pages.front().get() : nullptr;
-    const auto* orders = v.to.kind == Kind::Root && !v.section->orders.empty() ? &v.section->orders
-                                                                             : page ? &page->orders : nullptr;
-    const bool order = orders && !orders->empty();
-    const bool language = page && !page->languages.empty();
-    auto entries = [&](const auto& list, const std::string& value, Icon icon, Action action) {
+    static const relay::Menus none;
+    const auto& offered = v.menus ? *v.menus : none;
+    const auto& orders = v.to.kind == Kind::Root && !v.section->orders.empty() ? v.section->orders : offered.orders;
+    auto entries = [&](const auto& list, const char* words, const std::string& value, Icon icon, Action action,
+                       const std::string& option = {}) {
       std::vector<ToolPiece> pieces;
       for (const auto& item : list) {
         auto& p = pieces.emplace_back();
-        p.label = item.name;
+        p.label = choiceName(m, v, words, item);
         p.icon = icon;
         p.chosen = item.id == value;
-        p.action = [visit = v.visit, action, id = item.id] { return navigate(action, visit, id); };
+        p.action = [visit = v.visit, action, id = item.id, option] { return navigate(action, visit, id, option); };
       }
       return pieces;
     };
-    auto tabs = entries(v.source->sections, v.section->id, Icon::None, Action::Section);
-    const double room = right - x - 336 * (order + language);
-    if (v.to.kind == Kind::Channel && m.toolsWellWidth(tabs) <= room)
-      for (auto& p : tabs) p.chosen = false;
-    choices(tabs, Dropdown::RelaySections, room);
-    if (order) choices(entries(*orders, v.to.order, Icon::Sort, Action::Order), Dropdown::RelayOrder, 320);
-    if (language)
-      choices(entries(page->languages, v.to.language, Icon::Globe, Action::Language), Dropdown::RelayLanguage, 320);
+    std::vector<Choices> menus;
+    if (!orders.empty())
+      menus.push_back({entries(orders, "order", v.to.order, Icon::Sort, Action::Order), Dropdown::RelayOrder, {}});
+    if (!offered.languages.empty())
+      menus.push_back({entries(offered.languages, "language", v.to.language, Icon::Globe, Action::Language),
+                       Dropdown::RelayLanguage, {}});
+    for (const auto& axis : offered.options) {
+      const auto& value = selected(axis, v.chosen);
+      const auto icon = axis.id == "shorts" ? Icon::Film : axis.id == "language" ? Icon::Globe : Icon::None;
+      menus.push_back({entries(axis.choices, axis.id.c_str(), value.id, icon, Action::Option, axis.id),
+                       Dropdown::RelayFilters, axis.id});
+    }
+    row(entries(v.source->sections, "tab", v.section->id, Icon::None, Action::Section), menus);
   }
 
   ToolPiece option(const relay::Choice& item, const std::string& axis, bool chosen) const {
     ToolPiece p;
-    p.label = item.name;
+    p.label = choiceName(m, v, axis.empty() ? "tab" : axis, item);
     p.chosen = chosen;
     if (axis == "format") p.icon = formatIcon(item.id);
     if (axis == "sort") p.icon = Icon::Sort;
@@ -140,20 +242,16 @@ struct Menu::Impl::RelayPages::Tools {
   }
 
   void filters(const relay::Scope& scope) {
-    const auto count = scope.options.size();
-    if (v.source->search.size() > 1) {
-      std::vector<ToolPiece> tabs;
+    std::vector<ToolPiece> tabs;
+    if (v.source->search.size() > 1)
       for (const auto& s : v.source->search) tabs.push_back(option(s, {}, s.id == scope.id));
-      choices(tabs, Dropdown::RelaySections, std::max(180.0, right - x - count * 220));
+    std::vector<Choices> menus;
+    for (const auto& axis : scope.options) {
+      const auto& value = selected(axis, request.options);
+      auto& pieces = menus.emplace_back(Choices{{}, Dropdown::RelayFilters, axis.id}).pieces;
+      for (const auto& c : axis.choices) pieces.push_back(option(c, axis.id, c.id == value.id));
     }
-    for (size_t i = 0; i < count; ++i) {
-      const auto& axis = scope.options[i];
-      const auto& value = selected(axis, request);
-      std::vector<ToolPiece> items;
-      for (const auto& c : axis.choices) items.push_back(option(c, axis.id, c.id == value.id));
-      choices(items, Dropdown::RelayFilters, (right - x + kit::kSpaceTight) / (count - i) - kit::kSpaceTight,
-              axis.id);
-    }
+    row(std::move(tabs), menus);
   }
 
   std::string hint(const relay::Scope* scope, bool searching) const {
@@ -167,8 +265,8 @@ struct Menu::Impl::RelayPages::Tools {
     auto label = named(t.searchSource, v.source->name);
     if (scope && !searching)
       for (const auto& axis : scope->options) {
-        const auto& value = selected(axis, request);
-        if (axis.remembered && value.id != axis.choices.front().id) label += " · " + value.name;
+        const auto& value = selected(axis, request.options);
+        if (axis.remembered && value.id != axis.choices.front().id) label += " · " + choiceName(m, v, axis.id, value);
       }
     return label;
   }
@@ -271,7 +369,7 @@ void Menu::Impl::RelayPages::layoutTail(Impl& m, const relay::BrowseView& v, dou
       if (v.tail == Tail::Partial) {
         const auto& items = v.grid->pages.back()->items;
         if (!items.empty() && (items.front().format == "360" || items.front().format == "180")) {
-          const auto missing = formatName(v, items.front().format == "360" ? "180" : "360");
+          const auto missing = formatName(m, v, items.front().format == "360" ? "180" : "360");
           if (!missing.empty()) action = named(t.retryFormat, missing);
         }
       }
