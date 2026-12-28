@@ -25,7 +25,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.skipFloating = "Aviso flutuante";
   s.skipFloatingHint = "Um aviso aparece por até 8 segundos. Para pular, use o botão na barra de reprodução.";
   s.skipBar = "Só na barra de reprodução";
-  s.skipIntroProvider = "O Jellyfin precisa de um plugin como o Intro Skipper para marcar as introduções.";
+  s.skipIntroProvider = "O Jellyfin precisa de um plugin como o Intro Skipper para marcar as aberturas.";
   s.skipAutomatic = "Pular automaticamente";
   s.sponsorBlock.title = "SponsorBlock para YouTube";
   s.sponsorBlock.explanation = "Quando você abre um vídeo, o Relay pergunta ao SponsorBlock quais trechos os espectadores marcaram.";
@@ -675,8 +675,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.stash.tipShuffle = "Reproduzir estas cenas em ordem aleatória.";
   s.stash.tipFilter = "Ativar ou desativar este filtro.";
   s.stash.tipRemoveFilter = "Remover filtro: %s";
-  s.stash.tipMatch[0] = "Encontrar qualquer item selecionado neste grupo.";
-  s.stash.tipMatch[1] = "Encontrar todos os itens selecionados neste grupo.";
+  s.stash.tipMatch[0] = "Pelo menos um item selecionado deste grupo deve corresponder.";
+  s.stash.tipMatch[1] = "Todos os itens selecionados deste grupo devem corresponder.";
   s.stash.tipJumpLetter = "Ir para nomes que começam com esta letra.";
   s.stash.tipFullSort[0] = "Ordenar por quantidade, maior primeiro.";
   s.stash.tipFullSort[1] = "Ordenar nomes alfabeticamente.";
@@ -707,7 +707,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.info.software = "Software";
   s.info.mono = "Mono";
   s.info.stereo = "Estéreo";
-  s.info.spatialVr = "Desativado para vídeos de RV";
+  s.info.spatialVr = "Desativado para vídeos VR";
   s.info.unavailable = "Indisponível";
   s.info.active = "Ativo";
   s.info.channels = "%d canais";
@@ -892,7 +892,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.language = "Idioma";
   s.automaticLanguage = "Auto";
   s.languageName = "Português (Brasil)";
-  s.languageHint = "Aplica na hora. Automático usa o idioma do sistema.";
+  s.languageHint = "Aplica na hora. Auto usa o idioma do sistema.";
   s.focusStatus.targets[0] = "Alvo segue a direção da cabeça";
   s.focusStatus.targets[1] = "Eye tracking ativo";
   s.focusStatus.targets[2] = "Eye tracking: mantendo durante breve pausa";
@@ -914,7 +914,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.diagnostics.group = "Ajuda";
   s.diagnostics.title = "Compartilhar logs";
   s.diagnostics.privacy = "O app oculta credenciais, caminhos, nomes de arquivos e nomes de servidores.";
-  s.diagnostics.relayPrivacy = "Os registros do Relay neste Frame podem incluir títulos, IDs e nomes de canais do YouTube e da Twitch.";
+  s.diagnostics.relayPrivacy = "Os logs do Relay neste Frame podem incluir títulos, IDs e nomes de canais do YouTube e da Twitch.";
   s.diagnostics.hint = "Envie os logs para receber um código ou salve um ZIP neste dispositivo.";
   s.diagnostics.save = "Salvar ZIP localmente";
   s.diagnostics.saving = "Salvando …";
@@ -930,7 +930,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.diagnostics.tooLarge = "O arquivo é grande demais para enviar. Salve-o no dispositivo.";
   s.diagnostics.limited = "Muitos envios. Tente mais tarde ou salve o arquivo.";
   s.diagnostics.crashed = "Fechou inesperadamente";
-  s.diagnostics.crashedHint = "O app fechou inesperadamente da última vez. Para relatar o problema, envie ou salve o diagnóstico.";
+  s.diagnostics.crashedHint = "O app fechou inesperadamente da última vez. Escolha “Compartilhar logs” para ajudar a encontrar a causa.";
   s.network.nav = "Rede";
   s.network.looking = "Procurando servidores …";
   s.network.none = "Nenhum servidor encontrado";
@@ -1285,7 +1285,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.setup.chooseSource = "Escolha uma fonte na barra lateral";
   s.setup.openSettings = "Abrir configurações";
   s.setup.connectStash = "Conectar ao Stash";
-  s.setup.addressText = "O endereço que você usa para abrir o Stash no navegador.";
+  s.setup.addressText = "O endereço da página inicial do Stash.";
   s.setup.address = "Endereço";
   s.setup.connecting = "Conectando …";
   s.setup.videosTitle = "Onde estão seus vídeos?";
@@ -1389,7 +1389,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.deletion.forGood = "Isso exclui o arquivo de vez.";
   s.deletion.deleteButton = "Excluir";
   s.deletion.removeDownload = "Remover download";
-  s.deletion.everywhere = "Excluir de tudo";
+  s.deletion.everywhere = "Excluir de todos os lugares";
   s.deletion.sourceChanged = "O original mudou desde o download: só o download pode ser removido.";
   s.deletion.deleting = "Excluindo …";
   s.deletion.changed = "O arquivo foi alterado. Nada foi excluído.";
@@ -1407,7 +1407,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.deletion.stashUnsure = "O Stash não pôde identificar qual arquivo é este; continua listado até executar Clean.";
   s.deletion.stashKeptHere = "O Stash excluiu o arquivo dele; este foi mantido.";
   s.deletion.deletedTitle = "Excluído";
-  s.deletion.tipNeedsSendToStash = "Para excluir cenas reproduzidas pelo Stash, ative \"Enviar ao Stash\" em Configurações → Servidores de mídia";
+  s.deletion.tipNeedsSendToStash = "Para excluir cenas reproduzidas pelo Stash, ative \"Enviar ao Stash\" em Configurações → Servidores de mídia → Gerenciar";
   s.deletion.tipStashDown = "O Stash não está respondendo";
   s.afterVideo.choices[0] = "Parar no final";
   s.afterVideo.choices[1] = "Repetir este vídeo";
@@ -1426,7 +1426,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.sound.resetHint = "Limpa a correção deste vídeo e usa a mixagem padrão.";
   s.sound.follow = "Auto";
   s.sound.followHint = "Auto usa a mixagem padrão. A correção se soma à sincronia só neste vídeo.";
-  s.sound.vrBypass = "Vídeos em RV mantêm o som original. O áudio espacial só se aplica à tela plana.";
+  s.sound.vrBypass = "Vídeos VR mantêm o som original. O áudio espacial só se aplica à tela plana.";
   s.sound.audioBypass = "O áudio espacial não está disponível. Este vídeo usa o som original.";
   s.sound.reflections = "Reflexões da sala";
   s.sound.reflectionsHint = "Desative para economizar processamento. O som continua na tela.";
@@ -1442,11 +1442,11 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.sound.maxVolumeHint = "Acima de 100 %, dá para aumentar mais o volume de vídeos com som baixo. O som pode distorcer nos trechos mais altos.";
   s.sound.audioOffset = "Sincronia";
   s.sound.spatialAudio = "Áudio espacial";
-  s.sound.spatialAudioHint = "O som fica na tela quando você vira a cabeça. Para os alto-falantes do headset ou fones de ouvido. Desativado em vídeos de RV.";
+  s.sound.spatialAudioHint = "O som fica na tela quando você vira a cabeça. Para os alto-falantes do headset ou fones de ouvido. Desativado em vídeos VR.";
   s.sound.soundstageWidth = "Largura do som";
   s.sound.soundstageWidthHint = "Aproxime ou afaste os alto-falantes virtuais da frente.";
   s.sound.roomEffect = "Intensidade";
-  s.sound.roomEffectHint = "Há menos reflexões ao ar livre e nenhuma no escuro ou com a visão do ambiente real.";
+  s.sound.roomEffectHint = "Há menos reflexões ao ar livre e nenhuma no escuro ou com passthrough.";
   s.sound.audioOffsetHint =
       "Acima de 0 o som se adianta; abaixo, se atrasa. Com fones Bluetooth, aumente o valor "
       "até as vozes coincidirem com o movimento dos lábios.";
@@ -1465,8 +1465,8 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.colourBalance.readAgain = "Ler o ambiente de novo quando a luz mudar";
   s.colourBalance.matchColour = "Igualar cor";
   s.colourBalance.matchBrightness = "Igualar brilho";
-  s.colourBalance.tipMatchColour = "Quanto do calor e do matiz do ambiente o Igualar ambiente aplica. Para todos os vídeos.";
-  s.colourBalance.tipMatchBrightness = "Quanto do brilho do ambiente o Igualar ambiente aplica. Para todos os vídeos.";
+  s.colourBalance.tipMatchColour = "Quanto do calor e do matiz do ambiente “Igualar ambiente” aplica. Para todos os vídeos.";
+  s.colourBalance.tipMatchBrightness = "Quanto do brilho do ambiente “Igualar ambiente” aplica. Para todos os vídeos.";
   s.whatsNew.title = "Novidades";
   s.whatsNew.close = "Fechar";
   s.whatsNew.showAfterUpdates = "Mostrar após atualizações";
@@ -1662,7 +1662,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.movieTv.relayRoute = "Plex Relay · até %s Mbit/s";
   s.movieTv.retryLocal = "Tentar novamente pela rede local primeiro.";
   s.movieTv.waitDirect = "Aguardando conexão direta";
-  s.movieTv.modeBlocked = "Nenhum endereço permitido. Confira o modo de conexão e o HTTPS.";
+  s.movieTv.modeBlocked = "Conexão bloqueada. Confira “Conexões permitidas” e o HTTPS.";
   s.movieTv.routeLimit = "O Plex Relay limita a taxa de bits. Tente uma conexão direta.";
   s.movieTv.routeUnsupported = "Esta conexão não aceita vídeos convertidos. Tente Original.";
   s.movieTv.away = "Não foi possível acessar o servidor. Confira se ele está em execução e se você está conectado à rede.";
@@ -1736,7 +1736,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.relay.removeFailed = "Não foi possível remover o Relay. Feche os outros reprodutores e verifique o armazenamento.";
   s.relay.expires = "O código expira em %s";
   s.relay.use = "Conectar ao %s";
-  s.relay.hint = "O %s no seu PC pode abrir vídeos aqui e controlar a reprodução. Este headset o encontra na sua rede doméstica; o pareamento é feito uma só vez, com um código.";
+  s.relay.hint = "Assista ao YouTube e à Twitch aqui. De um PC, você também pode enviar vídeos para este headset.";
   s.relay.looking = "Procurando %s …";
   s.relay.notFound = "%s não encontrado. Verifique se ele está aberto no seu PC e se os dois estão na mesma rede.";
   s.relay.several = "Escolha um PC para usar com o %s.";
@@ -2033,14 +2033,14 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.controlsPage.chooseHow = "mover o vídeo";
   s.controlsPage.chooseTip = "No menu: escolhe; segure em uma lista para arrastá-la. Fora do menu: segure e mova para arrastar a imagem ao seu redor ou mover a tela plana (em um canto dela, com o menu aberto, para redimensioná-la). Em vídeos 180°/360°, gire o pulso ao arrastar para nivelar o horizonte.";
   s.controlsPage.moveHow = "segurar";
-  s.controlsPage.moveTip = "Segure o grip no menu ou no chat para movê-lo. Segurado com outro botão, ativa a ação com grip desse botão ou um gesto.";
+  s.controlsPage.moveTip = "Segure o grip no menu ou no chat para movê-lo. Pressionado com outro botão, ativa a ação com grip desse botão ou um gesto.";
   s.controlsPage.seekHow = "↔";
   s.controlsPage.seekTip = "Um toque salta; segurando, o vídeo desliza continuamente, mais rápido quanto mais você empurrar. Em um valor apontado no menu, ajusta como − e +.";
   s.controlsPage.gripSeek = "Avançar / mover";
   s.controlsPage.gripSeekTip = "Vídeo plano: avance ou volte como sem o grip. Em 180°/360°, incline o analógico para a esquerda ou para a direita para mover o ponto de vista na imagem.";
   s.controlsPage.closer = "Mais perto";
   s.controlsPage.closerHow = "↑/↓";
-  s.controlsPage.closerTip = "180°/360°: segurado por um instante, aproxima ou afasta você da imagem (Ponto de vista). Tela plana: a distância dela. Em uma lista do menu: rola a lista.";
+  s.controlsPage.closerTip = "180°/360°: mantido por um instante, aproxima ou afasta você da imagem (Ponto de vista). Tela plana: a distância dela. Em uma lista do menu: rola a lista.";
   s.controlsPage.gestures = "Gestos";
   s.controlsPage.volume = "Volume";
   s.controlsPage.twist = "girar";
@@ -2060,13 +2060,13 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.controlsPage.seconds = "%d s";
   s.controlsPage.minutes = "%d min";
   s.controlsPage.buttons = "Botões";
-  s.controlsPage.withGripHeld = "Com grip segurado";
+  s.controlsPage.withGripHeld = "Com grip pressionado";
   s.controlsPage.gripPlus = "Grip + %s";
-  s.controlsPage.handWithGrip = "%s, com grip segurado";
+  s.controlsPage.handWithGrip = "%s, com grip pressionado";
   s.controlsPage.withGrip = "Com o grip, %s";
-  s.controlsPage.gripNothingTip = "Com o grip segurado, este botão não faz nada.";
-  s.controlsPage.resetGripTip = "Cada botão, sozinho e com o grip segurado, e cada gesto volta ao que fazia no início.";
-  s.controlsPage.chooserVolumeTip = "Este botão escolhe, como o gatilho, também com o grip segurado.";
+  s.controlsPage.gripNothingTip = "Com o grip pressionado, este botão não faz nada.";
+  s.controlsPage.resetGripTip = "Cada botão, sozinho e com o grip pressionado, e cada gesto volta ao que fazia no início.";
+  s.controlsPage.chooserVolumeTip = "Este botão escolhe, como o gatilho, também com o grip pressionado.";
   s.controlsPage.triggerName = "Gatilho";
   s.controlsPage.bumperName = "Botão superior";
   s.controlsPage.stickClickName = "Clic. analógico";
@@ -2074,7 +2074,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.controlsPage.stickName = "Analógico";
   s.controlsPage.bumperTag = "botão superior";
   s.controlsPage.sameAsAlone = "Igual sem grip";
-  s.controlsPage.sameAsAloneTip = "Com o grip segurado, este botão faz o mesmo que sozinho.";
+  s.controlsPage.sameAsAloneTip = "Com o grip pressionado, este botão faz o mesmo que sozinho.";
   s.controlsPage.gripInheritsTip = "Grip + %s: o mesmo que sem grip";
   s.controlsPage.dpadUpName = "Direcional ↑";
   s.controlsPage.dpadDownName = "Direcional ↓";
@@ -2120,14 +2120,14 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.gesturePage.moveMenuTip = "Segure o grip apontando para o menu e mova a mão.";
   s.gesturePage.addTitle = "Adicionar um gesto";
   s.gesturePage.hold = "Segure um botão, ou dois no mesmo controle, e solte.";
-  s.gesturePage.noneHeld = "Nenhum botão segurado";
+  s.gesturePage.noneHeld = "Nenhum botão pressionado";
   s.gesturePage.oneController = "Use botões de um só controle";
   s.gesturePage.twoAtMost = "Use no máximo dois botões";
   s.gesturePage.triggerAlone = "O gatilho sozinho arrasta a imagem";
   s.gesturePage.chooses = "Este botão escolhe, como o gatilho";
   s.gesturePage.noRoomLeft = "Sem espaço para mais no controle esquerdo";
   s.gesturePage.noRoomRight = "Sem espaço para mais no controle direito";
-  s.gesturePage.noRoomEither = "Sem espaço para mais em qualquer controle";
+  s.gesturePage.noRoomEither = "Não há mais espaço em “Qualquer controle”";
   s.gesturePage.bothControllers = "Ambos os controles";
   s.gesturePage.backTip = "Manter os botões que tinha.";
   s.gesturePage.changeButton = "Trocar botão";
@@ -2143,7 +2143,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.gesturePage.onlyVideo = "Só para vídeos, não para fotos.";
   s.gesturePage.onlyRated = "Só para vídeos que podem receber nota, não para streams.";
   s.gesturePage.gripTriggerTip = "Segure o grip, depois o gatilho, e gire o pulso: %s. Mude em Gestos.";
-  s.gesturePage.gripTriggerNothingTip = "Com o grip segurado, o gatilho só escolhe no menu.";
+  s.gesturePage.gripTriggerNothingTip = "Com o grip pressionado, o gatilho só escolhe no menu.";
   s.gesturePage.gripTriggerHandsTip = "Segure o grip, depois o gatilho, e gire o pulso: %s com o controle esquerdo, %s com o direito. Mude em Gestos.";
   s.gesturePage.moveTwist = "Adicione o gatilho e gire: %s.";
   s.gesturePage.volumeOneHint = "Segure %s, depois gire o pulso";

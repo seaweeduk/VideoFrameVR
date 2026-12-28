@@ -1314,7 +1314,7 @@ constexpr Strings englishStrings() {
   s.setup.chooseSource = "Choose a source from the sidebar";
   s.setup.openSettings = "Open Settings";
   s.setup.connectStash = "Connect Stash";
-  s.setup.addressText = "The address you open Stash at in your browser.";
+  s.setup.addressText = "The address of Stash's home page.";
   s.setup.address = "Address";
   s.setup.connecting = "Connecting …";
   s.setup.videosTitle = "Where are your videos?";
@@ -1436,7 +1436,7 @@ constexpr Strings englishStrings() {
   s.deletion.stashUnsure = "Stash wasn't sure which file this is; it lists it until Clean.";
   s.deletion.stashKeptHere = "Stash deleted its file; this one was kept.";
   s.deletion.deletedTitle = "Deleted";
-  s.deletion.tipNeedsSendToStash = "To delete scenes played from Stash, turn on Send to Stash in Settings → Media servers";
+  s.deletion.tipNeedsSendToStash = "To delete scenes played from Stash, turn on Send to Stash in Settings → Media servers → Manage";
   s.deletion.tipStashDown = "Stash isn't answering";
   s.afterVideo.choices[0] = "Stop at the end";
   s.afterVideo.choices[1] = "Repeat this video";
@@ -1781,7 +1781,7 @@ constexpr Strings englishStrings() {
   s.relay.removeChannel = "Remove";
   s.relay.section = "Relay";
   s.relay.use = "Connect to %s";
-  s.relay.hint = "%s on your PC can open videos here and control what plays. This headset finds it on your home network; you pair them once with a code.";
+  s.relay.hint = "Watch YouTube and Twitch here. From a PC, you can also send videos to this headset.";
   s.relay.looking = "Looking for %s …";
   s.relay.notFound = "Can't find %s. Check that it's running on your PC and that both are on the same network.";
   s.relay.several = "Choose a PC to use with %s.";
@@ -2159,7 +2159,7 @@ constexpr Strings englishStrings() {
   s.gesturePage.chooses = "This button chooses, like the trigger";
   s.gesturePage.noRoomLeft = "No room for more on the left controller";
   s.gesturePage.noRoomRight = "No room for more on the right controller";
-  s.gesturePage.noRoomEither = "No room for more on either controller";
+  s.gesturePage.noRoomEither = "No room left in “Either controller”";
   s.gesturePage.bothControllers = "Both controllers";
   s.gesturePage.backTip = "Keep the buttons it had.";
   s.gesturePage.changeButton = "Change button";

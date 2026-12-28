@@ -904,7 +904,7 @@ Menu::Impl::RelayPages::Notice Menu::Impl::RelayPages::notice(const Impl& m) {
   using Link = RelayStatus::Link;
   const RelayStrings& t = m.text().relay;
   const std::string app = t.name;
-  if (!m.view_.relay) return {Icon::Computer, named(t.use, app), "", named(t.hint, app), Prompt::Settings};
+  if (!m.view_.relay) return {Icon::Computer, named(t.use, app), "", t.hint, Prompt::Settings};
   const RelayStatus& s = m.view_.relayStatus;
   const std::string pc = s.onDevice ? t.local : s.name.empty() ? app : s.name;
   const RelayLists& l = *m.view_.relayLists;

@@ -193,11 +193,11 @@ Strings frenchStrings(const Strings& english) {
   s.environments[1] = "Ciel étoilé";
   s.environments[2] = "SteamVR";
   s.environments[3] = "Crépuscule";
-  s.environments[4] = "Cinéma maison";
+  s.environments[4] = "Home cinéma";
   s.environments[5] = "Cinéma";
   s.environments[6] = "Cinéma indé";
   s.environments[7] = "Grand cinéma";
-  s.environments[8] = "Ciné-parc";
+  s.environments[8] = "Drive-in";
   s.environments[9] = "Hollywood Hills";
   s.environments[10] = "Chalet enneigé";
   s.recenterIn = "Recentrage dans %d …";
@@ -278,7 +278,7 @@ Strings frenchStrings(const Strings& english) {
   s.eyeResolution = "Résolution";
   s.resolutionOverride = "Option de lancement : %d pixels par œil. Modifier ce réglage pour la remplacer.";
   s.resolutionLimited = "Limité à %.2f× par SteamVR ou le GPU";
-  s.resolutionChanged = "1× = désormais %d pixels de dalle. Taille disponible la plus proche : %.2f×.";
+  s.resolutionChanged = "Désormais, 1× = %d pixels de dalle. Taille disponible la plus proche : %.2f×.";
   s.refreshRate = "Rafraîchissement";
   s.refreshRateChoice = "%d Hz";
   s.foveation = "Fovéation";
@@ -483,7 +483,7 @@ Strings frenchStrings(const Strings& english) {
   s.stash.sections[6] = "Format";
   s.stash.sections[7] = "Historique";
   s.stash.allOf = "Tous";
-  s.stash.anyOf = "Au choix";
+  s.stash.anyOf = "Au moins un";
   s.stash.more[0] = "Tous les artistes …";
   s.stash.more[1] = "Tous les tags …";
   s.stash.more[2] = "Tous les studios …";
@@ -759,7 +759,7 @@ Strings frenchStrings(const Strings& english) {
   s.stashScene.noChanges = "Aucun changement pour l'instant";
   s.stashScene.added = "%d ajoutés";
   s.stashScene.removed = "%d retirés";
-  s.stashScene.discardOne = "Annuler 1 modification";
+  s.stashScene.discardOne = "Abandonner 1 modification";
   s.stashScene.discard = "Abandonner %d modifications";
   s.stashScene.keepEditing = "Continuer d'éditer";
   s.stashScene.nothingSent = "Rien n'a été envoyé à Stash.";
@@ -930,7 +930,7 @@ Strings frenchStrings(const Strings& english) {
   s.diagnostics.tooLarge = "Fichier trop volumineux pour l'envoi. Enregistrez-le plutôt.";
   s.diagnostics.limited = "Trop de signalements. Réessayez plus tard ou enregistrez le fichier.";
   s.diagnostics.crashed = "Fermée de façon inattendue";
-  s.diagnostics.crashedHint = "L'app s'est fermée de façon inattendue la dernière fois. Pour le signaler, envoyez ou enregistrez le diagnostic.";
+  s.diagnostics.crashedHint = "L'app s'est fermée de façon inattendue la dernière fois. Choisissez « Partager les journaux » pour aider à en trouver la cause.";
   s.network.nav = "Réseau";
   s.network.looking = "Recherche de serveurs …";
   s.network.none = "Aucun serveur trouvé";
@@ -1283,9 +1283,9 @@ Strings frenchStrings(const Strings& english) {
   s.setup.saveChanges = "Enregistrer";
   s.setup.selectedTotal = "Sélection : %d";
   s.setup.chooseSource = "Choisissez une source dans la barre latérale";
-  s.setup.openSettings = "Ouvrir les paramètres";
+  s.setup.openSettings = "Ouvrir les réglages";
   s.setup.connectStash = "Connecter Stash";
-  s.setup.addressText = "L'adresse à laquelle vous ouvrez Stash dans votre navigateur.";
+  s.setup.addressText = "L'adresse de la page d'accueil de Stash.";
   s.setup.address = "Adresse";
   s.setup.connecting = "Connexion …";
   s.setup.videosTitle = "Où sont vos vidéos ?";
@@ -1407,7 +1407,7 @@ Strings frenchStrings(const Strings& english) {
   s.deletion.stashUnsure = "Stash n'a pas pu identifier ce fichier ; il reste affiché jusqu'à Clean.";
   s.deletion.stashKeptHere = "Stash a supprimé son fichier ; celui-ci a été conservé.";
   s.deletion.deletedTitle = "Supprimé";
-  s.deletion.tipNeedsSendToStash = "Pour supprimer les scènes lues depuis Stash, activez « Envoyer à Stash » dans Réglages → Serveurs multimédias";
+  s.deletion.tipNeedsSendToStash = "Pour supprimer les scènes lues depuis Stash, activez « Envoyer à Stash » dans Réglages → Serveurs multimédias → Gérer";
   s.deletion.tipStashDown = "Stash ne répond pas";
   s.afterVideo.choices[0] = "Arrêter à la fin";
   s.afterVideo.choices[1] = "Répéter cette vidéo";
@@ -1446,7 +1446,7 @@ Strings frenchStrings(const Strings& english) {
   s.sound.soundstageWidth = "Largeur sonore";
   s.sound.soundstageWidthHint = "Rapproche ou écarte les enceintes virtuelles avant.";
   s.sound.roomEffect = "Intensité";
-  s.sound.roomEffectHint = "Les réflexions sont plus faibles dehors et absentes dans le noir ou en transparence.";
+  s.sound.roomEffectHint = "Les réflexions sont plus faibles dehors et absentes dans le noir ou avec le passthrough.";
   s.sound.audioOffsetHint =
       "Au-dessus de 0, le son arrive plus tôt ; en dessous, plus tard. Avec un casque Bluetooth, "
       "augmentez la valeur jusqu’à ce que les voix suivent le mouvement des lèvres.";
@@ -1662,7 +1662,7 @@ Strings frenchStrings(const Strings& english) {
   s.movieTv.relayRoute = "Plex Relay · %s Mbit/s max.";
   s.movieTv.retryLocal = "Réessayer d’abord sur le réseau local.";
   s.movieTv.waitDirect = "En attente d’une connexion directe";
-  s.movieTv.modeBlocked = "Aucune adresse autorisée. Vérifiez le mode de connexion et HTTPS.";
+  s.movieTv.modeBlocked = "Connexion bloquée. Vérifiez « Connexions autorisées » et HTTPS.";
   s.movieTv.routeLimit = "Débit limité par Plex Relay. Essayez une connexion directe.";
   s.movieTv.routeUnsupported = "Conversion indisponible sur cette connexion. Essayez « Originale ».";
   s.movieTv.away = "Serveur inaccessible. Vérifiez qu’il fonctionne et que vous êtes connecté au réseau.";
@@ -1736,7 +1736,7 @@ Strings frenchStrings(const Strings& english) {
   s.relay.removeFailed = "Impossible de supprimer Relay. Fermez les autres lecteurs et vérifiez l’espace de stockage.";
   s.relay.expires = "Le code expire dans %s";
   s.relay.use = "Se connecter à %s";
-  s.relay.hint = "%s sur votre PC peut ouvrir des vidéos ici et contrôler la lecture. Ce casque le trouve sur votre réseau domestique ; l'appairage se fait une seule fois, avec un code.";
+  s.relay.hint = "Regardez YouTube et Twitch ici. Depuis un PC, vous pouvez aussi envoyer des vidéos à ce casque.";
   s.relay.looking = "Recherche de %s …";
   s.relay.notFound = "%s introuvable. Vérifiez qu'il est lancé sur votre PC et que les deux sont sur le même réseau.";
   s.relay.several = "Choisissez un PC à utiliser avec %s.";
@@ -1819,7 +1819,7 @@ Strings frenchStrings(const Strings& english) {
   s.relay.tryAgain = "Appairer à nouveau";
   s.relay.forget = "Oublier";
   s.relay.forgetHint = "Désappaire uniquement ce PC. Un nouvel appairage nécessite un nouveau code.";
-  s.relay.pairAgain = "Associez à nouveau %s dans les Réglages. Le code s’affiche sur votre PC.";
+  s.relay.pairAgain = "Appairez à nouveau %s dans les Réglages. Le code s’affiche sur votre PC.";
   s.relay.choices.subscriptions = "Abonnements";
   s.relay.choices.live = "En direct";
   s.relay.choices.channels = "Chaînes";
@@ -2074,7 +2074,7 @@ Strings frenchStrings(const Strings& english) {
   s.controlsPage.stickName = "Stick";
   s.controlsPage.bumperTag = "bouton haut";
   s.controlsPage.sameAsAlone = "Comme sans poignée";
-  s.controlsPage.sameAsAloneTip = "Poignée maintenue, ce bouton garde son action seul.";
+  s.controlsPage.sameAsAloneTip = "Avec ou sans la poignée, ce bouton fait la même chose.";
   s.controlsPage.gripInheritsTip = "Poignée + %s : comme sans poignée";
   s.controlsPage.dpadUpName = "Croix haut";
   s.controlsPage.dpadDownName = "Croix bas";
@@ -2127,7 +2127,7 @@ Strings frenchStrings(const Strings& english) {
   s.gesturePage.chooses = "Ce bouton choisit, comme la gâchette";
   s.gesturePage.noRoomLeft = "Plus de place sur la manette gauche";
   s.gesturePage.noRoomRight = "Plus de place sur la manette droite";
-  s.gesturePage.noRoomEither = "Plus de place sur l'une ou l'autre manette";
+  s.gesturePage.noRoomEither = "Plus de place dans « L'une ou l'autre manette »";
   s.gesturePage.bothControllers = "Les deux manettes";
   s.gesturePage.backTip = "Garder les boutons précédents.";
   s.gesturePage.changeButton = "Changer bouton";

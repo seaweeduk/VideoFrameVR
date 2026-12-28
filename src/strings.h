@@ -1677,9 +1677,6 @@ struct RemoteControlStrings {
   const char* failed;
 };
 
-// VideoFrameVR Relay (relay_link.h): Settings' group, its rows, and
-// what the headset says of it. `name` is the program's, in every sentence
-// that names it; the PC's name is the one it gave.
 // Relay's words for the tabs and choices of YouTube and Twitch.
 struct RelayChoiceStrings {
   const char* subscriptions;
@@ -1715,6 +1712,9 @@ struct RelayChoiceStrings {
   const char* noShorts;
 };
 
+// VideoFrameVR Relay (relay_link.h): Settings' group, its rows, and
+// what the headset says of it. `name` is the program's, in every sentence
+// that names it; the PC's name is the one it gave.
 struct RelayStrings {
   RelayChoiceStrings choices;
   const char* enable;
@@ -1756,7 +1756,7 @@ struct RelayStrings {
   const char* name;
   const char* section;  // Settings' section: the program's short name, kept in every language
   const char* use;   // printf: the program's name
-  const char* hint;  // printf: the program's name; what it does, and that it pairs once
+  const char* hint;  // what Use Relay is for
   // Where the link stands (RelayStatus), shown while it is on.
   const char* looking;     // printf: the PC's name, or the program's
   const char* notFound;    // printf: PC or program name; what to check

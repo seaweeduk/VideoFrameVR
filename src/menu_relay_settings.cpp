@@ -252,7 +252,7 @@ void Menu::Impl::RelaySettingsLayout::sources(Group& group) {
 void Menu::Impl::RelaySettingsLayout::layout(M::PageLayout& page) {
   state.marks.clear();
   state.rules.clear();
-  page.pageSwitch(t.enable, m.view_.relay, command(MenuCommand::ToggleRelay), named(t.hint, t.name));
+  page.pageSwitch(t.enable, m.view_.relay, command(MenuCommand::ToggleRelay), t.hint);
   if (m.settingsPages_.panel == SettingsPanel::SponsorBlock) {
     if (m.view_.relay && !s.confirmStop) return m.layoutSponsorBlock(page);
     m.settingsPages_.panel = SettingsPanel::Sections;
@@ -264,7 +264,7 @@ void Menu::Impl::RelaySettingsLayout::layout(M::PageLayout& page) {
   group.room(28);
   m.groups_.back().titleH = 84;
   if (!m.view_.relay) {
-    group.note(named(t.hint, t.name));
+    group.note(t.hint);
     return;
   }
   if (s.confirmStop) {

@@ -100,7 +100,7 @@ Strings japaneseStrings(const Strings& english) {
   s.subtitlesCurved = "画面に合わせて湾曲";
   s.subtitlesInPicture = "この字幕は映像の一部です。";
   s.subtitleFromFile = "字幕ファイルを開く";
-  s.subtitleSearch.find = "字幕を検索 …";
+  s.subtitleSearch.find = "字幕を検索…";
   s.subtitleSearch.server = "サーバー経由で検索";
   s.subtitleSearch.direct = "OpenSubtitles で検索";
   s.subtitleSearch.sends = "作品 ID と言語を送信します";
@@ -109,8 +109,8 @@ Strings japaneseStrings(const Strings& english) {
   s.subtitleSearch.loaded = "読み込み済み";
   s.subtitleSearch.previous = "前のページ";
   s.subtitleSearch.next = "次のページ";
-  s.subtitleSearch.searching = "検索中 …";
-  s.subtitleSearch.fetching = "ダウンロード中 …";
+  s.subtitleSearch.searching = "検索中…";
+  s.subtitleSearch.fetching = "ダウンロード中…";
   s.subtitleSearch.empty = "該当なし。別の言語をお試しください";
   s.subtitleSearch.unavailable = "字幕検索を利用できません";
   s.subtitleSearch.denied = "字幕へのアクセスが拒否されました";
@@ -334,9 +334,9 @@ Strings japaneseStrings(const Strings& english) {
   s.resume = "前回の続きから再生";
   s.resumeHint = "停止位置から再開。終わりに近い場合は最初から再生。";
   s.seekPreview = "シークプレビュー";
-  s.seekPreviewHint = "再生バーを指すとプレビュー。ファイルのサムネイルは「メニュー」で設定。";
+  s.seekPreviewHint = "シークバーを指すとプレビュー。ファイルのサムネイルは「メニュー」で設定。";
   s.seekPreviewShow = "プレビューを表示";
-  s.seekPreviewHintFrame = "再生バーを指している間はCPU負荷が増え、ファンの音が大きくなることがあります。";
+  s.seekPreviewHintFrame = "シークバーを指している間はCPU負荷が増え、ファンの音が大きくなることがあります。";
   s.seekPreview3d = "3Dでプレビュー";
   s.seekPreview3dHint = "3D動画のプレビューを3Dで表示します。";
   s.showPerformance = "性能情報を表示";
@@ -405,7 +405,7 @@ Strings japaneseStrings(const Strings& english) {
   s.useRecommendedSeat = "おすすめの席に移動";
   s.inRecommendedSeat = "おすすめの席に着席中";
   s.seatedEyeHeight = "着席時の目の高さ";
-  s.seatedEyeHeightHint = "すべての映画館で目の高さを調整します。グリップを押しながら左右どちらかのスティックを上下に倒します。再センタリングしても設定は維持されます。";
+  s.seatedEyeHeightHint = "すべての映画館で目の高さを調整します。グリップを押しながら左右どちらかのスティックを上下に倒します。「正面を合わせる」を使っても設定は維持されます。";
   s.resetSeatHeight = "高さをリセット";
   s.screenElevation = "上下位置";
   s.screenCurve = "湾曲度";
@@ -930,7 +930,7 @@ Strings japaneseStrings(const Strings& english) {
   s.diagnostics.tooLarge = "ファイルが大きすぎて送信できません。代わりに保存してください。";
   s.diagnostics.limited = "送信回数の上限に達しました。後でもう一度試すか、ファイルを保存してください。";
   s.diagnostics.crashed = "予期せず終了しました";
-  s.diagnostics.crashedHint = "前回、アプリが予期せず終了しました。報告するには、診断情報を送信または保存してください。";
+  s.diagnostics.crashedHint = "前回、アプリが予期せず終了しました。「ログを共有」を選ぶと、原因の調査に役立ちます。";
   s.network.nav = "ネットワーク";
   s.network.looking = "サーバーを検索中…";
   s.network.none = "サーバーが見つかりません";
@@ -1131,7 +1131,7 @@ Strings japaneseStrings(const Strings& english) {
   s.places.allHidden = "サイドバーのすべてのセクションが非表示です。";
   s.places.hidden = "このセクションは非表示です。";
   s.places.showSection = "セクションを表示";
-  s.places.placesHint = "名前を選ぶと変更できます。フォルダーを非表示にしても固定は解除されません。";
+  s.places.placesHint = "名前を選ぶと変更できます。フォルダを非表示にしても固定は解除されません。";
   s.places.librariesHint = "非表示のライブラリもサーバーのホーム画面から開けます。";
   s.places.sourcesHint = "非表示のソースも Relay で選べます。";
   s.places.shortcutsHint = "リストを非表示にしても固定は解除されません。";
@@ -1279,17 +1279,17 @@ Strings japaneseStrings(const Strings& english) {
   s.setup.link = "リンク";
   s.setup.browse = "参照";
   s.setup.syncing = "同期中";
-  s.setup.pinned = "ピン留め";
+  s.setup.pinned = "固定済み";
   s.setup.saveChanges = "変更を保存";
   s.setup.selectedTotal = "合計 %d 件選択中";
   s.setup.chooseSource = "サイドバーからソースを選んでください";
   s.setup.openSettings = "設定を開く";
   s.setup.connectStash = "Stashを接続";
-  s.setup.addressText = "ブラウザーでStashを開くときのアドレスを入力してください。";
+  s.setup.addressText = "Stashのトップページのアドレスを入力してください。";
   s.setup.address = "アドレス";
   s.setup.connecting = "接続中…";
   s.setup.videosTitle = "動画はどこにありますか？";
-  s.setup.videosText = "これらのフォルダの動画は「ピン留め」に表示されます。";
+  s.setup.videosText = "これらのフォルダの動画は「固定済み」に表示されます。";
   s.setup.useStash = "Stashを使う？";
   s.setup.dontAsk = "今後表示しない";
   s.setup.cue = "セットアップ";
@@ -1389,7 +1389,7 @@ Strings japaneseStrings(const Strings& english) {
   s.deletion.forGood = "ファイルは完全に削除されます。";
   s.deletion.deleteButton = "削除";
   s.deletion.removeDownload = "ダウンロードを削除";
-  s.deletion.everywhere = "すべて削除";
+  s.deletion.everywhere = "すべての場所から削除";
   s.deletion.sourceChanged = "ダウンロード後に元のファイルが変更されたため、ダウンロードのみ削除できます。";
   s.deletion.deleting = "削除中…";
   s.deletion.changed = "ファイルが変更されていたため、削除しませんでした。";
@@ -1407,7 +1407,7 @@ Strings japaneseStrings(const Strings& english) {
   s.deletion.stashUnsure = "Stashでどのファイルか特定できませんでした。Cleanを実行するまで残ります。";
   s.deletion.stashKeptHere = "Stash側のファイルは削除されましたが、ここのファイルは残されました。";
   s.deletion.deletedTitle = "削除完了";
-  s.deletion.tipNeedsSendToStash = "Stashから再生するシーンを削除するには、設定 → メディアサーバーで「Stashに送信」をオンにしてください";
+  s.deletion.tipNeedsSendToStash = "Stashから再生するシーンを削除するには、設定 → メディアサーバー → 管理で「Stashに送信」をオンにしてください";
   s.deletion.tipStashDown = "Stashが応答していません";
   s.afterVideo.choices[0] = "最後で停止";
   s.afterVideo.choices[1] = "この動画をリピート";
@@ -1484,8 +1484,8 @@ Strings japaneseStrings(const Strings& english) {
   s.scripts.noAddress = "Intiface Centralを実行しているデバイスのアドレスを入力してください。";
   s.scripts.noServer = "Intifaceが応答しません。サーバーが開始されているか確認してください。";
   s.scripts.noDevice = "Intifaceに対応デバイスが接続されていません。デバイスの電源を入れてください。";
-  s.scripts.ready = "接続済み: %s";
-  s.scripts.readyMore = "接続済み: %s ほか%d台";
+  s.scripts.ready = "接続済み：%s";
+  s.scripts.readyMore = "接続済み：%s ほか%d台";
   s.scripts.offset = "タイミング";
   s.scripts.offsetHint = "0より大きいとデバイスが早く、小さいと遅く動きます。";
   s.scripts.rangeLow = "ストローク下限";
@@ -1600,7 +1600,7 @@ Strings japaneseStrings(const Strings& english) {
   s.movieTv.fileDetails = "ファイルの詳細";
   s.movieTv.deleteFromServer = "サーバーから削除";
   s.movieTv.deleteEffect = "サーバー上のファイルを削除すると、全員が利用できなくなります。この端末のオフラインコピーは残ります。";
-  s.movieTv.deleteFolder = "ここに表示されていないファイルも含め、次のフォルダー全体が削除される場合があります。";
+  s.movieTv.deleteFolder = "ここに表示されていないファイルも含め、次のフォルダ全体が削除される場合があります。";
   s.movieTv.deleteMatching = "関連する字幕、画像、メタデータも削除される場合があります。";
   s.movieTv.deleteCompanions = "次の関連ファイルも削除される場合があります。";
   s.movieTv.deleteDenied = "現在、この項目をサーバーから削除できません。";
@@ -1627,9 +1627,9 @@ Strings japaneseStrings(const Strings& english) {
   s.movieTv.approveElsewhere = "別の端末で承認します。";
   s.movieTv.getCode = "コードを取得";
   s.movieTv.passwordMethod = "ユーザー名とパスワード";
-  s.movieTv.signInHere = "このヘッドセットでログインします。";
+  s.movieTv.signInHere = "このヘッドセットでサインインします。";
   s.movieTv.usePassword = "パスワードを使用";
-  s.movieTv.quickPrompt = "%s にログイン済みの端末で Quick Connect を開いてください。";
+  s.movieTv.quickPrompt = "%s にサインイン済みの端末で Quick Connect を開いてください。";
   s.movieTv.addMediaServer = "メディアサーバーを追加";
   s.movieTv.addAnother = "サーバーを追加";
   s.movieTv.find = "サーバーを検索";
@@ -1736,7 +1736,7 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.removeFailed = "Relayを削除できませんでした。他のプレーヤーを閉じ、ストレージを確認してください。";
   s.relay.expires = "コードの有効期限まで %s";
   s.relay.use = "%sに接続";
-  s.relay.hint = "PCの%sから、このヘッドセットで動画を開いたり再生を操作したりできます。ヘッドセットはホームネットワーク上で自動的に見つけます。ペアリングは最初に一度だけ、コードで行います。";
+  s.relay.hint = "YouTubeとTwitchを視聴できます。PCからこのヘッドセットに動画も送れます。";
   s.relay.looking = "%sを探しています…";
   s.relay.notFound = "%sが見つかりません。PCで起動しているか、両方が同じネットワークにあるか確認してください。";
   s.relay.several = "%sで使用するPCを選んでください。";
@@ -1879,7 +1879,7 @@ Strings japaneseStrings(const Strings& english) {
   s.relay.sources = "ソース";
   s.relay.sourceOptions = "ソースの設定";
   s.relay.sourceRejected = "Relay で選択を適用できませんでした。内容を確認して、もう一度お試しください。";
-  s.relay.noImports = "このフォルダーに対応するファイルはありません。";
+  s.relay.noImports = "このフォルダに対応するファイルはありません。";
   s.relay.opening = "開いています…";
   s.relay.listsFailed = "%sからリストを取得できませんでした。再試行しています…";
   s.relay.noLists = "%sに表示するリストはありません。";
@@ -2040,7 +2040,7 @@ Strings japaneseStrings(const Strings& english) {
   s.controlsPage.gestures = "ジェスチャー";
   s.controlsPage.volume = "音量";
   s.controlsPage.twist = "ひねる";
-  s.controlsPage.heightHow = "フラット画面";
+  s.controlsPage.heightHow = "平面スクリーン";
   s.controlsPage.heightTip = "グリップを押しながらスティックを上下に倒すと、映画館では着席時の目の高さが変わります。それ以外では平面スクリーンのサイズや180°/360°動画の視点の高さが変わります。";
   s.controlsPage.sizeHow = "スクリーンの角";
   s.controlsPage.sizeTip = "メニューを開いた状態で、平面スクリーンの角でトリガーを長押しするとサイズを変更できます。";
@@ -2123,7 +2123,7 @@ Strings japaneseStrings(const Strings& english) {
   s.gesturePage.chooses = "このボタンはトリガーと同じく選択に使います";
   s.gesturePage.noRoomLeft = "左コントローラーにはこれ以上追加できません";
   s.gesturePage.noRoomRight = "右コントローラーにはこれ以上追加できません";
-  s.gesturePage.noRoomEither = "どちらのコントローラーにもこれ以上追加できません";
+  s.gesturePage.noRoomEither = "「どちらのコントローラーでも」に空きがありません";
   s.gesturePage.bothControllers = "両方のコントローラー";
   s.gesturePage.backTip = "元のボタンのままにします。";
   s.gesturePage.changeButton = "ボタンを変更";

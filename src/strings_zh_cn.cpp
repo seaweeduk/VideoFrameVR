@@ -105,7 +105,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.subtitleSearch.direct = "在 OpenSubtitles 上搜索";
   s.subtitleSearch.sends = "将发送影片 ID 和语言";
   s.subtitleSearch.temporary = "服务器：仅用于本次播放";
-  s.subtitleSearch.download = "OpenSubtitles：每个新文件计1次下载";
+  s.subtitleSearch.download = "OpenSubtitles：每个新文件计 1 次下载";
   s.subtitleSearch.loaded = "已加载";
   s.subtitleSearch.previous = "上一页";
   s.subtitleSearch.next = "下一页";
@@ -405,7 +405,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.useRecommendedSeat = "移至推荐座位";
   s.inRecommendedSeat = "已在推荐座位";
   s.seatedEyeHeight = "坐姿视线高度";
-  s.seatedEyeHeightHint = "调整所有影院的坐姿视线高度。按住握持键，上下推动任一摇杆。重新居中后仍会保留此设置。";
+  s.seatedEyeHeightHint = "调整所有影院的坐姿视线高度。按住握持键，上下推动任一摇杆。重置视角后仍会保留此设置。";
   s.resetSeatHeight = "重置高度";
   s.screenElevation = "垂直位置";
   s.screenCurve = "曲率";
@@ -930,7 +930,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.diagnostics.tooLarge = "文件太大，无法发送。请改为保存文件。";
   s.diagnostics.limited = "发送次数已达上限。请稍后重试或保存文件。";
   s.diagnostics.crashed = "意外关闭";
-  s.diagnostics.crashedHint = "应用上次意外关闭。如需报告，请发送或保存诊断信息。";
+  s.diagnostics.crashedHint = "应用上次意外关闭。请选择“分享日志”，帮助排查原因。";
   s.network.nav = "网络";
   s.network.looking = "正在查找服务器…";
   s.network.none = "未找到服务器";
@@ -1285,7 +1285,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.setup.chooseSource = "从侧边栏选择来源";
   s.setup.openSettings = "打开设置";
   s.setup.connectStash = "连接 Stash";
-  s.setup.addressText = "输入你在浏览器中打开 Stash 时使用的地址。";
+  s.setup.addressText = "输入 Stash 主页的地址。";
   s.setup.address = "地址";
   s.setup.connecting = "正在连接…";
   s.setup.videosTitle = "你的视频在哪里？";
@@ -1389,7 +1389,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.deletion.forGood = "文件将被永久删除。";
   s.deletion.deleteButton = "删除";
   s.deletion.removeDownload = "移除下载";
-  s.deletion.everywhere = "全部删除";
+  s.deletion.everywhere = "从所有位置删除";
   s.deletion.sourceChanged = "源文件在下载后已更改，仅可移除已下载副本。";
   s.deletion.deleting = "正在删除…";
   s.deletion.changed = "文件已更改，未删除任何内容。";
@@ -1407,7 +1407,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.deletion.stashUnsure = "Stash 无法确定这是哪个文件；运行 Clean 前仍会显示。";
   s.deletion.stashKeptHere = "Stash 已删除其文件，本地文件已保留。";
   s.deletion.deletedTitle = "已删除";
-  s.deletion.tipNeedsSendToStash = "要删除从 Stash 播放的场景，请在设置 → 媒体服务器中开启“发送到 Stash”";
+  s.deletion.tipNeedsSendToStash = "要删除从 Stash 播放的场景，请在设置 → 媒体服务器 → 管理中开启“发送到 Stash”";
   s.deletion.tipStashDown = "Stash 无响应";
   s.afterVideo.choices[0] = "播完后停止";
   s.afterVideo.choices[1] = "重复播放此视频";
@@ -1735,7 +1735,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.removeFailed = "无法移除 Relay。请关闭其他播放器并检查存储空间，然后重试。";
   s.relay.expires = "配对码将在 %s 后失效";
   s.relay.use = "连接到%s";
-  s.relay.hint = "电脑上的%s可以在这里打开视频并控制播放。头显会在家庭网络中自动找到它，只需用代码配对一次。";
+  s.relay.hint = "在这里观看 YouTube 和 Twitch，也可以从电脑向此头显发送视频。";
   s.relay.looking = "正在查找%s…";
   s.relay.notFound = "找不到%s。请检查它是否已在电脑上运行，以及两者是否在同一网络中。";
   s.relay.several = "请选择要与%s一起使用的电脑。";
@@ -1747,7 +1747,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.addPc = "添加电脑";
   s.relay.chooseDevice = "选择设备，查看可用的视频来源。";
   s.relay.starting = "正在启动 Relay…";
-  s.relay.expired = "验证码已过期。";
+  s.relay.expired = "配对码已过期。";
   s.relay.settings = "Relay 设置";
   s.relay.localSources = "来源 · 这台 Frame";
   s.relay.removeChannel = "移除";
@@ -1811,12 +1811,12 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.enterCode = "请输入电脑上%s显示的六位数字。";
   s.relay.confirm = "请在电脑上的%s中选择“Pair”以完成配对。";
   s.relay.lost = "与%s的连接已断开，正在重试…";
-  s.relay.refused = "无法验证%s。请用新代码重试。";
-  s.relay.timedOut = "代码未在2分钟内确认。";
+  s.relay.refused = "无法验证%s。请用新的配对码重试。";
+  s.relay.timedOut = "配对码未在 2 分钟内确认。";
   s.relay.tryAgain = "重新配对";
   s.relay.forget = "忘记";
-  s.relay.forgetHint = "仅取消与这台电脑的配对。重新配对时需要新代码。";
-  s.relay.pairAgain = "请在设置中与%s重新配对。新代码会显示在电脑上。";
+  s.relay.forgetHint = "仅取消与这台电脑的配对。重新配对时需要新的配对码。";
+  s.relay.pairAgain = "请在设置中与%s重新配对。新的配对码会显示在电脑上。";
   s.relay.choices.subscriptions = "订阅";
   s.relay.choices.live = "直播";
   s.relay.choices.channels = "频道";
@@ -2120,7 +2120,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.gesturePage.chooses = "此按键与扳机键一样用于选择";
   s.gesturePage.noRoomLeft = "左手柄已无空位";
   s.gesturePage.noRoomRight = "右手柄已无空位";
-  s.gesturePage.noRoomEither = "任一手柄均已无空位";
+  s.gesturePage.noRoomEither = "“任一手柄”已无空位";
   s.gesturePage.bothControllers = "两个手柄";
   s.gesturePage.backTip = "保留原来的按键。";
   s.gesturePage.changeButton = "更改按键";
