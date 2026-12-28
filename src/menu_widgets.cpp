@@ -3,6 +3,7 @@
 
 #include "menu_style.h"
 
+#include "environment.h"
 #include "menu_list_parts.h"
 #include "menu_stash.h"
 #include "menu_stash_covers.h"
@@ -64,8 +65,7 @@ Menu::Impl::Button& Menu::Impl::addRound(Icon icon, const std::string& tooltip,
   return buttons_.back();
 }
 
-void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entries, ListPlacement placement,
-                                  int split) {
+void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entries, ListPlacement placement) {
   double w = 0;
   for (const Button& e : entries) w = std::max(w, textWidth(e.label, 26, false));
   w += 60;
@@ -84,10 +84,9 @@ void Menu::Impl::addDropdownBelow(const Button& opener, std::vector<Button> entr
       top = opener.y - 16 - (count * 64 - 8);
     rows = count;
   }
-  if (split) rows = split;
   const int panel = opener.panel;
   for (int i = 0; i < count; ++i) {
-    const int column = split ? i >= split : i / rows;
+    const int column = i / rows;
     Button& e = entries[i];
     e.panel = panel;
     e.popup = true;
@@ -676,7 +675,7 @@ bool Menu::Impl::buttonFinish(const Button& b, Finish& finish) const {
     finish = Finish::Chosen;
   } else if ((b.listRow || b.card) && b.selected && b.part != PartKind::Stash) {
     finish = Finish::Chosen;  // the playing video's row or card: raised
-  } else if (b.listRow || b.card || (b.popup && !b.raised) || b.part == PartKind::Toggle || b.bare)
+  } else if (b.listRow || ((b.card || b.popup) && !b.raised) || b.part == PartKind::Toggle || b.bare)
     return false;
   else if (b.selected) finish = Finish::Primary;
   else if (b.field) finish = Finish::Sunk;
@@ -1072,8 +1071,10 @@ void Menu::Impl::drawPlainButton(cairo_t* cr, const Button& b, const double ink[
     const Palette& pal = palette();
     double tx, ty, tw, th;
     listPicture(b, tx, ty, tw, th);
-    if (!b.thumbPath.empty() &&
-        (previewFrame(b.thumbPath, tx, ty) || pictureOf(cr, b.thumbPath, tx, ty, tw, th))) {
+    if (settingsShown()) {
+      drawEnvironmentPicture(cr, b, tx, ty, tw, th);
+    } else if (!b.thumbPath.empty() &&
+               (previewFrame(b.thumbPath, tx, ty) || pictureOf(cr, b.thumbPath, tx, ty, tw, th))) {
       drawThumbnail(cr, b.thumbPath, tx, ty, tw, th, kit::kPieceCorner);
     } else {  // a sunk tile with its icon
       drawFinish(cr, Finish::Sunk, tx, ty, tw, th, kit::kPieceCorner);
@@ -1091,7 +1092,7 @@ void Menu::Impl::drawPlainButton(cairo_t* cr, const Button& b, const double ink[
     const double detailY = b.y + b.h - kit::kSpace - kCardLine;
     const double nameY = ty + th + kCardNameGap;  // its first line's box
     double nameX = b.x + kit::kSpace;
-    if (b.selected) {
+    if (b.selected && page_ != Page::Environments) {
       drawPlayMark(cr, nameX + kPlayMarkSize / 2, nameY + kCardLine / 2);
       nameX += kPlayMarkW;
     }
@@ -1678,6 +1679,34 @@ void Menu::Impl::drawThumbnail(cairo_t* cr, const std::string& path, double x, d
     }
     return;
   }
+  paintThumbnail(cr, thumb, x, y, w, h);
+}
+
+void Menu::Impl::drawEnvironmentPicture(cairo_t* cr, const Button& b, double x, double y, double w, double h) const {
+  const auto& images = settingsPages_.cards.images;
+  if (b.look == static_cast<int>(Environment::None)) {
+    roundedRect(cr, x, y, w, h, kit::kPieceCorner);
+    cairo_set_source_rgb(cr, 0, 0, 0);
+    cairo_fill(cr);
+    const auto& ink = palette().textDim;
+    drawIcon(cr, Icon::Power, x + w / 2, y + h / 2, h / 3, ink.r, ink.g, ink.b);
+  } else if (!images.empty() && images[b.look].surface) {
+    roundedRect(cr, x, y, w, h, kit::kPieceCorner);
+    paintThumbnail(cr, images[b.look].surface.get(), x, y, w, h);
+  } else {
+    drawFinish(cr, Finish::Sunk, x, y, w, h, kit::kPieceCorner);
+  }
+  if (b.selected) {
+    roundedRect(cr, b.x + 2, b.y + 2, b.w - 4, b.h - 4, kCardCorner - 2);
+    setColor(cr, palette().accent);
+    cairo_set_line_width(cr, 4);
+    cairo_stroke(cr);
+    drawFinish(cr, Finish::Primary, x + w - 50, y + 10, 40, 40, 20);
+    drawIcon(cr, Icon::Check, x + w - 30, y + 30, 24);
+  }
+}
+
+void Menu::Impl::paintThumbnail(cairo_t* cr, cairo_surface_t* thumb, double x, double y, double w, double h) {
   const double sw = cairo_image_surface_get_width(thumb);
   const double sh = cairo_image_surface_get_height(thumb);
   double scale = std::max(w / sw, h / sh);

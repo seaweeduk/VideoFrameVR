@@ -68,6 +68,9 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleResume:
       settings.resume = !settings.resume;
       break;
+    case MenuCommand::ToggleEndTime:
+      settings.showEndTime = !settings.showEndTime;
+      break;
     case MenuCommand::SetDownloadsTo:
       settings.downloadsTo = c.path;
       break;
@@ -270,6 +273,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.motionEmulation = settings.motionEmulation;
   view.motionDistance = settings.motionDistance;
   view.resume = settings.resume;
+  view.showEndTime = settings.showEndTime;
   view.freeDecoder = settings.freeDecoder;
   view.downloadsTo = settings.downloadsTo;
   view.seekPreview = settings.seekPreview;

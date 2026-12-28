@@ -257,6 +257,7 @@ Menu::Impl::ViewChanges Menu::Impl::compareView(const MenuView& view) {
   const auto second = [](const std::optional<double>& v) { return v ? static_cast<long>(*v) : -1L; };
   const bool ticked =
       static_cast<int>(a.position) != static_cast<int>(b.position) ||
+      (view.showEndTime && (a.speed != b.speed || a.endReached != b.endReached)) ||
       (view.streaming && static_cast<int>(a.bufferedUntil) != static_cast<int>(b.bufferedUntil)) ||
       (view.live && (second(la.start) != second(lb.start) || second(la.end) != second(lb.end) ||
                      second(la.behind) != second(lb.behind) || la.ended != lb.ended));

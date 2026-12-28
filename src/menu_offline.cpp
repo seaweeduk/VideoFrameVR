@@ -490,7 +490,7 @@ std::string offlineSummary(const Offline& offline) {
 }  // namespace
 
 // The Offline place: its header (Pause all); the drives in a well, the one
-// new downloads go to (Settings' Save downloads to) chosen; then the list:
+// new downloads go to chosen; then the list:
 // To go, the one copying taller with its bar and its Pause and Cancel, and
 // On this device, newest first, Remove at the end of the row pointed at.
 void Menu::Impl::layoutOfflinePage() {

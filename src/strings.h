@@ -662,8 +662,6 @@ struct OfflineStrings {
   const char* download;       // the Info tab's box
   const char* movieTvHint;    // %s: available services, on the empty Offline page
   const char* downloaded;     // printf: the drive
-  const char* setting;
-  const char* settingHint;
   const char* serverDown;     // tooltip of a server's place while it doesn't answer
 };
 
@@ -1309,8 +1307,9 @@ struct AfterVideoStrings {
 
 // Video settings' colour balance (colour_balance.h) in the Picture group, and
 // Match the room (room_light.h) in the Passthrough group.
-// Video settings' Audio tab.
+// Video settings' Audio & subtitles tab.
 struct SoundStrings {
+  const char* section;
   const char* group;
   const char* all;
   const char* mix;
@@ -1416,7 +1415,7 @@ struct DecoderBusyStrings {
   const char* freeing;   // the notice meanwhile
   const char* busy;      // the notice instead of playbackFailed
   const char* always;    // the dialog's button: free it, and from now on without asking
-  const char* setting;   // Settings → Playback: the same, switched on or off
+  const char* setting;   // Video settings → Display: the same, switched on or off
   const char* settingHint;
 };
 
@@ -1424,8 +1423,8 @@ struct DecoderBusyStrings {
 // and "funscript" are names, and the quoted Intiface setting is English there.
 struct ScriptStrings {
   const char* group;
-  const char* use;
-  const char* offHint;
+  const char* use;      // the switch in General
+  const char* useHint;
   const char* address;
   const char* thisComputer;  // the address field while empty on a PC
   const char* notSet;        // ... and on a headset
@@ -2180,14 +2179,12 @@ struct Strings {
   const char* letterKeys;  // ... and back to the letters
   const char* hide;
   const char* groupPlayback;
+  const char* showEndTime;
+  const char* endsAt;  // strftime: local time
   const char* resume;  // the setting
   const char* resumeHint;
-  const char* seekPreview;  // the settings' group
-  const char* seekPreviewShow;  // the setting
-  const char* seekPreviewHint;
-  const char* seekPreviewHintFrame;  // under it on the Frame, where it decodes on the CPU
-  const char* seekPreview3d;         // the setting: 3D videos' previews in 3D
-  const char* seekPreview3dHint;
+  const char* seekPreview;
+  const char* seekPreviewHintFrame;
   const char* showPerformance;  // the setting: the performance readout (performance_readout.h)
   const char* showPerformanceHint;
   const char* vibration;  // the setting: controllers buzz on clicks, seeks and grabs

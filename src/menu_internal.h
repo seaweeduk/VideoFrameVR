@@ -8,6 +8,7 @@
 
 #include "menu.h"
 
+#include "async.h"
 #include "cairo_canvas.h"
 #include "colour_balance.h"
 #include "controller_guide.h"
@@ -241,6 +242,7 @@ struct Menu::Impl {
   void easeHover(double now, double at);
   void menuClosed() {
     pointedEase_.reset();
+    settingsPages_.cards = {};
     if (dialog_ == Dialog::RelayUpdates) closeDialog();
   }
   double heldFade() const;
@@ -255,7 +257,7 @@ struct Menu::Impl {
   void advanceBackgroundWork();
   void pollFoldersAndLibrary();
 
-  enum class Page { Main, Settings, VideoSettings, Files, Library, Focus, StashScenes, StashHome, StashPerformers, StashPerformer,
+  enum class Page { Main, Settings, Environments, VideoSettings, Files, Library, Focus, StashScenes, StashHome, StashPerformers, StashPerformer,
                     StashStudios, StashStudio, Network, Offline, Sidebar,
                     Info,  // the playing video, with its scene when matched
                     Pin,  // the app lock's PIN asked for (menu_app_lock.cpp)
@@ -354,8 +356,6 @@ struct Menu::Impl {
                         Path, Filters,
                         Presets,  // the user's own presets (menu_presets.cpp)
                         KeyBackground,  // what the background key removes
-                        DownloadsTo,  // the drive offline downloads go to
-                        Environment, PlaybackEnvironment,  // what surrounds the flat screen
                         MovieTvQuality, MovieTvConnections,
                         SkipIntro, SkipCredits, TwitchMuted, SponsorBlock,
                         RelaySources, RelaySections, RelayFilters, RelayOrder, RelayLanguage };
@@ -541,6 +541,11 @@ struct Menu::Impl {
   // The sections, a subpage or a form above the keyboard.
   enum class SettingsPanel : uint8_t { Sections, SponsorBlock, ScriptAddress, ServerEditor, MovieTvLogin };
   static void leaveSettings(Impl& m);
+  static void updateEnvironmentPictures(Impl& m, const MenuView&);
+  Button& environmentCard(int value, double x, double y, double w, double h);
+  void showEnvironments(bool playback);
+  void layoutEnvironments();
+  void drawEnvironmentPicture(cairo_t* cr, const Button& b, double x, double y, double w, double h) const;
   struct ServerSettings;
   struct MovieTvSection;
   static Icon serviceIcon(const std::string& id);
@@ -597,6 +602,7 @@ struct Menu::Impl {
 #endif
   void layoutVideoSection(VideoSection section);
   void layoutAudio(PageLayout& page);
+  void layoutSubtitles(PageLayout& page);
   void layoutPassthroughGroup(PageLayout& page, int column);
   void layoutFoveationGroup(PageLayout& page, int column);
 #ifndef NDEBUG
@@ -724,6 +730,15 @@ struct Menu::Impl {
   // sections shown and picked, the Preset group as laid out, and what is
   // typed or asked on them.
   struct SettingsPages {
+    bool choosingPlayback = false;
+    struct Picture {
+      std::vector<uint32_t> pixels;
+      std::shared_ptr<cairo_surface_t> surface;
+    };
+    struct {
+      Async<std::vector<Picture>> loading;
+      std::vector<Picture> images;
+    } cards;
     SettingsSection section = SettingsSection::General;
     SponsorCategory sponsorList = SponsorCategory::Sponsor;  // while Dropdown::SponsorBlock is open
     MediaServersPage servers;
@@ -1052,9 +1067,8 @@ struct Menu::Impl {
                    double x, double y, double size = 88);
   // A single column opens upwards if it doesn't fit below the opener.
   enum class ListPlacement { Columns, Single, SingleRight };
-  // With `split`, always two columns: that many in the first, the rest in the second.
   void addDropdownBelow(const Button& opener, std::vector<Button> entries,
-                        ListPlacement placement = ListPlacement::Columns, int split = 0);
+                        ListPlacement placement = ListPlacement::Columns);
   bool onPopups(int panel, double px, double py) const;
   void layoutDialog();
   void drawDialog(cairo_t* cr);
@@ -1316,6 +1330,7 @@ struct Menu::Impl {
   bool picturesChanged();
   void drawThumbnail(cairo_t* cr, const std::string& path, double x, double y, double w, double h,
                      double radius) const;  // the scroll bar follows the pointer while the trigger is held
+  static void paintThumbnail(cairo_t* cr, cairo_surface_t* thumb, double x, double y, double w, double h);
   // Asks for the thumbnails of the items on screen [first, end) and, bounded,
   // of those around them and at both ends of the folder. `page` = items per
   // screen, `pictureW` how wide they are drawn.
@@ -1776,6 +1791,9 @@ struct Menu::Impl {
     // or that it ended.
     std::string at, of;
     double atW = 0, ofW = 0;
+    long endTime = 0;
+    std::string endsAt;
+    double endW = 0;
     double titleRight = 0;  // the title's room ends here
   };
   BandMarks bandMarks() const;

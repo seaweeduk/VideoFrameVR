@@ -10,6 +10,14 @@
 #include <cstdint>
 #include <vector>
 
+// JPEG previews in menu order. Reading them never unpacks a room.
+struct EnvironmentCard {
+  Environment environment;
+  const uint8_t* jpeg;
+  uint32_t size;
+};
+extern const EnvironmentCard kEnvironmentCards[];
+
 // Metres, +Y up, looking down -Z. The first seat is centred at X = 0.
 struct RoomSeat {
   const char* id;

@@ -616,7 +616,9 @@ void Menu::Impl::PageLayout::pageSwitch(const std::string& label, bool on,
   switches_.push_back({label, tooltip, on, std::move(action)});
 }
 
-// The header row: the title, the sections' well, what the page is about,
+void Menu::Impl::PageLayout::back(std::function<MenuCommand()> action) { back_ = std::move(action); }
+
+// The header row: Back, the title, the sections' well, what the page is about,
 // and its switches from the right end.
 void Menu::Impl::PageLayout::header() {
   headed_ = true;
@@ -626,6 +628,12 @@ void Menu::Impl::PageLayout::header() {
   const double top = m.pageTop_ + kPageT;
   head.title = title_;
   head.titleX = kPageL + kit::kSpace;
+  if (back_) {
+    Button& b = m.addRound(Icon::ChevronLeft, m.text().back, std::move(back_), kPageL, top, h);
+    b.panel = kBrowser;
+    b.bare = true;
+    head.titleX += h;
+  }
   double x = head.titleX + m.textWidth(title_, kit::kTitleSize, true) + gap;
   if (sections_ && !sections_->names.empty()) {
     const Sections& sections = *sections_;

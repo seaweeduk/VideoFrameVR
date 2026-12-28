@@ -23,7 +23,7 @@ constexpr int kDigitSize = 32, kFnSize = 23;  // as the keyboard's letters and o
 
 void Menu::Impl::layoutAppLockGroup(PageLayout& page) {
   const AppLockStrings& t = text().appLock;
-  GroupLayout lock = page.group(1, t.group);
+  GroupLayout lock = page.group(2, t.group);
   if (view_.appLock.pinSet)
     lock.buttons({{t.change, "", command(MenuCommand::ChangePin)}, {t.remove, "", command(MenuCommand::RemovePin)}})
         .tip(t.hint);

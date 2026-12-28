@@ -231,7 +231,7 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::SetEnvironment: case MenuCommand::ToggleAdvancedSettings:
     case MenuCommand::StashCard: case MenuCommand::SetKeyboardLayout:
     case MenuCommand::ToggleMotion: case MenuCommand::SetMotionDistance:
-    case MenuCommand::ToggleResume: case MenuCommand::SetDownloadsTo:
+    case MenuCommand::ToggleResume: case MenuCommand::ToggleEndTime: case MenuCommand::SetDownloadsTo:
     case MenuCommand::ToggleEyeTrackingClicks:
     case MenuCommand::ToggleThumbnails: case MenuCommand::ToggleHiddenItems:
     case MenuCommand::SetSkipSeconds:

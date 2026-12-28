@@ -48,6 +48,7 @@ struct PlaybackState {
   std::chrono::steady_clock::time_point previewFrom{};  // StreamPreview::from
   double position = 0;  // seconds
   double duration = 0;  // seconds, 0 if unknown
+  double speed = 1;
   double bufferedUntil = 0;  // seconds: how far ahead the stream is already downloaded
   bool readAhead = false;  // it has read as far ahead as it keeps, and waits (mpv's demuxer-cache-idle)
   bool paused = false;

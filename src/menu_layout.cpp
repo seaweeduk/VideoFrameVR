@@ -30,7 +30,9 @@ constexpr Menu::Impl::PageKind Menu::Impl::kPages[] = {
        m.layoutSettings();
        m.scrollGroups(first);
      },
-     nullptr, leaveSettings, nullptr, nullptr, nullptr, &StashPages::kText},
+     nullptr, leaveSettings, updateEnvironmentPictures, nullptr, nullptr, &StashPages::kText},
+    {Page::Environments, PageKind::kList | PageKind::kKept, [](Impl& m) { m.layoutEnvironments(); },
+     nullptr, nullptr, updateEnvironmentPictures, nullptr, nullptr},
     {Page::VideoSettings, PageKind::kGrouped, [](Impl& m) { m.layoutVideoSettings(); }, nullptr, nullptr,
      [](Impl& m, const MenuView& view) { m.updateVideoSettings(view); }, nullptr,
      [](Impl& m, bool advanced) { return m.videoSettingsBottom(advanced, false); }},
@@ -453,6 +455,7 @@ void Menu::Impl::layoutPage(bool browser) {
   layoutMain();
   if (browser) {
     if (page_ != Page::Main) layoutBrowser();
+    if (!settingsShown() || settingsPages_.section != SettingsSection::General) settingsPages_.cards = {};
   } else {
     const int hovered = hovered_, tooltip = tooltip_;
     for (size_t i = 0; i < old.size(); ++i) {

@@ -224,7 +224,7 @@ constexpr Strings englishStrings() {
   s.environments[3] = "Afterglow";
   s.environments[4] = "Home cinema";
   s.environments[5] = "Cinema";
-  s.environments[6] = "Indie cinema";
+  s.environments[6] = "Independent cinema";
   s.environments[7] = "Grand cinema";
   s.environments[8] = "Drive-in";
   s.environments[9] = "Hollywood Hills";
@@ -369,14 +369,12 @@ constexpr Strings englishStrings() {
   s.letterKeys = "Letters";
   s.hide = "Hide";
   s.groupPlayback = "Playback";
+  s.showEndTime = "Show end time";
+  s.endsAt = "Ends at %H:%M";
   s.resume = "Resume where I left off";
   s.resumeHint = "Continue where you stopped; near the end, restart instead.";
   s.seekPreview = "Timeline preview";
-  s.seekPreviewHint = "Point at the timeline to preview. File thumbnails: under Menu.";
-  s.seekPreviewShow = "Show previews";
   s.seekPreviewHintFrame = "Adds CPU load while you point at the timeline, so the fan may get louder.";
-  s.seekPreview3d = "Preview in 3D";
-  s.seekPreview3dHint = "Shows previews of 3D videos in 3D.";
   s.showPerformance = "Show performance";
   s.showPerformanceHint = "Frame rates and drops at bottom left, even with menus closed.";
   s.vibration = "Controller vibration";
@@ -1135,7 +1133,7 @@ constexpr Strings englishStrings() {
   s.offline.tipCancel = "Cancel the download";
   s.offline.tipRemove = "Remove from this device…";
   s.offline.saveToTitle = "Save downloads to";
-  s.offline.saveToHint = "Asked once. Change it later under Settings or in Offline.";
+  s.offline.saveToHint = "You can change this later in Offline.";
   s.offline.noRoomTitle = "Won't fit on %s";
   s.offline.needs = "Needs %s, %s free.";
   s.offline.noRoomHint = "Remove downloads in Offline to make room, or save this one to %s.";
@@ -1149,8 +1147,6 @@ constexpr Strings englishStrings() {
   s.offline.download = "Download";
   s.offline.movieTvHint = "In %s, choose Download in the video details.";
   s.offline.downloaded = "Downloaded to %s";
-  s.offline.setting = "Save downloads to";
-  s.offline.settingHint = "Where new downloads go. Offline shows every drive and what is on it.";
   s.offline.serverDown = "Not answering: away from home, or switched off";
   s.softwareDecoding.label = "Software decoding";
   s.softwareDecoding.noHardware = "This headset has no hardware decoder for %s. High-resolution video may stutter.";
@@ -1454,6 +1450,7 @@ constexpr Strings englishStrings() {
   s.colourBalance.warmth = "Warmth";
   s.colourBalance.tint = "Tint";
   s.colourBalance.exposure = "Exposure";
+  s.sound.section = "Audio & subtitles";
   s.sound.group = "Audio";
   s.sound.all = "All videos";
   s.sound.mix = "Spatial mix defaults";
@@ -1508,7 +1505,7 @@ constexpr Strings englishStrings() {
   s.whatsNew.updatedFrom = "Updated from %s to %s";
   s.scripts.group = "Funscripts";
   s.scripts.use = "Play funscripts on a device";
-  s.scripts.offHint = "Moves a stroker in time with videos that have a funscript beside them or in Stash. Needs Intiface Central.";
+  s.scripts.useHint = "Moves a stroker to the funscript beside a video or in Stash. Adds a tab to set it up.";
   s.scripts.address = "Intiface address";
   s.scripts.thisComputer = "This computer";
   s.scripts.notSet = "Not set";

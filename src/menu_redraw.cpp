@@ -260,9 +260,10 @@ void Menu::Impl::tickBoxes(bool band, bool clock) {
   if (clock)
     stripChanged(kLeft + kInset - 4, kTabsY - 4,
                  kLeft + kInset + textWidth("00:00", kClockSize, false) + 8, kTabsY + kTabsH + 4);
-  if (!band || view_.keyPicking) return;
-  const BandMarks now = bandMarks();
   const std::optional<BandMarks>& drawn = strip_.bandDrawn;
+  if (view_.keyPicking || (!band && !(drawn && drawn->endTime))) return;
+  const BandMarks now = bandMarks();
+  if (!band && now.endsAt == drawn->endsAt) return;
   const double x = kLeft, w = kRight - kLeft;
   // Shadows and lit edges, and half of a held head.
   const double reach = std::max({MenuFinishes::reach(Finish::Sunk), MenuFinishes::reach(Finish::Filled),
@@ -285,7 +286,9 @@ void Menu::Impl::tickBoxes(bool band, bool clock) {
       const double left = low < 2 * kit::kCorner + 2 ? x - reach : x + low - kit::kCorner - reach;
       stripChanged(left, y0, x + std::max(now.buffered, was.buffered) + reach, y1);
     }
-    if (now.at != was.at) stripChanged(now.titleRight + 12, y0, x + w + reach, y1);
+    if (now.endsAt != was.endsAt) stripChanged(now.titleRight + 12, y0, x + w + reach, y1);
+    else if (now.at != was.at)
+      stripChanged(kRight - kInset - now.ofW - std::max(now.atW, was.atW) - 12, y0, x + w + reach, y1);
   }
   strip_.bandDrawn = now;
 }

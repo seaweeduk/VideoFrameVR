@@ -221,6 +221,8 @@ class Menu::Impl::PageLayout {
   PageLayout(const PageLayout&) = delete;
   PageLayout& operator=(const PageLayout&) = delete;
 
+  // A button to the page before, left of the title.
+  void back(std::function<MenuCommand()> action);
   // The sections in the header's well, `chosen` raised; picking one calls `pick`.
   void sections(const std::vector<std::string>& names, int chosen, std::function<void(int)> pick);
   // ... one of them greyed out, its tooltip saying why.
@@ -230,8 +232,6 @@ class Menu::Impl::PageLayout {
                   const std::string& tooltip);
   // A new group at the bottom of a column (0..2), 16 under the one before.
   GroupLayout group(int column, const std::string& title, const Action& action = {});
-  // Use the smaller gap before the next group in a crowded column.
-  void tightGap(int column) { next_[column] -= kit::kSpace - kit::kSpaceTight; }
   // A group at x, y, w on a panel whose code places its parts itself
   // (setup's), the last of column `column` (0..2) for the rows added to it.
   GroupLayout groupAt(int column, double x, double y, double w, const std::string& title,
@@ -255,6 +255,7 @@ class Menu::Impl::PageLayout {
   void titleAction(const Group& g, const Action& action);
   Impl& menu_;
   std::string title_, about_;
+  std::function<MenuCommand()> back_;
   // The header's sections, if it has them (sections()).
   struct Sections {
     std::vector<std::string> names;

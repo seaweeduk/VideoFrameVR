@@ -591,10 +591,24 @@ Menu::Impl::BandMarks Menu::Impl::bandMarks() const {
   if (!m.timeline) return m;
   if (view_.streaming) m.buffered = w * std::clamp(p.bufferedUntil / p.duration, 0.0, 1.0);
   m.at = formatTime(shown);
-  m.of = " / " + formatTime(p.duration);
+  const auto duration = formatTime(p.duration);
+  m.of = " / " + duration;
   m.atW = textWidth(m.at, kBandSize, false);
   m.ofW = textWidth(m.of, kBandSize, false);
-  m.titleRight -= m.atW + m.ofW + 24;
+  m.titleRight -= m.atW + m.ofW + kit::kSpaceEdge;
+  if (!view_.showEndTime || stripLoopSet(p) || p.endReached || view_.playbackFailed || view_.currentFile.empty() ||
+      isPartialDownload(view_.currentFile))  // how long it is isn't known yet
+    return m;
+  const double left = (p.duration - shown) / p.speed;
+  if (!(left >= 1 && left < 86400)) return m;
+  m.endTime = std::time(nullptr) + static_cast<long>(left);
+  // Don't flicker between two minutes as the playhead catches up with the clock.
+  const auto& was = strip_.bandDrawn;
+  if (was && std::abs(m.endTime - was->endTime) <= 2) m.endTime = was->endTime;
+  m.endsAt = dateText(m.endTime, text().endsAt);
+  m.endW = textWidth(m.endsAt, kBandSize, false);
+  // Allow for the elapsed time growing another digit.
+  m.titleRight -= textWidth(duration, kBandSize, false) - m.atW + m.endW + kit::kSpaceWide;
   return m;
 }
 
@@ -639,13 +653,9 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
   const Strings& t = text();
   const PlaybackState& p = view_.playback;
   const Palette& pal = palette();
-  char clock[16];
-  const std::time_t now = std::time(nullptr);
-  std::tm local{};
-  localtime_r(&now, &local);
-  std::strftime(clock, sizeof(clock), "%H:%M", &local);
-  drawText(cr, clock, kLeft + kInset, kTabsY, textWidth("00:00", kClockSize, false) + 4, kTabsH,
-           kClockSize, false, false, pal.text.r, pal.text.g, pal.text.b);
+  drawText(cr, dateText(std::time(nullptr), "%H:%M"), kLeft + kInset, kTabsY,
+           textWidth("00:00", kClockSize, false) + 4, kTabsH, kClockSize, false, false,
+           pal.text.r, pal.text.g, pal.text.b);
   drawText(cr, strip_.infoText, strip_.infoX, kTabsY, strip_.infoRight - strip_.infoX, kTabsH, kInfoSize, false, false,
            pal.textDim.r, pal.textDim.g, pal.textDim.b);
   if (view_.appFps > 0) {  // the frames the app draws per second, before the battery and Quit
@@ -712,6 +722,9 @@ void Menu::Impl::drawMainPage(cairo_t* cr) {
              1, 0.62);
     drawText(cr, marks.at, right - ofW - atW - 2, kBandY, atW + 4, kBandH, kBandSize, false, false,
              1, 1, 1);
+    if (marks.endW)
+      drawText(cr, marks.endsAt, marks.titleRight + kit::kSpaceEdge - 2, kBandY, marks.endW + 4,
+               kBandH, kBandSize, false, false, 1, 1, 1, 0.62);
   }
   const double titleW = marks.titleRight - x - kInset;
   if (view_.playbackFailed)  // in the red of failures elsewhere in the menu

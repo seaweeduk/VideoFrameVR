@@ -565,6 +565,7 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
   sleep_.init(mpv_);
   mpv_observe_property(mpv_, 0, "time-pos", MPV_FORMAT_DOUBLE);
   mpv_observe_property(mpv_, 0, "duration", MPV_FORMAT_DOUBLE);
+  mpv_observe_property(mpv_, 0, "speed", MPV_FORMAT_DOUBLE);
   mpv_observe_property(mpv_, 0, "demuxer-cache-time", MPV_FORMAT_DOUBLE);
   mpv_observe_property(mpv_, 0, "demuxer-cache-idle", MPV_FORMAT_FLAG);
   mpv_observe_property(mpv_, 0, "pause", MPV_FORMAT_FLAG);
@@ -603,7 +604,6 @@ bool VideoPlayer::init(const std::string& hwdec, GlInterop& interop, const MpvGl
     // Separate userdata keeps diagnostic events out of the playback/UI state.
     mpv_observe_property(mpv_, 1, "avsync", MPV_FORMAT_DOUBLE);
     mpv_observe_property(mpv_, 1, "demuxer-cache-duration", MPV_FORMAT_DOUBLE);
-    mpv_observe_property(mpv_, 1, "speed", MPV_FORMAT_DOUBLE);
     mpv_observe_property(mpv_, 1, "paused-for-cache", MPV_FORMAT_FLAG);
     mpv_observe_property(mpv_, 1, "seeking", MPV_FORMAT_FLAG);
   }
@@ -2295,10 +2295,9 @@ void VideoPlayer::onPropertyChange(const mpv_event* ev) {
   }
   else if (prop->format == MPV_FORMAT_NONE)  // property became unavailable
     onPropertyGone(name);
-  // Nothing of the last file is shown as the asked one's, but pause, volume
-  // and mute (mpv's own) and the transfer (how it draws the last file).
+  // Keep mpv's own controls and the transfer (how it draws the last file).
   else if (!lastFileOnly() || name == "pause" || name == "volume" || name == "mute" ||
-           name == "video-params/gamma")
+           name == "speed" || name == "video-params/gamma")
     onPropertyValue(name, prop);
   if (name == "container-fps" || name == "audio-codec-name") updateDisplaySync();
 }
@@ -2322,7 +2321,6 @@ void VideoPlayer::onCountedProperty(const std::string& name, const mpv_event_pro
   else if (name == "decoder-frame-drop-count") counts_.decoderDrops = count;
   else if (name == "avsync") t.avSync = number;
   else if (name == "demuxer-cache-duration") t.cacheSeconds = number;
-  else if (name == "speed") t.speed = number;
   else if (name == "paused-for-cache") t.buffering = flag;
   else if (name == "seeking") t.seeking = flag;
 }
@@ -2360,6 +2358,7 @@ void VideoPlayer::onPropertyValue(const std::string& name, const mpv_event_prope
       if (file_.titleDuration <= 0) edge_.grow(playback_.duration, v, current_);
     }
     else if (name == "volume") playback_.volume = v;
+    else if (name == "speed") playback_.speed = v;
     else if (name == "container-fps") playback_.fps = v;
     else if (name == "ab-loop-a") playback_.loopStart = titleTime(v);
     else if (name == "ab-loop-b") playback_.loopEnd = titleTime(v);
@@ -3324,7 +3323,7 @@ void VideoPlayer::logTiming(bool controlsVisible, bool previewBusy, bool xrRende
               "direct=%d\n",
               static_cast<unsigned long long>(t.file), width_, height_,
               playback_.videoCodec.c_str(), playback_.pixelFormat.c_str(), counts_.decoder.c_str(),
-              playback_.position, playback_.fps, t.speed, elapsed, newFps, t.redraws, t.repeats,
+              playback_.position, playback_.fps, playback_.speed, elapsed, newFps, t.redraws, t.repeats,
               delta(counts_.voDrops, t.lastVoDrops), static_cast<long long>(counts_.voDrops),
               delta(counts_.decoderDrops, t.lastDecoderDrops),
               static_cast<long long>(counts_.decoderDrops),

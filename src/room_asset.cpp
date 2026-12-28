@@ -33,7 +33,32 @@ EMBED_ROOM(grandCinemaRoom, "grand_cinema.room");
 EMBED_ROOM(screeningRoom, "screening.room");
 EMBED_ROOM(cinemaRoom, "cinema.room");
 EMBED_ROOM(independentCinemaRoom, "independent_cinema.room");
+EMBED_ROOM(nightCard, "cards/night.jpg");
+EMBED_ROOM(afterglowCard, "cards/afterglow.jpg");
+EMBED_ROOM(steamCard, "cards/steamvr.jpg");
+EMBED_ROOM(homeCard, "cards/home.jpg");
+EMBED_ROOM(indieCard, "cards/indie.jpg");
+EMBED_ROOM(cinemaCard, "cards/cinema.jpg");
+EMBED_ROOM(grandCard, "cards/grand.jpg");
+EMBED_ROOM(driveCard, "cards/drive.jpg");
+EMBED_ROOM(hillsCard, "cards/hills.jpg");
+EMBED_ROOM(lodgeCard, "cards/lodge.jpg");
 #undef EMBED_ROOM
+
+const EnvironmentCard kEnvironmentCards[] = {
+    {Environment::NightSky, nightCard, nightCardSize},
+    {Environment::Afterglow, afterglowCard, afterglowCardSize},
+    {Environment::SteamVr, steamCard, steamCardSize},
+    {Environment::None, nullptr, 0},
+    {Environment::ScreeningRoom, homeCard, homeCardSize},
+    {Environment::IndependentCinema, indieCard, indieCardSize},
+    {Environment::Cinema, cinemaCard, cinemaCardSize},
+    {Environment::GrandCinema, grandCard, grandCardSize},
+    {Environment::DriveIn, driveCard, driveCardSize},
+    {Environment::Hills, hillsCard, hillsCardSize},
+    {Environment::SnowLodge, lodgeCard, lodgeCardSize},
+};
+static_assert(std::size(kEnvironmentCards) == kEnvironmentCount);
 
 namespace {
 

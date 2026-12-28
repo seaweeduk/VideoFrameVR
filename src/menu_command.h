@@ -55,7 +55,7 @@ struct MenuCommand {
               SetAntiShimmer, SetSharpen, SetVideoResolution,
               SetFoveation, ToggleShowFoveation, ToggleEyeTrackingClicks, SetSharpBins, ToggleFoveationRing,
               SetFoveationOutside, ToggleAdvancedSettings, SetRefreshRate, SetFocus,
-              ToggleMotion, SetMotionDistance, ToggleResume, ToggleToneLook, ToggleFrameReuse, Stop,
+              ToggleMotion, SetMotionDistance, ToggleResume, ToggleEndTime, ToggleToneLook, ToggleFrameReuse, Stop,
               ToggleTvGamma, ToggleDeinterlace, ToggleSeekPreview, ToggleSeekPreview3d, ToggleThumbnails, ToggleHiddenItems,
               ToggleShowPerformance, SetScreenDistance,
               SetScreenHeight, SetScreenCurve, ResetScreen, SetOriginForward, SetOpacity,

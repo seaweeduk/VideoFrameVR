@@ -4,12 +4,16 @@
 #include "menu_parts.h"
 
 #include "menu_controls.h"
+#include "menu_grid.h"
 #include "menu_stash.h"
 #include "platform.h"
+#include "room_asset.h"
 #include "settings.h"
 #include "skip_mode.h"
+#include "stash_images.h"
 #include "stream_provider.h"
 #include "subtitle_picture.h"
+#include "thread_priority.h"
 #include "value_ranges.h"
 
 #include <algorithm>
@@ -19,11 +23,12 @@
 
 // Settings: a page of sections, built from the menu's parts.
 //   General: the menu and its colour, the view, playback, the app lock
-//   (menu_app_lock.cpp), subtitles, Help.
+//   (menu_app_lock.cpp), Help, remote control.
 //   Controls: what the controllers' buttons do (menu_controls.cpp).
 //   Media servers: add a server or manage a saved connection.
 //   Relay: devices, sources and playback.
-//   Funscripts: played on a device through Intiface (menu_scripts.cpp).
+//   Funscripts, while General's switch for them is on: played on a device
+//   through Intiface (menu_scripts.cpp).
 // Video settings (menu_video_settings.cpp) and stereo focus (menu_focus.cpp)
 // are tabs of the playback strip and show without the sources column. The
 // page never scrolls (the debug fit check says where it would).
@@ -162,11 +167,6 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
     layoutRelaySettings(page);
     return;
   }
-#ifndef NDEBUG
-  const bool checking = fitCase_ != nullptr;
-#else
-  constexpr bool checking = false;
-#endif
 
   // The menu: its language, from a list, the file thumbnails, whether it
   // opens tilted with the head, and over 3D video, in front of what is
@@ -266,11 +266,7 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
           .tip(at.desktopPreviewHint);
   }
 
-  // With a seat, a downloads drive and the extra platform row (decoder
-  // or key green), use the smaller gaps to keep App lock on the page.
-  const bool drives = offline_ && !offline_->drives().empty();
   const bool seating = view_.inRecommendedSeat.has_value();
-  const bool tight = seating && (drives || checking) && (kStandaloneHeadset || !view_.opacityApplies);
 
   // Around the screen: browsing and playback, seating, then passthrough.
   {
@@ -278,35 +274,20 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
     if (seating)
       resetHeight = {t.resetSeatHeight, t.seatedEyeHeightHint, command(MenuCommand::SetSeatedEyeHeight, 0)};
     GroupLayout view = page.group(1, t.environment, resetHeight);
-    view.labelsFor({t.browsingEnvironment, t.playbackEnvironment});
-    auto environment = [&](const char* label, Dropdown list, int chosen, MenuCommand::Type type) {
-      auto name = [&](int i) { return i < 0 ? t.sameAsBrowsing : t.environments[i]; };
-      const bool open = openList_.is(list);
-      Row row = view.select(label, name(chosen), [this, list] {
-        openList_.toggle(list);
+    const double w = (view.rowWidth() - kit::kSpaceTight) / 2;
+    const auto box = view.room(CardGrid::wideHeight(w) - kCardLine);
+    for (bool playback : {false, true}) {
+      const int chosen = playback ? view_.playbackEnvironment : view_.environment;
+      const double x = box.x + (playback ? w + kit::kSpaceTight : 0);
+      Button& b = environmentCard(chosen, x, box.y, w, box.h);
+      b.raised = true;
+      b.byline = std::move(b.label);
+      b.label = playback ? t.playbackEnvironment : t.browsingEnvironment;
+      b.action = [this, playback] {
+        showEnvironments(playback);
         return MenuCommand{};
-      }, open);
-      row.control().opens = list;
-      if (!open) return;
-      const Button opener = row.control();
-      std::vector<Button> entries;
-      const int first = list == Dropdown::PlaybackEnvironment ? -1 : 0;
-      int backgrounds = 0;  // the rooms have a column of their own
-      for (int i = first; i < kEnvironmentCount; ++i) {
-        if (!hasRoom(static_cast<Environment>(i))) ++backgrounds;
-        entries.push_back(textButton(name(i), Icon::None, [this, type, i] {
-          openList_.close();
-          return command(type, i)();
-        }, i == chosen));
-      }
-      // List the indoor cinemas by size without changing command values.
-      std::swap(entries[static_cast<int>(Environment::Cinema) - first],
-                entries[static_cast<int>(Environment::IndependentCinema) - first]);
-      addDropdownBelow(opener, std::move(entries), ListPlacement::Columns, backgrounds);
-    };
-    environment(t.browsingEnvironment, Dropdown::Environment, view_.environment, MenuCommand::SetEnvironment);
-    environment(t.playbackEnvironment, Dropdown::PlaybackEnvironment, view_.playbackEnvironment,
-                MenuCommand::SetPlaybackEnvironment);
+      };
+    }
     if (seating) {
       const bool seated = *view_.inRecommendedSeat;
       Button& seat = view.button(seated ? t.inRecommendedSeat : t.useRecommendedSeat,
@@ -327,91 +308,125 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
     // it, or on a PC whose runtime doesn't, the room is drawn in key green
     // (its switch shows only there).
     const bool available = view_.passthroughAvailable;
-    view.toggle(pt.setting, view_.autoPassthrough && available,
-                command(MenuCommand::ToggleAutoPassthrough))
-        .tip(available ? pt.hint : pt.unavailable)
-        .disable(!available);
+    if (kStandaloneHeadset || available)
+      view.toggle(pt.setting, view_.autoPassthrough && available,
+                  command(MenuCommand::ToggleAutoPassthrough))
+          .tip(available ? pt.hint : pt.unavailable)
+          .disable(!available);
     if (!kStandaloneHeadset && !view_.opacityApplies)
       view.toggle(pt.keyGreen, view_.keyGreen, command(MenuCommand::ToggleKeyGreen))
           .tip(pt.keyGreenHint);
   }
 
-  // Playback: resuming where videos were left, the performance readout,
-  // and the drive offline downloads go to (menu_offline.cpp), from a list.
   {
-    if (tight) page.tightGap(1);
     GroupLayout playback = page.group(1, t.groupPlayback);
+    playback.toggle(t.showEndTime, view_.showEndTime, command(MenuCommand::ToggleEndTime));
     playback.toggle(t.resume, view_.resume, command(MenuCommand::ToggleResume)).tip(t.resumeHint);
-    if (kStandaloneHeadset)
-      playback
-          .toggle(t.decoderBusy.setting, view_.freeDecoder, command(MenuCommand::ToggleFreeDecoder))
-          .tip(t.decoderBusy.settingHint);
-    playback
-        .toggle(t.showPerformance, view_.showPerformance,
-                command(MenuCommand::ToggleShowPerformance))
-        .tip(t.showPerformanceHint);
-    if (drives || checking) {
-      playback.labelsFor({t.offline.setting});
-      const bool open = drives && openList_.is(Dropdown::DownloadsTo);
-      Row row = playback.select(t.offline.setting,
-                                drives ? driveName(downloadRoot(), false) : std::string(),
-                                [this] {
-                                  openList_.toggle(Dropdown::DownloadsTo);
-                                  return MenuCommand{};
-                                },
-                                open);
-      if (drives) row.control().opens = Dropdown::DownloadsTo;
-      row.tip(t.offline.settingHint);
-      if (open) {
-        const Button opener = row.control();
-        const std::string chosen = downloadRoot();
-        std::vector<Button> entries;
-        for (const Offline::Drive& d : offline_->drives())
-          entries.push_back(textButton(driveName(d, false), Icon::None, [this, root = d.root] {
-            openList_.close();
-            MenuCommand c;
-            c.type = MenuCommand::SetDownloadsTo;
-            c.path = root;
-            return c;
-          }, d.root == chosen));
-        addDropdownBelow(opener, std::move(entries), ListPlacement::Single);
-      }
+    const int mode = !view_.seekPreview ? 0 : view_.seekPreview3d ? 2 : 1;
+    Row preview = playback.choice(t.seekPreview, {t.off, t.streamFlat, t.movieTv.threeD}, mode, [this](int i) {
+      if (i && (i == 2) != view_.seekPreview3d) queueCommand({MenuCommand::ToggleSeekPreview3d});
+      if ((i != 0) != view_.seekPreview) queueCommand({MenuCommand::ToggleSeekPreview});
+      return MenuCommand{};
+    });
+    if (kStandaloneHeadset) preview.tip(t.seekPreviewHintFrame);
+    playback.toggle(t.scripts.use, view_.scripts.enabled, command(MenuCommand::ToggleScripts)).tip(t.scripts.useHint);
+  }
+
+  layoutAppLockGroup(page);
+  layoutHelpGroup(page, 2);
+
+  // Remote control (deo_remote.h): the switch; while on, this device's
+  // address and port, for the other app, and how many are connected.
+  {
+    const RemoteControlStrings& rt = t.remoteControl;
+    GroupLayout remote = page.group(2, rt.group);
+    Row use = remote.toggle(rt.use, view_.remoteControl, command(MenuCommand::ToggleRemoteControl));
+    if (view_.remoteControl) {
+      remote.note(rt.hint);
+      using Link = RemoteControlStatus::Link;
+      const RemoteControlStatus& s = view_.remoteControlStatus;
+      const Lamp lamp = s.link == Link::Listening   ? (s.clients > 0 ? Lamp::Ok : Lamp::None)
+                        : s.link == Link::Starting  ? Lamp::Busy
+                        : s.link == Link::Off       ? Lamp::None
+                                                    : Lamp::Failed;
+      remote.status(lamp, remoteControlText(rt, s));
+    } else {
+      use.tip(rt.hint);
     }
   }
+}
 
-  // The controllers: their vibration, and their models beside the menu.
-  {
-    if (tight) page.tightGap(1);
-    GroupLayout controllers = page.group(1, t.groupControllers);
-    controllers.toggle(t.vibration, view_.vibration, command(MenuCommand::ToggleVibration))
-        .tip(t.vibrationHint);
-    controllers
-        .toggle(t.showControllerModels, view_.showControllerModels,
-                command(MenuCommand::ToggleControllerModels))
-        .tip(t.showControllerModelsHint);
-  }
-  if (tight) page.tightGap(1);
-  layoutAppLockGroup(page);
+void Menu::Impl::updateEnvironmentPictures(Impl& m, const MenuView&) {
+  auto& cards = m.settingsPages_.cards;
+  if (cards.loading.take(cards.images)) m.browserChanged();
+}
 
-  // While Help has a report or a crash notice, keep the Frame's preview
-  // cost in the tooltip to leave room for the result below Remote control.
-  const bool report = view_.crashedLastRun || view_.diagnostics != DiagnosticsExport::State::Idle;
-  {
-    GroupLayout preview = page.group(2, t.seekPreview);
-    std::string hint = t.seekPreviewHint;
-    if (kStandaloneHeadset && report) hint += std::string("\n") + t.seekPreviewHintFrame;
-    preview.toggle(t.seekPreviewShow, view_.seekPreview, command(MenuCommand::ToggleSeekPreview))
-        .tip(hint);
-    if (kStandaloneHeadset && !report) preview.note(t.seekPreviewHintFrame);
-    preview.toggle(t.seekPreview3d, view_.seekPreview3d, command(MenuCommand::ToggleSeekPreview3d))
-        .tip(t.seekPreview3dHint)
-        .disable(!view_.seekPreview);
+Menu::Impl::Button& Menu::Impl::environmentCard(int value, double x, double y, double w, double h) {
+  auto& cards = settingsPages_.cards;
+  if (cards.images.empty() && !cards.loading.running()) {
+    cards.loading.start([] {
+      runInBackground(Background::Decoding);
+      std::vector<SettingsPages::Picture> images(kEnvironmentCount);
+      for (int i = 0; i < kEnvironmentCount; ++i) {
+        const auto& card = kEnvironmentCards[i];
+        auto& image = images[static_cast<int>(card.environment)];
+        int w, h;
+        if (!card.jpeg || !decodeJpeg({reinterpret_cast<const char*>(card.jpeg), card.size}, image.pixels, w, h))
+          continue;
+        image.surface.reset(cairo_image_surface_create_for_data(reinterpret_cast<unsigned char*>(image.pixels.data()),
+                                                                CAIRO_FORMAT_RGB24, w, h, w * 4),
+                            cairo_surface_destroy);
+      }
+      return images;
+    });
   }
+  Button& b = buttons_.emplace_back(Button{kBrowser, x, y, w, h});
+  b.radius = kCardCorner;
+  b.card = true;
+  b.look = value < 0 ? view_.environment : value;
+  b.label = value < 0 ? text().sameAsBrowsing : text().environments[value];
+  return b;
+}
+
+void Menu::Impl::showEnvironments(bool playback) {
+  showPage(Page::Environments);
+  settingsPages_.choosingPlayback = playback;
+  const int chosen = playback ? view_.playbackEnvironment : view_.environment;
+  int card = 0;  // Same as browsing comes after them all
+  while (card < kEnvironmentCount && static_cast<int>(kEnvironmentCards[card].environment) != chosen) ++card;
+  list_.setPosition(card / kGalleryColumns);
+}
+
+void Menu::Impl::layoutEnvironments() {
+  const auto& t = text();
+  const bool playback = settingsPages_.choosingPlayback;
+  PageLayout page(*this, t.environment);
+  page.sections({t.browsingEnvironment, t.playbackEnvironment}, playback,
+                [this](int i) { showEnvironments(i == 1); });
+  page.back([this] {
+    showSettings();
+    return MenuCommand{};
+  });
+  contentEdges();
+  list_.top = kBrowserToolsY;
+  list_.bottom = kListBottom;
+  CardGrid::layout(*this, kEnvironmentCount + playback, kContentLeft, kGalleryColumns, kGalleryGap,
+      [](double w) { return CardGrid::wideHeight(w) - 2 * kCardLine; },
+      [&](int i, CardGrid::Cell cell) {
+        const int value = i == kEnvironmentCount ? -1 : static_cast<int>(kEnvironmentCards[i].environment);
+        Button& b = environmentCard(value, cell.x, cell.y, cell.w, cell.h);
+        b.scrolls = true;
+        b.selected = value == (playback ? view_.playbackEnvironment : view_.environment);
+        b.action = command(playback ? MenuCommand::SetPlaybackEnvironment : MenuCommand::SetEnvironment, value);
+      });
+}
+
+void Menu::Impl::layoutSubtitles(PageLayout& page) {
+  const Strings& t = text();
 
   // Subtitles: below the picture (2D video's), their size and height, then
   // their distance or curve.
   {
-    if (report) page.tightGap(2);
     GroupLayout subtitles = page.group(2, t.subtitles);
     const bool inPicture = subtitleInPicture(view_);
     subtitles.labelsFor({t.subtitleSize, t.subtitleRaise, t.subtitleDistance});
@@ -451,28 +466,6 @@ void Menu::Impl::layoutSettingsSection(SettingsSection section) {
           .disable(!curves);
     }
   }
-
-  // Remote control (deo_remote.h): the switch; while on, this device's
-  // address and port, for the other app, and how many are connected.
-  {
-    const RemoteControlStrings& rt = t.remoteControl;
-    if (report) page.tightGap(2);
-    GroupLayout remote = page.group(2, rt.group);
-    remote.toggle(rt.use, view_.remoteControl, command(MenuCommand::ToggleRemoteControl)).tip(rt.hint);
-    if (view_.remoteControl) {
-      using Link = RemoteControlStatus::Link;
-      const RemoteControlStatus& s = view_.remoteControlStatus;
-      const Lamp lamp = s.link == Link::Listening   ? (s.clients > 0 ? Lamp::Ok : Lamp::None)
-                        : s.link == Link::Starting  ? Lamp::Busy
-                        : s.link == Link::Off       ? Lamp::None
-                                                    : Lamp::Failed;
-      remote.status(lamp, remoteControlText(rt, s));
-    } else {
-      remote.note(rt.hint);
-    }
-  }
-  if (report) page.tightGap(2);
-  layoutHelpGroup(page, 2);
 }
 
 const char* Menu::Impl::skipModeLabel(SkipMode mode) const {
@@ -561,8 +554,7 @@ void Menu::Impl::checkSettingsFit() {
   const size_t buttons = buttons_.size(), groups = groups_.size();
 
   MenuView& v = view_;
-  // General: a colour of one's own, the menu over 3D video, the timeline
-  // preview, the downloads' drive (fitCase_), where diagnostics were saved.
+  // General: custom colours, a cinema seat, remote control and a saved report.
   v.pointerColour = kAccentCustom;
   v.accent.preset = kAccentCustom;
   v.menuDepth = true;
@@ -714,4 +706,4 @@ void Menu::Impl::layoutUpdateDialog(DialogLayout& dialog) {
 }
 
 // The settings pages: they share the browser's Settings source.
-bool Menu::Impl::settingsShown() const { return page_ == Page::Settings; }
+bool Menu::Impl::settingsShown() const { return page_ == Page::Settings || page_ == Page::Environments; }

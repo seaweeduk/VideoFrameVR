@@ -199,7 +199,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.environments[3] = "Crepúsculo";
   s.environments[4] = "Cinema em casa";
   s.environments[5] = "Cinema";
-  s.environments[6] = "Cinema indie";
+  s.environments[6] = "Cinema independente";
   s.environments[7] = "Grande cinema";
   s.environments[8] = "Cine drive-in";
   s.environments[9] = "Hollywood Hills";
@@ -335,14 +335,12 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.letterKeys = "Letras";
   s.hide = "Ocultar";
   s.groupPlayback = "Reprodução";
+  s.showEndTime = "Mostrar horário de término";
+  s.endsAt = "Fim: %H:%M";
   s.resume = "Continuar de onde parei";
   s.resumeHint = "Continua de onde parou. Perto do fim, recomeça do início.";
   s.seekPreview = "Prévia na linha do tempo";
-  s.seekPreviewHint = "Aponte à linha do tempo para ver a prévia. Miniaturas de arquivos: em Menu.";
-  s.seekPreviewShow = "Mostrar prévias";
   s.seekPreviewHintFrame = "Aumenta a carga da CPU enquanto você aponta para a linha do tempo; a ventoinha pode ficar mais barulhenta.";
-  s.seekPreview3d = "Prévia em 3D";
-  s.seekPreview3dHint = "Mostra em 3D as prévias de vídeos 3D.";
   s.showPerformance = "Mostrar desempenho";
   s.showPerformanceHint = "Taxas de quadros e perdas no canto inferior esquerdo, mesmo sem menus.";
   s.vibration = "Vibração do controle";
@@ -1106,7 +1104,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.offline.tipCancel = "Cancelar o download";
   s.offline.tipRemove = "Remover deste dispositivo…";
   s.offline.saveToTitle = "Salvar downloads em";
-  s.offline.saveToHint = "Perguntado só uma vez. Mude depois em Configurações ou em Offline.";
+  s.offline.saveToHint = "Você pode mudar depois em Offline.";
   s.offline.noRoomTitle = "Não cabe em %s";
   s.offline.needs = "Precisa de %s, %s livres.";
   s.offline.noRoomHint = "Remova downloads em Offline para liberar espaço, ou salve este em %s.";
@@ -1120,8 +1118,6 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.offline.download = "Baixar";
   s.offline.movieTvHint = "Em %s, escolha Baixar nos detalhes do vídeo.";
   s.offline.downloaded = "Baixado em %s";
-  s.offline.setting = "Salvar downloads em";
-  s.offline.settingHint = "Para onde vão os novos downloads. Offline mostra cada unidade e o que há nela.";
   s.offline.serverDown = "Não responde: longe de casa ou desligado";
   s.softwareDecoding.label = "Decodificação por software";
   s.softwareDecoding.noHardware = "Este headset não tem decodificador por hardware para %s. Vídeos em alta resolução podem engasgar.";
@@ -1422,6 +1418,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.afterVideo.tips[1] = "O vídeo recomeça sempre que termina. Não é mantido ao sair do player.";
   s.afterVideo.tips[2] = "Continua com o próximo vídeo da pasta ou lista de onde este foi aberto.";
   s.afterVideo.tips[3] = "Continua pela pasta ou lista em ordem aleatória. “Vídeo anterior” e “Próximo vídeo” também a seguem. Não é mantido ao sair do player.";
+  s.sound.section = "Áudio e legendas";
   s.sound.group = "Áudio";
   s.sound.all = "Todos os vídeos";
   s.sound.mix = "Mixagem espacial padrão";
@@ -1478,7 +1475,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.whatsNew.updatedFrom = "Atualizado de %s para %s";
   s.scripts.group = "Funscripts";
   s.scripts.use = "Reproduzir funscripts em um dispositivo";
-  s.scripts.offHint = "Move um dispositivo no ritmo dos vídeos que têm um funscript ao lado deles ou no Stash. Requer o Intiface Central.";
+  s.scripts.useHint = "Move um dispositivo conforme o funscript ao lado do vídeo ou no Stash. Adiciona uma aba para configurá-lo.";
   s.scripts.address = "Endereço do Intiface";
   s.scripts.thisComputer = "Este computador";
   s.scripts.notSet = "Não definido";

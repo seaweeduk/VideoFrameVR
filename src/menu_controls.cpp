@@ -517,9 +517,18 @@ void Menu::Impl::layoutControls(PageLayout& page) {
   layoutControlsNotice(laid, y0, bottom, firstButton);
   if (combos || gestures) layoutControlsWell(combos, gestures, areaBottom);
 
-  // How far Skip and Big skip go: side by side across the page.
+  const double vibration = switchWidth(t.vibration);
+  const double models = switchWidth(t.showControllerModels);
+  const double switches = vibration + models + 2 * kit::kGroupPadX;
+  const auto box = page.groupAt(1, kPageR - switches, kUnderY, switches, t.groupControllers).room(kRow);
+  addSwitch(box.x, box.y, vibration, kRow, t.vibration, view_.vibration,
+            command(MenuCommand::ToggleVibration)).tooltip = t.vibrationHint;
+  addSwitch(box.x + vibration, box.y, models, kRow, t.showControllerModels, view_.showControllerModels,
+            command(MenuCommand::ToggleControllerModels)).tooltip = t.showControllerModelsHint;
+
+  // How far Skip and Big skip go.
   {
-    GroupLayout g = page.groupAt(0, kPageL, kUnderY, kPageR - kPageL, t.groupPlayback);
+    GroupLayout g = page.groupAt(0, kPageL, kUnderY, kPageR - kPageL - switches - kit::kSpace, t.groupPlayback);
     const GroupLayout::Box row = g.room(kRow);
     const double half = (row.w - kit::kSpace) / 2;
     double labelW = 0;

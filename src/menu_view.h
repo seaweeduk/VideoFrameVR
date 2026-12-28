@@ -202,6 +202,7 @@ struct MenuViewLayout {
   std::array<int, 9> foveationMaps{{0, 1, 2, 3, 4, 5, 6, 7, 8}};
   std::array<int, 3> sharpDegrees{};
   bool resume = true;           // videos start where they were left
+  bool showEndTime = true;
   bool freeDecoder = false;     // Frame: the decoder is freed from Steam without asking
   bool seekPreview = true;      // the seek bar shows the frame where the pointer is
   bool seekPreview3d = false;   // ... each eye its own of a 3D video
@@ -259,7 +260,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                  foveationAvailable, foveation,
                  showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
-                 frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
+                 frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume, showEndTime,
                  freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
                  headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
@@ -276,7 +277,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     spatialBypassed, roomReflections, reduceLoud, dialogueBoost, videoDialogueBoost, videoReduceLoud, pointerColour,
                     foveationAvailable, foveation,
                     showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
-                    frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
+                    frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume, showEndTime,
                     freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
                     headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,

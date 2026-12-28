@@ -47,8 +47,9 @@ set(room_files
   "${room_dir}/screening.room"
   "${room_dir}/cinema.room"
   "${room_dir}/independent_cinema.room")
+file(GLOB room_cards CONFIGURE_DEPENDS "${room_dir}/cards/*.jpg")
 set_source_files_properties(src/room_asset.cpp PROPERTIES
-  OBJECT_DEPENDS "${room_files}"
+  OBJECT_DEPENDS "${room_files};${room_cards}"
   COMPILE_DEFINITIONS "ROOM_DIR=\"${room_dir}\"")
 
 add_executable(videoframevr

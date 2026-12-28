@@ -17,7 +17,7 @@
 //   (on the Frame) foveation, for all videos.
 //   This video: its format, its picture and passthrough, saved with it;
 //   greyed out while no video is open.
-//   Audio: output and spatial mix defaults, with corrections for one film.
+//   Audio & subtitles: output, spatial mix, corrections for one film and subtitle placement.
 // Rows that can't apply are greyed out, or left out where they would only
 // say so; the page never scrolls (the debug fit check says where it would).
 
@@ -96,14 +96,17 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
   // out This video.
   const bool open = !view_.currentFile.empty();
   PageLayout page(*this, t.videoSettings, open ? view_.playback.title : std::string());
-  page.sections({t.display, t.thisVideo, t.sound.group}, static_cast<int>(section), [this](int i) {
+  page.sections({t.display, t.thisVideo, t.sound.section}, static_cast<int>(section), [this](int i) {
     settingsPages_.videoSection = settingsPages_.videoSectionPicked = static_cast<VideoSection>(i);
     openList_.close();
     dirty_ = true;
   });
   if (!open)
     page.disableSection(static_cast<int>(VideoSection::ThisVideo), t.thisVideoClosed);
-  if (section == VideoSection::Audio) return layoutAudio(page);
+  if (section == VideoSection::Audio) {
+    layoutAudio(page);
+    return layoutSubtitles(page);
+  }
   // On the Frame Display's advanced rows can be hidden (desktop: nothing here
   // is, nor in This video).
   if (kStandaloneHeadset && section == VideoSection::Display)
@@ -335,6 +338,11 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
     if (!kStandaloneHeadset || view_.advancedSettings)
       performance.toggle(t.frameReuse, view_.frameReuse, command(MenuCommand::ToggleFrameReuse))
           .tip(t.frameReuseHint);
+    if (kStandaloneHeadset && view_.advancedSettings)
+      performance.toggle(t.decoderBusy.setting, view_.freeDecoder, command(MenuCommand::ToggleFreeDecoder))
+          .tip(t.decoderBusy.settingHint);
+    performance.toggle(t.showPerformance, view_.showPerformance, command(MenuCommand::ToggleShowPerformance))
+        .tip(t.showPerformanceHint);
   }
 
   if (kStandaloneHeadset && view_.foveationAvailable) layoutFoveationGroup(page, 2);

@@ -762,7 +762,6 @@ class VideoPlayer {
     int64_t lastVoDrops = -1, lastDecoderDrops = -1;
     double avSync = std::numeric_limits<double>::quiet_NaN();
     double cacheSeconds = std::numeric_limits<double>::quiet_NaN();
-    double speed = 1;
     int buffering = -1, seeking = -1;
   } timingState_;
 };

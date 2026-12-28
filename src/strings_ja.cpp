@@ -335,14 +335,12 @@ Strings japaneseStrings(const Strings& english) {
   s.letterKeys = "文字";
   s.hide = "非表示";
   s.groupPlayback = "再生";
+  s.showEndTime = "終了時刻を表示";
+  s.endsAt = "%H:%M まで";
   s.resume = "前回の続きから再生";
   s.resumeHint = "停止位置から再開。終わりに近い場合は最初から再生。";
   s.seekPreview = "シークプレビュー";
-  s.seekPreviewHint = "シークバーを指すとプレビュー。ファイルのサムネイルは「メニュー」で設定。";
-  s.seekPreviewShow = "プレビューを表示";
   s.seekPreviewHintFrame = "シークバーを指している間はCPU負荷が増え、ファンの音が大きくなることがあります。";
-  s.seekPreview3d = "3Dでプレビュー";
-  s.seekPreview3dHint = "3D動画のプレビューを3Dで表示します。";
   s.showPerformance = "性能情報を表示";
   s.showPerformanceHint = "メニューを閉じても左下にフレームレートとコマ落ちを表示。";
   s.vibration = "コントローラーの振動";
@@ -1106,7 +1104,7 @@ Strings japaneseStrings(const Strings& english) {
   s.offline.tipCancel = "ダウンロードを中止";
   s.offline.tipRemove = "このデバイスから削除…";
   s.offline.saveToTitle = "ダウンロードの保存先";
-  s.offline.saveToHint = "最初の1回だけ確認します。あとで設定またはオフライン画面で変更できます。";
+  s.offline.saveToHint = "あとでオフライン画面で変更できます。";
   s.offline.noRoomTitle = "%s に保存できません";
   s.offline.needs = "%s 必要ですが、空きは %s です。";
   s.offline.noRoomHint = "オフライン画面でダウンロードを削除して空きを作るか、%s に保存してください。";
@@ -1120,8 +1118,6 @@ Strings japaneseStrings(const Strings& english) {
   s.offline.download = "ダウンロード";
   s.offline.movieTvHint = "%s では動画の詳細で「ダウンロード」を選びます。";
   s.offline.downloaded = "%s にダウンロード済み";
-  s.offline.setting = "ダウンロードの保存先";
-  s.offline.settingHint = "新しいダウンロードの保存先です。オフライン画面で各ドライブとその内容を確認できます。";
   s.offline.serverDown = "応答なし：外出中か、電源が切れています";
   s.softwareDecoding.label = "ソフトウェアデコード";
   s.softwareDecoding.noHardware = "このヘッドセットは %s のハードウェアデコードに対応していません。高解像度の動画はカクつく場合があります。";
@@ -1422,6 +1418,7 @@ Strings japaneseStrings(const Strings& english) {
   s.afterVideo.tips[1] = "動画は終わるたびに最初から再生されます。プレーヤーを終了すると解除されます。";
   s.afterVideo.tips[2] = "この動画を開いたフォルダまたはリストの次の動画を続けて再生します。";
   s.afterVideo.tips[3] = "フォルダまたはリストをランダムな順番で続けて再生します。「前の動画」と「次の動画」もその順番に従います。プレーヤーを終了すると解除されます。";
+  s.sound.section = "音声と字幕";
   s.sound.group = "音声";
   s.sound.all = "すべての動画";
   s.sound.mix = "空間オーディオの標準設定";
@@ -1478,7 +1475,7 @@ Strings japaneseStrings(const Strings& english) {
   s.whatsNew.updatedFrom = "%s から %s にアップデートしました";
   s.scripts.group = "Funscript";
   s.scripts.use = "Funscriptをデバイスで再生";
-  s.scripts.offHint = "動画と同じ場所またはStashにFunscriptがあると、動画に合わせてデバイスを動かします。Intiface Centralが必要です。";
+  s.scripts.useHint = "動画と同じ場所かStashのFunscriptに合わせてデバイスを動かします。設定タブが追加されます。";
   s.scripts.address = "Intifaceのアドレス";
   s.scripts.thisComputer = "このコンピューター";
   s.scripts.notSet = "未設定";

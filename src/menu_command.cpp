@@ -112,6 +112,7 @@ const char* commandName(MenuCommand::Type type) {
     case C::ToggleMotion: return "ToggleMotion";
     case C::SetMotionDistance: return "SetMotionDistance";
     case C::ToggleResume: return "ToggleResume";
+    case C::ToggleEndTime: return "ToggleEndTime";
     case C::ToggleToneLook: return "ToggleToneLook";
     case C::ToggleFrameReuse: return "ToggleFrameReuse";
     case C::Stop: return "Stop";
@@ -571,6 +572,7 @@ bool commandInRange(const MenuCommand& c) {
     case C::ToggleShowFoveation: case C::ToggleEyeTrackingClicks: case C::SetSharpBins:
     case C::ToggleFoveationRing: case C::SetFoveationOutside: case C::ToggleAdvancedSettings:
     case C::ToggleMotion: case C::SetMotionDistance: case C::ToggleResume: case C::ToggleToneLook:
+    case C::ToggleEndTime:
     case C::ToggleFrameReuse: case C::Stop: case C::ToggleTvGamma: case C::ToggleDeinterlace: case C::ToggleSeekPreview:
     case C::ToggleSeekPreview3d: case C::ToggleThumbnails: case C::ToggleHiddenItems:
     case C::ToggleShowPerformance: case C::ResetScreen:

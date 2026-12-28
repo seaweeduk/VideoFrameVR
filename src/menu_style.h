@@ -348,13 +348,13 @@ inline std::string dayText(int64_t seconds) {
 }
 
 // "2024-05-01 14:02", local time.
-inline std::string dateText(int64_t seconds) {
+inline std::string dateText(int64_t seconds, const char* format = "%Y-%m-%d %H:%M") {
   if (seconds <= 0) return "";
   const std::time_t t = static_cast<std::time_t>(seconds);
   std::tm local{};
   localtime_r(&t, &local);
-  char buf[32];
-  std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &local);
+  char buf[64];
+  std::strftime(buf, sizeof(buf), format, &local);
   return buf;
 }
 

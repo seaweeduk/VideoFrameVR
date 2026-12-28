@@ -120,3 +120,6 @@ Poly Haven and ambientCG too, under CC0. It has shaders of its own.
    to cover the full mount and check both bottom corners from every seat.
    Append its stable name to `environment.h` and its display
    name to the environment strings. The build needs only the compressed file.
+   Add its 804 × 452 JPEG to `cards/` and its entry to `src/room_asset.cpp`.
+   The previews and their screen illustrations are original VideoFrameVR
+   artwork, GPL-3.0-only.

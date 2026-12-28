@@ -335,14 +335,12 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.letterKeys = "字母";
   s.hide = "收起";
   s.groupPlayback = "播放";
+  s.showEndTime = "显示结束时间";
+  s.endsAt = "%H:%M 结束";
   s.resume = "从上次位置继续播放";
   s.resumeHint = "从停止的位置继续；接近片尾时则从头播放。";
   s.seekPreview = "进度条预览";
-  s.seekPreviewHint = "指向进度条可预览。文件缩略图在“菜单”中设置。";
-  s.seekPreviewShow = "显示预览";
   s.seekPreviewHintFrame = "指向进度条时会增加 CPU 负载，风扇声可能变大。";
-  s.seekPreview3d = "3D 预览";
-  s.seekPreview3dHint = "以 3D 显示 3D 视频的预览。";
   s.showPerformance = "显示性能数据";
   s.showPerformanceHint = "在左下角显示帧率和丢帧，关闭菜单后仍显示。";
   s.vibration = "手柄震动";
@@ -1106,7 +1104,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.offline.tipCancel = "取消下载";
   s.offline.tipRemove = "从本设备移除…";
   s.offline.saveToTitle = "下载保存到";
-  s.offline.saveToHint = "只问一次。之后可在设置或“离线”中更改。";
+  s.offline.saveToHint = "之后可在“离线”中更改。";
   s.offline.noRoomTitle = "%s 放不下";
   s.offline.needs = "需要 %s，可用 %s。";
   s.offline.noRoomHint = "在“离线”中移除一些下载以腾出空间，或将此视频保存到 %s。";
@@ -1120,8 +1118,6 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.offline.download = "下载";
   s.offline.movieTvHint = "在 %s 中，打开视频详情并选择“下载”。";
   s.offline.downloaded = "已下载到 %s";
-  s.offline.setting = "下载保存到";
-  s.offline.settingHint = "新下载的保存位置。“离线”会显示每个驱动器及其内容。";
   s.offline.serverDown = "服务器无响应：可能不在家或设备已关机";
   s.softwareDecoding.label = "软件解码";
   s.softwareDecoding.noHardware = "此头显不支持 %s 硬件解码，高分辨率视频可能会卡顿。";
@@ -1422,6 +1418,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.afterVideo.tips[1] = "视频每次播完后从头开始。退出播放器后不保留。";
   s.afterVideo.tips[2] = "接着播放此视频所在文件夹或列表中的下一个视频。";
   s.afterVideo.tips[3] = "按随机顺序继续播放文件夹或列表。“上一个视频”和“下一个视频”也按此顺序。退出播放器后不保留。";
+  s.sound.section = "音频和字幕";
   s.sound.group = "音频";
   s.sound.all = "所有视频";
   s.sound.mix = "默认空间混音";
@@ -1476,7 +1473,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.whatsNew.updatedFrom = "已从 %s 更新到 %s";
   s.scripts.group = "Funscript";
   s.scripts.use = "在设备上播放 Funscript";
-  s.scripts.offHint = "视频旁或 Stash 中有 Funscript 时，让设备随视频同步运动。需要 Intiface Central。";
+  s.scripts.useHint = "按视频旁或 Stash 中的 Funscript 让设备运动。开启后会出现设置标签页。";
   s.scripts.address = "Intiface 地址";
   s.scripts.thisComputer = "本机";
   s.scripts.notSet = "未设置";
@@ -1738,7 +1735,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.remove = "从此 Frame 移除";
   s.relay.removeWhat = "这将停止本地播放，移除已下载的 Relay 版本、视频工具和本地登录信息。你的订阅、已配对的电脑和视频库会保留。";
   s.relay.removeFailed = "无法移除 Relay。请关闭其他播放器并检查存储空间，然后重试。";
-  s.relay.expires = "配对码将在 %s 后失效";
+  s.relay.expires = "将在 %s 后失效";
   s.relay.use = "连接到%s";
   s.relay.hint = "在这里观看 YouTube 和 Twitch，也可以从电脑向此头显发送视频。";
   s.relay.looking = "正在查找%s…";
@@ -1752,7 +1749,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.relay.addPc = "添加电脑";
   s.relay.chooseDevice = "选择设备，查看可用的视频来源。";
   s.relay.starting = "正在启动 Relay…";
-  s.relay.expired = "配对码已过期。";
+  s.relay.expired = "验证码已过期。";
   s.relay.settings = "Relay 设置";
   s.relay.localSources = "来源 · 这台 Frame";
   s.relay.removeChannel = "移除";

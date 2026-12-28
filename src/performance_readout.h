@@ -15,7 +15,7 @@
 struct Settings;
 
 // A small readout of how smoothly the app runs, head-locked at the bottom
-// left of the view, also with the menu closed (Settings → Show performance,
+// left of the view, also with the menu closed (Video settings → Display → Show performance,
 // or --show-performance for one run). Every half second it shows, over the
 // last two seconds, the headset's frames drawn against its rate and the new
 // video frames against the file's, mpv's dropped frames in the last five
@@ -37,7 +37,7 @@ class PerformanceReadout {
   // Switched on, what was counted before is forgotten.
   void show(bool on, VideoPlayer& player, double now);
   bool shown() const { return shown_; }
-  // Settings → Show performance: switched, and saved as the setting.
+  // Show performance: switched, and saved as the setting.
   void toggle(Settings& settings, VideoPlayer& player, double now);
 
   // Each headset frame drawn: its predicted display time (seconds). The
