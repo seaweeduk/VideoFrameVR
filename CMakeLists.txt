@@ -123,7 +123,6 @@ add_executable(videoframevr
   src/launch_dialogs.cpp
   src/menu_opening.cpp
   src/recentering.cpp
-  src/floor_centre.cpp
   src/app_lock.cpp
   src/gl_util.cpp
   src/autofocus.cpp

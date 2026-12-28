@@ -25,7 +25,6 @@
 #include "gaze_guard.h"
 #include "gesture_input.h"
 #include "foveation.h"
-#include "floor_centre.h"
 #include "frame_reuse.h"
 #include "haptics.h"
 #include "hints.h"
@@ -535,7 +534,6 @@ int run(Options opts, const char*& startProblem) {
   PictureDrag turnDrag;
   ViewpointStick viewpointStick;
   Recentering recentering;
-  FloorCentre floorCentre;  // SteamVR's look's floor, which Recenter centres too
   RoomSeats roomSeats{settings, running.screen};
   double lastFrameTime = glfwGetTime();
   SettledLine samplingLog;  // the pixel path per eye, for the console
@@ -601,7 +599,7 @@ int run(Options opts, const char*& startProblem) {
                   library, libraryIndex, offline, stash, scripts, stashCommands, pipelineVideo,
                   running, inbox, control, deoRemote, relay, chatTablet, movieTv, appLock, keys, deletion, passthrough,
                   menuGrab, screenControl, gestureInput, gestureHost, turnDrag, viewpointStick,
-                  recentering, floorCentre, roomSeats, lastFrameTime, samplingLog, panel, menuDepth, startPage,
+                  recentering, roomSeats, lastFrameTime, samplingLog, panel, menuDepth, startPage,
                   setupPlacement, setupIntro, hints, setupBanner, panelFades, controllerView,
                   stickSeek, headsetBattery, surroundings, steamvrSettings, decoderRescue, buttonJobs, turnLeft, turnRight,
                   controlInput, setupInput, paired, cursorLeft, cursorRight, valueStick, haptics,

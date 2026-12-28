@@ -86,7 +86,7 @@ struct RoomAsset {
   float clearance(const FloorPose& room, const EyeMatrices& eye) const;
 };
 
-// Immutable, built in. Null for environments without a mesh.
+// Every mesh has at least one eye point. Null for environments without a mesh.
 const RoomAsset* roomAsset(Environment environment);
 
 // One eye's bound on parallax in the visible part of the room. Shared by

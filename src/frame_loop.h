@@ -76,7 +76,6 @@ class PanelFades;
 class Passthrough;
 class PerformanceReadout;
 class PhotoPreloader;
-class FloorCentre;
 class PictureBars;
 class PictureDrag;
 struct PlatformPolicy;
@@ -188,7 +187,6 @@ struct FrameLoopParts {
   PictureDrag& turnDrag;
   ViewpointStick& viewpointStick;
   Recentering& recentering;
-  FloorCentre& floorCentre;
   RoomSeats& roomSeats;
   double& lastFrameTime;
   SettledLine& samplingLog;

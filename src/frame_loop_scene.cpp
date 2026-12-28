@@ -16,7 +16,6 @@
 #include "direct_video.h"
 #include "file_util.h"
 #include "flat_screen.h"
-#include "floor_centre.h"
 #include "focus_marker.h"
 #include "focus_settings.h"
 #include "focus_target.h"
@@ -267,7 +266,7 @@ void FrameLoop::buildScene(const HandState& hand, const FocusInput& focusIn,
   around.chosen = scene.environment;
   around.shown = scene.environment != Environment::None;
   around.now = now;
-  around.floor = roomSeats.floor(floorCentre.pose(xr.floor()));
+  around.floor = scene.floor;
   around.picture = pictureOpen;
   around.pictureShown = videoImage != nullptr;
   // Dim while the film opens.

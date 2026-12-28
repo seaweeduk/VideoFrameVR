@@ -34,7 +34,7 @@ class Surroundings {
     bool picture = false;  // a picture is open on it (PlaybackSession::status().open)
     bool pictureShown = false;  // ... and its first frame has arrived
     double now = 0;  // seconds
-    FloorPose floor;  // FloorCentre::pose()
+    FloorPose floor;  // for the picture's light
     // The screen's right axis (ScreenPlacement::rotation()), x and z.
     float screenRight[2] = {1, 0};
     // The latest copy of the screen's blurred picture (ScreenLight).
@@ -63,7 +63,6 @@ class Surroundings {
   void updateSnow(double now);
 
   Environment shown_ = Environment::None;
-  FloorPose floor_;
   // The light's state and those of the two looks with their own timing
   // follow the picture in every environment, so that changing it only
   // changes what is drawn.

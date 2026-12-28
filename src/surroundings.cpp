@@ -17,7 +17,6 @@ constexpr float kSnowLodgeBoost = 1.6f;
 void Surroundings::update(const Input& in) {
   shown_ = in.shown ? in.chosen : Environment::None;
   aurora_.seconds = in.now;
-  floor_ = in.floor;
   // Afterglow's capture is for its horizon.
   lights_.update(in.lights, in.now, shown_ == Environment::Afterglow ? ImageReadback::Pixels{} : in.capture,
                  in.relativeAspect, in.leadInRemaining, shown_ == Environment::SnowLodge);
@@ -154,7 +153,6 @@ void Surroundings::updateAfterglow(const Input& in) {
 
 void Surroundings::addTo(FrameScene& scene) const {
   scene.environment = shown_;
-  scene.floor = floor_;
   scene.aurora = aurora_;
   scene.afterglow = afterglow_;
   scene.roomLight = lights_.light();

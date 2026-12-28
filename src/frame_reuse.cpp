@@ -473,9 +473,8 @@ FrameReuse::Reason FrameReuse::compare(const Frame& f) {
   const RoomAsset* room = roomAsset(scene.environment);
   // Moved by a recenter, the app's or the runtime's.
   if (scene.environment != Environment::None &&
-      (scene.floor.localToRoom.y != d.floor.localToRoom.y || scene.floor.localToRoom.w != d.floor.localToRoom.w))
-    return Scene;
-  if ((floor || room) && !same(scene.floor.origin, d.floor.origin))
+      (scene.floor.localToRoom.y != d.floor.localToRoom.y || scene.floor.localToRoom.w != d.floor.localToRoom.w ||
+       !same(scene.floor.origin, d.floor.origin)))
     return Scene;
   if (const Reason over = compareOverlays(f); over != Same) return over;
   // What reprojection does not follow has kMaxShift between it, per eye: the

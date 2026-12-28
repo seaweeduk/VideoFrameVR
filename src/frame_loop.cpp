@@ -22,7 +22,6 @@
 #include "direct_video.h"
 #include "eye_targets.h"
 #include "file_util.h"
-#include "floor_centre.h"
 #include "focus_settings.h"
 #include "foveation.h"
 #include "frame_reuse.h"
@@ -116,8 +115,9 @@ bool FrameLoop::runFrame() {
     // A command may have closed or replaced the picture chosen above (Stop
     // frees the video's images, a new file is loading): choose it again.
     choosePicture();
+    scene.floor = roomSeats.floor(xr.floor(), xr.floorMoves());
     sound.listen({session.flatVideo(), headValid, headPos, headRot, roomSeats.screen(), shownPart,
-                  roomSeats.environment(), roomSeats.seat(), xr.floor().origin.y,
+                  roomSeats.environment(), roomSeats.seat(), scene.floor.origin.y,
                   scene.environment != Environment::None}, running.video);
     haptics.send(xr.input(), settings.vibration);
     showHints(input);
@@ -339,18 +339,11 @@ void FrameLoop::trackHead() {
   frame = headFrame(headRot);
   menuAt = menuFrame(headRot, settings.menuTilt);
   if (recentering.update(now)) haptics.pulse(-1, 0.3f, 0.020);  // the menu's countdown is over
-  floorCentre.update(xr.floorMoves());
   if (!headValid) return;
-  // Locked, a recenter only turns the view and brings the PIN's page: the
-  // paused video's viewpoint stays as it is saved.
-  std::optional<Recentering::Due> due = recentering.take(menu.setupRunning());
-  // Asked for, not the anchor set at start or as setup ends: the floor
-  // stays the runtime's until then.
-  const bool asked = due == Recentering::Due::Recenter;
-  if (due && appLock.locked()) due = Recentering::Due::Anchor;
-  if (asked) floorCentre.recentred(headPos, yawFromQuat(headRot));
-  if (due) {
-    if (*due == Recentering::Due::Recenter) {
+  if (const auto due = recentering.take(menu.setupRunning())) {
+    const bool asked = *due == Recentering::Due::Recenter;
+    // Bring the PIN page without changing the paused video's saved viewpoint.
+    if (asked && !appLock.locked()) {
       if (!running.video.viewpoint.centered())
         notices.viewpointChanged(now);  // "Centered": it did go back
       running.video.viewpoint = {};
@@ -358,7 +351,7 @@ void FrameLoop::trackHead() {
       // bring back a remembered origin after an explicit recenter.
       running.storeVideoSoon(VideoSettings::kViewpoint);
     }
-    roomSeats.anchor(headPos, yawFromQuat(headRot));
+    roomSeats.anchor(headPos, yawFromQuat(headRot), asked, xr.floorMoves());
     running.recenter(headPos, frame, roomSeats.active() && asked);
     chatTablet.recentred(headPos, frame);
     turnDrag.restart();  // a drag goes on from here, without catching up first

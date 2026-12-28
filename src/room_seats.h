@@ -8,6 +8,7 @@
 #include "flat_screen.h"
 #include "menu_feel.h"
 
+#include <optional>
 #include <variant>
 
 struct FrameScene;
@@ -18,8 +19,8 @@ struct RoomAsset;
 struct RoomSeat;
 struct Settings;
 
-// The room and flat screen share an origin. Changing seat moves that
-// origin, never the tracked head, menu or controllers.
+// Places the surroundings at the last anchor. Changing seat moves the
+// room and its mounted screen, never the tracked head, menu or controllers.
 class RoomSeats {
  public:
   RoomSeats(Settings& settings, const ScreenPlacement& ordinary) : settings_(settings), ordinary_(ordinary) {}
@@ -27,13 +28,13 @@ class RoomSeats {
   // On both picture choices: a menu command can replace the room before drawing.
   // Passthrough hides the chairs, but the picture stays on the same wall.
   void show(Environment environment, bool visible);
-  // At startup and each recenter, including outside a room.
-  void anchor(Vec3 head, float yaw);
+  // At startup, as setup ends and on Recenter, even outside a room.
+  void anchor(Vec3 head, float yaw, bool recentered, unsigned floorMoves);
   bool active() const { return seat_ != nullptr; }
   Environment environment() const { return environment_; }
   const RoomSeat* seat() const { return seat_; }
   const ScreenPlacement& screen() const { return active() ? mounted_ : ordinary_; }
-  FloorPose floor(FloorPose ordinary) const { return active() ? pose_ : ordinary; }
+  FloorPose floor(const FloorPose& runtime, unsigned floorMoves) const;
 
   struct Frame {
     double now;
@@ -66,6 +67,7 @@ class RoomSeats {
   const RoomSeat* seat_ = nullptr;
   Vec3 head_;  // at the last anchor
   FloorPose pose_;
+  std::optional<unsigned> recenteredAt_;
   std::variant<Seated, Hiding, Showing> state_{Seated{}};
   Ease dip_;
 };
