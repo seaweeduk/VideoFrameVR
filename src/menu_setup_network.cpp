@@ -3,7 +3,6 @@
 
 #include "menu_setup.h"
 
-#include "file_util.h"
 #include "menu_setup_folders.h"
 #include "menu_stash.h"  // stashPrinted
 #include "menu_style.h"
@@ -31,8 +30,8 @@ std::string hidden(const std::string& text) {
 // The place `root` shows, as it was left (no folder read).
 void showRoot(Menu::Impl& m, SetupFolders& f, const std::string& root) {
   if (f.shown == root) return;
-  f.scrolled[f.shown] = f.scroll;
-  f.shown = root;
+  f.scrolled[f.tree] = f.scroll;
+  f.shown = f.tree = root;
   f.scroll = f.scrolled.count(root) ? f.scrolled[root] : 0;
   SetupPages::cancelPress(m);
   f.reveal.clear();
@@ -174,23 +173,16 @@ void SetupPages::addComputer(Impl& m) {
     m.connectSftp();
     return;
   }
-  std::string host = f.computer;
-  std::replace(host.begin(), host.end(), '\\', '/');
-  if (lowerCase(host.substr(0, 6)) == "smb://") host.erase(0, 6);
-  host.erase(0, std::min(host.size(), host.find_first_not_of("/ ")));
-  host = host.substr(0, host.find('/'));
-  while (!host.empty() && host.back() == ' ') host.pop_back();
-  for (char& c : host) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  if (host.empty()) return;
-  const std::string root = remote::root("smb://" + host);
+  const auto typed = Menu::Impl::splitServer(f.computer, f.sftp);
+  if (typed.host.empty()) return;
+  const std::string root = remote::root("smb://" + typed.host);
   if (std::find(f.hosts.begin(), f.hosts.end(), root) == f.hosts.end()) f.hosts.push_back(root);
-  showPlace(m, root);
+  showPlace(m, typed.path.empty() ? root : root + "/" + typed.path);
 }
 
-// Signed in (Menu::updateNetwork()): the computer's shares are read again;
-// an SFTP one added joins the places, shown, opened down to a folder typed
-// after its name. Under --first-run a login to remember is saved only when
-// setup ends (Menu::endSetup()).
+// Signed in (Menu::updateNetwork()): the folder shown is read again; an SFTP
+// computer added joins the places, opened down to a folder typed after its name.
+// Under --first-run a login to remember is saved only when setup ends (Menu::endSetup()).
 void SetupPages::signedIn(Impl& m) {
   SetupMenu& s = *m.setup_;
   const std::string root = m.network_.form.root, then = m.network_.form.then;
@@ -204,7 +196,7 @@ void SetupPages::signedIn(Impl& m) {
   SetupFolders& f = *s.folders;
   if (std::find(f.hosts.begin(), f.hosts.end(), root) == f.hosts.end()) f.hosts.push_back(root);
   showRoot(m, f, root);
-  readFolder(m, root);
+  readFolder(m, f.tree);
   std::string path = root;
   for (size_t at = 0; at < then.size();) {
     const size_t end = std::min(then.find('/', at), then.size());

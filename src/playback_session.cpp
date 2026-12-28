@@ -265,7 +265,7 @@ void PlaybackSession::open(const OpenRequest& request, bool next) {
     player.stop();
     seekPreview.close();
     photoPreloader.show(path);
-    nextPhoto = mediaNeighbor(path, 1, true);
+    nextPhoto = mediaNeighbor(path, 1, true, {0, "", false, settings.showHiddenItems});
     photoSized = request.format.has_value();  // given one, its size changes nothing
   } else {
     photoPreloader.close();
@@ -506,12 +506,13 @@ void PlaybackSession::step(int step, bool atEnd) {
     return;
   }
   const bool shuffle = afterVideo() == AfterVideo::Shuffle && !isPhotoFile(running.currentFile);
-  // Opened from a list in the menu (Pinned or Stash): through that list.
+  // Opened from a list in the menu: through that list.
   std::string next;
-  if (!menu.listNeighbor(request_.path, step, next, {shuffle ? shuffleSeed : 0, playStart, atEnd})) {
+  if (!menu.listNeighbor(request_.path, step, next,
+                         {shuffle ? shuffleSeed : 0, playStart, atEnd, settings.showHiddenItems})) {
     neighbor = NeighborLookup{atEnd ? For::End : For::Step,
                               mediaNeighbor(running.currentFile, steps, false,
-                                            {shuffle ? shuffleSeed : 0, playStartFile, atEnd}),
+                                            {shuffle ? shuffleSeed : 0, playStartFile, atEnd, settings.showHiddenItems}),
                               steps, player.counts().restarts, showAt};
     return;
   }
@@ -988,7 +989,9 @@ void PlaybackSession::poll(bool locked) {
   // Slideshow: the next photo in the folder, after the last one the first.
   if (slideshowSeconds > 0 && isPhotoFile(running.currentFile) &&
       glfwGetTime() >= nextSlideAt && !neighbor) {
-    neighbor = NeighborLookup{For::Slideshow, mediaNeighbor(running.currentFile, 1, true), 1, 0};
+    neighbor = NeighborLookup{For::Slideshow,
+                              mediaNeighbor(running.currentFile, 1, true, {0, "", false, settings.showHiddenItems}),
+                              1, 0};
   }
 }
 

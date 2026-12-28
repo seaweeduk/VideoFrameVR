@@ -361,6 +361,7 @@ Strings frenchStrings(const Strings& english) {
   s.perfSoftware = "logiciel";
   s.perfDirect = "direct";
   s.perfMpv = "mpv";
+  s.showHiddenItems = "Éléments masqués";
   s.thumbnails = "Miniatures des fichiers";
   s.thumbnailsHint = "Non : icônes de film. Aucune image extraite des fichiers vidéo.";
   s.menuDepth = "Devant la vidéo 3D";

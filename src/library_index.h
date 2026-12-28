@@ -45,7 +45,7 @@ class LibraryIndex {
   };
 
   // One folder as a look lists it: its subfolders and videos, hidden ones
-  // left out, with sizes and dates (one stat per video; no file opened).
+  // too, with sizes and dates (one stat per video; no file opened).
   // May block on the network: workers only. Also first-run setup's count,
   // which may `stop` it between entries (cut short: Offline).
   struct Listing {

@@ -369,8 +369,16 @@ void Menu::Impl::commitView(const MenuView& view, const Accent& accent, bool cha
       settingsPages_.panel == SettingsPanel::Sections && view.stash->enabled && !view.stash->url.empty() &&
       (view.stash->kind != view_.stash->kind || view_.stash->url.empty() || !view_.stash->enabled))
     settingsPages_.servers.manage(view.stash->kind);
+  // Hidden items shown or left out: the item in view stays there.
+  const bool relist = view.showHiddenItems != view_.showHiddenItems;
+  const bool library = page_ == Page::Library, keepPlace = relist && (library || page_ == Page::Files);
+  const int columns = library ? (gallery_ ? kGalleryColumns : 1) : folderColumns();
+  ListPlace place;
+  if (keepPlace) place = listPlace(library ? libraryPaths() : listedPaths(), columns);
   if (&view == &nextView_) std::swap(view_, nextView_);
   else view_ = view;
+  if (relist) libraryPage_.listStale = true;
+  if (keepPlace) scrollToPlace(place, library ? libraryPaths() : listedPaths(), columns);
   viewCopies_.take(view_);
   view_.accent = accent;
   followAppLock(lockWas);

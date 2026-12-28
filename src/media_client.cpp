@@ -170,7 +170,7 @@ MediaClient::Answer MediaClient::check() {
   std::string error;
   StashProblem problem = StashProblem::Other;
   const bool unverified = address_.unverified;
-  for (const std::string& url : stashTries(typed_)) {
+  for (const std::string& url : stashTries(typed_, kind_.kind())) {
     address_ = StashAddress(url, unverified);
     error_.clear();
     const Answer answer = identify();

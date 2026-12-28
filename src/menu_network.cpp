@@ -3,11 +3,14 @@
 
 #include "menu_parts.h"
 
+#include "file_util.h"
 #include "menu_setup.h"
 #include "menu_stash.h"  // stashPrinted
 #include "platform.h"
 
 #include "remote.h"
+
+#include <glib.h>
 
 #include <algorithm>
 #include <cstring>
@@ -21,8 +24,9 @@
 
 namespace {
 
-std::string lower(std::string text) {
-  for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+std::string trimmed(std::string text) {
+  text.erase(0, text.find_first_not_of(" \t\r\n"));
+  text.erase(text.find_last_not_of(" \t\r\n") + 1);
   return text;
 }
 
@@ -44,18 +48,29 @@ int typedPort(const std::string& text) {
 
 }  // namespace
 
-Menu::Impl::TypedServer Menu::Impl::splitServer(std::string text) {
+Menu::Impl::TypedServer Menu::Impl::splitServer(const std::string& input, bool sftp) {
   TypedServer s;
+  std::string text = trimmed(input);
   std::replace(text.begin(), text.end(), '\\', '/');
-  text.erase(0, std::min(text.size(), text.find_first_not_of(' ')));
-  while (!text.empty() && text.back() == ' ') text.pop_back();
-  for (const char* scheme : {"sftp://", "ssh://", "smb://"})
-    if (lower(text.substr(0, std::strlen(scheme))) == scheme) text.erase(0, std::strlen(scheme));
-  text.erase(0, std::min(text.size(), text.find_first_not_of('/')));
+  const bool url = remote::isRemote(text);
+  if (url || lowerCase(text.substr(0, 6)) == "ssh://") text.erase(0, text.find("://") + 3);
+  text.erase(0, text.find_first_not_of("/ "));
   const size_t slash = text.find('/');
-  std::string host = text.substr(0, slash);
-  if (slash != std::string::npos) s.path = text.substr(slash + 1);
+  std::string host = trimmed(text.substr(0, slash));
+  if (slash != std::string::npos) s.path = text.substr(slash);
+  s.path.erase(0, s.path.find_first_not_of('/'));
   while (!s.path.empty() && s.path.back() == '/') s.path.pop_back();
+  if (url && s.path.find('%') != std::string::npos) {
+    char* decoded = g_uri_unescape_string(s.path.c_str(), "/\\");
+    if (decoded && g_utf8_validate(decoded, -1, nullptr) &&
+        std::none_of(decoded, decoded + std::strlen(decoded), [](char c) { return g_ascii_iscntrl(c); }))
+      s.path = decoded;
+    g_free(decoded);
+  }
+  if (!sftp) {
+    s.host = lowerCase(host);
+    return s;
+  }
   const size_t at = host.rfind('@');
   if (at != std::string::npos) {
     s.user = host.substr(0, at);
@@ -72,7 +87,7 @@ Menu::Impl::TypedServer Menu::Impl::splitServer(std::string text) {
       host.erase(colon);
     }
   }
-  s.host = lower(host);
+  s.host = lowerCase(host);
   return s;
 }
 
@@ -82,7 +97,7 @@ std::string Menu::Impl::sftpRoot(const std::string& host, int port) {
 }
 
 int Menu::Impl::serverType(const std::string& text) {
-  const std::string typed = lower(text);
+  const std::string typed = lowerCase(trimmed(text));
   if (typed.rfind("sftp://", 0) == 0 || typed.rfind("ssh://", 0) == 0) return 1;
   if (typed.rfind("smb://", 0) == 0 || typed.rfind("\\\\", 0) == 0) return 0;
   if (typed.find('@') != std::string::npos) return 1;
@@ -106,7 +121,7 @@ std::vector<remote::Server> Menu::Impl::networkServers() const {
       list.push_back({root, found.name});
   }
   std::sort(list.begin(), list.end(), [](const remote::Server& a, const remote::Server& b) {
-    return lower(a.name) < lower(b.name);
+    return lowerCase(a.name) < lowerCase(b.name);
   });
   return list;
 }
@@ -438,16 +453,12 @@ MenuCommand Menu::Impl::submitSmbForm() {
   }
   // "smb://nas/media", "\\nas\media" and "nas/media" all name nas, then
   // open the share (and folder) after it.
-  std::string server = adding ? f.text[0] : f.root;
-  std::replace(server.begin(), server.end(), '\\', '/');
-  if (lower(server.substr(0, 6)) == "smb://") server.erase(0, 6);
-  server.erase(0, server.find_first_not_of("/ "));
-  const size_t slash = server.find('/');
-  const std::string host = lower(server.substr(0, slash));
-  f.then = slash == std::string::npos ? "" : server.substr(slash + 1);
-  while (!f.then.empty() && f.then.back() == '/') f.then.pop_back();
-  if (host.empty()) return {};
-  f.root = remote::root("smb://" + host);
+  if (adding) {
+    const TypedServer typed = splitServer(f.text[0], f.sftp);
+    if (typed.host.empty()) return {};
+    f.root = remote::root("smb://" + typed.host);
+    f.then = typed.path;
+  }
   auto job = std::make_shared<RemoteJob>();
   f.signing = job;
   f.error.clear();

@@ -55,6 +55,7 @@ struct SetupFolders {
   };
   std::vector<Place> places;  // as laid out
   std::string shown;          // the place shown (its root); empty: Add a computer
+  std::string tree;           // the folder shown within it, or the place itself
   double networkY = 0;        // "Network" over the computers, as laid out
   // What the box beside them shows (SetupPages::pane()): Add a computer's
   // form, a computer's sign-in, "Connecting …" to it, or its tree.
@@ -76,7 +77,7 @@ struct SetupFolders {
   };
   struct Listed {
     std::vector<setup_places::Folder::Sub> folders;
-    int videos = 0;
+    int videos = 0, hiddenVideos = 0;
   };
   struct Failed {
     remote::Status status;
@@ -103,6 +104,8 @@ struct SetupFolders {
   };
   std::vector<Row> rows;
   double height = 0;  // all of them
+  bool hidden = false;  // the folders open hold hidden items, shown or left out
+  double titleRight = 0;  // where the place's name ends, before the button for them and the count
   // Tree scrolling by the stick or dragging, in layout pixels; its box.
   double scroll = 0, scrollMax = 0;
   double drawnScroll = -1;     // ... as the texture has it, -1 not yet drawn

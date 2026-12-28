@@ -4,6 +4,7 @@
 #pragma once
 
 #include "server_http.h"
+#include "server_kind.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -51,7 +52,7 @@ struct StashAddress {
 // The addresses Connect tries for one typed, in order: as typed with a
 // scheme, else with https:// then http://; then, with no port typed, the
 // same on Stash's port 9999. Each made whole as StashAddress makes it.
-std::vector<std::string> stashTries(const std::string& typed);
+std::vector<std::string> stashTries(const std::string& typed, ServerKind kind);
 
 using StashReply = server_http::Reply;
 

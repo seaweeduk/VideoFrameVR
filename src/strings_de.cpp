@@ -361,6 +361,7 @@ Strings germanStrings(const Strings& english) {
   s.perfSoftware = "Software";
   s.perfDirect = "direkt";
   s.perfMpv = "mpv";
+  s.showHiddenItems = "Versteckte anzeigen";
   s.thumbnails = "Dateivorschaubilder";
   s.thumbnailsHint = "Aus: Filmsymbole. Keine Vorschaubilder aus Videodateien lesen.";
   s.menuDepth = "Vor dem 3D-Video";

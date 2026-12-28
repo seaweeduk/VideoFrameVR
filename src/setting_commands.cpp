@@ -77,6 +77,9 @@ bool applySettingCommand(const MenuCommand& c, Settings& settings) {
     case MenuCommand::ToggleThumbnails:
       settings.thumbnails = !settings.thumbnails;
       break;
+    case MenuCommand::ToggleHiddenItems:
+      settings.showHiddenItems = !settings.showHiddenItems;
+      break;
     case MenuCommand::ToggleEyeTrackingClicks:
       settings.eyeTrackingClicks = !settings.eyeTrackingClicks;
       saveSettings(settings);
@@ -268,6 +271,7 @@ void fillSettings(MenuView& view, const Settings& settings) {
   view.seekPreview = settings.seekPreview;
   view.seekPreview3d = settings.seekPreview3d;
   view.thumbnails = settings.thumbnails;
+  view.showHiddenItems = settings.showHiddenItems;
   view.vibration = settings.vibration;
   view.showControllerModels = settings.showControllerModels;
   view.headsetBattery = settings.headsetBattery;

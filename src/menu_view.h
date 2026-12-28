@@ -213,6 +213,7 @@ struct MenuViewLayout {
   bool menuDepth = true;        // the menu over 3D video in front of what's behind it (Settings::menuDepth)
   bool menuTilt = false;        // Settings::menuTilt
   bool thumbnails = true;       // file browser and library: thumbnails, else a video icon
+  bool showHiddenItems = false;  // lists show hidden files and shares too
   bool setupBanner = false;     // the Library's "You're all set" after setup (DismissSetupBanner)
   bool showWhatsNew = true;     // What's new opens after updates (Settings::showWhatsNew)
   ReleaseUpdate::State releaseUpdate = ReleaseUpdate::State::Disabled;
@@ -258,7 +259,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                  showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                  frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
                  freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
-                 headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
+                 headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                  showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                  crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
                  relayStatus, twitchMuted, chat, chatTextSize, sponsorBlock, appLock,
@@ -275,7 +276,7 @@ inline bool operator==(const MenuViewLayout& a, const MenuViewLayout& b) {
                     showFoveation, eyeTrackingClicks, sharpBins, foveationRing, foveationOutside,
                     frameReuse, advancedSettings, refreshRate, foveationMaps, sharpDegrees, resume,
                     freeDecoder, seekPreview, seekPreview3d, showPerformance, vibration, showControllerModels,
-                    headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, setupBanner,
+                    headsetBattery, desktopPreview, menuDepth, menuTilt, thumbnails, showHiddenItems, setupBanner,
                     showWhatsNew, releaseUpdate, releaseVersion, updateTotal, diagnostics, diagnosticsFile,
                     crashedLastRun, softwareDecoding, scriptStatus, remoteControl, remoteControlStatus, relay,
                     relayStatus, twitchMuted, chat, chatTextSize, sponsorBlock, appLock,

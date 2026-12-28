@@ -88,13 +88,14 @@ struct Entry {
   uint64_t size = 0;
   int64_t modified = 0;  // seconds since 1970
   bool link = false;     // SFTP: a link to it, as what it points to
+  bool hidden = false;   // SMB: a share whose name ends in "$"
   DirectoryStamp stamp;  // SMB directories; unknown on other backends
 };
 struct Listing {
   Status status = Status::Offline;
   std::vector<Entry> entries;
 };
-// smb://host: its shares (as folders; hidden "$" shares left out).
+// smb://host: its shares (as folders; print$ and ADMIN$ left out).
 // Any other locator: that folder's entries.
 Status list(const std::string& folder, std::vector<Entry>& entries);
 // A background listing on the same connection. Its future never blocks when

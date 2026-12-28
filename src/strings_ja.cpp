@@ -361,6 +361,7 @@ Strings japaneseStrings(const Strings& english) {
   s.perfSoftware = "ソフトウェア";
   s.perfDirect = "直接";
   s.perfMpv = "mpv";
+  s.showHiddenItems = "隠し項目を表示";
   s.thumbnails = "ファイルのサムネイル";
   s.thumbnailsHint = "オフでは動画アイコンを表示。動画から画像を読み出しません。";
   s.menuDepth = "3D動画の手前に表示";

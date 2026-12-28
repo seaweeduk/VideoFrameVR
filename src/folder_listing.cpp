@@ -61,11 +61,13 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
     status = remote::list(dir, remote);
     if (status != remote::Status::Ok) return {};
     for (const auto& item : remote) {
-      if (item.name.empty() || (item.name[0] == '.' && !item.folder)) continue;
+      if (item.name.empty() || (!item.folder && macSidecar(item.name))) continue;
       if (item.folder || (subtitles ? isSubtitleFile(item.name)
                                     : isVideoFile(item.name) || isPhotoFile(item.name) ||
-                                          isListedPartial(dir + "/" + item.name)))
+                                          isListedPartial(dir + "/" + item.name))) {
         entries.push_back({item.name, dir + "/" + item.name, item.folder, item.modified, item.size});
+        entries.back().hidden = item.hidden || (!item.folder && dotName(item.name));
+      }
     }
   } else for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
     const auto& item = *it;
@@ -73,9 +75,7 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
     if (name.empty()) continue;
     std::error_code typeError;
     const bool directory = item.is_directory(typeError);
-    // Hidden folders are listed so dot-prefixed libraries stay reachable;
-    // hidden files stay out of the list.
-    if (name[0] == '.' && !directory) continue;
+    if (!directory && macSidecar(name)) continue;
     if (directory) {
       Entry entry{name, item.path().string(), true};
       // A folder is as new as the newest thing in it (its own date if empty),
@@ -98,6 +98,7 @@ std::vector<FolderListing::Entry> listFolder(const std::string& dir, FolderListi
         continue;
       }
       Entry entry{name, item.path().string(), false};
+      entry.hidden = dotName(name);
       if (byDate) {
         entry.modified = modified(item);
       } else if (order == Order::Largest || order == Order::Smallest) {

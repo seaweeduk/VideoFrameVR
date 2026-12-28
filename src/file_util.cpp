@@ -145,6 +145,10 @@ bool binOrLost(const std::string& name) {
          lower == ".recycle" || lower == "#recycle" || lower == "@recycle";
 }
 
+bool dotName(const std::string& name) { return !name.empty() && name[0] == '.'; }
+
+bool macSidecar(const std::string& name) { return name.compare(0, 2, "._") == 0; }
+
 bool validUtf8(const std::string& s) {
   return g_utf8_validate(s.data(), static_cast<gssize>(s.size()), nullptr);
 }
@@ -198,7 +202,8 @@ struct ListingCache {
 };
 const auto mediaCache = std::make_shared<ListingCache>();
 
-// The videos (or photos) in the folder of `current`, in file browser order.
+// The videos (or photos) in the folder of `current`, hidden ones too, in
+// file browser order.
 std::vector<std::string> sameKindNames(const std::string& current, ListingCache& shared) {
   const bool photos = isPhotoFile(current);
   const std::string folder = parentFolder(current);
@@ -218,7 +223,7 @@ std::vector<std::string> sameKindNames(const std::string& current, ListingCache&
     std::vector<remote::Entry> entries;
     if (remote::list(folder, entries) != remote::Status::Ok) return {};
     for (const auto& item : entries)
-      if (!item.folder && !item.name.empty() && item.name[0] != '.' &&
+      if (!item.folder && !item.name.empty() && !macSidecar(item.name) &&
           (photos ? isPhotoFile(item.name)
                   : isVideoFile(item.name) || isListedPartial(folder + "/" + item.name)))
         names.push_back(item.name);
@@ -227,7 +232,7 @@ std::vector<std::string> sameKindNames(const std::string& current, ListingCache&
     const auto& item = *it;
     std::error_code typeError;
     const std::string name = item.path().filename().string();
-    if (!name.empty() && name[0] != '.' && item.is_regular_file(typeError) &&
+    if (!name.empty() && !macSidecar(name) && item.is_regular_file(typeError) &&
         (photos ? isPhotoFile(item.path()) : isVideoFile(item.path()) || isListedPartial(item.path())))
       names.push_back(name);
   }
@@ -365,6 +370,10 @@ std::future<std::string> mediaNeighbor(const std::string& current, int step, boo
       // A partial download that finished meanwhile: from its finished file.
       if (isPartialDownload(current) && std::find(names.begin(), names.end(), from) == names.end())
         from = path.stem().string();
+      if (!order.hidden)
+        names.erase(std::remove_if(names.begin(), names.end(),
+                                   [&](const std::string& name) { return dotName(name) && name != from; }),
+                    names.end());
       const std::string name = neighborIn(names, from, step, order);
       if (!name.empty()) return prefix + name;
       return wrap && !names.empty() ? prefix + names.front() : std::string();

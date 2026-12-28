@@ -45,6 +45,7 @@ Menu::Impl::LibraryItem Menu::Impl::libraryItem(const std::string& path, const L
   LibraryItem item;
   item.path = path;
   item.entry.directory = false;
+  item.entry.hidden = dotName(fs::path(path).filename().string());
   item.entry.size = file.size;
   item.entry.modified = file.mtime;
   item.addedAt = file.addedAt;
@@ -576,7 +577,13 @@ void Menu::Impl::layoutLibraryPage() {
     headerRound(right, Icon::Shuffle, t.tipShuffleVideos, [this] { return openShuffled(libraryPaths()); });
   // How many: all of them, or what the search and Show leave of them.
   int total = 0;
-  for (const LibraryItem& item : libraryPage_.items) total += !item.entry.path.empty();
+  bool hidden = false;
+  for (const LibraryItem& item : libraryPage_.items) {
+    if (item.entry.path.empty()) continue;
+    total += !leftOut(item.entry);
+    hidden |= item.entry.hidden;
+  }
+  if (hidden) hiddenItemsButton(right);
   const std::string count =
       libraryPage_.filter.empty() && libraryPage_.show == 0
           ? stashPrinted(s.firstLook ? t.libraryCountSoFar : total == 1 ? t.libraryCountOne : t.libraryCount,

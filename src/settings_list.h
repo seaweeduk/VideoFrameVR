@@ -109,6 +109,8 @@ SETTING(std::string, versionSeen, "version_seen", "", Text{})
 SETTING(std::string, hints, "hints", "", Text{})
 // file browser and library: video thumbnails, else a video icon
 SETTING(bool, thumbnails, "thumbnails", true, FalseIfZero{})
+// lists show hidden files and shares too (dotName(), remote::Entry::hidden)
+SETTING(bool, showHiddenItems, "show_hidden_items", false, TrueIfOne{})
 // frame rates and drops shown over the video (performance_readout.h)
 SETTING(bool, showPerformance, "show_performance", false, TrueIfOne{})
 // controllers buzz on clicks, seeks, turns and grabs (main.cpp)

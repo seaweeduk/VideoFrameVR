@@ -15,28 +15,22 @@
 
 namespace setup_places {
 
-namespace {
-
-bool hiddenName(const std::string& name) { return !name.empty() && name[0] == '.'; }
-
-}  // namespace
-
 std::vector<RemovableDrives::Drive> findDrives() { return mountedDrives(); }
 
 Folder readFolder(const std::string& path) {
   Folder f;
-  auto add = [&](const std::string& name, bool folder, int folders) {
+  auto add = [&](const std::string& name, bool folder, int folders, bool hidden = false) {
     if (folder) {
-      if (!binOrLost(name)) f.folders.push_back({name, folders});
-    } else if (!hiddenName(name) && isVideoFile(name)) {
-      ++f.videos;  // as the Library index lists them: hidden files left out
+      if (!binOrLost(name)) f.folders.push_back({name, folders, hidden});
+    } else if (!macSidecar(name) && isVideoFile(name)) {
+      ++(dotName(name) ? f.hiddenVideos : f.videos);
     }
   };
   if (remote::isRemote(path)) {
     std::vector<remote::Entry> entries;
     f.status = remote::list(path, entries);
     for (const remote::Entry& e : entries)
-      if (!e.name.empty()) add(e.name, e.folder, -1);
+      if (!e.name.empty()) add(e.name, e.folder, -1, e.hidden);
   } else if (DIR* dir = opendir(path.c_str())) {
     const int fd = dirfd(dir);
     while (const dirent* e = readdir(dir)) {
@@ -58,7 +52,7 @@ Folder readFolder(const std::string& path) {
     f.status = errno == ENOENT || errno == ENOTDIR ? remote::Status::Missing : remote::Status::Denied;
   }
   std::sort(f.folders.begin(), f.folders.end(), [](const Folder::Sub& a, const Folder::Sub& b) {
-    if (hiddenName(a.name) != hiddenName(b.name)) return hiddenName(b.name);
+    if (dotName(a.name) != dotName(b.name)) return dotName(b.name);
     return fileNameLess(a.name, b.name);
   });
   return f;

@@ -342,6 +342,12 @@ Menu::Impl::Button& Menu::Impl::headerButton(double& right, const std::string& l
   return buttons_.back();
 }
 
+Menu::Impl::Button& Menu::Impl::hiddenItemsButton(double& right) {
+  Button& b = headerButton(right, text().showHiddenItems, command(MenuCommand::ToggleHiddenItems));
+  b.latched = view_.showHiddenItems;
+  return b;
+}
+
 // Bare text, as a page's title (kit::kSpace in from the boxes' edge, 32
 // from the panel's); what it says after it, the state ending kSpaceEdge
 // before the actions.

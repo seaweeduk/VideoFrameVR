@@ -74,17 +74,25 @@ bool under(const std::string& path, const std::string& root) {
          (path.size() == root.size() || path[root.size()] == '/' || root.back() == '/');
 }
 
-// Hidden folders are looked into, bins and lost+found aren't; hidden files
-// stay out, as the file browser leaves them out (macOS's ._ files and
-// .DS_Store with them).
+// Whether a pin takes in a path under it. A computer's hidden shares only
+// count when pinned themselves: C$ is all of a Windows drive.
+bool covers(const std::string& pin, const std::string& path) {
+  if (!under(path, pin)) return false;
+  if (pin.compare(0, 6, "smb://") != 0 || pin.find('/', 6) != std::string::npos || path == pin) return true;
+  const size_t end = std::min(path.find('/', pin.size() + 1), path.size());
+  return path[end - 1] != '$';
+}
+
+// Hidden folders are looked into, bins and lost+found aren't. Hidden files
+// are kept, for the view to show or leave out.
 bool skipped(const std::string& name, bool folder) {
-  return name.empty() || name == "." || name == ".." || (folder ? binOrLost(name) : name[0] == '.');
+  return name.empty() || name == "." || name == ".." || (folder ? binOrLost(name) : macSidecar(name));
 }
 
 void readEntries(const std::string& dir, const std::vector<remote::Entry>& entries,
                  LibraryIndex::Listing& out) {
   for (const auto& e : entries) {
-    if (skipped(e.name, e.folder)) continue;
+    if (skipped(e.name, e.folder) || (e.folder && e.hidden)) continue;
     if (e.folder) {
       if (!e.link) out.folders.push_back({dir + "/" + e.name, e.stamp});
     } else if (isVideoFile(e.name)) {
@@ -229,7 +237,7 @@ struct LibraryIndex::Shared {
   }
   const std::pair<const std::string, int64_t>* rootOf(const std::string& path) const {
     for (const auto& root : roots)
-      if (under(path, root.first)) return &root;
+      if (covers(root.first, path)) return &root;
     return nullptr;
   }
   bool videoIsOpen() {
@@ -554,7 +562,7 @@ void LibraryIndex::Shared::setPins(std::vector<std::string> pins) {
   std::sort(pins.begin(), pins.end());
   std::vector<std::string> kept;
   for (const std::string& pin : pins)
-    if (std::none_of(kept.begin(), kept.end(), [&](const std::string& k) { return under(pin, k); }))
+    if (std::none_of(kept.begin(), kept.end(), [&](const std::string& k) { return covers(k, pin); }))
       kept.push_back(pin);
   std::vector<std::string> gone, added;
   for (const auto& root : roots)
@@ -772,7 +780,7 @@ void LibraryIndex::Shared::feed(const std::string& dir,
   if (!rootOf(dir)) return;
   Listing listing;
   for (const FolderListing::Entry& e : entries) {
-    if (skipped(e.name, e.directory)) continue;
+    if (skipped(e.name, e.directory) || (e.directory && e.hidden)) continue;
     if (e.directory)
       listing.folders.push_back({e.path, {}});
     else if (isVideoFile(e.name))

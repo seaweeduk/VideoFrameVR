@@ -51,6 +51,12 @@ bool fileNameLess(const std::string& a, const std::string& b);
 // folders never looked into for videos.
 bool binOrLost(const std::string& name);
 
+// Whether a name starts with a dot: a hidden file, which lists leave out
+// unless Settings::showHiddenItems. Folders named so are always listed.
+bool dotName(const std::string& name);
+// "._name", what macOS keeps beside a file on other systems' drives: never listed.
+bool macSidecar(const std::string& name);
+
 // Whether a name (from a drive or a server: any bytes) is valid UTF-8.
 bool validUtf8(const std::string& s);
 // Browser names: Stash's case folding, but invalid UTF-8 keeps its bytes.
@@ -81,6 +87,7 @@ struct PlayOrder {
   uint64_t shuffle = 0;
   std::string start;
   bool byItself = false;
+  bool hidden = false;  // hidden files too (dotName()), else of them only the current one
 };
 // The entry `step` places from `current` in `list` that way. An empty string
 // past its end, or if `current` isn't in it.

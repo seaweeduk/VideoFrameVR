@@ -361,6 +361,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.perfSoftware = "软件解码";
   s.perfDirect = "直出";
   s.perfMpv = "mpv";
+  s.showHiddenItems = "显示隐藏项";
   s.thumbnails = "文件缩略图";
   s.thumbnailsHint = "关闭后显示视频图标，不从视频文件读取预览帧。";
   s.menuDepth = "在 3D 视频前方显示";

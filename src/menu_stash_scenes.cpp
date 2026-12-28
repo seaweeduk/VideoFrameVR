@@ -9,6 +9,7 @@
 #include "stash.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <random>
 
 // The Scenes page (docs/stash.md): the filter rail on the left, active
@@ -321,7 +322,16 @@ bool Menu::Impl::listNeighbor(const std::string& path, int step, std::string& ne
     played_.at.clear();
     return false;
   }
-  next = neighborIn(played_.list, path, step, order);
+  // Show hidden can change while a video plays. Keep the saved list intact.
+  if (!order.hidden && (played_.from == Page::Files || played_.from == Page::Library)) {
+    std::vector<std::string> visible;
+    visible.reserve(played_.list.size());
+    for (const std::string& entry : played_.list)
+      if (entry == path || !dotName(std::filesystem::path(entry).filename().string())) visible.push_back(entry);
+    next = neighborIn(visible, path, step, order);
+  } else {
+    next = neighborIn(played_.list, path, step, order);
+  }
   if (!next.empty()) played_.at = next;
   return true;
 }

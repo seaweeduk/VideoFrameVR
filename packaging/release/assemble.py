@@ -212,7 +212,7 @@ def assemble(bundle, app, work, sdk, cache, supplement, metadata, source_name):
         "flatbuffers": "Apache-2.0; schema compiler and headers for Steam Audio",
         "pffft": "BSD-like FFTPACK licence; compiled into Steam Audio",
         "libmysofa": "BSD-3-Clause; compiled into Steam Audio",
-        "libsmb2": "LGPL-2.1-or-later with per-file public-domain/RSA notices; shared, replaceable; Kerberos/GSSAPI/examples disabled; local patches, if any, recorded in BUILD-INFO.json",
+        "libsmb2": "LGPL-2.1-or-later with per-file public-domain/RSA notices; shared, replaceable; Kerberos/GSSAPI/examples disabled; modified by 0001-hardware-aes.patch and 0002-guest-sessions.patch",
         "libssh": "LGPL-2.1-or-later with BSD-2-Clause parts (BSD); shared, replaceable; unmodified; server, GSSAPI, zlib and examples disabled; OpenSSL from the Steam Linux Runtime",
         "libudfread": "LGPL-2.1-or-later; shared, replaceable; unmodified; examples disabled",
         "libbluray": ("LGPL-2.1-or-later; shared, replaceable; unmodified; used to read disc playlists only; "

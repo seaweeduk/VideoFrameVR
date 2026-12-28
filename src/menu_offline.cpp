@@ -645,7 +645,11 @@ void Menu::Impl::layoutOfflinePage() {
       if (stashCovers_) row.tooltip = describeFromStash(row, d.source);
       const std::string play = d.present() ? d.path : source;  // none: Stash's other server
       row.selected = !play.empty() && (play == view_.currentFile || d.source == view_.currentFile);
-      row.action = [this, play] { return play.empty() ? MenuCommand{} : openVideo(play); };
+      row.action = [this, play] {
+        if (play.empty()) return MenuCommand{};
+        played_.list.clear();
+        return openVideo(play);
+      };
     }
     buttons_.push_back(row);
     const size_t rowIndex = buttons_.size() - 1;

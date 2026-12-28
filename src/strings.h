@@ -2167,6 +2167,7 @@ struct Strings {
   const char* perfSoftware;       // mpv's decoder is software
   const char* perfDirect;         // the eyes sample decoded frames (docs/vulkan-renderer.md 11)
   const char* perfMpv;            // ... mpv draws them
+  const char* showHiddenItems;  // hidden files and shares, in every list
   const char* thumbnails;  // the setting
   const char* thumbnailsHint;
   const char* menuDistance;  // how far away the menu opens (Settings::menuDistance)

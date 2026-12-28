@@ -33,11 +33,14 @@ class FolderListing {
     uint64_t size = 0;     // bytes (files; 0 = not known yet)
     std::string nameKey;     // collation key, prepared by the worker
     std::string searchName;  // folded, without the extension, prepared by the worker
+    // Shown only with Settings::showHiddenItems: a hidden file or share
+    // (dotName(), remote::Entry::hidden).
+    bool hidden = false;
   };
 
   // Reads `dir`, falling back to its nearest existing parent if missing.
-  // An unreadable folder reports unavailable(). Hidden files are left
-  // out, hidden folders are listed. Dates and sizes cost a file system query
+  // An unreadable folder reports unavailable(). Hidden files and shares
+  // are among the entries, marked so. Dates and sizes cost a file system query
   // each (slow on network shares): the order's are read first, the files'
   // others for the browser's columns afterwards, and poll() brings them in
   // place. Sorted by date, a folder's date is that of the newest thing in it.

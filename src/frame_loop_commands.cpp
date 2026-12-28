@@ -94,6 +94,7 @@ void FrameLoop::finishSetup(bool finished) {
       // On a new profile --first-run held the initial appearance save too.
       saved.pointer = settings.pointer;
       saved.environment = settings.environment;
+      saved.showHiddenItems = settings.showHiddenItems;
     }
     if (!finished) {
       settings.stash = saved.stash;
@@ -223,7 +224,8 @@ void FrameLoop::execute(const MenuCommand& c) {
     case MenuCommand::ToggleMotion: case MenuCommand::SetMotionDistance:
     case MenuCommand::ToggleResume: case MenuCommand::SetDownloadsTo:
     case MenuCommand::ToggleEyeTrackingClicks:
-    case MenuCommand::ToggleThumbnails: case MenuCommand::SetSkipSeconds:
+    case MenuCommand::ToggleThumbnails: case MenuCommand::ToggleHiddenItems:
+    case MenuCommand::SetSkipSeconds:
     case MenuCommand::SetBigSkipSeconds: case MenuCommand::ToggleVibration:
     case MenuCommand::ToggleControllerModels: case MenuCommand::ToggleMenuDepth:
     case MenuCommand::SetMenuNearest: case MenuCommand::ToggleMenuTilt:

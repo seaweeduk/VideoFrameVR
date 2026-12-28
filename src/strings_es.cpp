@@ -361,6 +361,7 @@ Strings spanishStrings(const Strings& english) {
   s.perfSoftware = "Software";
   s.perfDirect = "directo";
   s.perfMpv = "mpv";
+  s.showHiddenItems = "Mostrar ocultos";
   s.thumbnails = "Miniaturas de archivos";
   s.thumbnailsHint = "No: iconos de película, sin leer miniaturas de los vídeos.";
   s.menuDepth = "Delante del vídeo 3D";

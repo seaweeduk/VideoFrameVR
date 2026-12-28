@@ -84,8 +84,8 @@ StashAddress::StashAddress(const std::string& typed, bool unverified) : unverifi
   if (server.size() > 7 && !hasPort(server.substr(7))) fallback = server + ":9999";
 }
 
-std::vector<std::string> stashTries(const std::string& typed) {
-  const std::string t = trimmed(typed);
+std::vector<std::string> stashTries(const std::string& typed, ServerKind kind) {
+  const std::string t = trimmed(typed.substr(0, typed.find_first_of("?#")));
   if (t.empty()) return {};
   std::vector<std::string> tries;
   if (t.find("://") != std::string::npos)
@@ -93,7 +93,8 @@ std::vector<std::string> stashTries(const std::string& typed) {
   else
     tries = {StashAddress("https://" + t).server, StashAddress("http://" + t).server};
   for (size_t i = 0, n = tries.size(); i < n; ++i) {
-    const std::string& url = tries[i];
+    std::string& url = tries[i];
+    if (kind == ServerKind::Xbvr && endsWith(pathOf(url), "/ui")) url.resize(url.size() - 3);
     const size_t start = url.find("://") + 3, path = pathStart(url);
     if (path > start && !hasPort(url.substr(start, path - start)))
       tries.push_back(url.substr(0, path) + ":9999" + url.substr(path));

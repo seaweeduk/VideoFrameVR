@@ -395,6 +395,7 @@ constexpr Strings englishStrings() {
   s.perfSoftware = "software";
   s.perfDirect = "direct";
   s.perfMpv = "mpv";
+  s.showHiddenItems = "Show hidden";
   s.thumbnails = "File thumbnails";
   s.thumbnailsHint = "Off: film icons; no frames read from video files.";
   s.menuDepth = "In front of 3D video";

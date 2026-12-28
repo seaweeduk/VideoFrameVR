@@ -1333,6 +1333,10 @@ struct Menu::Impl {
   // Whether a folder's or the library's search lists an entry: by its name,
   // or with Stash's titles shown by what Stash knows of it too.
   bool matchesFilter(const FolderListing::Entry& entry, const std::string& filter) const;
+  // Hidden files and shares: left out until the viewer shows them, in every
+  // list alike. A page with any has the button for it (hiddenItemsButton()).
+  bool leftOut(const FolderListing::Entry& entry) const { return entry.hidden && !view_.showHiddenItems; }
+  static bool anyHidden(const std::vector<FolderListing::Entry>& entries);
   // Stash in these views (menu_stash_covers.cpp); none while it is off.
   std::unique_ptr<StashCovers> stashCovers_;
   bool stashCoversShown() const;
@@ -2097,7 +2101,7 @@ struct Menu::Impl {
     std::string host, user, path;
     int port = 0;
   };
-  static TypedServer splitServer(std::string text);
+  static TypedServer splitServer(const std::string& input, bool sftp = true);
   // The SFTP root of a host typed (an IPv6 address bracketed) and a port.
   static std::string sftpRoot(const std::string& host, int port);
   static int serverType(const std::string& text);
@@ -2253,6 +2257,7 @@ struct Menu::Impl {
                       std::function<MenuCommand()> action);
   Button& headerButton(double& right, const std::string& label, std::function<MenuCommand()> action,
                        bool primary = false);
+  Button& hiddenItemsButton(double& right);  // "Show hidden", lit while they show
   void contentTitle(const std::string& title, const std::string& about, double right,
                     const std::string& status = "");
   // A well of pieces in a tools row from x (the view, the Library's Show):

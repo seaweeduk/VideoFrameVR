@@ -35,6 +35,7 @@ constexpr double kPad = kit::kSpaceTight;
 // name and chevron), each level kIndent further in; the line under an opened
 // folder. Its scroll bar at the pane's right.
 constexpr double kRowH = kit::kRowH, kRowStep = kRowH + kit::kSpacePiece, kIndent = 40, kTickW = 56;
+constexpr double kTitleButtonIn = 2;  // the title row's button from its top and bottom
 constexpr double kLineH = 40, kLineStep = kLineH + kit::kSpacePiece, kTick = 32;
 constexpr double kBarX = kScrollTrackW + kit::kSpaceTight;  // the bar from the list's right
 std::string homeDir() {
@@ -127,6 +128,7 @@ void SetupPages::editFolders(Impl& m, const std::string& computer) {
   if (root.empty() && !f.ticks.empty()) {
     const auto& first = f.ticks.front();
     root = remote::isRemote(first) ? remote::root(first) : placeOf(m, first);
+    if (f.tree != f.shown && (first == f.tree || under(first, f.tree))) root = f.tree;
   }
   showPlace(m, root.empty() ? "/" : root);
 }
@@ -181,11 +183,11 @@ void SetupPages::update(Impl& m) {
     setup_places::Folder read;
     if (!reading || !reading->job.take(read)) continue;
     if (read.status == remote::Status::Ok)
-      folder = SetupFolders::Listed{std::move(read.folders), read.videos};
+      folder = SetupFolders::Listed{std::move(read.folders), read.videos, read.hiddenVideos};
     else
       folder = SetupFolders::Failed{read.status};
     if (s.step != SetupMenu::Step::Folders || placeOf(m, path) != f.shown) continue;
-    if (path == f.shown) {  // the place itself: its folders, or its sign-in
+    if (path == f.tree) {  // the place itself: its folders, or its sign-in
       const remote::Status status = read.status;
       if ((status == remote::Status::NeedsLogin ||
            (path.rfind("sftp://", 0) == 0 &&
@@ -293,8 +295,10 @@ void SetupPages::savePlaces(Impl& m) {
 
 void SetupPages::showPlace(Impl& m, const std::string& root) {
   SetupFolders& f = *m.setup_->folders;
-  f.scrolled[f.shown] = f.scroll;
-  f.shown = root;
+  f.scrolled[f.tree] = f.scroll;
+  f.tree = root;
+  f.shown = remote::isRemote(root) ? remote::root(root) : root;
+  if (f.tree != f.shown) f.open.insert(f.tree);
   f.scroll = f.scrolled.count(root) ? f.scrolled[root] : 0;
   cancelPress(m);
   f.reveal.clear();
@@ -306,10 +310,6 @@ void SetupPages::showPlace(Impl& m, const std::string& root) {
     f.port = "22";
     f.sftp = false;
     f.field = 0;
-  } else if (const SetupFolders::Failed* failed = f.failed(root);
-             failed && failed->status == remote::Status::NeedsLogin) {
-    // Its sign-in: read again, it would only say so again.
-    askLogin(m, remote::root(root));
   } else if (f.needsReading(root)) {
     readFolder(m, root);
   }
@@ -440,7 +440,7 @@ void SetupPages::drawFolders(Impl& m, cairo_t* cr) {
                false, false, dim.r, dim.g, dim.b);
     for (const auto& place : f.places)
       if (place.root == f.shown)
-        m.drawText(cr, place.name, kPaneX + kit::kSpace, kPaneY, kPaneR - kPaneX - w - 3 * kit::kSpace,
+        m.drawText(cr, place.name, kPaneX + kit::kSpace, kPaneY, f.titleRight - kPaneX - kit::kSpace,
                    kit::kGroupTitle, kit::kRowSize, true, false, pal.text.r, pal.text.g, pal.text.b);
     drawTree(m, cr);
   } else if (m.network_.form.kind != Menu::Impl::SmbForm::Kind::None && m.network_.form.sftp) {
@@ -471,6 +471,8 @@ void SetupPages::treeRows(Impl& m) {
   SetupFolders& f = *m.setup_->folders;
   const SetupStrings& t = m.text().setup;
   f.rows.clear();
+  f.hidden = false;
+  const bool showHidden = m.view_.showHiddenItems;
   double y = 0;
   auto line = [&](const std::string& path, int depth, const std::string& text, bool failed) {
     SetupFolders::Row r;
@@ -496,9 +498,13 @@ void SetupPages::treeRows(Impl& m) {
       return;
     }
     const SetupFolders::Listed& listing = *listed;
+    bool folders = false;
     for (const setup_places::Folder::Sub& sub : listing.folders) {
       SetupFolders::Row r;
       r.path = path + (path.back() == '/' ? "" : "/") + sub.name;
+      f.hidden |= sub.hidden;
+      if (sub.hidden && !showHidden && !isTicked(f.ticks, r.path)) continue;  // one ticked stays
+      folders = true;
       r.name = sub.name;
       r.depth = depth;
       r.opened = f.open.count(r.path) > 0;
@@ -511,11 +517,12 @@ void SetupPages::treeRows(Impl& m) {
       y += kRowStep;
       if (r.opened) walk(r.path, depth + 1);
     }
-    const bool folders = !listing.folders.empty();
-    if (listing.videos > 0)
+    f.hidden |= listing.hiddenVideos > 0;
+    const int videos = listing.videos + (showHidden ? listing.hiddenVideos : 0);
+    if (videos > 0)
       line(path, depth - 1,
-           folders ? (listing.videos == 1 ? t.oneVideoToo : printed(t.videosToo, stashNumber(listing.videos)))
-                   : (listing.videos == 1 ? t.oneVideo : printed(t.videos, stashNumber(listing.videos))),
+           folders ? (videos == 1 ? t.oneVideoToo : printed(t.videosToo, stashNumber(videos)))
+                   : (videos == 1 ? t.oneVideo : printed(t.videos, stashNumber(videos))),
            false);
     else if (!folders)
       line(path, depth - 1, t.empty, false);
@@ -539,10 +546,12 @@ void SetupPages::treeRows(Impl& m) {
   if (kind == Kind::Home) {
     top(homeDir(), t.home, false);
     top("/", t.fileSystem, false);
+  } else if (f.tree != f.shown && f.listed(f.tree)) {
+    top(f.tree, f.tree.substr(f.shown.size() + 1), false);
   } else {
     if (kind != Kind::Computer && f.listed(f.shown))
       top(f.shown, kind == Kind::Card ? t.wholeCard : t.wholeDrive, true);
-    walk(f.shown, 0);
+    walk(f.tree, 0);
   }
   f.height = y;
   f.scrollMax = std::max(0.0, f.height - (f.bottom - f.top));
@@ -555,10 +564,24 @@ void SetupPages::layoutTree(Impl& m) {
   SetupFolders& f = *s.folders;
   const SetupStrings& t = m.text().setup;
   treeRows(m);
+  // The title row's end: the count at its widest (toggleTick() changes it
+  // without another layout), and left of it the button for hidden items.
+  f.titleRight = kPaneR - m.textWidth(printed(t.selectedTotal, 99), kit::kWellSize, false) - 2 * kit::kSpace;
+  if (f.hidden) {
+    Menu::Impl::Button b = m.textButton(m.text().showHiddenItems, Menu::Impl::Icon::None,
+                                        command(MenuCommand::ToggleHiddenItems));
+    b.latched = m.view_.showHiddenItems;
+    b.fontSize = kit::kWellSize;
+    b.radius = kit::kCorner;
+    const double w = m.textWidth(b.label, kit::kWellSize, false) + 2 * kit::kSpace;
+    f.titleRight -= w;
+    add(m, b, f.titleRight, kPaneY + kTitleButtonIn, w, kit::kGroupTitle - 2 * kTitleButtonIn);
+    f.titleRight -= kit::kSpace;
+  }
   // The place itself not read: Try again.
-  if (f.failed(f.shown)) {
+  if (f.failed(f.tree)) {
     Menu::Impl::Button again = m.textButton(t.tryAgain, Menu::Impl::Icon::None, [&m] {
-      readFolder(m, m.setup_->folders->shown);
+      readFolder(m, m.setup_->folders->tree);
       return MenuCommand{};
     });
     again.fontSize = kit::kRowSize;
@@ -658,6 +681,7 @@ void SetupPages::treeChanged(Impl& m, double y) {
   if (y < 0) f.drawnScroll = f.scroll;
   const double from = y < 0 ? f.top : std::clamp(f.top + y - f.scroll, f.top, f.bottom);
   damaged(m, from, f.bottom, f.left - 4, f.right + 4);
+  damaged(m, kPaneY, f.top, kPaneX, kPaneR);  // the title's button for hidden items comes and goes
   damaged(m, f.top - 1, f.bottom + 1, f.right + kBarX - kScrollTrackW - 2, f.right + kBarX + 2);
 }
 
@@ -670,6 +694,7 @@ void SetupPages::toggleTick(Impl& m, const std::string& path) {
   const auto it = std::find(f.ticks.begin(), f.ticks.end(), path);
   if (it != f.ticks.end()) {
     f.ticks.erase(it);
+    if (f.hidden && !m.view_.showHiddenItems) m.dirty_ = true;  // a hidden share goes with its tick
   } else {
     f.ticks.erase(std::remove_if(f.ticks.begin(), f.ticks.end(),
                                   [&](const std::string& p) { return under(p, path); }),
