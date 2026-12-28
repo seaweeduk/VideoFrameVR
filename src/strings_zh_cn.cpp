@@ -80,6 +80,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.projections[4] = "鱼眼 200°";
   s.projections[5] = "360° 立方体贴图 (EAC)";
   s.projections[6] = "鱼眼 180°";
+  s.projections[7] = "鱼眼 220°";
   s.stereo[0] = "单目";
   s.stereo[1] = "左右 3D";
   s.stereo[2] = "上下 3D";
@@ -139,6 +140,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.projectionShort[4] = "鱼眼 200°";
   s.projectionShort[5] = "立方体";
   s.projectionShort[6] = "鱼眼 180°";
+  s.projectionShort[7] = "鱼眼 220°";
   s.stereoShort[0] = "单目";
   s.stereoShort[1] = "3D ⇆";
   s.stereoShort[2] = "3D ⇅";

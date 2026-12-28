@@ -1975,7 +1975,7 @@ struct Strings {
   const char* notVideo;           // ... what arrived isn't a video (a web page, a damaged file)
   const char* photoFailed;    // a photo that can't be read or decoded
   const char* format;
-  const char* projections[7];  // by Projection value
+  const char* projections[8];  // by Projection value
   const char* stereo[3];
   const char* passthrough;
   const char* passthroughHint;
@@ -2009,7 +2009,7 @@ struct Strings {
   const char* saturation;
   const char* zoom;
   const char* reset;
-  const char* projectionShort[7];   // format tiles
+  const char* projectionShort[8];   // format tiles
   const char* stereoShort[3];
   // Tooltips of icon buttons.
   const char* tipDelete;

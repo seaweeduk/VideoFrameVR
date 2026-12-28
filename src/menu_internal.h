@@ -314,7 +314,7 @@ struct Menu::Impl {
   enum class Icon { None, Play, Pause, Stop, Previous, Next, SkipBack, SkipForward, VolumeUp,
                     Mute, Folder, FolderUp, Settings, Recenter, Trash, Power,
                     Globe, FormatDome, ProjFlat, Proj180, Proj360, Sort, Clock,
-                    Fisheye180, Fisheye190, Fisheye200, Cube, StereoMono, StereoSbs, StereoTb,
+                    Fisheye180, Fisheye190, Fisheye200, Fisheye220, Cube, StereoMono, StereoSbs, StereoTb,
                     Slideshow, JumpTop, JumpBottom, Grid, MenuLines, Focus, Audio, Subtitles, Chapters, StreamQuality,
                     LoopPart, List, Star, Info,
                     StarFilled, Search, Library, Video, Pin, MoveUp, MoveDown,

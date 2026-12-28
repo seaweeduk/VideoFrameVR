@@ -80,6 +80,7 @@ Strings japaneseStrings(const Strings& english) {
   s.projections[4] = "魚眼 200°";
   s.projections[5] = "360° キューブマップ (EAC)";
   s.projections[6] = "魚眼 180°";
+  s.projections[7] = "魚眼 220°";
   s.stereo[0] = "モノラル";
   s.stereo[1] = "3D 左右分割";
   s.stereo[2] = "3D 上下分割";
@@ -139,6 +140,7 @@ Strings japaneseStrings(const Strings& english) {
   s.projectionShort[4] = "魚眼200°";
   s.projectionShort[5] = "キューブ";
   s.projectionShort[6] = "魚眼180°";
+  s.projectionShort[7] = "魚眼220°";
   s.stereoShort[0] = "モノラル";
   s.stereoShort[1] = "3D ⇆";
   s.stereoShort[2] = "3D ⇅";

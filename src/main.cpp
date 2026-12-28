@@ -160,7 +160,7 @@ void printControls() {
       "  Up/Down      next / previous video in the folder\n"
       "  + / -        volume\n"
       "  M            mute\n"
-      "  P            projection: flat / 180 / 360 / fisheye 180 / 190 / 200 / 360 cubemap\n"
+      "  P            projection: flat / 180 / 360 / fisheye 180 / 190 / 200 / 220 / 360 cubemap\n"
       "  L            stereo layout: mono / side-by-side / top-bottom\n"
       "  C            curved / flat screen (the curve itself: video settings)\n"
       "  T            passthrough on / off (the headset's cameras; in green: Settings)\n"

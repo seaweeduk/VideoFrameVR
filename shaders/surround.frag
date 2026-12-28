@@ -257,7 +257,7 @@ vec2 surroundUv(vec3 dir, int projection, out bool inside) {
 }
 
 // Angles from their cosines, divided by their sines: angle = sine *
-// angleOverSine(cosine). Good for angles up to 100 degrees.
+// angleOverSine(cosine). Good for angles up to 110 degrees.
 vec2 angleOverSine(vec2 c) {
   vec2 a = 0.239213139 - 0.05909881 * c;
   a = -0.450652838 + a * c;

@@ -80,6 +80,7 @@ Strings germanStrings(const Strings& english) {
   s.projections[4] = "Fisheye 200°";
   s.projections[5] = "360° Cubemap (EAC)";
   s.projections[6] = "Fisheye 180°";
+  s.projections[7] = "Fisheye 220°";
   s.stereo[0] = "Mono";
   s.stereo[1] = "3D nebeneinander";
   s.stereo[2] = "3D übereinander";
@@ -139,6 +140,7 @@ Strings germanStrings(const Strings& english) {
   s.projectionShort[4] = "F 200°";
   s.projectionShort[5] = "Würfel";
   s.projectionShort[6] = "F 180°";
+  s.projectionShort[7] = "F 220°";
   s.stereoShort[0] = "Mono";
   s.stereoShort[1] = "3D ⇆";
   s.stereoShort[2] = "3D ⇅";

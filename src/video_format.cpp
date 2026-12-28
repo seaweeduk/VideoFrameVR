@@ -80,6 +80,7 @@ const char* projectionName(Projection p) {
     case Projection::Fisheye180: return "fisheye 180";
     case Projection::Fisheye190: return "fisheye 190";
     case Projection::Fisheye200: return "fisheye 200";
+    case Projection::Fisheye220: return "fisheye 220";
     case Projection::EquiAngularCubemap: return "360 cubemap (EAC)";
     default: return "?";
   }

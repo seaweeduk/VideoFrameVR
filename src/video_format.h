@@ -12,13 +12,13 @@
 // The values are stored by number (the library's per-video settings): new
 // ones go at the end.
 enum class Projection { Flat, Equirect180, Equirect360, Fisheye190, Fisheye200, EquiAngularCubemap,
-                        Fisheye180, kCount };
+                        Fisheye180, Fisheye220, kCount };
 
 // The projections in the order the P key and the menu's tiles go through them.
 constexpr Projection kProjectionOrder[] = {
     Projection::Flat,       Projection::Equirect180, Projection::Equirect360,
     Projection::Fisheye180, Projection::Fisheye190,  Projection::Fisheye200,
-    Projection::EquiAngularCubemap};
+    Projection::Fisheye220, Projection::EquiAngularCubemap};
 
 // A fisheye projection's field of view in degrees; 0 for the others.
 constexpr float fisheyeDegrees(Projection p) {
@@ -26,6 +26,7 @@ constexpr float fisheyeDegrees(Projection p) {
     case Projection::Fisheye180: return 180;
     case Projection::Fisheye190: return 190;
     case Projection::Fisheye200: return 200;
+    case Projection::Fisheye220: return 220;
     default: return 0;
   }
 }

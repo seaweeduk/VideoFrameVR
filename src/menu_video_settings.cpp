@@ -119,7 +119,7 @@ void Menu::Impl::layoutVideoSection(VideoSection section) {
       GroupLayout format = page.group(0, t.format);
       const Icon projections[] = {Icon::ProjFlat,   Icon::Proj180,    Icon::Proj360,
                                   Icon::Fisheye190, Icon::Fisheye200, Icon::Cube,
-                                  Icon::Fisheye180};
+                                  Icon::Fisheye180, Icon::Fisheye220};
       std::vector<Tile> tiles;
       for (const Projection p : kProjectionOrder) {
         const int i = static_cast<int>(p);

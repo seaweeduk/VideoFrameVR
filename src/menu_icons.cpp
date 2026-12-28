@@ -317,6 +317,16 @@ void Menu::Impl::drawIcon(cairo_t* cr, Icon icon, double cx, double cy, double s
       cairo_stroke(cr);
       cairo_restore(cr);
       break;
+    case Icon::Fisheye220:
+      beginIcon24(cr, x, y, s);
+      cairo_arc(cr, 12, 12, 9.5, 0, 2 * M_PI);
+      cairo_new_sub_path(cr);
+      cairo_arc(cr, 12, 12, 6.2, 0, 2 * M_PI);
+      cairo_stroke(cr);
+      cairo_arc(cr, 12, 12, 2.6, 0, 2 * M_PI);
+      cairo_fill(cr);
+      cairo_restore(cr);
+      break;
     case Icon::Cube:
       beginIcon24(cr, x, y, s);
       cairo_move_to(cr, 12, 3);
@@ -1139,6 +1149,7 @@ bool Menu::Impl::onePaint(Icon icon) {
     case Icon::Proj360:
     case Icon::Fisheye180:
     case Icon::Fisheye200:
+    case Icon::Fisheye220:
     case Icon::Cube:
     case Icon::StereoMono:
     case Icon::StereoSbs:
