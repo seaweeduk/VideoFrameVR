@@ -163,7 +163,9 @@ Plex Media Server 1.43.3.10861, Jellyfin 12.0.0 and Emby Server 4.9.5.0.
 
 Choose **Download** on a film or episode to watch it in **Offline**.
 Your progress syncs when you reconnect. Downloads need permission from
-the server and a direct connection. Plex downloads also require your own Plex Pass.
+the server and a direct connection. You can download original files from
+your own Plex server without Plex Pass. For a shared Plex server, VideoFrameVR
+requires your own Plex Pass.
 
 Plex away from home needs Remote Access and a Plex Pass or Remote Watch
 Pass. The server owner's Plex Pass can cover shared viewers.

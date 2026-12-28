@@ -460,6 +460,7 @@ struct MovieTvServers::Impl {
     if (!fetch->take(reply)) return;
     if (auto* failure = std::get_if<MovieTvError>(&reply)) {
       error = *failure;
+      if (error->reason == Reason::PlaybackDenied) error->reason = Reason::DownloadDenied;
     } else {
       // As in the drive dialog, pass the requested row and its detail
       // together. Offline checks membership before keying the selected cut.

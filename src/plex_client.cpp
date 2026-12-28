@@ -261,12 +261,7 @@ MovieTvResult<Candidates> link(const std::string& device, const MovieTvClient::S
 // The server permits only its owner's own token on /myplex/account.
 // This works for a typed token without sending it to plex.tv. Keep the
 // same identity on a new token or address, without storing the email.
-struct Owner {
-  std::string user;
-  bool subscribed;
-};
-
-MovieTvResult<Owner> account(Requests& requests, Requests::Method method = Requests::Method::Get) {
+MovieTvResult<std::string> ownerId(Requests& requests, Requests::Method method = Requests::Method::Get) {
   auto reply = requests.read("/myplex/account", method);
   if (auto* error = std::get_if<Error>(&reply)) return *error;
   const auto& owner = member(std::get<json>(reply), "MyPlex");
@@ -275,23 +270,11 @@ MovieTvResult<Owner> account(Requests& requests, Requests::Method method = Reque
   // The server's own sign-in state is not a refusal of this user's grant.
   if (text(owner, "signInState") != "ok") return Error{Reason::InvalidReply};
   for (auto& c : name) c = g_ascii_tolower(c);
-  return Owner{plex::digest(name), flag(owner, "subscriptionActive")};
+  return plex::digest(name);
 }
 
 bool claimed(const json& info) {
   return flag(info, "claimed") || plex::id(info, "claimed") == "1";
-}
-
-// Shared downloads require the viewer's Plex Pass in addition to the library
-// permission. Never infer it from a streaming subscription or an owner's
-// features. The older free-account exception needs facts we don't have.
-bool viewerPass(const json& viewer) {
-  if (!fullViewer(viewer)) return false;
-  const auto& subscription = member(viewer, "subscription");
-  if (!flag(subscription, "active") || text(subscription, "status") != "Active") return false;
-  const auto& roles = server_json::array(viewer, "roles");
-  return std::all_of(roles.begin(), roles.end(), [](const auto& role) { return role.is_string(); }) &&
-         std::count(roles.begin(), roles.end(), "plexpass") == 1;
 }
 
 // A rejected cloud credential retires only that credential. A failed
@@ -315,7 +298,7 @@ std::optional<Error> sharedPermission(const MovieTvServer& server, const MovieTv
   if (auto* error = std::get_if<Error>(&user)) return cloudFailure(*error);
   const auto& viewer = std::get<json>(user);
   if (plex::viewerId(token, viewer) != grant.userId) return Error{Reason::WrongAccount};
-  if (!viewerPass(viewer) || !plex::permitsDownload(viewer)) return Error{Reason::PlaybackDenied};
+  if (!fullViewer(viewer) || !plex::permitsDownload(viewer)) return Error{Reason::PlaybackDenied};
 
   auto reply = cloud.read(kResources);
   if (auto* error = std::get_if<Error>(&reply)) return cloudFailure(*error);
@@ -563,12 +546,12 @@ class PlexClient final : public MovieTvClient {
     // The account endpoint is owner-only, even on a local connection.
     if (!server.shared) {
       const bool firstTyped = !server.typed.empty() && credentials.userId.empty();
-      auto user = account(requests, firstTyped ? Requests::Method::TypedOwner : Requests::Method::Get);
+      auto user = ownerId(requests, firstTyped ? Requests::Method::TypedOwner : Requests::Method::Get);
       if (auto* error = std::get_if<Error>(&user)) return *error;
-      const auto& owner = std::get<Owner>(user);
-      if (!credentials.userId.empty() && credentials.userId != owner.user) return Error{Reason::Refused};
-      credentials.userId = owner.user;
-      canDownload = owner.subscribed && origin.route != MovieTvRoute::Relay;
+      const auto& owner = std::get<std::string>(user);
+      if (!credentials.userId.empty() && credentials.userId != owner) return Error{Reason::Refused};
+      credentials.userId = owner;
+      canDownload = origin.route != MovieTvRoute::Relay;
     }
     server.machineId = text(info, "machineIdentifier");
     if (auto name = text(info, "friendlyName"); !name.empty()) server.name = std::move(name);
@@ -618,9 +601,9 @@ class PlexClient final : public MovieTvClient {
     auto anonymous = requests.fetch("/library/sections", Requests::Method::AnonymousSections);
     if (std::holds_alternative<Error>(anonymous)) return Error{Reason::DeleteDenied};
     requests.authorize(server.credentials.token);
-    auto owner = account(requests, check);
+    auto owner = ownerId(requests, check);
     if (auto* error = std::get_if<Error>(&owner)) return *error;
-    if (std::get<Owner>(owner).user != server.credentials.userId) return Error{Reason::DeleteDenied};
+    if (std::get<std::string>(owner) != server.credentials.userId) return Error{Reason::DeleteDenied};
     auto root = requests.read("/", check);
     if (auto* error = std::get_if<Error>(&root)) return *error;
     const auto& pms = member(std::get<json>(root), "MediaContainer");
@@ -723,11 +706,9 @@ class PlexClient final : public MovieTvClient {
     }
     requests.authorize(server.credentials.token);
     if (!server.shared) {
-      auto user = account(requests);
+      auto user = ownerId(requests);
       if (auto* error = std::get_if<Error>(&user)) return *error;
-      const auto& owner = std::get<Owner>(user);
-      if (owner.user != server.credentials.userId) return Error{Reason::Refused};
-      if (!owner.subscribed) return Error{Reason::PlaybackDenied};
+      if (std::get<std::string>(user) != server.credentials.userId) return Error{Reason::Refused};
     }
     auto sections = requests.read("/library/sections");
     if (auto* error = std::get_if<Error>(&sections)) return *error;

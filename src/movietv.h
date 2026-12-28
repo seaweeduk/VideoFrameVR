@@ -329,7 +329,7 @@ struct MovieTvError {
                       UseLink, NoServers, Expired, InvalidReply, SaveFailed, NoDirectPlay, NoVersions, NoDetails,
                       MultipleParts, PlaybackDenied, NoTranscode, VideoCopyFailed, OriginalRequired,
                       TrackUnavailable, ModeBlocked, RouteLimit, RouteUnsupported,
-                      DeleteDenied, DeleteChanged, DeleteUnknown, WrongAccount, AccessDenied };
+                      DeleteDenied, DeleteChanged, DeleteUnknown, WrongAccount, AccessDenied, DownloadDenied };
   Reason reason;
   std::string detail;  // required version or certificate host, never the response body
   bool connectFailed = false;  // setup could not establish a connection
