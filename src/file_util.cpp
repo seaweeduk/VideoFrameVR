@@ -85,6 +85,10 @@ bool isVideoFile(const fs::path& p) {
                                    ".mts", ".wmv", ".asf", ".flv", ".mpg", ".mpeg", ".3gp", ".ogv", ".iso"});
 }
 
+bool isTransportStream(const std::string& location) {
+  return hasExtension(location, {".ts", ".m2ts", ".mts", ".iso"});
+}
+
 bool isPartialDownload(const std::string& location) {
   if (!hasExtension(location, {".part", ".crdownload", ".opdownload"}) || isStream(location))
     return false;

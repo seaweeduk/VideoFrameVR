@@ -826,6 +826,9 @@ void VideoPlayer::loadMedia(const PlayerLoad& request, double leadIn) {
   if (bdmv::isDiscImage(path)) startOption += ",demuxer=";
   startOption += repeat_ && !request.part ? ",loop-file=inf" : ",loop-file=no";
   if (request.live) startOption += std::string(",network-timeout=") + kLiveNetworkTimeout;
+  // For exact seeks and starts. Those to a keyframe go where they are told.
+  else if (isTransportStream(path))
+    startOption += ",hr-seek-demuxer-offset=" + std::to_string(kTransportStreamLead);
   startOption += streamOptions(request, curlRequestSize_);
   loadFile(bdmv::isDiscImage(path) ? bdmv::mpvUrl(path)
            : localPartial          ? partial_stream::mpvUrl(path)

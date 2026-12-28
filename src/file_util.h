@@ -15,6 +15,13 @@
 std::string normalLocalPath(const std::string& path);
 std::string lowerCase(std::string s);
 bool isVideoFile(const std::filesystem::path& p);
+// Whether a video's name is one of a transport stream, or of a disc image,
+// whose clips are transport streams.
+bool isTransportStream(const std::string& location);
+// In these the demuxer goes to the keyframe after the time it is asked for.
+// It is asked for one this much earlier, in seconds: a little over what is
+// usual between two keyframes.
+constexpr double kTransportStreamLead = 1.25;
 bool isPhotoFile(const std::filesystem::path& p);
 bool isPhotoFile(const std::string& p);
 bool isSubtitleFile(const std::filesystem::path& p);

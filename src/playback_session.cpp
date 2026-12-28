@@ -42,6 +42,19 @@
 #include <filesystem>
 #include <utility>
 
+namespace {
+
+// The time to ask for so that a video resumes at the keyframe before `point`.
+double keyframeStart(const std::string& path, double point) {
+  if (!isTransportStream(path) || isStream(path)) return point;
+  // A title that plays both views goes back far enough by itself, which is
+  // only known once its image has been read.
+  const auto disc = bdmv::known(path);
+  return disc && bdmv::playsStereo(*disc) ? point : point - kTransportStreamLead;
+}
+
+}  // namespace
+
 PlaybackSession::PlaybackSession(VideoPlayer& player, Settings& settings, Library& library,
                                  VideoMemory& memory, Offline& offline,
                                  const std::unique_ptr<Stash>& stash, ScriptPlayer& scripts,
@@ -253,7 +266,7 @@ void PlaybackSession::open(const OpenRequest& request) {
       const VideoRecord r = awaitingRecord ? last : library.record(path);
       resumeAt = resumePoint(r.resumeSeconds, r.durationSeconds);
       if (resumeAt >= 0) {
-        load.start = resumeAt;
+        load.start = awaitingRecord ? keyframeStart(path, resumeAt) : resumeAt;
         load.fromKeyframe = awaitingRecord;  // as pollRecord()'s seek
       }
     }
@@ -872,7 +885,7 @@ void PlaybackSession::pollRecord(bool libraryChanged) {
   if (!settings.resume) return;
   // It goes to the keyframe before the point: an exact seek would decode
   // from there to the point first, seconds on the Frame at 8K.
-  const double from = std::max(0.0, resumeAt);
+  const double from = std::max(0.0, keyframeStart(running.currentFile, resumeAt));
   const bool paused = player.playback().paused && !player.playback().endReached;
   skip_.resuming();
   player.seekTo(from, false);
