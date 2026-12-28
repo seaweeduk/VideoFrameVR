@@ -68,7 +68,7 @@ class VideoPlayer {
   uint64_t retryToken() const { return postponed() || sleep_.deferred() ? 0 : file_.retryToken; }
   bool retryPending(uint64_t token) const;
   // Another source for the same video, keeping its place and pause.
-  void switchSource(const StreamSource& next, const std::string& preview);
+  void switchSource(const StreamSource& next, const StreamPreview& preview);
   struct Refresh {
     enum class Reason { Wake, AfterUnload, AfterFree, MissedSeek, Part };
     uint64_t token;
@@ -91,14 +91,18 @@ class VideoPlayer {
   const StreamSource& source() const { return file_.source; }
   bool renewable() const { return file_.renewable; }
   int backgroundBytes() const { return file_.backgroundBytes(); }
-  bool flatPreview() const { return !file_.preview.empty(); }
+  bool flatPreview() const { return !file_.preview.path.empty(); }
   // Without a separate preview, only read a known direct file, never a playlist.
   bool canCheckPicture() const {
     return !renewable() || flatPreview() || !source().sound.empty() || source().requestBytes > 0;
   }
+  // Whether a check of the picture may read the file now, beside playback.
+  bool checkMayRead() const {
+    return renewable() ? playback_.bufferedForPreview() : playback_.buffered(3);
+  }
   const std::string& checkPath(const std::string& file) const {
     if (!renewable()) return file;
-    return flatPreview() ? file_.preview : path();
+    return flatPreview() ? file_.preview.path : path();
   }
   const std::string& path() const { return file_.source.path; }
   void roomShown();
@@ -140,12 +144,18 @@ class VideoPlayer {
   // keyframe before the time, or exactly to it (decoding up to it).
   void seekBy(double seconds);
   void seekTo(double seconds, bool exact);
+  // At the end of the data, well before the video's: a partial download, or
+  // a link that lost its connection. There can be more by now.
+  bool endedEarly() const;
+  // Play after an end or an interruption, before the ordinary pause toggle.
+  bool canPlayAgain() const { return replay() != Replay::None; }
+  bool playAgain();
   // A live stream's (OpenRequest::live) place in its cache: where seeks may
   // go, where its newest part is and how far behind it the picture is. Off
   // for anything else.
   const LiveEdge& live() const { return live_; }
-  // A live stream to its newest part (LiveEdge::livePoint()), else opened
-  // again, which starts there. False if no live stream is open, or its
+  // A live stream to its newest part (LiveEdge::livePoint()), else, or once
+  // it ended or failed, opened again, which starts there. False if no live stream is open, or its
   // load is on its way (it joins at the newest part, or is postponed).
   bool goToLive();
   // One frame on or back, then paused. Back decodes again from the keyframe
@@ -441,6 +451,9 @@ class VideoPlayer {
   void failVideoResume(const char* reason);
   void closeVideoForSleep(bool snapshot);
   void seekAfterSleep();
+  enum class Replay { None, Start, Resume, Live };
+  Replay replay() const;
+  bool canGoToLive() const;
   // The live stream loaded again, which starts at its newest part.
   void reopenLive();
   void finishVideoResume();

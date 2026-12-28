@@ -141,6 +141,13 @@ class Stream {
   bool ready() {
     if (stopped()) return false;
     if (state_ == Unopened && !start(0)) {
+      long status = 0;
+      if (curl_) curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &status);
+      if (live() && status == 404) {  // off air: a stream with nothing in it
+        close();
+        state_ = End;
+        return true;
+      }
       close();
       if (health && !stopped()) health->failed = true;
     }

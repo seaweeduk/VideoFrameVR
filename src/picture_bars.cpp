@@ -57,8 +57,7 @@ void PictureBars::update(const Input& in) {
       break;
     case Stage::Waiting:
       // The format check goes first: the video may turn out not flat.
-      if (in.now >= checkAt && !in.formatPending &&
-          (!player.renewable() || player.playback().bufferedForPreview())) startCheck();
+      if (in.now >= checkAt && !in.formatPending && player.checkMayRead()) startCheck();
       break;
     case Stage::Checking:
     case Stage::NoAnswer:

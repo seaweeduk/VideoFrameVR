@@ -85,8 +85,8 @@ void Passthrough::settle(bool autoPassthroughOn, bool ready) {
     askLayerCheck(glfwGetTime() + 2.0);
 }
 
-void Passthrough::poll(bool autoPassthroughOn) {
-  if (dueCheck && glfwGetTime() >= dueCheck->at) {
+void Passthrough::poll(bool autoPassthroughOn, bool checkMayRead) {
+  if (dueCheck && checkMayRead && glfwGetTime() >= dueCheck->at) {
     const VideoCheck::Kind kind = dueCheck->kind;
     dueCheck.reset();
     videoCheck.start(currentFile, format, kind);

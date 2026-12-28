@@ -47,6 +47,7 @@ struct LibraryChange {
   int64_t playedAt = 0;
   bool resume = false;
   double resumeSeconds = -1;
+  int64_t resumeRecord = 0;  // ... of this record alone, 0 = whichever is found
   bool duration = false;
   double durationSeconds = -1;
   unsigned settingsParts = 0;  // VideoSettings::Part, set from settingsValue
@@ -81,7 +82,7 @@ struct LibraryChange {
 // memory once at startup; from then on every call here works on that copy
 // and returns at once. Writes go to the copy immediately and to the file
 // from a writer thread, which owns the SQLite connection. Whatever reads
-// files (a stat of an old path, a fingerprint) runs on a second thread;
+// files (a stat of an old path, a fingerprint) runs on other threads;
 // poll() takes its results. Main thread only.
 class Library {
   struct TrackIndex;
@@ -119,6 +120,9 @@ class Library {
   // A file path or stream location, also with changes still waiting for
   // its fingerprint.
   VideoRecord record(const std::string& location) const;
+  // While it is awaited(), the record the file at this path had last: most
+  // likely still its own, but its content can have changed.
+  VideoRecord lastRecord(const std::string& location) const;
   // The in-memory record of a keyed recording, even when it isn't open.
   VideoRecord keyedRecord(const VideoKey& key) const;
   // Whether the location has a record (a new file has none until its
@@ -217,7 +221,9 @@ class Library {
   void setRating(int64_t id, float rating);  // a video of the library, by its id
   // One more play, played at `when` (Unix seconds, 0 = now).
   void recordPlay(const std::string& location, int64_t when = 0);
-  void setResume(const std::string& location, double seconds);  // < 0 = none
+  // < 0 = none. `record`: kept only if the file turns out to have that one
+  // (0 = any).
+  void setResume(const std::string& location, double seconds, int64_t record = 0);
   void setDuration(const std::string& location, double seconds);
   // Only these parts (VideoSettings::Part) of `settings`; the video's other
   // settings stay as they are, also those a new file's record brings once

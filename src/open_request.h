@@ -6,6 +6,7 @@
 #include "video_format.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <algorithm>
 #include <memory>
@@ -42,11 +43,17 @@ struct StreamSource {
   bool vr() const { return format && format->projection != Projection::Flat; }
 };
 
+// A flat file for seek previews and picture checks, shared by all sizes.
+struct StreamPreview {
+  std::string path;
+  std::chrono::steady_clock::time_point from{};  // its site refuses it until then
+};
+
 // One source per size, largest first. A single unsized source can also
 // carry a sound file or request limit.
 struct StreamQualities {
   std::vector<StreamSource> sources;
-  std::string preview;  // flat file shared by all sizes
+  StreamPreview preview;
 
   bool anyVr() const {
     return std::any_of(sources.begin(), sources.end(), [](const StreamSource& s) { return s.vr(); });
@@ -105,7 +112,8 @@ struct PlayerLoad {
   std::shared_ptr<const TitleTimeline> timeline;
   uint16_t tunnelPort = 0;  // this input's loopback CONNECT listener, if needed
   bool renewable = false;
-  std::string preview;
+  StreamPreview preview;
+  bool fromKeyframe = false;  // start at the keyframe before `start`, not exactly there
 
   // Keep background reads small and within the site's limit. Zero uses
   // the usual reader for files and other streams.

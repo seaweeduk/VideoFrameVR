@@ -54,8 +54,9 @@ class Passthrough {
   // known (`ready`): passthrough for a video made for it, and the checks it
   // needs. `autoPassthroughOn`: the setting, where the room can show.
   void settle(bool autoPassthroughOn, bool ready);
-  // Each frame: a check that is due starts, and one that finished is kept.
-  void poll(bool autoPassthroughOn);
+  // Each frame: a check that is due starts once it may read the file
+  // (VideoPlayer::checkMayRead()), and one that finished is kept.
+  void poll(bool autoPassthroughOn, bool checkMayRead);
   // Passthrough switched by hand (it is already switched).
   void switchedByHand();
   // MaskProbe found the playing video's second layer.

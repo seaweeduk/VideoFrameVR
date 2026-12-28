@@ -219,6 +219,7 @@ class PlaybackSession {
   void stepRating(int halves);
   // The A-B loop a step on (MenuCommand::CycleLoop), and what it does said.
   void cycleLoop();
+  bool playAgain();
   void chooseStreamHeight(int lines);
   void switchStream(const StreamSource& next);
   void retryStream(RelayLink& relay);
@@ -286,12 +287,14 @@ class PlaybackSession {
   // apply when it is (they are newer than any videos.conf has).
   bool awaitingRecord = false;
   int64_t openingRecord = 0;
-  // This open's resume, when the record that says where comes after it:
-  // waited for, then due at resumeAt once the video opens (videoOpened),
-  // unless the user seeked or it played on meanwhile.
+  // This open's resume, when the record that says where comes after it: it
+  // starts at resumeAt, a guess by the path's last record (openingRecord).
+  // Should it be another video, a seek to its own place (resumeAt again) is
+  // due once it opens (videoOpened), unless the user seeked meanwhile or it
+  // played on from the beginning.
   enum class ResumeWait { None, AwaitingRecord, Due };
   ResumeWait resumeWait = ResumeWait::None;
-  double resumeAt = 0;
+  double resumeAt = -1;  // -1: from the beginning
   double videoOpenedAt = 0;
   std::future<std::string> nextPhoto;
   // Looking up an adjacent file or episode: for

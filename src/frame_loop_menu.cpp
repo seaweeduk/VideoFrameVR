@@ -128,6 +128,7 @@ void FrameLoop::updateMenu(const ControllerState& input, const HandState& hand,
   view.crashedLastRun = previousRunCrashed() && view.diagnostics != DiagnosticsExport::State::Saved &&
                         view.diagnostics != DiagnosticsExport::State::Sent;
   view.playback = player.playback();
+  if (player.canPlayAgain()) view.playback.paused = true;
   const bool sized = player.sized();
   view.decoder = sized ? player.counts().decoder : "";
   view.hwPixelFormat = sized ? player.counts().hwPixelFormat : "";

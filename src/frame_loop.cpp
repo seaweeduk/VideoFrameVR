@@ -234,7 +234,7 @@ bool FrameLoop::poll() {
   offline.watchStash(stash && stash->catalog() &&
                      (stash->catalog()->stats().streamed > 0 || !offline.downServers().empty()));
   for (const Offline::Download& d : downloaded) library.addCopy(d.path, d.oshash, d.size, d.mtime);
-  passthrough.poll(autoPassthroughOn);
+  passthrough.poll(autoPassthroughOn, player.checkMayRead());
 
   subtitles.update(running.format, shownPart);  // the last iteration's: choosePicture is to come
   running.applyPassthroughToggle(passthroughAvailable, passthrough);

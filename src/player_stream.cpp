@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "video_player.h"
+#include "range_fingerprint.h"
 
 #include <mpv/client.h>
 
@@ -144,6 +145,7 @@ uint64_t VideoPlayer::reopen(double start, bool afterFree) {
     PlayerLoad again = file_;
     again.retryToken = token;
     if (!again.live) again.start = start;
+    again.fromKeyframe = false;
     if (!failed()) again.paused = playback_.paused;
     reload(again);
   }
@@ -152,6 +154,11 @@ uint64_t VideoPlayer::reopen(double start, bool afterFree) {
 
 void VideoPlayer::observePosition(double local) {
   if (!sleep_.awake() || demand_ || landing_ || (providerInput() && (!current_ || failed()))) return;
+  // mpv puts a link's seek that got no data at the end. Its place is still
+  // where it was going (endedEarly()).
+  if (isHttpLink(file_.source.path) && !providerInput() && !live_.on() && playback_.duration > 0 &&
+      local >= playback_.duration && seeks_.destination(lastPosition_) + 30 < local)
+    return;
   playback_.position = titleTime(local);
   if (Loaded* file = loaded()) file->positionKnown = current_;
   if (current_) {

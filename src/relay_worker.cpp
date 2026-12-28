@@ -541,7 +541,8 @@ class Request {
     ended_.reset();
   }
   void ask(const Target& target, const std::string& url, const std::string& token, long timeoutMs, size_t most,
-           const std::string& etag = {}, const std::string* post = nullptr, bool sponsorBlock = false) {
+           const std::string& etag = {}, const std::string* post = nullptr,
+           const std::vector<const char*>& wishes = {}) {
     cancel();
     easy_ = curl_easy_init();
     if (!easy_) return;
@@ -554,7 +555,7 @@ class Request {
     most_ = most;
     headers_ = curl_slist_append(nullptr, ("Authorization: Bearer " + token).c_str());
     headers_ = curl_slist_append(headers_, "Accept: application/json");
-    if (sponsorBlock) headers_ = curl_slist_append(headers_, "X-VideoFrameVR-SponsorBlock: 1");
+    for (const char* wish : wishes) headers_ = curl_slist_append(headers_, wish);
     if (!etag.empty()) headers_ = curl_slist_append(headers_, ("If-None-Match: " + etag).c_str());
     if (post) {
       headers_ = curl_slist_append(headers_, "Content-Type: application/json");
@@ -661,7 +662,9 @@ class Details {
   void cancel() { get_.cancel(); }
   void ask(const Target& target, const std::string& url, const std::string& token, std::string request, std::optional<uint64_t> press,
            bool sponsorBlock) {
-    get_.ask(target, url, token, kDetailsTimeoutMs, kMaxDetails, {}, nullptr, sponsorBlock);
+    std::vector<const char*> wishes{"X-VideoFrameVR-Late-Preview: 1"};
+    if (sponsorBlock) wishes.push_back("X-VideoFrameVR-SponsorBlock: 1");
+    get_.ask(target, url, token, kDetailsTimeoutMs, kMaxDetails, {}, nullptr, wishes);
     sponsorBlock_ = sponsorBlock;
     request_ = std::move(request);
     press_ = press;

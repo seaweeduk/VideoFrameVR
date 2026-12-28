@@ -606,7 +606,7 @@ void VideoPlayer::reload(const PlayerLoad& request) {
   tracks_.changes = std::move(changes);
 }
 
-void VideoPlayer::switchSource(const StreamSource& next, const std::string& preview) {
+void VideoPlayer::switchSource(const StreamSource& next, const StreamPreview& preview) {
   PlayerLoad again = file_;
   if (again.renewable) again.preview = preview;
   again.retryToken = 0;
@@ -763,6 +763,7 @@ void VideoPlayer::loadMedia(const PlayerLoad& request, double leadIn) {
   const bool paused = request.paused || (wasAsleep && sleep_.paused());
   if (!subtitleAdds_.empty()) forgetLastFile();
   playback_.endReached = false;
+  playback_.previewFrom = request.preview.from;
   if (providerInput()) {
     playback_.duration = request.titleDuration;
     playback_.position = playback_.bufferedUntil = 0;
@@ -815,6 +816,7 @@ void VideoPlayer::loadMedia(const PlayerLoad& request, double leadIn) {
   // would be its oldest.
   std::string startOption;
   if (request.start) startOption = "start=" + std::to_string(*request.start - inputBegin()) + ",";
+  if (request.fromKeyframe) startOption += "hr-seek=no,";
   startOption += "vid=auto,ab-loop-a=no,ab-loop-b=no,pause=";
   startOption += leadIn_ || paused ? "yes" : "no";
   if (!request.tracks) startOption += off ? ",aid=auto,sid=no" : ",aid=auto,sid=auto";
@@ -871,7 +873,6 @@ void VideoPlayer::forgetLastFile() {
   PlaybackState& p = playback_;
   p.position = p.duration = p.bufferedUntil = p.fps = 0;
   p.audioChannels = 0;
-  updateDisplaySync();
   p.media = {};
   p.endReached = false;
   p.tracks.clear();
@@ -879,6 +880,7 @@ void VideoPlayer::forgetLastFile() {
   p.videoCodec.clear();
   p.pixelFormat.clear();
   p.audioCodec.clear();
+  updateDisplaySync();
   subtitleSelected_ = pictureSubtitle_ = false;
   updateSubtitleVisibility();
   mpvChapters_.clear();
@@ -1616,16 +1618,49 @@ bool VideoPlayer::cycleLoop() {
   return true;
 }
 
-bool VideoPlayer::goToLive() {
+bool VideoPlayer::canGoToLive() const {
   // A load on its way goes to the newest part by itself: another would
   // only start it over (and a postponed one may be another stream's).
-  if (!live_.on() || path().empty() || lastFileOnly() || live_.joining()) return false;
+  return live_.on() && !path().empty() && !lastFileOnly() &&
+         (!live_.joining() || playback_.endReached || failed());
+}
+
+bool VideoPlayer::goToLive() {
+  if (!canGoToLive()) return false;
+  const bool over = playback_.endReached || failed();
   // Already there: nothing to seek.
-  if (const std::optional<double> point = live_.livePoint(); point && sleep_.awake()) {
+  if (const std::optional<double> point = live_.livePoint(); point && sleep_.awake() && !over) {
     if (*point > playback_.position) seekTo(*point, false);
     return true;
   }
   reopenLive();
+  return true;
+}
+
+VideoPlayer::Replay VideoPlayer::replay() const {
+  if (!playback_.endReached && !failed()) return Replay::None;
+  if (live_.on()) return canGoToLive() ? Replay::Live : Replay::None;
+  if (seeking()) return Replay::None;
+  // Trying while the server is still away fails with an ordinary error.
+  if (failure_ == Failure::Unreachable || failure_ == Failure::Error || endedEarly()) return Replay::Resume;
+  return playback_.endReached ? Replay::Start : Replay::None;
+}
+
+bool VideoPlayer::playAgain() {
+  switch (replay()) {
+    case Replay::None: return false;
+    case Replay::Live: reopenLive(); break;
+    case Replay::Start: seekTo(0, true); break;
+    case Replay::Resume:
+      if (edge_.partial()) {
+        seekTo(playback_.position, true);
+      } else {
+        // A reader that gave up may never ask its server again.
+        file_.paused = playback_.paused = false;
+        reopen(restartPosition());
+      }
+      break;
+  }
   return true;
 }
 
@@ -1678,6 +1713,11 @@ void VideoPlayer::requestSeek(const SeekQueue::SeekRequest& request) {
   if (resume) setPaused(false);
 }
 
+bool VideoPlayer::endedEarly() const {
+  return playback_.endReached && (edge_.partial() || isHttpLink(file_.source.path)) &&
+         playback_.position + 30 < playback_.duration;
+}
+
 void VideoPlayer::sendSeek() {
   // A lead-in can hide the first decoded frame while a seek lands. Bound
   // live seeks to the cache except when restoring from a seekable source
@@ -1685,7 +1725,7 @@ void VideoPlayer::sendSeek() {
   const auto within = [this](double to) { return live_.clamp(to, playback_.position); };
   if (demand_ || failed()) return;
   if (!seeks_.send(firstFrame_ == FirstFrame::Shown && loaded(), playback_.position, playback_.duration,
-                   edge_.dropBeforeSeek(playback_.endReached),
+                   edge_.dropBeforeSeek(playback_.endReached) || endedEarly(),
                    live_.on() && !sleep_.waking() ? SeekQueue::Bounds(within) : SeekQueue::Bounds(),
                    inputBegin(), readerRetries())) {
     if (landing_ && landing_->stage == Landing::Stage::Seeking && !seeks_.busy()) missedLanding();
@@ -2223,7 +2263,7 @@ void VideoPlayer::onPropertyChange(const mpv_event* ev) {
   else if (!lastFileOnly() || name == "pause" || name == "volume" || name == "mute" ||
            name == "video-params/gamma")
     onPropertyValue(name, prop);
-  if (name == "container-fps" || name == "audio-params/channel-count") updateDisplaySync();
+  if (name == "container-fps" || name == "audio-codec-name") updateDisplaySync();
 }
 
 void VideoPlayer::onCountedProperty(const std::string& name, const mpv_event_property* prop) {
@@ -2787,10 +2827,12 @@ void VideoPlayer::updateDisplaySync() {
   // pictures fit whole refreshes, let mpv count them and resample the audio.
   // Without audio mpv can't correct for missed refreshes. Keep normal
   // timing for those files, sparse video and rates without a spare refresh.
+  // The codec tells that there is audio: mpv doesn't repeat audio-params when
+  // the next file or track has the same format.
   const double fps = playback_.fps;
   const double ticks = fps >= 20 && pipelineDelay_ > 0 ? 1 / (fps * pipelineDelay_) : 0;
   const double nearest = std::round(ticks);
-  const bool match = playback_.audioChannels > 0 && nearest >= 2 &&
+  const bool match = !playback_.audioCodec.empty() && nearest >= 2 &&
                      std::abs(ticks - nearest) <= nearest * kMaxVideoChangePercent / 100;
   if (match == displaySync_) return;
   displaySync_ = match;
