@@ -1090,6 +1090,7 @@ Strings brazilianPortugueseStrings(const Strings& english) {
   s.offline.failedIncompatible = "Não é possível reproduzir offline";
   s.offline.failedSubtitles = "Não foi possível salvar as legendas";
   s.offline.failedNoRoom = "Sem espaço suficiente na unidade";
+  s.offline.tooLarge = "Esta unidade não aceita arquivos com mais de 4 GB";
   s.offline.missing = "Não está na unidade agora";
   s.offline.shortStates[0] = "Na fila";
   s.offline.shortStates[1] = "Aguardando";

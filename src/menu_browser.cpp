@@ -391,7 +391,15 @@ Menu::Impl::ListItem Menu::Impl::fileItem(const std::string& label, const std::s
       played_.list.clear();
       played_.folder = parentFolder(path);
       keepFolderOrder();
-      return openVideo(path);
+      if (!isPartialDownload(path) || remote::isRemote(path)) return openVideo(path);
+      // The browser may have finished or cancelled it since the folder was read.
+      files_.download.start([path] {
+        std::error_code ec;
+        if (fs::exists(path, ec)) return path;
+        const std::string finished = fs::path(path).replace_extension().string();
+        return fs::exists(finished, ec) ? finished : std::string();
+      });
+      return MenuCommand{};
     }
     MenuCommand c;
     c.path = path;

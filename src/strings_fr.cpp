@@ -1090,6 +1090,7 @@ Strings frenchStrings(const Strings& english) {
   s.offline.failedIncompatible = "Lecture hors ligne impossible ici";
   s.offline.failedSubtitles = "Sous-titres non enregistrés";
   s.offline.failedNoRoom = "Pas assez de place sur le support";
+  s.offline.tooLarge = "Ce support n'accepte pas les fichiers de plus de 4 Go";
   s.offline.missing = "Pas sur le support pour l'instant";
   s.offline.shortStates[0] = "En file";
   s.offline.shortStates[1] = "En attente";

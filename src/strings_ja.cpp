@@ -1090,6 +1090,7 @@ Strings japaneseStrings(const Strings& english) {
   s.offline.failedIncompatible = "この端末ではオフライン再生できません";
   s.offline.failedSubtitles = "字幕を保存できませんでした";
   s.offline.failedNoRoom = "ドライブの空き容量が足りません";
+  s.offline.tooLarge = "このドライブには 4 GB を超えるファイルを保存できません";
   s.offline.missing = "ドライブにありません";
   s.offline.shortStates[0] = "順番待ち";
   s.offline.shortStates[1] = "待機中";
@@ -1104,7 +1105,7 @@ Strings japaneseStrings(const Strings& english) {
   s.offline.tipRemove = "このデバイスから削除…";
   s.offline.saveToTitle = "ダウンロードの保存先";
   s.offline.saveToHint = "最初の1回だけ確認します。あとで設定またはオフライン画面で変更できます。";
-  s.offline.noRoomTitle = "%s の容量が足りません";
+  s.offline.noRoomTitle = "%s に保存できません";
   s.offline.needs = "%s 必要ですが、空きは %s です。";
   s.offline.noRoomHint = "オフライン画面でダウンロードを削除して空きを作るか、%s に保存してください。";
   s.offline.noRoomHintOnly = "オフライン画面でダウンロードを削除して空きを作ってください。";

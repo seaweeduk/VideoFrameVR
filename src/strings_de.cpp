@@ -1090,6 +1090,7 @@ Strings germanStrings(const Strings& english) {
   s.offline.failedIncompatible = "Datei offline nicht abspielbar";
   s.offline.failedSubtitles = "Untertitel nicht gespeichert";
   s.offline.failedNoRoom = "Nicht genug Platz auf dem Laufwerk";
+  s.offline.tooLarge = "Dieses Laufwerk kann keine Dateien über 4 GB speichern";
   s.offline.missing = "Gerade nicht auf dem Laufwerk";
   s.offline.shortStates[0] = "Eingereiht";
   s.offline.shortStates[1] = "Wartet";

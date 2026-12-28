@@ -118,7 +118,7 @@ void PlaybackSession::videoChanged() {
 void PlaybackSession::startShuffle() {
   shuffleSeed = (static_cast<uint64_t>(seedSource()) << 32 | seedSource()) | 1;
   playStart = request_.path;
-  playStartFile = running.currentFile;
+  playStartFile = folderFile();
   movieOrder = request_.movie ? request_.movie->occurrence : MovieTvOrder{};
   if (afterVideo() == AfterVideo::Shuffle) movieOrder.seed = shuffleSeed;
 }
@@ -481,6 +481,12 @@ bool PlaybackSession::NeighborLookup::take(MovieTvPlayback::Neighbor& result) {
   return true;
 }
 
+std::string PlaybackSession::folderFile() const {
+  // A title from Offline plays under its server's name for it.
+  if (stream_ && request_.movie && request_.movie->about->offlineOnly) return stream_->load().source.path;
+  return running.currentFile;
+}
+
 void PlaybackSession::step(int step, bool atEnd) {
   using For = NeighborLookup::For;
   if (stream_) stream_->leave(player);
@@ -501,7 +507,8 @@ void PlaybackSession::step(int step, bool atEnd) {
     neighbor = NeighborLookup{atEnd ? For::End : For::Step, std::move(lookup), steps, player.counts().restarts, showAt};
     return;
   }
-  if (isLink(running.currentFile)) {
+  const std::string file = folderFile();
+  if (isLink(file)) {
     say(strings().jobs.notForStreams);
     return;
   }
@@ -511,7 +518,7 @@ void PlaybackSession::step(int step, bool atEnd) {
   if (!menu.listNeighbor(request_.path, step, next,
                          {shuffle ? shuffleSeed : 0, playStart, atEnd, settings.showHiddenItems})) {
     neighbor = NeighborLookup{atEnd ? For::End : For::Step,
-                              mediaNeighbor(running.currentFile, steps, false,
+                              mediaNeighbor(file, steps, false,
                                             {shuffle ? shuffleSeed : 0, playStartFile, atEnd, settings.showHiddenItems}),
                               steps, player.counts().restarts, showAt};
     return;
@@ -921,8 +928,16 @@ void PlaybackSession::pollNeighbor() {
   if (!neighbor->take(result)) return;
   const auto why = neighbor->why;
   const int step = neighbor->step;
+  auto* next = std::get_if<std::optional<OpenRequest>>(&result);
+  if (next && *next && !(*next)->movie) {
+    // A downloaded title opens with its own place, tracks and settings.
+    if (const auto* copy = offline.movieAt((*next)->path)) {
+      neighbor->found = movieTv.openCopy(copy->play());
+      return;
+    }
+  }
   neighbor.reset();
-  if (auto* next = std::get_if<std::optional<OpenRequest>>(&result); next && *next) {
+  if (next && *next) {
     open(**next, why != For::Slideshow);
   } else {
     if (auto* error = std::get_if<MovieTvError>(&result))
@@ -980,7 +995,7 @@ void PlaybackSession::poll(bool locked) {
     const AfterVideo after = afterVideo();
     // Not at the end of a partial download's data: the rest may still come.
     if (atEnd && !movieTv.opening() && !neighbor && (after == AfterVideo::Next || after == AfterVideo::Shuffle) &&
-        (!isLink(running.currentFile) || (request_.movie && request_.movie->neighbor)) &&
+        (!isLink(folderFile()) || (request_.movie && request_.movie->neighbor)) &&
         !isPartialDownload(running.currentFile))
       step(1, true);
     else

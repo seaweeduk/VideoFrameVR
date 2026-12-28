@@ -228,12 +228,9 @@ bool FrameLoop::poll() {
   libraryIndex.setVideoOpen(status.video);
   // ... and so does looking for Stash's folders.
   if (stash) stash->setVideoOpen(status.video);
-  // Downloads and new thumbnails wait while a video plays.
-  const bool videoPlaying = status.video && !status.paused;
-  // A paused seek needs bandwidth until its picture arrives. A sleeping
-  // player can hold a seek until wake without reading anything.
-  offline.setPlaying(videoPlaying || (status.video && status.seeking && !player.asleep()));
-  thumbnailer.setPlaying(videoPlaying);
+  // Opening and seeking need bandwidth even when paused, unless asleep.
+  offline.setPlaying(status.playing || (status.video && (status.loading || status.seeking) && !player.asleep()));
+  thumbnailer.setPlaying(status.video && !status.paused);
   std::vector<Offline::Download> downloaded;
   offline.poll(downloaded);
   // Stash is asked whether it answers while a scene may play from its stream.

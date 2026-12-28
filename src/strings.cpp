@@ -1119,6 +1119,7 @@ constexpr Strings englishStrings() {
   s.offline.failedIncompatible = "Can't play this file offline";
   s.offline.failedSubtitles = "Couldn't save subtitles";
   s.offline.failedNoRoom = "Not enough room on the drive";
+  s.offline.tooLarge = "This drive can't hold files over 4 GB";
   s.offline.missing = "Not on the drive now";
   s.offline.shortStates[0] = "Queued";
   s.offline.shortStates[1] = "Waiting";

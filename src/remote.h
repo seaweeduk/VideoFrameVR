@@ -129,8 +129,8 @@ class File {
 };
 
 // A file read from `offset` to its end (an offline download): two 1 MiB
-// blocks in flight, as playback's, but only while no video plays from the
-// server. Reconnects as playback does.
+// blocks in flight, as playback's, but only while playback has none on the
+// way from the server. Reconnects as playback does.
 class Reader {
  public:
   static std::unique_ptr<Reader> open(const std::string& locator, uint64_t offset, Status& status);

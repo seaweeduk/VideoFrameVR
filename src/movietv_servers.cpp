@@ -1163,6 +1163,19 @@ void MovieTvServers::set(const StreamSetting& setting) {
 
 std::optional<MovieTvError> MovieTvServers::takeError() { return std::exchange(impl_->error, {}); }
 
+std::unique_ptr<MovieTvJob<MovieTvPlayback::Neighbor>> MovieTvServers::openCopy(const MovieTvPlay& play) {
+  return std::make_unique<MovieTvJob<MovieTvPlayback::Neighbor>>(
+      [account = impl_->account(play.server), play](const auto& cancel) -> MovieTvPlayback::Neighbor {
+        auto opened = MovieTvAccess::local(account, play, cancel);
+        if (auto* error = std::get_if<MovieTvError>(&opened)) return *error;
+        auto request = std::get<OpenRequest>(std::move(opened));
+        auto playback = std::make_shared<MovieTvPlayback>(*request.movie);
+        playback->neighbor = {};
+        request.movie = std::move(playback);
+        return request;
+      });
+}
+
 std::optional<MovieTvResult<OpenRequest>> MovieTvServers::takeOpen(bool blocked) {
   auto& opening = impl_->opening;
   if (blocked) impl_->finishOpen();

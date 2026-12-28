@@ -74,6 +74,7 @@ bool queued(const Offline& offline, const Offline::Download& d) {
 const char* failedText(const OfflineStrings& t, Offline::Failure why) {
   switch (why) {
     case Offline::Failure::NoRoom: return t.failedNoRoom;
+    case Offline::Failure::TooLarge: return t.tooLarge;
     case Offline::Failure::Denied: return t.failedDenied;
     case Offline::Failure::Incompatible: return t.failedIncompatible;
     case Offline::Failure::TrackUnavailable: return t.failedSubtitles;
@@ -239,6 +240,10 @@ uint64_t roomOn(const Offline& offline, const Offline::Drive& d) {
   return d.free > taken ? d.free - taken : 0;
 }
 
+bool fits(const Offline& offline, const Offline::Drive& d, uint64_t size) {
+  return size <= d.largestFile && size <= roomOn(offline, d);
+}
+
 }  // namespace
 
 // The download button: the first time with a card or USB drive in, the
@@ -273,11 +278,11 @@ MenuCommand Menu::Impl::downloadTo(std::string root) {
   auto& ask = downloads_.ask;
   const Offline::Drive* drive = offline_->drive(root);
   if (!ask.enqueue) return {};
-  if (drive && ask.size > roomOn(*offline_, *drive)) {
+  if (drive && !fits(*offline_, *drive, ask.size)) {
     ask.root = root;
     ask.other.clear();
     for (const Offline::Drive& d : offline_->drives())  // internal storage first
-      if (d.root != root && ask.size <= roomOn(*offline_, d)) {
+      if (d.root != root && fits(*offline_, d, ask.size)) {
         ask.other = d.root;
         break;
       }
@@ -1019,13 +1024,17 @@ void Menu::Impl::layoutOfflineDialog(DialogLayout& dialog) {
     const std::string driveText = drive ? driveName(*drive, false) : baseName(downloads_.ask.root);
     dialog.title(printed(t.noRoomTitle, driveText.c_str()));
     dialog.line(name, Ink::Strong, 2);
-    const uint64_t room = drive ? roomOn(*offline_, *drive) : 0;
-    dialog.line(printed(t.needs, sizeText(downloads_.ask.size).c_str(), room ? sizeText(room).c_str() : "0"),
-                Ink::Warn);
-    dialog.line(downloads_.ask.other.empty()
-                    ? std::string(t.noRoomHintOnly)
-                    : printed(t.noRoomHint, driveName(downloads_.ask.other, false).c_str()),
-                Ink::Dim, 2);
+    if (drive && downloads_.ask.size > drive->largestFile) {
+      dialog.line(t.tooLarge, Ink::Warn);
+    } else {
+      const uint64_t room = drive ? roomOn(*offline_, *drive) : 0;
+      dialog.line(printed(t.needs, sizeText(downloads_.ask.size).c_str(), room ? sizeText(room).c_str() : "0"),
+                  Ink::Warn);
+      dialog.line(downloads_.ask.other.empty()
+                      ? std::string(t.noRoomHintOnly)
+                      : printed(t.noRoomHint, driveName(downloads_.ask.other, false).c_str()),
+                  Ink::Dim, 2);
+    }
     const Offline::Drive* other = downloads_.ask.other.empty() ? nullptr : offline_->drive(downloads_.ask.other);
     if (!other) return;
     dialog.button(textButton(printed(t.instead, driveName(*other, false).c_str(),

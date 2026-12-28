@@ -547,12 +547,14 @@ void Menu::Impl::refreshPlaces() {
 }
 
 void Menu::Impl::pinsChanged() {
-  std::vector<std::string> pins;
-  for (const Places::Place& place : navigation_.places.places())
-    if (place.pinned) pins.push_back(place.path);
-  if (!index_ || pins == indexPins_) return;
-  indexPins_ = pins;
-  index_->setPins(pins);
+  std::vector<std::string> pins, absent;
+  for (const Places::Place& place : navigation_.places.places()) {
+    if (!place.pinned) continue;
+    pins.push_back(place.path);
+    if (!place.available) absent.push_back(place.path);
+  }
+  if (index_ && index_->setPins(pins, absent) && page_ == Page::Library && placeLibraryItems())
+    sortLibrary();
 }
 
 void Menu::Impl::drivesChanged(const std::vector<std::string>& removed) {

@@ -1090,6 +1090,7 @@ Strings simplifiedChineseStrings(const Strings& english) {
   s.offline.failedIncompatible = "此设备无法离线播放此文件";
   s.offline.failedSubtitles = "字幕保存失败";
   s.offline.failedNoRoom = "驱动器空间不足";
+  s.offline.tooLarge = "此驱动器无法存储超过 4 GB 的文件";
   s.offline.missing = "当前不在驱动器上";
   s.offline.shortStates[0] = "排队中";
   s.offline.shortStates[1] = "等待中";

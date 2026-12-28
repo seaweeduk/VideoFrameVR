@@ -11,10 +11,11 @@
 #include "platform.h"
 #include "stash.h"
 
-#include <filesystem>
 #include <unordered_set>
 
-namespace fs = std::filesystem;
+namespace {
+std::string fileName(const std::string& path) { return path.substr(path.rfind('/') + 1); }
+}  // namespace
 
 // Pinned: every video in the pinned folders and their subfolders,
 // played or not, with the same list and gallery, live search and sorting as
@@ -30,9 +31,11 @@ bool Menu::Impl::noPins() const {
 }
 
 void Menu::Impl::showLibrary() {
+  refreshPlaces();  // a pinned folder can be there again, or gone
   loadLibrary();
   showPage(Page::Library);
-  scrollToPlace(libraryPage_.place, libraryPaths(), gallery_ ? kGalleryColumns : 1);
+  if (!libraryPage_.place.path.empty())
+    scrollToPlace(libraryPage_.place, libraryPaths(), gallery_ ? kGalleryColumns : 1);
 }
 
 std::vector<std::string> Menu::Impl::libraryPaths() {
@@ -45,15 +48,14 @@ Menu::Impl::LibraryItem Menu::Impl::libraryItem(const std::string& path, const L
   LibraryItem item;
   item.path = path;
   item.entry.directory = false;
-  item.entry.hidden = dotName(fs::path(path).filename().string());
+  item.entry.hidden = dotName(fileName(path));
   item.entry.size = file.size;
   item.entry.modified = file.mtime;
   item.addedAt = file.addedAt;
   if (library_) {
     item.record = library_->record(path);
-    item.id = item.record.id;
     // A video the library had before the index found it keeps its date.
-    const int64_t added = item.id ? library_->addedAt(item.id) : 0;
+    const int64_t added = item.record.id ? library_->addedAt(item.record.id) : 0;
     if (added > 0 && added <= file.foundAt) item.addedAt = added;
   }
   return item;
@@ -66,8 +68,10 @@ const std::shared_ptr<const StashCatalog>& Menu::Impl::stashCatalog() const {
 
 void Menu::Impl::loadLibrary() {
   libraryPage_.items.clear();
-  if (index_)
+  if (index_) {
+    libraryPage_.items.reserve(index_->files().size());
     for (const auto& [path, file] : index_->files()) libraryPage_.items.push_back(libraryItem(path, file));
+  }
   if (library_) libraryPage_.generation = library_->generation();
   placeLibraryItems();
   sortLibrary();
@@ -83,7 +87,7 @@ void Menu::Impl::libraryFilesChanged(const std::vector<std::string>& changed,
     std::vector<FolderListing::Entry> entries;
     for (const std::string& path : changed) {
       const LibraryIndex::File& f = index_->files().at(path);
-      entries.push_back({fs::path(path).filename().string(), path, false, f.mtime, f.size});
+      entries.push_back({fileName(path), path, false, f.mtime, f.size});
     }
     services_.lookUp(entries);
   }
@@ -143,13 +147,14 @@ void Menu::Impl::libraryFilesChanged(const std::vector<std::string>& changed,
 }
 
 // Ratings and plays changed: shown at once, in the same order (as in a folder).
-// By id: a path listed may since have become another video's, or none.
+// A file replaced at its path gets its own once it is known, the last one until then.
 void Menu::Impl::refreshLibraryRecords() {
   libraryPage_.generation = library_->generation();
   libraryPage_.listStale = true;
   for (LibraryItem& item : libraryPage_.items) {
-    item.record = item.id ? library_->video(item.id) : library_->record(item.path);
-    item.id = item.record.id;
+    const int64_t id = item.record.id;
+    item.record = library_->record(item.path);
+    if (id && !item.record.id) item.record = library_->video(id);
   }
 }
 
@@ -158,12 +163,12 @@ bool Menu::Impl::placeLibraryItems() {
   libraryPage_.listStale = true;
   bool changed = false;
   for (LibraryItem& item : libraryPage_.items) {
-    std::string shown = item.path;
+    std::string shown = index_->unavailable(item.path) ? "" : item.path;
     if (offline_ && offline_->serverDown(shown)) shown = offline_->copyOf(shown, oshashFor(shown));
     if (shown == item.entry.path) continue;
     item.entry.path = shown;
-    item.entry.name = shown.empty() ? "" : fs::path(shown).filename().string();
-    item.nameKey = libraryNameKey(item.name());
+    item.entry.name = fileName(shown);
+    item.nameKey.reset();
     changed = true;
   }
   return changed;
@@ -172,7 +177,7 @@ bool Menu::Impl::placeLibraryItems() {
 // In libraryPage_.sort: by name, or by the field with what has none of it last;
 // ties by name. The name is the one shown: Stash's title, if it replaces
 // the file's.
-bool Menu::Impl::libraryBefore(const LibraryItem& a, const LibraryItem& b) const {
+bool Menu::Impl::libraryBefore(const LibraryItem& a, const LibraryItem& b) {
   const int field = fieldOf(libraryPage_.sort);
   const bool down = libraryPage_.sort == kFieldOrders[field].down;
   if (field != kByName) {
@@ -183,22 +188,25 @@ bool Menu::Impl::libraryBefore(const LibraryItem& a, const LibraryItem& b) const
     const double ka = key(a), kb = key(b);
     if ((ka > 0) != (kb > 0)) return ka > 0;
     if (ka != kb) return down ? ka > kb : ka < kb;
-    return *a.nameKey < *b.nameKey;
+    return libraryNameKey(a) < libraryNameKey(b);
   }
-  return down ? *b.nameKey < *a.nameKey : *a.nameKey < *b.nameKey;
+  return down ? libraryNameKey(b) < libraryNameKey(a) : libraryNameKey(a) < libraryNameKey(b);
 }
 
 void Menu::Impl::nameLibraryItem(LibraryItem& item) {
   std::string title = stashCovers_ ? stashCovers_->title(item.entry.path) : std::string();
-  if (title == item.title && item.nameKey) return;
+  if (title == item.title) return;
   item.title = std::move(title);
-  item.nameKey = libraryNameKey(item.name());
+  item.nameKey.reset();
 }
 
-const std::shared_ptr<const std::string>& Menu::Impl::libraryNameKey(const std::string& name) {
+const std::string& Menu::Impl::libraryNameKey(const LibraryItem& item) {
+  if (item.nameKey) return *item.nameKey;
+  const std::string& name = item.name();
   auto [it, added] = libraryPage_.nameKeys.try_emplace(name);
   if (added) it->second = std::make_shared<const std::string>(fileNameSortKey(foldFileName(name)));
-  return it->second;
+  item.nameKey = it->second;
+  return *item.nameKey;
 }
 
 void Menu::Impl::trimLibraryNameKeys() {
@@ -238,17 +246,44 @@ const std::vector<Menu::Impl::ListItem>& Menu::Impl::libraryListItems() {
   libraryPage_.listPlaying = view_.currentFile;
   std::vector<ListItem>& items = libraryPage_.list;
   items.clear();
+  auto& matches = libraryPage_.matches;
+  matches.clear();
   std::fill(std::begin(libraryPage_.counts), std::end(libraryPage_.counts), 0);
-  const bool played = fieldOf(libraryPage_.sort) == kByPlayed;
-  for (const LibraryItem& library : libraryPage_.items) {
+  libraryPage_.total = 0;
+  libraryPage_.hidden = false;
+  for (size_t i = 0; i < libraryPage_.items.size(); ++i) {
+    const LibraryItem& library = libraryPage_.items[i];
     const FolderListing::Entry& e = library.entry;
-    if (e.path.empty() || !matchesFilter(e, libraryPage_.filter)) continue;
+    if (e.path.empty()) continue;
+    libraryPage_.total += !leftOut(e);
+    libraryPage_.hidden |= e.hidden;
+    if (!matchesFilter(e, libraryPage_.filter)) continue;
     const VideoRecord& r = library.record;
     ++libraryPage_.counts[0];
     ++libraryPage_.counts[r.playCount > 0 ? 2 : 1];
     libraryPage_.counts[3] += r.rating > 0;
-    if (!library.listed) continue;
-    ListItem item{e.name, e.path == view_.currentFile, nullptr};
+    if (library.listed) matches.push_back(i);
+  }
+  // Prefetch, shuffle and scroll positions need paths even for rows out of view.
+  items.resize(matches.size());
+  for (size_t i = 0; i < matches.size(); ++i) items[i].thumbPath = libraryPage_.items[matches[i]].entry.path;
+  return items;
+}
+
+const std::vector<Menu::Impl::ListItem>& Menu::Impl::libraryRows(int rows) {
+  auto& items = libraryPage_.list;
+  int first, end;
+  gridRows(static_cast<int>(items.size()), gallery_ ? kGalleryColumns : 1,
+           gallery_ ? kGalleryRowH : kFileRowH, first, end, rows);
+  const bool played = fieldOf(libraryPage_.sort) == kByPlayed;
+  for (int i = first; i < end; ++i) {
+    ListItem& item = items[i];
+    if (item.action) continue;  // already shown
+    const LibraryItem& library = libraryPage_.items[libraryPage_.matches[i]];
+    const FolderListing::Entry& e = library.entry;
+    const VideoRecord& r = library.record;
+    item.label = e.name;
+    item.selected = e.path == view_.currentFile;
     item.action = [this, path = e.path] {
       // Previous and Next go through the list as it shows.
       played_.list.clear();
@@ -256,16 +291,14 @@ const std::vector<Menu::Impl::ListItem>& Menu::Impl::libraryListItems() {
       played_.at = path;
       return openVideo(path);
     };
-    item.thumbPath = e.path;
     item.ratingPath = e.path;
-    item.ratingVideo = library.id;
+    item.ratingVideo = r.id;
     item.rating = r.rating;
     if (r.playCount > 0) item.plays = stashNumber(r.playCount);
     if (r.durationSeconds > 0) item.length = static_cast<int>(r.durationSeconds);
     item.size = sizeText(e.size);
     // Sorted by when they were played, the date shown is that; else when added.
     item.date = dayText(played ? r.lastPlayedAt : library.addedAt);
-    items.push_back(std::move(item));
   }
   return items;
 }
@@ -569,6 +602,7 @@ void Menu::Impl::layoutLibraryPage() {
   const bool open = index_ && index_->videoOpen();
   headerRound(right, Icon::Refresh, open ? t.tipLookWaits : s.looking ? t.tipLookingNow : t.tipLookAgain,
               [this] {
+                refreshPlaces();
                 if (index_) index_->lookAgain();
                 return MenuCommand{};
               }).on = s.looking;
@@ -576,14 +610,8 @@ void Menu::Impl::layoutLibraryPage() {
   if (!libraryListItems().empty())
     headerRound(right, Icon::Shuffle, t.tipShuffleVideos, [this] { return openShuffled(libraryPaths()); });
   // How many: all of them, or what the search and Show leave of them.
-  int total = 0;
-  bool hidden = false;
-  for (const LibraryItem& item : libraryPage_.items) {
-    if (item.entry.path.empty()) continue;
-    total += !leftOut(item.entry);
-    hidden |= item.entry.hidden;
-  }
-  if (hidden) hiddenItemsButton(right);
+  const int total = libraryPage_.total;
+  if (libraryPage_.hidden) hiddenItemsButton(right);
   const std::string count =
       libraryPage_.filter.empty() && libraryPage_.show == 0
           ? stashPrinted(s.firstLook ? t.libraryCountSoFar : total == 1 ? t.libraryCountOne : t.libraryCount,
@@ -595,12 +623,13 @@ void Menu::Impl::layoutLibraryPage() {
   list_.bottom = editing ? kKeyboardY - 16 : kListBottom;
   if (gallery_) {
     list_.top = kGridTop + bands.shift;
-    addGallery(libraryListItems(), list_.left, editing ? kEditingGalleryRows : kGalleryRows);
+    const int rows = editing ? kEditingGalleryRows : kGalleryRows;
+    addGallery(libraryRows(rows), list_.left, rows);
   } else {
     list_.top = kListTop + bands.shift;
     listColumns_ = true;
-    addList(libraryListItems(), list_.left, kFileRowH,
-            static_cast<int>((list_.bottom - list_.top) / kFileRowH));
+    const int rows = static_cast<int>((list_.bottom - list_.top) / kFileRowH);
+    addList(libraryRows(rows), list_.left, kFileRowH, rows);
     if (list_.count > 0) layoutListHeader(list_.left, list_.right - list_.left - kScrollbarRoom);
   }
   if (editing) layoutKeyboard();

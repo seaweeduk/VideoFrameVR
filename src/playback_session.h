@@ -318,6 +318,7 @@ class PlaybackSession {
     bool take(MovieTvPlayback::Neighbor& result);
   };
   std::optional<NeighborLookup> neighbor;
+  std::string folderFile() const;  // the file whose folder Previous and Next go through
   void pollNeighbor();
   // How the playing video was asked for, with what it was opened as before
   // a copy or Stash's stream took its place: Previous and Next go on from

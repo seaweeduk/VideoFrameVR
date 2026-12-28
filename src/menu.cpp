@@ -448,6 +448,10 @@ void Menu::Impl::advanceBackgroundWork() {
 }
 
 void Menu::Impl::pollFoldersAndLibrary() {
+  if (std::string path; files_.download.take(path) && page_ == Page::Files) {
+    if (path.empty()) refreshDirectory();
+    else queueCommand(openVideo(path));
+  }
   // A folder read in the background: its entries, later their dates and sizes.
   const bool reading = files_.listing.reading();
   if (files_.listing.poll()) {

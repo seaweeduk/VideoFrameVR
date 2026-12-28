@@ -369,7 +369,7 @@ struct MovieTvView {
     // For the image workers. The client supplies the origin and headers.
     MovieTvPictures picture;
     MovieTvBrowse browse;
-    std::shared_ptr<const MovieTvUpdate> update;
+    std::shared_ptr<std::vector<MovieTvUpdate>> update;
     std::vector<std::string> downloadSections;
     MovieTvRoute route = MovieTvRoute::Lan;
     bool noSegmentProviders = false;

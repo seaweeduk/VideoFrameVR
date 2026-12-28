@@ -83,8 +83,7 @@ void Connection::fill() {
   streams.erase(std::remove_if(streams.begin(), streams.end(),
                                [](auto& s) { return s->link == Link::Closed; }), streams.end());
   if (!backend_->connected()) return;
-  const bool playing = std::any_of(streams.begin(), streams.end(),
-                                   [](auto& s) { return s->playback && s->link != Link::Closed; });
+  bool playbackReads = false;
   for (auto& s : streams) {
     std::lock_guard lock(s->mutex);
     const Link link = s->link;
@@ -103,10 +102,12 @@ void Connection::fill() {
     }
     if (s->windows.empty()) s->seek(s->position);
     s->retire();
-    if (!s->playback && playing) continue;  // a download's reads wait
+    if (!s->playback && playbackReads) continue;  // a download's reads wait
     s->queue(backend_->blockSize(), s->handle.length);
     for (auto& b : s->blocks)
       if (!b.pending && !b.done && b.generation == s->generation) backend_->read(*s, b);
+    if (s->playback)
+      playbackReads |= std::any_of(s->blocks.begin(), s->blocks.end(), [](auto& b) { return !b.done; });
   }
 }
 

@@ -636,6 +636,7 @@ struct OfflineStrings {
   const char* failedIncompatible;
   const char* failedSubtitles;
   const char* failedNoRoom;
+  const char* tooLarge;       // for a FAT drive: failed, and in Won't fit
   const char* missing;        // done, but the copy isn't there now
   const char* shortStates[3];  // on thumbnails: queued, waiting, failed
   const char* minutes;        // printf: minutes left

@@ -395,7 +395,9 @@ int64_t readStream(Connection& c, Stream& s, void* out, uint64_t count, StreamHe
 Status openStream(Connection& c, const std::shared_ptr<Stream>& stream, bool priority) {
   return c.call([&] {
     const Status status = c.backend().open(stream->locator, stream->handle);
-    if (status == Status::Ok) c.streams.push_back(stream);
+    // Playback's first: Connection::fill() goes by it.
+    if (status == Status::Ok)
+      c.streams.insert(stream->playback ? c.streams.begin() : c.streams.end(), stream);
     return status;
   }, priority);
 }

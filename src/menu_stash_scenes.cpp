@@ -322,16 +322,15 @@ bool Menu::Impl::listNeighbor(const std::string& path, int step, std::string& ne
     played_.at.clear();
     return false;
   }
-  // Show hidden can change while a video plays. Keep the saved list intact.
-  if (!order.hidden && (played_.from == Page::Files || played_.from == Page::Library)) {
-    std::vector<std::string> visible;
-    visible.reserve(played_.list.size());
-    for (const std::string& entry : played_.list)
-      if (entry == path || !dotName(std::filesystem::path(entry).filename().string())) visible.push_back(entry);
-    next = neighborIn(visible, path, step, order);
-  } else {
-    next = neighborIn(played_.list, path, step, order);
-  }
+  // A card can leave or Show hidden change while a video plays. Keep the saved list intact.
+  const bool pinned = played_.from == Page::Library;
+  const bool hide = !order.hidden && (pinned || played_.from == Page::Files);
+  std::vector<std::string> visible;
+  for (const std::string& entry : played_.list)
+    if (entry == path || !((pinned && index_->unavailable(entry)) ||
+                           (hide && dotName(std::filesystem::path(entry).filename().string()))))
+      visible.push_back(entry);
+  next = neighborIn(visible, path, step, order);
   if (!next.empty()) played_.at = next;
   return true;
 }

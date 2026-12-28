@@ -793,7 +793,6 @@ struct Menu::Impl {
   bool sectionHidden(Page page) const;
   void showFirstSource();
   LibraryIndex* index_ = nullptr;
-  std::vector<std::string> indexPins_;  // the pins the index was last given
   void pinsChanged();
   struct SidebarEditor;
   void layoutSidebarPage(const std::vector<NavSource>& sources);
@@ -1395,16 +1394,15 @@ struct Menu::Impl {
   struct LibraryItem {
     FolderListing::Entry entry;  // the file shown (away from home: its copy, or none)
     std::string path;            // the file in the pinned folder
-    int64_t id = 0;              // the library's, what its rating and plays are read by
     VideoRecord record;
     int64_t addedAt = 0;
     bool listed = true;  // shown by the Show choice (as of the last sort: a rating doesn't move it)
     std::string title;   // Stash's, while shown instead of the file's name
     const std::string& name() const { return title.empty() ? entry.name : title; }
-    std::shared_ptr<const std::string> nameKey;  // what name() sorts by: its LibraryPage::nameKeys
+    mutable std::shared_ptr<const std::string> nameKey;  // filled on the first comparison by name
   };
-  void nameLibraryItem(LibraryItem& item);  // its title and nameKey
-  const std::shared_ptr<const std::string>& libraryNameKey(const std::string& name);
+  void nameLibraryItem(LibraryItem& item);  // its title
+  const std::string& libraryNameKey(const LibraryItem& item);
   void trimLibraryNameKeys();
   std::vector<std::string> libraryPaths();  // the rows' paths, as listed
   bool noPins() const;
@@ -1436,7 +1434,7 @@ struct Menu::Impl {
   void libraryFilesChanged(const std::vector<std::string>& changed,
                            const std::vector<std::string>& removed);
   void refreshLibraryRecords();
-  bool libraryBefore(const LibraryItem& a, const LibraryItem& b) const;
+  bool libraryBefore(const LibraryItem& a, const LibraryItem& b);
   bool libraryShows(const LibraryItem& item) const;
   void sortLibrary();
   bool placeLibraryItems();
@@ -1445,6 +1443,7 @@ struct Menu::Impl {
   // What the list shows, kept between redraws (a redraw while scrolling would
   // otherwise make all of them again); remade when stale.
   const std::vector<ListItem>& libraryListItems();
+  const std::vector<ListItem>& libraryRows(int rows);
   // The Pinned page's videos and how they are listed, where it was
   // left, and what it last showed.
   struct LibraryPage {
@@ -1458,12 +1457,15 @@ struct Menu::Impl {
     bool descending = true;
     int show = 0;  // Strings::libraryShows: all, not played, played, rated
     int counts[4] = {};  // ... how many of each the search finds
+    int total = 0;  // before the search and Show
+    bool hidden = false;  // offer the hidden files button
     ListPlace place;  // where it was left
     uint64_t generation = 0;
     std::string status;  // the heading's status as drawn
     FirstSync firstSync = FirstSync::None;  // as drawn
     std::string firstSyncText;
     std::vector<ListItem> list;  // libraryListItems()
+    std::vector<size_t> matches;  // each list row's index in items
     bool listStale = true;
     std::string listPlaying;  // the playing file it marks
   } libraryPage_;
@@ -1956,6 +1958,7 @@ struct Menu::Impl {
     FileKind kind = FileKind::Video;
     std::string startDirectory;
     FolderListing listing;
+    Async<std::string> download;  // the name an unfinished download pressed has now, if any
     // The folder search: only entries whose names hold all its words are listed
     // (empty = all). Opening another folder clears it.
     std::string filter;

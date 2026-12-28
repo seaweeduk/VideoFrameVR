@@ -1090,6 +1090,7 @@ Strings spanishStrings(const Strings& english) {
   s.offline.failedIncompatible = "No se puede reproducir sin conexión";
   s.offline.failedSubtitles = "No se guardaron los subtítulos";
   s.offline.failedNoRoom = "No hay espacio suficiente en la unidad";
+  s.offline.tooLarge = "Esta unidad no admite archivos de más de 4 GB";
   s.offline.missing = "No está en la unidad ahora";
   s.offline.shortStates[0] = "En cola";
   s.offline.shortStates[1] = "Esperando";

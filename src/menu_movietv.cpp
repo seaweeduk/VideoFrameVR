@@ -376,7 +376,7 @@ void Menu::Impl::MovieTvPages::advance(Impl& m, const MenuView& view) {
         }
       } else if (active && previous && active->update && active->update != previous->update) {
         auto& st = *m.movieTv_;
-        st.stack.refresh(*active->update);
+        for (const auto& row : *active->update) st.stack.refresh(row);
         if (m.page_ == Page::MovieTv) {
           m.browserChanged();
           m.dirty_ = true;
