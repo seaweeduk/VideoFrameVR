@@ -1,6 +1,4 @@
-<h1 align="center">
-  <img src=".github/readme/hero.jpg" alt="VideoFrameVR. Video player for Steam Frame and Linux. The app's logo lights up the screen in Grand cinema.">
-</h1>
+https://github.com/user-attachments/assets/967a491f-b3a5-4df2-ad52-dd09fa5132f9
 
 <p align="center">
   <a href="https://github.com/seaweeduk/VideoFrameVR/releases/latest"><b>Download</b></a> ·
