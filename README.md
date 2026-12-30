@@ -1,10 +1,6 @@
 <p align="center">
-  <a href="https://videoframevr.com">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/94daa393-7b5a-44e3-8973-a4bd832c5953">
-      <img src="https://github.com/user-attachments/assets/bbd1732c-dbf7-426b-97f6-ca832857de85" width="330" alt="VideoFrameVR website">
-    </picture>
-  </a>
+  <a href="https://videoframevr.com/#gh-light-mode-only"><img src="https://github.com/user-attachments/assets/bbd1732c-dbf7-426b-97f6-ca832857de85" width="330" alt="VideoFrameVR website"></a>
+  <a href="https://videoframevr.com/#gh-dark-mode-only"><img src="https://github.com/user-attachments/assets/94daa393-7b5a-44e3-8973-a4bd832c5953" width="330" alt="VideoFrameVR website"></a>
 </p>
 
 <p align="center"><b>A free, native VR video player for Linux and Steam&nbsp;Frame.</b></p>
