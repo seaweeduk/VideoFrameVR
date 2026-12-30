@@ -1,20 +1,31 @@
-https://github.com/user-attachments/assets/967a491f-b3a5-4df2-ad52-dd09fa5132f9
+<p align="center">
+  <a href="https://videoframevr.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/94daa393-7b5a-44e3-8973-a4bd832c5953">
+      <img src="https://github.com/user-attachments/assets/bbd1732c-dbf7-426b-97f6-ca832857de85" width="330" alt="VideoFrameVR website">
+    </picture>
+  </a>
+</p>
+
+<p align="center"><b>A free, native VR video player for Linux and Steam&nbsp;Frame.</b></p>
 
 <p align="center">
+  <a href="https://videoframevr.com"><b>videoframevr.com</b></a> ·
   <a href="https://github.com/seaweeduk/VideoFrameVR/releases/latest"><b>Download</b></a> ·
   <a href="#install">Install</a> ·
-  <a href="guide/user-guide.md">User guide</a> ·
-  <a href="#report-a-problem">Report a problem</a> ·
-  <a href="#request-a-feature">Request a feature</a>
+  <a href="guide/user-guide.md">User&nbsp;guide</a> ·
+  <a href="#report-a-problem">Report&nbsp;a&nbsp;problem</a> ·
+  <a href="#request-a-feature">Request&nbsp;a&nbsp;feature</a>
 </p>
 
 <p align="center">
-  <a href="https://seaweeduk.github.io/VideoFrameVR/discord/">
+  <a href="https://videoframevr.com/discord/">
     <img src="https://img.shields.io/badge/Join%20the%20Discord-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="Join the Discord">
   </a>
 </p>
 
-**VideoFrameVR is a free, native VR video player for Linux and Steam Frame.**
+https://github.com/user-attachments/assets/967a491f-b3a5-4df2-ad52-dd09fa5132f9
+
 Use any SteamVR-compatible headset with your Linux PC, or watch 8K video on
 Steam Frame without a PC. Enjoy 2D and 3D films in the virtual environment of
 your choice, and VR videos in 180° and 360°.
@@ -37,6 +48,8 @@ battery life for most full-length movies.
 - **Hardware decoding.** Smooth playback up to 8K on Steam Frame and on Linux
   PCs with a supported graphics card. On Steam Frame, eye-tracked foveated
   rendering also keeps the picture sharp where you look.
+- **HDR video.** Plays HDR10 and HLG, tone-mapped scene by scene for your
+  headset's display.
 - **Your media servers.** Stream from
   [Plex, Jellyfin and Emby](guide/user-guide.md#plex-jellyfin-and-emby),
   resume where you left off and skip marked intros and credits. Browse
@@ -126,6 +139,16 @@ Pick the file for your device:
 | Steam Frame | `Install-VideoFrameVR-<version>-aarch64.desktop` |
 | Desktop PC  | `Install-VideoFrameVR-<version>-x86_64.desktop`  |
 
+Or run this in a terminal on either device. It downloads the right installer
+and opens it:
+
+```sh
+curl -fsS https://videoframevr.com/i | sh
+```
+
+The steps below are also on the
+[website](https://videoframevr.com/install/), in seven languages.
+
 During installation, if Steam asks to download Steam Linux Runtime 4.0, choose
 **Install**. You can close the installer's waiting window and open VideoFrameVR
 once the download finishes.
@@ -172,8 +195,8 @@ doesn't help.
 <summary>Graphics card and driver details</summary>
 
 - **NVIDIA.** Hardware video decoding uses NVDEC.
-- **AMD.** Experimental and has not been verified on AMD hardware. Requires
-  Mesa 26.1 or newer with radeonsi, RADV and the Mesa VA-API driver.
+- **AMD.** Experimental. Requires Mesa 26.1 or newer with radeonsi, RADV and
+  the Mesa VA-API driver.
 - **Other cards.** Video decodes on the CPU. The driver still needs OpenGL 4.5
   and Vulkan 1.2.
 - Supported codecs and resolutions depend on your GPU. If VideoFrameVR reports
@@ -268,7 +291,7 @@ and say what you'd like to do and why the app doesn't let you today.
 
 ## Discord
 
-[Join the Discord](https://seaweeduk.github.io/VideoFrameVR/discord/) to get
+[Join the Discord](https://videoframevr.com/discord/) to get
 help, share ideas or chat about the app.
 
 ## Contributing
